@@ -64,7 +64,7 @@ function Panel({ loaderData, params }: { loaderData: EntryPageData; params: { gr
           seriesId: entry.seriesId,
           seriesDetached: entry.seriesDetached,
         }}
-        ensureStored={refuseSave ? () => Promise.resolve(false) : ensureStored}
+        ensureStored={() => (refuseSave ? Promise.resolve(false) : ensureStored())}
       />
     </main>
   );
@@ -406,18 +406,7 @@ describe("taking someone out", () => {
 });
 
 describe("a draft", () => {
-  test("ticking saves it first", async () => {
-    const device = await openDraft();
-    await found(PANEL);
-    expect(await device.queued()).toEqual([]);
-    await tick("driver");
-    await shows(["driver", [], true]);
-    const order = (await device.queued()).map((w) => w.type);
-    expect(order.indexOf("timeline_entry")).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf("timeline_entry")).toBeLessThan(order.indexOf("timeline_entry_need"));
-  });
-
-  test("that can't be saved: nothing is marked, and it says so, for a tick and for a new role", async () => {
+  test("that can't be saved: nothing is marked, and it says so, for a tick and for a new role; once it can, ticking saves it first", async () => {
     refuseSave = true;
     const device = await openDraft();
     await tick("driver");
@@ -429,6 +418,13 @@ describe("a draft", () => {
     await expect.poll(() => BOX(AS_SITTER)()).toBeNull();
     expect(ticked()).toEqual([]);
     expect(await device.queued()).toEqual([]);
+
+    refuseSave = false;
+    await tick("driver");
+    await shows(["driver", [], true]);
+    const order = (await device.queued()).map((w) => w.type);
+    expect(order.indexOf("timeline_entry")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("timeline_entry")).toBeLessThan(order.indexOf("timeline_entry_need"));
   });
 
   test("filling one saves it first too: refused, nobody is put in it, and it says so", async () => {
@@ -449,19 +445,6 @@ describe("who sees it", () => {
       await found(() => document.querySelector("main"));
       expect(PANEL()).toBeNull();
     });
-
-  test("a row per role offered, none ticked, nothing written; the list and Fill it are named", async () => {
-    const device = await open();
-    await found(PANEL);
-    const offered = [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
-    expect(offered.map((row) => row.dataset.needRole)).toEqual(["driver", "phoneSupport"]);
-    expect(ticked()).toEqual([]);
-    expect(await device.queued()).toEqual([]);
-    await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
-    await device.sync([NEEDS_DRIVER]);
-    const name = fill(sheet.needs.fillLabel, { role: roles.driver });
-    await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
-  });
 });
 
 const rowRoles = () =>
@@ -564,8 +547,15 @@ const name = async (typed: string) => {
 };
 
 describe("New role", () => {
-  test("opens in the list's place, focused, and Back writes nothing; Add role stores the role, then ticks its need, focus on it", async () => {
+  test("a row per role offered, none ticked, nothing written, the list and Fill it named; New role opens in the list's place, focused, and Back writes nothing; Add role stores the role, then ticks its need, focus on it", async () => {
     const device = await open();
+    await found(PANEL);
+    const offered = [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
+    expect(offered.map((row) => row.dataset.needRole)).toEqual(["driver", "phoneSupport"]);
+    expect(ticked()).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+    await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
+
     await userEvent.click(await found(PILL));
     await focusedOn(NAME);
     expect(PANEL()?.querySelector("ul")?.closest("[hidden]")).not.toBeNull();
@@ -585,5 +575,9 @@ describe("New role", () => {
       ["group_role", SITTER.id],
       ["timeline_entry_need", needOf(AS_SITTER)],
     ]);
+
+    await device.sync([NEEDS_DRIVER]);
+    const fillName = fill(sheet.needs.fillLabel, { role: roles.driver });
+    await expect.element(page.getByRole("button", { name: fillName, exact: true })).toBeVisible();
   });
 });

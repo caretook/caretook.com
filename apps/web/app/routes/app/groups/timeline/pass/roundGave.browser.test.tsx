@@ -126,7 +126,7 @@ const writes = async (device: Device) => {
 };
 
 describe("Change", () => {
-  test("reads the logger, with no Reset; sets both given doses, not the skipped one, in one transaction", async () => {
+  test("reads the logger, with no Reset; sets both given doses, not the skipped one, in one transaction; a change here alone closes without the discard prompt", async () => {
     const device = await open();
     await shows(YOU);
     expect(RESET()).toBeNull();
@@ -138,11 +138,20 @@ describe("Change", () => {
     expect(ids).toEqual([A, B].map((of) => entryMemberId(of.dose.id, "gave", ROSA.id)).sort());
     await expect.poll(() => !!CHANGE() && document.activeElement === CHANGE()).toBe(true);
     expect(RESET()).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
   });
 
-  test("a new person is saved once and gave every dose, in one write; one Undo takes back all, and who gave it before is back", async () => {
+  test("the one who gave every dose isn't offered again; a new person is saved once and gave every dose, in one write; one Undo takes back all, and who gave it before is back", async () => {
     const device = await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })]);
-    await pick("Dee Marsh", "Add “Dee Marsh”");
+    await shows("Ivo Marsh");
+    await openPicker();
+    await expect.element(option("Rosa Delgado")).toBeVisible();
+    expect(option("Ivo Marsh").query()).toBeNull();
+    await userEvent.keyboard("Dee Marsh");
+    await userEvent.click(option("Add “Dee Marsh”"));
     await shows("Dee Marsh");
     const people = () => device.query<{ id: string }>("SELECT id FROM provider WHERE deleted_at IS NULL");
     const [dee] = await people();
@@ -158,14 +167,6 @@ describe("Change", () => {
     await shows("Ivo Marsh");
     await holds(device, [A, IVO.id], [B, IVO.id]);
     expect(await people()).toEqual([]);
-  });
-
-  test("the one who gave every dose isn't offered again", async () => {
-    await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })]);
-    await shows("Ivo Marsh");
-    await openPicker();
-    await expect.element(option("Rosa Delgado")).toBeVisible();
-    expect(option("Ivo Marsh").query()).toBeNull();
   });
 
   test("different Gaves show every person, the logger too; Reset names only who it takes off, not the logger", async () => {
@@ -271,22 +272,13 @@ describe("who may", () => {
 });
 
 describe("the sheet", () => {
-  test("a change here alone closes without the discard prompt, and keeps what's typed above; Escape closes the picker, not the sheet", async () => {
-    const device = await open();
+  test("Escape closes the picker, not the sheet; a change keeps what's typed above, and leaving then asks", async () => {
+    await open();
     await openPicker();
     await userEvent.keyboard("{Escape}");
     if (PICKER()) await userEvent.keyboard("{Escape}");
     await expect.poll(PICKER).toBeNull();
     expect(SHEET()).not.toBeNull();
-    await pick("rosa", "Rosa Delgado");
-    await shows("Rosa Delgado");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(SHEET).toBeNull();
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    await device.screen.unmount();
-
-    await open();
     const amount = await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="amount:${A.dose.id}"]`));
     await userEvent.fill(amount, "3 tablets");
     await pick("rosa", "Rosa Delgado");

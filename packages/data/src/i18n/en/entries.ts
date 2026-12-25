@@ -9,6 +9,7 @@ export const entries = defineNamespace("entries", {
     reschedule: "Reschedule",
     cancel: "Cancel event",
     uncancel: "Undo cancel",
+    readAs: "Read as…",
     prepare: "Prepare for this visit",
     remind: "Remind me",
     print: "Print",

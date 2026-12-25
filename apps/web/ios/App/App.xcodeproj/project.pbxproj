@@ -20,6 +20,7 @@
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		C47A00012F00000000000004 /* PasskeySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000005 /* PasskeySession.swift */; };
 		C47A00012F00000000000006 /* TextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000007 /* TextCapture.swift */; };
+		C47A00012F00000000000030 /* SendGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000031 /* SendGate.swift */; };
 		C47A00012F0000000000000A /* ModelPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000B /* ModelPicker.swift */; };
 		C47A00012F0000000000001C /* DisplayTry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001D /* DisplayTry.swift */; };
 		C47A00012F0000000000001E /* DisplayArms.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001F /* DisplayArms.swift */; };
@@ -43,6 +44,7 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000005 /* PasskeySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeySession.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000007 /* TextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCapture.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000031 /* SendGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendGate.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000000B /* ModelPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPicker.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000001D /* DisplayTry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTry.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000001F /* DisplayArms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayArms.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 				C47A00012F00000000000005 /* PasskeySession.swift */,
 				C47A00012F00000000000009 /* CaptureHost.swift */,
 				C47A00012F00000000000007 /* TextCapture.swift */,
+				C47A00012F00000000000031 /* SendGate.swift */,
 				C47A00012F0000000000000B /* ModelPicker.swift */,
 				C47A00012F0000000000001D /* DisplayTry.swift */,
 				C47A00012F0000000000001F /* DisplayArms.swift */,
@@ -195,6 +198,7 @@
 				C47A00012F00000000000004 /* PasskeySession.swift in Sources */,
 				C47A00012F00000000000008 /* CaptureHost.swift in Sources */,
 				C47A00012F00000000000006 /* TextCapture.swift in Sources */,
+				C47A00012F00000000000030 /* SendGate.swift in Sources */,
 				C47A00012F0000000000000A /* ModelPicker.swift in Sources */,
 				C47A00012F0000000000001C /* DisplayTry.swift in Sources */,
 				C47A00012F0000000000001E /* DisplayArms.swift in Sources */,

@@ -595,8 +595,16 @@ describe("the form on one page", () => {
     return seen;
   };
 
-  test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095); a refused email saves nothing and takes focus", async () => {
+  test("a change to Past alone makes the discard prompt ask; Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095); a refused email saves nothing and takes focus", async () => {
     const device = await openKim();
+    await userEvent.click(await found(() => field("past")));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+    expect(device.location()).toBe(`${PROVIDERS_URL}/${KIM.id}/edit`);
+    // Cancelled, and Past unticked again, for the rest.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(await found(() => field("past")));
     expect(await tabOrder()).toEqual([
       "name",
       "type",
@@ -621,14 +629,6 @@ describe("the form on one page", () => {
     expect(fieldErrors()).toEqual({ email: SAYS });
     expect((await stored(device, KIM.id))?.email).toBe("kim@skin.example");
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a change to Past alone makes the discard prompt ask", async () => {
-    const device = await openKim();
-    await userEvent.click(await found(() => field("past")));
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
-    expect(device.location()).toBe(`${PROVIDERS_URL}/${KIM.id}/edit`);
   });
 });
 

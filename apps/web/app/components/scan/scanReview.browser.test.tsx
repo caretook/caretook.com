@@ -5,7 +5,7 @@ import type { ReviewDay, ReviewOne, ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { reviewRows, tickRows } from "~/lib/scan/reviewRows";
+import { reviewRows, settleAll, tickRows } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
@@ -556,6 +556,29 @@ describe("a day for the whole page", () => {
     expect(rows()[1]?.textContent).not.toContain("2026");
   });
 
+  // The whole-diff review, 2026-12-24: opened again (Cancel, or Add and Undo), the rows had their day already
+  // and were no longer "in doubt by it", so another day picked showed in the box and reached no row.
+  test("opened again with rows an earlier look gave their day, another day picked is theirs", async () => {
+    const row = (name: string): ScanRow<Key> => ({
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    const page1 = [row("Hotel"), row("India")];
+    const kept = settleAll(reviewRows(page1, RULES), new Set([0, 1]), "size", "2026-03-04", RULES);
+    const { save } = await open(undefined, page1, false, kept, {
+      label: "Day of these",
+      value: "2026-03-04",
+      settles: "size",
+    });
+    await typeDay("scan-day", "2026-03-05");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.size))
+      .toEqual(["2026-03-05", "2026-03-05"]);
+  });
+
   test("a row whose one doubt is the day carries no badge for it, and the foot says to pick the day first, until it is picked", async () => {
     const dayOnly: ScanRow<Key> = {
       reading: { values: { name: "Hotel" }, unsure: ["size"] },
@@ -593,13 +616,15 @@ test("a warning on a row's name shows under it at rest and under its box while t
     .toContain("Zulu");
 });
 
-// One record's quick check (`one`): the row's values a line each, a tap opens a value's box where it stood.
+// One record's quick check (`one`): the promises of the check scan-labs kept apart (`ScanReviewOne`, gone at the
+// merge), held by the one built on the page's own rows.
 describe("the quick check of one record", () => {
   type Wide = Key | "note";
   const ONE: ReviewOne<Wide> = {
     line: "One made-up thing",
     also: (labels) => `Also read: ${labels}`,
     here: () => "Here already",
+    doubt: "Compare it with the made-up thing",
   };
   const openOne = async (values: Partial<Record<Wide, string>>, long: readonly Wide[] = []) => {
     const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
@@ -627,68 +652,43 @@ describe("the quick check of one record", () => {
     return { save, screen };
   };
 
-  test("a finger's tap under an open box lands too: the box is left only after the finger has lifted", async () => {
-    await openOne({ name: "Alpha", size: "small", note: "dry" }, ["size"]);
+  // The check opens whole, every value a box: a tap on another box lands in it, and the one left keeps its words.
+  test("a tap on another box lands there, and the box left keeps what was typed", async () => {
+    const { save } = await openOne({ name: "Alpha", size: "small", note: "dry" }, ["size"]);
     await userEvent.click(page.getByRole("button", { name: "Edit Size, small" }));
-    const box = await found(() => rows()[0]?.querySelector("textarea"));
-    await page.elementLocator(box).fill("tiny");
-    const under = await found(() => rows()[0]?.querySelector<HTMLElement>('[data-scan-row-field="note"]'));
-    const before = under.getBoundingClientRect().top;
-    // A touch screen's order: the pointer goes down and up, and only then the box is left and the click comes.
-    const aimed = await found(() => under.querySelector<HTMLElement>('[data-scan-value="note"]'));
-    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    aimed.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
-    box.blur();
-    // React has had its turn: nothing has moved under the finger, though the box was left.
-    await Promise.resolve();
-    expect([under.getBoundingClientRect().top, box.isConnected]).toEqual([before, true]);
-    aimed.click();
-    const note = await found(() => under.querySelector<HTMLInputElement>("input"));
-    await expect.element(page.elementLocator(note)).toHaveFocus();
-    await expect.element(page.getByRole("button", { name: "Edit Size, tiny" })).toBeVisible();
-    // A press that makes no click settles by itself after a moment.
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(page.getByRole("button", { name: "Edit Size, tiny" }));
-    const again = await found(() => rows()[0]?.querySelector("textarea"));
-    const still = await found(() => rows()[0]?.querySelector<HTMLElement>('[data-scan-value="note"]'));
-    still.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    again.blur();
-    expect(again.isConnected).toBe(true);
-    await expect.poll(() => again.isConnected).toBe(false);
+    await page.getByRole("textbox", { name: "Size" }).fill("tiny");
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveValue("tiny");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0][0]?.values)
+      .toEqual({ name: "Alpha", size: "tiny", note: "dry" });
   });
 
-  test("a row's fields with no value open together, and only a row that has one offers it", async () => {
+  test("a value the label didn't give is offered by its name, and what is typed there is added with the rest", async () => {
     // Every value read: nothing to add is offered.
     const whole = await openOne({ name: "Alpha", size: "small", note: "dry" });
     await found(() => document.querySelector("[data-scan-row]"));
-    expect(document.querySelector("[data-scan-add-detail]")).toBeNull();
+    expect(document.querySelector("[data-scan-add]")).toBeNull();
     await whole.screen.unmount();
     const { save } = await openOne({ name: "Golf", note: "dry" });
-    // Pressed, the empty box stands in the button's place, with the cursor; left empty, the button is back.
-    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
     await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
-    expect(document.querySelector("[data-scan-add-detail]")).toBeNull();
-    await userEvent.tab();
-    await expect.element(page.getByRole("button", { name: "Add a detail" })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
     await page.getByRole("textbox", { name: "Size" }).fill("huge");
-    await userEvent.tab();
-    // Filled and left, it is a value like the others, and the row has nothing left to add.
-    await expect.element(page.getByRole("button", { name: "Edit Size, huge" })).toBeVisible();
-    expect(document.querySelector("[data-scan-add-detail]")).toBeNull();
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
       .toEqual([{ name: "Golf", size: "huge", note: "dry" }]);
   });
 
-  test("under Add a detail, words typed in a second box stay there: the cursor never jumps back to the first", async () => {
+  test("words typed in a second empty box stay there: the cursor never jumps back to the first", async () => {
     const { save } = await openOne({ name: "Alpha" });
-    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
     await userEvent.keyboard("small");
     await userEvent.click(page.getByRole("textbox", { name: "Note" }));
     await userEvent.keyboard("kept dry");
-    await userEvent.click(page.getByRole("button", { name: "Add 1 things" }));
+    await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect
       .poll(() => save.mock.calls[0]?.[0][0]?.values)
       .toEqual({ name: "Alpha", size: "small", note: "kept dry" });

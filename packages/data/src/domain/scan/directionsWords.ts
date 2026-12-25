@@ -12,7 +12,7 @@ export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
     "liquid solution suspension inhaler inhalation injection suppository lozenge packet scoop amount thin layer " +
     "small full glass water juice milk vial pen " +
     // What to do
-    "take use apply inhale inject give place instill chew dissolve insert spray swish swallow mix drink put rub " +
+    "take use apply inhale inject give place instill chew crush dissolve insert spray swish swallow mix drink put rub " +
     "shake rinse repeat stop start keep remove wear change wash avoid do not may call taking talking stopping " +
     "course complete completed finish " +
     // Where and how

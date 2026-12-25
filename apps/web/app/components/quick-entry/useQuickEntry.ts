@@ -23,7 +23,7 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
-import { jotMode, noteWords, plainParts } from "~/lib/assistant/jotMode";
+import { jotMode, plainParts } from "~/lib/assistant/jotMode";
 import {
   buildCards,
   canSaveCards,
@@ -79,6 +79,7 @@ export function useQuickEntry({
   units,
   reads,
   field,
+  stay = false,
   onSaved,
 }: {
   groupId: string;
@@ -87,6 +88,8 @@ export function useQuickEntry({
   reads: QuickEntryReads;
   /** The box's field: what a save that opens nothing gives focus back to. */
   field: RefObject<HTMLTextAreaElement | null>;
+  /** Jot is used for more than this line (things wait under its box): Save opens no entry's page over them. */
+  stay?: boolean;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
 }) {
@@ -97,11 +100,8 @@ export function useQuickEntry({
   const passLog = usePassLog(groupId);
   const t = useText(jot);
   const words = useWords();
-  // A scan's words made a note (`takeNote`): until the box is emptied they are read as one note too, never
-  // as a line. `cut`: they were more than a note holds.
-  const [scanNote, setScanNote] = useState<{ cut: boolean } | null>(null);
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
-  const plain = jotMode(useLanguage()) === "plain" || !!scanNote;
+  const plain = jotMode(useLanguage()) === "plain";
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -250,7 +250,6 @@ export function useQuickEntry({
       const line = typing.current;
       if (!value.trim()) {
         line.startedAt = null;
-        setScanNote(null);
       } else line.startedAt ??= Date.now();
       line.handedOn = false;
       line.plain = plain;
@@ -278,22 +277,8 @@ export function useQuickEntry({
     void passLog.givenAll(pass, { place: QUICK_ENTRY_UNDO });
   };
 
-  /**
-   * A scan's words, to keep as a note: they join what is typed, on their own lines, and the box reads it all as
-   * one note until it is emptied. They can be changed there; Save writes the note. Nothing is saved here.
-   */
-  const takeNote = (scanned: string) => {
-    const typed = text.trim();
-    const { words, cut } = noteWords(typed ? `${typed}\n${scanned.trim()}` : scanned);
-    if (!words) return;
-    setText(words);
-    typing.current.plain = true;
-    setScanNote({ cut });
-  };
-
   const reset = () => {
     typing.current.startedAt = null;
-    setScanNote(null);
     setTextState("");
     setChosen(new Map());
     setRemoved(new Set());
@@ -403,7 +388,7 @@ export function useQuickEntry({
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
     // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
-    const stays = staysPut(cards, hasOwnNote);
+    const stays = stay || staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
     const landing = !stays && opensEntryPage(cards);
     if (landing) beginLanding(field.current);
@@ -524,8 +509,6 @@ export function useQuickEntry({
 
   return {
     plain,
-    scanNote,
-    takeNote,
     text,
     setText,
     cards,

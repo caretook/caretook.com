@@ -1,10 +1,13 @@
+import { frame } from "@caretook/data/i18n";
 import { memo } from "react";
-import { JotIcon } from "~/components/quick-entry/JotIcon";
+import { JotCount, JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { GHOST_BG } from "~/components/ui";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { useText } from "~/lib/i18n/useText";
+import { useWaitingCount } from "~/lib/scan/waitingScans";
 
 /**
  * The one Jot button (B-1129): Jot's mark (`JotIcon`, a `primary` disc) with
@@ -27,6 +30,8 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
  *   Toasts stop short of it, beside it (app.css). In a group's setup flow
  *   (`useInSetupFlow`) the corner button renders nothing (B-2083).
  *
+ * It wears a count of what waits in Jot unsaved (`useWaitingCount`), so a line left there isn't forgotten.
+ *
  * Memoized: it reads its group from `groupId`, not the route, so a render of the
  * frame with the same props doesn't render it again.
  */
@@ -42,17 +47,20 @@ export const JotButton = memo(function JotButton({
 }) {
   const keyboard = useKeyboardOpen();
   const inFlow = useInSetupFlow(groupId);
+  const t = useText(frame);
+  const waiting = useWaitingCount(groupId);
   const corner = place === "corner";
   const hidden = corner && keyboard;
   if (corner && inFlow) return null;
+  const name = waiting ? t("jotWaiting", { count: waiting }) : JOT;
   return (
     <button
       type="button"
       onPointerDown={warmQuickEntry}
       onClick={openQuickEntry}
       aria-haspopup="dialog"
-      aria-label={JOT}
-      title={JOT}
+      aria-label={name}
+      title={name}
       data-tab-bar-jot={corner ? undefined : ""}
       data-jot-corner={corner ? "" : undefined}
       aria-hidden={hidden || undefined}
@@ -66,6 +74,7 @@ export const JotButton = memo(function JotButton({
       } ${className}`}
     >
       <JotIcon className="pointer-events-none size-full" />
+      <JotCount count={waiting} />
     </button>
   );
 });

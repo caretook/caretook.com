@@ -1,11 +1,11 @@
-import type { Marks, Replayed, SavedRun } from "~/lib/scan/replay";
+import type { BandResult, Marks, Replayed, SavedRun } from "~/lib/scan/replay";
 
 import { printLabel } from "@caretook/data/scan-print-labels";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseRecording } from "~/lib/scan/recording";
-import { gatePassed, replay, replayReport, savedRun, withMarks } from "~/lib/scan/replay";
+import { gatePassed, replay, replayBand, replayReport, savedRun, withMarks } from "~/lib/scan/replay";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -30,6 +30,7 @@ describe("the recordings on this Mac", () => {
   }
   const results: Replayed[] = [];
   const skipped: string[] = [];
+  const bands: { name: string; band: BandResult }[] = [];
   for (const name of names.sort())
     // A long scan replays every frame and read: far past a unit test's few seconds, and no fault.
     it(name, { timeout: 120_000 }, () => {
@@ -41,6 +42,7 @@ describe("the recordings on this Mac", () => {
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const { fields, reading, shownFirst } = replay(recording, checkTarget(recording.day), label);
       results.push({ name, fields, values: reading.values, shownFirst });
+      bands.push({ name, band: replayBand(recording, checkTarget(recording.day)) });
     });
 
   it("the report", () => {
@@ -52,11 +54,21 @@ describe("the recordings on this Mac", () => {
     // Said, so that a recording missing from the table is never a silent one.
     if (skipped.length)
       process.stdout.write(`skipped, saved before the reader had said anything: ${skipped.join(", ")}\n\n`);
+    // Around each scan's word to stop: keys and times, never a value.
+    const told = bands.filter(({ band }) => band.greenAt !== null || band.band);
+    for (const { name, band } of told)
+      process.stdout.write(
+        `${name}: all clean at ${band.greenAt ?? "-"} ms, ${band.band ? `${band.band.cue} at ${band.band.at} ms` : "no word to stop"}` +
+          `; clean then doubted: ${band.dropped.join(", ") || "none"}; changed after the word to stop: ${band.changedAfter.join(", ") || "none"}\n`,
+      );
+    const dropped = told.filter(({ band }) => band.dropped.length).map(({ name }) => name);
     if (SCAN_REPLAY_SAVE) {
       mkdirSync(join(dir, "runs"), { recursive: true, mode: 0o700 });
       writeFileSync(runFile(SCAN_REPLAY_SAVE), JSON.stringify(savedRun(results)), { mode: 0o600 });
     }
     if (SCAN_REPLAY_STRICT !== "1") return;
+    // Scanned on past all green, nothing that stood clean may come in doubt (B-3624).
+    expect(dropped, "a value that stood clean came in doubt with a later look").toEqual([]);
     const all = results.flatMap(({ fields }) => Object.values(fields));
     const wrong = all.filter(({ verdict, unsure }) => verdict === "wrong" && !unsure).length;
     const changed = all.filter(({ verdict }) => verdict === "changed").length;

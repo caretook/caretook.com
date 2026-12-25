@@ -1,6 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { CheckField } from "~/lib/medications/labelCheck";
@@ -40,35 +41,35 @@ type Review = ComponentProps<typeof ScanReview<CheckField>>;
  */
 export function MedicationLabelCheck({
   scanned,
-  source,
   current,
   providers,
   readers,
   passes,
+  shown,
   onSaved,
   onMore,
   onCancel,
   ...walk
 }: {
   scanned: ScannedMedication;
-  /** The label's printed lines, as read. */
-  source: string;
   /** The group's current medications, for "Already here". */
   current: readonly { name: string; strength: string | null }[];
   providers: readonly PickableProvider[];
   readers: MedicationReaders;
   passes: readonly LocalPass[];
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
   onSaved: () => void;
   /** On to the full form, with the label as the check leaves it. */
   onMore: (checked: ScannedMedication) => void;
   onCancel: () => void;
-} & Pick<Review, "step" | "kept" | "keep" | "onSkip">) {
+} & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
   const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
-  const found = useMemo(() => [labelRow(scanned, source)], [scanned, source]);
+  const found = useMemo(() => [labelRow(scanned)], [scanned]);
   const scheduleOf = (values: ReviewRow<CheckField>["values"]) =>
     readers.listTarget.toDraft({ values: { directions: values.directions }, unsure: [] }).schedule;
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
@@ -100,7 +101,8 @@ export function MedicationLabelCheck({
                   ? medicationTitle({ name, strength })
                   : name,
               }),
-        source: said("check.source"),
+        doubt: said("check.doubt"),
+        from: said("check.from"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
       }}
       fields={[
@@ -164,9 +166,12 @@ export function MedicationLabelCheck({
       save={async (rows) => {
         const [row] = rows;
         if (!row) return { failed: said("review.refused") };
-        const saved = await addScannedMedications(getSync(), groupId, [
-          checkedInput(checked(row), providers),
-        ]);
+        const saved = await addScannedMedications(
+          getSync(),
+          groupId,
+          [checkedInput(checked(row), providers)],
+          shown,
+        );
         return saved.ok ? { ok: true } : { failed: saved.error };
       }}
       onSaved={onSaved}

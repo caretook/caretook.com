@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ListedField, ScanRow } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
@@ -55,16 +57,23 @@ export function MedicationListReview({
   listed,
   readers,
   passes,
+  shown,
   onSaved,
   onCancel,
+  ...walk
 }: {
   listed: ListedMedications;
   readers: MedicationReaders;
   passes: readonly LocalPass[];
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
   onCancel: () => void;
-}) {
+} & Pick<
+  ComponentProps<typeof ScanReview<ListedField>>,
+  "step" | "kept" | "held" | "keep" | "onSkip" | "readAs"
+>) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
@@ -80,6 +89,7 @@ export function MedicationListReview({
   };
   return (
     <ScanReview
+      {...walk}
       found={listed.found}
       pages={listed.pages}
       rules={rules}
@@ -130,6 +140,7 @@ export function MedicationListReview({
           getSync(),
           groupId,
           rows.map((row) => listedMedicationInput(draftOf(row.values), row.doubt === "stopped")),
+          shown,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

@@ -55,6 +55,66 @@ describe("medicationTarget's rules", () => {
     expect(keepRead(target(), printed, text)).toEqual(printed);
   });
 
+  const fromOf = (fillFirst: boolean, lines: ScanLine[], barcodes: ScanBarcode[] = [], products = {}) => {
+    const text = { lines, barcodes };
+    return target(products, fillFirst).toDraft(target(products, fillFirst).read(text), text).from ?? {};
+  };
+
+  it.each([true, false])("says which printed row each value was read from (fill first: %s)", (fillFirst) => {
+    const [a, b] = SCAN_LABELS;
+    expect(fromOf(fillFirst, [...a!.lines])).toEqual({
+      name: ["LISINOPRIL 10 MG TABLET"],
+      strength: ["LISINOPRIL 10 MG TABLET"],
+      form: ["LISINOPRIL 10 MG TABLET"],
+      directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY IN THE MORNING"],
+      quantity: ["QTY: 30"],
+      refillsLeft: ["REFILLS: 2"],
+      rxNumber: ["Rx# 6104427"],
+      lastFilledOn: ["DATE FILLED: 12/04/2026"],
+      pharmacyName: ["MAPLE EXAMPLE PHARMACY"],
+    });
+    expect(fromOf(fillFirst, [...b!.lines])).toMatchObject({
+      name: ["METFORMIN HCL 500 MG TAB"],
+      prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
+      refillsLeft: ["Refills: 5 before 11/18/2027"],
+    });
+  });
+
+  it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
+    "shows no row of label %s that fed no value, and each shown row is the label's own",
+    (_, label) => {
+      const from = fromOf(true, [...label.lines]);
+      const shown = Object.values(from).flat();
+      const printed = label.lines.map((line) => line.text);
+      // A row a narrow label wrapped is shown as one, so each shown row is made of printed ones.
+      for (const row of shown)
+        expect(printed.some((line) => row.includes(line) || line.includes(row))).toBe(true);
+      // The directions, where the label has them, always have their rows.
+      if (label.fields.directions && !label.empty.includes("directions"))
+        expect(from.directions).toBeDefined();
+    },
+  );
+
+  it("keeps the patient's row, a number alone under its word, and a barcode's values right", () => {
+    const from = fromOf(
+      true,
+      linesOf("SAMPLEWOOD, AVERY", "LISINOPRIL 10 MG TABLET", "REFILLS", "3", "QTY: 30"),
+    );
+    expect(Object.values(from).flat()).not.toContain("SAMPLEWOOD, AVERY");
+    expect(from.refillsLeft).toEqual(["REFILLS", "3"]);
+    expect(fromOf(true, linesOf("NO REFILLS", "QTY: 30")).refillsLeft).toEqual(["NO REFILLS"]);
+    // A name only read has its row under the name; a barcode's product was read from no row.
+    expect(fromOf(true, linesOf("EXAMPLOL 5 MG TABLET")).name).toEqual(["EXAMPLOL 5 MG TABLET"]);
+    const boxed = fromOf(true, linesOf("QTY: 30"), [{ kind: "upc", value: "1" }], {
+      "1": { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" },
+    });
+    expect(boxed).toEqual({ quantity: ["QTY: 30"] });
+    // A value three rows give has none: which it was can't be said.
+    expect(
+      fromOf(true, linesOf("QTY: 30", "QTY: 30 ", "QTY:  30", "LISINOPRIL 10 MG")).quantity,
+    ).toBeUndefined();
+  });
+
   it("never takes the brand a generic stands for as the name, on its line or the next", () => {
     expect(read("GENERIC FOR LIPITOR", "ATORVASTATIN 20 MG TABLET").values.name).toBe("Atorvastatin");
     expect(read("GENERIC FOR", "LIPITOR 20 MG", "ATORVASTATIN 20 MG TABLET").values.name).toBe(
@@ -569,6 +629,24 @@ describe("medicationTarget's barcodes and draft", () => {
     expect(values).toEqual({});
   });
 
+  // A barcode still held from another bottle named the one in view (B-3671): the words say whose label it is.
+  it("never names the label by a barcode whose product the printed name contradicts", () => {
+    const other = { ...box, name: "Metformin", strength: "500 mg" };
+    const reading = target({ "1": other }).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET DAILY"),
+      barcodes: codes("1"),
+    });
+    expect(reading.values.name).toBeUndefined();
+    expect(reading.values.strength).toBeUndefined();
+    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(reading.values.directions).toBe("TAKE 1 TABLET DAILY");
+    // The same product under its own printed name fills as before, a longer printed name too.
+    for (const printed of ["METFORMIN 500 MG TABLET", "METFORMIN HCL 500 MG TABLET"])
+      expect(
+        target({ "1": other }).read({ lines: linesOf(printed), barcodes: codes("1") }).values,
+      ).toMatchObject({ name: "Metformin", strength: "500 mg" });
+  });
+
   it("turns a reading into the form's values", () => {
     const [label] = SCAN_LABELS;
     const draft = target().toDraft(target().read({ lines: label!.lines, barcodes: [] }));
@@ -661,6 +739,17 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("LAKE VIEW PHARMACY", "MAKE SURE TO EAT").directions).toBeUndefined();
   });
 
+  it("starts directions with no verb at how many of what, when the row says when", () => {
+    expect(fill("LISINOPRIL 10 MG TABLET", "One tablet at bedtime for dizziness.").directions).toBe(
+      "One tablet at bedtime for dizziness.",
+    );
+    expect(fill("LISINOPRIL 10 MG TABLET", "2 capsules twice daily").directions).toBe(
+      "2 capsules twice daily",
+    );
+    // A count of what is in the bottle says no when.
+    expect(fill("LISINOPRIL 10 MG TABLET", "30 TABLETS", "ONE TABLET PER BOX").directions).toBeUndefined();
+  });
+
   it("takes the first of two numbers, and a medicine's name from a row that lost its unit", () => {
     expect(fill("RX# 4420917", "SERTRALINE 50 MG TABLET", "RX# 8812064").rxNumber).toBe("4420917");
     expect(fill("LISINOPRIL 10 M", "TABLET")).toMatchObject({ name: "Lisinopril", form: "tablet" });
@@ -687,6 +776,356 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("PRESCRIBED BY:", "LANE EXAMPLESON, MD").prescriberName).toBe("LANE EXAMPLESON, MD");
     expect(fill("MAPLE EXAMPLE", "PHARMACY", "QTY: 30").pharmacyName).toBe("MAPLE EXAMPLE PHARMACY");
     expect(fill("Birch Pretend", "Drugs 555-0167").pharmacyName).toBe("Birch Pretend Drugs");
+  });
+
+  it("never joins a prescriber or a pharmacy with a row that only comes next: another column's, or other print", () => {
+    const at = (text: string, x: number, y: number, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    // Small print under another column, the patient's row under the first column, a word beside it on its own row.
+    expect(
+      fill(at("Refills: 4", 0, 100), at("Dr. Sam Pretend", 300, 100), at("KEEP COLD ALWAYS", 0, 118, 9))
+        .prescriberName,
+    ).toBe("Dr. Sam Pretend");
+    expect(
+      fill(at("Rx 4420917", 0, 100), at("Dr. E. Madeup", 300, 100), at("Mrs. Ann Example", 0, 118))
+        .prescriberName,
+    ).toBe("Dr. E. Madeup");
+    expect(
+      fill(at("Prescriber: Lee Sample, FNP", 0, 100), at("Written", 300, 100), at("QTY: 30", 0, 118))
+        .prescriberName,
+    ).toBe("Lee Sample, FNP");
+    // A strip down the side prints the pharmacy over two rows, the patient's name beside the first.
+    expect(
+      fill(at("LOWLAND", 0, 0), at("MADEUP, ANN", 160, 0), at("PHARMACY", 0, 18), at("Rx# 58-20931", 160, 18))
+        .pharmacyName,
+    ).toBe("LOWLAND PHARMACY");
+    // A row that does go on under itself still does.
+    expect(
+      fill(at("Prescriber: DR. R.", 0, 100), at("QTY: 30", 300, 100), at("PLACEHOLDER", 0, 118))
+        .prescriberName,
+    ).toBe("DR. R. PLACEHOLDER");
+  });
+
+  it("never keeps a heading's word as part of a prescriber's name", () => {
+    expect(fill("PRSCBR: A. PRETEND, MD").prescriberName).toBe("A. PRETEND, MD");
+    expect(fill("MD: C. MADEUP", "QTY: 30").prescriberName).toBe("C. MADEUP");
+    expect(fill("Kara Sample, APRN", "QTY: 30").prescriberName).toBe("Kara Sample, APRN");
+  });
+
+  // labels2 (2026-12-24): a table of headings over their values put a number in the wrong field, or in none.
+  it("takes the value of a heading alone on its row from the row under it in its column, by its shape", () => {
+    const at = (text: string, x: number, y: number, height = 12): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height },
+    });
+    const table = [
+      at("LISINOPRIL 10 MG TABLET", 0, 0, 14),
+      at("RX NUMBER", 0, 40, 9),
+      at("FILLED", 180, 40, 9),
+      at("QTY", 340, 40, 9),
+      at("REFILLS", 460, 40, 9),
+      at("0318-662045", 0, 56),
+      at("01/13/2026", 180, 56),
+      at("90", 340, 56),
+      at("3", 460, 56),
+    ];
+    expect(fill(...table)).toMatchObject({ rxNumber: "0318-662045", quantity: "90", refillsLeft: "3" });
+    // Read in another order, as a turning bottle gives them, each value is still its own heading's.
+    expect(fill(...[...table].reverse())).toMatchObject({
+      rxNumber: "0318-662045",
+      quantity: "90",
+      refillsLeft: "3",
+    });
+    // A rail down the right: each heading over its value, a count with its unit.
+    const rail = fill(
+      at("TAKE ONE TABLET BY MOUTH", 0, 0, 14),
+      at("QTY", 460, 0, 9),
+      at("TWICE DAILY WITH FOOD AS", 0, 18, 14),
+      at("60 ML", 460, 18),
+      at("NEEDED FOR PAIN", 0, 36, 14),
+      at("REFILLS", 460, 36, 9),
+      at("LISINOPRIL 10 MG TABLET", 0, 54, 14),
+      at("1", 460, 54),
+    );
+    expect(rail).toMatchObject({
+      quantity: "60",
+      refillsLeft: "1",
+      directions: "TAKE ONE TABLET BY MOUTH TWICE DAILY WITH FOOD AS NEEDED FOR PAIN",
+    });
+  });
+
+  it("gives a value under two headings to the one right over it, and followed live to neither", () => {
+    const at = (text: string, x: number, y: number, height = 12): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height },
+    });
+    // A heading that stands a little off the next column's value, its own value unread.
+    const read = fill(
+      at("LISINOPRIL 10 MG TABLET", 0, 0, 14),
+      at("FILLED", 160, 40, 9),
+      at("QUANTITY", 340, 40, 9),
+      at("REFILL", 322, 40, 9),
+      at("01/13/2026", 160, 56),
+      at("30", 340, 56),
+    );
+    expect(read.quantity).toBe("30");
+    expect(read.refillsLeft).toBeUndefined();
+    // Followed live, no row's place says which heading it is under: neither takes it (the one that read it while
+    // it stood alone over it has it already, and keeps it).
+    const live = fill(
+      ...[
+        at("FILLED", 160, 40, 9),
+        at("QUANTITY", 313, 40, 9),
+        at("REFILLS", 340, 40, 9),
+        at("30", 340, 56),
+      ].map((line) => ({ ...line, held: 800 })),
+    );
+    expect(live.refillsLeft).toBeUndefined();
+    expect(live.quantity).toBeUndefined();
+    expect(
+      fill(...[at("QUANTITY", 340, 40, 9), at("30", 340, 56)].map((line) => ({ ...line, held: 800 })))
+        .quantity,
+    ).toBe("30");
+  });
+
+  // labels2 (2026-12-24): directions lost their last row, or their second sentence.
+  describe("directions that go on under a row that cannot end them", () => {
+    const at = (text: string, y: number, x = 0, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+
+    it("takes the row under a row that ends in a word needing more, whatever its words, in doubt", () => {
+      const reason = read(
+        at("TAKE 1 TABLET BY MOUTH 3 TIMES A", 0),
+        at("DAY AS NEEDED FOR", 20),
+        at("WOBBLY KNEES", 40),
+        at("EXAMPLOL 10 MG TABLET", 70),
+      );
+      expect(reason.values.directions).toBe(
+        "TAKE 1 TABLET BY MOUTH 3 TIMES A DAY AS NEEDED FOR WOBBLY KNEES",
+      );
+      expect(reason.doubt).toContain("directions");
+      expect(
+        read(at("Apply 1 patch to skin every", 0), at("24 hours. Rotate sites.", 20), at("QTY: 28", 50))
+          .values.directions,
+      ).toBe("Apply 1 patch to skin every 24 hours. Rotate sites.");
+      // A reason begun in words that are no plain ones goes on too.
+      expect(
+        read(
+          at("SPRAY ONCE INTO ONE NOSTRIL FOR SUSPECTED", 0),
+          at("WOBBLE OVERLOAD. CALL 911.", 20),
+          at("QTY: 2", 50),
+        ).values.directions,
+      ).toBe("SPRAY ONCE INTO ONE NOSTRIL FOR SUSPECTED WOBBLE OVERLOAD. CALL 911.");
+    });
+
+    it("never takes another field's row, small print, or a row under directions that read whole", () => {
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("QTY: 30", 20), at("EXAMPLOL 10 MG TABLET", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("WOBBLY KNEES ZZ", 18, 0, 8), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      // What a camera follows live (its rows say how long they were held) shows a neighbour's piece there for a
+      // while: left as it was.
+      const live = (text: string, y: number): ScanLine => ({ ...at(text, y), held: 800 });
+      expect(
+        read(live("TAKE 1 TABLET DAILY FOR", 0), live("WOBBLY KNEES", 20), live("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("Pres: Sam Madeup", 20), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      const whole = read(at("TAKE 1 TABLET DAILY FOR PAIN", 0), at("WOBBLY KNEES", 20), at("QTY: 30", 50));
+      expect(whole.values.directions).toBe("TAKE 1 TABLET DAILY FOR PAIN");
+      expect(whole.doubt ?? []).not.toContain("directions");
+    });
+
+    it("keeps a second sentence that a row's last words begin", () => {
+      const two = read(
+        at("Take 1 tablet by mouth once daily. Do not", 0),
+        at("crush or chew.", 20),
+        at("Examplol 50 mg tablet", 50),
+      );
+      expect(two.values.directions).toBe("Take 1 tablet by mouth once daily. Do not crush or chew.");
+      expect(two.doubt ?? []).not.toContain("directions");
+      // With nothing of theirs under it, the row's "Do not" begins a warning and is left out, as before.
+      expect(
+        read(
+          at("Take 1 tablet by mouth once daily. Do not", 0),
+          at("drive until your doctor says so.", 20),
+          at("QTY: 30", 50),
+        ).values.directions,
+      ).toBe("Take 1 tablet by mouth once daily.");
+      // A warning's own row is still no part of them.
+      expect(
+        read(at("Take 1 tablet by mouth once daily.", 0), at("Do not drive.", 20), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("Take 1 tablet by mouth once daily.");
+    });
+  });
+
+  // labels3 (2026-12-24): the three kinds small enough for the morning's try.
+  it("reads a prescription's number with letters before it, or short with a hyphen, only beside its heading", () => {
+    const drug = "LISINOPRIL 10 MG TABLET";
+    expect(fill("Rx: QP-7735102", drug).rxNumber).toBe("QP-7735102");
+    expect(fill("PRESCRIPTION NUMBER: NB-204-9917", drug).rxNumber).toBe("NB-204-9917");
+    expect(fill("RX# LS-55180", drug).rxNumber).toBe("LS-55180");
+    // A number in a phone's shape is the prescription's right after the heading that starts its row, in doubt.
+    expect(fill("Rx: 660-1842", drug).rxNumber).toBe("660-1842");
+    expect(target({}, true).read({ lines: linesOf("Rx: 660-1842", drug), barcodes: [] }).doubt).toContain(
+      "rxNumber",
+    );
+    // Under the heading alone on its row, when it says "number"; never under a shop's name.
+    const under = (head: string, x = 400) =>
+      target({}, true).read({
+        lines: [
+          { text: "PATIENT NAME", box: { x: 0, y: 0, width: 100, height: 9 } },
+          { text: head, box: { x, y: 0, width: 130, height: 9 } },
+          { text: "Madeup, Ann", box: { x: 0, y: 16, width: 110, height: 14 } },
+          { text: "660-1842", box: { x, y: 16, width: 80, height: 14 } },
+          { text: drug, box: { x: 0, y: 60, width: 230, height: 14 } },
+        ],
+        barcodes: [],
+      });
+    expect(under("PRESCRIPTION NO.").values.rxNumber).toBe("660-1842");
+    expect(under("PRESCRIPTION NO.").doubt).toContain("rxNumber");
+    expect(under("PRETEND MARKET RX").values.rxNumber).toBeUndefined();
+    expect(under("PHONE").values.rxNumber).toBeUndefined();
+    // Never a shop's phone after its name, nor such a number with no heading, nor a refill line's words.
+    expect(fill("PRETEND RX 555-0117", drug).rxNumber).toBeUndefined();
+    expect(fill("QP-7735102", drug).rxNumber).toBeUndefined();
+    expect(fill("660-1842", drug).rxNumber).toBeUndefined();
+    expect(fill("RX NO REFILLS", drug).rxNumber).toBeUndefined();
+  });
+
+  it("reads a powder that is inhaled as an inhaler", () => {
+    expect(fill("EXAMPLOL 62.5-25 MCG INHALATION POWDER").form).toBe("inhaler");
+    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("other");
+  });
+
+  it("never calls a spray a liquid for the word beside it", () => {
+    expect(fill("EXAMPLOL 50 MCG NASAL SPRAY SUSPENSION").form).not.toBe("liquid");
+  });
+
+  it("keeps both rows of a hospital's own pharmacy, and asks of such a row with no house over it", () => {
+    const at = (text: string, x: number, y: number, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const house = read(
+      at("ST. PRETEND MEDICAL CENTER", 0, 0),
+      at("MRN 00482-117", 400, 0, 9),
+      at("OUTPATIENT PHARMACY", 0, 18),
+      at("LISINOPRIL 10 MG TABLET", 0, 60),
+    );
+    expect(house.values.pharmacyName).toBe("ST. PRETEND MEDICAL CENTER OUTPATIENT PHARMACY");
+    expect(house.doubt ?? []).not.toContain("pharmacyName");
+    // A person's row over it is no part of it, and the row alone names no pharmacy: it asks.
+    const alone = read(
+      at("MADEUP, ANN", 0, 0),
+      at("OUTPATIENT PHARMACY", 0, 18),
+      at("LISINOPRIL 10 MG TABLET", 0, 60),
+    );
+    expect(alone.values.pharmacyName).toBe("OUTPATIENT PHARMACY");
+    expect(alone.doubt).toContain("pharmacyName");
+    // A pharmacy with a name of its own is as sure as ever.
+    const named = read(at("MAPLE EXAMPLE PHARMACY", 0, 0), at("LISINOPRIL 10 MG TABLET", 0, 60));
+    expect(named.doubt ?? []).not.toContain("pharmacyName");
+  });
+
+  it("knows more of a label's own words (labels2)", () => {
+    expect(
+      fill("UNWRAP AND INSERT 1 SUPPOSITORY", "RECTALLY EVERY 6 HOURS AS NEEDED", "QTY: 12"),
+    ).toMatchObject({
+      directions: "UNWRAP AND INSERT 1 SUPPOSITORY RECTALLY EVERY 6 HOURS AS NEEDED",
+      form: "other",
+    });
+    expect(fill("DR: Ines Sample", "QTY: 30").prescriberName).toBe("Ines Sample");
+    expect(fill("Ordered by: Dr. Kwame Madeup", "QTY: 30").prescriberName).toBe("Dr. Kwame Madeup");
+    expect(fill("M. PRETEND, PMHNP", "QTY: 30").prescriberName).toBe("M. PRETEND, PMHNP");
+    expect(fill("NO: 15093", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("15093");
+    expect(fill("Rx 9426", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("9426");
+    expect(fill("QTY 28", "RF 1")).toMatchObject({ quantity: "28", refillsLeft: "1" });
+    expect(fill("Amount: 45 g", "LISINOPRIL 10 MG TABLET").quantity).toBe("45");
+    expect(fill("#9      2 refills      8-18-26")).toMatchObject({ quantity: "9", refillsLeft: "2" });
+    expect(fill("PRETENDER'S DRUG STORE", "QTY: 30").pharmacyName).toBe("PRETENDER'S DRUG STORE");
+    expect(fill("NYSTATIN 100,000 UNITS/G POWDER").strength).toBe("100,000 units/g");
+    expect(fill("NITROGLYCERIN 0.4 MG/HR PATCH").strength).toBe("0.4 mg/hr");
+  });
+
+  it("is sure of the label's only date, not to come, as its fill date; of one among several it still asks", () => {
+    const one = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026"),
+      barcodes: [],
+    });
+    expect(one.values.lastFilledOn).toBe("01/13/2026");
+    expect(one.doubt ?? []).not.toContain("lastFilledOn");
+    const two = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "11/02/2025"),
+      barcodes: [],
+    });
+    expect(two.doubt).toContain("lastFilledOn");
+    // A date named as another is none of them.
+    const named = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "DISCARD AFTER 12/13/2026"),
+      barcodes: [],
+    });
+    expect(named.doubt ?? []).not.toContain("lastFilledOn");
+  });
+
+  it("gives a number to no field its shape can't be", () => {
+    const at = (text: string, x: number, y: number): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height: 12 },
+    });
+    // A shop named "... RX" with its phone beside it; a heading with another's value under it.
+    expect(fill(at("SAMPLE HEALTH RX", 0, 0), at("1-855-555-0121", 400, 0)).rxNumber).toBeUndefined();
+    expect(fill(at("REFILLS", 0, 0), at("8127354", 0, 16)).refillsLeft).toBeUndefined();
+    expect(fill(at("QUANTITY", 0, 0), at("8127354", 0, 16)).quantity).toBeUndefined();
+    expect(fill("QTY: 8127354").quantity).toBeUndefined();
+  });
+
+  it("knows the words a label says a shop, a count, a number and a form by", () => {
+    expect(fill("MAPLE EXAMPLE DRUG", "QTY: 30").pharmacyName).toBe("MAPLE EXAMPLE DRUG");
+    expect(fill("Birch Pretend Drug Co.", "QTY: 30").pharmacyName).toBe("Birch Pretend Drug Co");
+    expect(fill("SAMPLEFIELD MARKET RX", "RX 4420917")).toMatchObject({
+      pharmacyName: "SAMPLEFIELD MARKET RX",
+      rxNumber: "4420917",
+    });
+    expect(fill("Pretend Street Chemists & Gifts").pharmacyName).toBe("Pretend Street Chemists & Gifts");
+    // A shop that says it is a pharmacy is that one; a sentence, a heading or a medicine's row is none.
+    expect(fill("MAPLE EXAMPLE PHARMACY", "GENERIC DRUG CO").pharmacyName).toBe("MAPLE EXAMPLE PHARMACY");
+    expect(fill("Drug Facts", "DRUG: LISINOPRIL", "KEEP THIS DRUG AWAY").pharmacyName).toBeUndefined();
+    expect(fill("RX ONLY", "LISINOPRIL DRUG").pharmacyName).toBeUndefined();
+
+    // Such a shop is a guess, marked: a warning's row misread may say "drug" after a word too.
+    const guessed = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE DRUG", "QTY: 30"), barcodes: [] });
+    expect(guessed.doubt).toContain("pharmacyName");
+    const said = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE PHARMACY", "QTY: 30"), barcodes: [] });
+    expect(said.doubt ?? []).not.toContain("pharmacyName");
+
+    expect(fill("LISINOPRIL 10 MG TABLET", "#30").quantity).toBe("30");
+    expect(fill("Lisinopril 10 mg Tab   #45").quantity).toBe("45");
+    // A shop's own number is no count.
+    expect(fill("MAPLE EXAMPLE PHARMACY #227", "LISINOPRIL 10 MG TABLET").quantity).toBeUndefined();
+
+    expect(fill("No. 44817", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("44817");
+    expect(fill("No 7719", "RX# 4420917").rxNumber).toBe("4420917");
+
+    expect(fill("INSULIN EXAMPLE 100 UNITS/ML PEN").form).toBe("injection");
+    // An ointment is no cream, and the app has no form for it, a spray or a powder yet.
+    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("other");
+    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("other");
+    expect(fill("ESTRADIOL 0.05 MG/24 HR PATCH")).toMatchObject({ strength: "0.05 mg/24 hr", form: "patch" });
   });
 
   // Wholly made up, in the layout a turning bottle gives: directions in large print over three rows, small print
@@ -1160,4 +1599,69 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("12/04/2026", "QTY: 30").lastFilledOn).toBe("12/04/2026");
     expect(fill("DISCARD AFTER 12/04/2026", "EXP 11/01/2026", "06/01/2027").lastFilledOn).toBeUndefined();
   });
+});
+
+// Values the rules can't be sure of are filled and marked, never shown as read (B-3673).
+describe("medicationTarget's rules, filling first: what is guessed is marked", () => {
+  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];
+  const drug = "LISINOPRIL 10 MG TABLET";
+
+  it("marks a name it took from one a letter off, never a name read whole", () => {
+    for (const row of ["LISINOPRII 10 MG TABLET", "METFORNIN 500 MG TABLET"])
+      expect(doubted(row, "TAKE 1 TABLET DAILY")).toContain("name");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
+  });
+
+  it("reads a quantity with a comma whole, and marks it", () => {
+    expect(filled(drug, "Cantidad: 1,5")).toMatchObject({ values: { quantity: "1.5" }, doubt: ["quantity"] });
+    expect(filled(drug, "QTY: 1,000")).toMatchObject({ values: { quantity: "1000" }, doubt: ["quantity"] });
+    expect(doubted(drug, "QTY: 30, REFILLS: 2")).not.toContain("quantity");
+    expect(filled(drug, "QTY: 30, REFILLS: 2").values.quantity).toBe("30");
+    // The careful way ticks neither.
+    for (const row of ["Cantidad: 1,5", "QTY: 1,000"])
+      expect(target().read({ lines: linesOf(drug, row), barcodes: [] }).values.quantity).toBeUndefined();
+  });
+
+  it("marks a quantity where the label says two", () => {
+    expect(doubted(drug, "QTY: 30", "QTY: 90")).toContain("quantity");
+    expect(doubted(drug, "QTY: 30", "QTY: 30")).not.toContain("quantity");
+  });
+
+  it("marks a fill date that no word names, and one a Spanish label may say day first", () => {
+    // Of two that no word names, which one it is must be asked; one alone is the fill date (m417).
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026", "10/02/2026")).toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).not.toContain("lastFilledOn");
+    expect(
+      doubted("LISINOPRIL 10 MG TABLETA", "TOME 1 TABLETA AL DIA", "Fecha de surtido: 04/03/2026"),
+    ).toContain("lastFilledOn");
+    // Said one way only, or on a label in English: as read.
+    expect(doubted("LISINOPRIL 10 MG TABLETA", "Fecha de surtido: 04/23/2026")).not.toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "Filled: 04/03/2026")).not.toContain("lastFilledOn");
+  });
+});
+
+// The coordinator, 2026-12-24 (m367): "Mix 1 packet in water once daily" stayed "packet".
+it("directions open on every verb a label gives: to mix, sprinkle, swallow or rub, in Spanish too", () => {
+  for (const directions of [
+    "MIX 1 PACKET IN WATER ONCE DAILY",
+    "SPRINKLE 1 CAPSULE ON FOOD TWICE DAILY",
+    "SWALLOW 1 TABLET WHOLE ONCE DAILY",
+    "RUB A THIN LAYER ON THE SKIN TWICE DAILY",
+    "DISSOLVE 1 TABLET UNDER THE TONGUE ONCE DAILY",
+    "CHEW 1 TABLET TWICE DAILY",
+    "PLACE 1 PATCH ON THE SKIN ONCE DAILY",
+    "SPRAY 1 SPRAY IN EACH NOSTRIL ONCE DAILY",
+    "INSTILL 1 DROP IN EACH EYE TWICE DAILY",
+    "MEZCLE 1 SOBRE EN AGUA UNA VEZ AL DIA",
+    "DISUELVA 1 TABLETA BAJO LA LENGUA UNA VEZ AL DIA",
+    "MASTIQUE 1 TABLETA DOS VECES AL DIA",
+    "ESPOLVOREE 1 CAPSULA SOBRE LA COMIDA DOS VECES AL DIA",
+    "COLOQUE 1 PARCHE SOBRE LA PIEL UNA VEZ AL DIA",
+    "ROCIE 1 VEZ EN CADA FOSA NASAL UNA VEZ AL DIA",
+    "INSTILE 1 GOTA EN CADA OJO DOS VECES AL DIA",
+    "TRAGUE 1 TABLETA ENTERA UNA VEZ AL DIA",
+    "FROTE UNA CAPA FINA SOBRE LA PIEL DOS VECES AL DIA",
+  ])
+    expect(read("EXAMPLOL 5 MG", directions, "QTY: 30").values.directions, directions).toBe(directions);
 });

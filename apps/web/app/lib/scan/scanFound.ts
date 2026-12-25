@@ -1,3 +1,4 @@
+import type { Still } from "./readStill";
 import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
 
 // What a scan's screen is given to read with, and what it hands back. Every
@@ -37,6 +38,8 @@ export type ScanMatch<Kind extends string = ScanKind> =
 export type ScanFound<Kind extends string = ScanKind> = {
   text: string;
   readings: ScanMatch<Kind>[];
+  /** What was read (a photo, a PDF, pasted words), to read it again another way. The live camera leaves none. */
+  still?: Still;
   /** A PDF longer than was read. */
   pages?: { read: number; pages: number };
 };
