@@ -168,16 +168,7 @@ export function useScan<Kind extends string>({
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
-  /** The words this scan has seen, and whether one it hadn't came since the last reading: it is being turned. */
-  const words = useRef<{ seen: Set<string>; fresh: boolean }>({ seen: new Set(), fresh: false });
-  const see = (text: ScanText) => {
-    for (const word of wordsOf(text)) {
-      if (words.current.seen.has(word)) continue;
-      words.current.seen.add(word);
-      words.current.fresh = true;
-    }
-    live.current.see(text, now());
-  };
+  const see = (text: ScanText) => live.current.see(text, now());
   const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
@@ -211,7 +202,6 @@ export function useScan<Kind extends string>({
   const forget = () => {
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
-    words.current = { seen: new Set(), fresh: false };
     file.current = null;
     pdf.current = null;
     held.current = null;
@@ -238,7 +228,6 @@ export function useScan<Kind extends string>({
     cued.current = NOT_CUED;
     setCue(null);
     setReading(NOTHING);
-    words.current = { seen: new Set(), fresh: false };
     if (view.current) see(view.current);
   };
   /** The same thing as the last scan is in view: nothing of it is read, and what comes next starts clean. */
@@ -327,15 +316,17 @@ export function useScan<Kind extends string>({
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
-    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, words.current.fresh);
+    // Words in view: a picture blurred or moving shows next to none, and says nothing of what is still to come.
+    const inView = !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, inView);
     if (step) {
-      words.current.fresh = false;
       cued.current = step.cued;
       if (step.stops) void buzz();
       setCue(step.shows);
     }
-    if (step?.shows && step.shows !== "turn") {
-      // It stops here: a longer look only gives a worse reading the chance to unsettle a good one.
+    if (step?.shows === "enough" || step?.shows === "check") {
+      // It stops here: a longer look only gives a worse reading the chance to unsettle a good one. With a needed
+      // field still empty it only says so and reads on: whatever comes into view goes in by itself.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;

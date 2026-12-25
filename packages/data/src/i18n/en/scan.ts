@@ -12,7 +12,9 @@ export const scan = defineNamespace("scan", {
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
   enough: "Enough read. Tap Done.",
-  notAll: "Not all read. Tap Keep scanning and turn it.",
+  notAll: "Not all read yet. Turn it slowly.",
+  // The picture shows no words: held too close, a phone's camera can't focus.
+  farther: "Hold it a little farther away.",
   // Every needed value is read and one still has a "?": turning more has not helped.
   checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
