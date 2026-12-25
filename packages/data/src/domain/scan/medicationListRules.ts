@@ -124,6 +124,9 @@ const GOES_ON_HEADING =
   /^\W*(?:continue|keep|resume|still|go on|siga|contin[uú]e|seguir)(?:\s+(?:taking|these|those|the following|to take|with|tomando|estos|con))+\W*$/i;
 const IS_ACTIVE =
   /^\W*(?:active|current|taking|ongoing|continue|new|start|change[ds]?|yes|y|activ[oa]|actual|continuar|nuevo|si|sí)\W*$/i;
+/** Of those, the words that say only that it is taken as its row says: none of a start or a change. */
+const STILL_TAKEN =
+  /^\W*(?:active|current|(?:still )?taking|ongoing|continue|yes|y|activ[oa]|actual|continuar|si|sí)\W*$/i;
 /** In a column that asks what to do, the bare order. */
 const SAYS_STOP = /^\W*(?:stop|discontinue|suspender|no|n)\W*$/i;
 
@@ -381,6 +384,9 @@ const SUPPLY =
 /** Directions that open with one whole one taken at a time: "1 twice daily", "Take one tablet at night". */
 const ONE_TAKEN =
   /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))(?!.*(?:,|;|\b(?:and|then|or|y|luego|o)\b).*(?:\d|\b(?:two|three|four|dos|tres)\b))/iu;
+/** The time of day a grid's column puts before the amount taken then. */
+const TIME_BEFORE =
+  /^\W*(?:\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper)\W+/i;
 /** Any amount said in directions: a number, a fraction, a number in words. */
 const AMOUNT =
   /\d|½|¼|(?<![\p{L}])(?:half|quarter|third|one|two|three|four|five|six|media|medio|mitad|una?|dos|tres|cuatro)(?![\p{L}])/iu;
@@ -460,7 +466,8 @@ const HOW_HEAD = HEADS.find(([kind]) => kind === "directions")![1];
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
   /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm|a m|p m)|[012]?\d \d{2}|[012]\d{3}|am|pm|a m|p m|day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
-type Header = readonly { place: PagePlace; kind: Kind; time?: string; over?: string }[];
+/** `unnamed`: the column's top is words no rule knows, so each cell under it is known by what it holds. */
+type Header = readonly { place: PagePlace; kind: Kind; time?: string; over?: string; unnamed?: true }[];
 /** How much and nothing more, as a grid's cell says it: "1", "½", "two". */
 const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media)\W*$/iu;
 
@@ -513,6 +520,7 @@ const headerOf = (row: PageRow): Header | null => {
           untold && "schedule" in cell && cell.schedule
             ? ("directions" as const)
             : ((cell.kind === "reason" && ended ? undefined : cell.kind) ?? "unknown"),
+        ...(!cell.kind && { unnamed: true as const }),
       }))
     : null;
 };
@@ -967,6 +975,22 @@ const isPlain = (text: string) =>
       SIG.test(word) ||
       ROUTE_SAID.has(word),
   );
+/** How long a supply lasts, and nothing of how it is taken: "30 days". */
+const SUPPLY_LENGTH = /^\W*\d+\s*(?:days?|weeks?|months?|d[ií]as?|semanas?|mes(?:es)?)\W*$/i;
+/**
+ * Whether a table's cell says how a medicine is taken and nothing else, whatever stands over its column: plain
+ * words of directions that open as directions do, or a time of day. A bare number may count anything. `verbs`:
+ * whether one that opens with a verb counts; beside a column for the directions it is a second order, and unknown.
+ */
+const saysHowAlone = (text: string, verbs: boolean) => {
+  const said = words(text).join(" ");
+  return (
+    /\p{L}{2}/u.test(said) &&
+    isPlain(text) &&
+    !SUPPLY_LENGTH.test(text) &&
+    (TIME_HEAD.test(said) || (holdsHow(text) && ((verbs && startsDirections(text)) || opensVerbless(text))))
+  );
+};
 /**
  * Plain directions without the few words at their end that say what for ("… as needed for chest pain"): a
  * reason is no word of another row, where it says nothing of state.
@@ -1661,9 +1685,17 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         startsDirections(text.slice(index).replace(/^[\s,;:|–—-]+/, "")),
       );
     for (const { line, place } of linesAsRead(rows)) {
-      const kind = header ? kindAt(place, header) : undefined;
-      if (header && runsInto(place, header)) unsure = true;
+      const column = header ? headAt(place, header) : undefined;
       let whole = line.text.trim();
+      // Under a top nobody knows ("Amount", "Things"), a cell that is plainly how a medicine is taken is that,
+      // in the order the columns stand. Any other stays unknown, and leaves its row for a look.
+      // Under "Route", the way in and nothing else ("PO", "by mouth") is a part of how it is taken too.
+      const kind =
+        (column?.unnamed && saysHowAlone(whole, !header?.some((head) => head.kind === "directions"))) ||
+        (column?.kind === "route" && /\p{L}/u.test(whole) && words(whole).every((word) => ROUTES.has(word)))
+          ? ("directions" as const)
+          : column?.kind;
+      if (header && runsInto(place, header)) unsure = true;
       // "… 1 al día. Sin resurtidos.": the pharmacy's word about the supply, as a sentence after the rest.
       const supplied = /^(.*[.;])\s+([^.;]+?)\.?\s*$/.exec(whole);
       if (supplied && SUPPLY_ONLY.test(supplied[2]!)) {
@@ -1769,8 +1801,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         continue;
       }
       if (kind === "status") {
-        if (said(statusOf(whole, true), false)) statusRead = true;
-        else if (/[\p{L}\d]/u.test(whole)) statusUnread = true;
+        if (said(statusOf(whole, true), false)) {
+          statusRead = true;
+          // "Continue", "Taking": the column's own answer, read whole, is no word left over.
+          if (STILL_TAKEN.test(whole)) excused.push(whole);
+        } else if (/[\p{L}\d]/u.test(whole)) statusUnread = true;
         continue;
       }
       // "Stop taking: Warfarin 5 mg": the line is the medicine, stopped.
@@ -2177,7 +2212,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // the strength of that one; and where they give no amount at all ("10 mg", "PO", "daily"), it is all the page
     // says of how much. A half, a quarter or two leave it in doubt.
     const how = values.directions ?? "";
-    if (doseRead && !ONE_TAKEN.test(how) && AMOUNT.test(how)) doubted.add("strength");
+    // After a time of day ("7 AM 1 tablet") the amount stands behind it.
+    const amount = how.replace(TIME_BEFORE, "");
+    if (doseRead && !ONE_TAKEN.test(amount) && AMOUNT.test(amount)) doubted.add("strength");
     // The name as printed, when the rules found none: for the person to read and type.
     const top = kept[0]?.text ?? "";
     if (!values.name && !unsureOf.has("name") && !values.nameRead) {

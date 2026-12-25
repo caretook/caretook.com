@@ -729,9 +729,9 @@ Sertraline\t50 mg\t1 tablet\tevery morning\tPO
 Gabapentin\t300 mg\t1 capsule\tthree times daily\tPO
 `),
     rows: [
-      row("Amlodipine", "5 mg", "1 tablet daily"),
-      row("Sertraline", "50 mg", "1 tablet every morning"),
-      row("Gabapentin", "300 mg", "1 capsule three times daily"),
+      row("Amlodipine", "5 mg", "1 tablet daily PO"),
+      row("Sertraline", "50 mg", "1 tablet every morning PO"),
+      row("Gabapentin", "300 mg", "1 capsule three times daily PO"),
     ],
   },
   {
@@ -932,10 +932,10 @@ Furosemide | 20 mg | Oral | Every morning | Swelling
 `,
     ),
     rows: [
-      row("Lisinopril", "10 mg", "Once daily"),
-      row("Metformin", "500 mg", "Twice daily with meals"),
-      row("Albuterol", "90 mcg", "Every 4 hours as needed"),
-      row("Furosemide", "20 mg", "Every morning"),
+      row("Lisinopril", "10 mg", "Oral Once daily"),
+      row("Metformin", "500 mg", "Oral Twice daily with meals"),
+      row("Albuterol", "90 mcg", "Inhaled Every 4 hours as needed"),
+      row("Furosemide", "20 mg", "Oral Every morning"),
     ],
   },
   {
@@ -949,10 +949,10 @@ Atorvastatin\t40 mg\tPO\tQHS\tcholesterol\tLark
 Warfarin\t5 mg\tPO\tDaily at 5 PM\tAFib\tOkafor
 `),
     rows: [
-      row("Amlodipine", "5 mg", "Daily"),
-      row("Gabapentin", "300 mg", "TID"),
-      row("Atorvastatin", "40 mg", "QHS"),
-      row("Warfarin", "5 mg", "Daily at 5 PM"),
+      row("Amlodipine", "5 mg", "PO Daily"),
+      row("Gabapentin", "300 mg", "PO TID"),
+      row("Atorvastatin", "40 mg", "PO QHS"),
+      row("Warfarin", "5 mg", "PO Daily at 5 PM"),
     ],
   },
   {
@@ -2055,9 +2055,9 @@ Sertraline | 50 mg | PO | at bedtime
 `,
     ),
     rows: [
-      row("Lisinopril", "10 mg", "daily"),
-      row("Metformin", "500 mg", "twice daily"),
-      row("Sertraline", "50 mg", "at bedtime"),
+      row("Lisinopril", "10 mg", "PO daily"),
+      row("Metformin", "500 mg", "PO twice daily"),
+      row("Sertraline", "50 mg", "PO at bedtime"),
     ],
   },
 ];

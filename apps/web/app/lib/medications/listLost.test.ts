@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listedNames, nameLists } from "./drugNames";
 
-// Two things a row must never be sure of: a dose taken for a strength (an insulin's units), and a row that
-// lost words (the way in, said in a cell no value takes). Read with the names the app has. Every page is made up.
+// What a row must never be sure of: a dose taken for a strength (an insulin's units). Read with the names
+// the app has. Every page is made up.
 
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
@@ -73,26 +73,8 @@ describe("a few units are a dose, never a strength", () => {
   });
 });
 
-describe("the way in, said in a cell of its own, holds its row for a look", () => {
-  it.each([
-    [
-      "before the name",
-      ["Route\tMedication\tStrength\tDirections", "By mouth\tLisinopril\t10 mg\t1 tablet daily"],
-    ],
-    [
-      "after the strength",
-      ["Medication\tStrength\tRoute\tDirections", "Lisinopril\t10 mg\tPO\t1 tablet daily"],
-    ],
-    [
-      "at the row's end",
-      ["Medication\tStrength\tDirections\tVia", "Lisinopril\t10 mg\t1 tablet daily\tBy mouth"],
-    ],
-  ])("%s", (_, page) => {
-    const row = rowOf("Lisinopril", [...page, "Metformin\t500 mg\t\t"])!;
-    expect(row.reading.values.strength).toBe("10 mg");
-    expect(row.doubt).toBe("unsure");
-  });
-
+// The way in, in a cell of its own, goes into the directions now: `listTables.test.ts`.
+describe("a column for the way in", () => {
   it("an empty cell under it holds nothing", () => {
     const page = [
       "Route\tMedication\tStrength\tDirections",
