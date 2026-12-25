@@ -134,7 +134,12 @@ export function fillFromScan({
     const last = before[role]?.value;
     if ((isId || isNew) && (isId !== (last?.id ?? "") || isNew !== last?.newName)) continue;
     const value = suggestProvider(providers, role, scan[from]);
-    if (value.id || value.newName || isId || isNew) fill[role] = { value, scan: turn };
+    if (value.id || value.newName || isId || isNew)
+      fill[role] = {
+        value,
+        scan: turn,
+        ...((value.id || value.newName) && scan.doubt?.includes(from) && { doubt: true }),
+      };
   }
 
   if (!touched.type && (scan.type || before.type))
