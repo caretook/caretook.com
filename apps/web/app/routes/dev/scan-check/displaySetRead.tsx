@@ -85,10 +85,15 @@ const addDone = (a: Counts, b: Counts): Counts => ({
   stopped: b.stopped,
 });
 
+/**
+ * One read at a time, whichever mount of this screen began it: a read goes on to the end of its picture after
+ * the screen is left, and the phone holds one picture.
+ */
+const reading = { current: false };
+
 export function DisplaySetRead() {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reading = useRef(false);
   const left = useRef(false);
 
   useEffect(() => {
@@ -100,7 +105,7 @@ export function DisplaySetRead() {
   }, []);
 
   async function read(folder: string | null) {
-    if (reading.current) return;
+    if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
     reading.current = true;
     setBusy(true);
     setSaid("Reading… the screen stays on by itself.");

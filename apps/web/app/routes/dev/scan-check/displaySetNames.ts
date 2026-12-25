@@ -80,6 +80,3 @@ export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
  * another mark (an earlier try's) are asked again.
  */
 export const DISPLAY_ANSWERS_ASKS = "display-photo-1" as const;
-/** How often each question is asked of a set's picture: the kind always twice, so it is scored on every one. */
-export const SET_KIND_ASKS = 2;
-export const SET_LIST_ASKS = 3;

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { VITALS, vitalDetailsZSchema } from "../../db/schema/timeline/vitals";
 import {
-  DISPLAY_FIELDS,
   DISPLAY_RANGES,
   DISPLAY_TEMPERATURES,
   DISPLAY_WEIGHTS,
   type DisplayField,
+  DISPLAY_ASKS,
   displayKind,
+  kindAnswersAgree,
   displayReadings,
   nameAnswer,
   nameDisplay,
@@ -381,5 +382,22 @@ it("keeps every naming range inside the form's hard limits", () => {
   const heavy = VITALS.weight.fields[0]!;
   expect(DISPLAY_WEIGHTS[0]).toBeGreaterThanOrEqual(heavy.min);
   expect(DISPLAY_WEIGHTS[1] * 0.45359237).toBeLessThanOrEqual(heavy.max);
-  expect(Object.keys(DISPLAY_FIELDS)).toEqual(["cuff", "oximeter", "thermometer", "scale"]);
+});
+
+it("several whole numbers with no unit to pick one name no weight or temperature", () => {
+  // A scale's weight beside another measure, each transcribed right: joined they would make up a reading.
+  expect(nameAnswer("scale", "65\n24").values).toEqual({});
+  expect(nameAnswer("scale", "70.5\n1").values).toEqual({});
+  expect(nameAnswer("thermometer", "98\n61").values).toEqual({});
+  expect(nameDisplay("scale", ["65\n24", "65\n24", "65\n24"])).toEqual({ values: {}, look: ["weight"] });
+  // A digit a line is still one number, and a unit still picks its row.
+  expect(nameAnswer("scale", "7\n0\n.\n5\nkg").values).toEqual({ weight: 70.5 });
+  expect(nameAnswer("scale", "70.5 kg\n24").values).toEqual({ weight: 70.5 });
+});
+
+it("the kind's answers agree when they all say the same, however written", () => {
+  expect(kindAnswersAgree(["cuff", " Cuff\n"])).toBe(true);
+  expect(kindAnswersAgree(["cuff", "oximeter"])).toBe(false);
+  expect(kindAnswersAgree(["cuff", null])).toBe(false);
+  expect(DISPLAY_ASKS).toEqual({ kind: 2, list: 3 });
 });

@@ -1,8 +1,7 @@
+import { DISPLAY_ASKS } from "@caretook/data/domain";
 import {
   DISPLAY_ANSWERS_ASKS,
   DISPLAY_ANSWERS_KIND,
-  SET_KIND_ASKS,
-  SET_LIST_ASKS,
   TEXT_ANSWERS_ASKS,
   TEXT_ANSWERS_KIND,
 } from "./displaySetNames";
@@ -106,8 +105,8 @@ export async function readSet(
           done.unread += 1;
           continue;
         }
-        for (let ask = 0; ask < SET_KIND_ASKS; ask += 1) kindRuns.push(await run("kind"));
-        for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) kindRuns.push(await run("kind"));
+        for (let ask = 0; ask < DISPLAY_ASKS.list; ask += 1) listRuns.push(await run("list"));
       } finally {
         await asker.drop();
       }

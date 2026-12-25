@@ -155,8 +155,7 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
     (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
   );
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
-  const names: readonly Whole[] =
-    kind === "cuff" ? ["systolic", "diastolic", "heartRate"] : ["spo2", "heartRate"];
+  const names = DISPLAY_FIELDS[kind] as readonly Whole[];
   // A cuff and an oximeter show whole numbers: a decimal number beside them (an oximeter's small second figure)
   // is no reading, and neither is the digit after a point on a line of its own.
   const pointed = kept.some((row) => row.fraction);
@@ -297,6 +296,9 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   // A unit beside one digit of a digit-a-line answer names no number by itself.
   const named = said.length === 1 && (said[0]?.digits.length ?? 0) > 1;
   const picked = named ? said : rows.filter((row) => !whole.includes(row.label));
+  // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
+  // pick one (a scale's weight beside another measure) name nothing.
+  if (picked.length > 1 && picked.some((row) => row.digits.length > 1)) return { values: {}, several: [] };
   const text = picked
     .map((row) => row.text)
     .join("")
@@ -347,7 +349,17 @@ export function nameDisplay(
 /** A pound in kilograms, exactly. */
 const KG_PER_LB = 0.45359237;
 
-const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer", "scale"];
+const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
+
+/**
+ * How often a photo is asked each question: the kind twice (once more when those differ), the list three
+ * times. In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
+ */
+export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
+
+/** Whether the kind's answers all say the same, so no further ask is made. */
+export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>
+  new Set(answers.map((answer) => answer?.trim().toLowerCase())).size <= 1;
 
 /**
  * Which kind the model's kind answers say: a kind at least two answers name, as long as no answer names another

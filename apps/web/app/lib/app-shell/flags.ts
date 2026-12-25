@@ -43,25 +43,23 @@ export const FLAGS = {
     description: "Jot's own microphone in the iPhone app (off until a try on a phone passes)",
     production: false,
   },
-  // One a kind of device, so a kind that fails its photos doesn't hold the others (lib/scan/displayRead.ts).
+  // A photo of a device's screen into a vital, on iPhones with Apple's own model: one a kind of device, so a
+  // kind that fails its photos doesn't hold the others; each off until the user's own photos of it pass
+  // (lib/scan/displayRead.ts).
   cuffScan: {
-    description:
-      "Scan a photo of a blood pressure cuff's screen into a vital (iPhones with Apple's own model; off until the user's own photos pass)",
+    description: "Scan a blood pressure cuff's screen",
     production: false,
   },
   oximeterScan: {
-    description:
-      "Scan a photo of a pulse oximeter's screen into a vital (iPhones with Apple's own model; off until the user's own photos pass)",
+    description: "Scan a pulse oximeter's screen",
     production: false,
   },
   thermometerScan: {
-    description:
-      "Scan a photo of a thermometer's screen into a vital (iPhones with Apple's own model; off until the user's own photos pass)",
+    description: "Scan a thermometer's screen",
     production: false,
   },
   scaleScan: {
-    description:
-      "Scan a photo of a scale's screen into a vital (iPhones with Apple's own model; off until the user's own photos pass)",
+    description: "Scan a scale's screen",
     production: false,
   },
 } satisfies Record<string, FlagSpec>;

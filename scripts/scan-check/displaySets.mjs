@@ -31,15 +31,15 @@ import {
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
-  SET_KIND_ASKS,
-  SET_LIST_ASKS,
   TEXT_SET_NAMES,
   TEXT_SETS,
   TEXT_SETS_ALL,
 } from "../../apps/web/app/routes/dev/scan-check/displaySetNames.ts";
 import {
+  DISPLAY_ASKS,
   DISPLAY_FIELDS,
   displayKind,
+  kindAnswersAgree,
   nameDisplay,
 } from "../../packages/data/src/domain/scan/displayNamer.ts";
 import {
@@ -172,14 +172,13 @@ export function readSet(dir, set) {
 }
 
 const texts = (runs) => runs.map((run) => (typeof run?.text === "string" ? run.text : null));
-const same = (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase();
 
 /** The asks the app makes of a photo, of the ones a set's read made: the kind twice (a third time only when the two differ and there is one), the list three times. */
 function appAsks(model) {
   const kinds = Array.isArray(model.kindRuns) ? model.kindRuns : [];
-  const [first, second] = texts(kinds);
-  const kindRuns = kinds.slice(0, kinds.length > SET_KIND_ASKS && !same(first, second) ? 3 : SET_KIND_ASKS);
-  return { kindRuns, listRuns: model.listRuns.slice(0, SET_LIST_ASKS) };
+  const asked = texts(kinds).slice(0, DISPLAY_ASKS.kind);
+  const kindRuns = kinds.slice(0, DISPLAY_ASKS.kind + (kindAnswersAgree(asked) ? 0 : 1));
+  return { kindRuns, listRuns: model.listRuns.slice(0, DISPLAY_ASKS.list) };
 }
 
 const emptyGroup = () => ({

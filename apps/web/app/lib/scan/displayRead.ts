@@ -1,6 +1,6 @@
 import type { DisplayField, DisplayKind, DisplayUnit } from "@caretook/data/domain";
 
-import { displayKind, nameDisplay } from "@caretook/data/domain";
+import { DISPLAY_ASKS, displayKind, kindAnswersAgree, nameDisplay } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import type { FlagName } from "~/lib/app-shell/flags";
 
@@ -15,7 +15,7 @@ import { uprightJpeg } from "./displayPicture";
 // logged, and nothing is saved: a reading goes to a check, beside its photo, first.
 
 /** How many times the numbers are listed: every one must agree. */
-export const LIST_ASKS = 3;
+export const LIST_ASKS = DISPLAY_ASKS.list;
 
 /** What the rules made of the answers: `look` are the fields left for the person; `unit` a temperature's. */
 export type DisplayNamed = {
@@ -50,9 +50,9 @@ async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<Displ
     if (!(await holdPicture(base64))) return { failed: true };
     let kind = known ?? null;
     if (!kind) {
-      const said = [await askPicture("kind"), await askPicture("kind")];
-      if (said[0]?.trim().toLowerCase() !== said[1]?.trim().toLowerCase())
-        said.push(await askPicture("kind"));
+      const said: (string | null)[] = [];
+      for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await askPicture("kind"));
+      if (!kindAnswersAgree(said)) said.push(await askPicture("kind"));
       kind = displayKind(said);
       if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
     }
