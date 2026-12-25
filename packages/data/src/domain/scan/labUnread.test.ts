@@ -2990,7 +2990,7 @@ describe("a footnote's sign at a name's end, a result in words, and lines pasted
     ).toMatch(/^Nucleated Red Blood Cells 0 /);
   });
 
-  it("lines pasted with no tabs under a tabbed table are rows by their own shape, not the end of a name", () => {
+  it("lines pasted with no tabs under a tabbed table are rows by their own shape, for a look, not the end of a name", () => {
     expect(
       readAsIs(
         pastedText(
@@ -3010,7 +3010,8 @@ describe("a footnote's sign at a name's end, a result in words, and lines pasted
     ).toEqual([
       ["Ferritin 61 ng/mL 30-400", false],
       ["Transferrin 250 mg/dL 200-360", false],
-      ["Haptoglobin 120 mg/dL 30-200", false],
+      // Nothing but its shape says such a line is a result (a goal or a cut-off stands so too): for a look.
+      ["Haptoglobin 120 mg/dL 30-200", true],
       ["Ceruloplasmin 28 mg/dL 20-35", true],
     ]);
   });
@@ -3077,5 +3078,114 @@ describe("a page's own furniture is no row, and a header's wrapped cell still na
         ...body,
       ),
     ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});
+
+describe("what a second reader set to break the ordinary-report rules found", () => {
+  const D = "Collected: 03/04/2026";
+  const H = "Test\tResult\tFlag\tReference Range\tUnits";
+  const rows = (...lines: string[]) =>
+    readAsIs(pastedText(lines.join("\n"))).map((row) => [
+      said({ ...row.reading.values, day: undefined }),
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+  const ticked = (...lines: string[]) => rows(...lines).flatMap(([row, doubt]) => (doubt ? [] : [row]));
+
+  it("a note in a result's shape under a table ticks nothing: a goal, an earlier value, a cut-off with its flag", () => {
+    const table = [D, H, "Glucose\t98\t\t70-99\tmg/dL", "Sodium\t140\t\t135-145\tmmol/L"];
+    for (const line of [
+      "Previous glucose: 105 mg/dL (70-99)",
+      "Glucose >126 mg/dL High",
+      "Fasting glucose goal 100 mg/dL 70-130",
+      "Trimester 1 0.1-2.5 mIU/L",
+      "Suite 200 A",
+    ])
+      expect(ticked(...table, line), line).toEqual(["Glucose 98 mg/dL 70-99", "Sodium 140 mmol/L 135-145"]);
+    // A wrapped name's end with a number in it is still the name's, and the row for a look.
+    expect(rows(D, H, "Cancer Antigen\t45\tH\t30-40\tng/mL", "(CA) 125 High")).toEqual([
+      ["Cancer Antigen (CA) 125 High 45 ng/mL 30-40 high", "name"],
+    ]);
+  });
+
+  it('a row of words is no second table\'s header while rows of the table go on under it; "None" is a value', () => {
+    expect(
+      rows(
+        D,
+        H,
+        "pH\t6.0\t\t5.0-8.0\t",
+        "Platelet Estimate\tAdequate\t\tAdequate\t",
+        "Bacteria\tNone\t\tNone seen\t/HPF",
+        "RBC\t2\t\t0-3\t/HPF",
+      ).map(([row]) => row),
+    ).toEqual([
+      "pH 6.0 5.0-8.0",
+      "Platelet Estimate Adequate Adequate",
+      "Bacteria None /HPF None seen",
+      "RBC 2 /HPF 0-3",
+    ]);
+    // Another table's header still ends the lab's: nothing of a medicine list is read.
+    expect(
+      rows(D, H, "pH\t6.0\t\t5.0-8.0\t", "Medication\tDose\tFrequency", "Aspirin\t81 mg\tdaily").map(
+        ([row]) => row,
+      ),
+    ).toEqual(["pH 6.0 5.0-8.0"]);
+  });
+
+  it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
+    expect(
+      ticked(
+        ...[D, "Test\tResult\tUnits", "Reference Interval", "Metabolic Panel", "70-99", "Glucose\t98\tmg/dL"],
+        ...["135-145", "Sodium\t140\tmmol/L", "3.5-5.1", "Potassium\t4.0\tmmol/L"],
+      ),
+    ).toEqual([]);
+    // With no heading at all, the last row may have lost its range to the row over it.
+    expect(
+      ticked(D, "Test\tResult\tUnits", "70-99", "Glucose\t98\tmg/dL", "135-145", "Sodium\t140\tmmol/L"),
+    ).toEqual([]);
+  });
+
+  it('a value under a label that opens on "<" and letters is still a row, for a look', () => {
+    expect(
+      rows(
+        ...[D, "Glucose", "98 mg/dL", "Reference: 70 - 99 mg/dL", "Hepatitis C RNA", "Result: <LLOQ"],
+        ...["Reference range: Not detected", "Sodium", "140 mmol/L", "Reference: 135 - 145 mmol/L"],
+      ).map(([row]) => row),
+    ).toContain("Hepatitis C RNA <LLOQ Not detected");
+  });
+
+  it("a raised digit after a letter or two is the name's own; signs together come off together", () => {
+    const names = rows(
+      D,
+      H,
+      "Complement C³\t100\t\t80-170\tmg/dL",
+      "Complement C⁴\t30\t\t15-45\tmg/dL",
+      "Vitamin B¹²\t400\t\t232-1245\tpg/mL",
+      "Chloride¹\t101\t\t98-107\tmmol/L",
+      "Calcium¹,²\t9.4\t\t8.6-10.2\tmg/dL",
+      "Glucose*†\t150\tH\t70-99\tmg/dL",
+    );
+    expect(names.map(([row, doubt]) => [row.split(" ").slice(0, -3).join(" "), doubt])).toEqual([
+      ["Complement C³", "name"],
+      ["Complement C⁴", "name"],
+      ["Vitamin B¹²", "name"],
+      ["Chloride", ""],
+      ["Calcium", ""],
+      ["Glucose 150", ""],
+    ]);
+  });
+
+  it("a sign nothing explains on a value outside its own range, with no flag, leaves the flag for a look", () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Potassium†\t5.9\t\t3.5-5.1\tmmol/L",
+        "Sodium†\t140\t\t135-145\tmmol/L",
+        "Values marked † are outside the reference range",
+      ),
+    ).toEqual([
+      ["Potassium 5.9 mmol/L 3.5-5.1", "flag"],
+      ["Sodium 140 mmol/L 135-145", ""],
+    ]);
   });
 });
