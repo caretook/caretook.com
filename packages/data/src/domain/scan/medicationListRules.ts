@@ -424,7 +424,7 @@ type Kind =
 const HEADS: readonly [Kind, RegExp][] = [
   [
     "name",
-    /^(?:medications?|medicines?|meds?|drugs?|(?:medication |medicine |med |drug |generic )?names?|generic|item|product|description|medicamentos?|nombre)$/,
+    /^(?:medications?|medicines?|meds?|drugs?|(?:medication |medicine |med |drug |generic )?names?|names? of (?:the )?(?:medication|medicine|drug)|generic|item|product|description|medicamentos?|nombre)$/,
   ],
   ["strength", /^(?:strength|str|strgth|concentracion|potencia)$/],
   ["dose", /^(?:dose|dosage|dosis|amount|how much|cuanto)$/],
