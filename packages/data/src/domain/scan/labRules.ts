@@ -71,9 +71,13 @@ const DIGITS = String.raw`(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})`;
 /** A printed date, in any of the forms read. */
 const DATE = `(?:${[YEAR_FIRST, DAY_MONTH, MONTH_DAY, DAY_MONTH_SHORT, DAY_MONTH_SPACED, DIGITS].join("|").replace(/\((?!\?)/g, "(?:")})`;
 
-const whole = (form: string) => new RegExp(`^${form}(?![\\d/-])`);
+// A year of two digits with a colon after it is a time's hour ("4 Mar 08:15").
+const whole = (form: string) => new RegExp(`^${form}(?![\\d/-]|:\\d)`);
 const day = (year: string | number, month: number, date: string | number) =>
-  month ? printedDay(`${month}/${Number(date)}/${Number(year)}`) : null;
+  // A year no report has is a time or a count read as one ("Mar 4 0815").
+  month && Number(year) >= 1900 && Number(year) <= 2100
+    ? printedDay(`${month}/${Number(date)}/${Number(year)}`)
+    : null;
 
 /**
  * The day a printed date says (2026-12-03), read from the start of `text`; null for no date, and for one whose
@@ -94,7 +98,8 @@ export function labDay(text: string, foreign = foreignDates): string | null {
   const short = whole(DAY_MONTH_SHORT).exec(said) ?? whole(DAY_MONTH_SPACED).exec(said);
   if (short) return day(2000 + Number(short[3]), monthOf(short[2]!), short[1]!);
   const digits = whole(DIGITS).exec(said);
-  if (!digits) return null;
+  // One mark through a date: "03/04-03/05/2026" is two days, not one.
+  if (!digits || !/^\d+([-/.])\d+\1/.test(said)) return null;
   const [first, second] = [Number(digits[1]), Number(digits[2])];
   const year = digits[3]!.length === 2 ? 2000 + Number(digits[3]) : Number(digits[3]);
   if (first > 12 && second > 12) return null;
@@ -204,12 +209,23 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             /(?:\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
             (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
-          if (rank > 0 || placed) found.push({ rank, row: at, day: labDay(inLine[1]!) });
+          // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
+          const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
+          if (rank > 0 || placed) found.push({ rank, row: at, day: timed ? null : labDay(inLine[1]!) });
           continue;
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
         if (tableOf(row)) continue;
         const below = rows[at + 1];
+        // Labels in a stack over their values in a stack ("DOB:" / "Collected:" / a date / a date), and a row
+        // of labels over fewer values: nothing says which date is whose.
+        const over = at > 0 && rows[at - 1]!.cells.length === 1 ? foldLine(rows[at - 1]!.text) : "";
+        const stacked =
+          cells.length === 1 &&
+          !!over &&
+          !/\d/.test(over) &&
+          (/:$/.test(rows[at - 1]!.text.trim()) || NOT_THE_DAY.test(over) || /\b(?:date|fecha)\b/.test(over));
+        if (stacked || (below && below.cells.length < cells.length)) continue;
         cells.forEach((cell, i) => {
           if (!below || !new RegExp(`^(?:${pattern})[ :.]*$`).test(cell)) return;
           const place = row.places[i]!;
@@ -242,7 +258,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
 }
 
 const NOT_THE_DAY =
-  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form|expected|repeat|requested|planned|future|pending|to be)\b/;
+  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form|expected|repeat|requested|planned|future|pending|to be|previously|not|re|recommended|medication|dose|vitals|x-ray|xray|photo|vaccine|copay|payment|balance|pregnancy|eye|insurance|physical)\b/;
 
 // ---------------------------------------------------------------------------
 // Cells
@@ -916,6 +932,7 @@ const NO_LABELS: ReadonlySet<string> = new Set();
 const NAME_WORDS = 6;
 
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
+const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
   /** Dots leading across from a name to its value part them, and are nobody's. */
   const undotted = (text: string) => text.replace(/(?:\s*[.·…_]){3,}\s*/g, " ").trim();
@@ -971,7 +988,8 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   );
   return {
     values: { name: found.name, ...values },
-    unsure: over || mended || !!row.unsure || skipped,
+    // A name that ends on a mark has the flag a line prints before its value ("Glucose H 112"): for a look.
+    unsure: over || mended || !!row.unsure || skipped || NAME_MARK.test(found.name),
     proof: proof && !over,
     half,
     source: row.text,
@@ -1707,6 +1725,8 @@ const isSureUnit = (unit: string) =>
   !/[/^]$/.test(unit) &&
   // A capital I or a bar where a unit has its L ("ng/mI") is a letter read wrong.
   !/[a-zµ]I$|\|/.test(unit) &&
+  // A flag's letter beside the unit or in its place ("L mmol/L", "mmol/L L", "L") is no litre.
+  !/^[HL](?: \S|$)|\S [HL]$/.test(unit) &&
   unit.split(/\s+/).length <= 2 &&
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || UNIT_WORD.test(word));
 /** A number as printed, its decimal mark a point or a comma, or NaN: "36,0" is 36, and "1,234" may be either. */
@@ -2061,7 +2081,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
    */
   const otherDays = (at: number) => {
     const line = foldLine(rows[at]!.text);
-    const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}`, "g"))].map((date) => labDay(date[0]));
+    const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))].map((date) =>
+      labDay(date[0]),
+    );
     // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
     const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
     return days.length ||
@@ -2080,7 +2102,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!chosen?.day) return { day: null, mixed: true };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
-    if (proved.some((date) => date.day !== chosen.day)) return { day: null, mixed: true };
+    // The nearest stays as what the page gave, in doubt: the review shows each day over its rows, and no
+    // one pick answers for both.
+    if (proved.some((date) => date.day !== chosen.day)) return { day: chosen.day, mixed: true };
     // A date under the row is its day only while no row is read under that date (see `late`).
     if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
     // Any line with a date of another day (one that can't be read too) between the rows read under the

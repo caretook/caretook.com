@@ -129,6 +129,8 @@ export type ReviewCompact<Key extends string> = {
 export type ReviewGroups<Key extends string> = {
   of: (values: Partial<Record<Key, string>>) => string;
   title: (key: string) => string;
+  /** The field a group is of (a row's day): in doubt in a row, its mark stands on the row's own heading word. */
+  by?: Key;
   count: (count: number) => string;
   /** One record's check only: a heading's "Tick all" is there from this many rows to tick. */
   tickFrom?: number;
@@ -228,11 +230,16 @@ function PageReview<Key extends string>({
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
-  /** The rows the page's day is said for: those in doubt by it as the review opened. */
+  /**
+   * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
+   * page gave stays the row's, in doubt, for the person's own look: one pick never writes over it.
+   */
   const [dayRows] = useState(
     () =>
       new Set(
-        opened.filter((row) => !!day?.settles && row.unsure.includes(day.settles)).map((row) => row.id),
+        opened
+          .filter((row) => !!day?.settles && row.unsure.includes(day.settles) && !row.values[day.settles])
+          .map((row) => row.id),
       ),
   );
   /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
@@ -395,6 +402,7 @@ function PageReview<Key extends string>({
         words={words}
         compact={compact!}
         tag={tag}
+        tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
         aside={dayOnly(row)}
         error={error}
@@ -624,6 +632,8 @@ type ItemProps<Key extends string> = {
   error?: string;
   /** The heading a row stands away from (its date), said on the row. */
   tag: string | null;
+  /** That heading is the row's own value in doubt (its day): the mark stands on it, and says what to check. */
+  tagDoubt?: boolean;
   /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
   look?: boolean;
   /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
@@ -702,6 +712,7 @@ function ReviewItem<Key extends string>({
   words,
   error,
   tag,
+  tagDoubt,
   look,
   aside,
   onOpen,
@@ -792,10 +803,12 @@ function ReviewItem<Key extends string>({
             );
           })}
         </div>
-        <Badges badges={badgesOf(row, tickable, shown.some(doubted), !!aside, words, t)} />
+        <Badges badges={badgesOf(row, tickable, shown.some(doubted) || !!tagDoubt, !!aside, words, t)} />
         {tag && (
-          <p className="text-muted text-sm" data-scan-tag="">
+          <p className="text-muted flex items-center gap-1 text-sm" data-scan-tag="">
+            {tagDoubt && <Doubt />}
             {tag}
+            {tagDoubt && <span className="sr-only">{t("review.inDoubt")}</span>}
           </p>
         )}
         {note && (
@@ -829,6 +842,7 @@ function CompactItem<Key extends string>({
   compact,
   error,
   tag,
+  tagDoubt,
   look,
   aside,
   onOpen,
@@ -940,10 +954,12 @@ function CompactItem<Key extends string>({
             data-scan-rest=""
             onClick={() => onOpen(restKey)}
           >
-            {/* The "?" stands right before what is in doubt, never before the row's day. */}
+            {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
+            {tagDoubt && <Doubt />}
             {tag && (
               <span className="shrink-0" data-scan-tag="">
                 {tag}
+                {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
                 {under ? " ·" : ""}
               </span>
             )}
@@ -989,7 +1005,7 @@ function CompactItem<Key extends string>({
           </div>
         )}
         <div className="empty:hidden pb-2">
-          <Badges badges={badgesOf(row, tickable, !!asked, !!aside, words, t)} />
+          <Badges badges={badgesOf(row, tickable, !!asked || !!tagDoubt, !!aside, words, t)} />
         </div>
         {note && (
           <p className="pb-1 text-sm" data-scan-note="">

@@ -136,12 +136,6 @@ export default function LabReportScan({
   };
   const count = listed.found.length;
   const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
-  const doubtedDays = new Set(
-    listed.found.flatMap(({ reading }) =>
-      // With no day read, the doubt is on the date the page names and nobody could tell.
-      reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
-    ),
-  );
   // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's is picked in
   // the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as they are.
   // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
@@ -200,8 +194,9 @@ export default function LabReportScan({
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
       groups={{
         of: ({ day }) => day ?? "",
-        // A date that may be another report's carries the "?" its rows are unticked for.
-        title: (day) => `${day ? dayWord(day) : said("labs.noDay")}${doubtedDays.has(day) ? " ?" : ""}`,
+        // A date that may be another report's carries the doubt's mark on each of its rows (`by`).
+        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
+        by: "day",
         count: (count) => said("labs.count", { count }),
       }}
       words={{

@@ -524,8 +524,8 @@ describe("a day for the whole page", () => {
 
   test("a picked day settles its field in every row: one with nothing else against it ticks, the others stay", async () => {
     const inDoubt = (name: string, byField: boolean): ScanRow<Key> => ({
-      reading: { values: { name, size: "1" }, unsure: ["size"] },
-      source: `${name} 1 as printed`,
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
       doubt: "unsure",
       ...(byField && { byField }),
     });
@@ -537,10 +537,29 @@ describe("a day for the whole page", () => {
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   });
 
+  test("a picked day never writes over one the page gave: a row with its day read, in doubt, keeps it and waits for a look", async () => {
+    const row = (name: string, size?: string): ScanRow<Key> => ({
+      reading: { values: { name, ...(size && { size }) }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    await open(undefined, [row("Hotel"), row("India", "2")], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+    });
+    const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    expect(rows()[1]?.textContent).not.toContain("2026");
+  });
+
   test("a row whose one doubt is the day carries no badge for it, and the foot says to pick the day first, until it is picked", async () => {
     const dayOnly: ScanRow<Key> = {
-      reading: { values: { name: "Hotel", size: "1" }, unsure: ["size"] },
-      source: "Hotel 1 as printed",
+      reading: { values: { name: "Hotel" }, unsure: ["size"] },
+      source: "Hotel as printed",
       doubt: "unsure",
       byField: true,
     };

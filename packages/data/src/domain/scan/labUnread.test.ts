@@ -1287,6 +1287,78 @@ describe("a row ticks only on what is proved", () => {
       expect(card(bar)[0], bar).toEqual(["Glucose", null, false]);
   });
 
+  it("what three reviewers found: two days stay each over its rows, stacked labels and odd years prove none, a flag's letter is no name or unit", () => {
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const [NA, K] = ["Sodium\t139\tmmol/L\t135 - 145", "Potassium\t4.1\tmmol/L\t3.5 - 5.1"];
+    const rows = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => ({
+        ...row.reading.values,
+        ticked: !row.doubt,
+        asks: row.reading.unsure.includes("day"),
+      }));
+    // Two collected days on a page: each row keeps the nearest over it, in doubt, so no one pick is asked.
+    expect(
+      rows("Collected: 03/04/2026", HEADS, NA, "Collected: 02/01/2026", HEADS, K).map((row) => [
+        row.day,
+        row.asks,
+      ]),
+    ).toEqual([
+      ["2026-03-04", true],
+      ["2026-02-01", true],
+    ]);
+    // Labels in a stack over their values in a stack, and a row of labels over fewer values.
+    for (const top of [
+      ["DOB:", "Collected:", "01/02/1950", "03/04/2026"],
+      ["Date Ordered", "Date Collected", "03/01/2026", "03/04/2026"],
+      ["Received:", "Reported:", "Collected:", "03/15/2026", "03/17/2026", "03/14/2026"],
+      ["Ordered\tCollected\tReceived", "03/01/2026\t03/05/2026"],
+      ["Received\tCollected", "03/05/2026"],
+    ])
+      expect(rows(...top, HEADS, NA)[0], top.join(" / ")).toMatchObject({ ticked: false, asks: true });
+    expect(rows("Collected:", "03/04/2026", HEADS, NA)[0]).toMatchObject({ day: "2026-03-04", ticked: true });
+    // A time or a count is no year, and two days in one are none.
+    for (const top of [
+      "Collected: 4 Mar 08:15",
+      "Collected: Mar 4 0815",
+      "Collected: 03/04-03/05/2026",
+      // Words before the label that make it another day's, or no taking of a sample.
+      "Not Collected 03/01/2026",
+      "Previously Collected 01/15/2026",
+      "Re-Collected: 03/09/2026",
+      "Recommended Test Date: 06/04/2026",
+      "Eye Exam Date: 03/01/2026",
+      "Dose Taken 03/03/2026 08:00",
+      "Payment Collected: 03/01/2026",
+    ])
+      expect(rows(top, HEADS, NA)[0], top).toMatchObject({ ticked: false, asks: true });
+    // A range on a row for a look is no date of another day for the rows under it.
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        "Test\tResult\tFlag\tUnits\tReference Range",
+        "Glucose\t92\t\tmg/dL\t70-99",
+        "Calcium\t9.4\t#\tmg/dL\t8.6-10.2",
+        "Sodium\t140\t\tmmol/L\t135-145",
+      ).map((row) => row.asks),
+    ).toEqual([false, false, false]);
+    // A flag before the value on a line no header claims: the name took it, so the row is for a look.
+    for (const line of [
+      "Glucose H 112 mg/dL 70-99",
+      "Potassium (L) 3.1 mmol/L 3.5-5.1",
+      "Calcium HIGH 10.9 mg/dL 8.6-10.2",
+    ])
+      expect(rows("Collected: 03/04/2026", "Sodium 140 mmol/L 135-145", line)[1], line).toMatchObject({
+        ticked: false,
+      });
+    // A flag's letter in the unit's place is no litre.
+    for (const line of [
+      "Potassium\t3.1\tL mmol/L\t3.5-5.1",
+      "Potassium\t3.1\tmmol/L L\t3.5-5.1",
+      "INR\t0.8\tL\t0.9 - 1.2",
+    ])
+      expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({ ticked: false });
+  });
+
   it("a sign is a flag only by the legend's own flag words: a note's word of direction, a banner and a letter's other meaning make none, and the row asks", () => {
     const read = (mark: string, ...legend: string[]) =>
       readAsIs({

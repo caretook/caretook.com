@@ -228,6 +228,37 @@ describe("Scan report, on the website", () => {
     expect(await reports(device)).toEqual([]);
   });
 
+  test("a page that names two days of taking: each day stands over its rows, none ticked, no day is asked, and a tick saves a row on its own day", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Collected: 03/04/2026\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1\n" +
+        "Collected: 02/01/2026\nTest\tResult\tUnits\tReference Range\nHemoglobin\t13.5\tg/dL\t12.0 - 16.0\nPlatelets\t250\tx10E3/uL\t150 - 400",
+    );
+    await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked", "unticked"]);
+    expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("2 dates");
+    // The doubt's mark stands on each row's day, which says what to check: no badge repeats it.
+    expect(rows().map((row) => !!row.querySelector("[data-scan-rest] svg"))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
+    for (const row of rows()) await userEvent.click(page.elementLocator(row).getByRole("checkbox"));
+    await userEvent.click(save(4));
+    await expect.poll(async () => (await reports(device)).length).toBe(2);
+    const days = (await reports(device)).map((one) => [
+      new Date(one.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
+      one.results?.map((result) => result.name),
+    ]);
+    expect(days.sort()).toEqual([
+      ["2026-02-01", ["Hemoglobin", "Platelets"]],
+      ["2026-03-04", ["Sodium", "Potassium"]],
+    ]);
+  });
+
   test("a page that proves no day: no row ticks and Add waits until the day is picked, once for the page; then the clean rows tick and the entry is on that day", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
