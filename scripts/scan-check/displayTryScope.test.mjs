@@ -57,6 +57,24 @@ describe("the display try", () => {
     expect(open).not.toMatch(/FoundationModels|SheetEyes\./);
   });
 
+  it("reads a page as a document in the label check alone, writing and sending nothing", () => {
+    const reader = read("apps/web/ios/App/App/DocumentRead.swift");
+    expect(reader.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(reader.trimEnd().endsWith("#endif")).toBe(true);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(
+      /#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(DocumentRead\(\)\)\n\s*#endif/,
+    );
+    expect(host.match(/DocumentRead/g)).toHaveLength(1);
+    expect(reader).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http|PrivateCloudCompute/);
+    expect(reader).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum/,
+    );
+    expect(reader).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    // Every use of the reader is behind the system that has it.
+    expect(reader.match(/#?available\(iOS 26, \*\)/g)).toHaveLength(3);
+  });
+
   it("takes a still from the live view in the label check alone, kept in a guarded folder", () => {
     const live = read("apps/web/ios/App/App/LivePhoto.swift");
     expect(live.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);

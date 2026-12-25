@@ -13,6 +13,8 @@ import {
   SHEET_TEXT_BUTTON,
   TEXT_SET_NAMES,
   TEXT_SETS,
+  DOCUMENT_BUTTON,
+  NO_DOCUMENT_READER,
   TEXT_SETS_BUTTON,
 } from "./displaySetNames";
 import { isNativeApp } from "~/lib/native/platform";
@@ -29,6 +31,11 @@ type StillPlugin = {
   readPicture(options: { data: string; fast: boolean }): Promise<Record<string, unknown>>;
 };
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+/** Apple's reader of documents, in this build alone (ios/App/App/DocumentRead.swift). */
+type DocumentPlugin = {
+  here(): Promise<{ here: boolean }>;
+  read(options: { picture: string }): Promise<Record<string, unknown>>;
+};
 type HintPlugin = { ask(options: { what: string; kind: string }): Promise<Record<string, unknown>> };
 let plugin:
   | Promise<{
@@ -36,6 +43,7 @@ let plugin:
       TextCapture: StillPlugin;
       SheetRead: Pick<SheetAsker, "ask">;
       DisplayPhoto: HintPlugin;
+      DocumentRead: DocumentPlugin;
     }>
   | undefined;
 const load = () =>
@@ -47,6 +55,7 @@ const load = () =>
     SheetRead: registerPlugin<Pick<SheetAsker, "ask">>("SheetRead"),
     // The app's photo plugin, by its name: only this build knows the two asks that tell more.
     DisplayPhoto: registerPlugin<HintPlugin>("DisplayPhoto"),
+    DocumentRead: registerPlugin<DocumentPlugin>("DocumentRead"),
   })));
 
 /** One ask with more told (B-3472), of the picture the app's reader holds: its text, or null for any failure. */
@@ -140,7 +149,7 @@ export function DisplaySetRead() {
    * `folder`: a display set's; null for every set of made-up pages; with `sheets`, the sheets' folder or the
    * cuts', read by the model or as text.
    */
-  async function read(folder: string | null, sheets?: "model" | "text") {
+  async function read(folder: string | null, sheets?: "model" | "text" | "doc") {
     if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
     reading.current = true;
     setBusy(true);
@@ -158,6 +167,16 @@ export function DisplaySetRead() {
           { ask: (options) => SheetRead.ask(options), now },
           folder,
           hooks,
+        );
+      } else if (sheets === "doc" && folder) {
+        const { DisplaySets, DocumentRead } = await load();
+        if (!(await DocumentRead.here()).here) return setSaid(NO_DOCUMENT_READER);
+        done = await readTextSet(
+          DisplaySets,
+          { read: (picture) => DocumentRead.read({ picture }), now },
+          folder,
+          hooks,
+          "doc",
         );
       } else if (folder === null || sheets === "text") {
         // Every set of pages (or the sheets), one after another, their counts added up.
@@ -209,6 +228,9 @@ export function DisplaySetRead() {
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void read(null)}>
           {TEXT_SETS_BUTTON}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(TEXT_SETS["typical-labs"].phone, "doc")}>
+          {DOCUMENT_BUTTON}
         </Button>
       </div>
       <h2 className="text-sm font-semibold">Read printed sheets filled in by hand</h2>
