@@ -33,7 +33,8 @@ class SheetRead: CAPPlugin, CAPBridgedPlugin {
 
     /// Asks the model the page's `question` about its `picture` (a JPEG or PNG, base64), turned upright, or about
     /// the strip of it from `top` to `bottom` (parts of its height, 0 to 1). Answers `text` with the `width` and
-    /// `height` in pixels of what the model was shown, or `failed`: `photo`, `unavailable`, `timeout`, `failed`.
+    /// `height` in pixels of what the model was shown, or `failed`: `photo`, `unavailable`, `timeout` (given up
+    /// after 30 seconds), `failed`.
     @objc func ask(_ call: CAPPluginCall) {
         let top = call.getDouble("top") ?? 0
         let bottom = call.getDouble("bottom") ?? 1
@@ -66,8 +67,9 @@ class SheetRead: CAPPlugin, CAPBridgedPlugin {
 @available(iOS 27, *)
 @MainActor
 private enum SheetEyes {
-    /// One answer's time limit: a whole sheet takes the model far longer than a device's screen.
-    private static let limit: Duration = .seconds(180)
+    /// One answer's time limit: the slowest good answer of the first sheets took 5 seconds, and one that runs
+    /// on has lost its way.
+    private static let limit: Duration = .seconds(30)
 
     static let reader =
         "You read a photo of a printed sheet that someone filled in by hand, and write down what is written "

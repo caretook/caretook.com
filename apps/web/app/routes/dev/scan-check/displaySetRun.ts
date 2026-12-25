@@ -300,10 +300,14 @@ export async function readSheetSet(
       }
       const began = asker.now();
       let asked = 0;
+      let givenUp = 0;
       let size: SheetAnswers["size"] = null;
       const run = async (ask: string, strip?: readonly [number, number]): Promise<SheetRun> => {
         asked += 1;
-        hooks.say(`Sheet ${skipped + index + 1} of ${first.pictures}, ask ${asked} of ${total}`);
+        hooks.say(
+          `Sheet ${skipped + index + 1} of ${first.pictures}, ask ${asked} of ${total}` +
+            (givenUp ? `; ${givenUp} given up for taking too long` : ""),
+        );
         const from = asker.now();
         const said = await asker
           .ask({
@@ -313,7 +317,10 @@ export async function readSheetSet(
           })
           .catch((): Failed => ({ failed: "failed" }));
         const seconds = asker.now() - from;
-        if ("failed" in said) return { failed: said.failed, seconds };
+        if ("failed" in said) {
+          givenUp += said.failed === "timeout" ? 1 : 0;
+          return { failed: said.failed, seconds };
+        }
         if (!strip && said.width && said.height) size = { width: said.width, height: said.height };
         return { text: said.text, seconds };
       };
