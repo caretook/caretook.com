@@ -3237,6 +3237,11 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Female: 12.0 - 15.5",
       ).map(([, doubt]) => doubt !== ""),
     ).toEqual([true]);
+    for (const second of ["Female 12.0 - 15.5", "Adult female 12.0 - 15.5"])
+      expect(
+        ticked(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second),
+        second,
+      ).toEqual([]);
     // An arrow apart from its word, after a result's own label, is a value still.
     expect(
       rows(

@@ -2963,11 +2963,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             isWhole(RESULT_WORDS, one.text.trim()) &&
             labFlagOf(one.text, from.spanish) === undefined));
       // A second range alone under the first (one for men, one for women): nothing says which is the row's.
-      // So with a second one after a label ("Female: 12.0 - 15.5").
+      // So with a second one after a label, with a colon or none ("Female: 12.0 - 15.5", "Female 12.0 - 15.5").
       const second = pageOf(at + 2) === pageOf(at) && !tables[at + 2] ? rows[at + 2] : undefined;
       const twice =
         lone(second) ||
-        (second?.cells.length === 1 && RANGE_ALONE.test(fold(second.text).replace(/^[^:]*:\s*/, "")));
+        (second?.cells.length === 1 &&
+          RANGE_ALONE.test(fold(second.text).replace(/^(?:[\p{L}.'/-]+\s+){0,3}[\p{L}.'/-]+\s*:?\s*/u, "")));
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next
