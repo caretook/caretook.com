@@ -254,6 +254,20 @@ describe("medicationListTarget", () => {
     ).toEqual(["Lisinopril: Take 1 tablet by mouth daily", "Metformin: Take 1 tablet twice daily"]);
   });
 
+  // flow2 (2026-12-24): a portal's tabs over its list read as a table's top row, so no medicine was a row.
+  it("takes no row for a table's top that names no column for the medicine or how it is taken", () => {
+    expect(
+      brief([
+        at(60, 0, "Active"),
+        at(380, 0, "Refills"),
+        at(40, 1.5, "Lisinopril 10 mg"),
+        at(40, 2.5, "1 tablet every morning"),
+        at(40, 4, "Metformin 500 mg"),
+        at(40, 5, "1 tablet twice a day"),
+      ]),
+    ).toEqual(["Lisinopril: 1 tablet every morning", "Metformin: 1 tablet twice a day"]);
+  });
+
   it("keeps a medicine whose line ends in a range or a piece of a phone number", () => {
     expect(
       brief([

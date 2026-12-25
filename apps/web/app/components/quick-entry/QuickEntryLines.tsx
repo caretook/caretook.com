@@ -31,7 +31,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
-import { contactReader } from "~/lib/providers/contactReader";
+import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
@@ -118,7 +118,7 @@ export default function QuickEntryLines({
     () => [
       ...(labelScan ? [readers.label] : []),
       readers.list,
-      contactReader,
+      contactReaderBesideOthers,
       ...(labScan ? [labReader] : []),
     ],
     [labelScan, labScan, readers],
