@@ -1,4 +1,4 @@
-// Paging rules for a growing local list (the timeline, Upcoming's Past tab),
+// Paging rules for a growing local list (the timeline),
 // pure: how far the window reaches, whether there's more, and what the list
 // says at its end. A screen's data hook holds the state; `OlderEntries`
 // (`components/entry`) shows it.

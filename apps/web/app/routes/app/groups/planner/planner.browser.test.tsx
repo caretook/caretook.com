@@ -6,6 +6,7 @@ import {
   recordTag,
   tag,
   TEST_GROUP,
+  TEST_USER,
   TEST_TIME_ZONE,
   todo,
 } from "../../../../../test/fixtures";
@@ -34,14 +35,13 @@ import {
   rowOf,
   SAM,
   THERAPY,
+  TIMELINE_URL,
   UPCOMING_LIVE,
   PLANNER_URL,
   TODOS_URL,
 } from "./plannerWorld";
 import * as todosRoute from "../todos/route";
-import * as pastRoute from "./past/route";
 import * as plannerRoute from "./route";
-import { pastEndText } from "./upcomingFilters";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 import { localDate } from "@caretook/data/domain";
 import { common } from "@caretook/data/i18n";
@@ -49,11 +49,10 @@ import { todoWho } from "@caretook/data/labels/filters";
 import { textOf } from "~/lib/i18n/text";
 
 // The Planner on the test device (from upcoming.mjs; the section current in
-// the tab bar and the header is frame.browser.test.tsx's): the shared header on its four tabs (the heading,
-// Upcoming, Past, Todos and Tags, the Add menu), the Filter menu, the Upcoming tab's list (order, days, Now, all
+// the tab bar and the header is frame.browser.test.tsx's): the shared header on its three tabs (the heading,
+// Upcoming, Todos and Tags, the Add menu), the Filter menu, the Upcoming tab's list (order, days, Now, all
 // day, ranges, cancelled and rescheduled, call and map),
-// the kind and author filters in the URL, the Past tab (newest first,
-// cancelled ones, paging), items leaving as their time passes, no due doses
+// the kind and author filters in the URL, the old Past tab's address, items leaving as their time passes, no due doses
 // or passes, the viewer and a non-member. The device never connects, so every
 // test here is also "offline, from the device's copy". The rules themselves
 // (timing, order, labels, filters, actions) are the pure modules' unit
@@ -93,7 +92,7 @@ const choose = async (...options: string[]) => {
 /** The result line under the chips. */
 const resultLine = () => getByCss("main [data-filter-result]");
 const result = (count: number) => textOf(common)("kit.activeFilters.result.items", { count });
-const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
+const TABS = 'main nav[aria-label="Upcoming, todos or tags"]';
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(
     (a) => a.textContent?.trim() === label,
@@ -114,77 +113,56 @@ afterEach(() => {
 
 describe("the header", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  test("four tabs, Upcoming, Past, Todos and Tags: each current on its own page, and the old chips are gone; the Past tab lists past events only, newest first, cancelled ones included, no notes, one page first, scrolling to the end loads the older ones, then says so", async () => {
+  test("three tabs, Upcoming, Todos and Tags: each current on its own page; past events aren't listed", async () => {
     const device = await openPlanner();
     const expected = (current: string) =>
       [
         ["Upcoming", `${G}/planner`],
-        ["Past", `${G}/planner/past`],
         ["Todos", `${G}/todos`],
         ["Tags", `${G}/planner/tags`],
       ].map(([name, href]) => [name, href, name === current ? "page" : null]);
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
     expect(tabs()).toEqual(expected("Upcoming"));
-    expect(page.getByRole("navigation", { name: "Upcoming or past" }).query()).toBeNull();
-
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => tabs()).toEqual(expected("Past"));
-    expect(page.getByRole("navigation", { name: "Upcoming or past" }).query()).toBeNull();
-    expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
-
-    // The Past tab's list: past events only, newest first, cancelled ones included, no notes; one page first.
-    await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    const rows = listed();
-    expect(rows.slice(0, 3).map((r) => r.id)).toEqual([BLOOD_DRAW.id, HEARING.id, PODIATRY.id]);
-    expect(rowOf(HEARING.id)).toMatchObject({ cancelled: true, struck: true });
-    expect(rowOf(PODIATRY.id)?.cancelled).toBe(true);
-    expect(rows.find((r) => r.id === PAST_NOTE.id)).toBeUndefined();
-    expect(new Set(rows.map((r) => r.kindLink))).toEqual(new Set(["Show only events"]));
-    const days = [...new Set(rows.map((r) => r.day))];
-    expect(days).toEqual([...days].sort().reverse());
-    expect(listed().length).toBeLessThan(33);
-    // Scrolled to the end on each read until the last page is in.
-    await expect
-      .poll(() => {
-        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
-        return listed().length;
-      })
-      .toBe(33);
-    expect(listed().at(-1)?.text).toContain("Older visit 29");
-    await expect
-      .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain(pastEndText());
+    for (const gone of [BLOOD_DRAW, HEARING, PODIATRY, PAST_NOTE]) expect(rowOf(gone.id)).toBeUndefined();
 
     await userEvent.click(tab("Todos"));
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     await expect.poll(() => tabs()).toEqual(expected("Todos"));
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
 
-    // From Todos, Past is where Past was.
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => tabs()).toEqual(expected("Past"));
+    await userEvent.click(tab("Tags"));
+    await expect.poll(() => tabs()).toEqual(expected("Tags"));
 
     await userEvent.click(tab("Upcoming"));
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.poll(() => tabs()).toEqual(expected("Upcoming"));
   });
 
-  test("the page titles: Planner, Todos and Past", () => {
+  // B-3625: past events are on the Timeline.
+  test("an old link to the Past tab opens the Timeline showing events only, its people, tags and text kept", async () => {
+    const TAG = "6f1c1d1e-0000-4000-8000-000000000001";
+    const kept = `author=${SAM.id}&author=${TEST_USER.id}&q=visit&tag=${TAG}`;
+    const filtered = await openPlanner({ url: `${PAST_URL}?show=todos&who=mine&${kept}` });
+    await expect.poll(() => filtered.location()).toBe(`${TIMELINE_URL}?kind=event&${kept}`);
+    await filtered.screen.unmount();
+
+    const device = await openPlanner({ url: PAST_URL });
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=event`);
+    await expect.element(page.getByText("Blood draw").first()).toBeInTheDocument();
+    expect(page.getByText("Slept badly").query()).toBeNull();
+  });
+
+  test("the page titles: Planner and Todos", () => {
     const title = (meta: () => { title: string }[]) => meta()[0]?.title;
-    expect([title(plannerRoute.meta), title(todosRoute.meta), title(pastRoute.meta)]).toEqual([
+    expect([title(plannerRoute.meta), title(todosRoute.meta)]).toEqual([
       "Planner · Caretook",
       "Todos · Caretook",
-      "Past · Caretook",
     ]);
   });
 
-  test("the tabs carry what each reads: Upcoming and Past what it shows, the author and who, Todos its who", async () => {
+  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Todos its who", async () => {
     const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
-    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?kind=event&author=${SAM.id}`);
     expect(tab("Todos").getAttribute("href")).toBe(TODOS_URL);
     await userEvent.click(tab("Todos"));
     // Upcoming stays on screen, its own "Filter, 1 on" button with it, until the Todos
@@ -355,10 +333,6 @@ describe("adding", () => {
     await userEvent.click(tab("Todos"));
     await expect.poll(() => device.location()).toBe(TODOS_URL);
     expect(addButton().query()).toBeNull();
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    expect(addButton().query()).toBeNull();
-    expect(device.location()).toBe(PAST_URL);
   });
 });
 describe("filters", () => {

@@ -144,7 +144,7 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
         }
         links={links}
         zoneNote={zoneNote}
-        // From the Planner's Upcoming or Past, a save lands on the Todos tab;
+        // From the Planner's Upcoming, a save lands on the Todos tab;
         // from a list filtered to Done, on the list without that filter.
         onDone={() => close({ saved: true, added: true })}
         onCancel={() => close()}
