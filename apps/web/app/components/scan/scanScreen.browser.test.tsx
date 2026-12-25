@@ -397,9 +397,13 @@ describe("a photo or a PDF", () => {
     capture.still = { ...textOf(PAGE), pages: 6, pagesRead: 5 };
     pick(pdf());
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
-    expect(onDone.mock.calls[0]?.[0]).toMatchObject({
+    // The whole hand-over, so a field too many shows: the words, each reading, the page as read and the PDF.
+    expect(onDone.mock.calls[0]?.[0]).toEqual({
       text: "Row one\nRow two\nRx# 6104427",
       pages: { read: 5, pages: 6 },
+      readings: expect.any(Array) as unknown,
+      still: { photo: false, text: expect.objectContaining({ pages: 6, pagesRead: 5 }) as unknown },
+      file: expect.any(File) as unknown,
     });
   });
 

@@ -113,12 +113,16 @@ const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<
   const pages = was.pages ?? more.pages;
   return {
     text: `${was.text}\n${more.text}`,
-    readings: was.readings.map((reading) => {
-      const other = more.readings.find(({ kind }) => kind === reading.kind);
-      return reading.rows === "many" && other?.rows === "many"
-        ? { ...reading, found: [...reading.found, ...other.found] }
-        : reading;
-    }),
+    readings: [
+      ...was.readings.map((reading) => {
+        const other = more.readings.find(({ kind }) => kind === reading.kind);
+        return reading.rows === "many" && other?.rows === "many"
+          ? { ...reading, found: [...reading.found, ...other.found] }
+          : reading;
+      }),
+      // What only the later page reads as stays a way to read the line ("Read as").
+      ...more.readings.filter(({ kind }) => !was.readings.some((reading) => reading.kind === kind)),
+    ],
     ...(pages && { pages }),
   };
 };
