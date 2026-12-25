@@ -1033,11 +1033,7 @@ function tableRow(
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
     const dateAlone = at?.column.kind === "previous" ? DATE_CELL.exec(foldLine(cell.text)) : null;
-    if (dateAlone) {
-      earlierDays.push(dateAlone[1]!);
-      apart.push(cell.text.trim());
-      return;
-    }
+    if (dateAlone) earlierDays.push(cell.text.trim());
     // An earlier result's cell is set apart by its heading; one under a heading nobody knows is left unread.
     // Where it was run is a short code; words there are left unread.
     if (
@@ -1124,8 +1120,18 @@ function tableRow(
   const before = earlier.join(" ").trim();
   // Or where its own row prints one date beside it, under the same heading or the next one's ("Previous
   // Result and Date", "PREVIOUS | PREV DATE"): that is the day it was taken, when it reads one way.
-  const besideDay = earlierDays.length === 1 ? labDay(earlierDays[0]!, foreignDates, orderOf(row)) : null;
-  const pastDay = previousDay ?? besideDay;
+  // Only one that reads the same whichever order its numbers stand in, under one earlier column and its
+  // date's: nothing else proves whose day it is. The row's own date goes before any the page names.
+  const oneDate = earlierDays.length === 1 ? DATE_CELL.exec(foldLine(earlierDays[0]!))![1]! : null;
+  const besideDay =
+    oneDate &&
+    columns.filter(({ kind }) => kind === "previous").length <= 2 &&
+    labDay(oneDate, false, "us") === labDay(oneDate, false, "dmy")
+      ? labDay(oneDate, false, "us")
+      : null;
+  const pastDay = earlierDays.length ? besideDay : previousDay;
+  // Read as that result's day, the date is no cell left unread on the row.
+  if (besideDay && before && !EMPTY.test(before)) apart.push(...earlierDays);
   const past =
     pastDay && before && !EMPTY.test(before) ? [{ printed: before, day: pastDay, past: true as const }] : [];
   const printed: { printed: string; day?: string | null; past?: true }[] = [...current, ...dated, ...past];
@@ -1674,6 +1680,8 @@ function blockRow(
   let [labelled, flagged, used, over, doubt] = [false, !!head?.values.flag, 0, false, false];
   /** Lines stepped over, and whether one of them may be the name's end. */
   let [stepped, ended] = [0, false];
+  /** The unit came off a bound's end in the range's line: a unit on a line of its own after it wins, for a look. */
+  let boundUnit = false;
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
@@ -1682,10 +1690,19 @@ function blockRow(
     if (range.low === undefined && !range.rangeText) return;
     // A bound with a lab's unit after it, by the unit's shape ("<3.0 mg/L", ">=60 mL/min/1.73m²"): the
     // bound is the range, and the unit the value's when it has none of its own.
+    // Only for a value read already with no unit: beside another unit the range stays whole, as printed.
     const bound = new RegExp(`^([<>≤≥]\\s?=?\\s?${NUMBER})\\s+(\\S+)$`).exec(range.rangeText ?? "");
-    if (bound && (UNIT_ALONE.test(bound[2]!) || PER_VOLUME.test(bound[2]!)) && /[/%]/.test(bound[2]!)) {
+    if (
+      bound &&
+      result &&
+      !result.unit &&
+      !values.unit &&
+      (UNIT_ALONE.test(bound[2]!) || PER_VOLUME.test(bound[2]!)) &&
+      /[/%]/.test(bound[2]!)
+    ) {
       range.rangeText = bound[1]!;
       range.unit = bound[2]!;
+      boundUnit = true;
     }
     ranged = true;
     Object.assign(values, range.low !== undefined ? { low: range.low, high: range.high } : {}, {
@@ -1860,9 +1877,11 @@ function blockRow(
     } else if (
       result &&
       !result.unit &&
-      !values.unit &&
+      (!values.unit || boundUnit) &&
       (UNIT_ALONE.test(line) || (gas && /^mmhg$/i.test(line)))
     ) {
+      if (boundUnit && values.unit !== rows[k]!.text.trim()) doubt = true;
+      boundUnit = false;
       values.unit = rows[k]!.text.trim();
     } else if (HAS_DATE.test(foldLine(rows[k]!.text)) && !isLooseLine(rows[k]!, spanish)) {
       // A date inside a block is nobody's.
@@ -2869,9 +2888,8 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
  * A row in which two lines stand one over the other at the same edge: a value in large type beside a name and
  * the labelled line under it is level with both, and ties them into one row ("Magnesium" over "Normal value:
  * 1.6 - 2.6 mg/dL", "2.0 mg/dL" beside the two). Lines one over the other are never one row's cells: where the
- * lower ones are each a label with what it names, every line is a row of its own again. What stands beside
- * them is the card's own and goes on the name's row; a labelled cell there goes to the line it stands beside
- * most.
+ * lower ones are each a label with what it names, and a taller cell beside them ties them, every line is a
+ * row of its own again, and what stands beside them is the card's own, on the name's row.
  */
 function partStacked(rows: readonly PageRow[]): PageRow[] {
   const tall = (place: PagePlace) => place.bottom - place.top;
@@ -2888,21 +2906,26 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
       (i, k) => k === 0 || row.places[i]!.top >= row.places[stack[k - 1]!]!.bottom - tall(row.places[i]!) / 4,
     );
     if (!clear || !stack.slice(1).every((i) => fieldOf(row.cells[i]!.text)?.rest)) return [row];
-    const parts = new Map<number, number[]>(stack.map((i) => [i, [i]]));
-    for (const i of at) {
-      if (parts.has(i)) continue;
-      const place = row.places[i]!;
-      const share = (k: number) => {
-        const line = row.places[k]!;
-        return (Math.min(place.bottom, line.bottom) - Math.max(place.top, line.top)) / tall(line);
-      };
-      // What stands beside the lines and is no labelled line itself is the card's own: its value, its chip,
-      // on the name's row wherever in the card's height they are set.
-      const nearest = fieldOf(row.cells[i]!.text)?.rest
-        ? stack.reduce((best, k) => (share(k) > share(best) + 0.05 ? k : best))
-        : stack[0]!;
-      parts.get(nearest)!.push(i);
-    }
+    const beside = at.filter((i) => !stack.includes(i));
+    const over = (a: number, b: number) =>
+      Math.min(row.places[a]!.bottom, row.places[b]!.bottom) -
+      Math.max(row.places[a]!.top, row.places[b]!.top);
+    const level = (a: number, b: number) =>
+      over(a, b) >= 0.3 * Math.min(tall(row.places[a]!), tall(row.places[b]!));
+    // What ties the lines into one row: a cell beside them, taller than they are, level with the name's line
+    // and with a line under it. Everything else beside them must be level with it or with the name's line (a
+    // chip by the value), and no labelled line itself: any other row is left as it is.
+    const ties = beside.filter(
+      (i) =>
+        level(i, stack[0]!) && stack.slice(1).some((k) => level(i, k)) && tall(row.places[i]!) > tall(first),
+    );
+    if (
+      !ties.length ||
+      beside.some((i) => fieldOf(row.cells[i]!.text)?.rest) ||
+      !beside.every((i) => ties.includes(i) || level(i, stack[0]!) || ties.some((k) => level(i, k)))
+    )
+      return [row];
+    const parts = new Map<number, number[]>(stack.map((i) => [i, i === stack[0] ? [i, ...beside] : [i]]));
     return stack.map((start): PageRow => {
       const own = parts.get(start)!.sort((a, b) => row.places[a]!.left - row.places[b]!.left);
       const places = own.map((i) => row.places[i]!);
@@ -2925,19 +2948,30 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
 
 /**
  * Cards set side by side: rows whose cells start at the same few edges all the way down, one of them a row
- * of the same label in every cell, each with what it names ("Normal range: 65 - 99 mg/dL" beside "Normal
- * range: 6 - 20 mg/dL"). A table's row holds a cell of each kind; one label said across a row is a line of
+ * of a range's label in every cell, each with its range ("Normal range: 65 - 99 mg/dL" beside "Normal
+ * range: 6 - 20 mg/dL"). A table's row holds a cell of each kind; a range said across a row is a line of
  * each card. Such a run is read a column at a time, each as a page of its own cards would be: the left
  * column's lines downward, then the next one's.
  */
 function partAcross(rows: readonly PageRow[]): PageRow[] {
   const out: PageRow[] = [];
   const tall = (place: PagePlace) => place.bottom - place.top;
-  const labelOf = (row: PageRow) => {
+  /** A row of one range's label in every cell, each with its range: a range is one test's, so two are two tests'. */
+  const ranges = (row: PageRow) => {
     const fields = row.cells.map((cell) => fieldOf(cell.text));
     const label = fields[0]?.rest ? fields[0].label : null;
-    return label && fields.every((field) => field?.rest && field.label === label) ? label : null;
+    return (
+      !!label &&
+      fields.every((field) => field?.rest && field.label === label) &&
+      row.cells.every((cell) => RANGE_LABEL.test(fold(cell.text)) && afterRangeLabel(fold(cell.text)) !== "")
+    );
   };
+  const isValue = (text: string) => {
+    const said = fold(text);
+    return !!numberAt(said) || RESULT_WORDS.test(said) || QUALITATIVE.test(said);
+  };
+  const dated = (row: PageRow | undefined) =>
+    !!row && row.cells.some((cell) => HAS_DATE.test(foldLine(cell.text)));
   for (let at = 0; at < rows.length;) {
     const first = rows[at]!;
     const edges = first.places.map((place) => place.left);
@@ -2954,12 +2988,30 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
     if (edges.length >= 2 && tall(first.place) > 0 && columnsOf(first))
       while (rows[end + 1] && onePage(rows[end + 1]!, first) && columnsOf(rows[end + 1]!)) end++;
     const run = rows.slice(at, end + 1);
-    const said = run.findIndex((row) => row.cells.length === edges.length && labelOf(row));
-    if (said < 1) {
-      out.push(first);
-      at++;
+    const whole = run.filter((row) => row.cells.length === edges.length);
+    const lines = whole.filter((row) => !ranges(row));
+    // Cards, and nothing else: a row of ranges under other rows, every row of names names only and every
+    // row of values values only (a table's row holds one of each), and no date in the run or beside its
+    // top, which would be one card's alone. A header of a table over it is a table.
+    const cards =
+      run.length > 1 &&
+      !ranges(first) &&
+      whole.some(ranges) &&
+      lines.every((row) => {
+        const values = row.cells.filter((cell) => isValue(cell.text)).length;
+        return values === 0 || values === row.cells.length;
+      }) &&
+      lines.some((row) => row.cells.every((cell) => isValue(cell.text))) &&
+      lines.some((row) => !row.cells.some((cell) => isValue(cell.text))) &&
+      !run.some((row) => dated(row) || tableOf(row) || acrossOf(row)) &&
+      !(rows[at - 1] && rows[at - 1]!.cells.length > 1 && dated(rows[at - 1]));
+    if (!cards) {
+      out.push(...(run.length > 1 && ranges(first) ? run : [first]));
+      at = run.length > 1 && ranges(first) ? end + 1 : at + 1;
       continue;
     }
+    // A run that ends in the middle of a card, or has a card with no neighbour, may be cut wrong: for a look.
+    const even = whole.length === run.length && ranges(run.at(-1)!);
     edges.forEach((_, column) => {
       for (const row of run) {
         const i = columnsOf(row)!.indexOf(column);
@@ -2970,7 +3022,7 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
           places: [place],
           text: row.cells[i]!.text.trim(),
           place,
-          ...(row.unsure && { unsure: true as const }),
+          ...((row.unsure || !even) && { unsure: true as const }),
         });
       }
     });
@@ -2980,7 +3032,9 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
 }
 
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
-  const rows = offSiteCodes(joinHeads(partStacked(partAcross(pageRows(text, undefined, !text.seen)))));
+  // A file's own text, which no reader gave a lean: it stands as printed where its own edge proves it.
+  const printed = !text.seen && text.lines.every((line) => line.tilt === undefined);
+  const rows = offSiteCodes(joinHeads(partStacked(partAcross(pageRows(text, undefined, printed)))));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
@@ -4231,17 +4285,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (!one || spans.has(k) || tables[k] || headed.has(k) || one.cells.length !== 1) return null;
       if (over && ended.has(k)) return null;
       if (!onePage(one, rows[over ? row.at : row.last]!)) return null;
-      // On a printed page a heading has a heading's look: it starts left of the names under it and is set
-      // in larger type. Such a line is the start or the end of no name ("Diabetes Screening" over its cards).
-      const named = rows[row.at]!.places[0];
-      if (
-        printedPlaces &&
-        named &&
-        named.right - named.left >= 1 &&
-        one.place.left < named.left - (named.bottom - named.top) / 2 &&
-        one.place.bottom - one.place.top > (named.bottom - named.top) * 1.1
-      )
-        return null;
       const text = one.text.trim();
       const head = foldHead(text);
       const next = rows[k + 1]?.text.trim();

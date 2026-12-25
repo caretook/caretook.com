@@ -34,44 +34,38 @@ const card = (y: number, name: string, value: string, range: string, chip?: stri
 ];
 
 describe("cards under a panel's heading", () => {
-  it("the heading's first card is a row of its own: a line with a test and its value is no value of the heading", () => {
-    const read = rows(
+  const four = (heading: string, second: string) =>
+    rows(
       page(
         DAY,
-        line(40, 60, 11.5, "Bone Health"),
+        line(40, 60, 11.5, heading),
         ...card(86, "Calcium", "9.1 mg/dL", "Normal value: 8.6 - 10.3 mg/dL", "Normal"),
         ...card(133, "Phosphorus", "5.2 mg/dL", "Normal value: 2.5 - 4.5 mg/dL", "High"),
+        line(40, 180, 11.5, second),
+        ...card(206, "Magnesium", "2.0 mg/dL", "Normal value: 1.6 - 2.6 mg/dL"),
+        ...card(253, "Ferritin", "44 ng/mL", "Normal value: >15 ng/mL"),
       ),
     );
-    expect(read).toEqual([
+
+  it("the heading's first card is a row of its own: a line with a test and its value is no value of the heading", () => {
+    expect(four("Bone Panel", "Iron Studies")).toEqual([
       "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
       "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | ticked",
+      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | ticked",
+      "Ferritin | 44 | ng/mL | >15 | ticked",
     ]);
   });
 
-  it("a heading by its look, left of the names and in larger type, is no start or end of a name", () => {
-    const cards = (left: number, tall: number) =>
-      rows(
-        page(
-          DAY,
-          ...card(40, "Calcium", "9.1 mg/dL", "Normal value: 8.6 - 10.3 mg/dL", "Normal"),
-          line(left, 84, tall, "Kidney Checkup"),
-          ...card(110, "Phosphorus", "5.2 mg/dL", "Normal value: 2.5 - 4.5 mg/dL", "High"),
-        ),
-      );
-    expect(cards(40, 11.5)).toEqual([
-      "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
-      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | ticked",
+  it("a heading no word shows to be one may be a name's line, whatever its look: its neighbours' names are for a look", () => {
+    // "Urine" over "Creatinine" says what was tested: left of the names and in larger type, it is shown still.
+    const read = four("Bone Panel", "Urine");
+    expect(read.map((row) => row.split(" | ").at(-1))).toEqual([
+      "ticked",
+      "unsure name",
+      "unsure name",
+      "ticked",
     ]);
-    // In the names' own type, or at their own edge, it may be a name's line: both names are for a look.
-    for (const [left, tall] of [
-      [40, 10],
-      [52, 11.5],
-    ] as const)
-      expect(cards(left, tall)).toEqual([
-        "Calcium | 9.1 | mg/dL | 8.6-10.3 | unsure name",
-        "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | unsure name",
-      ]);
+    expect(read.map((row) => row.split(" | ")[1])).toEqual(["9.1", "5.2", "2.0", "44"]);
   });
 });
 
@@ -197,5 +191,86 @@ describe("an earlier result with its own date beside it", () => {
       "Ferritin | 44 | ng/mL | 15-150 | 61 | 11/28/25 12/30/25",
     );
     expect(rows.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual(["Calcium 9.1", "Ferritin 44"]);
+  });
+});
+
+describe("what a fresh reader set to break these rules found", () => {
+  const HEAD = line(40, 20, 9, "Collected: 03/09/2026");
+  const table = (...lines: [string, string][]) =>
+    lines.flatMap(([left, right], k) => [line(46, 40 + 14 * k, 10, left), line(300, 40 + 14 * k, 10, right)]);
+  const short = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.day, doubt ?? "ticked"].join(" | "),
+    );
+
+  it("a table of two columns with one label said across a row of it is still a table", () => {
+    expect(
+      short(
+        page(
+          HEAD,
+          ...table(
+            ["Test", "Result"],
+            ["HIV Antibody", "Positive"],
+            ["Lab: Moss", "Lab: Moss"],
+            ["HCV Antibody", "Negative"],
+          ),
+        ),
+      ),
+    ).toEqual([
+      "HIV Antibody | Positive | 2026-03-09 | ticked",
+      "HCV Antibody | Negative | 2026-03-09 | ticked",
+    ]);
+    // A range said across a row under a name and its value: a table's rows, never two cards.
+    const ranged = short(
+      page(
+        HEAD,
+        ...table(
+          ["Calcium", "9.1 mg/dL"],
+          ["Range: 8.6-10.3", "Range: 8.6-10.3"],
+          ["Phosphorus", "3.3 mg/dL"],
+          ["Range: 2.5-4.5", "Range: 2.5-4.5"],
+        ),
+      ),
+    );
+    expect(ranged.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "Calcium 9.1",
+      "Phosphorus 3.3",
+    ]);
+  });
+
+  it("cards side by side each under a day of its own are not read by columns: no card takes the other's day", () => {
+    const read = short(
+      page(
+        ...table(
+          ["Collected: 03/09/2026", "Collected: 04/15/2026"],
+          ["Calcium", "Sodium"],
+          ["9.1 mg/dL", "141 mmol/L"],
+          ["Range: 8.6-10.3", "Range: 135-145"],
+        ),
+      ),
+    );
+    expect(read.filter((row) => row.endsWith("ticked"))).toEqual([]);
+  });
+
+  const pasted = (...lines: string[]) =>
+    short(pastedText(["Collected: 05/21/2026", ...lines].join("\n").replaceAll(" | ", "\t")));
+
+  it("a date under the earlier result's heading with no earlier value beside it is left unread: the row asks", () => {
+    // The paste dropped the empty Result cell: the value is the earlier one.
+    expect(pasted("Test | Result | Previous | Prev Date", "Calcium | 10.9 mg/dL | 11/28/25")).toEqual([
+      "Calcium | 10.9 | 2026-05-21 | unsure",
+    ]);
+  });
+
+  it("an earlier result's date that reads two ways, or stands beside two earlier columns, gives no past row", () => {
+    expect(
+      pasted("Test | Result | Units | Previous | Prev Date", "Calcium | 9.1 | mg/dL | 10.9 | 06/04/2026"),
+    ).toEqual(["Calcium | 9.1 | 2026-05-21 | unsure"]);
+    expect(
+      pasted(
+        "Test | Result | Units | Previous | Prev Date | Previous | Prev Date",
+        "Calcium | 9.1 | mg/dL | 10.9 |  | 8.8 | 01/15/25",
+      ).filter((row) => row.endsWith("past")),
+    ).toEqual([]);
   });
 });

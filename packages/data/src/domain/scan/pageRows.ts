@@ -83,7 +83,16 @@ function straight(lines: readonly ScanLine[], opens: Opens, flat: boolean): Cell
   });
   // What lean is left, the lines show themselves: each one's nearest neighbour to its right stands a little
   // higher or lower, by the same slope all over the page. Twice, for the first pass may pair some wrongly.
-  for (let pass = 0; pass < 2 && !flat; pass++) {
+  // A file's own text that stands as printed shows it by its edge: four lines or more start at one place,
+  // to half a point, down a long stretch of the page. A turned page's lines each start a little further on.
+  const proved =
+    flat &&
+    cells.some((cell) => {
+      const edge = cells.filter((other) => Math.abs(other.left - cell.left) < 0.5);
+      const tops = edge.map((other) => other.top);
+      return edge.length >= 4 && Math.max(...tops) - Math.min(...tops) >= 10 * median(cells.map(height));
+    });
+  for (let pass = 0; pass < 2 && !proved; pass++) {
     const slopes = cells.flatMap((cell) => {
       const right = cells.filter((other) => other.left >= cell.right);
       const next = right.sort(
@@ -279,9 +288,9 @@ function rowsOf(cells: readonly Cell[]): PageRow[] {
 /**
  * A page's rows in reading order. Lines with places are grouped by where they stand, whatever order they came
  * in, pages one under the other; lines without are a row each, a tab parting cells. `opens`: what a line starts,
- * for a page that holds entries; without it, only what stands level is a row. `flat`: the lines stand as
- * printed (a file's own text), so no lean is looked for in where they stand: there a value in large type
- * beside a small name, each card down the page, would pass for one.
+ * for a page that holds entries; without it, only what stands level is a row. `flat`: the lines are a file's
+ * own text; where their own left edge proves the page stands as printed, no lean is looked for in where they
+ * stand: there a value in large type beside a small name, each card down the page, would pass for one.
  */
 export function pageRows(text: Pick<ScanText, "lines">, opens: Opens = () => false, flat = false): PageRow[] {
   const lines = text.lines.filter((line) => line.text.trim());
