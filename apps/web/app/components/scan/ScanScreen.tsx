@@ -165,7 +165,9 @@ function Screen<Kind extends string>({
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
-  const settling = live && running && !(note.kind === "read" && !!note.cue && note.cue !== "turn");
+  // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903).
+  const settling =
+    live && running && !(note.kind === "read" && (note.cue === "enough" || note.cue === "check"));
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
