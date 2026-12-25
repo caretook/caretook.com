@@ -317,3 +317,42 @@ describe("a medicine's own words on a line of their own", () => {
     expect(rows.some(({ doubt }) => doubt)).toBe(true);
   });
 });
+
+describe("a place's name", () => {
+  const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+
+  // Known by its own word, with nothing but a name beside it: the page's own, and nothing to ask.
+  it.each([
+    "EXAMPLE CORNER PHARMACY",
+    "Maple Example Clinic",
+    "Example General Hospital",
+    "Farmacia Ejemplo",
+    "Example Medical Center of the North",
+  ])("asks nothing of %j over a list, and the list keeps its ticks", (place) => {
+    for (const page of [
+      [place, ...LIST],
+      [place, "Medication List", ...LIST],
+      ["Medication List", place, ...LIST],
+    ]) {
+      expect(question(page)).toBeNull();
+      expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
+    }
+  });
+
+  // A line that says something of the medicines, or of what became of them, is asked about as before.
+  it.each([
+    "Returned to pharmacy",
+    "Picked up at Example Pharmacy",
+    "Example Pharmacy has the new one",
+    "Ask the pharmacy about these",
+    "Stopped at the hospital",
+    "Example Pharmacy: refill the first only",
+    "Hospital list, old",
+  ])("still holds the list for %j", (line) => {
+    expect(read(asking, [line, ...LIST]).every(({ doubt }) => doubt)).toBe(true);
+  });
+
+  it("asks only about the other line where one stands beside the place's name", () => {
+    expect(question(["Maple Example Clinic", "Mom's other pills", ...LIST])).toEqual(["Mom's other pills"]);
+  });
+});

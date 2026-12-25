@@ -667,6 +667,29 @@ const wrapsWord = (over: string, text: string) => {
   const whole = `${words(over).at(-1) ?? ""}${end ?? ""}`;
   return !!end && (DIRECTIONS_WORDS.has(whole) || ENDS_WHOLE.has(whole));
 };
+/** The words a place that hands out or orders medicines calls itself by: a closed list. */
+const PLACE_WORD =
+  /(?<![\p{L}])(?:pharmacy|drugstore|drug store|apothecary|clinic|hospital|medical cent(?:er|re)|health cent(?:er|re)|medical group|farmacia|botica|cl[ií]nica|centro m[eé]dico|centro de salud)(?![\p{L}])/iu;
+/**
+ * A place's name and nothing else ("EXAMPLE CORNER PHARMACY", "Maple Example Clinic"): its own word, every other
+ * word a name's (a capital, or the whole line in capitals), no number, no mark of a sentence, no medicine, and no
+ * word that tells of one ("Returned to pharmacy" is a state; "picked up at the pharmacy" a sentence).
+ */
+const placeOnly = (text: string, isMedicine: (word: string) => boolean) => {
+  const said = text.trim();
+  const all = said.match(/[\p{L}'’&.-]+/gu) ?? [];
+  const capitals = !/\p{Ll}/u.test(said);
+  return (
+    PLACE_WORD.test(said) &&
+    all.length <= 7 &&
+    !/[\d?!:;,]/.test(said) &&
+    all.every((word) => capitals || /^\p{Lu}/u.test(word) || /^(?:of|and|the|de|del|la|y|&)$/.test(word)) &&
+    !words(said).some(isMedicine) &&
+    !saysChange(said) &&
+    !TELLS.test(said) &&
+    !POINTS.test(said)
+  );
+};
 /** A word for whose list it is. */
 const OWNER = new RegExp(
   `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
@@ -3639,7 +3662,13 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       ({ reading }) => !reading.values.name && words(reading.values.nameRead ?? "").some(isSalt),
     );
     if (kinless.length) return null;
-    return shown;
+    // A line the rules know for the page's own by its form says nothing of a row: it is not asked about, and
+    // where no other line holds the pages, nothing is asked and nothing waits on it.
+    const unknown = shown.filter((line) => !placeOnly(line, listed));
+    if (unknown.length) return unknown;
+    if (held.some(([page]) => firm.has(page))) return shown;
+    untied.clear();
+    return null;
   })();
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
