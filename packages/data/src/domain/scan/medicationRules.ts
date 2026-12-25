@@ -111,10 +111,11 @@ const PRESCRIBER =
 const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|DPM|OD)\b\.?\s*$/;
 /** A heading before a name, whatever its word: "PRSCBR: A. PLACEHOLDER, MD". Never part of the name. */
 const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
-const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|dispensary|farmacia)\b/i;
+/** A shop's own word, from the one list (`PHARMACY_WORDS`): never the person behind its counter. */
+const SHOP_WORD = PHARMACY_WORDS.filter((word) => word !== "pharmacist").join("|");
+const PHARMACY = new RegExp(`\\b(?:${SHOP_WORD})\\b`, "i");
 /** "The" opening a shop's own name, which ends in its word ("THE BRASS EXAMPLE APOTHECARY"): no sentence's. */
-const NAMED_THE =
-  /^\W*the\s+(?=(?:[\p{L}'’&.-]+\s+){1,4}(?:pharmacy|drugs|drugstore|apothecary|dispensary)\W*$)/iu;
+const NAMED_THE = new RegExp(`^\\W*the\\s+(?=(?:[\\p{L}'’&.-]+\\s+){1,4}(?:${SHOP_WORD})\\W*$)`, "iu");
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
 const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
 
@@ -720,6 +721,12 @@ const cutByLittle = (word: string) =>
 /** Whether that doubt is of a cut row, which a turn cures: an end that needs more, or a word cut short. */
 const directionsCut = (text: string) =>
   (needsMore(text) && !ENDS_IN_RANGE.test(text)) || words(text).some(cutShort);
+/** Short words of where a medicine goes that stand a letter from a plain one ("chin", "thin"): whole as they are. */
+const WHOLE_SHORT = new Set(
+  "chin shin heel nail lips gums nape palm sole toes knee nose ears eyes arms legs feet face back hand hips neck head".split(
+    " ",
+  ),
+);
 /**
  * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
  * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
@@ -728,10 +735,13 @@ const directionsCut = (text: string) =>
  */
 const misread = (word: string) =>
   strange(word) &&
+  !WHOLE_SHORT.has(word) &&
   (word.length <= 2 ||
     /\d/.test(word) ||
     cutShort(word) ||
-    (word.length >= 5 && PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1)));
+    (word.length >= 4 &&
+      // A long word a letter from a short plain one is another word ("TAKEN", "take").
+      PLAIN.some((plain) => plain.length >= Math.min(word.length, 5) && lettersApart(word, plain, 1) <= 1)));
 /**
  * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
  * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when
@@ -1917,7 +1927,8 @@ export function readLabel(
   // The dates no word names as another's, none to come: one alone is the fill date, of several it asks which.
   const unnamedDays = new Set(
     rest
-      .filter((line) => !NOT_FILLED.test(line))
+      // A count of refills names no other date: its row's date is one of them, as `anyDateIn` takes it.
+      .filter((line) => !NOT_FILLED.test(line.replace(REFILL_COUNT, "")))
       .flatMap((line) => [...line.matchAll(DATE)].map((match) => printedDay(match[0])))
       .filter((day) => day && day <= today),
   );
@@ -1927,23 +1938,6 @@ export function readLabel(
     ...names.refused.flatMap((text) => matchName(once(text)) ?? []),
     ...leading.flatMap((one) => one ?? []),
   ]);
-  // A name taken from one read a letter or two off is the one listed medicine that near: on real bottles and
-  // made-up ones alike it was right each time (B-3721). One the edge of view cut by three letters or more
-  // ("LISINOP") is still a guess.
-  const cutName = (name: string) => {
-    const from = [
-      ...[...names.refused, ...names.unknown].map(once),
-      ...nameRows.map((line) => lead(line.text)),
-    ].find((text) => nearName?.(text) === name);
-    if (!from) return true;
-    const [read, listed] = [words(from), words(name)];
-    return !listed.some((part) =>
-      read.some(
-        (word) =>
-          word.length >= 5 && Math.abs(part.length - word.length) <= 2 && lettersApart(word, part, 2) <= 2,
-      ),
-    );
-  };
   const placeUnder = (shop: string) =>
     restLines.some((row, i) => {
       if (!row.text.includes(shop)) return false;
@@ -2024,7 +2018,7 @@ export function readLabel(
         (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
         // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
         // comma, a date no word names, and one a label in Spanish may say day first.
-        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value) && cutName(value)) ||
+        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||

@@ -1632,15 +1632,26 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
   const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];
   const drug = "LISINOPRIL 10 MG TABLET";
 
-  it("marks a name it took from one the edge of view cut, never one read whole or a letter off", () => {
-    expect(filled("LISINOP 10 MG TABLET", "TAKE 1 TABLET DAILY")).toMatchObject({
-      values: { name: "Lisinopril" },
-      doubt: ["name"],
-    });
-    // The one listed medicine a letter or two off what was read: right each time it was measured (B-3721).
-    for (const row of ["LISINOPRII 10 MG TABLET", "METFORNIN 500 MG TABLET", "LISINOPR-IL 10 MG TABLET"])
-      expect(doubted(row, "TAKE 1 TABLET DAILY"), row).not.toContain("name");
+  it("marks a name it took from a near one, cut or a letter off; never one read whole, or whole once a hyphen is joined", () => {
+    // The card's promise: a name is sure only on an exact match. A near one fills the listed name, asked about.
+    for (const row of [
+      "LISINOP 10 MG TABLET",
+      "LISINOPRII 10 MG TABLET",
+      "METFORNIN 500 MG TABLET",
+      "METOPRO SUCCINATE 25 MG TABLET",
+    ]) {
+      const reading = filled(row, "TAKE 1 TABLET DAILY");
+      expect(reading.values.name, row).toBeTruthy();
+      expect(reading.doubt ?? [], row).toContain("name");
+    }
+    expect(filled("LISINOP 10 MG TABLET", "TAKE 1 TABLET DAILY").values.name).toBe("Lisinopril");
+    expect(doubted("LISINOPR-IL 10 MG TABLET", "TAKE 1 TABLET DAILY")).not.toContain("name");
     expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
+  });
+
+  it("asks which date where a refill count's row and another row each give a past date no word names", () => {
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26", "7-02-26")).toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).not.toContain("lastFilledOn");
   });
 
   it("reads a quantity with a comma whole, and marks it", () => {
@@ -1737,6 +1748,14 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
   it("asks about directions where most words are unknown ones, or one is a plain word a letter off", () => {
     expect(directionsInDoubt("TAKE 1 ZORBLAT QUIBBLE FLARN WUGGET DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNIMG")).toBe(true);
+    // A short word a letter off is misread as surely as a long one.
+    for (const text of [
+      "TAKE 1 TABLET BY MOUTH TWICE DALY",
+      "TAKE 1 TABLET WITN FOOD ONCE DAILY",
+      "TAKF 1 TABLET BY MOUTH ONCE DAILY",
+      "TAKE 1 TABLET BY MOUTH EVERY 8 NOUR",
+    ])
+      expect(directionsInDoubt(text), text).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
 
