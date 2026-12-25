@@ -23,6 +23,8 @@ export const capture = {
   refuses: null as CaptureFailure | null,
   running: false,
   starts: 0,
+  /** The languages the camera was last asked to read. */
+  languages: undefined as string[] | undefined,
   /** Where the camera was told to show, at its start and each time it was moved. */
   windows: [] as ScanBox[],
   still: { lines: [], barcodes: [], pages: 1, pagesRead: 1 } as ScanText & {
@@ -43,6 +45,7 @@ export const capture = {
       refuses: null,
       running: false,
       starts: 0,
+      languages: undefined,
       settingsOpened: 0,
       buzzes: 0,
       held: false,
@@ -88,8 +91,9 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
 
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
-  start: ({ window }: { window: ScanBox }) => {
+  start: ({ window, languages }: { window: ScanBox; languages?: string[] }) => {
     capture.starts++;
+    capture.languages = languages;
     capture.windows.push(window);
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
