@@ -145,10 +145,10 @@ export type ReviewGroups<Key extends string> = {
   tickFrom?: number;
   /**
    * A row whose `by` value is in doubt because what the page prints for it reads more than one way (a date,
-   * the day or the month first): asked once over the rows that print the same, never row by row. `key` is what
-   * was printed, the rows' heading until it is answered; `said` the question; `picks` the answers, each the
-   * value `by` takes and the `way` of reading it is: one answer goes for every question of the page that
-   * nobody answered by hand.
+   * the day or the month first): asked once over the rows that print the same, never row by row. `key` names
+   * the question, `title` is what was printed, the rows' heading until it is answered; `said` the question;
+   * `picks` the answers, each the value `by` takes and the `way` of reading it is: one answer goes for every
+   * question asked `together` with it (one page's dates) that nobody answered by hand.
    */
   ask?: (values: Partial<Record<Key, string>>) => ReviewQuestion | null;
 };
@@ -156,12 +156,14 @@ export type ReviewGroups<Key extends string> = {
 /** What a heading in doubt is asked (`ReviewGroups.ask`). */
 export type ReviewQuestion = {
   key: string;
+  title: string;
   said: string;
+  together?: string;
   picks: readonly { label: string; value: string; way: string }[];
 };
 
 /** The rows under one heading whose own value is in doubt, as the page was read: `asked` where it is a question. */
-type Doubted = { key: string; asked: boolean; ids: readonly number[] };
+type Doubted = { key: string; asked: boolean; together?: string; ids: readonly number[] };
 
 /**
  * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
@@ -283,7 +285,7 @@ export function ScanReview<Key extends string>({
    * stays where it is. Rows the group has already are folded away as any.
    */
   const [dated] = useState(() => {
-    const all = new Map<string, { key: string; asked: boolean; ids: number[] }>();
+    const all = new Map<string, { key: string; asked: boolean; together?: string; ids: number[] }>();
     if (!by || !groups) return [] as Doubted[];
     found.forEach(({ reading }, id) => {
       if (!reading.unsure.includes(by) || (!!words.hereMore && !!opened[id]?.here)) return;
@@ -291,15 +293,18 @@ export function ScanReview<Key extends string>({
       // With no value and no question, the page's one day is asked over all of them (`day`).
       if (!ask && !reading.values[by]) return;
       const key = ask ? `?${ask.key}` : groups.of(reading.values);
-      const group = all.get(key) ?? { key, asked: !!ask, ids: [] };
+      const group = all.get(key) ?? { key, asked: !!ask, together: ask?.together, ids: [] };
       group.ids.push(id);
       all.set(key, group);
     });
     return [...all.values()] as Doubted[];
   });
   const groupOf = (id: number) => dated.find((group) => group.ids.includes(id));
-  /** The questions answered by hand: another's answer never writes over one of these. */
-  const [byHand, setByHand] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * The questions answered by another's answer, not by hand: only these, and one nobody answered yet, take a
+   * later answer's way. One answered by hand, in this look or an earlier one, is never written over.
+   */
+  const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
   /** The row whose tick was tapped before its heading's question was answered: it says to answer first. */
   const [nudged, setNudged] = useState<number | null>(null);
   /** A row under a heading still asked about: it has no day to be saved on yet. */
@@ -365,17 +370,26 @@ export function ScanReview<Key extends string>({
     if (!by || !groups?.ask || out.current) return;
     flushSync(close);
     setNudged(null);
-    const hand = new Set(byHand).add(group.key);
-    setByHand(hand);
+    const follows = (other: Doubted) =>
+      other !== group &&
+      other.asked &&
+      group.together !== undefined &&
+      other.together === group.together &&
+      (followed.has(other.key) ||
+        latest.current.some((row) => other.ids.includes(row.id) && row.unsure.includes(by)));
+    const led = dated.filter(follows);
+    const next = new Set(followed);
+    next.delete(group.key);
+    for (const other of led) next.add(other.key);
+    setFollowed(next);
     setRows((now) =>
-      dated.reduce<ReviewRow<Key>[]>((next, other) => {
-        if (!other.asked || (other !== group && hand.has(other.key))) return next;
-        const first = next.find((row) => row.id === other.ids[0]);
+      [group, ...led].reduce<ReviewRow<Key>[]>((rows, other) => {
+        const first = rows.find((row) => row.id === other.ids[0]);
         const value =
           other === group
             ? pick.value
             : first && groups.ask?.(first.values)?.picks.find(({ way }) => way === pick.way)?.value;
-        return value ? settleAll(next, new Set(other.ids), by, value, rules) : next;
+        return value ? settleAll(rows, new Set(other.ids), by, value, rules) : rows;
       }, now),
     );
   };
@@ -631,7 +645,7 @@ export function ScanReview<Key extends string>({
                         <span className="flex min-w-0 items-center gap-1">
                           {marked && <Doubt />}
                           {/* Until it is answered, the date as it was read: never a day nobody proved. */}
-                          {question && waiting ? question.key : groups.title(groups.of(first.values))}
+                          {question && waiting ? question.title : groups.title(groups.of(first.values))}
                           {marked && <span className="sr-only">{t("review.inDoubt")}</span>}
                         </span>
                         <span className="text-muted text-sm font-normal">{groups.count(own.length)}</span>

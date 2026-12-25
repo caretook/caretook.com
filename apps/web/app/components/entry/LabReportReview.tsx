@@ -74,7 +74,14 @@ export function LabReportReview({
   const flags = useText(vitalText);
   const { locale } = useWords();
   const [marks] = useState(() => numberMarks(locale));
-  const [found] = useState(() => labDaysAsked(checkLabRows(listed.found, marks), today));
+  // The latest day it can be anywhere: a reading after it is surely still to come. Never the entry's own day
+  // (`today` on an entry), which may be set back.
+  const [found] = useState(() =>
+    labDaysAsked(
+      checkLabRows(listed.found, marks),
+      new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+    ),
+  );
   // As the review opened: what it calls "already here" doesn't change under the person.
   const [results] = useState(() => into?.results ?? []);
   const isNew = into?.isNew ?? true;
@@ -90,7 +97,8 @@ export function LabReportReview({
     holds: (key, values) =>
       isTwoWays(key, values, marks) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
-    same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
+    // Rows under two dates still asked about are no twins: each has its own date, whatever day it is.
+    same: ({ name, day, dayAsked }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? dayAsked ?? ""}` : ""),
   };
   const count = found.length;
   const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
@@ -108,8 +116,9 @@ export function LabReportReview({
   // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
   // stored one they are a date of their own, the entry's by a tick.
   const apart = pickDay && days.length > 0;
-  const dates =
-    days.length + (fresh || days.length ? asked.size : 0) + (undated && days.length && !pickDay ? 1 : 0);
+  // On a stored entry one date alone goes on the entry's day whatever it is: nothing is asked.
+  const onEntry = !fresh && !days.length && asked.size <= 1;
+  const dates = days.length + (onEntry ? 0 : asked.size) + (undated && days.length && !pickDay ? 1 : 0);
   const several = dates > 1;
   const dated = apart ? count - undated : count;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
@@ -119,7 +128,7 @@ export function LabReportReview({
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count: dated, dates })
-      : !days[0] && (pickDay || (fresh && asked.size > 0))
+      : !days[0] && (pickDay || (!onEntry && asked.size > 0))
         ? said("labs.leadPickDay", { count })
         : !into
           ? said("labs.leadNew", { count: dated, day: dayWord(days[0] ?? today) })
@@ -132,16 +141,20 @@ export function LabReportReview({
   const answered = (rows: readonly { values: Partial<Record<LabKey, string>> }[]) => {
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
-    if (!fresh || !asked.size || pickDay || !day || rows.some(({ values }) => !values.day)) return lead;
+    if (onEntry || !asked.size || pickDay || !day || rows.some(({ values }) => !values.day)) return lead;
     const line =
       now.length > 1
         ? said("labs.leadDates", { count, dates: now.length })
-        : said(into ? "labs.leadDay" : "labs.leadNew", { count, day: dayWord(day) });
+        : !into
+          ? said("labs.leadNew", { count, day: dayWord(day) })
+          : fresh
+            ? said("labs.leadDay", { count, day: dayWord(day) })
+            : said("labs.leadEntryDay", { count, day: dayWord(entryDay) });
     return listed.unchecked ? `${said("labs.unchecked")} ${line}` : line;
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
   // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
-  const shown = fresh || days.length ? found : labDaySaid(found, entryDay);
+  const shown = onEntry ? labDaySaid(found, entryDay) : found;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -178,13 +191,17 @@ export function LabReportReview({
         ask: ({ dayAsked }): ReviewQuestion | null => {
           const ways = dayReadings(dayAsked);
           if (!dayAsked || !ways) return null;
+          const { printed } = ways;
           const picks = [
             { value: ways.us, way: "us" },
             { value: ways.dmy, way: "dmy" },
           ].sort((a, b) => a.value.localeCompare(b.value));
           return {
             key: dayAsked,
-            said: said("labs.askDay", { value: dayAsked }),
+            title: printed,
+            said: said("labs.askDay", { value: printed }),
+            // One answer goes for its own page's dates: another page may be another report's, in another order.
+            together: ways.page,
             picks: picks.map((pick) => ({
               ...pick,
               label: formatDate(`${pick.value}T00:00:00Z`, "weekdayYear", "UTC"),

@@ -644,10 +644,13 @@ describe("a heading in doubt, asked once over its rows", () => {
           count: (count) => `${count} things`,
           // A made-up date of two numbers: either may be the month.
           ask: ({ printed }) => {
-            const [a, b] = printed?.split("/") ?? [];
+            // A star marks one from another page.
+            const [a, b] = printed?.replace("*", "").split("/") ?? [];
             return a && b
               ? {
                   key: printed!,
+                  title: printed!,
+                  together: printed!.endsWith("*") ? "another page" : "one page",
                   said: `Read as ${printed}. Which day?`,
                   picks: [
                     { label: `month ${a}`, value: `2026-${a}-${b}`, way: "us" },
@@ -722,6 +725,15 @@ describe("a heading in doubt, asked once over its rows", () => {
     // And the first, answered by hand too, when the second is.
     await pick("2026-06-05");
     await expect.poll(pressed).toEqual(["2026-03-04", "2026-06-05"]);
+  });
+
+  test("an answer stays on its own page: another page's date waits for its own", async () => {
+    await show([dated("Hotel", null, "03/04"), dated("India", null, "05/06*")]);
+    await expect.poll(() => heads().length).toBe(2);
+    await pick("2026-04-03");
+    await expect.poll(pressed).toEqual(["2026-04-03"]);
+    expect(ticks()).toEqual(["ticked", "unticked"]);
+    expect(heads()[1]).toEqual(["05/06*read, but not sure", "open"]);
   });
 
   test("a day that may be another report's stands over its rows with the mark, and Tick all takes the rows with nothing else against them", async () => {
