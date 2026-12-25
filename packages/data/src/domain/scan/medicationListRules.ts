@@ -655,12 +655,6 @@ const endsEnough = (directions: string) => {
     !TELLS.test(reason[1]!)
   );
 };
-/**
- * The words a line opens with when it changes how a medicine is taken, or adds to it: a closed list. A line that
- * opens with any other word no list knows may be a medicine nobody listed.
- */
-const CHANGE_OPENS =
-  /^\W*(?:alternat\p{L}*|doubl\p{L}*|resum\p{L}*|restart\p{L}*|extra|skip\p{L}*|taper\p{L}*|hold|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|rais\p{L}*|lower\p{L}*|stop\p{L}*|start\p{L}*|chang\p{L}*|switch\p{L}*|add|then|plus|also|half|except|only|unless|until|altern[ae]\p{L}*|dobl\p{L}*|reanud\p{L}*|omit\p{L}*|salt[ae]\p{L}*|aument\p{L}*|suspend\p{L}*|luego|despu[eé]s|m[aá]s|mitad|excepto|salvo|s[oó]lo)(?![\p{L}])/iu;
 /** A few small letters alone on a line that end the word the line over them broke off, as directions know it. */
 const wrapsWord = (over: string, text: string) => {
   const end = /^\s*(\p{Ll}{1,4})\s*$/u.exec(text)?.[1];
@@ -799,6 +793,7 @@ const HOME_WORDS = new Set(["pills", "drops", "what", "takes"]);
 const pageTop = (text: string): { people: string[] } | null => {
   if (saysChange(text) || TELLS.test(text)) return null;
   const people: string[] = [];
+  let named = false;
   for (const piece of text.trim().split(/\s+[-–—|>]\s+|\s{3,}/u)) {
     const one = piece.trim();
     if (DATE_FIELD.test(one)) continue;
@@ -806,12 +801,13 @@ const pageTop = (text: string): { people: string[] } | null => {
     const title =
       said.length > 0 &&
       said.length <= 6 &&
-      said.every((word) => TITLE_WORDS.has(word) || KIN.has(word) || HOME_WORDS.has(word)) &&
-      (TITLE_NOUN.test(one) || said.some((word) => HOME_WORDS.has(word) && word !== "what"));
+      said.every((word) => TITLE_WORDS.has(word) || KIN.has(word) || HOME_WORDS.has(word));
     if (!title) return null;
+    if (TITLE_NOUN.test(one) || said.some((word) => HOME_WORDS.has(word) && word !== "what")) named = true;
     people.push(...said.filter((word) => KIN.has(word)));
   }
-  return { people };
+  // A title says what the page is: a family's or a portal's word alone is no title.
+  return named ? { people } : null;
 };
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)", a stroke's end read as "1 daily~". */
@@ -3549,12 +3545,24 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // ("… daily while taking" / "naproxen twice daily", "… until you have" / "surgery on 12/27").
     if (rowBefore) row.under = true;
     if (rowBefore && !values.strength) row.after = true;
-    // And where its first word is one of change ("alternate with 2 tablets", "Resume after 1/5", "Extra 1 tablet
-    // at noon"), it says more of how the one above is taken, whatever that word was read as (a listed name
-    // misspelled, a name nobody knows). That medicine waits, and the line is asked about. Any other first word
-    // may be a medicine no list has ("Zentrafol at bedtime"): a row of its own, in doubt for its name.
-    const changes = !values.strength && CHANGE_OPENS.test(one.entry[0]?.text ?? "");
-    if (rowBefore && !stopped && changes) {
+    // And where it has no name the lists know as printed either, nor a form after its name ("icy hot patch …")
+    // or a colon ("Refresh Tears: 1 drop …"), it proves no medicine of its own: it may say more of how the one
+    // above is taken ("alternate with 2 tablets", "Resume after 1/5", "Extra 1 tablet at noon"). That medicine
+    // waits, and the line is asked about, whatever its own words were taken as.
+    const proved =
+      !!values.strength ||
+      !!values.form ||
+      // A form its name ends on, not one counted ("half a tablet on weekends").
+      words(one.entry[0]?.text.replace(/\d.*$/u, "") ?? "").some(
+        (word, at, all) =>
+          at > 0 &&
+          !!formOf(word) &&
+          !COUNT.test(all[at - 1]!) &&
+          !/^(?:an?|the|per|each|half)$/.test(all[at - 1]!),
+      ) ||
+      (!!values.name && !doubted.has("name")) ||
+      /^[^:\d]{2,40}:\s/u.test(one.entry[0]?.text ?? "");
+    if (rowBefore && !stopped && !proved) {
       if (rowBefore.doubt !== "stopped") rowBefore.doubt = "unsure";
       untie(on, "unread", ...one.entry.map((line) => line.text));
     }
