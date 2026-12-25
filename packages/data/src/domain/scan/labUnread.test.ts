@@ -1935,3 +1935,39 @@ describe("a column of earlier results", () => {
     ).toEqual(now.map(([name, result]) => [name, result]));
   });
 });
+
+describe("a row's own date beside the page's (B-3718, B-3719)", () => {
+  const opened = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.day,
+      row.doubt ? row.reading.unsure.join() || "row" : false,
+    ]);
+  const HEAD = "Test\tResult\tUnits\tReference Range\tDate";
+
+  it("a two-way date on a row's line is waived only for the row whose day was given from it", () => {
+    // Beside a date that can't be U.S., the row's 03/04/2026 may be April 3: not the page's March 4 for sure.
+    expect(
+      opened(
+        "Printed 25/12/2026",
+        "Collected: 2026-03-04",
+        HEAD,
+        "Sodium\t139\tmmol/L\t135 - 145\t03/04/2026",
+      )[0]![2],
+    ).not.toBe(false);
+  });
+
+  it("rows that print the page's one two-way date again wait for the one pick with the rest", () => {
+    expect(
+      opened(
+        "Fecha de toma: 03/04/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia\tFecha",
+        "Sodio\t139\tmmol/L\t135 - 145\t03/04/2026",
+        "Glucosa\t92\tmg/dL\t70 - 99\t03/04/2026",
+      ),
+    ).toEqual([
+      ["Sodio", undefined, "day"],
+      ["Glucosa", undefined, "day"],
+    ]);
+  });
+});

@@ -1931,6 +1931,8 @@ function leftOver(
   apart: readonly string[],
   spanish: boolean,
   labels: ReadonlySet<string>,
+  /** The day the row was given from its own line's two-way date (`ownUs`). */
+  given?: string | null,
 ): string[] {
   let text = lower(apart.reduce((left, one) => left.replace(one, " "), source));
   const days = new Set(took.map(({ day }) => day));
@@ -1940,7 +1942,8 @@ function leftOver(
     const said = labDay(foldLine(printed));
     // One that can't be read is no day anyone can call the row's own, once the row has a day.
     // Unless it is the day the row was given from it (`ownUs`).
-    const mine = said === null ? !sure || days.has(labDay(foldLine(printed), false) ?? "") : days.has(said);
+    const mine =
+      said === null ? !sure || (!!given && labDay(foldLine(printed), false) === given) : days.has(said);
     return mine ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
@@ -2254,7 +2257,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
-  const dayAt = (at: number): { day: string | null; mixed?: true } => {
+  const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
     const over = proved.filter((date) => date.row <= at);
@@ -2263,7 +2266,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
     const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
     if (chosen && !chosen.day && chosen.us && apart) return { day: chosen.us, mixed: true };
-    if (!chosen?.day) return { day: null, mixed: true };
+    // `asked`: the page's one date of taking reads two ways, and is asked once for the page.
+    if (!chosen?.day) return { day: null, mixed: true, ...(chosen?.us && { asked: chosen.us }) };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
     // The nearest stays as what the page gave, in doubt: the review shows each day over its rows, and no
@@ -2375,7 +2379,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const own = alone && (alone.at > at || !said) ? alone.day : null;
     // A row with no day whose own line prints a date that reads two ways keeps that date, read month first,
     // in doubt: rows that print different dates never wait for one pick together.
-    const printedDay = !own && !said && column === undefined ? ownUs(source) : null;
+    // One that prints the page's own asked date again waits for that one pick with the rest.
+    const printedOwn = !own && !said && column === undefined ? ownUs(source) : null;
+    const printedDay = printedOwn && printedOwn !== paged.asked ? printedOwn : null;
     const day = own ?? said ?? printedDay;
     // A day that may be another report's is in doubt by name: the review marks its date.
     const mixed = (!own && !!paged.mixed) || !!printedDay;
@@ -2429,6 +2435,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           pageSpanish ?? looseSpanish,
           // A stacked page's own labels stand in its blocks, never in a table's cells.
           from ? NO_LABELS : labels,
+          printedDay,
         );
     found.push({
       at,
