@@ -2789,7 +2789,7 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
         ...[D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "12.0 - 15.5"],
         ...["Sodium\t140 mmol/L", "135 - 145"],
       ),
-    ).toEqual(expect.arrayContaining(["? Hemoglobin 13.0 g/dL 13.5-17.5", "Sodium 140 mmol/L 135-145"]));
+    ).toEqual(expect.arrayContaining(["? Hemoglobin 13.0 g/dL 13.5-17.5", "? Sodium 140 mmol/L 135-145"]));
     // Ranges printed over their rows, under such a heading: the heading says nothing, and each is for a look.
     expect(
       pasted(
