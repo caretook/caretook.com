@@ -35,6 +35,8 @@ const FAR = { width: 0.46, height: 0.42 };
 /** How long "Got it" stands in the band after a photo, in milliseconds: long enough to read, gone before the next. */
 const GOT_MS = 900;
 
+const NARROW = "max-[22rem]:px-2.5";
+
 const CORNERS = [
   "top-0 left-0 rounded-tl-2xl border-t-[3px] border-l-[3px]",
   "top-0 right-0 rounded-tr-2xl border-t-[3px] border-r-[3px]",
@@ -232,14 +234,18 @@ export function DisplayCamera({
                 if (one) onPhoto(one, kind);
               }}
             />
-            <Button onClick={onCancel}>{t("cancel")}</Button>
+            {/* With Done there are three: on the narrowest phone each is a little less wide, so they share the row. */}
+            <Button className={onDone ? NARROW : undefined} onClick={onCancel}>
+              {t("cancel")}
+            </Button>
             {onDone && (
-              <Button data-display-done="" onClick={onDone}>
+              <Button className={NARROW} data-display-done="" onClick={onDone}>
                 {t("display.check")}
               </Button>
             )}
             <Button
               variant="primary"
+              className={onDone ? NARROW : undefined}
               icon={Camera}
               disabled={taking || refused || state === "starting"}
               onClick={() => void take()}

@@ -265,6 +265,9 @@ export function takeBackAll<Key extends string>(
   });
 }
 
+/** A foot of three buttons on the narrowest phone: each a little less wide, so they share one row. */
+const NARROW = "max-[22rem]:px-2.5";
+
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
 /**
@@ -1034,7 +1037,8 @@ export function ScanReview<Key extends string>({
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {toCheck > 0 && !(day && !picked) && (
+            {/* Cards say each doubt on its own line, and their foot holds three buttons: no count beside them. */}
+            {toCheck > 0 && !cards && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
                 {t("review.toCheck", { count: toCheck })}
               </Badge>
@@ -1058,7 +1062,7 @@ export function ScanReview<Key extends string>({
             )}
             {/* Every row here already: there is nothing to add, and the one button says so. */}
             {!(allHere && !chosen.length) && (
-              <Button disabled={saving} onClick={cancel}>
+              <Button disabled={saving} className={cards ? NARROW : undefined} onClick={cancel}>
                 {t("cancel")}
               </Button>
             )}
@@ -1070,6 +1074,7 @@ export function ScanReview<Key extends string>({
             {cards && (
               <Button
                 disabled={saving}
+                className={NARROW}
                 data-scan-another=""
                 onClick={() => {
                   if (out.current) return;
@@ -1089,6 +1094,7 @@ export function ScanReview<Key extends string>({
                 (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
               }
               busy={saving}
+              className={cards ? NARROW : undefined}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
             >
