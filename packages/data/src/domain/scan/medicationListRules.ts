@@ -768,6 +768,59 @@ const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 const saysChange = (line: string) =>
   WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
+/** The words a page's title is made of: a closed list. A title with any other word in it is a line like any other. */
+const TITLE_WORDS = new Set(
+  (
+    "after visit summary discharge medication medications medicine medicines meds med list record profile " +
+    "patient current active prescription prescriptions refill schedule care plan health home your instructions " +
+    "reconciliation review chart sheet administration at to take going portal online printout report handout " +
+    "card emergency binder my the of and lista de medicinas medicamentos perfil resumen la visita consulta alta al " +
+    "instrucciones actuales recetas mis sus"
+  ).split(" "),
+);
+const TITLE_NOUN =
+  /(?<![\p{L}])(?:medications?|medicines?|meds|summary|record|profile|list|plan|schedule|instructions|medicamentos|medicinas|resumen|perfil|lista|alta)(?![\p{L}])/iu;
+/** A person's name as a page prints it: a few capitals, a title, initials. */
+const A_PERSON =
+  "(?:(?:Mr|Mrs|Ms|Miss|Dr|Sr|Sra|Don|Doña)\\.?\\s+)?\\p{Lu}[\\p{L}.'’-]*(?:\\s+\\p{Lu}[\\p{L}.'’-]*){0,3}";
+const PERSON_LABEL = new RegExp(
+  `^(?:patient|paciente|resident|residente|client|cliente|customer|name|nombre)\\s*:\\s*(${A_PERSON})$`,
+  "iu",
+);
+const TITLE_FOR = new RegExp(`^(.*?)\\s+(?:for|de|para)\\s*:?\\s+(${A_PERSON})$`, "u");
+const DATE_FIELD = new RegExp(
+  `^(?:dob|date of birth|printed|discharge date|date|updated|fecha)\\s*:?\\s*${A_DATE}$`,
+  "iu",
+);
+/**
+ * A line of a page's top that says nothing of a row, by its form: its pieces (set apart by a dash, a bar or a
+ * wide gap) are each a place's name, a title of title words, one person's label or a date's. Hands back the
+ * people it names; null for any other line.
+ */
+const pageTop = (text: string, isMedicine: (word: string) => boolean): { people: string[] } | null => {
+  // No word that points at a medicine is weighed: a title's own words do ("Medications"), and each piece is
+  // one of a closed kind.
+  if (saysChange(text) || TELLS.test(text)) return null;
+  const people: string[] = [];
+  const title = (piece: string) => {
+    const said = words(piece.replace(/\(\d+\)\s*$/, ""));
+    return (
+      said.length > 0 &&
+      said.length <= 6 &&
+      said.every((word) => TITLE_WORDS.has(word)) &&
+      TITLE_NOUN.test(piece)
+    );
+  };
+  for (const piece of text.trim().split(/\s+[-–—|>]\s+|\s{3,}/u)) {
+    const one = piece.trim();
+    const labelled = PERSON_LABEL.exec(one);
+    const titled = TITLE_FOR.exec(one);
+    if (labelled) people.push(foldSearchText(labelled[1]!));
+    else if (titled && title(titled[1]!)) people.push(foldSearchText(titled[2]!));
+    else if (!(placeOnly(one, isMedicine) || title(one) || DATE_FIELD.test(one))) return null;
+  }
+  return { people };
+};
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)", a stroke's end read as "1 daily~". */
 const STRUCK =
@@ -3664,9 +3717,17 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     if (kinless.length) return null;
     // A line the rules know for the page's own by its form says nothing of a row: it is not asked about, and
     // where no other line holds the pages, nothing is asked and nothing waits on it.
-    const unknown = shown.filter((line) => !placeOnly(line, listed));
+    // So is a title made of a title's words and one person's label, above the first medicine only: under a
+    // medicine a line may be said of it. A second person on the pages is a second list, and all of it is asked.
+    // (A title may stand in the first row's own text: the first medicine's line is the first that isn't held.)
+    const taken = new Set(found.flatMap((row) => row.source.split("\n").map((line) => line.trim())));
+    for (const line of shown) taken.delete(line.trim());
+    const top = text.lines.findIndex((line) => taken.has(line.text.trim()));
+    const above = new Set(text.lines.slice(0, Math.max(top, 0)).map((line) => line.text.trim()));
+    const tops = shown.map((line) => (above.has(line.trim()) ? pageTop(line, listed) : null));
+    const people = new Set(tops.flatMap((one) => one?.people ?? []));
+    const unknown = shown.filter((line, at) => !placeOnly(line, listed) && !(tops[at] && people.size <= 1));
     if (unknown.length) return unknown;
-    if (held.some(([page]) => firm.has(page))) return shown;
     untied.clear();
     return null;
   })();

@@ -356,3 +356,47 @@ describe("a place's name", () => {
     expect(question(["Maple Example Clinic", "Mom's other pills", ...LIST])).toEqual(["Mom's other pills"]);
   });
 });
+
+describe("a page's top, known by its form", () => {
+  const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+
+  // A title of title words, a place's name, one person's label, a date's: each piece of a closed kind.
+  it.each([
+    [["After Visit Summary"]],
+    [["Discharge Medications"]],
+    [["Current Medications (2)"]],
+    [["Example Valley Hospital - Discharge Medication List"]],
+    [["Maple Example Clinic - Visit Summary", "Patient: Ines Example"]],
+    [["Patient: Ines Example    DOB 02/30/1948"]],
+    [["Medications for Harold Example"]],
+    [["Visit summary for Ines Example", "Printed 12/02/2026"]],
+    [["Lista de medicamentos", "Paciente: Ramiro Ejemplo"]],
+    [["Resident: Mr. P. Example", "Medication Record"]],
+  ])("asks nothing of %j over a list, and the list keeps its ticks", (top) => {
+    const page = [...top, ...LIST];
+    expect(question(page)).toBeNull();
+    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  // A second person is a second list: whose is each row? All of it is asked.
+  it.each([
+    [["Patient: Agnes Example", "Patient: Gordon Example"]],
+    [["Medications for Harold Example", "Resident: Ines Example"]],
+  ])("asks about both of %j", (top) => {
+    expect(question([...top, ...LIST])).toEqual(top);
+  });
+
+  // Under a medicine a title may be said of it, and a word no title has makes a line like any other.
+  it.each([
+    [["Metformin 500 mg - 1 tablet twice daily", "After Visit Summary", "Lisinopril 10 mg - 1 tablet daily"]],
+    [["Old medication list", ...LIST]],
+    [["Medications she gave up", ...LIST]],
+    [["Patient: stopped the first", ...LIST]],
+    [["Medications to stop", ...LIST]],
+    [["Past medications", ...LIST]],
+    [["Patient says she takes only the first", ...LIST]],
+    [["Medication list for the dog", ...LIST]],
+  ])("still holds %j", (page) => {
+    expect(read(asking, page).some(({ doubt }) => doubt)).toBe(true);
+  });
+});
