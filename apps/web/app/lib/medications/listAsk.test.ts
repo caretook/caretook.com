@@ -301,3 +301,79 @@ describe("a list that gives no directions at all", () => {
     expect(byNo(page)).toEqual(["Quetiapine", "Midodrine"]);
   });
 });
+
+describe("a heading that says when its medicines are taken", () => {
+  // "As needed" over a part of the list is how every row under it is taken: read into no row, so no row may tick,
+  // at open or by a "No" (a truthful one: the heading stops and changes nothing).
+  const sure = (target: typeof asking, page: readonly string[]) =>
+    read(target, page)
+      .filter(({ doubt }) => !doubt)
+      .map(nameOf);
+
+  it.each(["As needed", "AS NEEDED", "As needed:", "PRN", "Weekly", "PRN medications"])(
+    "%s alone on a line between medicines of two lines holds the page, with nothing to ask",
+    (heading) => {
+      const page = [
+        "Current Medications",
+        "lisinopril 10 mg tablet",
+        "Take 1 tablet by mouth daily",
+        "metformin 500 mg tablet",
+        "Take 1 tablet by mouth twice daily",
+        heading,
+        "tramadol 50 mg tablet",
+        "Take 1 tablet by mouth every 6 hours",
+      ];
+      expect(sure(today, page)).toEqual([]);
+      expect(sure(asking, page)).toEqual([]);
+      expect(question(page)).toBeNull();
+      expect(byNo(page)).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      [
+        "SCHEDULED MEDICATIONS",
+        DASHED[0]!,
+        "PRN MEDICATIONS",
+        "Lorazepam 0.5 mg tablet - Take 1 tablet every 6 hours",
+      ],
+    ],
+    [
+      [
+        "Mom's medications",
+        ...DASHED.slice(0, 2),
+        "Weekly",
+        "Methotrexate 2.5 mg - 6 tablets in the morning",
+      ],
+    ],
+    [
+      [
+        "Weekly medications",
+        "Methotrexate 2.5 mg - 6 tablets in the morning",
+        "Alendronate 70 mg - 1 tablet in the morning",
+      ],
+    ],
+    [["Medications to take as needed", ...DASHED.slice(0, 2)]],
+    [[...DASHED.slice(0, 2), "Sundays only", "Alendronate 70 mg - 1 tablet in the morning"]],
+  ])("no No ticks a row of %j", (page) => {
+    expect(sure(asking, page)).toEqual([]);
+    expect(question(page)).toBeNull();
+    expect(byNo(page)).toEqual([]);
+  });
+
+  it("directions that run on to a line of their own keep it, and their row its tick", () => {
+    const page = [
+      "lisinopril 10 mg tablet",
+      "Take 1 tablet by mouth daily",
+      "tramadol 50 mg tablet",
+      "Take 1 tablet by mouth every 6 hours",
+      "as needed for pain",
+      "metformin 500 mg tablet",
+      "Take 1 tablet by mouth twice daily",
+    ];
+    const rows = read(today, page);
+    expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined]);
+    expect(rows[1]!.reading.values.directions).toMatch(/as needed for pain$/);
+  });
+});
