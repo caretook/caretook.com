@@ -1536,6 +1536,47 @@ describe("the last medicine before a page's end, whose directions don't end as d
         }
   });
 
+  // A line under a medicine with no strength and no name the lists know proves no medicine of its own: it may
+  // change how the one above is taken, whatever its first word was read as.
+  it.each([
+    "alternate with 2 tablets",
+    "Alternate with 2 tablets",
+    "Resume after 1/5",
+    "Double with fever",
+    "Extra 1 tablet at noon",
+    "Skip Sundays",
+    "Taper by 1 tablet each week",
+    "Hold if dizzy",
+    "half a tablet on weekends",
+  ])("holds the medicine over %j, and no answer ticks it", (under) => {
+    for (const top of ["Medication List", "Cedar Hollow Family Practice"])
+      for (const reader of [target, asking])
+        for (const medicine of [
+          ["Warfarin 5 mg tablet", "Take 1 tablet by mouth daily"],
+          ["Warfarin 5 mg - 1 tablet daily"],
+          ["2. Warfarin 5 mg tablet: take 1 tablet daily"],
+        ]) {
+          const rows = reader.readRows({
+            lines: [top, METFORMIN, ...medicine, under, ...NEXT].map((text) => ({ text })),
+            barcodes: [],
+          });
+          const row = rows.find(({ reading }) => reading.values.name === "Warfarin");
+          const taken = row?.reading.values.directions?.toLowerCase().includes(under.toLowerCase());
+          expect(taken || !!row?.doubt, `${top} | ${medicine[0]}`).toBe(true);
+          expect(!taken && row?.doubt === "page" && row.why?.kind === "ask", `${top} | ${medicine[0]}`).toBe(
+            false,
+          );
+        }
+  });
+
+  it.each(["Fish oil with dinner", "Aspirin 81 mg daily", "Vitamin D 1000 units daily"])(
+    "keeps the tick of the medicine over another one, %j",
+    (under) => {
+      const rows = rowsOf("Medication List", METFORMIN, "Warfarin 5 mg tablet", "Take 1 tablet daily", under);
+      expect(rows.find(({ reading }) => reading.values.name === "Warfarin")?.doubt ?? null).toBeNull();
+    },
+  );
+
   // And what it costs: directions that end as whole ones do keep their tick, whatever the page goes on with.
   it.each([
     "Take 1 tablet by mouth",

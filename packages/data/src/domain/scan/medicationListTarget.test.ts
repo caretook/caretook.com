@@ -1342,4 +1342,28 @@ describe("medicationListTarget", () => {
     );
     expect(rows[0]?.source).toContain("Call 555-555-0142 if unusual bleeding occurs");
   });
+
+  // The long list of names is dear to look through, and a camera asks for a read every few moments.
+  it("asks the lists about each word once a read, however many rules want to know", () => {
+    const asked: string[] = [];
+    const counting = medicationListTarget({
+      matchName: (text) => matchDrug(text, NAMES),
+      nearestNames: (text) => nearestDrugs(text, NAMES),
+      nearName: (text) => (asked.push(text), nearDrug(text, NAMES)),
+      genericOf: (name) => genericOfDrug(name, NAMES),
+      passes: [],
+      now: () => new Date("2026-12-23T18:00:00Z"),
+    });
+    const lines = typed(
+      "Medication List",
+      "Lisinoprl 10 mg tablet",
+      "Take 1 tablet daily",
+      "Metfornin 500 mg tablet",
+      "Take 1 tablet twice daily",
+      "alternate with 2 tablets",
+    );
+    counting.readRows({ lines: level(lines), barcodes: [] });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBe(new Set(asked).size);
+  });
 });

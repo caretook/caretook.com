@@ -1156,7 +1156,26 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
       : row,
   );
 
-export function medicationPage(text: ScanText, lists: ListLists, today: string): ListedPage {
+/** The lists with each answer kept for one read: a page asks the same words of them many times over. */
+const kept = (lists: ListLists): ListLists => {
+  const once = <T>(ask: (text: string) => T) => {
+    const said = new Map<string, T>();
+    return (text: string) => {
+      if (!said.has(text)) said.set(text, ask(text));
+      return said.get(text) as T;
+    };
+  };
+  return {
+    ...lists,
+    matchName: once(lists.matchName),
+    nearestNames: once(lists.nearestNames),
+    ...(lists.nearName && { nearName: once(lists.nearName) }),
+    genericOf: once(lists.genericOf),
+  };
+};
+
+export function medicationPage(text: ScanText, given: ListLists, today: string): ListedPage {
+  const lists = kept(given);
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
   const pageNote = (said: string) => isPageNote(said, listed);
@@ -3433,6 +3452,27 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // ("… daily while taking" / "naproxen twice daily", "… until you have" / "surgery on 12/27").
     if (rowBefore) row.under = true;
     if (rowBefore && !values.strength) row.after = true;
+    // And where it has no name the lists know as printed either, nor a form after its name ("icy hot patch …")
+    // or a colon ("Refresh Tears: 1 drop …"), it proves no medicine of its own: it may say more of how the one
+    // above is taken ("alternate with 2 tablets", "Resume after 1/5", "Extra 1 tablet at noon"). That medicine
+    // waits, and the line is asked about, whatever its own words were taken as.
+    const proved =
+      !!values.strength ||
+      !!values.form ||
+      // A form its name ends on, not one counted ("half a tablet on weekends").
+      words(one.entry[0]?.text.replace(/\d.*$/u, "") ?? "").some(
+        (word, at, all) =>
+          at > 0 &&
+          !!formOf(word) &&
+          !COUNT.test(all[at - 1]!) &&
+          !/^(?:an?|the|per|each|half)$/.test(all[at - 1]!),
+      ) ||
+      (!!values.name && !doubted.has("name")) ||
+      /^[^:\d]{2,40}:\s/u.test(one.entry[0]?.text ?? "");
+    if (rowBefore && !stopped && !proved) {
+      if (rowBefore.doubt !== "stopped") rowBefore.doubt = "unsure";
+      untie(on, "unread", ...one.entry.map((line) => line.text));
+    }
     rowOver = row;
     found.push(row);
   }
