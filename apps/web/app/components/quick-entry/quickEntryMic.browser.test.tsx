@@ -265,7 +265,7 @@ describe("Jot's microphone", () => {
     expect(phone.open).toBeNull();
   });
 
-  test("speech files that aren't on the phone yet: it says to try again in a moment", async () => {
+  test("speech files that aren't on the phone yet: it says to try again in a minute", async () => {
     await open();
     phone.refuses = "unready";
     await userEvent.click(speak());
