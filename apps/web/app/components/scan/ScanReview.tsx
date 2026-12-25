@@ -405,7 +405,9 @@ export function ScanReview<Key extends string>({
   };
 
   return (
-    <ScanDialog titleId={titleId} data-scan-review="" onCancel={cancel}>
+    // The focus opens on the check itself, which its title names: on "Read as", or on the list of rows where
+    // there is none, a ring said something was chosen.
+    <ScanDialog titleId={titleId} data-scan-review="" ownFocus onCancel={cancel}>
       <div className="mx-auto flex h-full max-w-2xl flex-col">
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
