@@ -303,9 +303,11 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const whole: readonly (Label | null)[] = ["systolic", "diastolic", "heartRate", "spo2"];
   // A unit beside one digit of a digit-a-line answer names no number by itself.
   const named = said.length === 1 && (said[0]?.digits.length ?? 0) > 1;
-  const picked = named ? said : rows.filter((row) => !whole.includes(row.label));
-  // A number the model could not read among them: which digit is missing is not known.
-  if (picked.some((row) => row.unread)) return { values: {}, several: [] };
+  const all = named ? said : rows.filter((row) => !whole.includes(row.label));
+  const picked = all.filter((row) => !row.unread);
+  // An unread line among the digits of one number: which digit is missing is not known. Beside one number
+  // read whole it is another number on the screen, and takes nothing from that one.
+  if (picked.length !== all.length && picked.length > 1) return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
   if (picked.length > 1 && picked.some((row) => row.digits.length > 1)) return { values: {}, several: [] };

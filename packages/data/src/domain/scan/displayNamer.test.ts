@@ -130,6 +130,8 @@ describe("one answer's numbers", () => {
     expect(nameAnswer("thermometer", "9\n8\n?\n6").values).toEqual({});
     expect(nameAnswer("scale", "1\n7\n?").values).toEqual({});
     expect(nameAnswer("scale", "?\n172.4 lb").values).toEqual({ weight: 172.4 });
+    // Beside one number read whole, an unread line is another number: the one read stands.
+    expect(nameAnswer("thermometer", "98.6\n?").values).toEqual({ temperature: 98.6 });
   });
 
   it("gives no bottom pressure as sure when every answer left it unread", () => {
