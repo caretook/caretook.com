@@ -118,9 +118,72 @@ const PLUGIN = {
     return Promise.resolve({ remove: () => Promise.resolve(void listeners.get(event)?.delete(fn)) });
   },
 };
-/** As Capacitor's proxy does, it answers any property, `then` too: a promise resolved to it hangs. */
-export const registerPlugin = () =>
-  new Proxy(PLUGIN, {
-    get: (plugin, name: string) =>
-      name in plugin ? plugin[name as keyof typeof plugin] : () => new Promise(() => undefined),
+
+/**
+ * The phone's listener (Dictation) beside the reader: what a test controls and reads. A take hears `says`;
+ * `preview` and `end` are the phone's own words on the way and its ending a take by itself.
+ */
+const openTake = { id: null as string | null };
+export const dictation = {
+  can: true,
+  /** The kind a start is rejected with, or null. */
+  refuses: null as string | null,
+  /** The names each start was given. */
+  names: [] as string[][],
+  says: { text: "", floor: -44 },
+  cancelled: 0,
+  /** The take whose microphone is open, by the id the page gave it, or null: closed. */
+  get open(): string | null {
+    return openTake.id;
+  },
+  /** A start waits on this before it answers, when set. */
+  ready: null as Promise<void> | null,
+  reset: () => {
+    openTake.id = null;
+    Object.assign(dictation, {
+      can: true,
+      refuses: null,
+      names: [],
+      says: { text: "", floor: -44 },
+      cancelled: 0,
+      ready: null,
+    });
+  },
+  /** The words so far, of the open take unless `take` names another. */
+  preview: (text: string, take?: string): void => tell("preview", { take: take ?? openTake.id, text }),
+  /** The phone ends a take by itself: the open one, whose microphone closes, unless `take` names another. */
+  end: (ended: { text: string; floor: number } | { why: string }, take?: string): void => {
+    const of = take ?? openTake.id;
+    if (of === openTake.id) openTake.id = null;
+    tell("ended", { take: of, ...ended });
+  },
+};
+const DICTATION = {
+  available: () => Promise.resolve({ able: dictation.can }),
+  start: ({ take, names }: { take: string; names: string[] }) => {
+    dictation.names.push(names);
+    openTake.id = null;
+    const { refuses } = dictation;
+    return (dictation.ready ?? Promise.resolve()).then(() => {
+      if (refuses) return Promise.reject(Object.assign(new Error(refuses), { code: refuses }));
+      openTake.id = take;
+    });
+  },
+  // As the phone: only the open take is stopped or cancelled, by its id.
+  stop: ({ take }: { take: string }) => {
+    if (take !== openTake.id) return Promise.reject(Object.assign(new Error("failed"), { code: "failed" }));
+    openTake.id = null;
+    return Promise.resolve({ ...dictation.says });
+  },
+  cancel: ({ take }: { take: string }) => {
+    if (take === openTake.id) openTake.id = null;
+    return Promise.resolve(void dictation.cancelled++);
+  },
+  addListener: PLUGIN.addListener,
+};
+
+/** As Capacitor's proxy does, each answers any property, `then` too: a promise resolved to it hangs. */
+export const registerPlugin = (name?: string) =>
+  new Proxy<Record<string, unknown>>(name === "Dictation" ? DICTATION : PLUGIN, {
+    get: (plugin, method: string) => (method in plugin ? plugin[method] : () => new Promise(() => undefined)),
   });
