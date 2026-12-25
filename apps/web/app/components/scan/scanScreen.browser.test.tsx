@@ -333,6 +333,9 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show(NUMBER_ONLY);
     await expect.poll(states).toEqual(["reading", "waiting"]);
+    // Told that not all is read, it reads on: the doubt is still not settled (B-3903).
+    await expect.poll(later).toBe("missing");
+    expect(states()).toEqual(["reading", "waiting"]);
 
     capture.show(LABEL);
     await expect.poll(later).toBe("check");
