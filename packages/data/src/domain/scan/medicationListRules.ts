@@ -667,9 +667,12 @@ const wrapsWord = (over: string, text: string) => {
   const whole = `${words(over).at(-1) ?? ""}${end ?? ""}`;
   return !!end && (DIRECTIONS_WORDS.has(whole) || ENDS_WHOLE.has(whole));
 };
-/** The words a place that hands out or orders medicines calls itself by: a closed list. */
+/**
+ * The words a place that hands out or orders medicines calls itself by, a practice by its kind and a portal
+ * among them: a closed list.
+ */
 const PLACE_WORD =
-  /(?<![\p{L}])(?:pharmacy|drugstore|drug store|apothecary|clinic|hospital|medical cent(?:er|re)|health cent(?:er|re)|medical group|farmacia|botica|cl[ií]nica|centro m[eé]dico|centro de salud)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:pharmacy|drugstore|drug store|apothecary|clinic|hospital|medical cent(?:er|re)|health cent(?:er|re)|medical group|associates|partners|family medicine|internal medicine|pediatrics|geriatrics|cardiology|neurology|urology|oncology|endocrinology|nephrology|rheumatology|pulmonology|gastroenterology|dermatology|portal|mychart|farmacia|botica|cl[ií]nica|centro m[eé]dico|centro de salud)(?![\p{L}])/iu;
 /**
  * A place's name and nothing else ("EXAMPLE CORNER PHARMACY", "Maple Example Clinic"): its own word, every other
  * word a name's (a capital, or the whole line in capitals), no number, no mark of a sentence, no medicine, and no
@@ -687,7 +690,8 @@ const placeOnly = (text: string, isMedicine: (word: string) => boolean) => {
     !words(said).some(isMedicine) &&
     !saysChange(said) &&
     !TELLS.test(said) &&
-    !POINTS.test(said)
+    // Its own word aside ("Family Medicine"), it points at no medicine.
+    !POINTS.test(said.replace(PLACE_WORD, " "))
   );
 };
 /** A word for whose list it is. */
@@ -805,10 +809,43 @@ const DATE_FIELD = new RegExp(
   `^(?:dob|date of birth|printed|discharge date|date|updated|fecha)\\s*:?\\s*${A_DATE}$`,
   "iu",
 );
+/** A place's number after its name: "(555) 555-0142", "Tel. 555-0142". */
+const PHONE_TAIL = /\s+(?:(?:tel|ph|phone|tel[eé]fono)\.?:?\s*)?(?:\(?\d{3}\)?[\s.-])?\d{3}[\s.-]\d{4}\s*$/iu;
+/** Who a family calls its own, beside `FAMILY_WORDS`. */
+const KIN = new Set([...FAMILY_WORDS, "aunt", "auntie", "uncle"]);
+/** The words of a family's own title, beside a title's: "Mom's pills + drops". */
+const HOME_WORDS = new Set(["pills", "drops"]);
+/**
+ * A family's own title for its list, and whose it is: one owner (a family's word with or without a name, or a
+ * name in the possessive) and then only a title's words. "Grandma Odette's medicines", "What Papa takes",
+ * "Aunt Winifred" beside a title. Any other word makes it a line like any other ("Mom's old meds").
+ */
+const homeTitle = (piece: string): string | null => {
+  const said = piece.trim().replace(/\s*\(typed by \p{Lu}[\p{L}.'’-]*\)\s*$/u, "");
+  const name = (word: string) => /^\p{Lu}[\p{L}.-]*$/u.test(word);
+  const whose = (who: string, bare: boolean) => {
+    const [first, ...more] = who.trim().split(/\s+/);
+    if (!first || more.length > 2 || !more.every(name)) return null;
+    return KIN.has(foldSearchText(first)) || (!bare && name(first)) ? foldSearchText(who.trim()) : null;
+  };
+  const kit = (rest: string) => {
+    const all = words(rest);
+    return (
+      all.length > 0 &&
+      all.length <= 6 &&
+      all.every((word) => TITLE_WORDS.has(word) || HOME_WORDS.has(word)) &&
+      (TITLE_NOUN.test(rest) || all.some((word) => HOME_WORDS.has(word)))
+    );
+  };
+  const owned = /^(.+?)['’]s\s+(.+)$/u.exec(said);
+  if (owned) return kit(owned[2]!) ? whose(owned[1]!, false) : null;
+  const takes = /^what\s+(.+?)\s+takes$/iu.exec(said);
+  return whose(takes ? takes[1]! : said, true);
+};
 /**
  * A line of a page's top that says nothing of a row, by its form: its pieces (set apart by a dash, a bar or a
- * wide gap) are each a place's name, a title of title words, one person's label or a date's. Hands back the
- * people it names; null for any other line.
+ * wide gap) are each a place's name with or without its phone, a title of title words, one person's label, a
+ * family's own title or a date's. Hands back the people it names; null for any other line.
  */
 const pageTop = (text: string, isMedicine: (word: string) => boolean): { people: string[] } | null => {
   // No word that points at a medicine is weighed: a title's own words do ("Medications"), and each piece is
@@ -824,14 +861,25 @@ const pageTop = (text: string, isMedicine: (word: string) => boolean): { people:
       TITLE_NOUN.test(piece)
     );
   };
-  for (const piece of text.trim().split(/\s+[-–—|>]\s+|\s{3,}/u)) {
+  const pieces = text.trim().split(/\s+[-–—|>]\s+|\s{3,}/u);
+  // A family's word alone ("Aunt Winifred") is a title only beside one.
+  let bare = false;
+  let named = false;
+  for (const piece of pieces) {
     const one = piece.trim();
     const labelled = PERSON_LABEL.exec(one);
     const titled = TITLE_FOR.exec(one);
+    const home = homeTitle(one);
     if (labelled) people.push(foldSearchText(labelled[1]!));
     else if (titled && title(titled[1]!)) people.push(foldSearchText(titled[2]!));
-    else if (!(placeOnly(one, isMedicine) || title(one) || DATE_FIELD.test(one))) return null;
+    else if (home !== null) {
+      people.push(home);
+      if (/['’]s\s|^what\s/iu.test(one)) named = true;
+      else bare = true;
+    } else if (title(one)) named = true;
+    else if (!(placeOnly(one.replace(PHONE_TAIL, ""), isMedicine) || DATE_FIELD.test(one))) return null;
   }
+  if (bare && !named) return null;
   return { people };
 };
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
@@ -3199,7 +3247,15 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           !pageNote(said) &&
           isPlainHeading(said.replace(LEAD, ""))
         )
-          owners.set(foldSearchText(OWNER.exec(said)![0].replace(/['’]?s$/iu, "")), said.trim());
+          // Each owner a heading names: "Mom's and Dad's pills" is two people's list.
+          // ("My mother's medicines" is one person's.)
+          for (const [owner] of said
+            .replace(
+              new RegExp(`(?<![\\p{L}])\\p{L}+\\s+(?=(?:${FAMILY_WORDS.join("|")})(?![\\p{L}]))`, "giu"),
+              "",
+            )
+            .matchAll(new RegExp(OWNER.source, "giu")))
+            owners.set(foldSearchText(owner.replace(/['’]?s$/iu, "")), said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // What was cut off is the end of a medicine on the page before: that page is held by it too, whatever
@@ -3735,8 +3791,9 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // (A title may stand in the first row's own text: the first medicine's line is the first that isn't held.)
     const taken = new Set(found.flatMap((row) => row.source.split("\n").map((line) => line.trim())));
     for (const line of shown) taken.delete(line.trim());
-    const top = text.lines.findIndex((line) => taken.has(line.text.trim()));
-    const above = new Set(text.lines.slice(0, Math.max(top, 0)).map((line) => line.text.trim()));
+    // By the page's printed rows: a table's row is several of the text's lines.
+    const top = rows.findIndex((row) => taken.has(row.text.trim()));
+    const above = new Set(rows.slice(0, Math.max(top, 0)).map((row) => row.text.trim()));
     const tops = shown.map((line) => (above.has(line.trim()) ? pageTop(line, listed) : null));
     const people = new Set(tops.flatMap((one) => one?.people ?? []));
     const unknown = shown.filter(

@@ -434,3 +434,100 @@ describe("a sentence printed on every list", () => {
     expect(read(asking, [line, ...LIST]).every(({ doubt }) => doubt)).toBe(true);
   });
 });
+
+describe("more of a page's top: a phone, a place by its kind, a portal, a table under it", () => {
+  const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+
+  it.each([
+    [["CEDAR EXAMPLE PHARMACY  (555) 555-0142"]],
+    [["Farmacia Ejemplo  Tel. (555) 555-0142"]],
+    [["Example Pharmacy 555-0142 - Patient Profile"]],
+    [["Example Neurology Associates"]],
+    [["Example Family Medicine - Medication Record"]],
+    [["Example Urology - Medication Review"]],
+    [["Example Valley Health Partners"]],
+    [["MyChart - Current Medications"]],
+    [["Example Health Portal", "Current Medications"]],
+  ])("asks nothing of %j over a list, and the list keeps its ticks", (top) => {
+    const page = [...top, ...LIST];
+    expect(question(page)).toBeNull();
+    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  it("knows a title over a table as over lines", () => {
+    const page = [
+      "Example Lane Pharmacy - Patient Profile",
+      "Drug name\tStr\tDirections",
+      "METFORMIN\t500 MG\tTAKE 1 TABLET TWICE DAILY",
+      "LISINOPRIL\t10 MG\tTAKE 1 TABLET DAILY",
+    ];
+    expect(question(page)).toBeNull();
+    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  // A phone under a medicine, a kind's word with more said, and a number that is no phone stay as they were.
+  it.each([
+    [
+      [
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Example Pharmacy (555) 555-0142",
+        "Lisinopril 10 mg - 1 tablet daily",
+      ],
+    ],
+    [["Old Example Family Medicine list", ...LIST]],
+    [["Cardiology stopped the first", ...LIST]],
+    [["Example Pharmacy 2 of these", ...LIST]],
+    [["Hospital Medications", ...LIST]],
+    [["Oncology medicines only", ...LIST]],
+  ])("still holds %j", (page) => {
+    expect(read(asking, page).some(({ doubt }) => doubt)).toBe(true);
+  });
+});
+
+describe("a family's own title", () => {
+  const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+
+  // One owner, then only a title's words: whose list it is, and nothing of a row.
+  it.each([
+    "Grandma Odette's medicines",
+    "What Papa takes",
+    "mom's pills + drops",
+    "Grandpa Lew's pills",
+    "Nana's medicines (typed by Lottie)",
+    "Aunt Winifred - current list",
+    "Uncle Barnaby - medicines",
+    "Harold's medication list",
+  ])("asks nothing of %j over a list, and the list keeps its ticks", (title) => {
+    const page = [title, ...LIST];
+    expect(question(page)).toBeNull();
+    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  // A word no title has, a state, a kind of medicine, a bracket that proves no name: a line like any other.
+  it.each([
+    "Mom's old meds",
+    "What Dad used to take",
+    "What Dad doesn't take",
+    "Grandma's hospital medicines",
+    "Dad's meds before the surgery",
+    "Mom's pills he stopped",
+    "Dad's meds - not these",
+    "Mom's and Dad's pills",
+    "Nana's eyes + pills",
+    "Heart meds for Rosalind",
+    "Mom's Medication List (Earlier Version)",
+    "Meds for Dad (Walter Example)",
+    "auntie bev",
+  ])("still holds the list for %j", (title) => {
+    expect(read(asking, [title, ...LIST]).some(({ doubt }) => doubt)).toBe(true);
+  });
+
+  // Two owners are two lists; under a medicine a title may be said of it.
+  it.each([
+    [["Mom's meds", "Dad's meds", ...LIST]],
+    [["Grandma Odette's medicines", "Patient: Ines Example", ...LIST]],
+    [["Metformin 500 mg - 1 tablet twice daily", "Mom's pills", "Lisinopril 10 mg - 1 tablet daily"]],
+  ])("still holds %j", (page) => {
+    expect(read(asking, page).some(({ doubt }) => doubt)).toBe(true);
+  });
+});
