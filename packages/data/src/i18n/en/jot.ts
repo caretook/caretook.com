@@ -44,6 +44,7 @@ export const jot = defineNamespace("jot", {
     denied: "Caretook can't use the microphone.",
     settings: "Open Settings",
     failed: "Couldn't listen. Try again.",
+    unready: "Not ready to listen yet. Try again in a minute.",
   },
   /** What a reader's line says instead of cards. */
   reader: {

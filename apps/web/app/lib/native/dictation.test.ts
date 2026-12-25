@@ -141,6 +141,42 @@ describe("dictation", () => {
     expect(plugin.stop).not.toHaveBeenCalled();
   });
 
+  it("a start given up while the phone gets ready answers at once, and the phone is told", async () => {
+    let ready = () => {};
+    plugin.start.mockImplementationOnce(() => new Promise<void>((resolve) => (ready = resolve)));
+    const giveUp = new AbortController();
+    const onPreview = vi.fn<(text: string) => void>();
+    const starting = dictation.listen({ names: NAMES, onPreview, onEnded: vi.fn(), signal: giveUp.signal });
+    await vi.waitFor(() => expect(plugin.start).toHaveBeenCalledTimes(1));
+    giveUp.abort();
+    expect(await starting).toEqual({ failed: "failed" });
+    expect(plugin.cancel).toHaveBeenCalledExactlyOnceWith({ take: id() });
+    expect(listening()).toBe(0);
+    // Given up before it began, the phone is never asked.
+    expect(
+      await dictation.listen({ names: NAMES, onPreview, onEnded: vi.fn(), signal: giveUp.signal }),
+    ).toEqual({
+      failed: "failed",
+    });
+    expect(plugin.start).toHaveBeenCalledTimes(1);
+    // The phone's late answer changes nothing.
+    ready();
+    emit("preview", { text: "late" });
+    expect(onPreview).not.toHaveBeenCalled();
+  });
+
+  it("an app with no listener is silent; another fault asking the phone leaves a trace", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    plugin.has = false;
+    expect(await dictation.canListen()).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    plugin.has = true;
+    plugin.available.mockRejectedValueOnce(new Error("broken"));
+    expect(await dictation.canListen()).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it("hands on a take the phone ended: its words at the limit, nothing when the app was left", async () => {
     const limit = await begin();
     emit("ended", { text: "Gave metformin", floor: -41 });

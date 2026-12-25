@@ -5,13 +5,7 @@ import { jot } from "@caretook/data/i18n";
 import { Mic, Square } from "lucide-react";
 import { IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-
-const BUTTON_SIZE = { md: "sm", lg: "md" } as const;
-/** Where it sits inside the box's border, by how many buttons are at its right. */
-const PLACE: Record<QuickEntrySize, readonly [string, string, string]> = {
-  md: ["top-1.5 right-1.5", "top-1.5 right-12", "top-1.5 right-22.5"],
-  lg: ["top-3 right-3", "top-3 right-16", "top-3 right-29"],
-};
+import { BUTTON_PLACE, BUTTON_SIZE } from "./QuickEntryScanButton";
 
 /**
  * The box's own microphone, an icon inside its border beside the scan and suggestions buttons: a tap starts
@@ -36,7 +30,7 @@ export function QuickEntryMicButton({
       label={listening ? t("heard.stop") : t("heard.speak")}
       icon={listening ? Square : Mic}
       size={BUTTON_SIZE[size]}
-      className={`absolute ${PLACE[size][beside]}`}
+      className={`absolute ${BUTTON_PLACE[size][beside]}`}
       // A toggle only while on: off, it looks as the buttons beside it do.
       pressed={listening || undefined}
       disabled={state === "starting" || state === "finishing"}

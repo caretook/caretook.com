@@ -123,7 +123,7 @@ const PLUGIN = {
  * The phone's listener (Dictation) beside the reader: what a test controls and reads. A take hears `says`;
  * `preview` and `end` are the phone's own words on the way and its ending a take by itself.
  */
-const openTake = { id: null as string | null };
+const openTake = { id: null as string | null, starting: null as string | null };
 export const dictation = {
   can: true,
   /** The kind a start is rejected with, or null. */
@@ -140,6 +140,7 @@ export const dictation = {
   ready: null as Promise<void> | null,
   reset: () => {
     openTake.id = null;
+    openTake.starting = null;
     Object.assign(dictation, {
       can: true,
       refuses: null,
@@ -163,9 +164,13 @@ const DICTATION = {
   start: ({ take, names }: { take: string; names: string[] }) => {
     dictation.names.push(names);
     openTake.id = null;
+    openTake.starting = take;
     const { refuses } = dictation;
     return (dictation.ready ?? Promise.resolve()).then(() => {
-      if (refuses) return Promise.reject(Object.assign(new Error(refuses), { code: refuses }));
+      // As the phone: a start cancelled, or overtaken, while it got ready opens no microphone.
+      const kind = openTake.starting !== take ? "failed" : refuses;
+      if (kind) return Promise.reject(Object.assign(new Error(kind), { code: kind }));
+      openTake.starting = null;
       openTake.id = take;
     });
   },
@@ -177,6 +182,7 @@ const DICTATION = {
   },
   cancel: ({ take }: { take: string }) => {
     if (take === openTake.id) openTake.id = null;
+    if (take === openTake.starting) openTake.starting = null;
     return Promise.resolve(void dictation.cancelled++);
   },
   addListener: PLUGIN.addListener,
