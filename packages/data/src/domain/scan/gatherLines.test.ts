@@ -351,6 +351,60 @@ describe("a row the edge of view cut", () => {
   });
 });
 
+// labels1, 2026-12-24: a bottle swept past without a hold showed each row whole for one frame, then cut a letter
+// at a time; the cut that lasted longest stood for the row ("ISINOPRIL"), with no doubt on it.
+describe("filling first, a row turning out of view", () => {
+  /** A row as the reader gives it, followed from frame to frame as the scan does (`withIds`). */
+  const sweep = (frames: [texts: string[], ms: number][]) => {
+    let at = 0;
+    let state = NOTHING_GATHERED;
+    let numbered = NOTHING_NUMBERED;
+    for (const [texts, ms] of frames) {
+      numbered = withIds(
+        numbered,
+        texts.map((text, row) => ({ text, box: { x: 0, y: row * 30, width: text.length * 10, height: 20 } })),
+      );
+      state = gatherLines(state, numbered.lines, at);
+      at += ms;
+    }
+    return gatheredLines(gatherLines(state, [], at), true).map(({ text }) => text);
+  };
+  /** `row` losing a letter at its left every 300 ms, after one frame whole. */
+  const turningAway = (row: string, cuts: number): [string[], number][] => [
+    [[row, "QTY: 30"], 100],
+    ...Array.from({ length: cuts }, (_, i): [string[], number] => [
+      [row.slice(i + 1).trim(), "QTY: 30"],
+      300,
+    ]),
+  ];
+
+  it("stands as it was seen whole, though each cut of it lasted longer", () => {
+    expect(sweep(turningAway("LISINOPRIL 20 MG TABLET", 6))).toEqual(["LISINOPRIL 20 MG TABLET", "QTY: 30"]);
+    // A cut that starts with a stroke ("I") is no misreading of the one after it.
+    expect(sweep(turningAway("INSULIN LISPRO 100 UNITS/ML", 4))[0]).toBe("INSULIN LISPRO 100 UNITS/ML");
+  });
+
+  it("wider than the view, is joined from its first letters on, seen for one frame", () => {
+    const row = "TAKE 1 CAPSULE BY MOUTH EVERY 12 HOURS";
+    const view = 30;
+    const frames = Array.from({ length: row.length - view + 1 }, (_, i): [string[], number] => [
+      [row.slice(i, i + view).trim()],
+      i ? 300 : 100,
+    ]);
+    expect(sweep(frames)).toEqual([row]);
+  });
+
+  it("is still nothing when it flickered and no cut of it followed", () => {
+    expect(
+      sweep([
+        [["QTY: 30"], 900],
+        [["QTY: 30", "LISINOPRIL 20 MG TABLET"], 100],
+        [["QTY: 30"], 900],
+      ]),
+    ).toEqual(["QTY: 30"]);
+  });
+});
+
 describe("a row coming back into view", () => {
   it("doesn't take the id of the row under it", () => {
     const at = (text: string, y: number, x = 0) => ({
