@@ -57,7 +57,19 @@ describe("which lines are dropped for standing on end", () => {
   });
 
   it("never a value, a name or a range, whatever lean the reader gives it", () => {
-    for (const text of ["111", "1.1", "11.1", "1:11", "1 - 11", "III", "Il-1", "IL-11", "44 %"])
+    for (const text of [
+      "111",
+      "1.1",
+      "11.1",
+      "1:11",
+      "1 - 11",
+      "III",
+      "Il-1",
+      "IL-11",
+      "44 %",
+      "1.1111",
+      "<0.1111",
+    ])
       expect(kept(text, Math.PI / 2), text).toBe(true);
   });
 

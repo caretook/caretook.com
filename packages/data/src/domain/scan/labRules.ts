@@ -5,7 +5,7 @@ import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
-import { unitMisfits } from "./labUnits";
+import { unitMisfits, unitTest } from "./labUnits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -2424,10 +2424,11 @@ const LOOSE_PROOF = 2;
 
 /**
  * Whether a line is one short run of marks with four upright strokes together, as a rule read for letters is:
- * "1111", "MEllll". Never a line of several words: one printed up a page's margin may say how its dates are
+ * "1111", "MEllll". Never a number with its decimal mark ("1.1111"), nor a line of several words: one printed up a page's margin may say how its dates are
  * written, or hold its day.
  */
-const strokes = (text: string) => /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text);
+const strokes = (text: string) =>
+  /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text) && !/^[<>≤≥]?\d+[.,]\d+$/.test(text.trim());
 
 /**
  * The lines that lie as their page does. One the reader says stands on end, a quarter turn from the rest of
@@ -3951,7 +3952,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   for (const page of new Set(misfits.map((row) => pageOf(row.at)))) {
     const tests = new Set(
       misfits.flatMap((row) =>
-        pageOf(row.at) === page && row.doubt !== "past" ? [fold(row.reading.values.name ?? "")] : [],
+        pageOf(row.at) === page && row.doubt !== "past" ? [unitTest(row.reading.values.name ?? "")] : [],
       ),
     );
     if (tests.size < 2) continue;

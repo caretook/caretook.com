@@ -107,6 +107,17 @@ describe("a lab report's row whose unit can't be its test's", () => {
     ).toEqual(["Magnesium 2.0 ticked", "Magnesium 2.1 ticked"]);
   });
 
+  it("one test under two of its names is one misfit still", () => {
+    expect(
+      read(
+        "Test | Result | Units | Reference Range",
+        "Sodium | 9.1 | mg/dL | 8.6 - 10.3",
+        "Sodium, Serum | 9.2 | mg/dL | 8.6 - 10.3",
+        "Magnesium | 2.0 | mg/dL | 1.7 - 2.2",
+      ).filter((row) => row.startsWith("Magnesium")),
+    ).toEqual(["Magnesium 2.0 ticked"]);
+  });
+
   it("a page of fitting units ticks as ever", () => {
     expect(
       read(
