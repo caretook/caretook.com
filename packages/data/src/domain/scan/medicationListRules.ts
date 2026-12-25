@@ -561,6 +561,32 @@ const TIMES_A_DAY =
 /** Directions that end on a word, or a count, that something must follow. */
 const ENDS_WANTING =
   /(?<![\p{L}])(?:until|till|for|your|next|before|after|then|and|or|the|an?|of|to|at|on|by|if|when|while|with|every|each|per|than|hasta|por|para|con|cada|antes|despu[eé]s|del?|el|la|y|o)\s*$|(?<![\p{L}])for\s+\d+\s*$/iu;
+/**
+ * The words directions end on when nothing is missing: how often, when in the day, with what, for how long.
+ * Before a page's end any other last word ("until you have", "for seasonal", "while taking") may want the next
+ * page's first line, whatever that line reads as.
+ */
+const ENDS_WHOLE = new Set(
+  (
+    "daily day days week weeks weekly month months monthly hour hours hr hrs morning mornings evening evenings " +
+    "night nights nightly bedtime noon afternoon breakfast lunch dinner supper meal meals food water needed prn " +
+    "directed am pm stomach dia dias semana semanas hora horas noche manana comida comidas desayuno cena " +
+    "necesario acostarse"
+  ).split(" "),
+);
+const ENDS_HANDLED = new RegExp(`(?:${HANDLING_CAUTION})\\W*$`, "i");
+const endsWhole = (directions: string) => {
+  const last = words(directions).at(-1) ?? "";
+  // A number ends nothing ("daily for 10", "every 6", "take 2"), but for a day's date.
+  return (
+    ENDS_WHOLE.has(last) ||
+    SIG.test(last) ||
+    WEEKDAYS.has(last) ||
+    // "… twice daily. Do not crush": how it is handled closes the directions.
+    ENDS_HANDLED.test(directions) ||
+    /\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\W*$/.test(directions)
+  );
+};
 /** A word for whose list it is. */
 const OWNER = new RegExp(
   `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
@@ -2219,7 +2245,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   };
 
   /** `head`: the time of day a row stands under, as printed: joined to its `source` only as the rows leave. */
-  const found: (ScanRow<ListedField> & { head?: string })[] = [];
+  const found: (ScanRow<ListedField> & { head?: string; last?: true; opens?: true })[] = [];
+  /** The medicine read last stands at a page's end: its directions must end as directions do. */
+  const ended = () => {
+    const row = found.at(-1);
+    if (row) row.last = true;
+    afterEnd = true;
+  };
+  /** A page's end was passed since the last medicine: the next one opens what follows it. */
+  // Set by `ended`, which the checker doesn't follow: so said to be either.
+  let afterEnd = false as boolean;
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -2763,7 +2798,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         (kindHere !== null && /^[\p{L}\s]+:\s*\S/u.test(lineText));
       let cut = false;
       if (stands) {
-        if (note || pageOf(one.other) !== stands.page) stands = { page: stands.page, cut: true };
+        if (note || pageOf(one.other) !== stands.page) {
+          stands = { page: stands.page, cut: true };
+          // A page's number, or the next page itself: a note about the supply under a medicine ends no page.
+          if (PAGE_NUMBER.test(lineText) || pageOf(one.other) !== stands.page) ended();
+        }
         // A remark under the medicine on its own page ends nothing: the page's end is still to come.
         if (!own && stands.cut) cut = true;
       }
@@ -2949,6 +2988,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     }
     // What stands as an entry in a part that lists no medicines ("January 5 at 10:00" under "Appointments") is
     // dropped as nobody's; past a page's end it may be the cut-off medicine's, and the watch goes on.
+    if (stands && pageOf(one.entry[0]) !== stands.page) ended();
+    // The first medicine after a page's end.
+    const opensPage = afterEnd;
     if (part === "other" && stands) {
       const before = stands.page;
       if (pageOf(one.entry[0]) !== before) stands = { page: before, cut: true };
@@ -3231,12 +3273,14 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const reading = spelled
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
+    afterEnd = false;
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(reading, doubted) : reading,
       source,
       // The time of day a row stands under: the directions stay as printed, and it is shown with the row's line.
       ...(headTime && { head: headTime }),
+      ...(opensPage && { opens: true as const }),
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
       ...(inDoubt && !whole && !holdsListed && { byField: true as const }),
@@ -3418,6 +3462,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (!directions || row.doubt === "stopped" || row.doubt === "unsure") continue;
     if (ENDS_WANTING.test(directions)) found[at] = { ...row, doubt: "unsure" };
   }
+  // So did the directions of a page's last medicine that end on no word directions end on: the next page's
+  // first line may be their end, read as a foot, a heading, a number to call or another medicine. That medicine,
+  // where it opens the next page, waits with it.
+  for (const [at, row] of found.entries()) {
+    const { directions } = row.reading.values;
+    if (!row.last || !directions || endsWhole(directions)) continue;
+    for (const [i, one] of [row, found[at + 1]?.opens ? found[at + 1] : undefined].entries())
+      if (one && one.doubt !== "stopped" && one.doubt !== "unsure")
+        found[at + i] = { ...one, doubt: "unsure" };
+  }
   // Directions that hold another medicine's name, or go on in a sentence that opens as no direction does
   // ("… daily. Please remember that the furosemide is taken every morning"), took a line that was not theirs.
   for (const [at, row] of found.entries()) {
@@ -3582,7 +3636,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       found[found.indexOf(one)] = said(one, row.text, one.doubt === "stopped" ? "stopped" : "unsure");
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
-    rows: found.map(({ head, byField, ...row }) =>
+    rows: found.map(({ head, byField, last: _last, opens: _opens, ...row }) =>
       head
         ? {
             // Which time is meant is in none of the row's values: answering one of them settles nothing.

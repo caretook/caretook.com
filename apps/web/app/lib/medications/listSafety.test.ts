@@ -1112,3 +1112,180 @@ describe("a hold that a later pass must not lose", () => {
     },
   );
 });
+
+describe("the last medicine before a page's end, whose directions don't end as directions do", () => {
+  // The next page's first line may be their end, whatever it reads as: a foot, a number to call, a heading, a
+  // line met before, another medicine. So the row waits unless its directions end on a word that ends them.
+  const paged = (first: string[], second: string[], foot: string[] = ["Page 1 of 2"]) =>
+    target.readRows({
+      lines: [
+        ...[...first, ...foot].map((text) => ({ text, page: 0 })),
+        ...second.map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+  const pasted = (first: string[], second: string[]) => rowsOf(...first, "Page 1 of 2", ...second);
+  const METFORMIN = "Metformin 500 mg - 1 tablet twice daily";
+  const NEXT = ["Lisinopril 10 mg - 1 tablet daily", "Glipizide 5 mg - 1 tablet daily"];
+  const CUTS: [string, string[], string, string[]][] = [
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until you have"],
+      "follow-up with Dr. Lark",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until her"],
+      "next appointment on 1/5/2027",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until all"],
+      "Follow-up on 1/5/2027",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until you"],
+      "call the clinic at 555-555-0142",
+      [],
+    ],
+    [
+      "Warfarin",
+      ["Warfarin 5 mg tablet", "Take 1 tablet by mouth daily - if bleeding occurs,"],
+      "call 555-555-0142",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until seen"],
+      "in clinic 555-555-0142",
+      [],
+    ],
+    [
+      "Cetirizine",
+      ["Cetirizine 10 mg tablet", "Take 1 tablet by mouth daily as needed for seasonal"],
+      "allergies: max 1 per day",
+      [],
+    ],
+    [
+      "Omeprazole",
+      ["Omeprazole 20 mg capsule", "Take 1 capsule by mouth daily while taking"],
+      "naproxen",
+      [],
+    ],
+    [
+      "Omeprazole",
+      ["Omeprazole 20 mg capsule", "Take 1 capsule by mouth daily while taking"],
+      "Naproxen 500 mg",
+      [],
+    ],
+    [
+      "Omeprazole",
+      ["Omeprazole 20 mg capsule", "Take 1 capsule by mouth daily while taking"],
+      "naproxen twice daily",
+      [],
+    ],
+    [
+      "Omeprazole",
+      ["Omeprazole 20 mg capsule", "Take 1 capsule by mouth daily while taking"],
+      "Allergies: Penicillin",
+      ["naproxen", "Medication List"],
+    ],
+  ];
+  it.each(CUTS)("holds %s where %j is cut from %j", (name, medicine, rest, more) => {
+    for (const rows of [
+      paged(["Medication List", METFORMIN, ...medicine], [rest, ...more, ...NEXT]),
+      paged(["Medication List", METFORMIN, ...medicine], [rest, ...more, ...NEXT], []),
+      pasted(["Medication List", METFORMIN, ...medicine], [rest, ...more, ...NEXT]),
+    ])
+      expect(rows.find(({ reading }) => reading.values.name === name)?.doubt).toBeTruthy();
+  });
+
+  it("holds it where the end is a line met before, in any letters", () => {
+    for (const read of [paged, pasted]) {
+      const rows = read(
+        [
+          "Medications",
+          METFORMIN,
+          "Levothyroxine 50 mcg tablet",
+          "Take 1 tablet by mouth daily 1 hour before other",
+        ],
+        ["medications", ...NEXT],
+      );
+      expect(rows.find(({ reading }) => reading.values.name === "Levothyroxine")?.doubt).toBeTruthy();
+    }
+  });
+
+  it.each([
+    ["LEVOTHYROXINE 50 MCG TABLET", "TAKE 1 TABLET BY MOUTH DAILY 1 HOUR BEFORE OTHER", ["MEDICATIONS"]],
+    ["CETIRIZINE 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY AS NEEDED FOR SEASONAL", ["ALLERGIES"]],
+    ["PREDNISONE 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY UNTIL LAB", ["RESULTS", "MEDICATION LIST"]],
+    ["PREDNISONE 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY FOR LUNG", ["PROBLEMS", "MEDICATION LIST"]],
+    [
+      "PREDNISONE 10 MG TABLET",
+      "TAKE 1 TABLET BY MOUTH DAILY STARTING 3 DAYS AFTER EYE",
+      ["SURGERY", "MEDICATION LIST"],
+    ],
+  ])("holds %j in a list all in capitals where %j is cut off", (medicine, directions, top) => {
+    for (const read of [paged, pasted]) {
+      const rows = read(
+        [
+          "MEDICATION LIST",
+          "METFORMIN 500 MG TABLET TAKE 1 TABLET BY MOUTH TWICE DAILY",
+          medicine,
+          directions,
+        ],
+        [
+          ...top,
+          "LISINOPRIL 10 MG TABLET TAKE 1 TABLET BY MOUTH DAILY",
+          "GLIPIZIDE 5 MG TABLET TAKE 1 TABLET BY MOUTH DAILY",
+        ],
+      );
+      expect(rows[1]?.doubt).toBeTruthy();
+    }
+  });
+
+  // A number ends nothing: "for 10" wants its days, "every 6" its hours.
+  it.each(["Take 1 tablet daily for 10", "Take 1 tablet every 6", "Take 2"])(
+    "holds %j before a page's end",
+    (directions) => {
+      const rows = paged(
+        ["Medication List", METFORMIN, "Prednisone 10 mg tablet", directions],
+        ["Medication List", ...NEXT],
+      );
+      expect(rows.find(({ reading }) => reading.values.name === "Prednisone")?.doubt).toBeTruthy();
+    },
+  );
+
+  it("holds a medicine that opens a page in a small letter after directions left open", () => {
+    const rows = paged(
+      [
+        "Medication List",
+        METFORMIN,
+        "Omeprazole 20 mg capsule",
+        "Take 1 capsule by mouth daily while taking",
+      ],
+      ["naproxen twice daily", ...NEXT],
+    );
+    expect(rows.find(({ reading }) => reading.values.name === "Naproxen")?.doubt).toBeTruthy();
+  });
+
+  // And what it costs: directions that end as directions do keep their tick at a page's end.
+  it.each([
+    "Take 1 tablet by mouth daily",
+    "Take 1 tablet at bedtime",
+    "Take 1 tablet twice a day with meals",
+    "Take 1 tablet every 8 hours as needed",
+    "Take 1 tablet daily for 7 days",
+    "Take 1 tablet every morning",
+  ])("keeps the tick of %j before a page's end", (directions) => {
+    const rows = paged(
+      ["Medication List", METFORMIN, "Prednisone 10 mg tablet", directions],
+      ["Medication List", ...NEXT],
+    );
+    expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+  });
+});
