@@ -3927,9 +3927,21 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     ({ reading: { values } }) => !!values.name && !!values.unit && unitMisfits(values.name, values.unit),
   );
   for (const row of misfits) if (row.doubt !== "past") doubt(row, "unit");
-  for (const page of new Set(misfits.map((row) => pageOf(row.at))))
-    if (misfits.filter((row) => pageOf(row.at) === page).length >= 2)
-      for (const row of found) if (pageOf(row.at) === page && !row.doubt) row.doubt = "unsure";
+  // Two tests, not one test's two values, and none an earlier result's. The page's rows are then in doubt
+  // whole, not by a field: saying the day settles none of them.
+  for (const page of new Set(misfits.map((row) => pageOf(row.at)))) {
+    const tests = new Set(
+      misfits.flatMap((row) =>
+        pageOf(row.at) === page && row.doubt !== "past" ? [fold(row.reading.values.name ?? "")] : [],
+      ),
+    );
+    if (tests.size < 2) continue;
+    for (const row of found)
+      if (pageOf(row.at) === page && row.doubt !== "past") {
+        row.doubt = "unsure";
+        delete row.byField;
+      }
+  }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)

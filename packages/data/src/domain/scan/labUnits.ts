@@ -8,6 +8,8 @@ type Kind = "mass" | "moles" | "activity" | "hormone" | "share" | "count" | "vol
 
 /** The kind a unit is of, or nothing where it is none of these. Folded: lower case, "µ" as "u", no spaces. */
 function kindOf(unit: string): Kind | undefined {
+  // A capital G or T before the litre is a count (giga, tera), where a small g is grams: told before folding.
+  if (/^[GT]\s?\/\s?[Ll]$/.test(unit.trim())) return "count";
   const folded = unit.toLowerCase().replace(/[µμ]/g, "u").replace(/mcg/g, "ug").replace(/\s+/g, "");
   if (/^(?:[munp]?g)\/(?:[dm]?l)$/.test(folded)) return "mass";
   if (/^(?:[munp]?mol\/l|meq\/l)$/.test(folded)) return "moles";
@@ -34,11 +36,17 @@ const TESTS: readonly (readonly [RegExp, readonly Kind[]])[] = [
   ],
   [/^(?:calcium|calcio|magnesium|magnesio|phosphorus|phosphate|fosforo|fosfato)$/, ["mass", "moles"]],
   [
-    /^(?:glucose|glucosa|creatinine|creatinina|urea|bun|uric acid|acido urico|cholesterol|colesterol|hdl|ldl|triglycerides|trigliceridos|bilirubin|bilirrubina|iron|hierro)$/,
+    /^(?:glucose|glucosa|creatinine|creatinina|urea|bun|uric acid|acido urico|cholesterol|colesterol|ldl|triglycerides|trigliceridos|bilirubin|bilirrubina|iron|hierro)$/,
     ["mass", "moles"],
   ],
-  [/^(?:albumin|albumina|globulin|globulina|h[ae]?moglobin|hemoglobina|hgb|hb)$/, ["mass", "moles"]],
-  [/^(?:alt|ast|alp|ggt|ldh|ck|cpk|sgot|sgpt|tgo|tgp|amylase|amilasa|lipase|lipasa)$/, ["activity"]],
+  [/^hdl$/, ["mass", "moles", "share"]],
+  // A protein's fraction is given as a share of the whole too, and an enzyme's activity per millilitre.
+  [/^(?:albumin|albumina|globulin|globulina)$/, ["mass", "moles", "share"]],
+  [/^(?:h[ae]?moglobin|hemoglobina|hgb|hb)$/, ["mass", "moles"]],
+  [
+    /^(?:alt|ast|alp|ggt|ldh|ck|cpk|sgot|sgpt|tgo|tgp|amylase|amilasa|lipase|lipasa)$/,
+    ["activity", "hormone"],
+  ],
   [/^(?:h[ae]?matocrit|hematocrito|hct|hto)$/, ["share"]],
   [/^(?:wbc|rbc|platelets?|plaquetas|plt|leu[ck]ocytes|leucocitos|erythrocytes|eritrocitos)$/, ["count"]],
   [/^(?:mcv|vcm|mpv|vpm)$/, ["volume"]],

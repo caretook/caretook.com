@@ -37,6 +37,19 @@ describe("a unit that can't be its test's", () => {
     ["TSH", "uIU/mL"],
     ["Calcium", "mg/dL"],
     ["Calcium", "mmol/L"],
+    ["WBC", "G/L"],
+    ["Platelets", "G/l"],
+    ["RBC", "T/L"],
+    ["Albumin", "%"],
+    ["Globulin", "%"],
+    ["HDL %", "%"],
+    ["CK", "mIU/mL"],
+    ["Hemoglobin", "gm/dL"],
+    ["Potassium", "mEq/L"],
+    ["WBC", "x10E3/uL"],
+    ["WBC", "Thousand/uL"],
+    ["Hematocrit", "96"],
+    ["Glucose", "rng/dL"],
   ])("never %s in %s", (name, unit) => {
     expect(unitMisfits(name, unit)).toBe(false);
   });
@@ -82,6 +95,16 @@ describe("a lab report's row whose unit can't be its test's", () => {
         "Magnesium | 2.0 | mg/dL | 1.7 - 2.2",
       ),
     ).toEqual(["Sodium 9.4 asked", "Chloride 22 asked", "Calcium 4.1 asked", "Magnesium 2.0 asked"]);
+  });
+
+  it("one test's two values are one misfit, and the page's other rows stay as they were", () => {
+    expect(
+      read(
+        "Component | Jan 5, 2026 | Feb 5, 2026 | Units | Reference Range",
+        "Sodium | 9.1 | 9.2 | mg/dL | 8.6 - 10.3",
+        "Magnesium | 2.0 | 2.1 | mg/dL | 1.7 - 2.2",
+      ).filter((row) => row.startsWith("Magnesium")),
+    ).toEqual(["Magnesium 2.0 ticked", "Magnesium 2.1 ticked"]);
   });
 
   it("a page of fitting units ticks as ever", () => {
