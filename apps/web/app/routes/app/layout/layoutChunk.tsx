@@ -19,11 +19,14 @@ export const startChunk = (load: () => Promise<unknown>, when = () => true) => {
 
 /** How long after a failed load a `needed` part is asked for again. */
 const RETRY_MS = 60_000;
+/** How many times a `needed` part is asked for in a row before it gives up. */
+const TRIES = 3;
 
 /**
  * A lazy part, while `on` and once it has loaded. If its chunk can't load, the page goes on without it;
- * a `needed` one (it does work nobody would miss on the screen) is logged, and asked for again each
- * minute and as the device comes online.
+ * a `needed` one (it does work nobody would miss on the screen) is asked for again, a minute apart. After
+ * `TRIES` it is logged and left: its file may be gone in a deploy, or the browser may keep a failed import, so
+ * the page reloads the next time it's come back to (`reloadOnReturn`). Coming online starts the tries over.
  */
 export function LayoutChunk<P extends object>({
   on,
@@ -41,24 +44,39 @@ export function LayoutChunk<P extends object>({
     if (!on) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = () => {
+    let gaveUp = false;
+    const giveUp = (on: boolean) => {
+      if (gaveUp !== on) window.reloadOnReturn = gaveUp = on;
+    };
+    const stop = () => {
       clearTimeout(timer);
       window.removeEventListener("online", ask);
+    };
+    const ask = (left: number | Event = TRIES) => {
+      const tries = typeof left === "number" ? left : TRIES;
+      stop();
       load().then(
-        (loaded) => live && setView(() => loaded),
+        (loaded) => {
+          if (!live) return;
+          giveUp(false);
+          setView(() => loaded);
+        },
         (error: unknown) => {
           if (!needed || !live) return;
-          console.warn("A part of the frame didn't load; it's asked for again", error);
-          timer = setTimeout(ask, RETRY_MS);
           window.addEventListener("online", ask);
+          if (tries > 1) timer = setTimeout(ask, RETRY_MS, tries - 1);
+          else {
+            console.error("A part of the frame didn't load", error);
+            giveUp(true);
+          }
         },
       );
     };
     ask();
     return () => {
       live = false;
-      clearTimeout(timer);
-      window.removeEventListener("online", ask);
+      stop();
+      giveUp(false);
     };
   }, [on, load, needed]);
   return on && View ? <View {...props} /> : null;
