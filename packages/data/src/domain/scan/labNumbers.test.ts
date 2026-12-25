@@ -91,6 +91,41 @@ describe("a number in U.S. form", () => {
     ]);
   });
 
+  it("a row is in U.S. form whole, or it asks: a comma decimal anywhere in it leaves none of its numbers sure", () => {
+    // Read as thousands these would be saved a thousand times too big.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "TSH\t2,450\tuIU/mL\t0,400 - 4,000",
+        "TSH, repeat\t1,875\tuIU/mL\t0,350 - 4,940",
+        "Creatinine\t1,012\tmg/dL\t0,670 - 1,170",
+        "Free T4\t2,450\tng/dL\t0,4 - 4,0",
+        "Calcium\t1,150\tmmol/L\t0,8 - 1,8",
+        "Potassium\t5,200\tmmol/L\t2,4 - 5,7",
+      ).map(([result, is, low, high, unsure]) => [result, is, low, high, unsure]),
+    ).toEqual([
+      ["2,450", null, null, null, LOOK],
+      ["1,875", null, null, null, LOOK],
+      ["1,012", null, null, null, LOOK],
+      ["2,450", null, null, null, LOOK],
+      ["1,150", null, null, null, LOOK],
+      ["5,200", null, null, null, LOOK],
+    ]);
+    // Thousands on a row that is U.S. whole stay thousands, and sure.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "White cells\t7,400\t/uL\t4,500 - 11,000",
+        "Platelets\t226,000\t/uL\t150,000 - 400,000",
+      ),
+    ).toEqual([
+      ["7,400", "7400", "4500", "11000", []],
+      ["226,000", "226000", "150000", "400000", []],
+    ]);
+  });
+
   it("a report with decimal commas settles nothing for another report in the same file", () => {
     const pages = [
       ...typed("Fecha de toma: 9 de enero de 2026", SPANISH, "Potasio\t4,1\tmmol/L\t3,5 - 5,1").map(

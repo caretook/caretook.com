@@ -1833,7 +1833,8 @@ const onlyDecimal = (name: string | undefined, printed: string) =>
 function isUsNumber(said: string | undefined, name?: string, pointed = false): boolean {
   const printed = (said ?? "").trim().replace(/^[<>≤≥]\s?=?\s?/, "");
   if (!/^-?\d[\d.,]*$/.test(printed) || onlyDecimal(name, printed)) return true;
-  if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(printed)) return true;
+  // Thousands follow 1 to 999, never a lone nought: "0,400" is none.
+  if (/^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(printed)) return true;
   return /^-?\d+(?:\.\d+)?$/.test(printed) && (pointed || !/^-?[1-9]\d{0,2}\.\d{3}$/.test(printed));
 }
 
@@ -2055,7 +2056,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const pointed = [values.result, values.low, values.high].some((one) =>
       /^[<>≤≥]?\s?=?\s?(?:0\.\d+|\d+\.(?:\d{1,2}|\d{4,}))$/.test(one?.trim() ?? ""),
     );
-    const grouped = (said: string | undefined) => !isUsNumber(said, values.name, pointed);
+    // And a row is in U.S. form whole, or it asks: beside a number that is not ("0,400"), none of its numbers
+    // with a mark in it is sure ("2,450" there is no thousands).
+    const whole = [values.result, values.low, values.high].every((one) =>
+      isUsNumber(one, values.name, pointed),
+    );
+    const grouped = (said: string | undefined) =>
+      !whole && /^[<>≤≥]?\s?=?\s?-?\d[\d.,]*[.,]\d/.test(said ?? "");
     // A name that ends on a comma or an open bracket isn't title, and one with a unit in it took too much.
     const title = (values.name ?? "").trim();
     const fields: LabKey[] = [

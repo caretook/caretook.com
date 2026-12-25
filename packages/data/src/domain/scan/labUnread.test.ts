@@ -924,7 +924,8 @@ describe("a row ticks only on what is proved", () => {
       ).map((row) => [row.name, row.doubt, row.unsure]),
     ).toEqual([
       ["Sodium", null, []],
-      ["Creatinine", "unsure", ["result"]],
+      // A row is U.S. whole, or all its marked numbers ask.
+      ["Creatinine", "unsure", ["low", "high", "result"]],
       ["Calcium", null, []],
     ]);
     expect(

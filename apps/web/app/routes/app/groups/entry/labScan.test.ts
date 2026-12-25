@@ -5,7 +5,15 @@ import { labTarget } from "@caretook/data/domain";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labsOnDays, numberPicks, numberReadings, planLabSave } from "./labScan";
+import {
+  checkLabRows,
+  isLabHere,
+  isTwoWays,
+  labsOnDays,
+  numberPicks,
+  numberReadings,
+  planLabSave,
+} from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
 
@@ -229,6 +237,67 @@ describe("a number the reader understood by the page's own marks", () => {
           });
       };
       expect(numbers("es-ES"), page.id).toEqual(numbers("en-US"));
+    }
+  });
+});
+
+describe("a number that is not in U.S. form", () => {
+  const saved = (rows: ReturnType<typeof labTarget.readRows>, locale: string) => {
+    const marks = numberMarks(locale);
+    return checkLabRows(rows, marks).map(({ reading: { values } }) => {
+      const got = planLabSave({
+        ticked: [{ values: { ...values, day: "2026-01-09" } }],
+        days: ["2026-01-09"],
+        entry: { isNew: true, results: [] },
+        marks,
+        words,
+      });
+      return "mine" in got
+        ? [got.mine[0]?.value ?? got.mine[0]?.text, got.mine[0]?.low, got.mine[0]?.high]
+        : null;
+    });
+  };
+
+  it("is never saved a thousand times too big, as opened or after Done, on either device", () => {
+    const rows = labTarget.readRows({
+      lines: [
+        "Collected: 2026-01-09",
+        "Test\tResult\tUnits\tReference Range",
+        "TSH\t2,450\tuIU/mL\t0,400 - 4,000",
+        "TSH, repeat\t1,875\tuIU/mL\t0,350 - 4,940",
+        "Creatinine\t1,012\tmg/dL\t0,670 - 1,170",
+        "Free T4\t2,450\tng/dL\t0,4 - 4,0",
+        "Calcium\t1,150\tmmol/L\t0,8 - 1,8",
+        "Potassium\t5,200\tmmol/L\t2,4 - 5,7",
+      ].map((text) => ({ text })),
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(6);
+    for (const locale of ["en-US", "es-ES"]) {
+      const marks = numberMarks(locale);
+      // As opened: no row is ticked. After Done: the value still asks, for a look settles no such doubt
+      // (`rules.holds`), and the review stops the save until one of its two readings is picked.
+      for (const row of checkLabRows(rows, marks)) {
+        expect(row.doubt, row.reading.values.name).toBe("unsure");
+        expect(isTwoWays("result", row.reading.values, marks), row.reading.values.name).toBe(true);
+      }
+    }
+  });
+
+  it("every made-up page rewritten with a comma for the point saves no different number without a pick", () => {
+    for (const page of LAB_PAGES) {
+      const right = saved(labTarget.readRows({ lines: page.lines, barcodes: [] }), "en-US");
+      const lines = page.lines.map((line) => ({ ...line, text: line.text.replace(/(\d)\.(?=\d)/g, "$1,") }));
+      const rows = labTarget.readRows({ lines, barcodes: [] });
+      if (rows.length !== right.length) continue;
+      for (const locale of ["en-US", "es-ES"]) {
+        saved(rows, locale).forEach((got, at) => {
+          // A value in words ("<0,01") is saved as printed: only numbers are compared.
+          const numbers = (one: readonly unknown[]) => one.map((n) => (typeof n === "number" ? n : null));
+          if (got && right[at])
+            expect(numbers(got), `${page.id} row ${at} on ${locale}`).toEqual(numbers(right[at]));
+        });
+      }
     }
   });
 });
