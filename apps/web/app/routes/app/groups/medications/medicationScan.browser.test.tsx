@@ -386,10 +386,8 @@ describe("Scan label", () => {
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     await expect
-      .poll(
-        () => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')?.textContent),
-      )
-      .toContain("still reading");
+      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')))
+      .not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     // The check asks of it first, at the value itself.

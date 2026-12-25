@@ -1694,7 +1694,10 @@ export function labelLines(
     if (!value) continue;
     if (key === "directions") {
       const rows = lines.flatMap((line, i) => (directions.lines.has(line) ? [printed[i]!] : []));
-      if (directions.answer.value === value && rows.length) from[key] = rows;
+      // A plain word filled in a letter off is still these rows' reading: shown as the camera read them.
+      const read = directions.answer.value;
+      const theirs = read === value || (fillFirst && !!read && mendDirections(read, isName) === value);
+      if (theirs && rows.length) from[key] = rows;
       continue;
     }
     const at = [...(readers[key]?.(value) ?? [])].sort((a, b) => a - b);

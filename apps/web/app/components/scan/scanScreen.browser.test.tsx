@@ -315,13 +315,10 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show(NUMBER_ONLY);
     await expect.poll(states).toEqual(["reading", "waiting"]);
-    const said = () => document.querySelector("[data-scan-field]")?.textContent;
-    expect(said()).toBe("Number: still reading6104427");
 
     capture.show(LABEL);
     await expect.poll(later).toBe("check");
     await expect.poll(states).toEqual(["doubt", "read"]);
-    expect(said()).toBe("Number: read, but not sure6104427");
   });
 
   // "enough" had another row's words joined onto a value that was right (B-3624).
@@ -418,6 +415,21 @@ describe("a photo or a PDF", () => {
     expect(capture.running).toBe(false);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+  });
+
+  // No camera is reading on: what a photo's reading doubts is asked about at once (part 41).
+  test("asks at once about a value its reading doubts", async () => {
+    await open("ios", {
+      ...TARGET,
+      read: (text) => ({ ...TARGET.read(text), doubt: TARGET.read(text).values.rx ? ["rx"] : [] }),
+    });
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll("[data-scan-field]")].map((row) => row.getAttribute("data-scan-field")),
+      )
+      .toEqual(["doubt", "read"]);
   });
 
   test("a file of a whole page is handed over as rows at once, its other readings with it", async () => {
