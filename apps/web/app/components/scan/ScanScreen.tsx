@@ -498,27 +498,30 @@ function Screen<Kind extends string>({
         {hasCamera && (
           <div
             ref={windowRef}
-            // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it.
-            className={`relative flex flex-col justify-end ${another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+            // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it. Where
+            // the scan sorts what it sees the outline needs its room first (a true square with air round it, about
+            // 17rem of picture): on a short phone the fields scroll under it (app-ux-review, m596).
+            className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running && !scan.resting && !scan.taken && (
               <ScanOutline size={scan.kind === "page" ? "page" : "small"} />
             )}
-            {running &&
-              !scan.asksPhoto &&
-              !scan.resting &&
-              lines.map(
-                ({ box: at, id }, i) =>
-                  at && (
-                    <span
-                      key={id ?? i}
-                      aria-hidden="true"
-                      data-scan-line=""
-                      className="border-primary fixed rounded-sm border-2"
-                      style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
-                    />
-                  ),
-              )}
+            {/* The boxes stand where the phone says the words are, and never outside the picture: clipped to it. */}
+            {running && !scan.asksPhoto && !scan.resting && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 [clip-path:inset(0)]">
+                {lines.map(
+                  ({ box: at, id }, i) =>
+                    at && (
+                      <span
+                        key={id ?? i}
+                        data-scan-line=""
+                        className="border-primary fixed rounded-sm border-2"
+                        style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
+                      />
+                    ),
+                )}
+              </div>
+            )}
             {/* A trial build says which commit it is (VITE_SCAN_BUILD): the store's builds have none. */}
             {import.meta.env.VITE_SCAN_BUILD && (
               <span
@@ -592,55 +595,59 @@ function Screen<Kind extends string>({
                 {scan.kind && t(`kind.${scan.kind}`)}
               </p>
             )}
-            {sorts && (scan.kind || picking || over) && (
-              <div className="flex min-h-10 items-center justify-between gap-2">
-                {picking ? (
-                  <div ref={kinds} data-scan-kinds="">
-                    <span id={kindId} className="sr-only">
-                      {t("kind.name")}
-                    </span>
-                    <ChoiceGroup
-                      // As tall as the buttons under it, in their type: the kit's row is a small one.
-                      className="[&_.btn]:h-10 [&_.btn]:text-base"
-                      name="scan-kind"
-                      labelledBy={kindId}
-                      options={[
-                        { value: "label", label: t("kind.label") },
-                        { value: "page", label: t("kind.page") },
-                      ]}
-                      value={scan.kind ?? null}
-                      onChange={(is) => {
-                        // A tap wins and stays; the name is back, with the focus on the way to change it again.
-                        moved.current = changing ? "picked" : null;
-                        setChanging(false);
-                        scan.choose(is);
+            {sorts && picking && (
+              // The kinds stand alone on their line, in equal parts; Start over under them, where it always is.
+              <div className="space-y-2">
+                <div ref={kinds} data-scan-kinds="">
+                  <span id={kindId} className="sr-only">
+                    {t("kind.name")}
+                  </span>
+                  <ChoiceGroup
+                    // As tall as the buttons under it, across the screen in equal parts. The picked one wears the
+                    // pressed look, as a chip does: the screen's one primary is the way on.
+                    className="[&_[role=radiogroup]]:flex [&_[role=radiogroup]]:w-full [&_[role=radiogroup]]:flex-nowrap [&_input]:h-10 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:px-1 [&_input]:text-sm [&_input:checked]:[--btn-color:var(--color-neutral)] [&_input:checked]:[--btn-fg:var(--color-neutral-content)]"
+                    name="scan-kind"
+                    labelledBy={kindId}
+                    options={[
+                      { value: "label", label: t("kind.label") },
+                      { value: "page", label: t("kind.page") },
+                    ]}
+                    value={scan.kind ?? null}
+                    onChange={(is) => {
+                      // A tap wins and stays; the name is back, with the focus on the way to change it again.
+                      moved.current = changing ? "picked" : null;
+                      setChanging(false);
+                      scan.choose(is);
+                    }}
+                  />
+                </div>
+                {over && <div className="flex justify-end">{over}</div>}
+              </div>
+            )}
+            {sorts && !picking && (scan.kind || over) && (
+              <div className="flex min-h-10 items-center gap-2">
+                {scan.kind && (
+                  <>
+                    <p className="text-lg font-semibold" data-scan-kind={scan.kind}>
+                      {t(`kind.${scan.kind}`)}
+                    </p>
+                    {/* Straight after the name it changes. */}
+                    <Button
+                      ref={change}
+                      variant="ghost"
+                      className="text-primary min-h-10"
+                      data-scan-change=""
+                      onClick={() => {
+                        moved.current = "opened";
+                        setChanging(true);
                       }}
-                    />
-                  </div>
-                ) : (
-                  scan.kind && (
-                    <>
-                      <p className="text-lg font-semibold" data-scan-kind={scan.kind}>
-                        {t(`kind.${scan.kind}`)}
-                      </p>
-                      {/* A stopped camera says "Start over": the button is here whatever was in hand (m405). */}
-                      {over}
-                      <Button
-                        ref={change}
-                        variant="ghost"
-                        className="text-primary ms-auto min-h-10"
-                        data-scan-change=""
-                        onClick={() => {
-                          moved.current = "opened";
-                          setChanging(true);
-                        }}
-                      >
-                        {t("kind.change")}
-                      </Button>
-                    </>
-                  )
+                    >
+                      {t("kind.change")}
+                    </Button>
+                  </>
                 )}
-                {(picking || !scan.kind) && over}
+                {/* A stopped camera says "Start over": the button is here whatever was in hand (m405). Far right. */}
+                <span className="ms-auto">{over}</span>
               </div>
             )}
             {!hasCamera && <p data-scan-how="">{words.howStill ?? words.how}</p>}
