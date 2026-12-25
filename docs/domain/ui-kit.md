@@ -6,7 +6,7 @@ Rules, tests: [components](components.md).
 
 - **`@caretook/ui`** (`packages/ui`): primitives, `./test`, `./gallery`; no app import (`boundary.test.ts`). **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, …).
 - **Words:** `KitWords`, error text, date `locale` from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) passes `useSettings`, a hook each part calls where it renders (a page's language); no React Aria.
-- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, then its own colour, unlayered on `:root, [data-theme]`, each a `light-dark()`: `--color-primary`, `--color-primary-content`, `--primary-ink` (not `--color-primary-ink`). Dark surfaces mix from it. `--focus-ring?`: the keyboard ring's (else primary).
+- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, then its own colour, unlayered on `:root, [data-theme]`, each a `light-dark()`: `--color-primary`, `--color-primary-content`, `--primary-ink` (not `--color-primary-ink`). Dark surfaces mix from it. `--focus-ring?`: the keyboard ring's.
 - **Extending a part, from outside:** theme tokens; `className` (its outer element; a dialog's, sheet's, popover's or hint's panel; `!` to beat the kit's class); passed-through props; the exported classes and pieces (`buttonClass`, `fieldControl`, `PopoverPanel`); else the app's own wrapper. An extension never drops a label or role. A new kit option: only once two places need it.
 - **Logo:** `LogoTile` holds an app's drawing (64-unit grid), `Logo` its `mark`, `name`, `tagline?`; ours: `brand/`. The favicon is each app's file.
 - **`./types`** (`kitTypes.ts`, pure): avatar and tag ids, `highlightParts`. `@caretook/data` reads it: a new id needs a migration.
@@ -24,7 +24,7 @@ Rules, tests: [components](components.md).
 
 ## Contracts
 
-- `Button`: `variant` (default `secondary`, the page's own fill: **on the page or a band, `outlined`**; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
+- `Button`: `variant` (default `secondary`, the page's own fill: **on the page or a band, `outlined`**; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`TOGGLE_ON`; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
 - **Taps show at once:** `PRESS_BG`, `PRESS_OVER` (stretched links); reduced motion too. Code ahead: `PrefetchLink`, `PrefetchPage`, never React Router's.
 - `Menu`'s trigger: a `buttonClass` look (`className` outer only); `scrollable`: 320px; `MenuStub` till a press mounts it; one column, ≤ 100vw−1.5rem. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit; right or `align="start"`; `status` slot.
