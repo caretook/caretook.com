@@ -87,7 +87,7 @@ export type EntryRow = Loose<
 >;
 
 /** A local row's times as `TimelineEntry` has them (start, zone, end, all day), or null without a start. */
-export const toEntryTimes = (row: Pick<EntryRow, "occurred_at" | "time_zone" | "ends_at" | "all_day">) =>
+const toEntryTimes = (row: Pick<EntryRow, "occurred_at" | "time_zone" | "ends_at" | "all_day">) =>
   row.occurred_at
     ? {
         occurredAt: fromLocalTimestamp(row.occurred_at),
@@ -347,32 +347,6 @@ export const upcomingWindow = (
     sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")} ORDER BY occurred_at ASC, id ASC`,
     params,
   };
-};
-
-/**
- * Past events under the filters (the Planner's Past tab): events
- * that have started by `cutoff`, as in the history, cancelled ones included.
- * Newest first, one row more than `limit`.
- */
-export const pastEventsWindow = (
-  groupId: string,
-  filters: EntryFilters,
-  limit: number,
-  cutoff: string,
-): LocalQuery => {
-  const from = pastEventsFrom(groupId, filters, cutoff);
-  return {
-    sql: `${from.sql} ORDER BY occurred_at DESC, id DESC LIMIT ?`,
-    params: [...from.params, limit + 1],
-  };
-};
-
-/** `pastEventsWindow`'s rows, unordered and uncapped (the Past tab's text filter reads them all). */
-export const pastEventsFrom = (groupId: string, filters: EntryFilters, cutoff: string): LocalQuery => {
-  const { conditions, params } = filterConditions(groupId, filters, ["event"]);
-  conditions.push("occurred_at <= ?");
-  params.push(toLocalTimestamp(cutoff));
-  return { sql: `FROM timeline_entry WHERE ${conditions.join(" AND ")}`, params };
 };
 
 /** A count query, with the rows it counts as a `FROM timeline_entry WHERE …` clause (`from`). */

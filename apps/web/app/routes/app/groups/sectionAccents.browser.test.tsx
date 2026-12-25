@@ -10,5 +10,5 @@ test("the Planner for an easy role has no chip and no tabs", async () => {
   await openPlanner({ role: "easy_helper" });
   await expect.element(page.getByRole("heading", { level: 1, name: "Planner" })).toBeVisible();
   expect(chip()).toBeNull();
-  expect(document.querySelector('nav[aria-label="Upcoming, past, todos or tags"]')).toBeNull();
+  expect(document.querySelector('nav[aria-label="Upcoming, todos or tags"]')).toBeNull();
 });

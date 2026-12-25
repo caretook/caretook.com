@@ -30,7 +30,7 @@ import {
   backIsHistoryStep,
   plannerReturnFrom,
   plannerReturnState,
-  plannerReturnUrl,
+  plannerReturnTo,
 } from "~/lib/appointments/plannerReturn";
 import { entryLabel } from "~/lib/timeline/entryLabels";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
@@ -793,16 +793,15 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   };
 
   /** The back link's target: a new event saved from the Planner by its time now, else where it was opened from. */
-  const backTo = (stored: boolean, now: Date) =>
-    returnTo
-      ? {
-          label: t("back.planner"),
-          to: plannerReturnUrl(returnTo, { groupId, entry, stored, now }),
-          where: "planner" as const,
-        }
-      : origin
-        ? { label: origin.label, to: origin.from, where: origin.where }
-        : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
+  const backTo = (stored: boolean, now: Date) => {
+    if (returnTo) {
+      const { to, where } = plannerReturnTo(returnTo, { groupId, entry, stored, now });
+      return { label: t(`back.${where}`), to, where };
+    }
+    return origin
+      ? { label: origin.label, to: origin.from, where: origin.where }
+      : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
+  };
   const leave = () => {
     const { to } = backTo(seen || saved.current || !isNew, new Date());
     // Right after its opener in history: a step back, so the tab's scroll comes back.

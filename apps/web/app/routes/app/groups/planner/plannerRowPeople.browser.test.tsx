@@ -12,7 +12,6 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { recordReads } from "../../../../../test/reads";
 import {
-  BLOOD_DRAW,
   CARDIOLOGY,
   DENTIST,
   entryUrl,
@@ -20,7 +19,6 @@ import {
   laTime,
   NOW,
   openPlanner,
-  PAST_URL,
   PLANNER_URL,
   RIDE,
   SAM,
@@ -245,15 +243,6 @@ test("a cancelled event: its people, and nothing to press; everyone is in one gr
   const mark = comma.getBoundingClientRect();
   expect(mark.top).toBeCloseTo(lines.at(-1)!.top, 0);
   expect(mark.left).toBeCloseTo(lines.at(-1)!.right, 0);
-});
-
-test("the Past tab shows no one", async () => {
-  await openPlanner({
-    url: PAST_URL,
-    extra: [sams(BLOOD_DRAW.id, "going"), entryNeed(BLOOD_DRAW.id, "driver")],
-  });
-  await found(() => itemEl(BLOOD_DRAW.id));
-  expect(document.querySelector("[data-entry-people]")).toBeNull();
 });
 
 type Handler = { onResult: (answer: unknown) => void };

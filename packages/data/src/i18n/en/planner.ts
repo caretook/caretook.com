@@ -107,34 +107,25 @@ export const planner = defineNamespace("planner", {
   },
   title: "Planner",
   tabs: {
-    label: "Upcoming, past, todos or tags",
+    label: "Upcoming, todos or tags",
     upcoming: "Upcoming",
-    past: "Past",
     todos: "Todos",
     tags: "Tags",
   },
   add: { label: "Add", event: "Event", todo: "Todo" },
-  list: { upcoming: "Upcoming", past: "Past" },
+  list: { upcoming: "Upcoming" },
   filters: {
     search: "Search the Planner",
     // Each tab's search box placeholder.
     placeholder: {
       upcoming: "Search upcoming",
-      past: "Search past events and todos",
       tags: "Search tags",
     },
     upcoming: "Filter the Planner",
-    past: "Filter past events and todos",
     tags: "Filter tags",
   },
   show: { all: "All", event: "Events", todos: "Todos" },
   row: { call: "Call", directions: "Directions", directionsTo: "Directions to {{place}}" },
-  // Past's end, once there's nothing older: by what Show is on.
-  pastEnd: {
-    all: "That's the first event or done todo",
-    event: "That's the first event",
-    todos: "That's the first done todo",
-  },
   names: { you: "you", former: "Former member" },
   tagsTab: {
     kind: { entry: "Timeline", todo: "Todos", provider: "Contacts", medication: "Medications" },
@@ -144,38 +135,5 @@ export const planner = defineNamespace("planner", {
     seeAll: "See all {{count}}<hidden> tagged {{name}}</hidden>",
     noMatch: "No tags match these filters.",
     none: "No tags yet. Add one from any record’s Add tag.",
-  },
-  // An empty Past tab: by what Show is on (All: past events and done todos), then what else is on.
-  emptyPast: {
-    all: {
-      plain: "No past events or done todos yet.",
-      author: "No past events or done todos by {{author}}.",
-      tag: "No past events or done todos tagged “{{tag}}”.",
-      text: "No past events or done todos matching “{{text}}”.",
-      authorTag: "No past events or done todos by {{author}} tagged “{{tag}}”.",
-      authorText: "No past events or done todos by {{author}} matching “{{text}}”.",
-      tagText: "No past events or done todos tagged “{{tag}}” matching “{{text}}”.",
-      authorTagText: "No past events or done todos by {{author}} tagged “{{tag}}” matching “{{text}}”.",
-    },
-    event: {
-      plain: "No past events yet.",
-      author: "No past events by {{author}}.",
-      tag: "No past events tagged “{{tag}}”.",
-      text: "No past events matching “{{text}}”.",
-      authorTag: "No past events by {{author}} tagged “{{tag}}”.",
-      authorText: "No past events by {{author}} matching “{{text}}”.",
-      tagText: "No past events tagged “{{tag}}” matching “{{text}}”.",
-      authorTagText: "No past events by {{author}} tagged “{{tag}}” matching “{{text}}”.",
-    },
-    todos: {
-      plain: "No done todos yet.",
-      author: "No done todos by {{author}}.",
-      tag: "No done todos tagged “{{tag}}”.",
-      text: "No done todos matching “{{text}}”.",
-      authorTag: "No done todos by {{author}} tagged “{{tag}}”.",
-      authorText: "No done todos by {{author}} matching “{{text}}”.",
-      tagText: "No done todos tagged “{{tag}}” matching “{{text}}”.",
-      authorTagText: "No done todos by {{author}} tagged “{{tag}}” matching “{{text}}”.",
-    },
   },
 });

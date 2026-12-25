@@ -159,7 +159,7 @@ const GROUP = `/app/groups/${DEV_FAMILY}`;
 export const CHECK_PAGES = [
   `${GROUP}/timeline`,
   `${GROUP}/planner`,
-  `${GROUP}/planner/past`,
+  `${GROUP}/planner/tags`,
   `${GROUP}/medications/schedule`,
   `${GROUP}/medications/list`,
   `${GROUP}/medications/passes`,
