@@ -44,7 +44,7 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
         if (doubt.kind === "noMedicine") {
           const label = t("heard.whichMedicine");
           return (
-            <div key="noMedicine" className="space-y-1.5" data-quick-doubt="noMedicine">
+            <div key={`noMedicine:${doubt.at}`} className="space-y-1.5" data-quick-doubt="noMedicine">
               <p className="text-muted">{label}</p>
               <ChipGroup
                 label={label}

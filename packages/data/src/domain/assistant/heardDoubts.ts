@@ -120,10 +120,51 @@ const soundsOf = (letters: string) => {
 type Found = { start: number; end: number; names: string[]; off: number; words: number };
 
 /**
- * The doubts about a heard line. `parts` is the parser's reading of the same text with the same context.
+ * The doubts about heard text. `parts` is the parser's reading of the same text with the same context.
  * Call it only for text that came from the microphone.
+ *
+ * Each line is an entry of its own, and is doubted by itself: a medicine named in one line says nothing of
+ * a dose in another. Only the last line can be cut off.
  */
 export const heardDoubts = (
+  text: string,
+  parts: readonly QuickEntryPart[],
+  context: QuickEntryContext,
+): HeardDoubt[] => {
+  const lines: { text: string; from: number; parts: QuickEntryPart[] }[] = [];
+  let from = 0;
+  for (const line of text.split("\n")) {
+    lines.push({ text: line, from, parts: [] });
+    from += line.length + 1;
+  }
+  if (lines.length === 1) return lineDoubts(text, parts, context);
+  // Each part to its line, by where its own words stand in the text.
+  let read = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part.text.trim(), read);
+    // A part whose words aren't in the text as they stand: the lines can't be told apart.
+    if (at < 0) return lineDoubts(text, parts, context);
+    read = at + part.text.trim().length;
+    lines
+      .filter((line) => line.from <= at)
+      .at(-1)!
+      .parts.push(part);
+  }
+  const last = lines.filter((line) => line.text.trim()).at(-1);
+  return lines.flatMap((line) =>
+    lineDoubts(line.text, line.parts, context).flatMap((doubt): HeardDoubt[] =>
+      doubt.kind === "cutOff"
+        ? line === last
+          ? [doubt]
+          : []
+        : doubt.kind === "noMedicine"
+          ? [{ ...doubt, at: doubt.at + line.from }]
+          : [{ ...doubt, start: doubt.start + line.from, end: doubt.end + line.from }],
+    ),
+  );
+};
+
+const lineDoubts = (
   text: string,
   parts: readonly QuickEntryPart[],
   context: QuickEntryContext,

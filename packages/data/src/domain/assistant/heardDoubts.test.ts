@@ -108,6 +108,14 @@ describe("a dose with no medicine", () => {
     ]);
     // The name goes into the dose's own line, not a later entry's.
     expect(doubts("Gave 500 mg at 8 \ntodo: buy groceries")).toMatchObject([{ kind: "noMedicine", at: 16 }]);
+    // A medicine named in another line says nothing of this dose: each line is doubted by itself.
+    expect(doubts("Gave metformin at 8\nGave 10 mg at 12")).toEqual([
+      { kind: "noMedicine", at: 36, names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
+    ]);
+    expect(doubts("Gave metforman at 8\nGave 500 mg at\nGave lisinopril at 9")).toMatchObject([
+      { kind: "otherMedicine", heard: "metforman", start: 5, end: 14 },
+      { kind: "noMedicine", at: 34 },
+    ]);
     // A few are offered at most.
     const many = Array.from({ length: MOST_OFFERED + 2 }, (_, i) => ({
       id: `${i}9999999-9999-4999-8999-999999999999`,
