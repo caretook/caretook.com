@@ -13,6 +13,7 @@ import {
   entryTodoService,
   groupRoleService,
   isError,
+  logSkip,
   medicationConditionService,
   medicationPassService,
   medicationService,
@@ -443,6 +444,12 @@ const medication = softDelete({
     // The flag names the tags and conditions the same save put on it: the add's own, which go with it.
     const undoAdd = data.deleted_at ? undoAddOf(op.metadata) : null;
     if (undoAdd) {
+      // The device said it is gone; with no links read the server may keep it, so that leaves a trace.
+      if (undoAdd.unread)
+        logSkip("syncRegistry: an undo-add flag's links couldn't be read, so none is the add's own", {
+          actorId: ctx.authUser?.id,
+          recordId: op.id,
+        });
       const undone = await medicationService.undoAdd(ctx, op.id, undoAdd);
       if (isError(undone)) return undone;
       if (undone) return applied;

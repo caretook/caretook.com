@@ -317,11 +317,8 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-/**
- * `entry`: the "started" entry a new medication was written with, if any. `beside`: a prescriber, a pharmacy or a
- * med time was written with it, which an Undo of the medication leaves.
- */
-export type MedicationWriteResult = { ok: true; id: string; entry?: string; beside?: true } | Refusal;
+/** `entry`: the "started" entry a new medication was written with, if any. */
+export type MedicationWriteResult = { ok: true; id: string; entry?: string } | Refusal;
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -678,7 +675,6 @@ export const createMedication = async (
     ok: true,
     id: rows.medication.id,
     ...(rows.entry && { entry: rows.entry.id }),
-    ...(added.any && { beside: true as const }),
   };
 };
 

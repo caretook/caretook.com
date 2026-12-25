@@ -1,26 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { undoStaysText } from "./undoStays";
+import { undoStays } from "./undoStays";
 
 describe("what an Undo of a medication's add says it left", () => {
+  const said = (contacts: string[], medTimes: string[]) => undoStays({ contacts, medTimes });
+
   it("says nothing when the save made nothing beside it", () => {
-    expect(undoStaysText({ contacts: [], medTimes: [] })).toBeNull();
+    expect(said([], [])).toBeNull();
   });
 
-  it("names the one contact, or the one med time in quotes", () => {
-    expect(undoStaysText({ contacts: ["Example Pharmacy"], medTimes: [] })).toBe(
-      "Example Pharmacy stays in Contacts.",
-    );
-    expect(undoStaysText({ contacts: [], medTimes: ["Bedtime"] })).toBe("The med time “Bedtime” stays.");
+  it("names the one contact, or the one med time, each its own way", () => {
+    expect(said(["Example Pharmacy"], [])).toEqual({
+      key: "contact",
+      values: { name: "Example Pharmacy" },
+    });
+    expect(said([], ["Bedtime"])).toEqual({ key: "medTime", values: { name: "Bedtime" } });
   });
 
-  it("names up to three, and past three the first two and a count", () => {
+  it("names up to three, contacts first, and past three the first two and how many more", () => {
     const contacts = ["Example Pharmacy", "Dr. Example"];
-    expect(undoStaysText({ contacts, medTimes: [] })).toBe("Example Pharmacy and Dr. Example stay.");
-    expect(undoStaysText({ contacts, medTimes: ["Bedtime"] })).toBe(
-      "Example Pharmacy, Dr. Example and Bedtime stay.",
-    );
-    expect(undoStaysText({ contacts, medTimes: ["Bedtime", "Teatime"] })).toBe(
-      "Example Pharmacy, Dr. Example and 2 more stay.",
-    );
+    expect(said(contacts, [])).toEqual({
+      key: "two",
+      values: { a: "Example Pharmacy", b: "Dr. Example" },
+    });
+    expect(said(contacts, ["Bedtime"])?.values).toEqual({
+      a: "Example Pharmacy",
+      b: "Dr. Example",
+      c: "Bedtime",
+    });
+    expect(said(contacts, ["Bedtime", "Teatime"])).toEqual({
+      key: "more",
+      values: { a: "Example Pharmacy", b: "Dr. Example", count: 2 },
+    });
   });
 });

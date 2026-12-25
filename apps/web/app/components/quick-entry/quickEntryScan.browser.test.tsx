@@ -419,21 +419,23 @@ describe("Jot's lines", () => {
     await scanLabel();
     await userEvent.click(inLine("Check"));
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
-    const contacts = async () =>
-      (await device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).length;
-    const before = await contacts();
+    const names = async () =>
+      (await device.query<{ name: string }>("SELECT name FROM provider WHERE deleted_at IS NULL")).map(
+        (row) => row.name,
+      );
+    const before = await names();
     await userEvent.click(
       page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
     );
     await expect.poll(lines).toEqual(["added"]);
-    const made = (await contacts()) - before;
-    expect(made).toBeGreaterThan(0);
+    const made = (await names()).filter((name) => !before.includes(name));
+    expect(made.length).toBeGreaterThan(0);
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
     // The medication went; what the save made beside it stays, and the toast names it.
-    expect(await contacts()).toBe(before + made);
+    expect(await names()).toEqual([...before, ...made]);
     const said = await found(() => document.querySelector("[data-toast]"));
-    expect(said.textContent).toMatch(made === 1 ? /stays in Contacts\./ : /stay\./);
+    expect(said.textContent).toContain(made[0]);
   });
 
   test("More details with the new medication form already open under Jot fills that form", async () => {

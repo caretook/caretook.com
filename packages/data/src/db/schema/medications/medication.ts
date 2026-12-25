@@ -639,23 +639,28 @@ export const medicationUndoAddMetadata = (links?: MedicationAddLinks | null) =>
     ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({ tagIds: links.tagIds, conditionIds: links.conditionIds })}`
     : MEDICATION_UNDO_ADD_METADATA;
 
+/** What an undo-add flag says. `unread`: it named links that couldn't be read, so it names none (the caller logs it). */
+export type UndoAdd = MedicationAddLinks & { unread: boolean };
+
 /**
  * Reads an upload's undo-add flag: null when `metadata` isn't one, else the
  * links it names as the add's own (`medicationUndoAddMetadata`). The bare
- * flag, or one that can't be read, names none: a link then counts as work
- * since the add, and keeps the medication.
+ * flag names none, and so does one that can't be read (`unread`): a link then
+ * counts as work since the add, and keeps the medication.
  */
-export const undoAddOf = (metadata: string | null | undefined): MedicationAddLinks | null => {
+export const undoAddOf = (metadata: string | null | undefined): UndoAdd | null => {
   const none = { tagIds: [], conditionIds: [] };
-  if (metadata === MEDICATION_UNDO_ADD_METADATA) return none;
+  if (metadata === MEDICATION_UNDO_ADD_METADATA) return { ...none, unread: false };
   const named = `${MEDICATION_UNDO_ADD_METADATA}:`;
   if (!metadata?.startsWith(named)) return null;
+  let said: unknown = null;
   try {
-    const parsed = addLinksZSchema.safeParse(JSON.parse(metadata.slice(named.length)));
-    return parsed.success ? parsed.data : none;
+    said = JSON.parse(metadata.slice(named.length));
   } catch {
-    return none;
+    // Not JSON: unread, as a wrong shape is.
   }
+  const parsed = addLinksZSchema.safeParse(said);
+  return parsed.success ? { ...parsed.data, unread: false } : { ...none, unread: true };
 };
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 

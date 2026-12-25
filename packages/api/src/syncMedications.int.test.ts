@@ -24,7 +24,7 @@ import {
   toChangeTime,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, sqliteTime, upload } from "./testing";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
@@ -916,6 +916,46 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
     expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
     expect(await lives()).toEqual({ medication: true, entry: true });
     expect(await links()).toEqual(before);
+  });
+
+  it("keeps all of it when another member took its tag off and put it back: that link is theirs now", async () => {
+    const { own, other, id, undo, links, lives, named } = await added();
+    const db = getDb().$client;
+    const { rows } = await db.query<{ id: string; tag_id: string; group_id: string }>(
+      `SELECT id, tag_id, group_id FROM record_tag WHERE medication_id = $1`,
+      [id],
+    );
+    const [link] = rows;
+    ok(await recordTagService.unlink(other.ctx, link!.id));
+    ok(
+      await recordTagService.link(other.ctx, {
+        groupId: link!.group_id,
+        tagId: link!.tag_id,
+        medicationId: id,
+      }),
+    );
+    expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual({ tags: 1, conditions: 1 });
+  });
+
+  it("keeps it, and logs it, when the flag's links can't be read", async () => {
+    const { own, id, undo, links, lives } = await added();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const flag of [
+        `${MEDICATION_UNDO_ADD_METADATA}:{"tagIds":`,
+        `${MEDICATION_UNDO_ADD_METADATA}:{}`,
+      ]) {
+        warn.mockClear();
+        expect(await outcomes(own, undo(flag))).toEqual(["applied", "applied"]);
+        expect(warn.mock.calls.flat().some((line) => String(line).includes(`id=${id}`))).toBe(true);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual({ tags: 1, conditions: 1 });
   });
 
   it("keeps it when the flag names no links: they then count as work since the add", async () => {
