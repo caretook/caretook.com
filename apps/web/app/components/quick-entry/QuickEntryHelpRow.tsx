@@ -1,4 +1,4 @@
-import type { QuickEntryAsk } from "./QuickEntryTips";
+import type { QuickEntryAsk } from "./useQuickEntryAsk";
 
 import { jot } from "@caretook/data/i18n";
 import { CircleQuestionMark } from "lucide-react";
