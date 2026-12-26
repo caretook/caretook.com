@@ -7,6 +7,7 @@ apps/web/app/lib/sync/ownCopy.ts         sign-in first-sync session-end roundtri
 apps/web/app/lib/sync/copyHold.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/pageCache.ts       sign-in session-end app-shell
 apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
+apps/web/app/lib/sync/pressHold.ts       first-sync roundtrip live-notes
 # Which page syncs where only one can (phones, Safari), and whose uploads go out.
 apps/web/app/lib/sync/syncTurn.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/streamRecord.ts    first-sync

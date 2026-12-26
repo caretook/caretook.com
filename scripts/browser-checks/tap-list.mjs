@@ -99,6 +99,12 @@ const noteOpen = (p) =>
       p.path().includes("/entries/") && p.one("main [contenteditable=true]") && !p.one("[data-sheet=panel]"),
     "the saved note to open",
   );
+/**
+ * The undone note, deleted: its page has no text to write in. The toast goes as Undo is pressed, the
+ * delete is written a moment later, and a timeline opened between the two (nobody is that quick)
+ * still lists the note, then drops its row.
+ */
+const noteGone = (p) => p.until(() => !p.one("main [contenteditable=true]"), "the undone note to go");
 const jotSave = (p) => p.all("[data-sheet=panel] button[type=submit]").find((b) => p.shown(b) && !b.disabled);
 
 export const TAPS = [
@@ -172,6 +178,7 @@ export const TAPS = [
     async after(p) {
       await noteOpen(p);
       await undo(p, "the note");
+      await noteGone(p);
     },
   },
   {
@@ -185,6 +192,7 @@ export const TAPS = [
     },
     target: (p) => p.toastButton("Undo"),
     done: (p) => !p.toastButton("Undo"),
+    after: noteGone,
   },
 
   {
@@ -277,7 +285,7 @@ export const TAPS = [
  */
 export function tapSource() {
   const probe = readFileSync(new URL("./tap-probe.js", import.meta.url), "utf8");
-  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave, noteOpen };
+  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave, noteOpen, noteGone };
   const fn = (f) => {
     const text = String(f);
     // A method (`async after(p) {…}`, `target(p) {…}`) as a function.

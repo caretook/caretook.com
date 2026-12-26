@@ -39,7 +39,21 @@ async function start(type) {
   }
 }
 
+/** How often a tap is pressed before its misses fail the check, as in the app's (tap-speed-app.mjs). */
+const PRESSES = 3;
+
 async function press(page, name) {
+  // The target moved between finding it and the press (a row came in above it): nothing was timed. A
+  // press that lands and then does nothing isn't tried again: that's a tap a person loses.
+  for (let tried = 1; tried <= PRESSES; tried++) {
+    const timing = await pressOnce(page, name);
+    if (!timing.missed) return timing;
+    console.log(`${name}: the press missed it (${tried} of ${PRESSES})`);
+  }
+  throw new Error(`${name}: ${PRESSES} presses missed it`);
+}
+
+async function pressOnce(page, name) {
   const { x, y } = await page.evaluate(([n, g]) => window.__tap.start(n, g), [name, GROUP]);
   // The mouse comes to rest first, so its hover isn't taken for the press.
   await page.mouse.move(x, y);
@@ -48,9 +62,7 @@ async function press(page, name) {
   await page.mouse.down();
   await page.waitForTimeout(HOLD);
   await page.mouse.up();
-  const timing = await page.evaluate(() => window.__tap.result());
-  if (timing.missed) throw new Error(`${name}: the press missed it`);
-  return timing;
+  return page.evaluate(() => window.__tap.result());
 }
 
 for (const type of [webkit, chromium]) {
