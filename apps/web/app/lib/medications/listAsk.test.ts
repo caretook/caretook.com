@@ -387,6 +387,31 @@ describe("a line that is offered as a row to add is not asked about as well", ()
     expect(rows(asking)).toHaveLength(1);
   });
 
+  it("a strength nobody named is a row to add, as it is today, and no row of its own beside that", () => {
+    const page = ["the little white one 25 mg", ...TWO_LINES];
+    const rows = (target: typeof asking) =>
+      read(target, page).map(({ reading, doubt, source }) => [reading.values, doubt, source]);
+    expect(rows(asking)).toEqual(rows(today));
+    expect(read(asking, page).filter(({ source }) => source === page[0])).toEqual([
+      { reading: { values: { strength: "25 mg" }, unsure: [] }, source: page[0], doubt: "missed" },
+    ]);
+  });
+
+  it("beside such a row, a line with a held row of its own is offered no second time", () => {
+    const page = [
+      "the little white one 25 mg",
+      DASHED[0]!,
+      DASHED[1]!,
+      "her gabapentin 100 mg is new",
+      DASHED[2]!,
+    ];
+    const from = (target: typeof asking, line: string) =>
+      read(target, page).filter(({ source }) => source.split("\n").includes(line));
+    expect(from(asking, page[3]!)).toHaveLength(1);
+    expect(from(asking, page[3]!)).toHaveLength(from(today, page[3]!).length);
+    expect(from(asking, page[0]!).map(({ doubt }) => doubt)).toEqual(["missed"]);
+  });
+
   it("offers no row for a line it asks about", () => {
     const page = [...DASHED, "Printed by the front desk"];
     expect(offered(page)).toEqual([]);

@@ -1265,17 +1265,24 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     ...rows.flatMap(({ why }) => (why?.kind === "unread" ? why.lines : [])),
     ...offered,
   ]);
+  // With the question, a line nobody read that tells of a medicine is read as a row of its own, in doubt. Where it
+  // is also a row to add, it is that and only that, as it is with no question: one way to name a medicine.
+  const toAdd = new Set(missedRows([...untaken], lists).map(({ source }) => source));
+  const stay = rows.filter(
+    ({ reading: { values }, source, doubt }) =>
+      !(lists.ask && doubt === "unsure" && !values.name && toAdd.has(source)),
+  );
   const said = (text: string | undefined) => scanTokens(text ?? "").join(" ");
   // A row held by what stands beside its medicine is that line's row already: the line offers it no second time.
   const isRead = ({ reading: { values }, source }: ScanRow<ListedField>) =>
-    rows.some(
+    stay.some(
       (row) =>
         row.source.split("\n").includes(source) &&
         (values.name
           ? said(row.reading.values.name) === said(values.name)
           : said(row.reading.values.strength) === said(values.strength)),
     );
-  return [...rows, ...missedRows([...untaken], lists, rows).filter((row) => !isRead(row))];
+  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))];
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */
