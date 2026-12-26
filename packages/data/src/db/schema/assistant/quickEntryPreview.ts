@@ -2,6 +2,7 @@ import type { UnitChoices } from "../timeline/vitals";
 import type { AssistantAction } from "./assistantActions";
 
 import { nutritionDetailsOf } from "./assistantActions";
+import { dateTimeFormat } from "../../../domain/core/dateFormat";
 import { dayLabel } from "../../../domain/core/dayLabel";
 import { common } from "../../../i18n/en/common";
 import { planText } from "../../../i18n/en/planText";
@@ -75,7 +76,7 @@ export const whenText = (
     tomorrow: say("time.tomorrow"),
   });
   if (allDay) return t("when.allDay", { day });
-  const time = new Intl.DateTimeFormat(written, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+  const time = dateTimeFormat(written, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
   return day === today ? time : t("when.at", { day, time });
 };
 

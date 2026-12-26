@@ -387,8 +387,8 @@ describe("a long Upcoming opened by a tap", () => {
     window.scrollTo(0, items()[index]!.getBoundingClientRect().top + scrollY - 200);
     const place = scrollY;
     expect(place).toBeGreaterThan(innerHeight);
-    const seen = await openAndBack(items()[index]!, all);
-    expect(seen[0]!.count).toBeGreaterThan(index);
+    const [first] = await openAndBack(items()[index]!, all);
+    expect(first?.count).toBeGreaterThan(index);
     await expect.poll(() => scrollY).toBe(place);
   });
 });

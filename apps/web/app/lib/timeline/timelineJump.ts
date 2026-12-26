@@ -1,4 +1,4 @@
-import { addDays, dayInZone, startOfDay } from "@caretook/data/domain";
+import { addDays, dateTimeFormat, dayInZone, startOfDay } from "@caretook/data/domain";
 
 // Jumping to a day on the timeline (`?day=`, read and written by
 // `timelineFilters.ts`): what the day means for the window
@@ -26,9 +26,9 @@ export const jumpBound = (day: string, timeZone: string, now: Date): string | nu
  * reads, imports this module, and the text in use would then load with the frame.
  */
 export const jumpDayText = (day: string, locale?: string) =>
-  new Date(`${day}T12:00:00.000Z`).toLocaleDateString(locale, {
+  dateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(`${day}T12:00:00.000Z`));
