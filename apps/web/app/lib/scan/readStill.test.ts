@@ -129,6 +129,12 @@ it("asks for what a text only names when the page's rules read no row of their o
     "Metformin",
     "Aspirin",
   ]);
+  // An offered line that none of them came from is offered still, after them.
+  expect(names(target([], ["the white one 25 mg", "Aspirin"], ["Lisinopril", "Aspirin"]))).toEqual([
+    "Lisinopril",
+    "Aspirin",
+    "the white one 25 mg",
+  ]);
   // Nothing named either: the offered line stays.
   expect(names(target([], ["Aspirin"], []))).toEqual(["Aspirin"]);
 });
