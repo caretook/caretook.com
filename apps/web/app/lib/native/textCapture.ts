@@ -206,18 +206,31 @@ export async function holdCapture(held: boolean): Promise<void> {
   }
 }
 
+/** How long a still may take: the phone gives up on its camera a second before (TextCapture.swift). */
+export const STILL_LIMIT_MS = 5000;
+
 /**
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
  * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
+ * It always answers: a camera that says nothing in time gives nothing, and a still that comes later is dropped
+ * (B-4037).
  */
 export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
   if (!isNativeApp()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const taken = await (await loadCapture()).TextCapture.photo();
+    const taken = await Promise.race([
+      loadCapture().then(({ TextCapture }) => TextCapture.photo()),
+      new Promise<Failed>((late) => (timer = setTimeout(() => late({ failed: "timeout" }), STILL_LIMIT_MS))),
+    ]);
     if ("failed" in taken) {
-      // A capture the camera refused is told apart from "no still here" (`none`), by its kind alone.
-      if (taken.failed !== "none") console.warn("The camera gave no still", failureOf(taken.failed));
+      // A capture the camera refused, or never answered, is told apart from "no still here" (`none`), by its kind.
+      if (taken.failed !== "none")
+        console.warn(
+          "The camera gave no still",
+          taken.failed === "timeout" ? "timeout" : failureOf(taken.failed),
+        );
       return null;
     }
     if (!taken.data) return null;
@@ -227,6 +240,8 @@ export async function takeStill(): Promise<{ picture: Blob; pixels: number } | n
     // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
     console.warn("The camera gave no still", errorKind(error));
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

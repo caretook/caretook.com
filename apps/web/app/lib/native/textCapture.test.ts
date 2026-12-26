@@ -143,6 +143,35 @@ describe("text capture", () => {
     warned.mockRestore();
   });
 
+  it("the shutter 20 times each way: a still that comes, one refused, one never answered (B-4037)", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      for (let tap = 0; tap < 20; tap += 1) {
+        plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000 });
+        expect((await capture.takeStill())?.pixels).toBe(12_000_000);
+        plugin.photo.mockRejectedValueOnce(new Error("made up"));
+        expect(await capture.takeStill()).toBeNull();
+        // A camera that says nothing: the page has its answer at the limit, and not a moment before.
+        let late: (still: { data: string; width: number; height: number }) => void = () => undefined;
+        plugin.photo.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+        let answered: unknown = "waiting";
+        const asked = capture.takeStill().then((still) => (answered = still));
+        await vi.advanceTimersByTimeAsync(capture.STILL_LIMIT_MS - 1);
+        expect(answered).toBe("waiting");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await asked).toBeNull();
+        // The still that comes after all is nobody's: nothing throws, and the next tap is its own.
+        late({ data: btoa("late"), width: 4000, height: 3000 });
+      }
+      expect(vi.getTimerCount()).toBe(0);
+      expect(warned.mock.calls.filter(([, kind]) => kind === "timeout")).toHaveLength(20);
+    } finally {
+      vi.useRealTimers();
+      warned.mockRestore();
+    }
+  });
+
   it("leaves nothing running when stopped before the start has finished", async () => {
     let finish: (answer: { ok: true }) => void = () => undefined;
     plugin.start.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));

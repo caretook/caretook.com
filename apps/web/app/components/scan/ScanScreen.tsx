@@ -338,7 +338,10 @@ function Screen<Kind extends string>({
       : // After a device's photo the next is most likely another: its line, until something else is seen.
         scan.kind === null && (device?.count ?? 0) > 0
         ? t("kind.example.device")
-        : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+        : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
+          scan.kind === "device"
+          ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
+          : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
