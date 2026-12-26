@@ -79,21 +79,15 @@ const inScan = (name: string) =>
   page
     .elementLocator(document.querySelector("[data-scan-screen]")!)
     .getByRole("button", { name, exact: true });
-/**
- * The toast's Undo, clicked until the toast takes it and goes: over Jot it takes no click in its first moments
- * (why is not known: B-4018), and what is tested here is what Undo then does.
- */
+/** The toast's Undo, tapped once and at once: Jot opened a moment ago. */
 const tapUndo = async () => {
-  await found(() => document.querySelector("[data-toast]"));
-  await expect
-    .poll(() => {
-      const undo = [...document.querySelectorAll("[data-toast] button")].find(
-        (one) => one.textContent === "Undo",
-      );
-      (undo as HTMLButtonElement | undefined)?.click();
-      return document.querySelector("[data-toast]:not([data-exiting])");
-    })
-    .toBeNull();
+  const undo = await found(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-toast] button")].find(
+      (one) => one.textContent === "Undo",
+    ),
+  );
+  undo.click();
+  await expect.poll(() => document.querySelector("[data-toast]:not([data-exiting])")).toBeNull();
 };
 const taken = (within: string) => document.querySelectorAll(`${within} [data-display-photo]`).length;
 const vitals = (device: Awaited<ReturnType<typeof open>>) =>
@@ -162,8 +156,7 @@ test("photos a Cancel dropped are gone once the scanner is opened again with no 
   await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
   await found(() => document.querySelector("[data-scan-screen]"));
   expect(document.querySelector("[data-display-photo]")).toBeNull();
-  // The scanner closed again with nothing taken, the first toast's Undo, tapped late (until the toast takes
-  // the tap and goes), brings nothing back and opens no scanner.
+  // The scanner closed again with nothing taken, the first toast's Undo, tapped late, brings nothing back and opens no scanner.
   await userEvent.click(inScan("Cancel"));
   await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
   await tapUndo();
