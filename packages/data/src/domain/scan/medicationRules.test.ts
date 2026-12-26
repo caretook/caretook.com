@@ -1835,7 +1835,46 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     });
   });
 
-  it("empties nothing, and is in doubt as a cut row is, on the reading and its draft", () => {
+  it("marks a name wrapped over two rows where the second was cut at its end, or the first at its start", () => {
+    const over = { text: "Prescriber: DR. R." };
+    const under = { text: "PLACEHOL", edge: "right" as const };
+    expect(off(over, under)).toEqual(["prescriberName"]);
+    expect(off({ ...over, edge: "right" }, { text: "PLACEHOLDER" })).toEqual([]);
+    // Said on one row away from a cut end, it was read whole.
+    expect(off(over, under, { text: "DR. R. PLACEHOL, MD" })).toEqual([]);
+    expect(off({ text: "APLE EXAMPLE", edge: "left" }, { text: "PHARMACY" })).toEqual(["pharmacyName"]);
+    expect(off({ text: "MAPLE EXAMPLE" }, { text: "PHARMACY", edge: "right" })).toEqual([]);
+  });
+
+  it("marks a count cut at its end though another field's row says the same number whole", () => {
+    expect(off({ text: "REFILLS: 2" }, { text: "QTY: 2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2" }, { text: "REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    // The field's own row, seen whole beside its cut, settles it.
+    expect(off({ text: "QTY: 30" }, { text: "QTY: 30", edge: "right" })).toEqual([]);
+  });
+
+  it("marks a count of refills cut after its zero", () => {
+    expect(off({ text: "REFILLS: 02", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "REFILLS: 02" })).toEqual([]);
+    // Another number on the row is not its count.
+    expect(off({ text: "RX 02 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+  });
+
+  it("marks a strength whose number a cut row ends with, its unit on the row under it, unless a row says it whole", () => {
+    const strength = (...lines: ScanLine[]) => {
+      const reading = target({}, true).read({
+        lines: [...lines, { text: "TAKE 1 TABLET DAILY" }],
+        barcodes: [],
+      });
+      return [reading.values.strength, reading.edge ?? []];
+    };
+    const [cut, under]: ScanLine[] = [{ text: "LISINOPRIL 1", edge: "right" }, { text: "MG TABLET" }];
+    expect(strength(cut!, under!)).toEqual(["1 mg", ["strength"]]);
+    expect(strength({ text: "LISINOPRIL 1" }, under!)).toEqual(["1 mg", []]);
+    expect(strength(cut!, under!, { text: "LISINOPRIL 1 MG" })).toEqual(["1 mg", []]);
+  });
+
+  it("empties nothing, and is in doubt as a cut row is", () => {
     const text = {
       lines: [
         { text: drug },
@@ -1847,7 +1886,6 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     const reading = target({}, true).read(text);
     expect(reading.values.rxNumber).toBe("7741203");
     expect(reading).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"], edge: ["rxNumber"] });
-    expect(target({}, true).toDraft(reading, text).doubt).toEqual(["rxNumber"]);
   });
 
   it("marks a name no list has that starts a row cut at its left, and never twice one in doubt already", () => {

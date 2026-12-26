@@ -133,7 +133,9 @@ export const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => 
   // Lines only offered as rows (`missed`) are no rows read: what the text names is still asked for.
   if (rows.some((row) => row.doubt !== "missed")) return rows;
   const mentions = target.readMentions?.(text) ?? [];
-  return mentions.length ? mentions : rows;
+  // An offered line whose words a mention came from is that mention; any other is still offered under them.
+  const asked = new Set(mentions.map(({ source }) => source.trim()));
+  return [...mentions, ...rows.filter(({ source }) => !asked.has(source.trim()))];
 };
 
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */
