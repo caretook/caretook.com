@@ -37,6 +37,8 @@ import {
   displayQueue,
   displaysAside,
   displaysAway,
+  displaysSetAside,
+  dropDisplaysAside,
   endDisplaysAside,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
@@ -58,6 +60,12 @@ export type DisplayDoor = {
    * all but that screen is hidden while it runs (`data-camera-behind`), the check with it.
    */
   checking: boolean;
+  /**
+   * The place's own Cancel: its photos of devices are dropped behind the usual toast, whose Undo brings them
+   * back and then calls `back` (the place opens its camera again). They wait in memory meanwhile, though the
+   * place close (with `aside`).
+   */
+  onCancel: (back: () => void) => void;
 };
 
 /** What opens the scan, drawn by the place it stands in. */
@@ -87,13 +95,19 @@ const Opener = ({
  * (no toast: one would lie under the scanner), and Save empties the strip.
  */
 /** What a person had done with the photos set aside: those taken out, and the check's rows as typed. */
-type Left = { gone: readonly number[]; kept: readonly ReviewRow<CheckKey>[] | null };
+type Left = {
+  gone: readonly number[];
+  kept: readonly ReviewRow<CheckKey>[] | null;
+  /** The place's Cancel dropped them: they are taken up again only once its toast's Undo was tapped. */
+  dropped?: { undone: boolean };
+};
 
 export function DisplayScan({
   kinds,
   save,
   onSaved,
   aside,
+  onAnother,
   children,
 }: {
   /** The kinds that can be scanned here. */
@@ -108,6 +122,8 @@ export function DisplayScan({
    * any other way they go, as everywhere.
    */
   aside?: string;
+  /** "Take another" in a check opened over the place's camera: the place opens that camera if it is down. */
+  onAnother?: () => void;
   children: (open: () => void, door: DisplayDoor) => ReactNode;
 }) {
   const t = useText(scanText);
@@ -115,9 +131,13 @@ export function DisplayScan({
   const formWords = useText(timelineForms);
   const words = useWords();
   /** What this place set aside when it last closed for a while: gone on with. */
-  const [held] = useState(() =>
-    aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined,
-  );
+  const [held] = useState(() => {
+    const kept = aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined;
+    // Photos a Cancel dropped are gone once the place is opened again with no Undo.
+    if (!kept?.left.dropped || kept.left.dropped.undone) return kept;
+    dropDisplaysAside();
+    return undefined;
+  });
   const queue = useMemo(() => held?.queue ?? displayQueue({ kinds }), [kinds, held]);
   const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
   const [view, setView] = useState<"camera" | "check" | null>(null);
@@ -137,7 +157,9 @@ export function DisplayScan({
   const made = useRef<Map<number, string> | null>(null);
   const drawn = () => (made.current ??= new Map(held?.urls));
   /** The photos Cancel left, until its toast goes: `undone` once its Undo brought them back. */
-  const dropped = useRef<{ undone: boolean } | null>(null);
+  const dropped = useRef<{ undone: boolean; hosted?: true } | null>(null);
+  /** The place's Cancel dropped its photos: none shows while its toast is up. */
+  const [hidden, setHidden] = useState(false);
   const strip = useRef<HTMLSpanElement>(null);
 
   const clear = () => {
@@ -148,17 +170,26 @@ export function DisplayScan({
   };
   const forget = () => {
     clear();
+    setHidden(false);
     setUrls({});
     setGone([]);
     setRemoved(null);
     setKept(null);
   };
   // Leaving the place lets every photo go, unless it leaves only for a while: then they are set aside.
-  const live = items.filter((one) => !gone.includes(one.id));
+  const live = hidden ? [] : items.filter((one) => !gone.includes(one.id));
   const leaving = useEffectEvent(() => {
-    // Photos a Cancel dropped are on their way out already: they are not kept.
-    const dropping = !!dropped.current && !dropped.current.undone;
-    if (!aside || !displaysAway(aside) || !live.length || dropping) {
+    const drop = dropped.current && !dropped.current.undone ? dropped.current : null;
+    // Photos the place's Cancel dropped wait for its toast, whose Undo may yet bring them back.
+    if (aside && drop?.hosted) {
+      return setDisplaysAside(aside, {
+        queue,
+        urls: drawn(),
+        left: { gone, kept, dropped: drop } satisfies Left,
+      });
+    }
+    // Photos this camera's own Cancel dropped are on their way out already: they are not kept.
+    if (!aside || !displaysAway(aside) || !live.length || drop) {
       clear();
       return endDisplaysAside(queue);
     }
@@ -223,6 +254,37 @@ export function DisplayScan({
       },
       onClose: () => {
         if (dropped.current === mine && !mine.undone) forget();
+      },
+    });
+  };
+
+  /** The place's Cancel (`door.onCancel`): as `leave`, but its Undo goes back to the place's camera. */
+  const cancelHosted = (back: () => void) => {
+    if (dropped.current || !live.length) return;
+    const mine = { undone: false, hosted: true as const };
+    /** These photos still wait for this toast: here, or set aside by this place since it closed. */
+    const waits = () =>
+      here.current
+        ? dropped.current === mine
+        : (displaysSetAside() as KeptDisplays<Left> | undefined)?.left.dropped === mine;
+    dropped.current = mine;
+    setHidden(true);
+    setView(null);
+    toast({
+      message: t("display.dropped", { count: live.length }),
+      undo: () => {
+        // An older toast's Undo, its photos gone since (a new scan, a later Cancel), brings nothing back.
+        if (mine.undone || !waits()) return;
+        mine.undone = true;
+        if (dropped.current === mine) dropped.current = null;
+        setHidden(false);
+        back();
+      },
+      onClose: () => {
+        if (mine.undone || !waits()) return;
+        // Still here, they go as any dropped photos do; set aside by a place since closed, from there.
+        if (here.current) forget();
+        else dropDisplaysAside();
       },
     });
   };
@@ -330,7 +392,14 @@ export function DisplayScan({
               setRemoved(null);
             },
           },
-    another: { label: t("display.another"), onPress: () => setView(hosted ? null : "camera") },
+    another: {
+      label: t("display.another"),
+      onPress: () => {
+        setView(hosted ? null : "camera");
+        // Over a place's camera, the place sees to it that its camera is up for the next photo.
+        if (hosted) onAnother?.();
+      },
+    },
     aside: kit("time.today"),
     reading: t("display.readingNumbers"),
   };
@@ -406,6 +475,7 @@ export function DisplayScan({
     count: live.length,
     onCheck: checkHosted,
     checking: view === "check",
+    onCancel: cancelHosted,
   };
 
   return (
