@@ -302,9 +302,10 @@ describe("one scan after another, where the frame offers Jot", () => {
     // Nothing of the last one's: its directions and its strength were never this bottle's.
     expect(fieldSays("Directions")).not.toContain("TAKE");
     expect(fieldSays("Strength")).toContain("500 mg");
-    expect(document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length).toBe(
-      0,
-    );
+    // What is read once is still being read.
+    await expect
+      .poll(() => document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length)
+      .toBe(0);
   });
 });
 
@@ -581,9 +582,10 @@ describe("Scan label", () => {
     }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
+    // Read more than once: all but the directions have settled.
     await expect
-      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')))
-      .not.toBeNull();
+      .poll(() => (capture.show({ lines }), document.querySelectorAll('[data-scan-field="reading"]').length))
+      .toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     // The check asks of it first, at the value itself.

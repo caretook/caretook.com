@@ -10,6 +10,7 @@ import {
   NOT_CUED,
   QUIET_MS,
   readOn,
+  STILL_MS,
   STOP_AGAIN_AFTER_MS,
   TURN_AFTER_MS,
   turnHelps,
@@ -223,7 +224,11 @@ describe("a scan's cue over its readings", () => {
 
     it("names it at once and never stops by itself, however long the thing is held still", () => {
       const still = turned([FRONT], 300);
-      expect(new Set(still.map(({ shows }) => shows))).toEqual(new Set(["missing"]));
+      const words = still.map(({ shows }) => shows);
+      expect(new Set(words)).toEqual(new Set(["missing", "either"]));
+      // Nothing new for three seconds: Done is said to be fine too, and stays said.
+      expect(words.indexOf("either")).toBe(STILL_MS / 200);
+      expect(words.lastIndexOf("missing")).toBe(STILL_MS / 200 - 1);
       expect(still[0]!.lacks).toEqual(["quantity"]);
       // A buzz would say to stop turning.
       expect(still.some(({ stops }) => stops)).toBe(false);

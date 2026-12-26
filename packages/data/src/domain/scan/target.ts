@@ -35,7 +35,7 @@ export type ScanField<Key extends string = string> = {
     more(stands: string, said: string): boolean;
   };
   /**
-   * What a live scan's views must say of the value, each read by itself, for it to stand with no "?": that one read
+   * What a live scan's readings of the view alone must say of the value for it to stand with no "?": that one read
    * it whole (`once`: directions put together from pieces of several views can be a sentence no label says), or that
    * two did, and at least half of those that read the field at all (`mostly`: a misread shop is a few views' word
    * against many).

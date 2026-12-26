@@ -340,8 +340,8 @@ describe("what a view reads whole, over a longer look at less of it", () => {
     expect(last.doubt ?? []).not.toContain("name");
   });
 
-  it("asks about one a single view said", () => {
-    const last = readings(...times(8, PLAIN), WHOLE, ...times(8, PLAIN)).at(-1)!;
+  it.each([1, 3, 8])("asks about one a single view said, the row without it seen %i times after", (after) => {
+    const last = readings(...times(20, PLAIN), WHOLE, ...times(after, PLAIN)).at(-1)!;
     expect(last.values.name).toBe("Lisinopril ER");
     expect(last.doubt).toContain("name");
   });
@@ -400,42 +400,48 @@ describe("a second bottle in view while the first is read", () => {
   };
   const FRONT = ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"];
   const BACK = ["RX# 9988776", "REFILLS: 5", "QTY: 30", "MAPLE EXAMPLE PHARMACY"];
-  const OTHER_STRENGTH = ["LISINOPRIL 20 MG TABLET", ...BACK];
   const TAKEN = expect.arrayContaining(["refillsLeft", "rxNumber"]) as unknown;
 
-  it("asks about what filled after the label was out of view, until the first is back in it", () => {
-    expect(asked([FRONT, 8], [[], 5], [BACK, 20])).toEqual(TAKEN);
-    expect(asked([FRONT, 8], [[], 5], [BACK, 20], [FRONT, 2])).toEqual([]);
-    // A bottle turned in the hand is out of view for less.
-    expect(asked([FRONT, 8], [[], 1], [BACK, 20])).toEqual([]);
+  const SECOND = ["METFORMIN 500 MG TABLET", "TAKE 2 TABLETS TWICE DAILY", ...BACK];
+
+  it("asks about what came with two other marks at once, and what follows it", () => {
+    expect(asked([FRONT, 8], [["LISINOPRIL 20 MG TABLET", ...BACK], 5])).toEqual([]);
+    expect(asked([FRONT, 8], [SECOND, 2])).toEqual(TAKEN);
+    expect(asked([FRONT, 8], [SECOND.slice(0, 2), 2], [BACK, 30])).toEqual(TAKEN);
+    expect(asked([[...FRONT, "RX# 7741203"], 8], [["LISINOPRIL 20 MG TABLET", ...BACK], 2])).toContain(
+      "refillsLeft",
+    );
   });
 
-  it("asks about what came with another strength or name, then or after it", () => {
-    expect(asked([FRONT, 8], [OTHER_STRENGTH, 5])).toEqual(TAKEN);
-    expect(asked([FRONT, 8], [OTHER_STRENGTH, 3], [BACK, 30])).toEqual(TAKEN);
-    expect(asked([FRONT, 8], [["METFORMIN", "TAKE 1 TABLET TWICE DAILY", ...BACK], 5])).toEqual(TAKEN);
-    expect(
-      asked([FRONT, 8], [["METFORMIN 500 MG TABLET", "TAKE 1 TABLET TWICE DAILY"], 5], [BACK, 30]),
-    ).toEqual(TAKEN);
+  it("looks back to when the label was last out of view, and asks about nothing for that alone", () => {
+    expect(asked([FRONT, 8], [[], 9], [BACK, 10])).toEqual([]);
+    expect(asked([FRONT, 8], [[], 9], [BACK, 10], [SECOND.slice(0, 2), 2])).toEqual(TAKEN);
+    // In view all along, it may as well have been the first one's back.
+    expect(asked([FRONT, 8], [BACK, 10], [SECOND.slice(0, 2), 2])).not.toContain("refillsLeft");
   });
 
-  it("asks about what came with another prescription's number", () => {
-    expect(asked([[...FRONT, "RX# 7741203"], 8], [BACK, 8])).toContain("refillsLeft");
+  it("asks on until one view reads the value beside the first one's name, not once the first is back", () => {
+    expect(asked([FRONT, 8], [SECOND, 2], [FRONT, 20])).toEqual(TAKEN);
+    expect(asked([FRONT, 8], [SECOND, 2], [FRONT, 20], [BACK, 20])).toEqual(TAKEN);
+    expect(asked([FRONT, 8], [SECOND, 2], [[...FRONT, ...BACK], 20])).toEqual([]);
   });
 
   it("asks about nothing of one bottle: turned, misread for a moment, or with a note of its brand", () => {
     const misread = ["LISINOPRIL 70 MG TABLET", FRONT[1]!];
     expect(asked([FRONT, 8], [BACK, 20])).toEqual([]);
     expect(asked([misread, 1], [FRONT, 20], [BACK, 15])).toEqual([]);
+    // However long: one mark alone is a misreading.
+    expect(asked([misread, 4], [FRONT, 20], [BACK, 15])).toEqual([]);
     expect(asked([FRONT, 8], [misread, 3], [FRONT, 2], [BACK, 30])).toEqual([]);
     expect(asked([FRONT, 8], [["ZESTRIL", ...BACK], 30])).toEqual([]);
   });
 });
 
 describe("a value the views by themselves bear out", () => {
+  const names = drugNames(["Lisinopril", "Metformin"]);
   const filling = medicationTarget({
-    matchName: (text) => matchDrug(text, NAMES),
-    nearestNames: (text) => nearestDrugs(text, NAMES),
+    matchName: (text) => matchDrug(text, names),
+    nearestNames: (text) => nearestDrugs(text, names),
     lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
@@ -458,6 +464,31 @@ describe("a value the views by themselves bear out", () => {
   const NAME: [string, number] = ["LISINOPRIL 10 MG TABLET", 0];
   const TAKE: [string, number] = ["TAKE 1 TABLET BY MOUTH", 1];
   const DAILY: [string, number] = ["TWICE DAILY", 2];
+
+  it("asks about a strength no view read beside the name that stands", () => {
+    const front: [string, number][] = [NAME, ["MAPLE EXAMPLE PHARMACY", 5]];
+    const back = (name: string): [string, number][] => [
+      [name, 0],
+      ["TAKE 2 TABLETS TWICE DAILY", 1],
+      ["RX# 9988776", 2],
+      ["REFILLS: 5", 3],
+      ["QTY: 30", 4],
+      ["MAPLE EXAMPLE PHARMACY", 5],
+    ];
+    const other = read(...times(8, front), ...times(20, back("METFORMIN")));
+    expect(other.values).toMatchObject({ name: "Metformin", strength: "10 mg" });
+    expect(other.doubt).toContain("strength");
+    // One bottle's name on its back, with no strength, was read beside it on the front.
+    expect(read(...times(8, front), ...times(20, back("LISINOPRIL"))).doubt ?? []).toEqual([]);
+  });
+
+  it("asks about refills that one view read once", () => {
+    const REFILLS: [string, number] = ["REFILLS: 5", 3];
+    expect(read(...times(5, [NAME, TAKE, DAILY]), [NAME, REFILLS]).doubt).toContain("refillsLeft");
+    expect(read(...times(5, [NAME, TAKE, DAILY]), ...times(2, [NAME, REFILLS])).doubt ?? []).not.toContain(
+      "refillsLeft",
+    );
+  });
 
   it("asks about directions put together from two views, and not once one view has them whole", () => {
     const apart = [
@@ -483,5 +514,9 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...times(4, right)).doubt ?? []).not.toContain("pharmacyName");
     expect(read(right).doubt).toContain("pharmacyName");
     expect(read(...times(3, right), misread, right).doubt ?? []).not.toContain("pharmacyName");
+    // Read by itself twice, and otherwise by most.
+    expect(read(...times(8, right), ...times(2, misread), ...times(9, misread)).doubt).toContain(
+      "pharmacyName",
+    );
   });
 });

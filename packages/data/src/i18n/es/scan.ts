@@ -15,6 +15,7 @@ export default {
     turnMore: "Gíralo un poco más",
     enough: "Ya hay suficiente. Toca Listo.",
     lacking: "Gíralo para leer: {{fields}}",
+    lackingOrDone: "Gíralo para leer: {{fields}}. O toca Listo.",
     ready: "No hay nada más. Toca Listo.",
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",

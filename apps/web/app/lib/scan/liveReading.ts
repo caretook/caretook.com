@@ -49,7 +49,9 @@ export type LiveReading<Key extends string> = {
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
 export const READ_EVERY_MS = 200;
-/** Views that must have read a kept word ("ER") for it to stand with no "?". */
+/** The most views looked at in one reading: with no reading for a while (a device in view) they would pile up. */
+const MOST_VIEWS = 6;
+/** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
 const KEPT_AFTER = 2;
 
 /**
@@ -68,9 +70,9 @@ export function liveReading<Key extends string>(
   /** What came into view since the last read; what is in view still, when nothing did. */
   let views: (readonly ScanLine[])[] = [];
   let seenSince = false;
-  /** By a field that `keeps` words: each value with them that a view read whole by itself, and in how many views. */
+  /** By a field that `keeps` words: each value with them that a view read whole by itself, and in how many looks. */
   const kept: Partial<Record<Key, Record<string, number>>> = {};
-  /** By such a word: the views it stood in. */
+  /** By such a word: the looks it stood in. */
   const inViews: Record<string, number> = {};
   /** The last view read by itself: a label held still says the same rows view after view, and is read once. */
   let alone: { rows: string; reading: Reading<Key> } | null = null;
@@ -80,7 +82,7 @@ export function liveReading<Key extends string>(
     return alone.reading;
   };
   const record = oneRecord<Key>();
-  /** By a field with `views`: how many views read each value by themselves. */
+  /** By a field with `views`: how many readings of the view alone said each value. */
   const byView: Partial<Record<Key, Record<string, number>>> = {};
   const wordsOf = (value: string) => scanTokens(value).join(" ");
   const countViews = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
@@ -93,7 +95,7 @@ export function liveReading<Key extends string>(
   };
   /** The filled fields, with a "?" on what too few views read (`ScanField.views`) and on what may be another record's. */
   const asked = (fields: readonly ScanField<Key>[]): Reading<Key> => {
-    const reading = record.ask(filledReading(filled));
+    const reading = record.ask(withKept(fields, filledReading(filled)));
     const few = fields.flatMap(({ key, views: needs }) => {
       const value = reading.values[key];
       if (!needs || value === undefined) return [];
@@ -102,46 +104,62 @@ export function liveReading<Key extends string>(
       const all = Object.values(said).reduce((sum, n) => sum + n, 0);
       return (needs === "once" ? times >= 1 : times >= 2 && times * 2 >= all) ? [] : [key];
     });
+    // The name changed since a view read them together: the strength may be the one before's. Asked of it alone.
+    const pair = togetherKey(fields, reading);
+    if (pair && together.size && !together.has(pair))
+      few.push(...fields.flatMap(({ key, marks }) => (marks ? [key] : [])).slice(1));
     return few.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...few])] } : reading;
+  };
+  /** The values of the fields that tell one record from another that one view read together (a name, its strength). */
+  const together = new Set<string>();
+  const togetherKey = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
+    const marks = fields.filter((field) => field.marks);
+    return marks.length > 1 && marks.every(({ key }) => values[key] !== undefined)
+      ? marks.map(({ key }) => wordsOf(values[key]!)).join("|")
+      : null;
   };
   let lookedFor: readonly ScanField<Key>[] = [];
   /** The rows a field's value was read off the edge of view from. */
   const cutRows: Partial<Record<Key, ReadonlySet<string>>> = {};
-  /**
-   * The reading with the words a longer look at a cut row lost: a bottle's "ER" was read whole in six views, and
-   * the row without it, seen longer, won. Read in one view alone, or beside another such value, it is in doubt.
-   */
-  const withKept = (target: LiveTarget<Key>, read: Reading<Key>): Reading<Key> => {
-    let whole = read;
+  /** Counts the words a field `keeps` in what came into view, and the values with them it reads whole. */
+  const countKept = (target: LiveTarget<Key>) => {
     for (const { key, keeps } of target.fields ?? []) {
       if (!keeps) continue;
       const seen = (kept[key] ??= {});
-      const stands = read.values[key];
-      for (const lines of views)
-        for (const word of new Set(lines.flatMap(({ text: row }) => keeps.words(row))))
-          inViews[word] = (inViews[word] ?? 0) + 1;
-      // A value with such a word already loses none, and is asked about where one view alone said it. A barcode's
-      // stands in no view, and is sure.
-      const has = stands === undefined ? [] : keeps.words(stands);
-      if (has.length) {
-        if (has.some((word) => inViews[word]! < KEPT_AFTER))
-          whole = { ...whole, doubt: [...new Set([...(whole.doubt ?? []), key])] };
-        continue;
-      }
       for (const lines of views) {
-        if (!lines.some(({ text: row }) => keeps.words(row).length)) continue;
+        const said = new Set(lines.flatMap(({ text: row }) => keeps.words(row)));
+        for (const word of said) inViews[word] = (inViews[word] ?? 0) + 1;
+        // A value that has such a word already loses none: nothing is read again for it.
+        if (!said.size || keeps.words(filled[key]?.value ?? "").length) continue;
         const { values, doubt } = readAlone(target, lines);
         const value = doubt?.includes(key) ? undefined : values[key];
         if (value !== undefined) seen[value] = (seen[value] ?? 0) + 1;
       }
-      const more = Object.entries(seen)
-        .filter(([value]) => stands !== undefined && keeps.more(stands, value))
+    }
+  };
+  /**
+   * The filled fields with the words a longer look at a cut row lost: a bottle's "ER" was read whole in six looks,
+   * and the row without it, seen longer, won. Laid over what is filled, so no count of the shorter one hides it.
+   * Seen once, or beside another such value, it is in doubt. A barcode's own stands in no view, and is sure.
+   */
+  const withKept = (fields: readonly ScanField<Key>[], read: Reading<Key>): Reading<Key> => {
+    let whole = read;
+    for (const { key, keeps } of fields) {
+      const stands = read.values[key];
+      if (!keeps || stands === undefined) continue;
+      const more = Object.entries<number>(kept[key] ?? {})
+        .filter(([value]) => keeps.more(stands, value))
         .sort(([, a], [, b]) => b - a);
-      if (!more.length) continue;
-      const [value, times] = more[0]!;
-      const asked = more.length > 1 || times < KEPT_AFTER;
-      const doubt = [...new Set([...(whole.doubt ?? []), ...(asked ? [key] : [])])];
-      whole = { ...whole, values: { ...whole.values, [key]: value }, ...(doubt.length && { doubt }) };
+      const value = more[0]?.[0] ?? stands;
+      if (more.length < 2 && !keeps.words(value).some((word) => inViews[word]! < KEPT_AFTER)) {
+        if (more.length) whole = { ...whole, values: { ...whole.values, [key]: value } };
+        continue;
+      }
+      whole = {
+        ...whole,
+        values: { ...whole.values, [key]: value },
+        doubt: [...new Set([...(whole.doubt ?? []), key])],
+      };
     }
     return whole;
   };
@@ -178,7 +196,7 @@ export function liveReading<Key extends string>(
       numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
       if (fillFirst) {
-        views = seenSince ? [...views, numbered.lines] : [numbered.lines];
+        views = seenSince ? [...views, numbered.lines].slice(-MOST_VIEWS) : [numbered.lines];
         seenSince = true;
       }
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
@@ -196,7 +214,8 @@ export function liveReading<Key extends string>(
         gathered = { ...gathered, tracks: held, at };
       }
       const all = text();
-      const read = fillFirst ? withKept(target, target.read(all)) : target.read(all);
+      const read = target.read(all);
+      if (fillFirst) countKept(target);
       views = views.slice(-1);
       seenSince = false;
       if (fillFirst) {
@@ -205,9 +224,15 @@ export function liveReading<Key extends string>(
         filled = fill(filled, read, marks);
         clearOfEdge(all.lines, read);
         const inViewNow = views.at(-1) ?? [];
-        record.follow(fields, inViewNow, filledReading(filled), at, () => readAlone(target, inViewNow));
-        if (inViewNow.length && fields.some(({ views: needs }) => needs))
-          countViews(fields, readAlone(target, inViewNow));
+        record.follow(fields, inViewNow, withKept(fields, filledReading(filled)), at, () =>
+          readAlone(target, inViewNow),
+        );
+        if (inViewNow.length && fields.some(({ views: needs }) => needs)) {
+          const alone = readAlone(target, inViewNow);
+          countViews(fields, alone);
+          const pair = togetherKey(fields, alone);
+          if (pair) together.add(pair);
+        }
         lookedFor = fields;
         const reading = asked(fields);
         return read.absent ? { ...reading, absent: read.absent } : reading;

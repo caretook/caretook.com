@@ -58,8 +58,9 @@ export function drugNames(entries: readonly string[]): DrugNames {
 /** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
 export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));
 
-/** The releases a row or a name holds, each a word of its own. */
-export const releasesIn = (text: string) => words(text).filter((word) => RELEASES.has(word));
+/** The releases a row or a name holds, each a word of its own; not a doctor's title ("DR. A. PLACEHOLDER"). */
+export const releasesIn = (text: string) =>
+  words(text.replace(/\bdr\./gi, " ")).filter((word) => RELEASES.has(word));
 
 /** Whether `said` is the name `stands` with a release more, and nothing else: "Metoprolol ER" for "Metoprolol". */
 export function addsRelease(stands: string, said: string): boolean {

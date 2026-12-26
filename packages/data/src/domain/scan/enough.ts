@@ -8,10 +8,10 @@ export const TURN_AFTER_MS = 3000;
 /**
  * What a live scan says of how far it is: turn it a little more; there is `enough`, all it looks for read and sure;
  * `check`, all of it read and a "?" left for the person, reading on; `missing`, something it looks for is still empty (`lacks`
- * names it): it reads on; `ready`, it was turned round and what is empty never came: Done is ready, and it reads
+ * names it): it reads on; `either`, the same with nothing new for a while: turn it for that, or tap Done; `ready`, it was turned round and what is empty never came: Done is ready, and it reads
  * on; or `far`, something is empty and the picture has shown no words for a while (held too close, it blurs).
  */
-export type ScanCue = "turn" | "enough" | "check" | "missing" | "ready" | "far";
+export type ScanCue = "turn" | "enough" | "check" | "missing" | "either" | "ready" | "far";
 
 /**
  * How long nothing has changed before a scan with something in doubt or empty says so. All read and sure waits for
@@ -148,6 +148,8 @@ export const NOT_CUED: Cued = {
 
 /** Readings in a row free of doubt that make a value sure, as `fill` has it. */
 const SURE_AFTER = 3;
+/** Nothing new for this long, with what the form most needs in hand, and Done is said to be fine too. */
+export const STILL_MS = 3000;
 /** Words a view must hold to be a side of its own, and the share of them another side may hold too. */
 const SIDE_WORDS = 6;
 const SIDE_SHARE = 1 / 3;
@@ -183,7 +185,8 @@ const sideStep = (was: Cued, words: readonly string[], at: number) => {
  *   has not shown in this scan, or shows one free of doubt for the first time. A value going back and forth between
  *   two readings changes nothing.
  * - What the form most needs read, and something looked for empty: `missing` at once, whatever the clock says, for
- *   as long as it takes. Held still it proves nothing. Turned round (`sideStep`), with nothing new for
+ *   as long as it takes. Held still it proves nothing, but with nothing new for `STILL_MS` it says Done is fine too
+ *   (`either`): a supplement has no refills, and nobody is kept waiting. Turned round (`sideStep`), with nothing new for
  *   `QUIET_MS`, it says Done is `ready`; that is no stop, and whatever comes still goes in. That a view looks like
  *   a flat label seen whole says nothing: so do the fronts of real bottles.
  * - Something the form most needs empty: `missing` after the same quiet, reading on (the user, a first bottle: "It
@@ -254,7 +257,9 @@ export function cueStep<Key extends string>(
       : needs && filled && lacks.length
         ? quiet && turned
           ? "ready"
-          : "missing"
+          : at - cued.newSince >= STILL_MS
+            ? "either"
+            : "missing"
         : quiet && !(filled && hasEnough(fields, reading))
           ? filled
             ? "check"
@@ -279,13 +284,14 @@ export function cueStep<Key extends string>(
   const turning = cued.turn !== null && at - cued.turn < TURN_SHOWS_MS && turnHelps(fields, reading);
   const far = cued.blurSince !== null && at - cued.blurSince >= FAR_AFTER_MS;
   // With what the form needs in hand, only a turn is asked for, and a buzz would say to stop turning.
-  const goesOn = due === "missing" && (filled || was.ended);
+  const goesOn = due === "either" || (due === "missing" && (filled || was.ended));
   const stops =
     !!due && due !== "turn" && was.said !== due && !goesOn && (due === "enough" || !was.buzzed.includes(due));
   if (stops) cued.buzzed = [...was.buzzed, due];
   return {
     cued,
-    shows: far && due !== "ready" ? "far" : (due ?? (turning || cued.ended ? "turn" : null)),
+    shows:
+      far && due !== "ready" && due !== "either" ? "far" : (due ?? (turning || cued.ended ? "turn" : null)),
     stops,
     lacks,
   };

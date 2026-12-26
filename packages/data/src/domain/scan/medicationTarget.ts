@@ -155,6 +155,8 @@ const fieldsFor = (
     accept: asCount,
     prove: saysRefills,
     wanted: true,
+    // On a real bottle one misread was held for 15 seconds, against 25 readings of the right number after it.
+    views: "mostly",
   },
   { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, wanted: true, tells: true },
   {
@@ -166,7 +168,6 @@ const fieldsFor = (
     key: "prescriberName",
     hint: "The name of the doctor who prescribed it",
     prove: saysPrescriber,
-    views: "mostly",
   },
   { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy, views: "mostly" },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },

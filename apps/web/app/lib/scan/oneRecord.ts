@@ -2,18 +2,17 @@ import type { Reading, ScanField, ScanLine } from "@caretook/data/domain";
 
 import { FEW_WORDS, scanWords } from "@caretook/data/domain";
 
-/**
- * How long no label may be in view before the next one may be another's. A bottle turned in the hand was out of
- * view for less in most kept scans, and a swap takes longer: two bottles of one person share the pharmacy, the
- * name and most words, so nothing else tells a second one's back from the first's.
- */
+/** How long no label may be in view for what fills after it to be looked back on once another's marks are read. */
 export const LABEL_GONE_MS = 500;
-/** Views, in a row or not, that must read another name or strength for it to be another record's. */
+/** Marks that must say another value in one view: one alone was a misreading on every kept scan where one did. */
+const OTHER_MARKS = 2;
+/** Readings, in a row or not, that must say so. */
 const OTHER_AFTER = 2;
-/** Views that must have read the first record's own value for another to count against it: fewer, and it was the misread one. */
-const OWN_AFTER = 3;
+
+type Values<Key extends string> = Partial<Record<Key, string>>;
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+(?:[.,]\p{N}+)*/gu) ?? [];
+const same = (a: string, b: string) => words(a).join(" ") === words(b).join(" ");
 /** Whether one is the other, or the start of it: a name read in part. */
 const mayBeOne = (a: string, b: string) => {
   const [x, y] = [words(a), words(b)];
@@ -21,23 +20,26 @@ const mayBeOne = (a: string, b: string) => {
 };
 
 /**
- * Whether what is in view is still the record being read. It may not be once the label was out of view a while, or
- * once views read another name or strength; what fills an empty field from then on is asked about, until the first
- * record's own name or number is in view again (B-4065).
+ * Whether what is in view is still the record being read. It is another's once views read by themselves say two other
+ * marks at once (a name and a strength, a strength and a number). What was filled or changed since the label was
+ * last out of view, or since the first such view, is then asked about, and so is what follows. The label out of view
+ * says nothing alone: one bottle turned in the hand was out of it for two to ten seconds. So a second bottle that
+ * shows no two marks of its own goes unseen (B-4065). The first one back in view says nothing of whose the rest was:
+ * each value stays asked about until one view reads it together with the first one's own name or number.
  */
 export function oneRecord<Key extends string>() {
   let goneSince: number | null = null;
-  /** What marks the first record, from when the view may have left it. */
-  let left: Partial<Record<Key, string>> | null = null;
-  let others = 0;
-  /** What filled an empty field since a view first read another's mark: asked about once it is another's. */
-  const since = new Set<Key>();
-  /** By mark: the views that read each value by themselves. */
-  const said: Partial<Record<Key, Record<string, number>>> = {};
-  let had: Partial<Record<Key, string>> = {};
+  /** The record's values when its label last came back into view, until one of its own marks is read again. */
+  let away: Values<Key> | null = null;
+  /** The record's values from before another's marks, which marks those were, and the readings that said so. */
+  let other: { own: Values<Key>; by: Set<Key>; times: number } | null = null;
+  let had: Values<Key> = {};
+  /** The first record's own values, once another was seen. */
+  let first: Values<Key> = {};
   const asked = new Set<Key>();
+
   return {
-    /** After each read. `alone`: what the view says by itself, asked for only when it may tell another record. */
+    /** After each reading. `alone`: what the view says by itself. */
     follow(
       fields: readonly ScanField<Key>[],
       view: readonly ScanLine[],
@@ -46,42 +48,47 @@ export function oneRecord<Key extends string>() {
       alone: () => Reading<Key>,
     ) {
       const seen = scanWords({ lines: view });
-      const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
-      const named = fields.some(({ key, marks: isMark }) => isMark && had[key] !== undefined);
-      const gone = () => goneSince !== null && at - goneSince >= LABEL_GONE_MS;
       if (seen.length < FEW_WORDS) goneSince ??= at;
       else {
-        if (named && gone()) left ??= { ...had };
+        if (goneSince !== null && at - goneSince >= LABEL_GONE_MS) away ??= { ...had };
         goneSince = null;
-        // Its own first word, or its number: a salt's word is on other bottles too.
-        const own = left ?? had;
-        const isOwn = marks.some((key) => {
-          const first = words(own[key] ?? "")[0] ?? "";
-          return first.length >= 4 && seen.includes(first);
-        });
-        const other = saysOther(fields, own, alone(), said) && named;
-        if (other) others++;
-        if (others >= OTHER_AFTER && !left) {
-          left = { ...had };
-          // Those came with the other's mark: no part of what the first is known by.
-          for (const key of since) {
-            asked.add(key);
-            delete left[key];
+        const now = alone();
+        const own = other?.own ?? away ?? had;
+        const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
+        const read = marks.filter((key) => now.values[key] !== undefined && !now.doubt?.includes(key));
+        const others = read.filter((key) => own[key] !== undefined && !mayBeOne(now.values[key]!, own[key]));
+        // A package's facts name what is in it, beside the name on its front.
+        if (others.length >= OTHER_MARKS && !now.absent?.length) {
+          other ??= { own: { ...own }, by: new Set(), times: 0 };
+          for (const key of others) other.by.add(key);
+          if (++other.times === OTHER_AFTER) {
+            first = other.own;
+            for (const { key } of fields) if (had[key] !== first[key]) asked.add(key);
           }
-        }
-        if (isOwn && !other) {
-          left = null;
-          others = 0;
-          asked.clear();
-          since.clear();
-        }
+        } else if (other) {
+          if ([...other.by].every((key) => read.includes(key) && !others.includes(key))) other = away = null;
+        } else if (read.some((key) => own[key] !== undefined && !others.includes(key))) away = null;
+        // Its own first word, or its number: a salt's word is on other bottles too.
+        const ties = marks.some((key) => {
+          const word = words(first[key] ?? "")[0] ?? "";
+          return word.length >= 4 && seen.includes(word);
+        });
+        if (!other && ties)
+          for (const key of asked) {
+            const [value, stands] = [now.values[key], values[key]];
+            if (
+              value !== undefined &&
+              stands !== undefined &&
+              !now.doubt?.includes(key) &&
+              same(value, stands)
+            )
+              asked.delete(key);
+          }
       }
-      for (const { key } of fields) {
-        if (values[key] === undefined) continue;
-        if (had[key] === undefined && (left || (named && gone()))) asked.add(key);
-        else if (had[key] === undefined && others) since.add(key);
-        if (!left || had[key] === undefined) had = { ...had, [key]: values[key] };
-      }
+      if (other && other.times >= OTHER_AFTER)
+        for (const { key } of fields)
+          if (values[key] !== undefined && had[key] !== values[key]) asked.add(key);
+      had = { ...values };
     },
     /** The reading, with what may be another record's in doubt. */
     ask(reading: Reading<Key>): Reading<Key> {
@@ -89,30 +96,4 @@ export function oneRecord<Key extends string>() {
       return more.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...more])] } : reading;
     },
   };
-}
-
-/**
- * Whether the view alone reads another mark than `own`'s: a name or a strength with more of a medicine beside it (a
- * bare name may be a note of the brand, and a package's facts name what is in it), or another number. Counts what
- * it reads in `said`.
- */
-function saysOther<Key extends string>(
-  fields: readonly ScanField<Key>[],
-  own: Partial<Record<Key, string>>,
-  { values, doubt, absent }: Reading<Key>,
-  said: Partial<Record<Key, Record<string, number>>>,
-) {
-  if (absent?.length) return false;
-  const beside = fields.filter(({ key, needed }) => needed && values[key] !== undefined).length > 1;
-  let other = false;
-  for (const { key, marks, tells } of fields) {
-    const [value, first] = [values[key], own[key]];
-    if (!(marks ? beside : tells) || value === undefined || doubt?.includes(key)) continue;
-    const times = (said[key] ??= {});
-    times[value] = (times[value] ?? 0) + 1;
-    if (first === undefined || mayBeOne(value, first)) continue;
-    // Never read by one view alone, it was put together from several, and stands.
-    if ((times[first] ?? OWN_AFTER) >= OWN_AFTER) other = true;
-  }
-  return other;
 }

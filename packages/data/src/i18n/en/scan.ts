@@ -14,6 +14,8 @@ export const scan = defineNamespace("scan", {
   enough: "Enough read. Tap Done.",
   // What it still looks for, by the fields' own names: "Turn it to read: Refills left and Rx number".
   lacking: "Turn it to read: {{fields}}",
+  // The same with nothing new for a few seconds: many labels lack them, so Done is fine too.
+  lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
   // It was turned round, and what is empty never came: many labels lack it, so nothing is wrong.
   ready: "Nothing more found. Tap Done.",
   // The picture shows no words: held too close, a phone's camera can't focus.

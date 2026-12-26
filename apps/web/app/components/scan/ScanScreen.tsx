@@ -1049,6 +1049,13 @@ const CUES = {
     icon: null,
     weight: "font-semibold",
   },
+  // Nothing new for a while: the same, and that Done is fine.
+  either: {
+    words: "lackingOrDone",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
   // Turned round and the rest never came: no green, since not all is read, and no warning, since many lack it.
   ready: {
     words: "ready",
@@ -1059,7 +1066,7 @@ const CUES = {
   // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "ready", "far"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
 /** The cues that say to tap Done. */
 const TAP_DONE: readonly ScanCue[] = ["enough", "check", "ready"];
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
@@ -1084,7 +1091,7 @@ function ScanBand({
   const t = useText(scanText);
   const fields = formatList(lacks.slice(0, LACKS_NAMED).map(label));
   const says = (key: (typeof CUE_KEYS)[number]) =>
-    CUES[key].words === "lacking" ? t("lacking", { fields }) : t(CUES[key].words);
+    key === "missing" || key === "either" ? t(CUES[key].words, { fields }) : t(CUES[key].words);
   return (
     <div
       data-scan-band=""
