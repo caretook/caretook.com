@@ -2054,6 +2054,21 @@ export function readLabel(
     ...names.refused.flatMap((text) => matchName(once(text)) ?? []),
     ...leading.flatMap((one) => one ?? []),
   ]);
+  // A name whose "LA" stands only alone before a number no form follows ("LISINOPRIL" over "LA 27 G"): the two
+  // letters are Louisiana's as much as a release's, so the name is asked about, as its strength is (B-3575).
+  const stateRelease = (name: string) => {
+    const rows = rest.filter((line) => words(line).includes("la"));
+    return (
+      /\sLA$/.test(name) &&
+      rows.length > 0 &&
+      rows.every((line) => {
+        const found = strengthIn(line);
+        if (!found || found === "open") return false;
+        const before = words(line.slice(0, found.at));
+        return before.length === 1 && before[0] === "la" && !sureOf(line);
+      })
+    );
+  };
   const placeUnder = (shop: string) =>
     restLines.some((row, i) => {
       if (!row.text.includes(shop)) return false;
@@ -2156,6 +2171,7 @@ export function readLabel(
       // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
       // comma, a date no word names, and one a label in Spanish may say day first.
       (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
+      (key === "name" && !!value && stateRelease(value)) ||
       (key === "quantity" &&
         !!value &&
         (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
