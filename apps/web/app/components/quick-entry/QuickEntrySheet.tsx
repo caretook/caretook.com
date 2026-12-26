@@ -147,6 +147,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     if (shown) {
       ask.reset();
       setFull(holds);
+      // Here already, it has the line from the first render.
+      setTaken(boxed);
       if (failed) retry();
     } else if (taken) {
       setLine(NOTHING);
@@ -185,7 +187,11 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
             fieldRef={field}
             reads={reads}
             start={line}
-            onSaved={closeQuickEntry}
+            onSaved={() => {
+              // Never to be saved twice, whatever the sheet is doing.
+              setLine(NOTHING);
+              closeQuickEntry();
+            }}
             ask={ask}
             full={full}
             onDone={closeQuickEntry}

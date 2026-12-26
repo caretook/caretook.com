@@ -191,3 +191,21 @@ test("a line whose box comes while Jot is fading out is there at the next open",
   await tapJot();
   await expect.element(field()).toHaveValue("bp 120/80");
 });
+
+test("a line kept over a close is the box's at the next open: closed again, it doesn't come back", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  asks[0]!.come();
+  await expect.poll(() => !!boxChunk.loaded).toBe(true);
+
+  await tapJot();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await tapJot();
+  await expect.element(field()).toHaveValue("");
+});
