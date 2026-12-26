@@ -132,7 +132,7 @@ export function CardItem<Key extends string>({
             </p>
           )}
           {state === "ask" && (
-            <div className="py-1">
+            <fieldset disabled={disabled} className="min-w-0 py-1">
               <ChipGroup
                 wrap
                 label={cards.ask.label}
@@ -142,7 +142,7 @@ export function CardItem<Key extends string>({
                   onPress: () => cards.ask.onPick(row.id, id),
                 }))}
               />
-            </div>
+            </fieldset>
           )}
           {state === "read" &&
             shown.map((field) => {
@@ -156,16 +156,19 @@ export function CardItem<Key extends string>({
               if (field.options)
                 return (
                   <div key={key} className="py-1" data-scan-row-field={key}>
-                    <ChipGroup
-                      wrap
-                      label={labelOf(field)}
-                      actions={field.options.map((option) => ({
-                        id: option.value,
-                        label: option.label,
-                        pressed: value === option.value,
-                        onPress: () => onEdit(key, option.value),
-                      }))}
-                    />
+                    {/* Off while a Save is on its way, like the boxes: a chip tapped then would show a unit that isn't the one written. */}
+                    <fieldset disabled={disabled} className="min-w-0">
+                      <ChipGroup
+                        wrap
+                        label={labelOf(field)}
+                        actions={field.options.map((option) => ({
+                          id: option.value,
+                          label: option.label,
+                          pressed: value === option.value,
+                          onPress: () => onEdit(key, option.value),
+                        }))}
+                      />
+                    </fieldset>
                     {doubt && (
                       <p
                         className="text-warning-ink flex items-center gap-1.5 py-1 text-sm"
