@@ -272,6 +272,10 @@ const keptChanging = (said: Record<string, number>, stands: string) =>
       !beginsNumber(other, stands),
   );
 
+/** Whether two readings of a field may be one value: the same, or one a part of the other. */
+export const mayBeOne = (a: string, b: string) =>
+  same(a, b) || growsFrom(a, b) || growsFrom(b, a) || beginsNumber(a, b) || beginsNumber(b, a);
+
 /** The filled fields as a reading: none is unsure, and those in doubt say so, one read off the edge of view too. */
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};

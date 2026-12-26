@@ -281,3 +281,47 @@ describe("filling first, a row at the edge of view", () => {
     expect(doubt).toBeUndefined();
   });
 });
+
+describe("a second bottle in view while the first is read", () => {
+  const filling = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+  /** Each side held for so many readings; the reading at the end. */
+  const held = (...sides: [string[], number][]) => {
+    const reading = liveReading(filling.knowsWord);
+    let at = 0;
+    for (const [side, [rows, readings]] of sides.entries()) {
+      const lines = rows.map((text, i) => ({
+        id: `${side}-${i}`,
+        text,
+        box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+      }));
+      reading.see({ lines, barcodes: [] }, at);
+      for (let i = 0; i < readings; i++) reading.read(filling, (at += READ_EVERY_MS));
+    }
+    return reading.final();
+  };
+  const FRONT = ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"];
+
+  // The first one's words, seen longer, win what is gathered: only what is in view alone tells (B-4040).
+  it("puts a doubt on what it says otherwise, though it fills what the first lacked", () => {
+    const { values, doubt } = held([FRONT, 8], [["LISINOPRIL 20 MG TABLET", "REFILLS: 5", "RX# 9988776"], 3]);
+    expect(values).toMatchObject({ strength: "10 mg", refillsLeft: "5", rxNumber: "9988776" });
+    expect(doubt).toContain("strength");
+  });
+
+  it("tells one medicine's two bottles by their numbers", () => {
+    const { doubt } = held([[...FRONT, "RX# 7741203"], 8], [["RX# 9988776", "REFILLS: 5", "QTY: 30"], 3]);
+    expect(doubt).toContain("rxNumber");
+  });
+
+  it("is nothing of the same bottle's other side", () => {
+    const { doubt } = held([FRONT, 8], [["RX# 7741203", "REFILLS: 5", "LISINOPRIL 10 MG TABLET"], 8]);
+    expect(doubt ?? []).not.toContain("strength");
+    expect(doubt ?? []).not.toContain("name");
+  });
+});

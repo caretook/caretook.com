@@ -198,8 +198,10 @@ describe("the camera", () => {
     });
     capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
     await expect.poll(() => capture.running).toBe(true);
+    const before = reads;
     capture.show(LABEL);
-    await expect.poll(() => reads).toBeGreaterThan(2);
+    // The label has been in view for a few reads (its own look at the view is one of them).
+    await expect.poll(() => reads - before).toBeGreaterThan(3);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);

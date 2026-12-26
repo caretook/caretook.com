@@ -56,6 +56,8 @@ export type Reading<Key extends string = string> = {
    * readings as if they had none (which value stands never depends on the edge) and carries the mark beside.
    */
   edge?: readonly Key[];
+  /** The `wanted` fields this one hasn't, by what it says of itself (a box sold over the counter has no refills). */
+  absent?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };

@@ -71,6 +71,7 @@ export {
   settle,
   type Settled,
   settledReading,
+  mayBeOne,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";

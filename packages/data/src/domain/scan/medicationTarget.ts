@@ -323,6 +323,8 @@ export function medicationTarget({
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
         ...(edge.length && { edge }),
+        // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
+        ...(isPackage({ lines }) && { absent: ["refillsLeft", "rxNumber"] as const }),
       };
     },
     toDraft({ values, found, doubt }, text) {

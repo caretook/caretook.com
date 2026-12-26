@@ -5,6 +5,7 @@ import type {
   Numbered,
   Reading,
   ScanBarcode,
+  ScanLine,
   ScanTarget,
   ScanText,
   Settled,
@@ -19,6 +20,7 @@ import {
   gatheredLines,
   gatherLines,
   level,
+  mayBeOne,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
@@ -27,15 +29,22 @@ import {
   withIds,
 } from "@caretook/data/domain";
 
+/** What a scan reads with: `fields` says which of them tell one record from another. */
+type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
+  Partial<Pick<ScanTarget<Key>, "fields">>;
+
+/**
+ * Readings in a row for which what is in view alone says another name, strength or number than the one that stands:
+ * a second bottle, whose words the first one's, seen longer, would hide.
+ */
+const OTHER_AFTER = 3;
+
 /** One scan so far, in memory only: what the camera saw over time, and the fields it settled on. */
 export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
-  read(
-    target: Pick<ScanTarget<Key>, "read"> & Partial<Pick<ScanTarget<Key>, "fields">>,
-    at: number,
-  ): Reading<Key>;
+  read(target: LiveTarget<Key>, at: number): Reading<Key>;
   /** The reading to end with: what never settled is unsure. */
   final(): Reading<Key>;
   /** All the label's lines and barcodes so far. */
@@ -58,6 +67,28 @@ export function liveReading<Key extends string>(
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
   let filled: Filled<Key> = {};
+  // What is in view now, apart from all gathered: whether it is another record than the one being read.
+  let view: readonly ScanLine[] = [];
+  let alone: Reading<Key> | null = null;
+  const others: Partial<Record<Key, number>> = {};
+  /** The filled fields, those that tell a record in doubt while what is in view says another's. */
+  const filledNow = (): Reading<Key> => {
+    const reading = filledReading(filled);
+    const other = (Object.keys(others) as Key[]).filter(
+      (key) => others[key]! >= OTHER_AFTER && reading.values[key] !== undefined,
+    );
+    return other.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...other])] } : reading;
+  };
+  const weighView = (target: LiveTarget<Key>) => {
+    if (!view.length) return;
+    alone ??= target.read({ lines: view, barcodes: [] });
+    for (const { key, marks, tells } of target.fields ?? []) {
+      const [stands, says] = [filled[key]?.value, alone.values[key]];
+      if (!(marks || tells) || stands === undefined || says === undefined || alone.doubt?.includes(key))
+        continue;
+      others[key] = mayBeOne(says, stands) ? 0 : (others[key] ?? 0) + 1;
+    }
+  };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -70,6 +101,8 @@ export function liveReading<Key extends string>(
       // the whole label, then its other side.
       // The cut ends are told when filling first too: there they hold nothing back, and only mark a row's `edge`.
       numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
+      view = numbered.lines;
+      alone = null;
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
@@ -88,12 +121,15 @@ export function liveReading<Key extends string>(
       const read = target.read(text());
       if (fillFirst) {
         const marks = (target.fields ?? []).filter((field) => field.marks).map(({ key }) => key);
-        return filledReading((filled = fill(filled, read, marks)));
+        filled = fill(filled, read, marks);
+        weighView(target);
+        const reading = filledNow();
+        return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? filledReading(filled) : finalReading(settled)),
+    final: () => (fillFirst ? filledNow() : finalReading(settled)),
     text,
   };
 }

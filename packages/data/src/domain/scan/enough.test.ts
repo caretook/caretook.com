@@ -102,11 +102,15 @@ describe("a scan's cue over its readings", () => {
 
   // The user, 2026-12-26: "a little too quick to decide it is all green"; and before it, "don't keep searching once
   // nothing is changing".
-  it("stops at once when all it looks for is read and sure, and only then", () => {
+  it("stops at once when all is read and sure, and only then", () => {
     // Sure is three readings in a row: enough at the third, and the buzz comes with the word, once.
-    const clean = over(times(5, ALL));
+    const whole = { ...ALL, values: { ...ALL.values, quantity: "30" } };
+    const clean = over(times(5, whole));
     expect(says(clean)).toEqual([null, null, "enough", "enough", "enough"]);
     expect(clean.shown.map(({ stops }) => stops)).toEqual([false, false, true, false, false]);
+    // Something it doesn't look for still empty may be coming into view: a quiet time after the last change.
+    expect(says(over([...times(4, ALL), ...times(3, whole)]))).toEqual([...times(6, null), "enough"]);
+    expect(says(over(times(QUIET + 1, ALL)))).toEqual([...times(QUIET, null), "enough"]);
     // A doubt left: to check, a quiet time after the last change.
     expect(says(over(times(QUIET + 1, DOUBTED))).at(-1)).toBe("check");
     // One still gaining goes on, however long: a new value each reading never stops.
@@ -124,9 +128,9 @@ describe("a scan's cue over its readings", () => {
     expect(quietBut({ ...DOUBTED, values: { ...DOUBTED.values, quantity: "30" } })).toBeNull();
     // A value it hadn't shown.
     expect(quietBut({ ...DOUBTED, values: { ...DOUBTED.values, strength: "40 mg" } })).toBeNull();
-    // The doubt settled: it goes on, and says enough once that is sure.
+    // The doubt settled: it goes on, and says enough a quiet time later.
     expect(quietBut(ALL)).toBeNull();
-    expect(says(over([...times(QUIET, DOUBTED), ...times(3, ALL)])).at(-1)).toBe("enough");
+    expect(says(over([...times(QUIET, DOUBTED), ...times(QUIET + 1, ALL)])).at(-1)).toBe("enough");
     // Two readings of one field, turn about: neither is ever sure, so it is never enough.
     const other = reading({ name: "Examplitol", strength: "40 mg" });
     const flips = Array.from({ length: QUIET + 3 }, (_, i) => (i % 2 ? other : ALL));
@@ -134,6 +138,17 @@ describe("a scan's cue over its readings", () => {
     // The doubt coming back and going again is no change either.
     const wavers = Array.from({ length: QUIET + 3 }, (_, i) => (i % 2 ? DOUBTED : ALL));
     expect(says(over(wavers)).at(-1)).not.toBeNull();
+  });
+
+  it("buzzes once for a doubt, however often a new value brings the word back", () => {
+    const gains = ["30", "60", "90"].flatMap((quantity) =>
+      times(QUIET + 2, { ...DOUBTED, values: { ...DOUBTED.values, quantity } }),
+    );
+    const { shown } = over(gains);
+    expect(shown.filter(({ shows }, i) => shows === "check" && shown[i - 1]?.shows !== "check")).toHaveLength(
+      3,
+    );
+    expect(shown.filter(({ stops }) => stops)).toHaveLength(1);
   });
 
   it("with a needed field still empty says so after the quiet time, over words in view only, and buzzes once", () => {
@@ -154,8 +169,8 @@ describe("a scan's cue over its readings", () => {
     const again = over(times(QUIET + 1, more), quiet.cued, quiet.at + 200);
     expect(says(again)).toEqual([...times(QUIET, "turn"), "missing"]);
     expect(again.shown.some(({ stops }) => stops)).toBe(false);
-    // The missing value comes: enough as soon as it is sure, with its own buzz.
-    const whole = over(times(3, ALL), quiet.cued, quiet.at + 200);
+    // The missing value comes: enough a quiet time later, with its own buzz.
+    const whole = over(times(QUIET + 1, ALL), quiet.cued, quiet.at + 200);
     expect(whole.shown.at(-1)).toMatchObject({ shows: "enough", stops: true });
   });
 
@@ -171,9 +186,12 @@ describe("a scan's cue over its readings", () => {
     const same = over(times(quiet + 2, ALL), on, stopped.at + 200).shown;
     expect(same.slice(0, quiet).every(({ shows }) => shows === "turn")).toBe(true);
     expect(same.at(-1)!.shows).toBe("enough");
-    // A needed value that changed, as soon as it is sure.
+    // A needed value that changed, a quiet time after it came.
     const other = reading({ name: "Examplitol", strength: "40 mg" });
-    expect(says(over(times(3, other), on, stopped.at + 200))).toEqual(["turn", "turn", "enough"]);
+    expect(says(over(times(QUIET + 1, other), on, stopped.at + 200))).toEqual([
+      ...times(QUIET, "turn"),
+      "enough",
+    ]);
   });
 
   it("gone on with over a doubt, says to stop once that doubt has gone", () => {
@@ -210,6 +228,12 @@ describe("a scan's cue over its readings", () => {
       // A buzz would say to stop turning.
       expect(still.some(({ stops }) => stops)).toBe(false);
       expect(hasEnough(LABEL, ALL)).toBe(false);
+    });
+
+    it("asks for no turn where the thing says it has none", () => {
+      const box = turned([FRONT], 10, { ...ALL, absent: ["quantity"] });
+      expect(box.map(({ shows }) => shows)).not.toContain("missing");
+      expect(box.at(-1)!.shows).toBe("enough");
     });
 
     it("says Done is ready once it was turned round and nothing more came, and reads on", () => {
