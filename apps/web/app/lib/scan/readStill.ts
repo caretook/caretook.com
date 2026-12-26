@@ -15,25 +15,22 @@ import { sortScan } from "./sortScan";
 // scan's screen (`useScan`) and Jot's box, which reads with no screen. Nothing here is kept, sent or logged.
 
 /**
- * The website's PDF reader, with its package: asked for when a PDF is picked, never before, and not in the
- * apps' build at all (the build folds the target, and drops the import).
+ * The reader of a PDF's own text, with its package: asked for when a PDF is picked, never before. The website
+ * has no other; the apps try it first, since it gives a report's table as its cells where the phone's reader
+ * gives lines (`stillFrom`).
  */
-export const readWebPdf =
-  import.meta.env.BUILD_TARGET === "native"
-    ? null
-    : (file: Blob) =>
-        // A chunk the page does without: offline before its first use, or after a release, it can't be had,
-        // and the page stays as it is, with what was typed on it (no reload for it).
-        optionalChunk(() => import("./webPdf")).then(
-          (reader) => reader.readWebPdf(file),
-          (): { failed: "noReader" } => ({ failed: "noReader" }),
-        );
+export const readWebPdf = (file: Blob) =>
+  // A chunk the page does without: offline before its first use, or after a release, it can't be had,
+  // and the page stays as it is, with what was typed on it (no reload for it).
+  optionalChunk(() => import("./webPdf")).then(
+    (reader) => reader.readWebPdf(file),
+    (): { failed: "noReader" } => ({ failed: "noReader" }),
+  );
 
 /** What a file input takes where the phone can scan: what `prepareFile` can read. */
 export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
 /** The files that can be read here: any on a phone that scans, a PDF's own text on the website, else none. */
-export const filesRead = (canCapture: boolean) =>
-  canCapture ? FILE_ACCEPT : readWebPdf ? "application/pdf" : null;
+export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : "application/pdf");
 
 /** Why a file gave no text. */
 export type StillRefusal =
@@ -64,11 +61,17 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
       const file = new Blob([prepared.bytes], { type: prepared.mime });
       if (!canCapture) {
         // The website reads a PDF's own text, and no picture.
-        if (!pdf || !readWebPdf) return { kind: "refused", refusal: "notAllowedType" };
+        if (!pdf) return { kind: "refused", refusal: "notAllowedType" };
         const read = await readWebPdf(file);
         if ("text" in read) return { text: read.text, photo: false };
         if (read.failed === "noReader") return { kind: "noReader" };
         return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
+      }
+      if (pdf) {
+        // A PDF's own text first: whatever fails there (no text of its own, a file it can't open, a reader
+        // that throws), the phone reads the pages, pictures included.
+        const own = await readWebPdf(file).catch(() => null);
+        if (own && "text" in own) return { text: own.text, photo: false };
       }
       // A page's small print is read again in bands cut from the photo as it was taken (`picked`).
       const still = await (pdf
