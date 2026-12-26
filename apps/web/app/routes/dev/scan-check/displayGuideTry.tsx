@@ -49,11 +49,13 @@ type KeepPlugin = {
   keep(options: { folder: string; id: string; said: object }): Promise<{ ok?: true; failed?: string }>;
   keepPicture(options: { folder: string; id: string; data: string }): Promise<{ ok?: true; failed?: string }>;
 };
-let plugin: Promise<KeepPlugin> | undefined;
+// The plugin goes in an object: a promise that gives Capacitor's proxy itself asks the proxy for `then`, which
+// the phone takes for a call of a method it doesn't have.
+let plugin: Promise<{ DisplaySets: KeepPlugin }> | undefined;
 const load = () =>
-  (plugin ??= import("@capacitor/core").then(({ registerPlugin }) =>
-    registerPlugin<KeepPlugin>("DisplaySets"),
-  ));
+  (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    DisplaySets: registerPlugin<KeepPlugin>("DisplaySets"),
+  })));
 
 async function base64Of(picture: Blob) {
   const bytes = new Uint8Array(await picture.arrayBuffer());
@@ -102,7 +104,7 @@ async function keepPhoto(
   more: object,
 ): Promise<boolean> {
   try {
-    const sets = await load();
+    const { DisplaySets: sets } = await load();
     let ok = true;
     for (const [name, picture] of Object.entries(pictures)) {
       if (!picture) continue;

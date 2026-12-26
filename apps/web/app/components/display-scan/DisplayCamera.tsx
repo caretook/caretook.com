@@ -90,6 +90,13 @@ export function DisplayCamera({
   const own = useRef<HTMLInputElement>(null);
   /** Cancel closed the camera: a still that comes after is no one's, and is dropped. Done waits for it instead. */
   const closed = useRef(false);
+  // Nor is one handed on once the camera is gone some other way (the page was left).
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   const cancel = () => {
     closed.current = true;
     onCancel();
