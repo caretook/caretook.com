@@ -1,5 +1,6 @@
 import { AMOUNT_UNITS } from "./quickEntryDoseWords";
 import { spelledNumber } from "./quickEntryNumberWords";
+import { VITAL_WORDS } from "./quickEntryVitalWords";
 
 // A dose's amount with a fraction in it, said in several words: "1 1/2", "1½", "one and a half", "a quarter
 // of a", "a tablet and a half", and in Spanish "una y media", "una tableta y media". Read as one number, so no
@@ -94,7 +95,7 @@ const numberAt = (words: readonly string[], i: number): Run | null => {
 };
 
 /** A whole number and its fraction: "1 1/2", "one and a half", "1½", "1-1/2"; in words only after an "and". */
-const mixedAt = (words: readonly string[], i: number): Run | null => {
+export const mixedAt = (words: readonly string[], i: number): Run | null => {
   const one = new RegExp(`^(\\d{1,3})(?:-?([${GLYPH}])|-(\\d/\\d))$`).exec(words[i] ?? "");
   if (one) {
     const part = GLYPHS[one[2] ?? ""] ?? slashed(one[3]);
@@ -172,6 +173,14 @@ export const joinedAmounts = (
     if (to >= words.length || /[,;:.!?)]$/.test(tokens[to - 1]!.raw)) return true;
     // "one and a half an hour ago".
     if (/^an? (?:minute|hour|day|week) ago$/.test(words.slice(to, to + 3).join(" "))) return true;
+    // "one and a half ten minutes ago": another number starts something new, unless it has a dose's unit.
+    const next = /^\d+$/.test(words[to]!) ? { length: 1 } : numberAt(words, to);
+    if (next) return !isUnit(words[to + next.length]) && !JOINS.has(words[to + next.length] ?? "");
+    // "one and a half, her pulse is 68", "… pain four": a reading or a score begins.
+    const whose = WHOSE.has(words[to]!) ? to + 1 : to;
+    if (VITAL_WORDS.some(([said]) => said[0] === words[whose])) return true;
+    if (words[whose] === "pain" && [1, 2, 3].some((d) => numberAt(words, whose + d))) return true;
+    if (/^(?:@|like|maybe|\d{1,2}(?::?\d\d)?[ap]m)$/.test(words[to]!)) return true;
     if (words[to] !== "of" && words[to] !== "de") return AFTER_AMOUNT.has(words[to]!);
     // "a tablet and a half of it", never "… of her lunch": that half is no dose.
     const of = to + (WHOSE.has(words[to + 1] ?? "") ? 2 : 1);

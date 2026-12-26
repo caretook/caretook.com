@@ -114,3 +114,77 @@ test("no amount is saved on the other of two medications, and neither is dropped
   );
   expect(wrong).toEqual([]);
 });
+
+/** Times, readings and scores, as they are said and as they are typed bare. */
+const SAID = [
+  ...["at seven thirty", "at nine oh five", "around half past six", "by six thirty", "at quarter to nine"],
+  ...["ten minutes ago", "twenty five minutes ago", "five or ten minutes ago", "two to three hours ago"],
+  ...["pulse seventy two", "her heart rate was one ten", "temp ninety nine point one", "oxygen ninety six"],
+  ...[
+    "bp one thirty over eighty",
+    "blood sugar one hundred ten",
+    "weight one forty two",
+    "she weighs one fifty",
+  ],
+  ...["pain four", "pain level seven", "pain five out of ten", "at eight ten minutes ago", "hr eighty four"],
+  ...["730", "at 730", "1015", "0800", "@ 915", "2130", "at eight 730"],
+];
+
+test("a number said in words, or a bare time, beside a dose is no doubt of its amount", () => {
+  const wrong = SAID.flatMap((rest) => {
+    const none = [`gave metformin ${rest}`, `gave her the metformin ${rest}`].map((line) => [
+      line,
+      "2 tablets",
+    ]);
+    const said = ["1 tablet", "one tablet", "half a tablet", "one and a half tablets"].flatMap((amount) => [
+      [`gave metformin ${amount} ${rest}`, amount],
+      [`gave ${amount} of metformin ${rest}`, amount],
+      [`gave ${amount} of metformin and ${rest}`, amount],
+    ]);
+    const counts = [
+      [`gave metformin one ${rest}`, "one tablet"],
+      [`gave metformin 1 ${rest}`, "1 tablet"],
+      [`gave metformin one and a half ${rest}`, "one and a half tablets"],
+    ];
+    return [...none, ...said, ...counts].filter(([line, amount]) => {
+      const read = doses(line!);
+      return read.length !== 1 || read[0]![0] !== MET || read[0]![1] !== amount;
+    });
+  });
+  expect(wrong).toEqual([]);
+});
+
+test("a bare number that may be a strength still asks", () => {
+  for (const line of [
+    "gave metformin 850",
+    "gave metformin 1000",
+    "gave lisinopril 145",
+    "gave metformin 1500",
+  ])
+    expect(doses(line), line).toEqual([[expect.any(String), "asks"]]);
+});
+
+test("one of two is one, and how many there were stays in the note", () => {
+  const lines = [
+    ...["gave 1 of 2 tablets of metformin", "gave metformin 1 of the 2", "took 1 of her 2 metformin at 8"],
+    ...["gave 1 out of 2 tablets of metformin this morning", "gave metformin 1 of 3 tablets, pulse 72"],
+  ];
+  for (const line of lines) {
+    expect(doses(line), line).toEqual([[MET, "1 tablet"]]);
+    const action = parseQuickEntry(line, context).parts[0]!.readings[0]!.actions[0];
+    const note = action?.type === "logDose" ? action.note : null;
+    expect(note, line).toMatch(/1 (?:out )?of (?:the |her )?[23]/);
+  }
+  // A dose's place among several is no count.
+  expect(doses("gave metformin 2 of 3 doses")).not.toEqual([[MET, "2 tablets"]]);
+});
+
+test("a dose that asks offers the amounts the line said first, then the usual one", () => {
+  const chips = (line: string) =>
+    parseQuickEntry(line, context).parts[0]!.readings.flatMap((r) => r.amountChoice ?? []);
+  expect(chips("gave metformin 1 tablet and another half")).toEqual(["1 tablet", "2 tablets"]);
+  expect(chips("gave metformin one or two tablets at 8")).toEqual(["one tablet", "two tablets"]);
+  expect(chips("gave metformin 1-3 tablets")).toEqual(["1 tablet", "3 tablets", "2 tablets"]);
+  expect(chips("gave metformin one and a half slowly")).toEqual(["one and a half tablets", "2 tablets"]);
+  expect(chips("gave metformin 850")).toEqual(["2 tablets"]);
+});

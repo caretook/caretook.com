@@ -350,7 +350,8 @@ test("a later half's other words stay with the dose", () => {
     context,
   ).parts[0]!;
   const notes = readings.filter((r) => r.kind === "dose").map((r) => r.actions[0]);
-  expect(notes).toHaveLength(2);
+  // Asked, then the amount said and the usual one to pick.
+  expect(notes).toHaveLength(3);
   for (const note of notes) expect(note).toMatchObject({ note: "another half because pain got worse" });
 });
 
