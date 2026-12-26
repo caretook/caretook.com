@@ -145,6 +145,30 @@ test("a cuff's numbers read from a screen that showed more than one reading are 
   await expect.poll(() => saved.length).toBe(1);
 });
 
+test("a cuff's numbers typed one after the other: each full number moves on to the next box, and none is red on the way", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  // Read as a cuff, and no number came: all three are typed.
+  phone.reads[0]?.({ kind: "cuff", answers: ["a", "a"], named: { values: {}, look: [] } });
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-box]").length).toBe(3);
+  const box = (key: string) => document.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`);
+  box("systolic")!.focus();
+  await userEvent.keyboard("1");
+  // "1" is no pressure, and may yet be one: nothing is said under it.
+  expect(document.querySelector("[data-scan-refused]")).toBeNull();
+  await userEvent.keyboard("28");
+  await expect.poll(() => document.activeElement === box("diastolic")).toBe(true);
+  await userEvent.keyboard("82");
+  await expect.poll(() => document.activeElement === box("heartRate")).toBe(true);
+  await userEvent.keyboard("67");
+  await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
+  expect(document.querySelector("[data-scan-refused]")).toBeNull();
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+});
+
 test("a place that closes for a while has its photos again when it is back, and none once it closes for good (B-3986)", async () => {
   const WHOSE = "a group, a person";
   const first = await host(WHOSE);
