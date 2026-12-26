@@ -2057,7 +2057,7 @@ export function readLabel(
   // A name whose "LA" stands only alone before a number no form follows ("LISINOPRIL" over "LA 27 G"): the two
   // letters are Louisiana's as much as a release's, so the name is asked about, as its strength is (B-3575).
   const stateRelease = (name: string) => {
-    const rows = rest.filter((line) => words(line).includes("la"));
+    const rows = rest.filter((line) => words(line).some((word) => word === "la"));
     return (
       /\sLA$/.test(name) &&
       rows.length > 0 &&
