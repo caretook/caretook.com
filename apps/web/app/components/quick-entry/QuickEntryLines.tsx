@@ -457,6 +457,8 @@ export default function QuickEntryLines({
         kinds={displayKinds}
         save={(readings) => addScannedVitals(getSync(), group.id, readings)}
         aside={devicesOf}
+        // From the strip in Jot's lines no camera is up: "Take another" opens the scanner (B-3991).
+        onAnother={() => void (camera ?? startScan(group.id, userId))}
       >
         {(_open, door) => (
           <>
@@ -517,6 +519,9 @@ export default function QuickEntryLines({
                   onBack();
                 }}
                 onCancel={() => {
+                  // The devices' photos go with it, behind a toast whose Undo opens the scanner on them again
+                  // (B-3989).
+                  door.onCancel(() => void startScan(group.id, userId));
                   endScan(camera.id);
                   onBack();
                 }}

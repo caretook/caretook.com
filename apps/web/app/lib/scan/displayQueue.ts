@@ -157,6 +157,8 @@ export const displaysAside = (key: string): KeptDisplays | undefined => {
   if (aside && aside.key !== key) dropDisplaysAside();
   return aside?.kept;
 };
+/** What is set aside now, whoever's, looked at only: nothing is let go by asking. */
+export const displaysSetAside = (): KeptDisplays | undefined => aside?.kept;
 /** The place holding `queue` closed for good: it is set aside no longer (its holder lets its photos go). */
 export const endDisplaysAside = (queue: DisplayQueue) => {
   if (aside?.kept.queue === queue) aside = null;
