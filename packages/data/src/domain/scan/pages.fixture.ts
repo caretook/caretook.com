@@ -811,6 +811,7 @@ export const CONTACT_PAGES: readonly FixturePage[] = [
           name: "Maple Example Clinic",
           address: "100 Example St, Springfield, EX 00000",
           phone: "(555) 555-0100",
+          phoneLabel: "Main",
         },
       },
       {
@@ -911,7 +912,7 @@ export const CONTACT_PAGES: readonly FixturePage[] = [
       { values: { kind: "pharmacy", name: "Maple Example Pharmacy", phone: "(555) 555-0111" } },
     ],
   },
-  // A business card: one contact, its fax and its email left out.
+  // A business card: one contact, its fax left out.
   {
     id: "Card",
     kind: "contacts",
@@ -934,6 +935,7 @@ export const CONTACT_PAGES: readonly FixturePage[] = [
           placeName: "Maple Heart Associates",
           address: "12 Placeholder Rd, Suite 300\nFaketown, EX 00001",
           phone: "(555) 555-0142",
+          email: "dev.okafor@maple.example",
         },
       },
     ],
@@ -1022,6 +1024,9 @@ export const CONTACT_PAGES: readonly FixturePage[] = [
           name: "Ines Sample, DO",
           specialty: "Internal Medicine",
           phone: "(555) 555-0102",
+          phoneLabel: "Office",
+          phone2: "(555) 555-0103",
+          phone2Label: "Cell",
         },
         doubt: "unsure",
       },
