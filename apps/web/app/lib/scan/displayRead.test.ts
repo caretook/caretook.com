@@ -102,8 +102,8 @@ describe("reading a photo of a device's screen", () => {
     expect(await display.readDisplay(PHOTO, { known: "thermometer" })).toEqual({
       kind: "thermometer",
       answers: ["98.6", "98.6", "98.6"],
-      // A temperature is always for the person to look at.
-      named: { values: { temperature: 98.6 }, look: ["temperature"], unit: "F" },
+      // Its point written in every answer: nothing to doubt.
+      named: { values: { temperature: 98.6 }, look: [], unit: "F" },
     });
     expect(phone.log).toEqual(["hold JPEG", "list", "list", "list", "drop"]);
   });
@@ -158,7 +158,7 @@ describe("reading a photo of a device's screen", () => {
     expect(display.namedAs(read, "oximeter")).toEqual({
       kind: "oximeter",
       answers: read.answers,
-      named: { values: { spo2: 97, heartRate: 64 }, look: ["spo2", "heartRate"] },
+      named: { values: { spo2: 97, heartRate: 64 }, look: [] },
     });
     expect(phone.log).toHaveLength(before);
   });
