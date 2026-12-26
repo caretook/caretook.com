@@ -2389,10 +2389,14 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
   // "30 ml milk of magnesia": the medication's own name, not milk.
   if (name.includes(of) && (!OTHER_THINGS.has(word(of)) || [1, 2].some((d) => name.includes(of + d))))
     return false;
-  // "15 ml lactulose": the dose's own, whatever stands before it.
-  if (name.includes(of)) return false;
+  // "lactulose 15 ml water about 240 ml": right after the medication's name it is the dose, whatever comes later.
+  // "2 tylenol 240 ml water": its count came before the name.
+  let first = i - 1;
+  while (name.includes(first)) first--;
+  if (counted && first < i - 1 && of === i + 2 && !isNumberish(tokens, first)) return false;
   // "10 ml flush 30 ml": a drink said before its measure has the later one, and the first is the dose's.
-  const isDrink = (k: number) => SERVED_THINGS.has(word(k)) && !name.includes(k);
+  const isDrink = (k: number) =>
+    SERVED_THINGS.has(word(k)) && !(name.includes(k) && [1, 2].some((d) => name.includes(k + d)));
   const measured = (k: number) => {
     const at = /^(?:with|of|w\/)$/.test(word(k)) ? k + 1 : k;
     return isNumberish(tokens, at) && SERVED.test(word(at + 1)) && !name.includes(at + 2);
@@ -2402,11 +2406,12 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
     /^\p{L}/u.test(word(k)) && !NO_THING.has(word(k)) && !AMOUNT_UNITS.test(word(k));
   // "cold water", "ginger ale": the drink one word on.
   const at = [of, of + 1].find((k) => isDrink(k) && (k === of || plain(of)));
-  const drink = at !== undefined && !measured(at + 1) && !(isDrink(at + 1) && measured(at + 2));
   let lead = i - 1;
   while (lead > i - 3 && /^(?:about|around|only|just|some|roughly|a)$/.test(word(lead))) lead--;
   const taken = TAKEN_WITH.test(word(lead));
-  if (drink) return counted || taken || of > i + 2;
+  const said = taken || of > i + 2;
+  if (at !== undefined && (said || !(measured(at + 1) || (isDrink(at + 1) && measured(at + 2)))))
+    return counted || said;
   // "and 45 g lunch"; "20 ml lunch" may be a dose at lunch.
   if (counted && /^g|^gram/.test(word(i + 1)) && MEAL_WORDS.has(word(of))) return true;
   // "with 100 ml Fanta", never "with 20 ml po", "in 10 ml suspension", "with 20 ml mixed in juice".
@@ -6838,10 +6843,13 @@ const askLeftPart = (
   if (kindCue(piece.text)) return null;
   const words = tokens.map((token) => token.w);
   // Another medication's piece is its own; "another half of the metformin" is more of this one.
-  // "the full fifteen milliliters" is the amount, no more of it.
-  const more = words.some(
-    (w, k) => MORE_WORDS.has(w) && !(/^(?:full|whole)$/.test(w) && words[k - 1] === "the"),
-  );
+  // "the full fifteen milliliters" is the usual amount, no more of it.
+  const usualCount = parseFloat(action.amount ?? "");
+  const full = (k: number) =>
+    /^(?:full|whole)$/.test(words[k]!) &&
+    words[k - 1] === "the" &&
+    (countValue(words[k + 1] ?? "") ?? spelledNumber(words, k + 1)?.value) === usualCount;
+  const more = words.some((w, k) => MORE_WORDS.has(w) && !full(k));
   const named = matchMedications(
     context,
     tokens,
