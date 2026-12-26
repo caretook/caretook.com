@@ -251,6 +251,18 @@ describe("the group setup record", () => {
     });
   });
 
+  it("keeps openedInApp pending until it's sent, and cached after (B-3985)", async () => {
+    api.updatePreferences.mockRejectedValue(offline());
+    await saveSettings(USER, { groupSetup: { [A]: { opened: true, openedInApp: true } } });
+    api.updatePreferences.mockResolvedValue({});
+    // Sent without it (as a tab saving `opened` alone): what's left is the app's mark.
+    await saveSettings(USER, { groupSetup: { [A]: { opened: true } } });
+    expect(pending()).toEqual({ groupSetup: { [A]: { openedInApp: true } } });
+    await saveSettings(USER, { groupSetup: { [A]: { openedInApp: true } } });
+    expect(pending()).toBeNull();
+    expect(cachedSettings(USER).groupSetup).toEqual({ [A]: { opened: true, openedInApp: true } });
+  });
+
   it("merges a pending change over a refreshed copy without losing either", async () => {
     store.set(`caretook:settings:${USER}`, JSON.stringify({ groupSetup: { [A]: { opened: true } } }));
     let answer!: (value: unknown) => void;
