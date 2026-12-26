@@ -11,8 +11,7 @@ import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native
 import { uprightJpeg } from "./displayPicture";
 
 // A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
-// which kind it is (asked twice, a third time when the two differ; of a wider cut of the same still where the
-// camera made one), then its numbers (listed three times), named
+// which kind it is (asked twice, a third time when the two differ), then its numbers (listed three times), named
 // by the rules (displayNamer.ts in the data package), which offer a number only when all three lists agree.
 // The picture is held by the phone only for the asks, and let go in every ending. Nothing here is kept, sent or
 // logged, and nothing is saved: a reading goes to a check, beside its photo, first.
@@ -37,17 +36,12 @@ export type DisplayRead =
   | { kind: null; answers: [] }
   | { failed: true };
 
-/**
- * `wide`: the same still cut with room round the outline, the device's body in view. Which device it is is asked
- * of that cut (a screen alone is often named wrong: a scale's was, four times of four), and the numbers of
- * `picture`, the outline's own cut, where the screen is large.
- */
-export type ReadOptions = { known?: DisplayKind; kinds?: readonly DisplayKind[]; wide?: Blob };
+export type ReadOptions = { known?: DisplayKind; kinds?: readonly DisplayKind[] };
 
 /** The phone holds one picture: reads take their turn. */
 let turn: Promise<unknown> = Promise.resolve();
 
-async function read(picture: Blob, { known, kinds, wide }: ReadOptions): Promise<DisplayRead> {
+async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<DisplayRead> {
   let base64: string;
   try {
     base64 = await uprightJpeg(picture);
@@ -55,11 +49,8 @@ async function read(picture: Blob, { known, kinds, wide }: ReadOptions): Promise
     return { failed: true };
   }
   try {
+    if (!(await holdPicture(base64))) return { failed: true };
     let kind = known ?? null;
-    // The wide cut is held for the kind's asks alone; one that can't be drawn or held leaves them to the picture.
-    const body = kind || !wide ? null : await uprightJpeg(wide).catch(() => null);
-    const widely = !!body && (await holdPicture(body));
-    if (!widely && !(await holdPicture(base64))) return { failed: true };
     if (!kind) {
       const said: (string | null)[] = [];
       for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await askPicture("kind"));
@@ -67,8 +58,6 @@ async function read(picture: Blob, { known, kinds, wide }: ReadOptions): Promise
       kind = displayKind(said);
       if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
     }
-    // The phone holds one picture: the outline's cut takes the wide one's place.
-    if (widely && !(await holdPicture(base64))) return { failed: true };
     const answers: (string | null)[] = [];
     for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await askPicture("list"));
     if (answers.every((answer) => answer === null)) return { failed: true };

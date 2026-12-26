@@ -224,8 +224,8 @@ export function DisplayScan({
     setHosted(false);
     setView("camera");
   };
-  const take = (picture: Blob, wide?: Blob) => {
-    const id = queue.add(picture, undefined, wide);
+  const take = (picture: Blob) => {
+    const id = queue.add(picture);
     const url = URL.createObjectURL(picture);
     drawn().set(id, url);
     setUrls((now) => ({ ...now, [id]: url }));

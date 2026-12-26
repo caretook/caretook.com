@@ -87,7 +87,7 @@ test("a live camera that gives no photo says so, and the next tap opens the phon
 
 test("it stays open for one device after another: one small outline whatever the device, Got it with a buzz, and Done", async () => {
   onPhone();
-  const onPhoto = vi.fn<(picture: Blob, wide?: Blob) => void>();
+  const onPhoto = vi.fn<(picture: Blob) => void>();
   const onTook = vi.fn<(took: { pixels: number; ms: number }) => void>();
   const onDone = vi.fn();
   await render(
@@ -110,16 +110,13 @@ test("it stays open for one device after another: one small outline whatever the
   await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
   await expect.element(page.getByText("Got it")).toBeVisible();
   expect(capture.buzzes).toBe(buzzes + 1);
-  const [picture, wide] = onPhoto.mock.calls[0]!;
+  const [picture] = onPhoto.mock.calls[0]!;
   // The still's size and the time from the tap are told, for the measure.
   const [[took]] = onTook.mock.calls as [[{ pixels: number; ms: number }]];
   expect(took.pixels).toBe(4032 * 3024);
   // The cut is the small outline's part of the still, with a little room.
   const cut = await sizeOf(picture);
   expect(cut.width).toBeLessThan(STILL.width * 0.7);
-  // With it comes the same still cut wider, the device's body in view: the reader tells the device by it.
-  if (!wide) throw new Error("no wide cut");
-  expect((await sizeOf(wide)).width).toBeGreaterThan(cut.width * 1.5);
   // The camera is still there, the outline as it was, and a second photo is one more tap.
   await button("Take a photo").click();
   await expect.poll(() => onPhoto.mock.calls.length).toBe(2);
