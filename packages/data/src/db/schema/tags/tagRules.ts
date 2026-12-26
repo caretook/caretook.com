@@ -215,3 +215,11 @@ export const withTagParam = (params: URLSearchParams, tagId: string | null) => {
 /** The filter's tag if it's one of the group's `tags`, else null: an unknown or deleted tag is no filter. */
 export const activeTag = <T extends { id: string }>(tagId: string | null, tags: readonly T[]) =>
   (tagId && tags.find((t) => t.id.toLowerCase() === tagId)) || null;
+
+/**
+ * The upload's flag on an Undo of adding a record with a tag name new to the
+ * group (the device's `_metadata` on the tag's delete): one changed, or on
+ * any record, since it was made stays. The device can't know: it may not have
+ * synced that yet.
+ */
+export const TAG_UNDO_ADD_METADATA = "tag:undoAdd";
