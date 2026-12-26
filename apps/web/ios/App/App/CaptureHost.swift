@@ -40,6 +40,8 @@ class CaptureHostController: UIViewController {
         self.window = window
         guard let scanner, let page = web.webView else { return }
         scanner.view.frame = view.convert(window, from: page)
+        stand?.frame = scanner.view.frame
+        stand?.layer.sublayers?.forEach { $0.frame = stand?.bounds ?? .zero }
     }
 
     /// Shows the camera where `place` last said.
