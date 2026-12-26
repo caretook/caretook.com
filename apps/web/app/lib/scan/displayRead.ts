@@ -9,6 +9,7 @@ import type { DisplayModel } from "~/lib/native/displayPhoto";
 
 import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { uprightJpeg } from "./displayPicture";
+import { scanStep } from "./stepLog";
 
 // A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
 // which kind it is (asked twice, a third time when the two differ), then its numbers (listed three times), named
@@ -44,28 +45,48 @@ let turn: Promise<unknown> = Promise.resolve();
 async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<DisplayRead> {
   let base64: string;
   try {
+    scanStep("upright-started");
     base64 = await uprightJpeg(picture);
+    scanStep("upright-ended");
   } catch {
+    scanStep("upright-failed");
     return { failed: true };
   }
+  /** One ask, its start and end told (never its answer). */
+  const asks = async (what: "kind" | "list") => {
+    scanStep(what === "kind" ? "model-kind-started" : "model-list-started");
+    const said = await askPicture(what);
+    scanStep(what === "kind" ? "model-kind-ended" : "model-list-ended");
+    return said;
+  };
   try {
-    if (!(await holdPicture(base64))) return { failed: true };
+    scanStep("hold-started");
+    if (!(await holdPicture(base64))) {
+      scanStep("hold-failed");
+      return { failed: true };
+    }
+    scanStep("hold-ended");
     let kind = known ?? null;
     if (!kind) {
       const said: (string | null)[] = [];
-      for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await askPicture("kind"));
-      if (!kindAnswersAgree(said)) said.push(await askPicture("kind"));
+      for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await asks("kind"));
+      if (!kindAnswersAgree(said)) said.push(await asks("kind"));
       kind = displayKind(said);
       if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
     }
     const answers: (string | null)[] = [];
-    for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await askPicture("list"));
-    if (answers.every((answer) => answer === null)) return { failed: true };
+    for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await asks("list"));
+    if (answers.every((answer) => answer === null)) {
+      scanStep("read-failed");
+      return { failed: true };
+    }
     return { kind, answers, named: nameDisplay(kind, answers) };
   } catch {
+    scanStep("read-failed");
     return { failed: true };
   } finally {
     await dropPicture();
+    scanStep("read-ended");
   }
 }
 

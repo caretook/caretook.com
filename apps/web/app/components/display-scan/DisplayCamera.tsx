@@ -7,6 +7,7 @@ import { ScanDialog } from "~/components/scan/ScanDialog";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { scanStep } from "~/lib/scan/stepLog";
 import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
@@ -127,14 +128,19 @@ export function DisplayCamera({
     setTaken(true);
     const tapped = performance.now();
     const mine = camera.current;
+    scanStep("shutter");
+    scanStep("still-asked");
     try {
       const still = await takeStill();
+      scanStep(still ? "still-came" : "still-none");
       if (closed.current) return;
       // The camera went before it gave one (the phone locked): no fault of the next camera's.
       if (!still && mine !== camera.current) return;
       if (!still) return setNoPhoto(true);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
+      scanStep("cut-started");
       const cut = await cutToOutline(still.picture, view, box);
+      scanStep("cut-ended");
       if (closed.current) return;
       setGot((now) => now + 1);
       void buzz();

@@ -16,6 +16,7 @@ import {
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
+import { scanStep } from "./stepLog";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, pastedStill, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
@@ -177,7 +178,10 @@ export function useScan<Kind extends string>({
    */
   const atRest = useRef(false);
   const rest = (on: boolean) => {
-    if (atRest.current !== on) void holdCapture(on);
+    if (atRest.current !== on) {
+      scanStep(on ? "camera-held" : "camera-let-go");
+      void holdCapture(on);
+    }
     atRest.current = on;
     setResting(on);
   };
@@ -304,6 +308,7 @@ export function useScan<Kind extends string>({
       setLines(text.lines);
     },
     onEnded: (why) => {
+      scanStep("camera-ended");
       // The camera is gone, and its hold with it: asked to run on, it would answer that it can't, and the page
       // would hear that of the next one.
       atRest.current = false;
@@ -333,6 +338,7 @@ export function useScan<Kind extends string>({
       if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name)) {
         deviceGone.current = null;
         clean();
+        scanStep("live-sees-device");
         setKind({ is: "device", byHand: false });
         return setLines((now) => (now.length ? [] : now));
       }
@@ -472,6 +478,7 @@ export function useScan<Kind extends string>({
       setKind((now) => (now?.byHand ? now : null));
       setStopped(null);
       setPhase(followed ? "live" : "file");
+      scanStep("taken-as-device");
       takesPicture?.(picture!);
     };
     const mayBeDevice = !!picture && !!takesPicture;
@@ -508,7 +515,11 @@ export function useScan<Kind extends string>({
       const first = draft?.name?.toLowerCase().split(/\s+/)[0];
       if (isDevicePhoto(text, taken, !first || printed.includes(first))) return toDevice();
     }
-    if (!most && !takesWords) return setFileNote({ kind: "nothing" });
+    if (!most && !takesWords) {
+      scanStep("taken-as-nothing");
+      return setFileNote({ kind: "nothing" });
+    }
+    scanStep(!most ? "taken-as-words" : isOne(most) ? "taken-as-label" : "taken-as-page");
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;
@@ -575,6 +586,7 @@ export function useScan<Kind extends string>({
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
       setStopped(null);
+      scanStep("taken-as-device");
       return takesPicture(picked);
     }
     forget();
@@ -582,7 +594,9 @@ export function useScan<Kind extends string>({
     setPhase("readingFile");
     const mine = turn.current;
     // Whatever fails on the way, the screen says so and stays as it is.
+    scanStep("words-read-started");
     const read = await stillFrom(picked, canCapture);
+    scanStep("words-read-ended");
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");

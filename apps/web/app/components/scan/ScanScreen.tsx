@@ -20,6 +20,7 @@ import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { scanStep } from "~/lib/scan/stepLog";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
@@ -214,6 +215,7 @@ function Screen<Kind extends string>({
     setPasting(!canCapture);
     setExamples(false);
     setGiven(givenAs({ file: one }));
+    scanStep("file-picked");
     void readFile(one);
   };
   const picked = (input: HTMLInputElement) => {
@@ -236,6 +238,10 @@ function Screen<Kind extends string>({
   const inShoot = useRef(0);
   const turn = useRef(0);
   useEffect(() => () => void turn.current++, []);
+  useEffect(() => {
+    scanStep("scanner-opened");
+    return () => scanStep("scanner-closed");
+  }, []);
   const liveNow = useRef(running);
   useEffect(() => {
     liveNow.current = running;
@@ -248,8 +254,13 @@ function Screen<Kind extends string>({
   if (shooting && !running) setShooting(false);
   const shoot = async () => {
     if (inShoot.current) return;
-    if (!running || noStill.current) return photo.current?.click();
+    scanStep("shutter");
+    if (!running || noStill.current) {
+      scanStep("own-camera-opened");
+      return photo.current?.click();
+    }
     setShooting(true);
+    scanStep("still-asked");
     const mine = ++turn.current;
     inShoot.current = mine;
     let waited: ReturnType<typeof setTimeout> | undefined;
@@ -264,9 +275,12 @@ function Screen<Kind extends string>({
     // The camera went meanwhile: nothing is read, and nothing opens over what came next.
     if (!liveNow.current) return;
     if (!still || still.pixels < STILL_PIXELS) {
+      scanStep(still ? "still-none" : "still-late");
+      scanStep("own-camera-opened");
       noStill.current = true;
       return photo.current?.click();
     }
+    scanStep("still-came");
     setShot(true);
     take(still.picture);
   };

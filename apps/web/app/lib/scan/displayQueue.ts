@@ -3,6 +3,7 @@ import type { DisplayNamed, DisplayRead, ReadOptions } from "./displayRead";
 
 import { onForget } from "~/lib/auth/onForget";
 import { namedAs, readDisplay } from "./displayRead";
+import { scanStep } from "./stepLog";
 
 // The photos of devices' screens a person takes one after another, while the camera stays open: each is "got" at
 // once and read behind the camera, in turn (the phone holds one picture at a time), so three devices are three
@@ -86,6 +87,7 @@ export function displayQueue({
   return {
     add(picture, known) {
       const id = next++;
+      scanStep("queued");
       set([...list, { id, picture, takenAt: now(), state: "reading" }]);
       start(id, picture, known);
       return id;
