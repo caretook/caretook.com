@@ -12,9 +12,11 @@
 // from its size.
 //
 // The asks together: a number is given as sure only when every answer names it the same. Some are given with
-// a mark to look at them: every temperature (the model repeats a mistake in each ask, a digit said twice among
-// them, which is dropped), a weight every answer names the same with no decimal, and an oximeter's two numbers
-// where each could be the other and no printed word tells them apart. Anything else is left
+// a mark to look at them, each for a reason of its own (B-3913: a mark on every number teaches people to pass
+// over it): a temperature whose point the answer did not write where it is placed (placed here, a digit
+// dropped, or no digit after it), a weight with no decimal, and an oximeter's two numbers where each could be
+// the other, no printed word tells them apart, and the one named oxygen is the lower (on the kept photos every
+// such pair was the wrong way round, and no pair with the oxygen the higher was). Anything else is left
 // empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
@@ -162,10 +164,12 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
-  // which is which rests on their order alone, so both are for the person to look at.
+  // which is which rests on their order alone. With the one named oxygen the lower, that order is likely the
+  // other way round (a screen that shows the pulse first): both are for the person to look at.
   const { spo2, heartRate } = named.values;
   const told = kept.some((row) => row.label === "spo2" || row.label === "heartRate");
-  if (kind === "oximeter" && !told && [spo2, heartRate].every((value) => either(value)))
+  const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
+  if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
     return { ...named, unsure: ["spo2", "heartRate"] };
   return named;
 }
@@ -273,8 +277,9 @@ function temperatures(
 type One = { value: number; unit?: DisplayUnit; unsure?: boolean };
 
 /**
- * A temperature from a row's number as written, never as sure (`unsure`): the model repeats a mistake in every
- * ask, so the asks agreeing proves nothing here, and the person looks at each one. The point is placed one digit
+ * A temperature from a row's number as written: as sure only where the answer wrote the point itself, one digit
+ * from the end (on the kept photos every such temperature the asks agreed on was right). Any other is `unsure`,
+ * for the person to look at: the point is placed one digit
  * from the end, where the number then lies in a range, which says the unit too; a number that only fits with no
  * digit after its point may have dropped one. A number with one digit too many, where one digit stands twice
  * in a row (the model saying a digit twice), loses that double when only one number comes of it; any other such
@@ -285,7 +290,7 @@ function temperatureOf(text: string, label: DisplayUnit | undefined): One | null
   const agrees = (cut: { unit: DisplayUnit }) => !label || cut.unit === label;
   const pointed = (from: string) => temperatures(from, [1]).filter(agrees);
   const [one, ...others] = pointed(digits);
-  if (one) return others.length ? null : { value: one.value, unit: one.unit, unsure: true };
+  if (one) return others.length ? null : { value: one.value, unit: one.unit, unsure: text !== one.text };
   // No digit after the point, but only as the answer wrote it: "982" is never 982.
   const [bare, ...more] = temperatures(digits, [0]).filter(agrees);
   if (bare && !more.length) return { value: bare.value, unit: bare.unit, unsure: true };
