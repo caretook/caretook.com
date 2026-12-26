@@ -163,6 +163,36 @@ describe("two medications joined by plus, with or the like", () => {
     }
     expect(doses("gave tylenol plus lisinopril plus metformin")).toHaveLength(3);
   });
+  test("share a time said once at the end", () => {
+    for (const join of ["and", "with", "plus", "&"])
+      expect(hoursOf(`gave metformin ${join} lasix at 8am`), join).toEqual(["Fri 8 AM", "Fri 8 AM"]);
+    expect(hoursOf("gave metformin and lasix and lisinopril at 8am")).toEqual(Array(3).fill("Fri 8 AM"));
+    // A time or a verb of its own, or "then", keeps them apart.
+    for (const rest of ["and then lasix at 8am", "and at 8am lasix", "and gave lasix at 8am"])
+      expect(hoursOf(`gave metformin ${rest}`), rest).toEqual(["Fri 1 PM", "Fri 8 AM"]);
+  });
+
+  test("are both kept when one asks its amount, each amount offered once", () => {
+    expect(doses("gave a few metformin with 1 lasix")).toEqual([
+      "Metformin given asks",
+      "Lasix given 1 tablet",
+    ]);
+    expect(doses("gave metformin with 1 or 2 lasix")).toEqual([
+      "Metformin given 1 tablet",
+      "Lasix given asks",
+    ]);
+    const [asked] = parseQuickEntry("gave metformin 1 tab or 1 tablet with lasix", context).parts;
+    expect(asked!.readings.flatMap((r) => r.amountChoice ?? [])).toHaveLength(1);
+    expect(doses("gave metformin 1 maybe 2 with lasix")).toEqual([
+      "Metformin given asks",
+      "Lasix given 1 tablet",
+    ]);
+    expect(doses("gave metformin for her sugar with lasix")).toEqual([
+      "Metformin given 1 tablet",
+      "Lasix given 1 tablet",
+    ]);
+  });
+
   test("only the first is held where more is told of the second", () => {
     expect(doses("held lasix with metformin still going")).toEqual(["Lasix skipped 1 tablet"]);
   });

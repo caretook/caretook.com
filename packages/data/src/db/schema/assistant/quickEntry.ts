@@ -2293,7 +2293,10 @@ const countWithPart = (
 /** Whether two amounts say the same: "one tablet" and "1 tablet". */
 const sameAmount = (a: string, b: string) => {
   const plain = (amount: string) => {
-    const [count = "", ...unit] = amount.toLowerCase().split(/\s+/);
+    // "15ml" is "15 ml", and "1 tab" is "1 tablet": one chip.
+    const spaced = amount.toLowerCase().replace(/^(\d+(?:[.,]\d+)?)(?=\p{L})/u, "$1 ");
+    const [count = "", ...units] = spaced.split(/\s+/);
+    const unit = units.map((u) => u.replace(/^tabs?$/, "tablet").replace(/^caps?$/, "capsule"));
     return [countValue(count) ?? (/^an?$/.test(count) ? 1 : count), ...unit].join(" ").replace(/s$/, "");
   };
   return plain(a) === plain(b);
@@ -5369,6 +5372,8 @@ type Candidate = {
   end: number;
   /** A symptom said as a sentence of its own after another log (`sentenceSymptomAnchors`). */
   sentence?: boolean;
+  /** A dose joined to the one before it by "with", "plus" or the like (`joinedDoses`). */
+  joins?: boolean;
 };
 
 const COMMA = /(?<!\d),|,(?!\d)/g;
@@ -6256,7 +6261,12 @@ const DOSE_JOINS = new Set(["plus", "with", "y", "con", "mas", "más"]);
  * words (`from`): only an amount or a time stands between the two ("gave tylenol 1 tablet at 8 plus 2 lisinopril"),
  * they are two medications ("Tylenol with codeine" may be one), and the first reads as a dose on its own.
  */
-const joinedDoses = (tokens: readonly Token[], context: QuickEntryContext, anchors: readonly number[]) => {
+const joinedDoses = (
+  tokens: readonly Token[],
+  context: QuickEntryContext,
+  anchors: readonly number[],
+  led: boolean,
+) => {
   const found: { from: number; to: number }[] = [];
   const word = (k: number) => tokens[k]?.w ?? "";
   if (!tokens.some((t) => DOSE_JOINS.has(t.w)) || asksQuestion(tokens)) return found;
@@ -6278,11 +6288,21 @@ const joinedDoses = (tokens: readonly Token[], context: QuickEntryContext, ancho
   for (let j = 1; j < tokens.length; j++) {
     if (!DOSE_JOINS.has(word(j))) continue;
     const from = /^(?:along|together)$/.test(word(j - 1)) ? j - 1 : j;
+    const rest = (k: number) =>
+      small(k) || !!time?.has(k) || FILLER.has(word(k)) || /^(?:or|to|maybe|crushed)$/.test(word(k));
     let left = from - 1;
-    while (left > 0 && !named(left).length && (small(left) || time?.has(left) || FILLER.has(word(left))))
-      left--;
+    while (left > 0 && !named(left).length && rest(left)) left--;
+    // "tylenol for pain with lisinopril", "metformin after lunch with lisinopril": why, when or how, in a few words.
+    if (!named(left).length) {
+      const lead = [1, 2, 3].map((d) => left + 1 - d).find((k) => /^(?:for|after|before|in)$/.test(word(k)));
+      const between = lead === undefined ? [] : tokens.slice(lead + 1, left + 1).map((t) => t.w);
+      const plain = (w: string) =>
+        /^\p{L}+$/u.test(w) && !isNegating(w) && !CLAUSE_SUBJECTS.has(w) && !Object.hasOwn(DOSE_VERBS, w);
+      if (lead !== undefined && between.length && between.every(plain)) left = lead - 1;
+      while (left > 0 && !named(left).length && rest(left)) left--;
+    }
     let right = j + 1;
-    while (!named(right).length && small(right)) right++;
+    while (!named(right).length && (small(right) || /^(?:or|to|maybe)$/.test(word(right)))) right++;
     const [first, second] = [named(left), named(right)];
     if (!first.length || !second.length || first.some((m) => second.includes(m))) continue;
     // "held lasix with metformin still going": only the first was held, where more is told of the second.
@@ -6293,12 +6313,13 @@ const joinedDoses = (tokens: readonly Token[], context: QuickEntryContext, ancho
       after === tokens.length || DOSE_JOINS.has(word(after)) || /^(?:and|because|due)$/.test(word(after));
     if (verb && DOSE_VERBS[verb] !== "given" && !ends) continue;
     const start = Math.max(0, ...anchors.filter((a) => a < from), ...found.map((f) => f.to));
-    if (!found.length && !tokens.slice(start, left).some((t) => Object.hasOwn(DOSE_VERBS, t.w))) continue;
+    if (!led && !found.length && !tokens.slice(start, left).some((t) => Object.hasOwn(DOSE_VERBS, t.w)))
+      continue;
     const own = tokens
       .slice(start, from)
       .map((t) => t.raw)
       .join(" ");
-    if (best(parsePart(own, context, found.length ? "given" : null).part).kind !== "dose") continue;
+    if (best(parsePart(own, context, led || found.length ? "given" : null).part).kind !== "dose") continue;
     found.push({ from, to: j + 1 });
   }
   return found;
@@ -6313,9 +6334,9 @@ const joinedDoses = (tokens: readonly Token[], context: QuickEntryContext, ancho
  * into it ("this morning gave …"); with none it comes back whole, as does a
  * cued candidate, one opening a new medication or provider, and one opening
  * with a request ("check bp 120/80 tomorrow": what to do, not a report).
- * Vitals in a row stay together.
+ * Vitals in a row stay together. `led`: a dose was said before it in its chunk.
  */
-const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[] => {
+const segments = (candidate: Candidate, context: QuickEntryContext, led = false): Candidate[] => {
   const { text, start } = candidate;
   // A masked "and" (a repeat's weekday list) shifts the places: such a line is a todo, whole.
   if (kindCue(text) || keepsNewItemLine(text) || candidate.end - start !== text.length) return [candidate];
@@ -6331,7 +6352,7 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
   const anchors = [...new Set([...others, ...symptomAnchors(tokens, context, others), ...sentences])].sort(
     (a, b) => a - b,
   );
-  const joined = joinedDoses(tokens, context, anchors);
+  const joined = joinedDoses(tokens, context, anchors, led);
   for (const { to } of joined) if (!anchors.includes(to)) anchors.push(to);
   anchors.sort((a, b) => a - b);
   const cuts: number[] = [];
@@ -6350,6 +6371,7 @@ const segments = (candidate: Candidate, context: QuickEntryContext): Candidate[]
       start: start + from,
       end: start + from + piece.length,
       ...(own && { sentence: true }),
+      ...(k > 0 && joined.some(({ to }) => to === cuts[k - 1]) && { joins: true }),
     };
   });
 };
@@ -7829,12 +7851,67 @@ const withoutRestatedPart = (piece: Candidate, before: ReadCandidate | undefined
   return { ...piece, text: piece.text.slice(said[0].length), start: piece.start + said[0].length };
 };
 
+/**
+ * The doses told with one before "and", "with" or "plus" and a dose whose time ends the line, given then too:
+ * "gave metformin and lisinopril at 8". Not one with a time or a verb of its own, nor "then lisinopril at 8".
+ */
+const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: QuickEntryContext) => {
+  const names = namesMedicationWord(context);
+  const shared = new Set<ReadCandidate>();
+  for (let k = reads.length - 1; k > 0; k--) {
+    const piece = reads[k]!;
+    const before = reads[k - 1]!;
+    const action = best(piece.part).actions[0];
+    const earlier = best(before.part).actions[0];
+    if (action?.type !== "logDose" || earlier?.type !== "logDose" || action.status !== earlier.status)
+      continue;
+    const linked = piece.joins || /^\s*(?:and|&|\+)\s*$/i.test(chunk.slice(before.end, piece.start));
+    if (!linked || saysTime(before.text) || doseTimeOf(before.part) !== context.now.toISOString()) continue;
+    const words = tokenize(piece.text).map((t) => t.w);
+    if (words.some((w) => Object.hasOwn(DOSE_VERBS, w))) continue;
+    const own = findTime(words);
+    const at = doseTimeOf(piece.part);
+    // "and at 8 lisinopril" is lisinopril's alone.
+    if (own ? Math.min(...own.used) <= words.findIndex(names) : !shared.has(piece)) continue;
+    if (!at) continue;
+    before.part = retimed(before.part, new Date(at), context);
+    shared.add(before);
+  }
+};
+
+/** Words that count a medication without a number: "a few tylenol", "a couple of tylenol". */
+const VAGUE_COUNT =
+  /\b(few|several|couple|handful)\s+(?:more\s+)?(?:of\s+)?(?:(?:the|her|his|my|their)\s+)?$/i;
+/** A dose told with another after it, asking its amount where only "a few" counts it: "a few tylenol with 1 lisinopril". */
+const askVagueCount = (entry: ReadCandidate, context: QuickEntryContext) => {
+  const [dose] = entry.part.readings;
+  const action = dose?.actions[0];
+  if (action?.type !== "logDose" || action.status !== "given" || dose!.asksAmount) return;
+  const at = entry.text.split(/\s+/).findIndex(namesMedicationWord(context));
+  const said = VAGUE_COUNT.exec(`${entry.text.split(/\s+/).slice(0, at).join(" ")} `)?.[1];
+  if (at < 0 || !said) return;
+  const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
+  entry.part = {
+    ...entry.part,
+    readings: [
+      ...askedAmount(dose!, said, usual, `“${said}” is no number.`),
+      ...entry.part.readings.slice(1),
+    ],
+  };
+};
+
 const readChunk = (
   { chunk, candidates }: { chunk: string; candidates: Candidate[] },
   context: QuickEntryContext,
   previousDose: DoseStatus | null,
 ): { parts: QuickEntryPart[]; dose: DoseStatus | null } => {
-  const pieces = candidates.flatMap((c) => segments(c, context));
+  const pieces = candidates.flatMap((c, k) =>
+    segments(
+      c,
+      context,
+      candidates.slice(0, k).some((before) => saysDose(before.text, context)),
+    ),
+  );
   const reads: ReadCandidate[] = [];
   let previous = previousDose;
   // A state carried into the chunk was said (or all split).
@@ -7870,6 +7947,8 @@ const readChunk = (
     previous = status;
     saidBefore = said;
   }
+  for (const [k, r] of reads.entries()) if (r.joins && k > 0) askVagueCount(reads[k - 1]!, context);
+  shareTime(chunk, reads, context);
   takeBackBeside(chunk, reads, context);
   offerTakenBack(chunk, reads, context);
   // A clear symptom in prose is read again from its own words and lifted out (`proseSymptom`); when only
