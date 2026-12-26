@@ -43,6 +43,7 @@ import {
   AFTER_AMOUNT,
   PART_WORD,
   isAmountAlone,
+  isClockPart,
   joinedAmounts,
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
@@ -647,22 +648,54 @@ const readWord = (raw: string) =>
     .replace(/^[("'“‘[]+/, "")
     .replace(/[)"'”’\].,!?:;]+$/, "");
 
+/** Words before a clock hour. */
+const CLOCK_LEADS = new Set(["at", "@", "by", "since", "until", "till"]);
+/** Words between a symptom or a vital and its number: "pain is a 5". */
+const SCORE_LINKS = new Set(["is", "was", "a", "an", "of", "at", "now", "level", "about", "="]);
+/** The most a strength may be and still be read as a count before a fraction and its unit: "1 1/2 tablets" at 1 mg. */
+const MOST_COUNT_LIKE = 4;
+
+/** Whether the number at `i` is a clock hour or a symptom's or vital's value: "at 8", "pain is a 5". */
+const isOthersNumber = (tokens: readonly Token[], i: number) => {
+  if (CLOCK_LEADS.has(tokens[i - 1]?.w ?? "")) return true;
+  // "half past 8", "a quarter to 9".
+  const clock = tokens.slice(Math.max(0, i - 2), i + 1).map((token) => token.w);
+  if (clock.length === 3 && isClockPart(clock, 1)) return true;
+  let k = i - 1;
+  while (k >= 0 && SCORE_LINKS.has(tokens[k]!.w)) k--;
+  return k >= 0 && (hasSymptomWord(tokens, [k]) || VITAL_KEYWORD_WORDS.includes(tokens[k]!.w));
+};
+
+/** `joinedAmounts` of a line's words, by the medications it may name. */
+const amountsIn = (tokens: readonly Token[], medications: readonly QuickEntryMedication[]) => {
+  const isName = (i: number) => medications.some((med) => matchMedication(med, tokens, [i]));
+  const keeps = (i: number) => {
+    const { w } = tokens[i]!;
+    if (isOthersNumber(tokens, i)) return true;
+    // The number after a name that is the name's own ("omega 3") or its strength ("lisinopril 10").
+    const counted = tokens
+      .slice(i + 1, i + 6)
+      .some((token) => AMOUNT_UNITS.test(token.w.replace(/^[\d/]+/, "")));
+    return medications.some(
+      (med) =>
+        i > 0 &&
+        matchMedication(med, tokens, [i - 1]) &&
+        (wordsOf(med.name).includes(w) ||
+          (!(counted && Number(w) <= MOST_COUNT_LIKE) &&
+            [...(med.strength?.match(/\d+(?:\.\d+)?/g) ?? [])].includes(w))),
+    );
+  };
+  return joinedAmounts(tokens, isName, keeps);
+};
+
 /**
  * The words with each amount that has a fraction in it read as one word (`joinedAmounts`): beside its unit, or
  * beside one of the `medications`' names.
  */
 const joinAmounts = (tokens: Token[], medications: readonly QuickEntryMedication[]): Token[] => {
-  const isName = (i: number) => medications.some((med) => matchMedication(med, tokens, [i]));
-  // The number after a name that is the name's own ("omega 3") or its strength.
-  const keeps = (i: number) =>
-    medications.some(
-      (med) =>
-        matchMedication(med, tokens, [i - 1]) &&
-        [...wordsOf(med.name), ...(med.strength?.match(/\d+(?:\.\d+)?/g) ?? [])].includes(tokens[i]!.w),
-    );
   const read: Token[] = [];
   let at = 0;
-  for (const { from, to, w } of joinedAmounts(tokens, isName, keeps)) {
+  for (const { from, to, w } of amountsIn(tokens, medications)) {
     const raw = tokens.slice(from, to).map((token) => token.raw);
     read.push(...tokens.slice(at, from), { raw: raw.join(" "), w, joined: true });
     at = to;
@@ -2088,13 +2121,19 @@ const askedAmount = (dose: QuickEntryReading, said: string, usualDose: string | 
 
 /** A number or a part of one, as an amount may be said: "2", "1-2", "1,5", "2/5", "half", "three". */
 const NUMBERISH =
-  /^(?:\d+,\d{1,2}|\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?|\d\/\d|\d*[½¼¾⅓⅔⅛]|half|quarters?|thirds?|medi[ao]|one|two|three|four|five|six)$/;
+  /^(?:\d+,\d{1,2}|\d+(?:\.\d+)?(?:[-–—]\d+(?:\.\d+)?)?|\d\/\d|\d*[½¼¾⅓⅔⅛]|half|quarters?|thirds?|medi[ao])$/;
+/** Whether the word at `i` is a number, in digits or words, or a part of one. */
+const isNumberish = (tokens: readonly Token[], i: number) =>
+  NUMBERISH.test(tokens[i]!.w) || (spelledNumber([tokens[i]!.w], 0)?.value ?? 0) > 0;
 /** Words between two numbers of one amount: "1 to 2 tablets", "1 or 2". */
-const AMOUNT_JOINS = new Set(["to", "or", "and", "a", "y", "o", "-", "–"]);
+const AMOUNT_JOINS = new Set(["to", "or", "and", "a", "y", "o", "plus", "-", "–", "—"]);
 /** Small words between a part and what it is a part of: "half a glass", "half of her lunch". */
 const PART_LINKS = new Set(["a", "an", "of", "the", "her", "his", "my", "their", "de"]);
 /** Whether the part at `i` says what it is of, and that is no dose: "half a glass of water", "half an hour". */
 const isPartOfElse = (tokens: readonly Token[], i: number, name: readonly number[]) => {
+  // "pain 4/5", "a quarter after 8".
+  const words = tokens.map((token) => token.w);
+  if (isOthersNumber(tokens, i) || isClockPart(words, i + 1)) return true;
   let k = i + 1;
   while (PART_LINKS.has(tokens[k]?.w ?? "")) k++;
   const w = tokens[k]?.w ?? "";
@@ -2130,9 +2169,11 @@ const unreadAmount = (
     // "0,5ml": a decimal comma, with its unit.
     if (!used.length && AMOUNT_UNITS.test(/^\d+,\d{1,2}([a-z]+)$/.exec(word(i))?.[1] ?? ""))
       return said(i, i);
-    if (PART_WORD.test(word(i)) && !isPartOfElse(tokens, i, name))
+    if (PART_WORD.test(word(i))) {
+      if (isPartOfElse(tokens, i, name)) continue;
       return said(Math.min(first, i), Math.max(last, i));
-    if (!NUMBERISH.test(word(i))) continue;
+    }
+    if (!isNumberish(tokens, i)) continue;
     if (!used.length) {
       if (left.includes(i + 1) && AMOUNT_UNITS.test(word(i + 1))) return said(i, i + 1);
       continue;
@@ -2142,7 +2183,7 @@ const unreadAmount = (
     if (k === first && (k > i + 1 || !(Number(word(i)) > MAX_COUNT))) return said(i, last);
     k = i - 1;
     while (k > last && joins(k)) k--;
-    if (k === last && (k < i - 1 || !AMOUNT_UNITS.test(word(last)))) return said(first, i);
+    if (k === last && k < i - 1) return said(first, i);
   }
   return null;
 };
@@ -4432,14 +4473,15 @@ const maskSpan = (span: string) =>
  * A chunk with the "and" inside a dose's amount hidden ("gave one and a half tablets"), as an amount of
  * time's is: split there, its first part would be read as the whole of it.
  */
-const maskAmounts = (chunk: string, namesMedication: (rest: string) => boolean) => {
+const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]) => {
   if (!/\band\b|[&+]/i.test(chunk)) return chunk;
   const found = [...chunk.matchAll(/\S+/g)];
   const words = found.map((m) => ({ raw: m[0], w: readWord(m[0]) }));
-  const amounts = joinedAmounts(
-    words,
-    (i) => /\p{L}/u.test(words[i]!.w) && namesMedication(chunk.slice(found[i]!.index)),
-  );
+  const amounts: { from: number; to: number }[] = amountsIn(words, medications);
+  // "between 1 and 2 tablets": one amount, though none that can be told.
+  for (const [i, { w }] of words.entries())
+    if (w === "between" && words[i + 2]?.w === "and" && AMOUNT_UNITS.test(words[i + 4]?.w ?? ""))
+      amounts.push({ from: i, to: i + 5 });
   return amounts.reduce((text, { from, to }) => {
     const [start, end] = [found[from]!.index, found[to - 1]!.index + found[to - 1]![0].length];
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));
@@ -4597,6 +4639,7 @@ const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean)
 const chunksOf = (
   text: string,
   namesMedication: (rest: string) => boolean = () => false,
+  medications: readonly QuickEntryMedication[] = [],
 ): { chunk: string; sentences: Sentence[] }[] => {
   const line = text.trim();
   if (!line) return [];
@@ -4610,7 +4653,7 @@ const chunksOf = (
     ];
   return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskSpan), 0, /[;\n]/g).map(
     ({ text }) => {
-      const chunk = maskAmounts(text, namesMedication);
+      const chunk = maskAmounts(text, medications);
       return { chunk, sentences: sentencesOf(chunk, namesMedication) };
     },
   );
@@ -6064,6 +6107,56 @@ const restatedCount = (text: string) => {
   return shape && isCount(value) ? value : null;
 };
 
+/** Words that may stand with a part of one said after a dose: "and another half", "then half a tablet more". */
+const MORE_WORDS = new Set(["another", "other", "extra", "more", "plus", "whole", "full"]);
+
+/**
+ * The dose before a piece that says only a part of one ("one tablet and another half", "1 tablet at 8 and a
+ * half tablet at 9"), its amount asked for: how much was given is no longer sure. None where the dose said no
+ * amount and the piece is simply it ("metformin, half a tablet"), or the part is something else's.
+ */
+const askLeftPart = (
+  entry: ReadCandidate,
+  piece: Candidate,
+  chunk: string,
+  context: QuickEntryContext,
+): ReadCandidate | null => {
+  const [dose, ...others] = entry.part.readings;
+  const action = dose?.actions[0];
+  if (action?.type !== "logDose" || action.status !== "given") return null;
+  const tokens = tokenize(piece.text);
+  const time = findTime(tokens.map((t) => t.w));
+  const free = tokens.map((_, i) => i).filter((i) => !time?.used.has(i));
+  const isPart = (i: number) =>
+    PART_WORD.test(tokens[i]!.w) || (!!tokens[i]!.joined && !/^\d+(?:\.0)?$/.test(tokens[i]!.w));
+  const only = free.every(
+    (i) =>
+      isPart(i) ||
+      PART_LINKS.has(tokens[i]!.w) ||
+      AFTER_AMOUNT.has(tokens[i]!.w) ||
+      MORE_WORDS.has(tokens[i]!.w) ||
+      AMOUNT_UNITS.test(tokens[i]!.w),
+  );
+  if (!only || !free.some((i) => isPart(i) && !isPartOfElse(tokens, i, []))) return null;
+  const before = tokenize(entry.text, context.medications);
+  const all = before.map((_, i) => i);
+  const said = findAmount(before, all).length > 0 || countsBeside(before, action.medicationId, context);
+  if (!said && !free.some((i) => MORE_WORDS.has(tokens[i]!.w))) return null;
+  const more = unmask(chunk.slice(entry.end, piece.end));
+  const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
+  return {
+    ...entry,
+    part: {
+      text: `${entry.part.text}${more}`,
+      readings: dose!.asksAmount
+        ? entry.part.readings
+        : [...askedAmount(dose!, `${action.amount ?? ""}${more}`.trim(), usual), ...others],
+    },
+    text: `${entry.text}${more}`,
+    end: piece.end,
+  };
+};
+
 /**
  * The dose a piece that only tells more of it (`doseDetailOf`) makes with the
  * dose read before it in its chunk, else none: "Donepezil given, ten
@@ -6081,6 +6174,8 @@ const joinDoseDetail = (
   const action = best(entry.part).actions[0];
   if (action?.type !== "logDose") return null;
   // "2 of the lasix, two whole tabs": the amount said again joins its dose as it is; a different one doesn't.
+  const asked = askLeftPart(entry, piece, chunk, context);
+  if (asked) return asked;
   const restated = restatedCount(piece.text);
   if (restated !== null && action.amount && countValue(action.amount.split(" ")[0]!) === restated) {
     const more = unmask(chunk.slice(entry.end, piece.end));
@@ -6098,23 +6193,6 @@ const joinDoseDetail = (
   const tokens = tokenize(entry.text);
   const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
   const all = tokens.map((_, i) => i);
-  // "1 whole and a half tablet": a part of one said after the amount is some of it, which nothing tells.
-  const opens = tokenize(piece.text)[0]?.w ?? "";
-  if (detail.amount && PART_WORD.test(opens) && action.amount && action.status === "given") {
-    const more = unmask(chunk.slice(entry.end, piece.end));
-    const [dose, ...others] = entry.part.readings;
-    const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
-    const readings = dose!.asksAmount
-      ? entry.part.readings
-      : [...askedAmount(dose!, `${action.amount}${more}`, usual), ...others];
-    if (findAmount(tokens, all).length > 0 || countsBeside(tokens, action.medicationId, context))
-      return {
-        ...entry,
-        part: { text: `${entry.part.text}${more}`, readings },
-        text: `${entry.text}${more}`,
-        end: piece.end,
-      };
-  }
   if (
     (detail.time && !addsToTime(said, detail.time)) ||
     (detail.status && saysDose(entry.text, context)) ||
@@ -7011,7 +7089,7 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
       tokens.map((_, i) => i),
     ).some((m) => m.used.includes(0));
   };
-  for (const { chunk, sentences } of chunksOf(text, namesMedication)) {
+  for (const { chunk, sentences } of chunksOf(text, namesMedication, context.medications)) {
     // Runs of sentences read as one: where each starts, the dose state before it, its parts. A story
     // still to be read whole has `story`: where its last sentence starts, where it ends, and how many
     // parts its first sentence read as (each pair must read as many, as the whole would).

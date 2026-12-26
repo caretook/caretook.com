@@ -64,6 +64,10 @@ describe("an amount with a fraction, with its unit", () => {
     "una tableta y media",
     "media tableta",
     "2 y medio ml",
+    "1 1/2tablets",
+    "2 1/2ml",
+    "1 plus a half tablets",
+    "un cuarto de tableta",
   ])("%s is kept whole, before the medication and after it", (amount) => {
     expect(dose(`gave metformin ${amount}`)).toEqual([amount, null]);
     expect(dose(`gave ${amount} of metformin at 8`)).toEqual([amount, null]);
@@ -97,7 +101,14 @@ test.each([
   "gave metformin 0,5ml",
   // A part of one left over, however it was said.
   "gave metformin 1 whole and a half tablet",
-  "gave metformin 1 tablet plus half",
+  "gave metformin one tablet and another half",
+  "gave metformin one tablet then another half tablet",
+  "gave metformin 1 tablet at 8 and a half tablet at 9",
+  "gave metformin 1–2 tablets",
+  "gave metformin between 1 and 2 tablets",
+  "gave metformin seven or eight units",
+  "gave metformin eight to 10 units",
+  "gave metformin 1 tablet and 1/2 ml",
   "gave metformin 2 tablets, half tablet",
   "gave metformin 1 tablet mas un cuarto",
 ])("an amount that can't be told is asked for, never filled: %s", (line) => {
@@ -113,10 +124,56 @@ test.each([
   ["gave metformin 1 tablet and a half cup of juice", "1 tablet"],
   ["gave metformin 1 tablet, half her lunch", "1 tablet"],
   ["gave metformin 1 tablet with half a glass of water", "1 tablet"],
+  ["gave metformin 2 tablets pain 4/5", "2 tablets"],
+  ["gave metformin 1 tablet a quarter after 8", "1 tablet"],
+  ["gave metformin 1 3 times today", "1 tablet"],
+  // A clock time's quarter: the usual dose.
+  ["gave metformin a quarter after 8", "2 tablets"],
 ])("an amount beside something else's number stays its own: %s", (line, amount) => {
   const [first] = read(line);
   expect(first).toMatchObject({ kind: "dose", actions: [{ amount }] });
   expect(first!.asksAmount).toBeUndefined();
+});
+
+describe("a number that is something else's is no part of the amount", () => {
+  const logged = (line: string) =>
+    read(line).map((reading) => {
+      const action = reading.actions[0]!;
+      return action.type === "logDose"
+        ? [action.medicationId, action.amount, action.occurredAt]
+        : action.type === "logSymptom"
+          ? action.severity
+          : action.type;
+    });
+  const EIGHT = "2026-11-20T04:00:00.000Z";
+  const NOW = "2026-11-20T06:30:00.000Z";
+
+  test("a clock hour", () => {
+    expect(logged("gave metformin at 8 1/2 tablet")).toEqual([[MET, "1/2 tablet", EIGHT]]);
+    expect(logged("half past 8 1/2 tablet of metformin")).toEqual([
+      [MET, "1/2 tablet", "2026-11-20T04:30:00.000Z"],
+    ]);
+    expect(logged("gave metformin at 8 and a half capsule of omega 3")).toEqual([
+      [MET, "2 tablets", EIGHT],
+      [OMEGA, "a half capsule", expect.any(String)],
+    ]);
+  });
+
+  test("a symptom's score", () => {
+    expect(logged("pain 5 and a half tablet of metformin")).toEqual([5, [MET, "a half tablet", NOW]]);
+    expect(logged("headache 6 and 1/2 metformin")).toEqual([6, [MET, "1/2 tablet", NOW]]);
+  });
+
+  test("the medication's name or strength, but not a small strength before a fraction and its unit", () => {
+    expect(logged("gave omega 3 1/2 capsule")).toEqual([[OMEGA, "1/2 capsule", NOW]]);
+    const strong = (strength: string, line: string) => {
+      const medications = [{ id: MET, name: "Metformin", strength, dose: "1 tablet" }];
+      const action = parseQuickEntry(line, { ...context, medications }).parts[0]!.readings[0]!.actions[0]!;
+      return action.type === "logDose" ? action.amount : action.type;
+    };
+    expect(strong("10 mg", "gave metformin 10 1/2 tablet")).toBe("1/2 tablet");
+    expect(strong("1 mg", "gave metformin 1 1/2 tablets")).toBe("1 1/2 tablets");
+  });
 });
 
 test("a half of another medication is that one's", () => {

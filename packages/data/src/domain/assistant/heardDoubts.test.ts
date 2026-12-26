@@ -153,6 +153,7 @@ describe("a dose with no medicine", () => {
     "Her sugar was 126 mg per dL",
     "Blood sugar 126mg/dL",
     "126 milligrams per deciliter",
+    "Her sugar was 126 milligrams a decilitre",
   ])("a sugar reading's unit, said or written, is no dose: %s", (line) => {
     expect(doubts(line)).toEqual([]);
   });
@@ -169,6 +170,7 @@ describe("a dose with no medicine", () => {
 describe("a half after a reading", () => {
   test.each([
     ["She weighs 172 and a half", "172 and a half", "172.5"],
+    ["She weighs 172, and a half", "172, and a half", "172.5"],
     ["She weighs 172 1/2", "172 1/2", "172.5"],
     ["She weighs 172½ today", "172½", "172.5"],
     ["She weighs 172 and 1/2 pounds", "172 and 1/2", "172.5"],

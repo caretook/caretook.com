@@ -106,7 +106,7 @@ export const UNIT_WORDS: Record<
 };
 
 /** The sugar unit whose first half is a dose's, as written or said: "mg/dL", "milligrams per deciliter". */
-export const SUGAR_PER_VOLUME = /(?:mg|milligrams?)\s*(?:\/|\bper\b)\s*(?:dl|deciliters?)\b/gi;
+export const SUGAR_PER_VOLUME = /(?:mg|milligrams?)\s*(?:\/|\b(?:per|a)\b)\s*(?:dl|decilit(?:er|re)s?)\b/gi;
 
 /** Units that say which vital a number is, without a keyword ("65 kg", "72 bpm", "99.1°F"). */
 export const IMPLYING_UNITS: Record<string, VitalType> = {

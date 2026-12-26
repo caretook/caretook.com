@@ -73,7 +73,7 @@ const SMALL_WORDS = new Set(
 
 /** A whole number, perhaps its unit, then a half as dictation writes one: "172 and a half", "172 1/2", "172½". */
 const HALF =
-  /(?<![\d.,:/])(\d+)(\s+[a-z]+)??(?:\s*½|\s+(?:and\s+)?1[/⁄]2(?![\d/⁄])|\s+and\s+(?:(?:a|one)\s+)?half\b)/gi;
+  /(?<![\d.,:/])(\d+)(\s+[a-z]+)??(?:\s*½|\s+(?:and\s+)?1[/⁄]2(?![\d/⁄])|,?\s+and\s+(?:(?:a|one)\s+)?half\b)/gi;
 
 type Word = { plain: string; start: number; end: number };
 
