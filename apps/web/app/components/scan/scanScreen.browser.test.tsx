@@ -904,7 +904,7 @@ describe("a whole page", () => {
 
 // The seam to the reader of devices' screens (prd-scan-displays'), which reads the picture itself.
 describe("where devices are read too", () => {
-  const openWith = async () => {
+  const openWith = async (guide?: readonly ("device" | "label" | "list" | "labs")[]) => {
     onPhone("ios");
     const taken: Blob[] = [];
     const onCheck = vi.fn();
@@ -929,6 +929,7 @@ describe("where devices are read too", () => {
               count,
               onCheck,
             }}
+            guide={guide}
             onDone={onDone}
             onCancel={() => {}}
           />
@@ -939,6 +940,27 @@ describe("where devices are read too", () => {
     await expect.poll(() => capture.running).toBe(true);
     return { taken, onCheck, onDone };
   };
+
+  test("it opens with each kind it reads, its drawing and how to scan it; none is a button; gone once something is seen (B-4045)", async () => {
+    await openWith(["device", "label", "list", "labs"]);
+    const tiles = () =>
+      [...document.querySelectorAll("[data-scan-guide-kind]")].map((one) =>
+        one.getAttribute("data-scan-guide-kind"),
+      );
+    await expect.poll(tiles).toEqual(["device", "label", "list", "labs"]);
+    const guide = document.querySelector<HTMLElement>("[data-scan-guide]")!;
+    // It only tells: nothing is chosen before the camera sees it.
+    expect(guide.querySelector("button, a, input")).toBeNull();
+    expect(guide.querySelectorAll("svg")).toHaveLength(4);
+    expect(guide.textContent).toContain(scanText.text.kind.guide.labs.how);
+    // The band points at them; the quiet line they replace is not there too.
+    await expect
+      .poll(() => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent)
+      .toBe(scanText.text.kind.point);
+    expect(document.querySelector("[data-scan-for]")).toBeNull();
+    capture.show({ lines: [{ text: "SYS mmHg" }, { text: "DIA mmHg" }, { text: "PULSE" }] });
+    await expect.poll(() => document.querySelector("[data-scan-guide]")).toBeNull();
+  });
   const strip = () => document.querySelector("[data-test-strip]")?.textContent;
 
   test("the band's line is the screen's most noticeable words: 18 px, with room for two lines before a second comes (B-4044)", async () => {

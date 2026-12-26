@@ -925,7 +925,8 @@ describe("a label or a page", () => {
   const named = () => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind") ?? null;
   const outline = () => document.querySelector("[data-scan-outline]")?.getAttribute("data-scan-outline");
   const fields = () => document.querySelectorAll("[data-scan-field]").length;
-  const quiet = () => document.querySelector("[data-scan-for]");
+  // The opening screen: each kind Jot reads, with its drawing and how (B-4045).
+  const quiet = () => document.querySelector("[data-scan-guide]");
   /** "Change", then a tap on one of the kinds. */
   const say = async (is: "label" | "page") => {
     await userEvent.click(inScan("Change"));
