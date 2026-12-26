@@ -8,16 +8,23 @@ export const LABEL_GONE_MS = 500;
 const OTHER_MARKS = 2;
 /** Readings, in a row or not, that must say so. */
 const OTHER_AFTER = 2;
+/** Readings of the view alone that must have said the first one's: a first look that misread two is no record. */
+const OWN_AFTER = 3;
+/** The share of the shorter one's words that directions of one label share, however they were read. */
+const SAME_DIRECTIONS = 0.5;
 
 type Values<Key extends string> = Partial<Record<Key, string>>;
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+(?:[.,]\p{N}+)*/gu) ?? [];
 const same = (a: string, b: string) => words(a).join(" ") === words(b).join(" ");
-/** Whether one is the other, or the start of it: a name read in part. */
-const mayBeOne = (a: string, b: string) => {
-  const [x, y] = [words(a), words(b)];
-  return x.slice(0, y.length).join(" ") === y.slice(0, x.length).join(" ");
+/** The share of the shorter one's words that the other holds too. */
+const shared = (a: string, b: string) => {
+  const [x, y]: string[][] = [words(a), words(b)];
+  const [short, long] = x!.length <= y!.length ? [x!, y!] : [y!, x!];
+  return short.filter((word) => long.includes(word)).length / Math.max(1, short.length);
 };
+/** Whether one holds the other: a name read in part, or one row of a medicine of two ("20-12.5 mg"). */
+export const mayBeOne = (a: string, b: string) => shared(a, b) === 1;
 
 /**
  * Whether what is in view is still the record being read. It is another's once views read by themselves say two other
@@ -34,6 +41,8 @@ export function oneRecord<Key extends string>() {
   /** The record's values from before another's marks, which marks those were, and the readings that said so. */
   let other: { own: Values<Key>; by: Set<Key>; times: number } | null = null;
   let had: Values<Key> = {};
+  /** By field: how many readings of the view alone said each value. */
+  const said: Partial<Record<Key, Record<string, number>>> = {};
   /** The first record's own values, once another was seen. */
   let first: Values<Key> = {};
   const asked = new Set<Key>();
@@ -56,9 +65,31 @@ export function oneRecord<Key extends string>() {
         const own = other?.own ?? away ?? had;
         const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
         const read = marks.filter((key) => now.values[key] !== undefined && !now.doubt?.includes(key));
-        const others = read.filter((key) => own[key] !== undefined && !mayBeOne(now.values[key]!, own[key]));
+        const stood = (key: Key) =>
+          own[key] !== undefined && (said[key]?.[words(own[key]).join(" ")] ?? 0) >= OWN_AFTER;
+        const others = read.filter((key) => stood(key) && !mayBeOne(now.values[key]!, own[key]!));
+        // With one of them, or a release more in the name ("ER"), other directions say it too.
+        const more = fields.some(
+          ({ key, keeps }) =>
+            keeps && read.includes(key) && stood(key) && !!keeps.more(own[key]!, now.values[key]!),
+        );
+        const told = fields.some(
+          ({ key, needed, marks: isMark }) =>
+            needed &&
+            !isMark &&
+            now.values[key] !== undefined &&
+            stood(key) &&
+            shared(now.values[key], own[key]!) < SAME_DIRECTIONS,
+        );
+        for (const { key } of fields)
+          if (now.values[key] !== undefined) {
+            const value = words(now.values[key]).join(" ");
+            const times = (said[key] ??= {});
+            times[value] = (times[value] ?? 0) + 1;
+          }
+        if (more && told) others.push(...fields.flatMap(({ key, keeps }) => (keeps ? [key] : [])));
         // A package's facts name what is in it, beside the name on its front.
-        if (others.length >= OTHER_MARKS && !now.absent?.length) {
+        if (others.length + (told ? 1 : 0) >= OTHER_MARKS && !now.absent?.length) {
           other ??= { own: { ...own }, by: new Set(), times: 0 };
           for (const key of others) other.by.add(key);
           if (++other.times === OTHER_AFTER) {

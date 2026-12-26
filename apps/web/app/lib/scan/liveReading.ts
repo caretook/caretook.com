@@ -29,7 +29,7 @@ import {
   settledReading,
   withIds,
 } from "@caretook/data/domain";
-import { oneRecord } from "./oneRecord";
+import { mayBeOne, oneRecord } from "./oneRecord";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
@@ -104,19 +104,27 @@ export function liveReading<Key extends string>(
       const all = Object.values(said).reduce((sum, n) => sum + n, 0);
       return (needs === "once" ? times >= 1 : times >= 2 && times * 2 >= all) ? [] : [key];
     });
-    // The name changed since a view read them together: the strength may be the one before's. Asked of it alone.
-    const pair = togetherKey(fields, reading);
-    if (pair && together.size && !together.has(pair))
-      few.push(...fields.flatMap(({ key, marks }) => (marks ? [key] : [])).slice(1));
+    few.push(...leftBehind(fields, reading));
     return few.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...few])] } : reading;
   };
-  /** The values of the fields that tell one record from another that one view read together (a name, its strength). */
-  const together = new Set<string>();
-  const togetherKey = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
-    const marks = fields.filter((field) => field.marks);
-    return marks.length > 1 && marks.every(({ key }) => values[key] !== undefined)
-      ? marks.map(({ key }) => wordsOf(values[key]!)).join("|")
-      : null;
+  /** What one view read together: a value of the first field that `marks` a record (a name), and of the next. */
+  const together: [first: string, next: string][] = [];
+  const marksOf = (fields: readonly ScanField<Key>[]) =>
+    fields.flatMap(({ key, marks }) => (marks ? [key] : [])) as [Key?, Key?];
+  const countTogether = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
+    const [first, next] = marksOf(fields).map((key) => key && values[key]);
+    if (first && next && !together.some(([a, b]) => a === first && b === next)) together.push([first, next]);
+    if (first) names.add(first);
+  };
+  /** The first field's values some view read: a barcode's own is in none, and is sure. */
+  const names = new Set<string>();
+  /** The strength, where views read it beside another name only: the name changed since, and it may be the last one's. */
+  const leftBehind = (fields: readonly ScanField<Key>[], { values }: Reading<Key>): Key[] => {
+    const [first, next] = marksOf(fields);
+    const [name, strength] = [first && values[first], next && values[next]];
+    if (!next || !name || !strength || !names.has(name)) return [];
+    const beside = together.filter(([, one]) => one === strength);
+    return beside.length && !beside.some(([one]) => mayBeOne(one, name)) ? [next] : [];
   };
   let lookedFor: readonly ScanField<Key>[] = [];
   /** The rows a field's value was read off the edge of view from. */
@@ -230,8 +238,7 @@ export function liveReading<Key extends string>(
         if (inViewNow.length && fields.some(({ views: needs }) => needs)) {
           const alone = readAlone(target, inViewNow);
           countViews(fields, alone);
-          const pair = togetherKey(fields, alone);
-          if (pair) together.add(pair);
+          countTogether(fields, alone);
         }
         lookedFor = fields;
         const reading = asked(fields);

@@ -1068,7 +1068,7 @@ const CUES = {
 } as const;
 const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
 /** The cues that say to tap Done. */
-const TAP_DONE: readonly ScanCue[] = ["enough", "check", "ready"];
+const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
 const LACKS_NAMED = 2;
 
