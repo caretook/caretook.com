@@ -361,9 +361,16 @@ export function DisplayScan({
       key === "unit"
         ? t("display.why.unit")
         : row.values[key]?.trim()
-          ? // A number given with a mark has its own reason (displayNamer.ts): an oximeter's pair that may be
-            // the other way round, a temperature's or a weight's point.
-            t(key === "spo2" || key === "heartRate" ? "display.why.swapped" : "display.why.point")
+          ? // A number given with a mark has its own reason (displayNamer.ts): a cuff's screen that showed more
+            // than one reading, an oximeter's pair that may be the other way round, a temperature's or a
+            // weight's point.
+            t(
+              key === "systolic" || key === "diastolic" || row.values.kind === "cuff"
+                ? "display.why.check"
+                : key === "spo2" || key === "heartRate"
+                  ? "display.why.swapped"
+                  : "display.why.point",
+            )
           : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);

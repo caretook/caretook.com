@@ -433,6 +433,7 @@ export const scan = defineNamespace("scan", {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
       point: "Check the decimal point against the photo.",
+      check: "Check this number against the photo.",
       swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },

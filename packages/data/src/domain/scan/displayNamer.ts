@@ -171,8 +171,16 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
     return { ...named, unsure: ["spo2", "heartRate"] };
+  // A cuff's answer that lists more than a cuff shows (an older reading's row beside this one, two readings
+  // side by side): which numbers are this reading's is not sure, so every one named is for the person to look
+  // at. On the kept cuffs (2026-12-26, 37) it marked both that were sure and wrong, and two that were right.
+  if (kind === "cuff" && listsTooMuch(text)) return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
+
+/** A cuff shows three numbers, nine digits at most: whether an answer lists more of either. */
+const listsTooMuch = (text: string) =>
+  text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>

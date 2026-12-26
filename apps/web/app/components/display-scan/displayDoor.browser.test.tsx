@@ -124,6 +124,26 @@ test("a place's own camera fills the same strip and check: no second camera, the
   await expect.poll(strip).toBe(0);
 });
 
+test("a cuff's numbers read from a screen that showed more than one reading are filled in, each with a ? and why, and are saved once seen", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  phone.reads[0]?.({
+    kind: "cuff",
+    answers: ["a", "a"],
+    named: {
+      values: { systolic: 121, diastolic: 79, heartRate: 66 },
+      look: ["systolic", "diastolic", "heartRate"],
+    },
+  });
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  // Each of the three says the same plain reason: never an oximeter's "swapped", never a decimal point.
+  await expect.poll(() => page.getByText("Check this number against the photo.").elements().length).toBe(3);
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+});
+
 test("a place that closes for a while has its photos again when it is back, and none once it closes for good (B-3986)", async () => {
   const WHOSE = "a group, a person";
   const first = await host(WHOSE);
