@@ -1196,9 +1196,39 @@ export type ListLists = LabelLists & {
 };
 
 /**
+ * The words before a strength where they are shaped as a name no list has ("Zentrafol XQ"): a few, the first
+ * written large, none of a sentence, of a state or of how a medicine is taken.
+ */
+const nameShaped = (text: string) => {
+  const name = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
+  const said = words(name);
+  return /^\p{Lu}/u.test(name) &&
+    /\p{L}{4}/u.test(name) &&
+    said.length <= 4 &&
+    ![SENTENCE, POINTS, TELLS].some((kind) => kind.test(name)) &&
+    !saysChange(name) &&
+    !holdsHow(name) &&
+    !said.some((word) => CALENDAR.has(word) || TITLES.has(word))
+    ? name
+    : null;
+};
+/**
+ * Whether a line gives a strength to a medicine it only points at ("the little white one 25 mg"): it is of
+ * another medicine than the one it stands under, and no part of how that is taken.
+ */
+const strengthOfAnother = (line: string, at: number) => {
+  const head = line.slice(0, at);
+  return (
+    POINTS.test(head) &&
+    !holdsHow(head.replace(/(?<![\p{L}])(?:one|pill|tablet|capsule)s?(?![\p{L}])/giu, " "))
+  );
+};
+
+/**
  * The lines no row took that look like a medicine, a row each for the person to add (`missed`): one that says a
- * listed medicine's name, or a strength. Its values are only that name and that strength, as far as each was
- * found; the line itself is its source. A line that only names a medicine a row already has adds nothing.
+ * listed medicine's name, or a strength. Its values are only that name (as printed, where no
+ * list has it) and that strength, as far as each was found; the line itself is its source. A line that only names
+ * a medicine a row already has adds nothing.
  */
 export const missedRows = (
   unread: readonly string[],
@@ -1215,10 +1245,14 @@ export const missedRows = (
     const found = strengthIn(source);
     const strength = found && found !== "open" ? found.text : undefined;
     if (!name && !strength) return [];
+    const nameRead = !name && found && found !== "open" ? nameShaped(source.slice(0, found.at)) : null;
     if (name && !strength && has.has(scanTokens(name).join(" "))) return [];
     return [
       {
-        reading: { values: { ...(name && { name }), ...(strength && { strength }) }, unsure: [] },
+        reading: {
+          values: { ...(name && { name }), ...(nameRead && { nameRead }), ...(strength && { strength }) },
+          unsure: [],
+        },
         source,
         doubt: "missed",
       },
@@ -2167,7 +2201,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             loose = true;
             looseText.push(text);
           }
-          kept.push({ text, line });
+          const another = lone && kept.some((one) => hasDirections(one.text)) ? strengthIn(text) : null;
+          if (another && another !== "open" && strengthOfAnother(text, another.at)) {
+            loose = true;
+            looseText.push(text);
+          } else kept.push({ text, line });
         }
       }
       wrote = "kept";
