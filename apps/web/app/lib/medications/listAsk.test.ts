@@ -285,6 +285,22 @@ describe("two pages labelled as two patients", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
     expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
   });
+
+  it("with no colon after the label too", () => {
+    const rows = asking.readRows({
+      lines: [
+        ...["Patient Name Pat Sample", ...DASHED.slice(0, 2), "Page 1 of 2"].map((text) => ({
+          text,
+          page: 0,
+        })),
+        ...["Patient Name Sam Example", DASHED[2]!].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
 });
 
 describe("a list that gives no directions at all", () => {
