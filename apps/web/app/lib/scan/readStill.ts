@@ -32,9 +32,11 @@ export const readWebPdf = (file: Blob, stop?: AbortSignal) =>
 export const OWN_TEXT_WAIT_MS = 10_000;
 
 /** What a file input takes where the phone can scan: what `prepareFile` can read. */
-export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
+export const PICTURE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
+export const PDF_ACCEPT = "application/pdf";
+export const FILE_ACCEPT = `${PICTURE_ACCEPT},${PDF_ACCEPT}`;
 /** The files that can be read here: any on a phone that scans, a PDF's own text on the website, else none. */
-export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : "application/pdf");
+export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : PDF_ACCEPT);
 
 /** Why a file gave no text. */
 export type StillRefusal =
@@ -126,9 +128,12 @@ export const forOne = <Kind extends string>(
   photo ? { ...text, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) } : text;
 
 /** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
-const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {
+export const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {
   const rows = target.readRows(text);
-  return rows.length ? rows : (target.readMentions?.(text) ?? []);
+  // Lines only offered as rows (`missed`) are no rows read: what the text names is still asked for.
+  if (rows.some((row) => row.doubt !== "missed")) return rows;
+  const mentions = target.readMentions?.(text) ?? [];
+  return mentions.length ? mentions : rows;
 };
 
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */

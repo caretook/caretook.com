@@ -38,6 +38,7 @@ import {
   toChangeTime,
 } from "./medication";
 import { uuidV5 } from "../../../domain/core/uuidV5";
+import { USUAL_TIMES } from "../../../domain/medications/usualTimes";
 
 // Defined with the change entry that records a timing (medication.ts).
 export { passTimingZSchema, type PassTiming } from "./medication";
@@ -108,8 +109,8 @@ export const MEDICATION_PASS_LIMITS = {
 
 /** Every new care group starts with these (`medicationPassService.addDefaults`). */
 export const DEFAULT_PASSES = [
-  { name: "Morning", time: "08:00" },
-  { name: "Evening", time: "20:00" },
+  { name: "Morning", time: USUAL_TIMES.morning },
+  { name: "Evening", time: USUAL_TIMES.evening },
 ] as const;
 
 const passFields = {
@@ -341,6 +342,14 @@ export const withoutPass = (
  * A medication's own schedule edit is unflagged.
  */
 export const PASS_REWRITE_METADATA = "medication:passRewrite";
+
+/**
+ * The upload's flag on an Undo of adding a med time with a medication (the
+ * device's `_metadata` on its delete): one changed, or in another
+ * medication's schedule, since it was added stays. The device can't know: it
+ * may not have synced that yet.
+ */
+export const PASS_UNDO_ADD_METADATA = "medicationPass:undoAdd";
 
 /** One slot of a schedule at its time of day. */
 export type TimedSlot = {

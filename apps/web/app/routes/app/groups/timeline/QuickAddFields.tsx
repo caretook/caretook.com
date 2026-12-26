@@ -37,7 +37,7 @@ export function QuickAddFields({
     value: type,
     label: labelWords({ medicationType }, type, words),
   }));
-  const [type, setType] = useState<MedicationType>("prescription");
+  const [type, setType] = useState<MedicationType | null>(null);
   return (
     <div className="space-y-1" data-quick-add>
       <NameField defaultValue="" names={names} error={issueForIn(words, issues, "name")} />
@@ -55,7 +55,6 @@ export function QuickAddFields({
       <ChoiceGroup
         name={QUICK_ADD_FIELD.type}
         label={t("fields.type")}
-        required
         options={typeOptions}
         value={type}
         onChange={setType}

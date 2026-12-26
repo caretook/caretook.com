@@ -1,7 +1,7 @@
 import type { PickableProvider } from "~/lib/providers/providerPicker";
 
 import { describe, expect, test } from "vitest";
-import { checkedInput, labelRow, unlinked } from "./labelCheck";
+import { checkedInput, checkedMedication, labelRow, unlinked } from "./labelCheck";
 
 const contact = (id: string, name: string, type: PickableProvider["type"]) =>
   ({ id, name, type, deletedAt: null }) as PickableProvider;
@@ -39,9 +39,23 @@ describe("the printed row beside a value in hand", () => {
     pharmacyName: null,
   };
 
-  test("a label that says no type is saved as the form would start it, a prescription; a said type stands", () => {
-    expect(checkedInput(scanned, []).type).toBe("prescription");
+  test("a label with no word on its type is saved with none, as the form would start it; a said type stands", () => {
+    expect(checkedInput(scanned, []).type).toBeNull();
     expect(checkedInput({ ...scanned, type: "otc" }, []).type).toBe("otc");
+  });
+
+  test("the checked label's type is what the label said, else a guess from the values as the check leaves them", () => {
+    const checked = (values: Record<string, string>, type: "otc" | null = null) =>
+      checkedMedication({ ...scanned, type }, { values, unsure: [] }, null).type;
+    // A name sold both ways, and nothing else: none.
+    expect(checked({ name: "Aspirin" })).toBeNull();
+    // A prescription's number typed in the check.
+    expect(checked({ name: "Aspirin", rxNumber: "6104427" })).toBe("prescription");
+    expect(
+      checked({ name: "Aspirin", prescriber: "Dr. R. Placeholder", pharmacy: "Maple Example Pharmacy" }),
+    ).toBe("prescription");
+    // What the label itself said stands over a guess.
+    expect(checked({ name: "Aspirin", rxNumber: "6104427" }, "otc")).toBe("otc");
   });
 
   test("each value has the row(s) it was read from, a contact's under the check's own key", () => {

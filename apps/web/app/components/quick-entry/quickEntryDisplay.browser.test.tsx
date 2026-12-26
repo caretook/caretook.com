@@ -3,6 +3,7 @@ import type { DisplayRead } from "~/lib/scan/displayRead";
 
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { dropDisplaysAside } from "~/lib/scan/displayQueue";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
@@ -78,6 +79,16 @@ const inScan = (name: string) =>
   page
     .elementLocator(document.querySelector("[data-scan-screen]")!)
     .getByRole("button", { name, exact: true });
+/** The toast's Undo, tapped once and at once: Jot opened a moment ago. */
+const tapUndo = async () => {
+  const undo = await found(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-toast] button")].find(
+      (one) => one.textContent === "Undo",
+    ),
+  );
+  undo.click();
+  await expect.poll(() => document.querySelector("[data-toast]:not([data-exiting])")).toBeNull();
+};
 const taken = (within: string) => document.querySelectorAll(`${within} [data-display-photo]`).length;
 const vitals = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ readings: string }>(
@@ -87,6 +98,7 @@ const vitals = (device: Awaited<ReturnType<typeof open>>) =>
 beforeEach(() => {
   capture.reset();
   dropWaitingScans();
+  dropDisplaysAside();
   phone.reads = [];
 });
 
@@ -98,8 +110,10 @@ test("a device's photo on Jot's scanner waits in the strip, is checked over the 
 
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
-  // The check stands in the scanner's place: beside a running camera it would be hidden with the page.
+  // The check stands in the scanner's place, its camera stopped; and it is seen, though the camera ran behind
+  // a hidden page a moment before.
   expect(document.querySelector("[data-scan-screen]")).toBeNull();
+  await expect.element(page.getByRole("button", { name: /^Save/ })).toBeVisible();
   // Cancel goes back to the scanner with the photo kept.
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
@@ -112,6 +126,46 @@ test("a device's photo on Jot's scanner waits in the strip, is checked over the 
   await expect.poll(async () => (await vitals(device)).length).toBe(1);
   expect((await vitals(device))[0]?.readings).toContain("121");
   await expect.poll(() => taken("[data-scan-devices]")).toBe(0);
+});
+
+test("Cancel on Jot's scanner drops the devices' photos behind a toast, and its Undo opens the scanner on them again (B-3989)", async () => {
+  const device = await open(BOTH);
+  await wordless();
+  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+
+  await userEvent.click(inScan("Cancel"));
+  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
+  expect(document.querySelector("[data-display-photo]")).toBeNull();
+  await expect.element(page.getByText("1 photo dropped")).toBeVisible();
+  // The scanner is up again with the photo in its strip, and it saves as it would have.
+  await tapUndo();
+  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await userEvent.click(inScan("Done"));
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect.poll(async () => (await vitals(device)).length).toBe(1);
+  expect((await vitals(device))[0]?.readings).toContain("121");
+});
+
+test("photos a Cancel dropped are gone once the scanner is opened again with no Undo", async () => {
+  await open(BOTH);
+  await wordless();
+  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await userEvent.click(inScan("Cancel"));
+  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
+  await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+  await found(() => document.querySelector("[data-scan-screen]"));
+  expect(document.querySelector("[data-display-photo]")).toBeNull();
+  // The scanner closed again with nothing taken, the first toast's Undo, tapped late, brings nothing back and opens no scanner.
+  await userEvent.click(inScan("Cancel"));
+  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
+  await tapUndo();
+  await expect.poll(() => document.querySelector("[data-toast]")).toBeNull();
+  expect(document.querySelector("[data-scan-screen]")).toBeNull();
+  // And the next scan starts with none.
+  await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+  await found(() => document.querySelector("[data-scan-screen]"));
+  expect(document.querySelector("[data-display-photo]")).toBeNull();
 });
 
 test("a phone that reads no device: a photo with no words is said to have none, and nothing is taken", async () => {

@@ -717,14 +717,67 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 /** A list's page as read: its rows, and the printed lines that tell of a medicine and that no row took. */
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
 
-export const medicationRows = (text: ScanText, lists: LabelLists, today: string): ScanRow<ListedField>[] =>
-  medicationPage(text, lists, today).rows.map((row) =>
+/**
+ * The lines no row took that look like a medicine, a row each for the person to add (`missed`): one that says a
+ * listed medicine's name, or a strength. Its values are only that name and that strength, as far as each was
+ * found; the line itself is its source. A line that only names a medicine a row already has adds nothing.
+ */
+export const missedRows = (
+  unread: readonly string[],
+  { matchName }: Pick<LabelLists, "matchName">,
+  read: readonly ScanRow<ListedField>[] = [],
+): ScanRow<ListedField>[] => {
+  const has = new Set(read.map(({ reading }) => scanTokens(reading.values.name ?? "").join(" ")));
+  return unread.flatMap((source): ScanRow<ListedField>[] => {
+    const said = source.split(/\s+/).map((word) => word.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, ""));
+    // Two words before one: "potassium chloride" is no "potassium".
+    const name = said
+      .flatMap((_, i) => [2, 1].map((count) => said.slice(i, i + count).join(" ")))
+      .flatMap((words) => (words.length >= 4 ? (matchName(words) ?? []) : []))[0];
+    const found = strengthIn(source);
+    const strength = found && found !== "open" ? found.text : undefined;
+    if (!name && !strength) return [];
+    if (name && !strength && has.has(scanTokens(name).join(" "))) return [];
+    return [
+      {
+        reading: { values: { ...(name && { name }), ...(strength && { strength }) }, unsure: [] },
+        source,
+        doubt: "missed",
+      },
+    ];
+  });
+};
+
+/**
+ * The page's rows as read, then the lines that gave none and look like a medicine (`missedRows`). Such a row has a
+ * doubt of its own: nothing that ticks a page's held rows (an answer to its question) ticks it.
+ */
+export const medicationRows = (text: ScanText, lists: LabelLists, today: string): ScanRow<ListedField>[] => {
+  const page = medicationPage(text, lists, today);
+  const rows = page.rows.map((row) =>
     // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
     // From typed text it is as printed.
     text.seen && !row.doubt && !row.reading.values.name && row.reading.values.nameRead
       ? { ...row, reading: named(row.reading, ["name"]), doubt: "unsure" as const, byField: true as const }
       : row,
   );
+  // What no row took: the lines that tell of a medicine, and those that left their page with no sure row.
+  const untaken = new Set([
+    ...page.unread,
+    ...rows.flatMap(({ why }) => (why?.kind === "unread" ? why.lines : [])),
+  ]);
+  const said = (text: string | undefined) => scanTokens(text ?? "").join(" ");
+  // A row held by what stands beside its medicine is that line's row already: the line offers it no second time.
+  const isRead = ({ reading: { values }, source }: ScanRow<ListedField>) =>
+    rows.some(
+      (row) =>
+        row.source.split("\n").includes(source) &&
+        (values.name
+          ? said(row.reading.values.name) === said(values.name)
+          : said(row.reading.values.strength) === said(values.strength)),
+    );
+  return [...rows, ...missedRows([...untaken], lists, rows).filter((row) => !isRead(row))];
+};
 
 export function medicationPage(text: ScanText, lists: LabelLists, today: string): ListedPage {
   const isName = isNameLine(lists.matchName);

@@ -2,10 +2,11 @@ import type { ReviewField, ReviewWords } from "./ScanReview";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { CircleQuestionMark, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { DoubtMark } from "./ScannedMark";
 
 /**
  * The check's rows drawn as cards, a photo each (`ScanReview`'s third way, beside its ticked rows and its short
@@ -174,11 +175,7 @@ export function CardItem<Key extends string>({
                         className="text-warning-ink flex items-center gap-1.5 py-1 text-sm"
                         data-scan-why={key}
                       >
-                        <CircleQuestionMark
-                          aria-hidden="true"
-                          className="size-5 shrink-0"
-                          data-scan-doubt={key}
-                        />
+                        <DoubtMark compact quiet className="size-5" data-scan-doubt={key} />
                         {cards.why(key, row)}
                       </p>
                     )}
@@ -190,13 +187,7 @@ export function CardItem<Key extends string>({
                   <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2">
                     <span className="text-muted min-w-20 grow basis-0 text-sm">{labelOf(field)}</span>
                     <span className="flex items-center gap-2">
-                      {doubt && (
-                        <CircleQuestionMark
-                          aria-hidden="true"
-                          className="text-warning-ink size-5 shrink-0"
-                          data-scan-doubt={key}
-                        />
-                      )}
+                      {doubt && <DoubtMark compact quiet className="size-5" data-scan-doubt={key} />}
                       {open ? (
                         <input
                           className={`input w-24 text-end text-[1.625rem] font-semibold tabular-nums ${said ? "input-error" : ""}`}
@@ -209,7 +200,13 @@ export function CardItem<Key extends string>({
                           data-scan-box={key}
                           onChange={(e) => type(key, e.target.value)}
                           onBlur={() => leave(key)}
-                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return;
+                            // The check may stand inside a form (the vitals form's door): Enter ends the
+                            // typing here and submits nothing under it (B-3972).
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }}
                         />
                       ) : (
                         <button

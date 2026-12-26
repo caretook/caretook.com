@@ -4,20 +4,30 @@ import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
-import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp, Rows3 } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Circle,
+  CircleQuestionMark,
+  ClipboardPaste,
+  FileUp,
+  Image,
+  Rows3,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
-import { FILE_ACCEPT } from "~/lib/scan/readStill";
+import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
+import { DoubtMark } from "./ScannedMark";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
@@ -105,6 +115,12 @@ type Props<Kind extends string> = {
   readers: readonly ScreenReader<Kind>[];
   words: ScanWords;
   takesWords?: boolean;
+  /**
+   * What is scanned here mostly comes as a PDF (a lab report): "Choose a PDF" leads, on the camera's screen and on
+   * the sheet, and the photo is second. A picture the person has gets a button of its own, for the shared "Photo or
+   * PDF" would say PDF twice on one screen. Only where no camera runs (pages alone are read).
+   */
+  pdfFirst?: boolean;
   /** Whether pasted text is one of the ways in beside the camera's: not where the place has its own box (Jot). */
   pastes?: boolean;
   /** What the readers read with is still on its way: a still, or pasted text, waits for it, and the screen says so. */
@@ -150,6 +166,7 @@ function Screen<Kind extends string>({
   readers,
   words,
   takesWords,
+  pdfFirst = false,
   pastes = true,
   loading,
   canCapture,
@@ -162,6 +179,8 @@ function Screen<Kind extends string>({
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
   const [pasting, setPasting] = useState(!canCapture);
+  /** What was last handed to the readers: the hint under "nothing found" fits it. */
+  const [given, setGiven] = useState<ScanGiven>("photo");
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const scan = useScan({
@@ -183,6 +202,7 @@ function Screen<Kind extends string>({
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
+  const picture = useRef<HTMLInputElement>(null);
   const photoButton = useRef<HTMLButtonElement>(null);
   // Whether the still in hand came from the phone's camera: only that one can be taken again, a chosen file can't.
   const [shot, setShot] = useState(false);
@@ -193,6 +213,7 @@ function Screen<Kind extends string>({
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
+    setGiven(givenAs({ file: one }));
     void readFile(one);
   };
   const picked = (input: HTMLInputElement) => {
@@ -262,7 +283,7 @@ function Screen<Kind extends string>({
       ))}
     </ul>
   );
-  const status = <ScanStatus note={note} words={words} pasted={pasting} />;
+  const status = <ScanStatus note={note} words={words} given={given} />;
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
@@ -384,6 +405,51 @@ function Screen<Kind extends string>({
       </Button>
     </span>
   );
+  // The PDF's own foot: until a page is read or kept, choosing one is the way on and there is nothing to be done with.
+  const pdfLeads = pdfFirst && !has && !scan.taken && !kept.length;
+  const choosePdf = (
+    <Button
+      variant={pdfLeads ? "primary" : undefined}
+      icon={FileUp}
+      className={pdfLeads ? undefined : WAY}
+      disabled={busy || shooting}
+      onClick={() => file.current?.click()}
+    >
+      {t("paste.choosePdf")}
+    </Button>
+  );
+  /** With the PDF first, the other ways in: in words while the PDF has the row under them, else icons beside it. */
+  const otherWays = pdfFirst && (
+    <>
+      {pdfLeads ? (
+        <>
+          <Button icon={Camera} className={WAY} disabled={busy || shooting} onClick={() => void shoot()}>
+            {t("photo")}
+          </Button>
+          <Button
+            icon={Image}
+            className={`${WAY} max-[351px]:w-10 max-[351px]:px-0 max-[351px]:[&_svg]:size-6`}
+            disabled={busy || shooting}
+            onClick={() => picture.current?.click()}
+          >
+            {/* The narrowest phones have room for its icon alone, named by the same words. */}
+            <span className="max-[351px]:sr-only">{t("pickPhoto")}</span>
+          </Button>
+        </>
+      ) : (
+        <>
+          {choosePdf}
+          <Button icon={Camera} label={t("photo")} disabled={busy || shooting} onClick={() => void shoot()} />
+          <Button
+            icon={Image}
+            label={t("pickPhoto")}
+            disabled={busy || shooting}
+            onClick={() => picture.current?.click()}
+          />
+        </>
+      )}
+    </>
+  );
   const keptRow = (one: ScanKept, fresh: boolean) => (
     <li key={one.id}>
       <button
@@ -485,11 +551,22 @@ function Screen<Kind extends string>({
       <input
         ref={file}
         type="file"
-        accept={FILE_ACCEPT}
+        // A PDF alone opens the phone's files at once, with no menu of photos first.
+        accept={pdfFirst ? PDF_ACCEPT : FILE_ACCEPT}
         hidden
         data-scan-file=""
         onChange={(e) => picked(e.target)}
       />
+      {pdfFirst && (
+        <input
+          ref={picture}
+          type="file"
+          accept={PICTURE_ACCEPT}
+          hidden
+          data-scan-picture=""
+          onChange={(e) => picked(e.target)}
+        />
+      )}
       {photoInput}
     </>
   );
@@ -511,7 +588,7 @@ function Screen<Kind extends string>({
           title={words.sheet}
           files={
             scan.pdfOnly
-              ? { accept: "application/pdf", pdfOnly: true }
+              ? { accept: PDF_ACCEPT, pdfOnly: true, pdfFirst }
               : { accept: FILE_ACCEPT, pdfOnly: false }
           }
           // An old phone's app reads a PDF too, and is no browser.
@@ -554,6 +631,7 @@ function Screen<Kind extends string>({
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
             if (another) setPasting(false);
+            setGiven("pasted");
             void scan.readPasted(text);
           }}
           onFile={(one) => {
@@ -789,7 +867,8 @@ function Screen<Kind extends string>({
             {fold}
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
-              {(!photoFirst || another) && (
+              {otherWays}
+              {!pdfFirst && (!photoFirst || another) && (
                 <Button
                   ref={photoButton}
                   icon={Camera}
@@ -802,12 +881,14 @@ function Screen<Kind extends string>({
                   {t("photo")}
                 </Button>
               )}
-              <Button icon={FileUp} className={WAY} disabled={busy} onClick={() => file.current?.click()}>
-                {t("file")}
-              </Button>
+              {!pdfFirst && (
+                <Button icon={FileUp} className={WAY} disabled={busy} onClick={() => file.current?.click()}>
+                  {t("file")}
+                </Button>
+              )}
               {/* Words where there is room for them: beside a photo's and a file's buttons, its icon alone, so the
                   three stay on one row and the control is the same in every scanner that has all three. */}
-              {!pastes ? null : !photoFirst || another ? (
+              {!pastes ? null : !photoFirst || another || pdfFirst ? (
                 <Button
                   icon={ClipboardPaste}
                   label={t("paste.open")}
@@ -820,11 +901,13 @@ function Screen<Kind extends string>({
                 </Button>
               )}
             </span>
-            {twoEnds ?? (
+            {(!pdfLeads && twoEnds) || (
               <span className="flex w-full justify-end gap-2">
                 {startOver}
                 <Button onClick={onCancel}>{t("cancel")}</Button>
-                {photoFirst ? (
+                {pdfLeads ? (
+                  choosePdf
+                ) : photoFirst ? (
                   <Button
                     variant="primary"
                     icon={Camera}
@@ -872,18 +955,23 @@ function ScanFieldRow({
   const ticked = value !== undefined;
   const asked = ticked && !!doubt && !settling;
   const reading = ticked && !!doubt && !!settling;
-  const Icon = asked ? CircleQuestionMark : ticked && !reading ? Check : Circle;
+  const Icon = ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
       data-scan-field={asked ? "doubt" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
-      <Icon
-        aria-hidden="true"
-        // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
-        strokeDasharray={reading ? "3.5 3.5" : undefined}
-        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : reading ? "text-muted" : ticked ? "text-success" : "text-muted"}`}
-      />
+      {asked ? (
+        // The one mark of doubt, in the tick's place: the words after the label say it to a screen reader.
+        <DoubtMark compact quiet className="mt-0.5" />
+      ) : (
+        <Icon
+          aria-hidden="true"
+          // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
+          strokeDasharray={reading ? "3.5 3.5" : undefined}
+          className={`mt-0.5 size-4 shrink-0 ${ticked && !reading ? "text-success" : "text-muted"}`}
+        />
+      )}
       <span className="min-w-0">
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
         <span className="sr-only">
@@ -968,16 +1056,23 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
   );
 }
 
-/** How the scan is doing, said as it changes; what went wrong, with a way on. */
-/** What a scan says of how far it is, or what went wrong. */
+/** What the readers were given: a photo (any picture), a file with its own words (a PDF), or pasted text. */
+export type ScanGiven = "photo" | "file" | "pasted";
+export const givenAs = (given: { text: string } | { file: Blob } | null | undefined): ScanGiven =>
+  !given ? "photo" : "text" in given ? "pasted" : given.file.type.startsWith("image/") ? "photo" : "file";
+
+/**
+ * What a scan says of how far it is, or what went wrong, with a way on. The hint after "nothing found" is picked
+ * here, once, by what was given: a sharper photo for a photo, the whole of it for pasted text, none for a file.
+ */
 export function ScanStatus({
   note,
   words,
-  pasted,
+  given,
 }: {
   note: ScanNote;
   words: Pick<ScanWords, "nothing" | "loading">;
-  pasted: boolean;
+  given: ScanGiven;
 }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -996,12 +1091,20 @@ export function ScanStatus({
     return <Message tone="error">{docs(`documents.refused.${note.refusal}`)}</Message>;
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
-  if (note.kind === "noWords" || note.kind === "unreadable")
-    return <Message tone="error">{t(note.kind)}</Message>;
+  const hint = given === "photo" ? ` ${t("photoHint")}` : given === "pasted" ? ` ${t("paste.hint")}` : "";
+  if (note.kind === "unreadable") return <Message tone="error">{t("unreadable")}</Message>;
+  if (note.kind === "noWords")
+    return (
+      <Message tone="error">
+        {t("noWords")}
+        {given === "photo" ? hint : ""}
+      </Message>
+    );
   if (note.kind === "nothing")
     return (
       <Message tone="error">
-        {words.nothing} {t(pasted ? "paste.hint" : "photoHint")}
+        {words.nothing}
+        {hint}
       </Message>
     );
   if (note.kind === "waiting") return null;

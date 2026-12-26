@@ -124,9 +124,18 @@ describe("fillFromScan", () => {
   it("sets the type a label or box says, unless the person chose one", () => {
     expect(fill({ type: "otc" }).type?.value).toBe("otc");
     expect(fill({ type: "otc" }, {}, { touched: { type: true } }).type).toBeUndefined();
-    expect(fill({ strength: "5 mg" }, {}, { before: fill({ type: "otc" }) }).type?.value).toBe(
-      "prescription",
+  });
+
+  it("a later scan that says no type takes the earlier scan's guess away, never the person's own choice", () => {
+    const first = fill({ type: "otc" });
+    expect(fill({ strength: "5 mg" }, {}, { before: first }).type).toBeUndefined();
+    expect(fill({ type: "supplement" }, {}, { before: first }).type?.value).toBe("supplement");
+    // The person chose: the fill keeps what it had, and the form its choice.
+    expect(fill({ strength: "5 mg" }, {}, { before: first, touched: { type: true } }).type).toEqual(
+      first.type,
     );
+    // No scan says one: the fill has none, so the form starts on no type.
+    expect(fill({ strength: "5 mg" }).type).toBeUndefined();
   });
 
   it("picks the contact there is, offers a new one, and leaves a chosen one", () => {
@@ -134,6 +143,16 @@ describe("fillFromScan", () => {
     expect(next.prescriber?.value).toEqual({ id: "ana", newName: "" });
     expect(next.pharmacy?.value).toEqual({ id: null, newName: "Maple Example Pharmacy" });
     expect(fill({ prescriberName: "Ben Sample" }, { prescriberId: "other" }).prescriber).toBeUndefined();
+  });
+
+  it("marks a prescriber and a pharmacy the scan had in doubt, and neither when it had none", () => {
+    const names = { prescriberName: "Dr. Ana Sample, MD", pharmacyName: "Maple Example Pharmacy" };
+    const next = fill({ ...names, doubt: ["prescriberName", "pharmacyName"] });
+    expect(next.prescriber).toEqual({ value: { id: "ana", newName: "" }, scan: 1, doubt: true });
+    expect(next.pharmacy).toMatchObject({ doubt: true });
+    const sure = fill({ ...names, doubt: ["rxNumber"] });
+    expect(sure.prescriber).toEqual({ value: { id: "ana", newName: "" }, scan: 1 });
+    expect(sure.pharmacy).toEqual({ value: { id: null, newName: "Maple Example Pharmacy" }, scan: 1 });
   });
 });
 

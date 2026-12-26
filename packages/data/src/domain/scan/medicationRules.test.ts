@@ -622,6 +622,23 @@ describe("medicationTarget's barcodes and draft", () => {
   const box: ScannedProduct = { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" };
   const codes = (...values: string[]) => values.map((value) => ({ value, kind: "ean13" }));
 
+  it("guesses the type from all that was read: the words, then a prescription's number, then the product", () => {
+    const type = (lines: string[], barcodes: ReturnType<typeof codes> = []) =>
+      target({ "1": box }).read({ lines: linesOf(...lines), barcodes }).values.type;
+    // A name sold both ways, and nothing else: no guess.
+    expect(type(["ASPIRIN 81 MG", "TAKE 1 TABLET DAILY"])).toBeUndefined();
+    expect(type(["ASPIRIN 81 MG", "Drug Facts", "Active ingredient"])).toBe("otc");
+    expect(type(["ASPIRIN 81 MG", "Rx only"])).toBe("prescription");
+    expect(type(["ASPIRIN 81 MG", "TAKE 1 TABLET DAILY", "RX# 8812064"])).toBe("prescription");
+    // A prescription's number says more than the box's code does.
+    expect(type(["ASPIRIN 81 MG", "TAKE 1 TABLET DAILY", "RX# 8812064"], codes("1"))).toBe("prescription");
+    expect(type(["ASPIRIN 81 MG", "TAKE 1 TABLET DAILY"], codes("1"))).toBe("otc");
+    // A name only ever sold by prescription.
+    expect(type(["LISINOPRIL 10 MG", "TAKE 1 TABLET DAILY"])).toBe("prescription");
+    // Another medicine's code in view fills nothing, the type included.
+    expect(type(["OMEPRAZOLE 20 MG", "TAKE 1 CAPSULE DAILY"], codes("1"))).toBeUndefined();
+  });
+
   it("fills name, strength, form and type from one product, over the words read", () => {
     const reading = target({ "1": box }).read({
       lines: linesOf("ASPIRN 80 MG", "TAKE 1 TABLET DAILY"),
@@ -1787,6 +1804,11 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
       ).toEqual(["strength"]);
     // The row's other end was cut: its number stands at the end that wasn't.
     expect(off({ text: "RX 7741203", edge: "left" })).toEqual([]);
+  });
+
+  it("marks no strength whose whole unit ends the cut row, in any spelling", () => {
+    for (const unit of ["MCG", "µg", "UG", "GM", "IU"])
+      expect(off({ text: `LEVOTHYROXINE 50 ${unit}`, edge: "right" }), unit).toEqual([]);
   });
 
   it("marks none in the middle of a cut row, and none that another row says whole", () => {

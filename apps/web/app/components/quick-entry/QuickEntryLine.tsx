@@ -9,7 +9,7 @@ import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { Contact, PillBottle, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { ReadAsMenu, ScanStatus } from "~/components/scan";
+import { givenAs, ReadAsMenu, ScanStatus } from "~/components/scan";
 import { Button, IconButton, IconChip, Message } from "~/components/ui";
 import {
   RECENT_UNDO_TOAST_MS,
@@ -37,6 +37,14 @@ const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = 
 };
 
 /** A line's round icon, by what it is read as: on the line, and on its compact form in the scanner's box. */
+/** Read as a kind and none of it was there: each kind's door says the same sentence. */
+const NONE = {
+  medicationLabel: "jot.none.medicationLabel",
+  medicationList: "medication.nothing",
+  contacts: "contact.nothing",
+  labResults: "labs.nothing",
+} as const;
+
 export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (
   <IconChip icon={ICONS[as].icon} accent={ICONS[as].accent} size={size} />
 );
@@ -83,7 +91,7 @@ export function useLineWords() {
       const reading = toCheck({ ...line, added: undefined, removed: undefined });
       if (!reading)
         return {
-          title: t(`jot.none.${as}`),
+          title: t(NONE[as]),
           under: `${t(line.saved ? "jot.stillNote" : "jot.still")} ${words}`,
         };
       if (reading.rows === "many" && as === "labResults") {
@@ -260,7 +268,7 @@ export function QuickEntryLine({
         <div className="min-w-0 flex-1">
           {line.refused ? (
             <div id={id}>
-              <ScanStatus note={line.refused} words={{ nothing: "" }} pasted={false} />
+              <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />
             </div>
           ) : (
             <>

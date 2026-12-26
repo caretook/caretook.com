@@ -335,7 +335,8 @@ describe("Jot's lines", () => {
     expect(says()).toEqual(["Lisinopril 10 mg", "Medicine label"]);
     expect(review()).toBeNull();
     await userEvent.click(inLine("Check"));
-    await userEvent.click(await found(() => inReview("Add medication").query()));
+    // The group has it: its update is offered first, and adding a second stays.
+    await userEvent.click(await found(() => inReview("Add as a new one").query()));
     await expect.poll(lines).toEqual(["added"]);
     expect((await lisinopril()).length).toBe(before + 1);
     expect(heldScan()).toBeNull();
@@ -418,15 +419,20 @@ describe("Jot's lines", () => {
     expect(document.querySelector("[data-toast]")).toBeNull();
   });
 
-  test("More details saved with the label's pharmacy as a new contact: its Undo says the contact stays", async () => {
+  test.each([
+    ["takes the contact back too", false],
+    ["says the contact stays once something else has used it", true],
+  ])("More details saved with the label's pharmacy as a new contact: its Undo %s", async (_what, used) => {
     const device = await open();
     await scanLabel();
     await userEvent.click(inLine("Check"));
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     const names = async () =>
-      (await device.query<{ name: string }>("SELECT name FROM provider WHERE deleted_at IS NULL")).map(
-        (row) => row.name,
-      );
+      (
+        await device.query<{ name: string }>(
+          "SELECT name FROM provider WHERE deleted_at IS NULL ORDER BY name",
+        )
+      ).map((row) => row.name);
     const before = await names();
     await userEvent.click(
       page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
@@ -434,10 +440,21 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added"]);
     const made = (await names()).filter((name) => !before.includes(name));
     expect(made.length).toBeGreaterThan(0);
+    // Another medication filled at that pharmacy since.
+    if (used)
+      await device.db.powersync.execute(
+        "INSERT INTO medication (id, group_id, name, pharmacy_id) SELECT 'filled-there', ?, 'Metformin', id FROM provider WHERE name = ?",
+        [TEST_GROUP.id, made[0]],
+      );
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
-    // The medication went; what the save made beside it stays, and the toast names it.
-    expect(await names()).toEqual([...before, ...made]);
+    if (!used) {
+      await expect.poll(names).toEqual(before);
+      expect(document.querySelector("[data-toast]")).toBeNull();
+      return;
+    }
+    // The medication went; what is used since stays, and the toast names it.
+    expect(await names()).toEqual([...before, ...made].sort());
     const said = await found(() => document.querySelector("[data-toast]"));
     expect(said.textContent).toContain(made[0]);
   });
@@ -560,7 +577,7 @@ describe("Jot's lines", () => {
     await paste(WORDS.lines);
     await expect.poll(lines).toEqual(["note"]);
     await readAs("Contacts");
-    await expect.poll(() => says()[0]).toBe("No contacts found in this");
+    await expect.poll(() => says()[0]).toBe("No contacts found in this.");
     expect(says()[1]).toContain("It is still here as text.");
     await expect.element(inLine("Add as a note")).toBeVisible();
     await readAs("Note");
@@ -596,8 +613,8 @@ describe("Jot's lines", () => {
     await scanPage(TEAM);
     await expect.poll(lines).toEqual(["contacts"]);
     expect(says()).toEqual(["Contacts", "2 contacts"]);
-    await readAs("Medications");
-    await expect.poll(() => says()[0]).toBe("No medications found in this");
+    await readAs("Medication list");
+    await expect.poll(() => says()[0]).toBe("No medications found in this.");
     expect(capture.read).toEqual(["picture"]);
   });
 

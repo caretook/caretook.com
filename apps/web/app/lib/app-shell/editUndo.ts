@@ -91,6 +91,8 @@ export type RecordEditInput<P extends Fields> = {
   after: P;
   /** The kind's own save, given the changed fields at their prior values. */
   write: (prior: Partial<P>) => Promise<{ ok: boolean }>;
+  /** The screen shows the Undo itself (a line in Jot): no toast, and this save joins no other's action. */
+  quiet?: boolean;
 };
 
 /**
@@ -106,6 +108,7 @@ export function recordEdit<P extends Fields>({
   before,
   after,
   write,
+  quiet,
 }: RecordEditInput<P>): RecentAction<EditUndoData> | null {
   const prior = changedPrior(before, after);
   if (!Object.keys(prior).length) return null;
@@ -120,13 +123,17 @@ export function recordEdit<P extends Fields>({
     data: { prior },
     undo: undoTo(prior),
     toastData: { "data-edit-undo": key },
-    join: {
-      key: `edit:${key}`,
-      // The earlier save's prior wins for a field both changed; the rest add up.
-      merge: (previous) => {
-        const merged = { ...prior, ...previous.data?.prior };
-        return { label, data: { prior: merged }, undo: undoTo(merged) };
-      },
-    },
+    // A screen that shows this Undo itself has one action a save: no toast, and none joined to another's.
+    ...(quiet && { quiet: true }),
+    join: quiet
+      ? undefined
+      : {
+          key: `edit:${key}`,
+          // The earlier save's prior wins for a field both changed; the rest add up.
+          merge: (previous) => {
+            const merged = { ...prior, ...previous.data?.prior };
+            return { label, data: { prior: merged }, undo: undoTo(merged) };
+          },
+        },
   });
 }

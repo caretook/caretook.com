@@ -402,7 +402,6 @@ export const errors = defineNamespace("errors", {
     atLeastOneADay: "At least 1 a day",
     enterName: "Enter a name",
     refillsNegative: "Refills left can't be negative",
-    chooseType: "Choose a type",
     stopBeforeStart: "It can't stop before it started",
     stopReason: "Choose why it was stopped",
     choosePrescriber: "Choose a clinician or practice in this care group",

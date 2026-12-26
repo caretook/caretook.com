@@ -6,6 +6,7 @@ import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labR
 
 import { labDay, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
+import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
 // A scanned lab report on its way into an entry's values. Pure. What was scanned is read by the by-hand
@@ -24,6 +25,12 @@ export const isMaybeLabs = (rows: readonly ScanRow[]) =>
   rows.filter(({ doubt }) => !doubt || doubt === "past").length < 2;
 
 type Values = Partial<Record<LabKey, string>>;
+
+/**
+ * What makes two names one test to a scan: `labTestKey`, and no accents, which one lab prints and another
+ * leaves out ("Ácido úrico", "ACIDO URICO"). For the scan's comparing only: what is stored keeps its own key.
+ */
+export const labScanKey = (name: string) => labTestKey(name).normalize("NFD").replace(/\p{M}/gu, "");
 
 /** The fields a row opens to in the review, named as the by-hand sheet names them. */
 export const labReviewFields = (
@@ -227,12 +234,12 @@ export function offeredDay(
   const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
   const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
     !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
-  const names = new Set(found.filter(sureDay).map(({ reading }) => labTestKey(reading.values.name ?? "")));
+  const names = new Set(found.filter(sureDay).map(({ reading }) => labScanKey(reading.values.name ?? "")));
   const beside =
     days.length === 1 &&
     !asking &&
     found.every((row) => !row.reading.values.day || sureDay(row)) &&
-    dayless.every(({ reading }) => !names.has(labTestKey(reading.values.name ?? "")))
+    dayless.every(({ reading }) => !names.has(labScanKey(reading.values.name ?? "")))
       ? days[0]
       : undefined;
   const own = new Set(dayless.map(({ reading }) => reading.values.dayOffer ?? ""));
@@ -293,23 +300,40 @@ export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): 
 };
 
 /** A test on a day, as "already here" compares them. */
-const onDay = (name: string, day: string) => `${labTestKey(name)}\n${day}`;
+const onDay = (name: string, day: string) => `${labScanKey(name)}\n${day}`;
 
 /** The group's values as "already here" asks for them: each test on each day it has a value. */
 export const labsOnDays = (history: readonly { name: string; day: string }[]): ReadonlySet<string> =>
   new Set(history.map(({ name, day }) => onDay(name, day)));
 
+/** The days of a page's rows, ticked or not, and whether it has rows with none (`planLabSave`'s `undated`). */
+export type LabPageDays = { days: readonly string[]; undated?: boolean };
+
+/**
+ * Whether a row goes into an entry of its own and not the one that takes `mineDay`: a dated row of another day,
+ * on a page with several dates. Rows no day was proved for beside dated ones count as a date of their own. The
+ * one rule for the save (`planLabSave`) and for what the review calls "already here".
+ */
+export const isLabApart = ({ day }: Values, page: LabPageDays, mineDay: string | undefined) =>
+  !!day && day !== mineDay && hasSeveralDates(page);
+const hasSeveralDates = ({ days, undated }: LabPageDays) => {
+  const dates = new Set(days).size;
+  return dates > 1 || (dates === 1 && !!undated);
+};
+
 /**
  * Whether a scanned value is here already: the entry in hand holds the test (an entry holds a test once,
- * whatever day the page prints), or the group has a value for that test on that day in any Lab results entry.
+ * whatever day the page prints) and the row would go into it (not `apart`, `isLabApart`), or the group has a
+ * value for that test on that day in any Lab results entry.
  */
 export const isLabHere = (
   values: Values,
   results: readonly LabResult[],
   onDays: ReadonlySet<string> = new Set(),
+  apart = false,
 ) =>
   !!values.name?.trim() &&
-  (results.some((result) => labTestKey(result.name) === labTestKey(values.name!)) ||
+  ((!apart && results.some((result) => labScanKey(result.name) === labScanKey(values.name!))) ||
     (!!values.day && onDays.has(onDay(values.name, values.day))));
 
 /** What a save is to write, or the row that stops it. */
@@ -340,7 +364,9 @@ export type LabSavePlan =
  *
  * A page no day was proved for has its day said in the review: its rows carry it by then (`settleAll`).
  *
- * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks.
+ * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks. So does
+ * one whose test came into the entry while the review was open (in `entry.results`, not in `entry.opened`): the
+ * review never said it is here.
  */
 export function planLabSave({
   ticked,
@@ -356,18 +382,25 @@ export function planLabSave({
   days: readonly string[];
   /** The page gave a row with no day, in doubt by it as read (looked at since or not): beside a dated row it is another date's. */
   undated?: boolean;
-  entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
+  entry: {
+    isNew: boolean;
+    /** Its values as they are now: the scanned ones go after them. */ results: readonly LabResult[];
+    /** Its values as the review opened, where they may differ. */ opened?: readonly LabResult[];
+    /** A stored entry's own day. */ day?: string;
+  };
   marks: NumberMarks;
   words: ReadMessages & {
     /** More values than one report holds. */ tooMany: string;
     /** A number still in doubt that may be two. */ twoWays: string;
     /** A row with no day proved or said. */ noDay: string;
+    /** A row whose test the entry got meanwhile. */ here: string;
   };
 }): LabSavePlan {
   // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
   const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
   if (open >= 0) return { failed: words.twoWays, row: open };
-  const fresh = entry.isNew && !entry.results.length;
+  // As the review opened, which said where the rows go: a value that came in since doesn't change that.
+  const fresh = entry.isNew && !(entry.opened ?? entry.results).length;
   // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
   // a stored entry has its own, and a row ticked there goes on it.
   // Nor one whose printed date is still asked about, on any entry: its day is the answer's.
@@ -380,16 +413,10 @@ export function planLabSave({
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
   // day takes no dated row then, as with two dates (an older date's column beside an undated Result column).
-  const dates = new Set([...found, ...days]).size;
-  const several = dates > 1 || (dates === 1 && !!undated);
-  const mineDay = !several
-    ? days[0]
-    : fresh
-      ? days.at(-1)
-      : days.includes(entry.day ?? "")
-        ? entry.day
-        : null;
-  const isMine = (values: Values) => !several || !values.day || values.day === mineDay;
+  const page = { days: [...found, ...days], undated };
+  const several = hasSeveralDates(page);
+  const mineDay = !several ? days[0] : fresh ? days.at(-1) : entry.day;
+  const isMine = (values: Values) => !isLabApart(values, page, mineDay);
   /** The rows at `rows` (places among the ticked) read after `held`, or the row that stops them. */
   const read = (rows: readonly number[], held: readonly LabResult[]) => {
     const stored = held.map((result, key) => resultBlock(key, result, marks));
@@ -409,6 +436,15 @@ export function planLabSave({
   };
   const places = ticked.map((_, row) => row);
   const mineRows = places.filter((row) => isMine(ticked[row]!.values));
+  if (entry.opened) {
+    const keys = (results: readonly LabResult[]) => new Set(results.map(({ name }) => labScanKey(name)));
+    const [now, opened] = [keys(entry.results), keys(entry.opened)];
+    const row = mineRows.find((one) => {
+      const key = labScanKey(ticked[one]!.values.name ?? "");
+      return now.has(key) && !opened.has(key);
+    });
+    if (row !== undefined) return { failed: words.here, row };
+  }
   const mine = read(mineRows, entry.results);
   if ("failed" in mine) return mine;
   const others: { day: string; results: LabResult[] }[] = [];
@@ -429,6 +465,13 @@ export function planLabSave({
     others,
   };
 }
+
+/**
+ * An entry's values with a scan's taken out again, for its Undo: only those still as the scan `added` them. One
+ * changed since is somebody's own, and what else the entry holds by now stays.
+ */
+export const withoutScanned = (now: readonly LabResult[], added: readonly LabResult[]) =>
+  now.filter((result) => !added.some((one) => sameValue(one, result)));
 
 /** One scan's readings, as far as joining pages looks at them. */
 type LabPages = { readings: readonly { kind: string; rows: string }[] };

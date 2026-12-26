@@ -15,7 +15,7 @@ export type ReviewRow<Key extends string = string> = {
   source: string;
   /** One record's printed row(s) by value (`ScanRow.from`). */
   from?: Partial<Record<Key, string>>;
-  doubt: "stopped" | "unsure" | "page" | "past" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | "missed" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
   here: Here;
@@ -34,7 +34,14 @@ export type ReviewRow<Key extends string = string> = {
 export type ReviewRules<Key extends string> = {
   /** The field no row is saved without. */
   name: Key;
-  isHere: (values: Partial<Record<Key, string>>) => Here;
+  /**
+   * `page`: every row as it stands with this one, for a kind whose answer hangs on the others (a report's dates).
+   * Left out where the page's one day is taken back (`takeBackAll`): only a new entry asks for it.
+   */
+  isHere: (
+    values: Partial<Record<Key, string>>,
+    page?: readonly Pick<ReviewRow<Key>, "values" | "unsure">[],
+  ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
   /** What two rows of one entry share; empty for a row that is nobody's twin. */
@@ -70,6 +77,7 @@ export function reviewRows<Key extends string>(
   found: readonly ScanRow<Key>[],
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
+  const page = found.map(({ reading }) => reading);
   const rows = found.map(({ reading, source, doubt, byField, from }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
@@ -78,7 +86,7 @@ export function reviewRows<Key extends string>(
     ...(from && { from }),
     doubt: doubt ?? null,
     ...(byField && { byField }),
-    here: rules.isHere(reading.values),
+    here: rules.isHere(reading.values, page),
     twice: false,
     ticked: false,
     edited: false,
@@ -99,7 +107,7 @@ export const weighAgain = <Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] =>
   kept.map((row) => {
-    const here = rules.isHere(row.values);
+    const here = rules.isHere(row.values, kept);
     return here === row.here ? row : { ...row, here, ticked: row.ticked && !here };
   });
 
@@ -132,7 +140,8 @@ export function settleRow<Key extends string>(
  * page's day, for the rows `ids` names): each takes the value, loses that field's doubt, and is weighed again
  * as a row whose value was typed (in the group now? a twin now?). One with nothing left against it is ticked,
  * unless the person took its tick off; one that is in the group or a twin on that day loses its tick, and so
- * does a row it isn't said for that is now the twin of one it is (B-3683). Said
+ * does a row it isn't said for that is now the twin of one it is (B-3683), or in the group by what the page
+ * now is. Said
  * again with another value, the same rows take that. No row counts as edited: nobody looked at it.
  */
 export function settleAll<Key extends string>(
@@ -145,19 +154,18 @@ export function settleAll<Key extends string>(
   const said = rows.map((row) => {
     if (!ids.has(row.id)) return row;
     const values = { ...row.values, [key]: value };
-    return { ...row, values, ...answered(row, key), here: rules.isHere(values) };
+    return { ...row, values, ...answered(row, key) };
   });
   const twice = twins(said, rules);
   return said.map((row, i) => {
-    // A row it isn't said for stays as it is, but for its twin mark, which is worked out afresh over every
-    // row each time: a twin now loses its tick, and one that is a twin no more is weighed again as it opened
-    // (the person's own untick stands).
+    // A row it isn't said for stays as it is, but for its twin mark and whether it is in the group, which are
+    // worked out afresh over every row each time: one that is either now loses its tick, and one that is no
+    // more is weighed again as it opened (the person's own untick stands).
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
     if (!ids.has(row.id)) {
-      if (twice[i]! === row.twice) return row;
-      const now = { ...row, twice: twice[i]! };
-      return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+      if (now.twice === row.twice && now.here === row.here) return row;
+      return { ...now, ticked: !now.unticked && clear(now, rules) };
     }
-    const now = { ...row, twice: twice[i]! };
     return {
       ...now,
       ticked: !now.unticked && (clear(now, rules) || (now.ticked && !now.here && !now.twice)),
@@ -189,7 +197,7 @@ export function editRow<Key extends string>(
   });
   const twice = twins(edited, rules);
   return edited.map((row, i) => {
-    const here = row.id === id ? rules.isHere(row.values) : row.here;
+    const here = row.id === id ? rules.isHere(row.values, edited) : row.here;
     const worse = (here && !row.here) || (twice[i]! && !row.twice);
     // The row just set right is ticked, where nothing is left against it: its name is there now, or the field
     // in doubt has been typed. A row the page itself leaves in doubt (or calls stopped) ticks for nobody: an

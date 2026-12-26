@@ -273,13 +273,14 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("g", "cuff", answers(["cuff", "other", "oximeter"], [good, good, good])),
       photo("h", "cuff", undefined),
       photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n45", "97\n45", "97\n45"]), false),
-      // Two numbers that could each be the other, and a temperature: right, with a mark to look at.
-      photo("n", "oximeter", answers(["oximeter", "oximeter"], ["97\n64", "97\n64", "97\n64"]), false),
+      // Two numbers that could each be the other, the oxygen the lower, and a temperature with no point
+      // written: right, with a mark to look at.
+      photo("n", "oximeter", answers(["oximeter", "oximeter"], ["88\n97", "88\n97", "88\n97"]), false),
       // A temperature with no decimal is given with a mark; a weight's unit is scored where the truth has one.
       photo("j", "thermometer", answers(["thermometer", "thermometer"], ["98", "98", "98"])),
       // A screen that lies sideways in the picture is scored apart.
       {
-        ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["36.8", "36.8", "36.8"])),
+        ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["368", "368", "368"])),
         sideways: true,
       },
       photo("k", "scale", answers(["scale", "scale"], ["70.5 kg", "70.5 kg", "70.5 kg"])),
@@ -292,7 +293,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       ),
       e: { numbers: ["120", "80"] },
       i: { numbers: ["97", "45"] },
-      n: { numbers: ["97", "64"] },
+      n: { numbers: ["88", "97"] },
       j: { numbers: ["98.6"], unit: "F" },
       k: { numbers: ["70.5"], unit: "kg" },
       l: { numbers: ["104"] },

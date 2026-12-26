@@ -9,7 +9,6 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
-  medicationTypeZSchema,
   newError,
   newItemPreview,
   normalizeSchedule,
@@ -21,7 +20,7 @@ import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { scheduleInput, toStoredSchedule, UNKNOWN_SCHEDULE_TEXT } from "./scheduleInput";
 import { asMember } from "./shared";
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, MEDICATION_TYPES } from "@caretook/data/domain";
 
 // add_medication: a member's assistant adds a medication with its type and
 // schedule, current or past (completed or discontinued, by the service's
@@ -50,9 +49,12 @@ const input = z.object({
     .min(1)
     .max(MEDICATION_LIMITS.name)
     .describe('The medication\'s name, as on the label: "Lisinopril", "Vitamin D3".'),
-  type: medicationTypeZSchema.describe(
-    "Required: prescription, otc (over the counter), supplement or other. Ask the member when it isn't clear.",
-  ),
+  type: z
+    .enum(MEDICATION_TYPES)
+    .optional()
+    .describe(
+      "prescription, otc (over the counter), supplement or other. Leave it out when it isn't clear: a medication needs no type.",
+    ),
   strength: text(MEDICATION_LIMITS.strength, 'The strength: "10 mg", "500 mg/5 mL".'),
   form: z.enum(MEDICATION_FORMS).optional().describe("Its form."),
   dose: text(MEDICATION_LIMITS.dose, 'The usual dose each time: "1 tablet", "5 mL".'),

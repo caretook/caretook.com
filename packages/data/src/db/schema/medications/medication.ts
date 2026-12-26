@@ -429,12 +429,9 @@ const medicationFields = {
     .nullish()
     .transform((v) => v ?? null),
   rxNumber: optionalText(MEDICATION_LIMITS.rxNumber),
-  // Nullable here (older rows, uploads from older builds); the forms require it.
+  // Optional everywhere: a name alone is a medication, and a scan sets a type only when it can tell.
   type: optionalEnum(MEDICATION_TYPES),
 };
-
-/** A type, required: what the medication form (and the Dose sheet's quick add) ask for. */
-export const medicationTypeZSchema = z.enum(MEDICATION_TYPES, { error: "Choose a type" });
 
 type StatusFields = {
   status: MedicationStatus;
@@ -479,15 +476,6 @@ export const medicationContentZSchema = z
   .transform(clearStopFields);
 export type MedicationContent = z.output<typeof medicationContentZSchema>;
 export type MedicationContentInput = z.input<typeof medicationContentZSchema>;
-
-/**
- * A medication's content as the medication form saves it: the same rules,
- * and a type is required (an old medication with none must be given one).
- */
-export const medicationFormContentZSchema = z
-  .object({ ...medicationFields, type: medicationTypeZSchema })
-  .superRefine(statusRules)
-  .transform(clearStopFields);
 
 /** Create input. `id` may come from an offline device; `recipientId` defaults to the group's recipient. */
 export const medicationCreateZSchema = z

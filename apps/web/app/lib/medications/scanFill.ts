@@ -95,7 +95,7 @@ const PICKERS = {
 /**
  * The form's fill after a scan. `posted`: the form as it stands. `before`: what
  * an earlier scan put in it. `touched`: whether the person chose the type or the
- * schedule, which are never empty.
+ * schedule, which a scan then leaves alone.
  */
 export function fillFromScan({
   scan,
@@ -134,11 +134,19 @@ export function fillFromScan({
     const last = before[role]?.value;
     if ((isId || isNew) && (isId !== (last?.id ?? "") || isNew !== last?.newName)) continue;
     const value = suggestProvider(providers, role, scan[from]);
-    if (value.id || value.newName || isId || isNew) fill[role] = { value, scan: turn };
+    if (value.id || value.newName || isId || isNew)
+      fill[role] = {
+        value,
+        scan: turn,
+        ...((value.id || value.newName) && scan.doubt?.includes(from) && { doubt: true }),
+      };
   }
 
-  if (!touched.type && (scan.type || before.type))
-    fill.type = { value: scan.type ?? "prescription", scan: turn };
+  // The latest scan's guess at the type, or none: one that says none takes an earlier scan's guess away.
+  if (!touched.type) {
+    if (scan.type) fill.type = { value: scan.type, scan: turn };
+    else delete fill.type;
+  }
   // The schedule goes with the directions read: not beside directions the person typed.
   if (!touched.schedule && (filled.has("directions") || !now(FIELD.directions)))
     fill.schedule = {

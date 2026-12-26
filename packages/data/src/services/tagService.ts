@@ -15,7 +15,7 @@ import {
   tagRow,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, tagModel } from "../models";
+import { careGroupMemberModel, recordTagModel, tagModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { invalid } from "./invalid";
 
@@ -190,4 +190,33 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const res = await tagModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (!isError(res) || res.code !== "baseModel:remove:nothingRemoved") return res;
     return refusedOrGone(ctx, tx, id);
+  }, ctx);
+
+/**
+ * Undo of adding a record with a tag name new to the group (a device's flagged
+ * delete, `TAG_UNDO_ADD_METADATA`): the tag goes again if the actor made it,
+ * unless it was renamed or recolored, or is on any record, since; then it
+ * stays, and nothing is written. Theirs to take back whatever their role:
+ * nothing else has had it, and deleting any other tag is still an owner's
+ * (`remove`). The record's own link is gone by then: its Undo uploads first.
+ * The tag's row is locked, so a new link to it waits.
+ */
+export const undoAdd = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    if (!ctx.authUser) return rejectError(null);
+    const mine = await tagModel.lockMine([id], ctx.authUser.id, tx);
+    if (isError(mine)) return mine;
+    if (!mine.length) return null;
+    // Scoped to the actor: one who has left the group since sees none.
+    const tag = await tagModel.getById(id, { ...ctx, tx });
+    if (isError(tag)) return tag;
+    if (!tag || tag.updatedAt !== tag.createdAt) return null;
+    const links = await recordTagModel.list({
+      ...system(tx),
+      filter: { tagId: { type: "eq", value: tag.id } },
+    });
+    if (isError(links)) return links;
+    if (links.data.length) return null;
+    const removed = await tagModel.remove({ ...system(tx), filter: { id: { type: "eq", value: tag.id } } });
+    return isError(removed) ? removed : null;
   }, ctx);

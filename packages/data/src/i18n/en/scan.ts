@@ -47,6 +47,8 @@ export const scan = defineNamespace("scan", {
   cancel: "Cancel",
   file: "Photo or PDF",
   photo: "Take a photo",
+  // Beside "Choose a PDF" where the PDF leads (a lab report): a photo or screenshot the person has.
+  pickPhoto: "Pick a photo",
   // Over the live camera when it sees a whole page, with `photo` as the way on.
   // The camera's switch, and what its box says before anything is read.
   kind: {
@@ -75,7 +77,8 @@ export const scan = defineNamespace("scan", {
   },
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
-  noWords: "No words found in that file. Try a sharper photo.",
+  // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
+  noWords: "No words found in that file.",
   unreadable: "Couldn't read that file. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
   restricted: "This phone doesn't allow the camera. You can use a photo or PDF.",
@@ -86,11 +89,15 @@ export const scan = defineNamespace("scan", {
   // Text pasted in place of a scan: the only way in where the phone or the browser can't scan.
   paste: {
     button: "Paste a list",
-    buttonPdf: "Paste a list or use a PDF",
+    // The website's one name for the way in, at every door.
+    buttonPdf: "Paste or use a PDF",
     open: "Paste text",
     // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
     dropPdf: "Paste it, or drop a PDF here",
     orPdf: "Paste it, or choose a PDF",
+    // Where the PDF leads (a lab report).
+    pdfFirstDrop: "Drop the PDF here, or paste it",
+    pdfFirst: "Choose the PDF, or paste it",
     orFile: "Paste it, or choose a file",
     only: "Paste it here",
     starts: "Reading starts by itself.",
@@ -105,10 +112,12 @@ export const scan = defineNamespace("scan", {
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
   },
-  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  mark: { scanned: "Scanned", proposed: "Proposed: check it", doubt: "Not sure: check it" },
   // The form after a label's scan, once: no field is called confirmed.
   filled: {
     line: "Filled from your scan: compare with the label.",
+    // Before the names of the fields the scan wasn't sure of, each a button to its field.
+    check: "Check:",
     heard_one: "Filled {{count}} field from your scan: compare with the label.",
     heard_other: "Filled {{count}} fields from your scan: compare with the label.",
   },
@@ -132,8 +141,6 @@ export const scan = defineNamespace("scan", {
     checkThese: "Check these ({{n}})",
     addDetail: "Add a detail",
     pickDay: "Pick the day first",
-    toCheck_one: "{{count}} to check",
-    toCheck_other: "{{count}} to check",
     noName: "Needs a name",
     source: "It says:",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
@@ -153,9 +160,14 @@ export const scan = defineNamespace("scan", {
     // The review's two parts, each with how many it holds.
     ticked: "Ticked to add ({{count}})",
     unticked: "Not ticked: look closer ({{count}})",
-    // Under the last row: it ticks every row with nothing against it, and says how many it leaves for a look.
+    // Where some of them ask nothing (already here): the rows say why, each for itself.
+    untickedPlain: "Not ticked ({{count}})",
+    // Under the last row: it ticks every row with nothing against it.
     tickAll: "Tick all {{n}}",
     untickAll: "Untick all",
+    // The foot's count, once: rows not settled yet; of one record, values with a "?".
+    // Over a list's lines that gave no row and look like a medicine, each offered as a row to add.
+    missed: "Not read: tap to add ({{count}})",
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
@@ -172,6 +184,7 @@ export const scan = defineNamespace("scan", {
   check: {
     title: "Check this medication",
     line: "Compare with the label, then add.",
+    lineUpdate: "Compare with the label, then update.",
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
@@ -180,6 +193,15 @@ export const scan = defineNamespace("scan", {
     doubt: "Not read surely. Compare it with the label.",
     from: "From the label:",
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
+    // A refill's label of a medication the group has: what it would change there, in place of adding a second.
+    refill: "{{name}} is already in your medications. This label would update it:",
+    refillNone: "{{name}} is already in your medications, and this label says nothing new about it.",
+    update: "Update",
+    addNew: "Add as a new one",
+    // One change, as shown, and as a screen reader says it.
+    change: "{{from}} → {{to}}",
+    changeHeard: "{{label}}: was {{from}}, now {{to}}",
+    changeNewHeard: "{{label}}: now {{to}}",
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {
@@ -190,7 +212,7 @@ export const scan = defineNamespace("scan", {
     how: "Hold it back to fit the outline. You don't need to read it.",
     // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
     howStill: "Take a photo of a medication list, or pick one you have.",
-    nothing: "Nothing here looks like a medication.",
+    nothing: "No medications found in this.",
     loading: "Getting the medicine names…",
   },
   list: {
@@ -208,9 +230,9 @@ export const scan = defineNamespace("scan", {
   contact: {
     button: "Scan",
     title: "Scan contacts",
-    sheet: "Add from a photo of contacts",
+    sheet: "Add from a list of contacts",
     how: "Take a photo of a care team list, a staff list, a discharge sheet or a card, or pick one you have.",
-    nothing: "Nothing here looks like a contact.",
+    nothing: "No contacts found in this.",
   },
   // An Undo of a scan's add that left some of it.
   undoKept: "Some were changed or used since, so they stay.",
@@ -218,6 +240,7 @@ export const scan = defineNamespace("scan", {
   undoStays: {
     contact: "{{name}} stays in Contacts.",
     medTime: "The med time “{{name}}” stays.",
+    tag: "The tag “{{name}}” stays.",
     two: "{{a}} and {{b}} stay.",
     three: "{{a}}, {{b}} and {{c}} stay.",
     more: "{{a}}, {{b}} and {{count}} more stay.",
@@ -231,12 +254,12 @@ export const scan = defineNamespace("scan", {
   },
   // A lab report, from a Lab results entry: its values are checked row by row, then saved to the entry.
   labs: {
-    button: "Scan report",
+    button: "Scan",
     paste: "Paste a report",
     title: "Scan a lab report",
     sheet: "Add from a lab report",
-    how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
-    nothing: "Nothing here looks like a lab result.",
+    how: "The PDF from your portal reads best.",
+    nothing: "No lab results found in this.",
     found: "Results found",
     // The line under the review's title: which day the results go under.
     leadDay_one: "{{day}} · {{count}} result. Tap a value to fix it.",
@@ -323,13 +346,8 @@ export const scan = defineNamespace("scan", {
     // How much text a line holds, and its first words: 14 lines · “Visit summary Aug 11”.
     words_one: "{{count}} line · “{{first}}”",
     words_other: "{{count}} lines · “{{first}}”",
-    // Read as this and nothing of it was there.
-    none: {
-      medicationLabel: "No medicine label found in this",
-      medicationList: "No medications found in this",
-      contacts: "No contacts found in this",
-      labResults: "No lab results found in this",
-    },
+    // Read as a label and none was there. The other kinds say their door's own sentence (`<kind>.nothing`).
+    none: { medicationLabel: "No medicine label found in this." },
     still: "It is still here as text.",
     stillNote: "Your note stays as it is.",
     cut: "Longer than one note: its last lines will be left out.",
@@ -338,13 +356,6 @@ export const scan = defineNamespace("scan", {
     waiting: "{{count}} to check",
     // The way it is read, and the others to pick from.
     readAs: "Read as",
-    as: {
-      medicationLabel: "Medicine label",
-      medicationList: "Medications",
-      contacts: "Contacts",
-      labResults: "Lab results",
-      note: "Note",
-    },
     // On a note just added: read its words for something else.
     readNoteAs: "Read as…",
     // The PDF a line was read from, kept only when ticked.
@@ -400,7 +411,8 @@ export const scan = defineNamespace("scan", {
     why: {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
-      look: "Check it against the photo.",
+      point: "Check the decimal point against the photo.",
+      swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },
   },
