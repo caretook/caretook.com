@@ -178,6 +178,38 @@ const undecided = (values: Values, unsure: readonly LabKey[], marks: NumberMarks
 export const isTwoWays = (key: LabKey, values: Values, marks: NumberMarks) =>
   isNumberKey(key) && understood(values, key) === null && numberReadings(values[key] ?? "", marks).length > 1;
 
+/** Whether a printed number's mark parts thousands, by the number the page's own marks make of it. */
+const partsThousands = (printed: string, mark: string, number: number) =>
+  Number(printed.replace(mark === "," ? /\./g : /,/g, "").replace(mark, ".")) !== number;
+
+/**
+ * A row's values after the person typed one of its numbers (`ReviewRules.edited`), and the numbers in doubt by
+ * it. What the reader understood of the number is gone for good: the same words typed again are read as this
+ * device reads them, and are in doubt where that is one of two numbers. And where the typed number uses a mark
+ * as a decimal's that the page's own numbers part thousands with ("2,4" beside "2,150 - 2,550"), one of the two
+ * is not what it looks: what was understood of the row's other numbers with that mark goes too, and each is
+ * asked about.
+ */
+export const labEdited = (
+  values: Values,
+  key: LabKey,
+  marks: NumberMarks,
+): { values: Values; unsure: LabKey[] } => {
+  if (!isNumberKey(key)) return { values, unsure: [] };
+  const now = { ...values };
+  delete now[`${key}Is`];
+  const typed = now[key] ?? "";
+  // A number the form can't tell ("1,200" in English) it refuses itself.
+  if (readTyped(typed, marks).is !== "number") return { values: now, unsure: [] };
+  const mark = markOf(typed);
+  const other = NUMBERS.filter((one) => {
+    const number = understood(now, one);
+    return !!mark && number !== null && now[one]!.includes(mark) && partsThousands(now[one]!, mark, number);
+  });
+  for (const one of other) delete now[`${one}Is`];
+  return { values: now, unsure: [...(isTwoWays(key, now, marks) ? [key] : []), ...other] };
+};
+
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
  * comma may part thousands) is unsure in that value, shown as printed for the person to retype.

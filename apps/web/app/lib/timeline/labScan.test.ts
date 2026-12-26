@@ -4,6 +4,7 @@ import type { LabResult } from "@caretook/data/schema";
 import { labTarget } from "@caretook/data/domain";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
+import { editRow, reviewRows } from "../scan/reviewRows";
 import { numberMarks } from "./labResultsForm";
 import {
   asksDay,
@@ -13,6 +14,7 @@ import {
   isLabHere,
   isTwoWays,
   labDaysAsked,
+  labEdited,
   labReportGrows,
   labScanKey,
   labsOnDays,
@@ -767,5 +769,88 @@ describe("offeredDay", () => {
     expect(
       offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
     ).toBeUndefined();
+  });
+});
+
+describe("a scanned number set right by hand (B-3687)", () => {
+  const CALCIUM = {
+    name: "Calcio",
+    result: "2,350",
+    low: "2,150",
+    high: "2,550",
+    unit: "mmol/L",
+    resultIs: "2,350\n2350",
+    lowIs: "2,150\n2150",
+    highIs: "2,550\n2550",
+  };
+  const review = (locale: string) => {
+    const marks = numberMarks(locale);
+    const rules = {
+      name: "name" as const,
+      isHere: () => false as const,
+      same: () => "",
+      edited: (values: Partial<Record<LabKey, string>>, key: LabKey) => labEdited(values, key, marks),
+    };
+    let rows = reviewRows<LabKey>(
+      [{ reading: { values: CALCIUM, unsure: [] }, source: "Calcio 2,350 (2,150 - 2,550)" }],
+      rules,
+    );
+    return {
+      row: () => rows[0]!,
+      edit: (key: LabKey, typed: string) => (rows = editRow(rows, 0, key, typed, rules)),
+      save: () =>
+        planLabSave({
+          ticked: rows,
+          days: [],
+          entry: { isNew: false, results: [] },
+          marks,
+          words,
+        }),
+    };
+  };
+
+  it("typed with the page's thousands mark as a decimal's, both ends of the range are asked about", () => {
+    const { row, edit, save } = review("de-DE");
+    expect(row().ticked).toBe(true);
+    edit("result", "2,4");
+    expect(row()).toMatchObject({ ticked: false, doubt: "unsure", byField: true, unsure: ["low", "high"] });
+    expect(save()).toEqual({ failed: "two ways", row: 0 });
+    // The page's own words typed again are read as this device reads them: asked about too.
+    edit("result", "2,350");
+    expect([...row().unsure].sort()).toEqual(["high", "low", "result"]);
+  });
+
+  it("the same words typed at once after the scan's are the person's, never the reader's number again", () => {
+    expect(labEdited({ ...CALCIUM, low: "150", high: "250" }, "result", numberMarks("de-DE"))).toEqual({
+      values: {
+        name: "Calcio",
+        result: "2,350",
+        low: "150",
+        high: "250",
+        unit: "mmol/L",
+        lowIs: "2,150\n2150",
+        highIs: "2,550\n2550",
+      },
+      unsure: ["result"],
+    });
+  });
+
+  it("in the page's own form nothing is asked, and the range stays as it was understood", () => {
+    const { row, edit, save } = review("en-US");
+    for (const typed of ["2,400", "2400"]) {
+      edit("result", typed);
+      expect(row(), typed).toMatchObject({ ticked: true, unsure: [], values: { lowIs: "2,150\n2150" } });
+    }
+    expect(save()).toMatchObject({ mine: [{ name: "Calcio", value: 2400, low: 2150, high: 2550 }] });
+  });
+
+  it("an edit of its name or its unit says nothing of the numbers", () => {
+    const { row, edit } = review("de-DE");
+    edit("unit", "mg/dL");
+    edit("name", "Calcio total");
+    expect(row()).toMatchObject({
+      ticked: true,
+      values: { resultIs: CALCIUM.resultIs, lowIs: CALCIUM.lowIs, highIs: CALCIUM.highIs },
+    });
   });
 });

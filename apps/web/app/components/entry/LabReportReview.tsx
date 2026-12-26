@@ -23,6 +23,7 @@ import {
   isLabHere,
   isTwoWays,
   labDaysAsked,
+  labEdited,
   labReviewFields,
   labScanKey,
   numberPicks,
@@ -112,6 +113,7 @@ export function LabReportReview({
     holds: (key, values) =>
       isTwoWays(key, values, marks) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
+    edited: (values, key) => labEdited(values, key, marks),
     // Rows under two dates still asked about are no twins: each has its own date, whatever day it is.
     same: ({ name, day, dayAsked, dayApart }) =>
       name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? dayApart ?? ""}` : "",
