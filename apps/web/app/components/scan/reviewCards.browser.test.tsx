@@ -223,8 +223,13 @@ test("a value that is a choice among a few is picked by a chip, and Save waits f
   expect(card(0).querySelector('[data-scan-why="unit"]')).not.toBeNull();
   await button("Unit B").click();
   await expect.element(button("Unit B")).toHaveAttribute("aria-pressed", "true");
+  // While the Save is on its way the chips are off: a unit tapped then would not be the one written (B-3965).
+  let land = (_: ReviewSaved) => {};
+  save.mockImplementationOnce(() => new Promise<ReviewSaved>((done) => (land = done)));
   await button("Save").click();
   await expect.poll(() => save.mock.calls.length).toBe(1);
+  await expect.element(button("Unit A")).toBeDisabled();
+  land({ ok: true });
   const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
   expect(rows[0]?.values).toEqual({ kind: "weighed", unit: "b" });
 });
