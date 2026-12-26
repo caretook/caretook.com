@@ -170,6 +170,8 @@ export const joinedAmounts = (
     tokens.slice(from, to - 1).some((token) => /[,;:.!?)]$/.test(token.raw));
   const ends = (to: number) => {
     if (to >= words.length || /[,;:.!?)]$/.test(tokens[to - 1]!.raw)) return true;
+    // "one and a half an hour ago".
+    if (/^an? (?:minute|hour|day|week) ago$/.test(words.slice(to, to + 3).join(" "))) return true;
     if (words[to] !== "of" && words[to] !== "de") return AFTER_AMOUNT.has(words[to]!);
     // "a tablet and a half of it", never "… of her lunch": that half is no dose.
     const of = to + (WHOSE.has(words[to + 1] ?? "") ? 2 : 1);

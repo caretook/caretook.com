@@ -88,6 +88,7 @@ test.each([
   ["gave metformin, one and a half", "one and a half tablets"],
   // The 3 is the medication's name.
   ["gave omega 3 1/2", "1/2 capsule"],
+  ["gave metformin one and a half an hour ago", "one and a half tablets"],
   // What it was for is no score.
   ["gave metformin about 1 1/2 tablets", "1 1/2 tablets", "about"],
 ])("a count beside the medication takes the usual dose's unit: %s", (line, amount, note?: string) => {
@@ -103,6 +104,23 @@ test.each([
   "gave metformin 0,5ml",
   // A part of one left over, however it was said.
   "gave metformin 1 1/2 crushed",
+  "gave metformin 1 1/2 a day",
+  "gave metformin one and a half crushed",
+  "gave metformin 1 and a half a day",
+  "gave between 1 and 2 metformin with food",
+  "gave metformin 1 tablet and another half an hour ago",
+  "gave metformin 1 tablet plus another half an hour ago",
+  "gave metformin 1 tablet and later a half crushed",
+  "gave metformin 1 1/2 the usual",
+  "gave metformin 1 1/2 hours ago",
+  "gave metformin 1-1½ tablets",
+  "gave 1-2 metformin",
+  "gave 1/2-1 metformin",
+  "gave metformin 1-2 crushed",
+  "gave metformin 1/2-1 crushed",
+  "gave metformin 1 tablet and one more half at 9 this morning with her breakfast",
+  "gave metformin 1 tablet and then another half a tablet about an hour after that",
+  "gave metformin 1 tablet and another half for the pain",
   // An hour and half a tablet, or eight and a half.
   "gave metformin around 8 1/2 tablet",
   "gave metformin by 9 1/2 tablet",
@@ -150,6 +168,9 @@ test.each([
   ["gave metformin 2 tablets pain 4/5", "2 tablets"],
   ["gave metformin 1 tablet a quarter after 8", "1 tablet"],
   ["gave metformin 1 3 times today", "1 tablet"],
+  ["gave metformin 1 tablet and walked 1/2 mile", "1 tablet"],
+  ["gave metformin 1 tablet, 1/2 done with laundry", "1 tablet"],
+  ["gave metformin between 8 and 9 tonight", "2 tablets"],
   ["gave metformin 1 tablet 1-2 hours ago", "1 tablet"],
   ["gave 1 tablet of metformin between 8 and 9", "1 tablet"],
   ["gave metformin 1 tablet but she ate half", "1 tablet"],
@@ -167,6 +188,16 @@ test.each(["1½ tablets", "1 1/2 tablets", "one and a half tablets", "a tablet a
     expect(dose(`gave metformin for pain ${amount}`)[0]).toBe(amount);
   },
 );
+
+test.each([
+  "bad headache, one and a half tablets of metformin",
+  "she had a headache so I gave her one and a half tablet of metformin",
+  "gave metformin with food since she had pain 1 1/2 tablets",
+  "pain, gave one and a half tablet of metformin",
+])("a count after a symptom is the dose's: %s", (line) => {
+  const amounts = read(line).flatMap((r) => r.actions.map((a) => (a.type === "logDose" ? a.amount : null)));
+  expect(amounts.some((amount) => /^(?:one and a half|1 1\/2) tablets?$/.test(amount ?? ""))).toBe(true);
+});
 
 test("a half asked about stays in the note the line may be instead", () => {
   const { readings } = parseQuickEntry("gave metformin 1 tablet and another half", context).parts[0]!;
