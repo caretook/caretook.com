@@ -1,12 +1,14 @@
 import type { DisplaySetsPlugin, SetDone, SheetAsker } from "./displaySetRun";
 
 import { useEffect, useRef, useState } from "react";
+import { runPapers } from "./paperSummaryRead";
 import { Button } from "~/components/ui";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import {
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  SITTING_BUTTON,
   CUT_SET,
   CUT_TEXT_BUTTON,
   GUIDE_SET,
@@ -153,18 +155,17 @@ export function DisplaySetRead() {
    * `folder`: a display set's; null for every set of made-up pages; with `sheets`, the sheets' folder or the
    * cuts', read by the model or as text.
    */
-  async function read(folder: string | null, sheets?: "model" | "text" | "doc") {
-    if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
+  /** One read to its end: the line to show after it. */
+  async function run(folder: string | null, sheets?: "model" | "text" | "doc"): Promise<string> {
+    if (reading.current) return "A read is still finishing its picture. Try again in a moment.";
     reading.current = true;
-    setBusy(true);
-    setSaid("Reading… the screen stays on by itself.");
     try {
       const now = () => performance.now() / 1000;
       const hooks = { say: setSaid, left: () => left.current };
       let done: SetDone | undefined;
       if (sheets === "model" && folder) {
         const here = await displayModel();
-        if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
+        if (!here.model) return NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.";
         const { DisplaySets, SheetRead } = await load();
         done = await readSheetSet(
           DisplaySets,
@@ -174,7 +175,7 @@ export function DisplaySetRead() {
         );
       } else if (sheets === "doc" && folder) {
         const { DisplaySets, DocumentRead } = await load();
-        if (!(await DocumentRead.here()).here) return setSaid(NO_DOCUMENT_READER);
+        if (!(await DocumentRead.here()).here) return NO_DOCUMENT_READER;
         done = await readTextSet(
           DisplaySets,
           { read: (picture) => DocumentRead.read({ picture }), now },
@@ -201,7 +202,7 @@ export function DisplaySetRead() {
         done ??= { failed: "none" };
       } else {
         const here = await displayModel();
-        if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
+        if (!here.model) return NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.";
         done = await readSet(
           (await load()).DisplaySets,
           { hold: holdPicture, ask: askPicture, hint: askHinted, drop: dropPicture, now },
@@ -209,17 +210,37 @@ export function DisplaySetRead() {
           hooks,
         );
       }
-      setSaid("failed" in done ? (FAILED[done.failed] ?? `Stopped (${done.failed}).`) : doneLine(done));
+      return "failed" in done ? (FAILED[done.failed] ?? `Stopped (${done.failed}).`) : doneLine(done);
     } catch {
-      setSaid("This build can't read a set.");
+      return "This build can't read a set.";
     } finally {
       reading.current = false;
-      setBusy(false);
     }
+  }
+  async function read(folder: string | null, sheets?: "model" | "text" | "doc") {
+    setBusy(true);
+    setSaid("Reading… the screen stays on by itself.");
+    setSaid(await run(folder, sheets));
+    setBusy(false);
+  }
+  /** A sitting's one tap: the glucose set, then the made-up papers, each line kept on the screen. */
+  async function sitting() {
+    setBusy(true);
+    setSaid("Reading… the screen stays on by itself.");
+    const glucose = `Glucose: ${await run(DISPLAY_SETS.glucose.phone)}`;
+    setSaid(glucose);
+    const papers = left.current
+      ? "not started."
+      : await runPapers({ say: (line) => setSaid(`${glucose} Papers: ${line}`), left: () => left.current });
+    setSaid(`${glucose} Papers: ${papers}`);
+    setBusy(false);
   }
 
   return (
     <section className="flex flex-col gap-2">
+      <Button variant="primary" className="min-h-16 text-xl" disabled={busy} onClick={() => void sitting()}>
+        {SITTING_BUTTON}
+      </Button>
       <h2 className="text-sm font-semibold">Read with the app's own reader</h2>
       <div className="flex flex-wrap gap-2">
         {DISPLAY_SET_NAMES.map((set) => (

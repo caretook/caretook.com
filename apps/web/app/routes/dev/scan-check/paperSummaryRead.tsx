@@ -22,6 +22,32 @@ const load = () =>
 /** One read at a time, whichever mount of this screen began it: a read goes on to the end of its paper. */
 const reading = { current: false };
 
+/**
+ * Summarizes every waiting paper, the screen kept on, and answers the line to show at its end. For this
+ * screen's own button and for the sitting's one tap (displaySetRead.tsx).
+ */
+export async function runPapers(hooks: { say(line: string): void; left(): boolean }): Promise<string> {
+  if (reading.current) return "A read is still finishing its paper. Try again in a moment.";
+  reading.current = true;
+  try {
+    const { PaperSummary, DisplaySets } = await load();
+    await DisplaySets.awake({ on: true }).catch(() => undefined);
+    try {
+      const done = await summarizePapers(PaperSummary, PAPER_FOLDER, {
+        ...hooks,
+        now: () => performance.now() / 1000,
+      });
+      return papersLine(done);
+    } finally {
+      await DisplaySets.awake({ on: false }).catch(() => undefined);
+    }
+  } catch {
+    return "This build can't summarize a paper.";
+  } finally {
+    reading.current = false;
+  }
+}
+
 export function PaperSummaryRead() {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,29 +62,10 @@ export function PaperSummaryRead() {
   }, []);
 
   async function read() {
-    if (reading.current) return setSaid("A read is still finishing its paper. Try again in a moment.");
-    reading.current = true;
     setBusy(true);
     setSaid("Reading… the screen stays on by itself.");
-    try {
-      const { PaperSummary, DisplaySets } = await load();
-      await DisplaySets.awake({ on: true }).catch(() => undefined);
-      try {
-        const done = await summarizePapers(PaperSummary, PAPER_FOLDER, {
-          say: setSaid,
-          left: () => left.current,
-          now: () => performance.now() / 1000,
-        });
-        setSaid(papersLine(done));
-      } finally {
-        await DisplaySets.awake({ on: false }).catch(() => undefined);
-      }
-    } catch {
-      setSaid("This build can't summarize a paper.");
-    } finally {
-      reading.current = false;
-      setBusy(false);
-    }
+    setSaid(await runPapers({ say: setSaid, left: () => left.current }));
+    setBusy(false);
   }
 
   return (
