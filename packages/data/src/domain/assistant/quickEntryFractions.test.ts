@@ -105,7 +105,14 @@ test.each([
   // A part of one left over, however it was said.
   "gave metformin 1 1/2 crushed",
   "gave metformin about 1-2",
-  "gave metformin between 8 and 10",
+  "gave metformin from 1 to 2 tablets",
+  "gave metformin from 1-2",
+  "gave metformin 1 and a half times the usual dose",
+  "gave metformin 1 to 2 times the usual dose",
+  "gave metformin 1 tablet and another half after she ate lunch",
+  "gave metformin 1 tablet and another half of the metformin",
+  "gave metformin 1 tablet and two more tablets at 9",
+  "gave metformin 1 tablet, no make it 3",
   "gave metformin 1-2 an hour ago",
   "gave metformin 1 tablet and half crushed",
   "gave metformin 1 tablet, nurse gave half at 9",
@@ -174,6 +181,22 @@ test.each([
   ["gave metformin 2 tablets pain 4/5", "2 tablets"],
   ["gave metformin 1 tablet a quarter after 8", "1 tablet"],
   ["gave metformin 1 3 times today", "1 tablet"],
+  ["gave metformin 1 tablet with 8 oz of water", "1 tablet"],
+  ["gave metformin with 240 ml of water", "2 tablets"],
+  ["gave 1 metformin with 240 ml of water", "1 tablet"],
+  ["gave metformin 1 tablet with 100 ml water", "1 tablet"],
+  ["gave metformin 1 tablet with 2 tbsp applesauce", "1 tablet"],
+  ["gave metformin 1 tablet with 1 cracker", "1 tablet"],
+  ["gave metformin 1 tablet at 830", "1 tablet"],
+  ["gave metformin 1 tablet at 8.30", "1 tablet"],
+  ["gave metformin 1 tablet at 7 not 8", "1 tablet"],
+  ["gave metformin 1 tablet for pain 4", "1 tablet"],
+  ["gave metformin 1 tablet dose 2 of 3 today", "1 tablet"],
+  ["gave metformin 1 tablet 3 refills left", "1 tablet"],
+  ["gave metformin 1 tablet with her 2 grandkids here", "1 tablet"],
+  ["gave metformin 1 tablet while on the 7-3 shift", "1 tablet"],
+  ["gave metformin between 8 and 10", "2 tablets"],
+  ["gave metformin 3 instead of 2", "3 tablets"],
   ["gave metformin 2 tablets for pain 4/5", "2 tablets"],
   ["gave metformin 1 tablet at 8 half an hour before dinner", "1 tablet"],
   ["gave metformin 1 tablet with another half glass of water", "1 tablet"],
@@ -319,4 +342,30 @@ describe("a second medication beside a dose", () => {
       ["LIS2", "a half tablet"],
     ]);
   });
+});
+
+test("a later half's other words stay with the dose", () => {
+  const { readings } = parseQuickEntry(
+    "gave metformin 1 tablet, another half because pain got worse",
+    context,
+  ).parts[0]!;
+  const notes = readings.filter((r) => r.kind === "dose").map((r) => r.actions[0]);
+  expect(notes).toHaveLength(2);
+  for (const note of notes) expect(note).toMatchObject({ note: "another half because pain got worse" });
+});
+
+test("a drink or a form word is no other medication", () => {
+  const medications = [
+    ...context.medications,
+    ...["Milk of Magnesia", "Cough syrup"].map((name, i) => ({
+      ...context.medications[0]!,
+      id: `other-${i}`,
+      name,
+    })),
+  ];
+  const asks = (line: string) =>
+    parseQuickEntry(line, { ...context, medications }).parts[0]!.readings[0]!.asksAmount;
+  expect(asks("gave metformin 1 tablet with milk")).toBeUndefined();
+  expect(asks("gave metformin syrup")).toBeUndefined();
+  expect(asks("gave metformin 1 tablet with milk of magnesia")).toBe(true);
 });
