@@ -496,10 +496,10 @@ export function ScanReview<Key extends string>({
   const titleId = useId();
   // One record is chosen by being there: its button adds it, once it has its name.
   /** A card still read that Save leaves behind (`cards.behind`): it is not saved, and holds nothing up. */
-  const left = (row: ReviewRow<Key>) => !!cards?.behind && cards.state(row) === "reading";
+  const behind = (row: ReviewRow<Key>) => !!cards?.behind && cards.state(row) === "reading";
   const chosenOf = (now: readonly ReviewRow<Key>[]) =>
     cards
-      ? now.filter((row) => !cards.gone(row) && !left(row))
+      ? now.filter((row) => !cards.gone(row) && !behind(row))
       : one
         ? now.filter((row) => canTick(row, rules))
         : tickedRows(now);
@@ -508,7 +508,8 @@ export function ScanReview<Key extends string>({
     !!cards &&
     (blocked.length > 0 ||
       rows.some(
-        (row) => !cards.gone(row) && !left(row) && (cards.state(row) !== "read" || !cards.ready(row.values)),
+        (row) =>
+          !cards.gone(row) && !behind(row) && (cards.state(row) !== "read" || !cards.ready(row.values)),
       ));
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
