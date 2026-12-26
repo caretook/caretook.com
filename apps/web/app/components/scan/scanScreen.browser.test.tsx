@@ -566,6 +566,119 @@ describe("a whole page", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  const inFoot = (name: string) =>
+    page
+      .elementLocator(document.querySelector<HTMLElement>("[data-scan-ways]")!)
+      .getByRole("button", { name, exact: true });
+
+  /** The stand-in camera's still, as the phone hands it over. */
+  const still = async () => {
+    const bytes = new Uint8Array(await (await photo()).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes));
+  };
+  /** Whether the phone's own camera was opened: the hidden input's click, which a test never follows. */
+  const ownCamera = () => {
+    const opened = vi.fn();
+    document.querySelector<HTMLInputElement>("[data-scan-photo]")!.click = opened;
+    return opened;
+  };
+
+  test("Take a photo is one tap: the running camera's still is read at once", async () => {
+    const { drafts } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(outline).toBe("page");
+    capture.photo = await still();
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    const opened = ownCamera();
+    await inFoot("Take a photo").click();
+    // Handed over as a photo from the phone's camera is: the page's rows, with what the camera had read.
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  /** A page seen by a running camera that can give a whole photo; the foot's Take a photo. */
+  const ready = async () => {
+    const opened = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(outline).toBe("page");
+    capture.photo = await still();
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    const take = () =>
+      page
+        .elementLocator(document.querySelector("[data-scan-ways]")!)
+        .getByRole("button", { name: "Take a photo" });
+    return { ...opened, take };
+  };
+
+  test("while the still is on its way Take a photo waits: a second tap takes no second one", async () => {
+    let come = () => {};
+    const { drafts, take } = await ready();
+    capture.photoWait = new Promise((done) => (come = done));
+    const opened = ownCamera();
+    await take().click();
+    await expect.element(take()).toBeDisabled();
+    expect(capture.photos).toBe(1);
+    // Done waits too: the still is this scan's, never the next one's.
+    await expect.element(button("Done")).toBeDisabled();
+    come();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a still that comes after Start over is dropped unread", async () => {
+    let come = () => {};
+    const { drafts, take } = await ready();
+    capture.photoWait = new Promise((done) => (come = done));
+    const opened = ownCamera();
+    await take().click();
+    await button("Start over").click();
+    come();
+    await expect.poll(() => capture.photosGiven).toBe(1);
+    expect(drafts()).toEqual([]);
+    expect(opened).not.toHaveBeenCalled();
+    await expect.element(take()).toBeEnabled();
+  });
+
+  test("a camera that never answers opens the phone's camera after a wait", async () => {
+    const { take } = await ready();
+    capture.photoWait = new Promise(() => {});
+    const opened = ownCamera();
+    await take().click();
+    expect(opened).not.toHaveBeenCalled();
+    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    await expect.element(take()).toBeEnabled();
+  });
+
+  test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
+    const { drafts, take } = await ready();
+    capture.photoSize = { width: 3648, height: 2736 };
+    const opened = ownCamera();
+    await take().click();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a still smaller than a photo, or none, opens the phone's camera, then and after", async () => {
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(outline).toBe("page");
+    capture.photo = await still();
+    capture.photoSize = { width: 1920, height: 1440 };
+    const opened = ownCamera();
+    await inFoot("Take a photo").click();
+    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    expect(capture.photos).toBe(1);
+    // Asked once: the next tap goes straight to the phone's camera.
+    await inFoot("Take a photo").click();
+    await expect.poll(() => opened.mock.calls.length).toBe(2);
+    expect(capture.photos).toBe(1);
+  });
+
   test("Change, then Label, goes on with what came into view meanwhile, and the page isn't seen again", async () => {
     let reads = 0;
     const target = {
@@ -668,6 +781,7 @@ describe("where devices are read too", () => {
             nothing: "Nothing here.",
           }}
           device={{
+            kinds: ["cuff", "scale"],
             onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
             strip: <p data-test-strip="">{count} taken</p>,
             count,
@@ -696,6 +810,9 @@ describe("where devices are read too", () => {
     expect(alert()).toBeUndefined();
     // The camera, which gave way to the photo, is on again by itself.
     await expect.poll(() => capture.running).toBe(true);
+    // The line in the picture is the device's from then on: the next thing snapped is most likely another.
+    const line = () => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent;
+    await expect.poll(line).toContain("device");
     // A device's own few words place nothing either.
     capture.still = {
       ...textOf({ lines: [{ text: "SYS 128" }, { text: "DIA 82" }] }),
@@ -707,6 +824,22 @@ describe("where devices are read too", () => {
     await button("Done").click();
     expect(onCheck).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("example drawings turn in the outline as it opens: what this phone scans, gone once words are in view", async () => {
+    await openWith();
+    const drawn = () =>
+      [...document.querySelectorAll("[data-scan-outline] [data-scan-example]")].map((one) =>
+        one.getAttribute("data-scan-example"),
+      );
+    // A device every other one, a bottle between: this place reads no list.
+    await expect.poll(drawn).toEqual(["cuff", "bottle", "scale", "bottle"]);
+    capture.show({ lines: [{ text: "SOMETHING" }] });
+    await expect.poll(drawn).toEqual([]);
+    // Gone for the sitting: an empty picture again brings none back.
+    capture.show({ lines: [] });
+    await expect.poll(() => document.querySelector("[data-scan-line]")).toBeNull();
+    expect(drawn()).toEqual([]);
   });
 
   test("a device's photo after the camera took something for a label: the label is let go, and Done opens the check", async () => {
