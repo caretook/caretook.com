@@ -165,19 +165,18 @@ const WEEKDAY_WORDS =
   "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
     " ",
   );
+const WEEKDAYS_SHORT = "mon tue tues wed weds thu thur thurs fri sat sun".split(" ");
+const MONTH_WORDS = (
+  "january february march april may june july august september october november december enero febrero marzo " +
+  "abril mayo junio julio agosto septiembre octubre noviembre diciembre"
+).split(" ");
+const MONTHS_SHORT = "jan feb mar apr jun jul aug sep sept oct nov dec".split(" ");
 /** Who a note is from or for, as a family writes it. */
 const FAMILY_WORDS =
   "mum mom mama mami mother dad papa papi father grandma grandpa granny nana abuela abuelo".split(" ");
 /** A day of the week over rows says how often ("Sunday meds"). */
 const WEEKDAYS = new Set(WEEKDAY_WORDS);
-const CALENDAR = new Set([
-  ...WEEKDAY_WORDS,
-  ...(
-    "january february march april may june july august september october november december enero febrero marzo " +
-    "abril mayo junio julio agosto septiembre octubre noviembre diciembre i"
-  ).split(" "),
-  ...FAMILY_WORDS,
-]);
+const CALENDAR = new Set([...WEEKDAY_WORDS, ...MONTH_WORDS, "i", ...FAMILY_WORDS]);
 /**
  * Whether a line holds a word written large that is no sentence's first, no day or month, and no person's name
  * after a title ("Dr. Amari", "nurse Ann Example"): it may be a medicine's name that no list has. A line all in
@@ -221,19 +220,19 @@ const THANKS =
 /** How a page's foot opens: who printed it and when, when the next visit is. */
 const FOOT_LEAD =
   /^\W*(?:(?:date )?printed(?: by| on)?|(?:electronically |digitally )?signed(?: by| on)?|(?:sealed|packed|filled|checked|verified|prepared|dispensed) (?:by|on)|generated(?: by| on)?|(?:last )?(?:updated|reviewed)(?: by| on)?|as of|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
-/** The words a foot, a phone number's line or an address may hold beside names, days and numbers. */
-const FOOT_WORDS = new Set(
-  (
+/** The words a foot, a phone number's line or an address may hold beside names, days and numbers, folded. */
+const FOOT_WORDS = new Set([
+  ...(
     "in on at am pm day days wk wks week weeks month months mo mos provider initials phone tel fax call " +
     "a the your our us nurse nurses nursing station unit ward desk staff line pharmacist doctor " +
     "questions pharmacy office clinic cell mobile ext dr st street ave avenue rd road blvd boulevard drive ln " +
-    "lane way ct court hwy highway suite ste calle avenida with con " +
-    "january february march april may june july august september october november december jan feb mar apr jun " +
-    "jul aug sep sept oct nov dec enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre " +
-    "diciembre de monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun " +
-    "lunes martes miercoles miércoles jueves viernes sabado sábado domingo"
+    "lane way ct court hwy highway suite ste calle avenida with con de"
   ).split(" "),
-);
+  ...WEEKDAY_WORDS,
+  ...WEEKDAYS_SHORT,
+  ...MONTH_WORDS,
+  ...MONTHS_SHORT,
+]);
 const CREDENTIAL = new Set("md do np pa rn dnp aprn pharmd rph c".split(" "));
 /** A word a person's name follows: "Printed by …", "Dr. …", "Provider: …". */
 const NAME_OPENER = new Set("by dr provider".split(" "));
@@ -264,7 +263,7 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, o
     if (isMedicine(part)) return false;
     if (NAME_OPENER.has(word)) slot = 2;
     // A foot's own word first: a nurse "line" is no line of the page.
-    if (FOOT_WORDS.has(word) || CREDENTIAL.has(word)) continue;
+    if (FOOT_WORDS.has(foldSearchText(part)) || CREDENTIAL.has(word)) continue;
     if (TELLS.test(part) || WARY.test(part) || STATE_WORD.test(part)) return false;
     if (/^\p{Lu}$/u.test(part)) {
       slot = Math.max(slot, 1);
@@ -314,29 +313,37 @@ const callsOnly = (text: string, isMedicine: (word: string) => boolean) =>
   !saysChange(text) &&
   // "Questions about your medicines?" points at them all and at none.
   !POINTS.test(text.replace(/^[^?]*\?/, ""));
+/** A pattern of any of these, each a word of its own; a star is any ending (never a pattern's own). */
+const anyWord = (...lists: readonly string[]) =>
+  new RegExp(`(?<![\\p{L}])(?:${lists.join("|").replaceAll("*", "\\p{L}*")})(?![\\p{L}])`, "iu");
+/** Words that say something was done to a medicine, and stand in a story of one. */
+const DONE =
+  "since|instead|start*|stop*|hold|held|chang*|gave|given|gone|dropped|quit|skip*|ignor*|disregard*|except*|omit*|" +
+  "remov*|delet*|scratch*|forget|forgot*|dej[oó]|suspend*|cambi*|salvo|olvid*|tach*|borr*|elimin*";
+/** Small words that only may say so, which a person reading the line weighs better. */
+const MAYBE_DONE =
+  "off|was|were|no|not|new|old|none|nothing|cross*|ya|desde|fue|era|nuev[oa]|viej[oa]|ningun[oa]?|nada";
+/** Words that stand for a medicine or point at one: which one, where on the page, whose. */
+const POINTING =
+  "he|she|they|it|this|that|these|those|one|ones|now|then|last|next|bottom|top|above|below|first|second|third|" +
+  "fourth|fifth|sixth|\\d+(?:st|nd|rd|th)|#\\s{0,}\\d+|number \\d+|entry|entries|row|rows|line|lines|item|items|" +
+  "everything|both|rest|others?|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|" +
+  "rengl[oó]n|[eé]l|ella|ellos|esto|eso";
+/** Words of change that tell no story by themselves: replaced, ended, more or less of it. */
+const REPLACED =
+  "in place of|replac*|swap*|switch*|en lugar de|en vez de|x{3,}|ceas*|supersed*|withdr[ae]w*|terminat*|cancel*|" +
+  "retir*|abandon*|shel(?:f|ved)|g[ai]ven? up|any ?more|rather than|lower*|rais*|increas*|decreas*|reduc*|doubl*|" +
+  "halv*|used to|termin[oó]*|ces[oó]*|aument*|baj[oó]*|subi[oó]*|nunca|quit*";
 /**
  * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
  * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March",
  * "Ignore the third entry").
  */
-const TELLS =
-  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|#\s*\d+|number \d+|entry|entries|row|rows|line|lines|item|items|none|nothing|everything|both|rest|others?|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|rengl[oó]n|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
-/** The words of `TELLS` that say something was done to a medicine, apart from those that only point at one. */
-const CHANGED =
-  /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|x{3,}|ceas\p{L}*|supersed\p{L}*|withdr[ae]w\p{L}*|terminat\p{L}*|cancel\p{L}*|retir\p{L}*|abandon\p{L}*|shel(?:f|ved)|g[ai]ven? up|any ?more|never|rather than|lower\p{L}*|rais\p{L}*|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|doubl\p{L}*|halv\p{L}*|cut|used to|leave|left|termin[oó]\p{L}*|ces[oó]\p{L}*|aument\p{L}*|baj[oó]\p{L}*|subi[oó]\p{L}*|nunca|quit\p{L}*|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
-/**
- * The words of `CHANGED` in which the rules see a change by themselves: without the small words that only may
- * say one ("was", "not", "new", "since"), which a person reading the line weighs better.
- */
-const CHANGE_SEEN = new RegExp(
-  CHANGED.source
-    .replace("(?:off|", "(?:")
-    .replace(
-      /\|(?:since|was|were|no|not|new|old|none|nothing|never|cut|leave|left|ya|desde|fue|era|nuev\[oa\]|viej\[oa\]|ningun\[oa\]\?|nada|cross\\p\{L\}\*)(?=[|)])/g,
-      "",
-    ),
-  "iu",
-);
+const TELLS = anyWord(POINTING, DONE, MAYBE_DONE);
+/** The words that say something was done to a medicine, apart from those that only point at one. */
+const CHANGED = anyWord(DONE, REPLACED, MAYBE_DONE, "never|cut|leave|left");
+/** Those in which the rules see a change by themselves: without the small words that only may say one. */
+const CHANGE_SEEN = anyWord(DONE, REPLACED);
 /** The ways in a line of a list may name by themselves ("PO", "topical"): no everyday word among them. */
 const ROUTE_WORDS = new Set(
   "po oral orally subcutaneous subcutaneo subq sq intramuscular intravenous iv topical inhaled inhalation nasal ophthalmic otic rectal vaginal sublingual".split(
@@ -791,9 +798,14 @@ const onlyWhen = (line: string) => {
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
-const WEEKDAY =
-  "mon(?:days?)?|tue(?:s|sdays?)?|wed(?:s|nesdays?)?|thu(?:rs?|rsdays?)?|fri(?:days?)?|sat(?:urdays?)?|sun(?:days?)?|" +
-  "weekdays?|weekends?|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?";
+/** A day of the week as a line writes it: whole, more than one, or short. */
+const WEEKDAY = [
+  ...WEEKDAY_WORDS.map(
+    (day) => `${day.replace("miercoles", "mi[eé]rcoles").replace("sabado", "s[aá]bado")}s?`,
+  ),
+  ...WEEKDAYS_SHORT,
+  "weekdays?|weekends?",
+].join("|");
 const A_WEEKDAY = new RegExp(`(?<![\\p{L}])(?:${WEEKDAY})(?![\\p{L}])`, "iu");
 const ONLY_WEEKDAYS = new RegExp(
   `^(?:[^\\p{L}\\d]|(?:${WEEKDAY}|and|to|through|thru|on|y|a|al|los)(?![\\p{L}]))+$`,
