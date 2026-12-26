@@ -153,3 +153,10 @@ export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
  * questions with more told, twice each (B-3472). Answers under another mark (an earlier try's) are asked again.
  */
 export const DISPLAY_ANSWERS_ASKS = "display-photo-2" as const;
+
+/**
+ * The answer files a picture may have beside it other than the model's (`<id>.<name>.json`): the still reader's
+ * two reads, a sheet's, and the reader of documents'. The one list: the phone's Swift (`DisplaySets.swift`,
+ * `answersName`) is held to it by a test, and a name not in it would be kept as the model's.
+ */
+export const ANSWER_FILES = ["text", "full.text", "sheet", "doc"] as const;

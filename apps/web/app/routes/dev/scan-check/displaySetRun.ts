@@ -1,3 +1,5 @@
+import type { ANSWER_FILES } from "./displaySetNames";
+
 import { DISPLAY_ASKS_KEPT, kindAnswersAgree } from "@caretook/data/domain";
 import {
   DISPLAY_ANSWERS_ASKS,
@@ -172,7 +174,7 @@ export async function readSet(
  * Which read of a page: cut to the app's size as the app does (`text`), the picture as it is (`full.text`), or
  * the picture as it is by Apple's reader of documents, which answers tables as cells (`doc`).
  */
-export type TextWay = "text" | "full.text" | "doc";
+export type TextWay = Exclude<(typeof ANSWER_FILES)[number], "sheet">;
 const WAY_SAID = { text: "", "full.text": ", full size", doc: ", as a document" } as const;
 export type TextReader = { read(base64: string): Promise<Record<string, unknown> | null>; now(): number };
 export type TextAnswers = {

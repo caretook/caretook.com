@@ -32,6 +32,7 @@ import {
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ANSWER_FILES,
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
@@ -88,7 +89,11 @@ const known = (set) => {
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
-const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet|\.doc)\.json$/.test(name);
+// The answer files' names are the one list the phone's side keeps too (`ANSWER_FILES`).
+const TEXT_NAME = new RegExp(
+  `^[A-Za-z0-9-]{1,64}\\.(${ANSWER_FILES.map((name) => name.replace(".", "\\.")).join("|")})\\.json$`,
+);
+const isTextName = (name) => TEXT_NAME.test(name);
 /** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
 const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
 /** What the camera guide kept of a photo: the still whole and in its two cuts, and what was read. */
@@ -158,6 +163,8 @@ export function sendSet(run, phone, dir, set) {
   const now = filesOnPhone(run, phone, phoneFolder(set)) ?? [];
   return {
     pictures: isText(set) ? pages.length : whole.length / 2,
+    // What the set holds to send: a sheet with no note is one file, not two.
+    files: whole.length,
     sent,
     onPhone: whole.filter((name) => now.includes(name)).length,
   };
@@ -393,9 +400,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (isText(set)) throw new Error(`${set} is a set of pages: its answers are fetched, not scored here`);
       console.log(reportSet(dir, set));
     } else if (mode === "--send") {
-      const { pictures, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
+      const { pictures, files, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
       console.log(
-        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${isText(set) && !isSheets(set) ? pictures : pictures * 2} files on the phone by its own list`,
+        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${files} files on the phone by its own list`,
       );
     } else if (mode === "--fetch") {
       const phone = connectedPhone(runQuiet);
