@@ -598,6 +598,22 @@ describe("what the last reader found on ordinary pages, against the landed rules
     ]);
   });
 
+  it("words close under a row that may start the next row's name leave that row for a look too", () => {
+    const at = (y: number, ...cells: string[]) => cells.map((cell, i) => line(X[i]!, y, 9, cell));
+    const rows = readLabReport(
+      page(
+        line(46, 20, 9, DATE),
+        ...at(50, "Test", "Result", "Units", "Reference Range"),
+        ...at(66, "Sodium", "141", "mmol/L", "135-145"),
+        line(46, 78, 9, "Alkaline"),
+        ...at(94, "Phosphatase", "61", "U/L", "40-120"),
+      ),
+    );
+    expect(rows.map((row) => row.reading.values.result)).toEqual(["141", "61"]);
+    expect(rows.filter((row) => !row.doubt)).toEqual([]);
+    expect(rows[1]!.source).toContain("Alkaline");
+  });
+
   it("one code alone proves no laboratory's list: names that all end on the same two digits keep them", () => {
     expect(
       placed(

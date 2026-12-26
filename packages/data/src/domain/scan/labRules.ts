@@ -3972,7 +3972,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         last.at === at - 1 &&
         goesOn(row, last.row, table, printedPlaces ? next : undefined)
       ) {
-        wrapped = at;
+        // A line that is the name's end only by standing close under it may as well start the next row's
+        // name ("Alkaline" over "Phosphatase | 61"): that row still sees it over itself, and asks.
+        if (goesOn(row, last.row, table)) wrapped = at;
         ended.add(at);
         // A long name wrapped under its row: the rest of it, for each value the row gave.
         for (const above of found.slice(-last.count)) {
