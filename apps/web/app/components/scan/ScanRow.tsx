@@ -46,7 +46,8 @@ export function ScanRow({
 } & Record<`data-${string}`, string | undefined>) {
   const body = (
     <>
-      {lead}
+      {/* One 44 px place for every lead, a photo or a kind's sign: the names stand in one column. */}
+      <span className="grid size-11 shrink-0 place-items-center">{lead}</span>
       <span className="min-w-0 flex-1">
         <span className="block font-medium break-words" data-scan-item-name="">
           {keepUnits(name)}
