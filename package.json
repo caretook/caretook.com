@@ -68,7 +68,8 @@
     "scan:model-try": "node scripts/scan-check/pullModelTry.mjs",
     "scan:display-try": "node scripts/scan-check/pullDisplayTry.mjs",
     "scan:read-displays": "node scripts/scan-check/readDisplays.mjs",
-    "scan:display-sets": "node scripts/scan-check/displaySets.mjs"
+    "scan:display-sets": "node scripts/scan-check/displaySets.mjs",
+    "scan:paper-summaries": "node scripts/scan-check/paperSummaries.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

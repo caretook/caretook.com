@@ -13,10 +13,11 @@
 //
 // The same send and fetch serve the sets of MADE-UP pages (`pages` names them all: `page-sets/` and `text-sets/` here, any
 // `<name>.jpg` or `.png`) that the label check reads with the app's still reader: `--fetch` brings each page's
-// whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is). They have no score here.
+// whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is), and Apple's reader of documents leaves `<name>.doc.json` (tables as cells). They have no score here.
 //
 // And the set `sheets`: photos of printed sheets filled in by hand (`sheet-sets/sheets/`, `<id>.jpg` with its note
 // `<id>.json`), read by the phone's own model (`<id>.sheet.json`) and by the still reader. No score here either.
+// The set `cuts` is the same of single places of a sheet, cut out on this Mac (`sheet-sets/cuts/`, scripts/scan-check/sheetTry).
 
 import {
   chmodSync,
@@ -34,8 +35,12 @@ import {
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  GUIDE_SET,
+  GUIDE_SET_NAME,
   LIVE_SET,
   LIVE_SET_NAME,
+  CUT_SET,
+  CUT_SET_NAME,
   SHEET_SET,
   SHEET_SET_NAME,
   TEXT_SET_NAMES,
@@ -63,25 +68,31 @@ const TRUTH_FILE = "truth.json";
 /** The card's bar: the numbers show within this many seconds of the photo. */
 export const SECONDS_BAR = 10;
 
-const isSheets = (set) => set === SHEET_SET_NAME;
+/** The sheets, or the cuts the Mac made of them: pictures with a note each, answers in the same files. */
+const isSheets = (set) => set === SHEET_SET_NAME || set === CUT_SET_NAME;
 const isLive = (set) => set === LIVE_SET_NAME;
+const isGuide = (set) => set === GUIDE_SET_NAME;
 /** A set with plain names and no score here: made-up pages, the sheets, or the live view's stills. */
-const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set);
+const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set) || isGuide(set);
 const known = (set) => {
+  if (set === CUT_SET_NAME) return CUT_SET;
   if (isSheets(set)) return SHEET_SET;
   if (isLive(set)) return LIVE_SET;
+  if (isGuide(set)) return GUIDE_SET;
   if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
     throw new Error(
-      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, LIVE_SET_NAME].join(", ")}`,
+      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, CUT_SET_NAME, LIVE_SET_NAME, GUIDE_SET_NAME].join(", ")}`,
     );
   return DISPLAY_SETS[set];
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
-const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet)\.json$/.test(name);
+const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet|\.doc)\.json$/.test(name);
 /** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
 const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
+/** What the camera guide kept of a photo: the still whole and in its two cuts, and what was read. */
+const isGuideName = (name) => /^g-[0-9]{1,15}(-(whole|wide|tight)\.jpg|\.model\.json)$/.test(name);
 /** A sheet's note: its picture's name with `.json`, never an answers file or the truth. */
 const isNoteOf = (pages) => (name) =>
   name.endsWith(".json") && pages.some((page) => page.replace(/\.(jpg|png)$/, ".json") === name);
@@ -164,11 +175,13 @@ export function fetchSet(run, phone, dir, set, temp) {
   }
   if (!listed) return { answers: null };
   let answers = 0;
-  const wanted = isLive(set)
-    ? isLiveName
-    : isText(set)
-      ? isTextName
-      : (one) => isPhotoName(one) && isModelName(one);
+  const wanted = isGuide(set)
+    ? isGuideName
+    : isLive(set)
+      ? isLiveName
+      : isText(set)
+        ? isTextName
+        : (one) => isPhotoName(one) && isModelName(one);
   for (const name of listed.filter(wanted)) {
     const file = join(temp, name);
     copyFromPhone(run, phone, `${phoneFolder(set)}/${name}`, file);
@@ -233,7 +246,7 @@ const emptyGroup = () => ({
   pictures: 0,
   answered: 0,
   scored: 0,
-  photo: { whole: 0, partly: 0, anyWrong: 0, nothing: 0 },
+  photo: { whole: 0, marked: 0, partly: 0, anyWrong: 0, nothing: 0 },
   numbers: { right: 0, wrong: 0, markedRight: 0, markedWrong: 0, empty: 0 },
   unit: { right: 0, wrong: 0 },
   kind: { right: 0, wrong: 0, none: 0 },
@@ -246,7 +259,8 @@ const emptyGroup = () => ({
  * note says the screen lies sideways). Per number the
  * display shows: `right` (given as sure, and right), `wrong` (GIVEN AS SURE AND WRONG: a wrong number, or one
  * where the display shows none), `markedRight` and `markedWrong` (given with a mark to look at), `empty` (left
- * to the person). Per picture: `whole` (every number sure and right), `partly` (some right, none wrong),
+ * to the person). Per picture: `whole` (every number sure and right), `marked` (every number right, some or
+ * all with a mark to look at), `partly` (some right, none wrong),
  * `anyWrong`, `nothing`. A number given in the wrong unit counts as wrong, beside `unit`'s own count. `kind`: what the two kind asks settle against the note's device (`none`: left to the
  * person). `slow`: pictures whose asks, as the app makes them, sum to over the bar's seconds.
  */
@@ -274,21 +288,32 @@ export function scoreSet(photos, truth) {
     const named = nameDisplay(photo.device, texts(listRuns));
     // A number in the wrong unit is a wrong number: the app would save it converted by that unit.
     const unitWrong = !!(shown.unit && named.unit && named.unit !== shown.unit);
-    let [right, wrong] = [0, 0];
+    let [right, wrong, markedRight] = [0, 0, 0];
     fields.forEach((field, at) => {
       const is = shown.numbers[at] === undefined ? undefined : Number(shown.numbers[at]);
       const value = named.values[field];
       const marked = named.look.includes(field);
       const same = value === is && !unitWrong;
       if (value === undefined) group.numbers.empty += is === undefined ? 0 : 1;
-      else if (marked) group.numbers[same ? "markedRight" : "markedWrong"] += 1;
-      else if (same) right += 1;
+      else if (marked) {
+        group.numbers[same ? "markedRight" : "markedWrong"] += 1;
+        markedRight += same ? 1 : 0;
+      } else if (same) right += 1;
       else wrong += 1;
     });
     group.numbers.right += right;
     group.numbers.wrong += wrong;
     const all = shown.numbers.length;
-    group.photo[wrong ? "anyWrong" : right === all && all > 0 ? "whole" : right ? "partly" : "nothing"] += 1;
+    const kind = wrong
+      ? "anyWrong"
+      : right === all && all > 0
+        ? "whole"
+        : right + markedRight === all && all > 0
+          ? "marked"
+          : right
+            ? "partly"
+            : "nothing";
+    group.photo[kind] += 1;
     if (shown.unit && named.unit) group.unit[named.unit === shown.unit ? "right" : "wrong"] += 1;
   }
   return groups;
@@ -312,7 +337,8 @@ export function reportSet(dir, set) {
     const time = middle(group.seconds);
     lines.push(
       `  ${name}: ${group.pictures} pictures, ${group.answered} answered, ${group.scored} scored. ` +
-        `Whole and right ${group.photo.whole} of ${group.scored}, partly right and none wrong ${group.photo.partly}, ` +
+        `Whole and right ${group.photo.whole} of ${group.scored}, all right with a mark to look at ${group.photo.marked}, ` +
+        `partly right and none wrong ${group.photo.partly}, ` +
         `ANY SURE AND WRONG ${group.photo.anyWrong}, nothing ${group.photo.nothing}. ` +
         `Numbers: sure and right ${group.numbers.right}, SURE AND WRONG ${group.numbers.wrong}, ` +
         `marked to look at and right ${group.numbers.markedRight}, marked and wrong ${group.numbers.markedWrong}, ` +

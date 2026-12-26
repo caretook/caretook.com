@@ -38,6 +38,8 @@ export type DisplaySetsPlugin = {
 export type SetAsker = {
   hold(base64: string): Promise<boolean>;
   ask(what: "kind" | "list"): Promise<string | null>;
+  /** The label check's own asks with more told (B-3472): the kind with a few words a kind, the list told `device`. */
+  hint?(what: "kind" | "list", device: string): Promise<string | null>;
   drop(): Promise<void>;
   now(): number;
 };
@@ -50,6 +52,9 @@ export type SetAnswers = {
   device: string;
   kindRuns: SetRun[];
   listRuns: SetRun[];
+  /** The same picture asked with more told, `SET_HINT_ASKS` times each: today's wording against the new. */
+  kindHintRuns?: SetRun[];
+  listHintRuns?: SetRun[];
 };
 
 export type SetDone =
@@ -69,10 +74,15 @@ export type SetDone =
       stopped: boolean;
     };
 
+/** A set's list asks: one more than the app makes, so the scorer can still say what a further ask would buy. */
+const SET_LIST_ASKS = 3;
+/** How often a picture is asked each question with more told. */
+export const SET_HINT_ASKS = 2;
+
 /**
  * Reads every picture of `folder` still to ask, the screen kept on from the start to whatever end: the kind
- * twice (a third time when those two differ, as the app asks) and the list three times, so both are scored on
- * every picture.
+ * twice (a third time when those two differ, as the app asks) and the list `SET_LIST_ASKS` times, so both are
+ * scored on every picture.
  */
 export async function readSet(
   plugin: DisplaySetsPlugin,
@@ -98,14 +108,16 @@ export async function readSet(
         continue;
       }
       const began = asker.now();
-      const run = async (what: "kind" | "list"): Promise<SetRun> => {
+      const run = async (what: "kind" | "list", hinted = false): Promise<SetRun> => {
         const from = asker.now();
-        const text = await asker.ask(what);
+        const text = hinted ? ((await asker.hint?.(what, picture.device)) ?? null) : await asker.ask(what);
         const seconds = asker.now() - from;
         return text === null ? { failed: true, seconds } : { text, seconds };
       };
       const kindRuns: SetRun[] = [];
       const listRuns: SetRun[] = [];
+      const kindHintRuns: SetRun[] = [];
+      const listHintRuns: SetRun[] = [];
       try {
         if (!(await asker.hold(picture.data))) {
           done.unread += 1;
@@ -115,7 +127,11 @@ export async function readSet(
         // As the app does: once more when those differ, so the scorer has the answer the app would have had.
         if (!kindAnswersAgree(kindRuns.map((one) => ("text" in one ? one.text : null))))
           kindRuns.push(await run("kind"));
-        for (let ask = 0; ask < DISPLAY_ASKS.list; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
+          kindHintRuns.push(await run("kind", true));
+        for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
+          listHintRuns.push(await run("list", true));
       } finally {
         await asker.drop();
       }
@@ -134,6 +150,7 @@ export async function readSet(
           device: picture.device,
           kindRuns,
           listRuns,
+          ...(asker.hint ? { kindHintRuns, listHintRuns } : {}),
         },
       });
       done.read += 1;
@@ -151,8 +168,12 @@ export async function readSet(
  * The app's still reader over one picture's file, as a photo from the camera roll goes (made ready, then read):
  * its whole answer as the phone gave it, or null when the file couldn't be made ready or the call threw.
  */
-/** Which read of a page: cut to the app's size as the app does (`text`), or the picture as it is (`full.text`). */
-export type TextWay = "text" | "full.text";
+/**
+ * Which read of a page: cut to the app's size as the app does (`text`), the picture as it is (`full.text`), or
+ * the picture as it is by Apple's reader of documents, which answers tables as cells (`doc`).
+ */
+export type TextWay = "text" | "full.text" | "doc";
+const WAY_SAID = { text: "", "full.text": ", full size", doc: ", as a document" } as const;
 export type TextReader = { read(base64: string): Promise<Record<string, unknown> | null>; now(): number };
 export type TextAnswers = {
   kind: typeof TEXT_ANSWERS_KIND;
@@ -183,7 +204,7 @@ export async function readTextSet(
     let stopped = false;
     for (const [index, id] of first.waiting.entries()) {
       if ((stopped = hooks.left())) break;
-      hooks.say(`Page ${skipped + index + 1} of ${first.pictures}${way === "text" ? "" : ", full size"}`);
+      hooks.say(`Page ${skipped + index + 1} of ${first.pictures}${WAY_SAID[way]}`);
       const picture = await plugin.picture({ folder, id });
       if ("failed" in picture) {
         if (picture.failed !== "photo") return picture;
@@ -283,7 +304,6 @@ export async function readSheetSet(
     if ("failed" in first) return first;
     const skipped = first.pictures - first.waiting.length;
     const done = { read: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
-    const total = SHEET_ASKS * (1 + SHEET_STRIPS.length);
     let stopped = false;
     for (const [index, id] of first.waiting.entries()) {
       if ((stopped = hooks.left())) break;
@@ -298,12 +318,19 @@ export async function readSheetSet(
         done.unread += 1;
         continue;
       }
+      // A cut the Mac made is one place of a sheet already: asked whole, never in strips.
+      const whole = picture.note?.whole === true;
+      const total = SHEET_ASKS * (whole ? 1 : 1 + SHEET_STRIPS.length);
       const began = asker.now();
       let asked = 0;
+      let givenUp = 0;
       let size: SheetAnswers["size"] = null;
       const run = async (ask: string, strip?: readonly [number, number]): Promise<SheetRun> => {
         asked += 1;
-        hooks.say(`Sheet ${skipped + index + 1} of ${first.pictures}, ask ${asked} of ${total}`);
+        hooks.say(
+          `Sheet ${skipped + index + 1} of ${first.pictures}, ask ${asked} of ${total}` +
+            (givenUp ? `; ${givenUp} given up for taking too long` : ""),
+        );
         const from = asker.now();
         const said = await asker
           .ask({
@@ -313,7 +340,10 @@ export async function readSheetSet(
           })
           .catch((): Failed => ({ failed: "failed" }));
         const seconds = asker.now() - from;
-        if ("failed" in said) return { failed: said.failed, seconds };
+        if ("failed" in said) {
+          givenUp += said.failed === "timeout" ? 1 : 0;
+          return { failed: said.failed, seconds };
+        }
         if (!strip && said.width && said.height) size = { width: said.width, height: said.height };
         return { text: said.text, seconds };
       };
@@ -322,7 +352,7 @@ export async function readSheetSet(
       const strips: SheetAnswers["strips"] = [];
       // With no answer for the whole sheet for want of the model, the strips would say the same: not asked.
       const away = runs.every((one) => "failed" in one && one.failed === "unavailable");
-      for (const [at, strip] of away ? [] : SHEET_STRIPS.entries()) {
+      for (const [at, strip] of away || whole ? [] : SHEET_STRIPS.entries()) {
         const ask = stripQuestion(question, at);
         const stripRuns: SheetRun[] = [];
         for (let turn = 0; turn < SHEET_ASKS; turn += 1) stripRuns.push(await run(ask, strip));

@@ -858,6 +858,25 @@ describe("where devices are read too", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test("Label by hand, then a device's photo: its strip shows and Done opens the check, no empty label (B-3927)", async () => {
+    const { taken, onCheck, onDone } = await openWith();
+    capture.show(LABEL);
+    await expect
+      .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+      .toBe("label");
+    // The kind already shown, tapped: the person's own say, which a device's photo does not take back.
+    await button("Change").click();
+    document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="label"]')!.click();
+    await expect.poll(() => document.querySelector('input[name="scan-kind"]')).toBeNull();
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    await expect.poll(strip).toBe("1 taken");
+    await button("Done").click();
+    expect(onCheck).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   test("a label's photo is still the label's; Device by hand hands every photo over unread", async () => {
     const { taken } = await openWith();
     capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };

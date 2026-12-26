@@ -74,6 +74,19 @@ export const SHEET_SET = {
   sent: true,
 } as const satisfies DisplaySet;
 export const SHEET_TEXT_BUTTON = "Read the sheets as text";
+/**
+ * And single cuts of them (B-3813): the Mac finds where the writing is (`scripts/scan-check/sheetTry`) and sends
+ * each place as its own small picture with a note (`{sheet, whole: true, ask}`); the phone only reads, the whole
+ * cut and no strips of it, into the same files as a sheet's.
+ */
+export const CUT_SET_NAME = "cuts" as const;
+export const CUT_SET = {
+  phone: "display-try/sheet-sets/cuts",
+  mac: "sheet-sets/cuts",
+  button: "Read the cuts with the phone's model",
+  sent: true,
+} as const satisfies DisplaySet;
+export const CUT_TEXT_BUTTON = "Read the cuts as text";
 /** What a file of the model's answers about a sheet says it is, and which asks made it. */
 export const SHEET_ANSWERS_KIND = "caretook-sheet-model" as const;
 export const SHEET_ANSWERS_ASKS = "sheet-1" as const;
@@ -90,9 +103,31 @@ export const LIVE_SET = {
   sent: false,
 } as const satisfies DisplaySet;
 
+/**
+ * The photos the label check's camera guide took (B-3472): on the phone alone, each as the whole still
+ * (`g-<time>-whole.jpg`), a wide cut that shows the device's body (`-wide`) and the outline's own cut (`-tight`),
+ * with what was asked of each and read (`g-<time>.model.json`). Fetched by the Mac, never sent to it.
+ */
+export const GUIDE_SET_NAME = "camera-guide" as const;
+export const GUIDE_SET = {
+  phone: "display-try/camera-guide",
+  mac: "camera-guide",
+  button: "Try the camera guide",
+  sent: false,
+} as const satisfies DisplaySet;
+/** What a file of the guide's answers says it is, and which asks made it. */
+export const GUIDE_ANSWERS_KIND = "caretook-camera-guide" as const;
+export const GUIDE_ANSWERS_ASKS = "guide-1" as const;
+
 /** One button reads them all, and the Mac sends and fetches them all under this one name. */
 export const TEXT_SETS_ALL = "pages" as const;
 export const TEXT_SETS_BUTTON = "Read the made-up pages as text";
+/**
+ * A measure: Apple's reader of documents (iOS 26 and later) over the made-up lab pages, its tables' cells kept
+ * as `<name>.doc.json` beside the text reader's answers.
+ */
+export const DOCUMENT_BUTTON = "Read the made-up lab pages as documents";
+export const NO_DOCUMENT_READER = "This phone's iOS has no reader of documents: it came with iOS 26.";
 export type TextSetName = keyof typeof TEXT_SETS;
 export const TEXT_SET_NAMES = Object.keys(TEXT_SETS) as TextSetName[];
 /** What a file of the still reader's answer says it is, and which read made it. */
@@ -105,7 +140,7 @@ export const DISPLAY_SET_NAMES = Object.keys(DISPLAY_SETS) as DisplaySetName[];
 /** What a file of the model's answers says it is. */
 export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
 /**
- * Which asks an answers file holds: the app's own reader's (two kind asks, three list asks). Answers under
- * another mark (an earlier try's) are asked again.
+ * Which asks an answers file holds: the app's own reader's (two kind asks, three list asks), then the same two
+ * questions with more told, twice each (B-3472). Answers under another mark (an earlier try's) are asked again.
  */
-export const DISPLAY_ANSWERS_ASKS = "display-photo-1" as const;
+export const DISPLAY_ANSWERS_ASKS = "display-photo-2" as const;

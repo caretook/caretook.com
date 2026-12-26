@@ -215,7 +215,12 @@ export async function takeStill(): Promise<{ picture: Blob; pixels: number } | n
   if (!isNativeApp()) return null;
   try {
     const taken = await (await loadCapture()).TextCapture.photo();
-    if ("failed" in taken || !taken.data) return null;
+    if ("failed" in taken) {
+      // A capture the camera refused is told apart from "no still here" (`none`), by its kind alone.
+      if (taken.failed !== "none") console.warn("The camera gave no still", failureOf(taken.failed));
+      return null;
+    }
+    if (!taken.data) return null;
     const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
     return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
   } catch (error) {

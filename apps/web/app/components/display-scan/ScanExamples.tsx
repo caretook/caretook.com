@@ -115,7 +115,7 @@ export function ScanExamples({
         const { body, bodyOpacity = 0.4, screen, ink, tall = VIEW.outline } = DRAWN[kind];
         return (
           <svg
-            key={kind}
+            key={`${kind}-${at}`}
             data-scan-example={kind}
             viewBox={`${-VIEW.width / 2} ${-VIEW.top} ${VIEW.width} ${VIEW.height}`}
             className="absolute top-1/2 left-1/2 max-w-none overflow-visible text-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)]"

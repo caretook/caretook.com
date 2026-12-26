@@ -1553,6 +1553,22 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("LISINOPRIL", "LA 27 G", "QTY: 30")[1]).toBe(true);
       expect(strengthOf("EXAMPLOL LA 27 MG", "QTY: 30")).toEqual(["27 mg", false]);
+      // And the name that took those letters for its release is asked about with it (B-3575); a release on the
+      // name's own row, or before a strength its form follows, is the medicine's.
+      const nameOf = (...texts: string[]) => {
+        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        return [values.name, doubt?.includes("name") ?? false];
+      };
+      expect(nameOf("LISINOPRIL", "LA 27 G", "QTY: 30")).toEqual(["Lisinopril LA", true]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "TOME 1 TABLETA POR LA BOCA CADA DIA")).toEqual([
+        "Lisinopril LA",
+        true,
+      ]);
+      expect(nameOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["Lisinopril", false]);
+      expect(nameOf("METOPROLOL LA 80 MG CAP", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("METOPROLOL", "LA 80 MG CAPSULE", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("METOPROLOL LA", "80 MG CAPSULE", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("LISINOPRIL", "ER 25 MG", "QTY: 30")).toEqual(["Lisinopril ER", false]);
       // The town after the number, a medicine no list knows, and no medicine's row at all.
       expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
