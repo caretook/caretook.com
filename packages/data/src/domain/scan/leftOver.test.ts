@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { foldSearchText } from "../search/search";
 import { CORPUS } from "./corpus.fixture";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { PAGE_DRUGS } from "./pages.fixture";
 
@@ -9,6 +9,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const target = medicationListTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
+  genericOf: (name) => genericOfDrug(name, NAMES),
   nearName: (text) => nearDrug(text, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),

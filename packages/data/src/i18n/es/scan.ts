@@ -109,6 +109,7 @@ export default {
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",
       privacy: "No se envía ni se guarda nada hasta que guardes.",
       picturePdf: "Este PDF es una imagen. Mejor pega el texto.",
+      tooLong: "Es demasiado largo para leerlo de una vez. Pégalo por partes.",
       noReader: "No se pudo abrir el PDF ahora. Revisa tu conexión e inténtalo de nuevo, o pega el texto.",
       hint: "Revisa que hayas copiado todo.",
     },
@@ -146,8 +147,44 @@ export default {
       pickDay: "Primero elige el día",
       noName: "Le falta el nombre",
       source: "Dice:",
+      aside_one: "Esta línea de la página no se leyó:",
+      aside_many: "Estas líneas de la página no se leyeron:",
+      aside_other: "Estas líneas de la página no se leyeron:",
+      asideNone: "No cambia estos medicamentos",
+      askAlso: "También dice:",
+      ask_one:
+        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió o se cambió?",
+      ask_many:
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+      ask_other:
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+      askNo: "No, marcar los medicamentos",
+      askOne: "Iré uno por uno",
+      askHeld_one:
+        "Esta línea puede indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askHeld_many:
+        "Estas líneas pueden indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askHeld_other:
+        "Estas líneas pueden indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askMark: "Puede indicar que un medicamento se suspendió o se cambió",
+      heldState_one:
+        "Esta línea puede decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldState_many:
+        "Estas líneas pueden decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldState_other:
+        "Estas líneas pueden decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldUnread_one:
+        "Esta línea no se leyó, y puede tratar de cualquiera de estos. Marca los que estén bien:",
+      heldUnread_many:
+        "Estas líneas no se leyeron, y pueden tratar de cualquiera de estos. Marca los que estén bien:",
+      heldUnread_other:
+        "Estas líneas no se leyeron, y pueden tratar de cualquiera de estos. Marca los que estén bien:",
+      heldOrder:
+        "No queda claro qué indicaciones van con qué medicamento. Revisa las indicaciones de cada uno antes de marcarlo.",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
+      enlarge: "Ampliar la foto",
+      closePhoto: "Cerrar la foto",
       addField: "Agregar {{label}}",
       add: "Agregar",
       putBack: "Dejar como estaba",
@@ -213,6 +250,7 @@ export default {
       otherStrength: "Aquí hay otra concentración",
       asStopped: "Dice que se suspendió, así que se agrega como suspendido.",
       schedule: "Horario: {{schedule}}",
+      printed: "En la página: {{text}}",
       addedOne: "Se agregó {{name}}",
       added_one: "{{count}} medicamento agregado",
       added_many: "{{count}} medicamentos agregados",
@@ -353,7 +391,7 @@ export default {
       stillNote: "Tu nota queda como está.",
       cut: "Es más largo que una nota: se omitirán sus últimos renglones.",
       check: "Revisar",
-      checkAll: "Revisar {{count}}",
+      checkAll: "Revisar todo",
       waiting: "{{count}} por revisar",
       readAs: "Leer como",
       readNoteAs: "Leer como…",
@@ -387,6 +425,8 @@ export default {
       open: "Revisar las fotos tomadas",
       // Under a small picture in the strip, and the strip's one line.
       mark: "Leyendo",
+      // A device's photo as a row among the other scans: its name while there is none, and its line.
+      row: { reading: "Leyendo…", photo: "Foto", pulse: "pulso {{value}}", taken: "Foto · {{time}}" },
       oneReading: "1 tomada · leyéndola",
       oneRead: "1 tomada · leída",
       manyReading: "{{count}} tomadas · leyendo {{reading}}",

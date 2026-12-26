@@ -312,6 +312,12 @@ export const joinedAmounts = (
     // A part of one: "a quarter of a tablet", "one half tablet", "three quarters of a tablet", "media tableta".
     const part = fractionAt(words, i);
     if (!part) continue;
+    // "a half-capsule": the unit in the word is the amount's.
+    const joined = /-(\p{L}+)$/u.exec(words[i + part.length - 1]!)?.[1];
+    if (joined && isUnit(joined) && !parted(i, i + part.length)) {
+      add(part.length, `${Math.round(part.value * 1000) / 1000}${joined}`);
+      continue;
+    }
     let to = i + part.length;
     if (/^(?:of|de)$/.test(words[to] ?? "")) to++;
     if (/^(?:an?|one|una?)$/.test(words[to] ?? "")) to++;

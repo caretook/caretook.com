@@ -35,3 +35,12 @@ test("past the limit it ends at the last whole line", () => {
   expect(read.length).toBe(Math.floor((PASTED_MAX + 1) / (line.length + 1)));
   expect(new Set(read)).toEqual(new Set([line]));
 });
+
+test("it says when its end was left out, for what is unread there may say anything", () => {
+  const line = "Lisinopril 10 mg tablet";
+  const many = Array.from({ length: 1000 }, () => line);
+  expect(pastedText([...many, "STOP taking both medicines"].join("\n")).cut).toBe(true);
+  expect(pastedText(many.slice(0, 100).join("\n")).cut).toBe(false);
+  // Empty lines past the limit are nothing left out.
+  expect(pastedText(`${many.slice(0, 100).join("\n")}${"\n".repeat(PASTED_MAX)}`).cut).toBe(false);
+});

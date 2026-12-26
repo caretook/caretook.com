@@ -122,6 +122,27 @@ describe("one scan after another, where the frame offers Jot", () => {
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
   };
 
+  test("a kept bottle is the same row as in Jot's list: its x takes it away, with Undo in its place", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    const rows = () => document.querySelectorAll("[data-scan-screen] [data-scan-kept]").length;
+    await expect.poll(rows).toBe(1);
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-screen]")))
+        .getByRole("button", { name: /^Remove / }),
+    );
+    await expect.poll(rows).toBe(0);
+    expect(waiting().filter((one) => !one.removed)).toEqual([]);
+    await userEvent.click(inScan("Undo"));
+    await expect.poll(rows).toBe(1);
+    expect(waiting().filter((one) => !one.removed)).toHaveLength(1);
+  });
+
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
     offered();
     await open();
@@ -969,6 +990,29 @@ describe("a whole list", () => {
       ["unticked"],
       ["unticked", "stopped"],
     ]);
+  });
+
+  test("a ticked row at rest says the word the page printed for its name, and the time its directions propose", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText("Amlodipino 10 mg - 1 tablet daily\nAtorvastatin 40 mg - 1 tablet daily", box);
+    await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"]]);
+    const under = (at: number, key: string) =>
+      document
+        .querySelectorAll("[data-scan-review] [data-scan-row]")
+        [at]?.querySelector(
+          `[data-scan-row-field="${key}"] [data-scan-under], [data-scan-value="${key}"] [data-scan-under]`,
+        )?.textContent ?? null;
+    // The listed name is what is added; the page's own word stands with it, and with no name printed as listed.
+    expect(document.querySelector('[data-scan-row] [data-scan-value="name"]')?.textContent).toContain(
+      "Amlodipine",
+    );
+    expect(under(0, "name")).toContain("Amlodipino");
+    expect(under(1, "name")).toBeNull();
+    // Added without being opened, so the time it will be given at is said here.
+    expect(under(0, "directions")).toBeTruthy();
   });
 
   test("a line of the list that gave no row is offered under the rows, added by a tap with the rest, and taken back by the one Undo", async () => {

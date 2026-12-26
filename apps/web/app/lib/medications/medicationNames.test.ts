@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { listedNames, nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
 import { MEDICATION_SUGGESTION_LIMIT, medicationNameSuggestions } from "./medicationNames";
-import { foldSearchText, matchDrug } from "@caretook/data/domain";
+import { drugNames, foldSearchText, genericOfDrug, matchDrug, medicineKey } from "@caretook/data/domain";
 
 const names = (...list: string[]) => list.map((name) => ({ name }));
 
@@ -13,13 +13,15 @@ describe("medicationNameSuggestions", () => {
     expect(medicationNameSuggestions("li", group)).toEqual([
       "lisinopril",
       "Lipo-flavonoid",
-      "Atorvastatin (Lipitor)",
-      "Insulin lispro (Humalog)",
+      // A name that starts with what's typed comes before one where a later word does.
       "Lidocaine (Lidoderm)",
       "Linagliptin (Tradjenta)",
       "Liraglutide (Victoza, Saxenda)",
       "Lisinopril (Zestril, Prinivil)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
       "Lithium (Lithobid)",
+      "Atorvastatin (Lipitor)",
+      "Insulin lispro (Humalog)",
     ]);
     // A later word's start matches too; the group's spelling comes first.
     expect(medicationNameSuggestions("acid", group)).toEqual(["Folic acid (1 mg)", "Folic acid"]);
@@ -33,6 +35,15 @@ describe("medicationNameSuggestions", () => {
       "Hydrocortisone (Cortef)",
       "Hydroxychloroquine (Plaquenil)",
       "Hydroxyzine (Vistaril, Atarax)",
+      // Combinations that hold it come after every name that starts with it.
+      "Bisoprolol-hydrochlorothiazide (Ziac)",
+      "Irbesartan-hydrochlorothiazide (Avalide)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
+      "Losartan-hydrochlorothiazide (Hyzaar)",
+      "Olmesartan-hydrochlorothiazide (Benicar HCT)",
+      "Spironolactone-hydrochlorothiazide (Aldactazide)",
+      "Triamterene-hydrochlorothiazide (Maxzide, Dyazide)",
+      "Valsartan-hydrochlorothiazide (Diovan HCT)",
     ]);
     expect(medicationNameSuggestions("hydroxy", [])).toEqual([
       "Hydroxychloroquine (Plaquenil)",
@@ -55,6 +66,7 @@ describe("medicationNameSuggestions", () => {
     expect(medicationNameSuggestions("acetamin", [])).toEqual([
       "Acetaminophen (Tylenol)",
       "Hydrocodone-acetaminophen (Norco, Vicodin)",
+      "Oxycodone-acetaminophen (Percocet)",
     ]);
     expect(medicationNameSuggestions("zestril", [])).toEqual(["Lisinopril (Zestril, Prinivil)"]);
   });
@@ -69,6 +81,7 @@ describe("medicationNameSuggestions", () => {
       "Acetaminophen",
       "Acetaminophen (Tylenol)",
       "Hydrocodone-acetaminophen (Norco, Vicodin)",
+      "Oxycodone-acetaminophen (Percocet)",
     ]);
     // The bare generic has no brand word, so typing the brand offers only the curated entry.
     expect(medicationNameSuggestions("tylenol", names("Acetaminophen"))).toEqual(["Acetaminophen (Tylenol)"]);
@@ -103,22 +116,59 @@ describe("the long list", () => {
   it("comes after the short one, which keeps its own entries", () => {
     const { suggested, names: matched } = nameLists(["Lisinopril", "Tylenol", "Lixisenatide"]);
     expect(medicationNameSuggestions("li", [], { names: suggested }).slice(-2)).toEqual([
-      "Lithium (Lithobid)",
+      "Insulin lispro (Humalog)",
       "Lixisenatide",
     ]);
     expect(suggested.filter((name) => /lisinopril|tylenol/i.test(name))).toEqual([
       "Acetaminophen (Tylenol)",
       "Lisinopril (Zestril, Prinivil)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
     ]);
     expect(matchDrug("TYLENOL", matched)).toBe("Tylenol");
   });
 
   it("holds a name a line, none of them an everyday word of a label", () => {
     const long = listedNames(file);
-    expect(long.length).toBeGreaterThan(3000);
-    expect(long.filter((name) => name !== name.trim() || name.length > 40)).toEqual([]);
     const lists = nameLists(long);
+    expect(lists.names.all.length).toBeGreaterThan(5000);
+    expect(long.filter((line) => line !== line.trim())).toEqual([]);
+    expect(lists.names.all.filter(({ name }) => name.length > 40)).toEqual([]);
     for (const word of ["Water", "Tablet", "Take", "Daily", "Pharmacy", "Refills", "Sodium", "Food"])
       expect(matchDrug(word, lists.names), word).toBeNull();
+  });
+
+  // RxNorm says which generic each brand is one of: two rows of a list are one medicine by it.
+  it("knows each brand's generic, a brand of two ingredients as the combination and never one part", () => {
+    const { names, suggested } = nameLists(listedNames(file));
+    const key = (name: string) => medicineKey(name, (one) => genericOfDrug(one, names));
+    expect(key("Pristiq")).toBe(key("Desvenlafaxine succinate ER"));
+    expect(key("Bystolic")).toBe(key("Nebivolol hydrochloride"));
+    expect(key("Detrol LA")).toBe(key("Tolterodine tartrate ER"));
+    // The short list writes it the other way round: one medicine, and one line to pick.
+    expect(key("Hycet")).toBe(key("Hydrocodone-acetaminophen"));
+    expect(key("Hycet")).not.toBe(key("Acetaminophen"));
+    expect(key("Hycet")).not.toBe(key("Hydrocodone"));
+    expect(suggested.filter((name) => /^acetaminophen-hydrocodone/i.test(name))).toEqual([]);
+    expect(suggested).toContain("Pristiq");
+  });
+
+  it("gives every brand of the short list the generic the long list gives it", () => {
+    const long = drugNames(listedNames(file));
+    const short = drugNames(MEDICATION_NAMES);
+    const parts = (name: string) =>
+      foldSearchText(name)
+        .split(/[-\s]+/)
+        .sort()
+        .join(" ");
+    const apart = short.all.flatMap(({ folded, name }) => {
+      const [mine, theirs] = [short.generic.get(folded)!, long.generic.get(folded)];
+      // Only brands: a generic is its own in both.
+      if (mine === name || !theirs || foldSearchText(theirs) === folded) return [];
+      return parts(mine).includes(parts(theirs)) || parts(theirs).includes(parts(mine))
+        ? []
+        : [`${name}: ${mine} / ${theirs}`];
+    });
+    // The short list's word stands where they differ: its Caltrate is the one with vitamin D.
+    expect(apart).toEqual(["Caltrate: Calcium with vitamin D / Calcium carbonate"]);
   });
 });

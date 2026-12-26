@@ -3,7 +3,7 @@ import type { ScanReader } from "./whatIsIt";
 
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
-import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { LAB_HELDOUT } from "./labHeldout.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { SCAN_LABELS } from "./labels.fixture";
@@ -18,6 +18,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const lists = {
   matchName: (text: string) => matchDrug(text, NAMES),
   nearestNames: (text: string) => nearestDrugs(text, NAMES),
+  genericOf: (name: string) => genericOfDrug(name, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 };
@@ -64,6 +65,12 @@ describe("whatIsIt", () => {
 
   it("takes a page of results among the others for lab results", () => {
     expect(kinds(OTHER_PAGES.find((page) => page.id === "Results")!.lines)).toEqual(["labResults"]);
+  });
+
+  it("takes one medicine the page says is stopped for a list of one: a label has no way to say stopped", () => {
+    expect(kinds(typed("Warfarin 5 mg", "Status: stopped"))).toEqual(["medicationList"]);
+    expect(kinds(typed("Warfarin 5 mg tablet - discontinued 3/2/2026"))).toEqual(["medicationList"]);
+    expect(kinds(typed("Warfarin 5 mg", "Status: active"))[0]).toBe("medicationLabel");
   });
 
   it.each(OTHER_PAGES.filter(({ id }) => id !== "Results").map((page) => [page.id, page] as const))(

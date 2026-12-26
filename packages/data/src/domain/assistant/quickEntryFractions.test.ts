@@ -320,16 +320,23 @@ describe("a second medication beside a dose", () => {
     );
 
   test.each([
-    "gave metformin 1 1/2 tablets plus lisinopril",
-    "gave metformin 1 tablet with 2 lisinopril",
-    "gave metformin plus lisinopril",
-    "gave 1 metformin y 2 lisinopril",
     // Saved on another medication before: which one it was for is asked.
     "gave metformin after her lisinopril",
   ])("asks, saying which is not logged: %s", (line) => {
     const { readings } = parseQuickEntry(line, both).parts[0]!;
     expect(readings[0]).toMatchObject({ kind: "dose", asksAmount: true, actions: [{ amount: null }] });
     expect(readings[0]!.warnings.some((warning) => warning.blocking)).toBe(true);
+  });
+
+  test.each([
+    ["gave metformin 1 1/2 tablets plus lisinopril", "1 1/2 tablets", "1 tablet"],
+    ["gave metformin 1 tablet with 2 lisinopril", "1 tablet", "2 tablets"],
+    ["gave 1 metformin y 2 lisinopril", "1 tablet", "2 tablets"],
+  ])("is a dose of its own past plus, with or y: %s", (line, first, second) => {
+    expect(amounts(line)).toEqual([
+      [context.medications[0]!.id, first],
+      ["LIS2", second],
+    ]);
   });
 
   test("each keeps its own amount", () => {
