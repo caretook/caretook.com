@@ -21,7 +21,14 @@ afterEach(() => {
   resetStartup();
 });
 
-const actions = () => ({ connected: () => true, reconnect: vi.fn(), mayReload: () => true, reload: vi.fn() });
+const actions = () => ({
+  connected: () => true,
+  hung: () => false,
+  downloaded: () => null,
+  reconnect: vi.fn(),
+  mayReload: () => true,
+  reload: vi.fn(),
+});
 const mark = () => document.querySelector("main svg")!.getBoundingClientRect();
 
 const syncing = () => page.getByRole("status", { name: STARTUP_WORDS.sync });
@@ -111,9 +118,9 @@ describe("FirstSyncPending", () => {
     expect(a.reload).toHaveBeenCalledTimes(1);
   });
 
-  test("shows a slow sync's numbers in the staging apps only", async () => {
+  test("shows a slow sync's numbers in staging's web app, never in production", async () => {
     const line = () => document.querySelector("[data-first-sync-numbers]");
-    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubEnv("BUILD_TARGET", "web");
     vi.stubEnv("APP_ENV", "production");
     // The page opened long ago.
     vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(0);
