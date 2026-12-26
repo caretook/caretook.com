@@ -207,14 +207,10 @@ export async function holdCapture(held: boolean): Promise<void> {
 }
 
 /**
- * One still from the running camera, as a JPEG: what the page draws over the live view aims it. In memory only.
- * Nothing on a phone, or in an app, that can't take one (an iPhone before iOS 17, Android, an older app).
+ * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
+ * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
+ * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
  */
-export async function takePhoto(): Promise<Blob | null> {
-  return (await takeStill())?.picture ?? null;
-}
-
-/** The same still with how many pixels it holds: a page's small print needs a whole photo's worth. */
 export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
   if (!isNativeApp()) return null;
   try {
@@ -222,7 +218,9 @@ export async function takeStill(): Promise<{ picture: Blob; pixels: number } | n
     if ("failed" in taken || !taken.data) return null;
     const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
     return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
-  } catch {
+  } catch (error) {
+    // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
+    console.warn("The camera gave no still", errorKind(error));
     return null;
   }
 }

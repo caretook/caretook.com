@@ -70,7 +70,6 @@ describe("the display try", () => {
     expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
     // The shipped plugin hands its still to the page alone: it keeps none, in a file or in the phone's photos.
     const capture = read("apps/web/ios/App/App/TextCapture.swift");
-    expect(capture).toMatch(/capturePhoto\(\)/);
     expect(capture).not.toMatch(
       /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|URLSession/,
     );

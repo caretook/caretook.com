@@ -621,6 +621,8 @@ describe("a whole page", () => {
     await take().click();
     await expect.element(take()).toBeDisabled();
     expect(capture.photos).toBe(1);
+    // Done waits too: the still is this scan's, never the next one's.
+    await expect.element(button("Done")).toBeDisabled();
     come();
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
     expect(capture.photos).toBe(1);

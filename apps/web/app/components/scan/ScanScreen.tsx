@@ -273,7 +273,8 @@ function Screen<Kind extends string>({
   const done = (
     <Button
       variant={photoLeads ? undefined : "primary"}
-      disabled={busy || !(scan.canFinish || devicesTaken)}
+      // A still on its way belongs to this scan: Done waits for it, so it is never read into the next one.
+      disabled={busy || shooting || !(scan.canFinish || devicesTaken)}
       // With no label in hand and no page's rows taken, Done is for the devices' photos that wait.
       onClick={() =>
         devicesTaken && scan.kind !== "label" && !scan.taken ? device.onCheck() : void scan.finish()
@@ -365,7 +366,7 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         className={WAY}
-        disabled={busy || !(has || scan.taken)}
+        disabled={busy || shooting || !(has || scan.taken)}
         data-scan-again=""
         onClick={() => void scan.finish(true)}
       >
@@ -373,7 +374,7 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         variant={photoLeads && !has ? undefined : "primary"}
-        disabled={busy || !(has || kept.length > 0 || devicesTaken)}
+        disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
         // What is in hand first; then the devices' photos, whose check comes back here; then what was kept.
         onClick={() => (has ? void scan.finish() : devicesTaken ? device.onCheck() : another.onAll())}
       >
