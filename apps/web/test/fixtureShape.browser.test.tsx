@@ -149,7 +149,7 @@ describe("device fixtures in the shape devices receive", () => {
     const name = "  Care   HOME move ";
     const device = await renderWithDevice({ element: <p>Device</p> });
     const created = await createTag(device.db, TEST_GROUP.id, name);
-    expect(created).toEqual({ ok: true, id: tag(name).id });
+    expect(created).toEqual({ ok: true, id: tag(name).id, made: true });
     expect(tag(name).id).toBe(tag("Care home move").id);
   });
 });

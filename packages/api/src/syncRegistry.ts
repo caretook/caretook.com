@@ -31,6 +31,7 @@ import {
   STARTED_MOVE_METADATA,
   undoAddOf,
   symptomTypeService,
+  TAG_UNDO_ADD_METADATA,
   tagService,
   timelineEntryService,
   todoService,
@@ -864,7 +865,8 @@ const symptomType: UploadEntry = {
 // passes it to `create` (none: the server picks one no group tag has), a
 // PATCH of it is `recolor` under rename's rule (null clears it), and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links
-// cascade); a deleted tag's is a replay.
+// cascade); a deleted tag's is a replay. One flagged as an Undo of adding it
+// is its maker's, and leaves a tag used since: sync brings it back there.
 const tagColumns = columnsOf({ fixed: ["group_id"], content: ["name", "color"], serverSet: ["name_key"] });
 const tagKnown = new Set(Object.values(tagColumns).flat());
 
@@ -872,6 +874,7 @@ const tag: UploadEntry = {
   columns: tagColumns,
   handle: async (ctx, op) => {
     if (op.op === "DELETE") {
+      if (op.metadata === TAG_UNDO_ADD_METADATA) return outcome(await tagService.undoAdd(ctx, op.id));
       const res = await tagService.remove(ctx, op.id);
       return isError(res) && res.code === "tagService:notFound" ? applied : outcome(res);
     }

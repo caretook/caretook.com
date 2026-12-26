@@ -5,12 +5,14 @@ import {
   medicationUndoAddMetadata,
   PASS_UNDO_ADD_METADATA,
   recordTagId,
+  TAG_UNDO_ADD_METADATA,
 } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
+import { tagNewRecords } from "../tags/tags.sync";
 import { takeBackBeside } from "./takeBackBeside.sync";
 import {
   createMedication,
@@ -252,35 +254,61 @@ describe("takeBackBeside", () => {
       { pharmacy: "Example Pharmacy", passes: [{ id: TEATIME, name: "Teatime", time: "16:00" }] },
     );
     if (!result.ok) throw new Error(result.error);
+    const tag = (id: string) => tagNewRecords(db, GROUP, "medication", [id], [{ name: "Made-up tag" }]);
+    const put = await tag(result.id);
     const undo = async () => {
       const entries = result.entry ? [result.entry] : [];
-      expect(await removeMedications(db, GROUP, { medications: [result.id], entries })).toEqual({ ok: true });
+      const links = { [result.id]: { tagIds: put.tagIds ?? [], conditionIds: [] } };
+      expect(await removeMedications(db, GROUP, { medications: [result.id], entries, links })).toEqual({
+        ok: true,
+      });
       await db.powersync.execute("DELETE FROM ps_crud");
-      return takeBackBeside(db, GROUP, result.made!);
+      return takeBackBeside(db, GROUP, result.id, { ...result.made!, tags: put.newTagIds ?? [] });
     };
-    return { db, undo };
+    return { db, undo, tag };
   };
 
-  test("takes back the contact and the med time a save made, each flagged for the server to judge again", async () => {
+  test("takes back the contact, med time and tag a save made, each flagged for the server to judge again", async () => {
     const { db, undo } = await saved();
-    expect(await undo()).toEqual({ contacts: [], medTimes: [] });
+    expect(await undo()).toEqual({ contacts: [], medTimes: [], tags: [] });
     const ops = (await db.powersync.getAll<{ data: string }>("SELECT data FROM ps_crud ORDER BY id")).map(
       (row) => JSON.parse(row.data) as { type: string; metadata?: string },
     );
     expect(ops.map((op) => [op.type, op.metadata])).toEqual([
       ["provider", "provider:undoAddMany"],
       ["medication_pass", PASS_UNDO_ADD_METADATA],
+      ["tag", TAG_UNDO_ADD_METADATA],
     ]);
   });
 
   test("leaves and names those another medication has used since", async () => {
-    const { db, undo } = await saved();
+    const { db, undo, tag } = await saved();
     await db.powersync.execute(
       `INSERT INTO medication (id, group_id, name, schedule, pharmacy_id)
        SELECT 'since', ?, 'Metformin', ?, id FROM provider WHERE name = 'Example Pharmacy'`,
       [GROUP, JSON.stringify({ type: "scheduled", slots: [{ passId: TEATIME }] })],
     );
-    expect(await undo()).toEqual({ contacts: ["Example Pharmacy"], medTimes: ["Teatime"] });
+    await tag("since");
+    expect(await undo()).toEqual({
+      contacts: ["Example Pharmacy"],
+      medTimes: ["Teatime"],
+      tags: ["Made-up tag"],
+    });
     expect(await db.powersync.getAll("SELECT id FROM ps_crud")).toEqual([]);
+  });
+
+  // Before a sync: the tag's row left here would be found under its name, and never uploaded again.
+  test("a tag taken back and typed again is a new tag to upload", async () => {
+    const { db, undo, tag } = await saved();
+    await undo();
+    await db.powersync.execute("DELETE FROM ps_crud");
+    const again = await createMedications(db, GROUP, [LIST[0]!]);
+    if (!again.ok) throw new Error(again.error);
+    const put = await tag(again.medications[0]!);
+    expect(put.newTagIds).toHaveLength(1);
+    const ops = await queued(db);
+    expect(ops.map((op) => `${op.op} ${op.table}`)).toEqual(
+      expect.arrayContaining(["PUT tag", "PUT record_tag"]),
+    );
   });
 });

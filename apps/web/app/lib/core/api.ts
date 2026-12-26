@@ -14,15 +14,15 @@ export type Refusal = Extract<ActionResult, { ok: false }>;
 /**
  * An action that adds a row: a save gives its id, so the sheet can open what it made. `entry`: the timeline entry
  * written with it, when there is one, for an Undo that takes both back. `beside`: what the same save made more,
- * as it was written: `links`, a medication's own tags and conditions, and `made`, the ids of the contacts and med
- * times made with it. That Undo takes them back too, but for one used since, which stays and is said.
+ * as it was written: `links`, a medication's own tags and conditions, and `made`, the ids of the contacts, med
+ * times and tags made with it. That Undo takes them back too, but for one used since, which stays and is said.
  */
 export type CreateResult = { ok: true; id: string; entry?: string; beside?: SavedBeside } | Refusal;
 /** Ids. */
 export type MadeBeside = { contacts: string[]; medTimes: string[] };
 export type SavedBeside = {
-  links: { tagIds: string[]; newTagIds: string[]; conditionIds: string[] };
-  made: MadeBeside;
+  links: { tagIds: string[]; conditionIds: string[] };
+  made: MadeBeside & { tags: string[] };
 };
 
 /** A refusal with this message, marking the given fields (none by default). */

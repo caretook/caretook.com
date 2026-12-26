@@ -75,10 +75,10 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   // As written, not as asked: a refused condition or tag is on nothing, and is none of the add's own.
   const linked = conditionIds.length ? await setMedicationConditions(db, result.id, conditionIds) : null;
-  const tags = await saveHeldTags(db, group.id, "medication", [result.id], form);
+  const { tagIds, newTagIds } = await saveHeldTags(db, group.id, "medication", [result.id], form);
   const beside: SavedBeside = {
-    links: { ...tags, conditionIds: linked?.ok ? [...new Set(conditionIds)] : [] },
-    made: result.made ?? { contacts: [], medTimes: [] },
+    links: { tagIds, conditionIds: linked?.ok ? [...new Set(conditionIds)] : [] },
+    made: { ...(result.made ?? { contacts: [], medTimes: [] }), tags: newTagIds },
   };
   return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), beside };
 }
@@ -127,7 +127,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
         // that line, as after the check's own Add: the medication goes with its "started" entry, and with the
-        // conditions and tags this save put on it, then a contact or med time it made, unless used since: said.
+        // conditions and tags this save put on it, then a contact, med time or tag it made, unless used since: said.
         const action = recordAction({
           groupId,
           quiet: true,
@@ -140,7 +140,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
             });
             const stays =
               undone.ok && beside
-                ? undoStaysText(await takeBackBeside(getSync(), groupId, beside.made))
+                ? undoStaysText(await takeBackBeside(getSync(), groupId, id, beside.made))
                 : null;
             if (stays) toast({ message: stays });
             return undone;

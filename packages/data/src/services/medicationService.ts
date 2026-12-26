@@ -52,7 +52,6 @@ import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { removeAll } from "./removeAll";
-import { takeBackNew } from "./tagService";
 
 // A care group's medication list. Write through here, not the model: this is
 // where content is validated, the prescriber and pharmacy are checked, and
@@ -482,8 +481,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
  * the same save put on it, uploaded after it; they are the add's own, so they
  * keep nothing and go with the medication here (never by the device's own
  * deletes, which would take them off a medication this keeps). Any other tag
- * or condition on it is work since. A tag the save made too (`newTagIds`)
- * goes with it unless something else has used it (`takeBackNew`). Null when it is gone already or the
+ * or condition on it is work since. Null when it is gone already or the
  * actor can't see it: `remove` says which.
  */
 export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLinks | null = null) =>
@@ -542,8 +540,6 @@ export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLin
       });
       if (isError(gone) && gone.code !== "baseModel:remove:nothingRemoved") return gone;
     }
-    const tags = await takeBackNew({ ...ctx, tx }, seen.groupId, links?.newTagIds ?? []);
-    if (isError(tags)) return tags;
     const entries = await removeAll(
       timelineEntryModel,
       { authUser: SYSTEM_USER, tx },

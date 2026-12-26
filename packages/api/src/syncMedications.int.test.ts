@@ -16,16 +16,15 @@ import {
   PASS_UNDO_ADD_METADATA,
   providerService,
   recipientConditionService,
-  recordTagModel,
   recordTagService,
   scheduleHistory,
   scheduleWithPasses,
   STARTED_MOVE_METADATA,
+  TAG_UNDO_ADD_METADATA,
   tagService,
   timelineEntryService,
   toChangeTime,
   todoService,
-  withTransaction,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
@@ -934,8 +933,6 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
       ...{ groupId: group.id, tagId, conditionId: condition.id },
     };
   };
-  const tagOf = async (by: Awaited<ReturnType<typeof createUser>>, groupId: string) =>
-    ok(await tagService.create(by.ctx, { groupId, name: "Theirs", color: null }))!.id;
 
   it("takes them back with the medication and its entry, and a second Undo changes nothing", async () => {
     const { own, undo, links, lives, named } = await added();
@@ -981,46 +978,95 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
     expect(await links()).toEqual({ tags: 1, conditions: 1 });
   });
 
-  // Read, then deleted, in one transaction: another member's change of that link waits for it (B-3796).
-  it("holds its own links from the read to the delete", async () => {
-    const { owner, id } = await added();
-    const db = getDb().$client;
-    const { rows } = await db.query<{ id: string }>(`SELECT id FROM record_tag WHERE medication_id = $1`, [
-      id,
-    ]);
-    const link = rows[0]!.id;
-    const waits = await withTransaction(async (tx) => {
-      expect(await recordTagModel.lockMine([link], owner.user.id, tx)).toEqual([link]);
-      return db.query(`SELECT id FROM record_tag WHERE id = $1 FOR UPDATE NOWAIT`, [link]).then(
-        () => false,
-        (error: { code?: string }) => error.code === "55P03",
-      );
-    });
-    expect(waits).toBe(true);
-  });
-
-  // A tag name typed in the form is a new tag of the group's: the flag names it, and it goes when nothing else has it.
-  it.each(["nothing", "another record's use", "a new color", "another member's tag"])(
-    "takes back the tag the save made, after %s",
-    async (since) => {
-      const { owner, other, own, undo, links, lives, groupId, tagId, conditionId } = await added();
-      const newTagId = since === "another member's tag" ? await tagOf(other, groupId) : tagId;
-      if (since === "another record's use") {
-        const todo = ok(await todoService.create(owner.ctx, { groupId, title: "Refill" }))!;
-        ok(await recordTagService.link(owner.ctx, { groupId, tagId, todoId: todo.id }));
+  // Another member takes a named link off and puts it back while the Undo runs: it waits for them (B-3796).
+  it.each(["record_tag", "medication_condition"])(
+    "keeps all of it when a %s link of its own is being put back by another member",
+    async (table) => {
+      const { owner, other, id, links, lives, tagId, conditionId } = await added();
+      const db = await getDb().$client.connect();
+      try {
+        await db.query("BEGIN");
+        const { rows } = await db.query<Record<string, unknown>>(
+          `DELETE FROM ${table} WHERE medication_id = $1 RETURNING *`,
+          [id],
+        );
+        const back = { ...rows[0], created_by: other.user.id, updated_by: other.user.id };
+        await db.query(`INSERT INTO ${table} SELECT * FROM json_populate_record(NULL::${table}, $1)`, [
+          JSON.stringify(back),
+        ]);
+        const undone = medicationService.undoAdd(owner.ctx, id, {
+          tagIds: [tagId],
+          conditionIds: [conditionId],
+        });
+        // On another connection: one transaction sees the first answer again.
+        const waiting = async () =>
+          (
+            await getDb().$client.query(
+              `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            )
+          ).rows.length;
+        await expect.poll(waiting, { timeout: 10_000 }).toBeGreaterThan(0);
+        await db.query("COMMIT");
+        expect(ok(await undone)).toBe("kept");
+      } finally {
+        await db.query("ROLLBACK");
+        db.release();
       }
-      if (since === "a new color") ok(await tagService.recolor(other.ctx, tagId, null));
-      const flag = medicationUndoAddMetadata({
-        tagIds: [tagId],
-        conditionIds: [conditionId],
-        newTagIds: [newTagId],
-      });
-      expect(await outcomes(own, undo(flag))).toEqual(["applied", "applied"]);
-      expect(await lives()).toEqual({ medication: false, entry: false });
-      expect(await links()).toEqual({ tags: 0, conditions: 0 });
-      expect(!!ok(await tagService.getById(owner.ctx, newTagId))).toBe(since !== "nothing");
+      expect(await lives()).toEqual({ medication: true, entry: true });
+      expect(await links()).toEqual({ tags: 1, conditions: 1 });
     },
   );
+
+  it("refuses an Undo that names links with nobody signed in", async () => {
+    const { id, lives, tagId } = await added();
+    const res = await medicationService.undoAdd({ authUser: null }, id, {
+      tagIds: [tagId],
+      conditionIds: [],
+    });
+    expect(res).toMatchObject({ code: "permissions:unauthenticated" });
+    expect(await lives()).toEqual({ medication: true, entry: true });
+  });
+
+  // A tag name typed in the form is a new tag of the group's: its flagged delete, after the medication's.
+  it.each(["nothing", "another record's use", "a new color", "an edit of the medication"])(
+    "takes back the tag the save made, after %s",
+    async (since) => {
+      const { owner, other, own, id, undo, lives, named, groupId, tagId } = await added();
+      if (since === "another record's use") {
+        const todo = ok(await todoService.create(other.ctx, { groupId, title: "Refill" }))!;
+        ok(await recordTagService.link(other.ctx, { groupId, tagId, todoId: todo.id }));
+      }
+      if (since === "a new color") ok(await tagService.recolor(other.ctx, tagId, null));
+      if (since === "an edit of the medication")
+        ok(await medicationService.update(other.ctx, id, { directions: "With food" }));
+      const takeBack = {
+        op: "DELETE" as const,
+        table: "tag",
+        id: tagId,
+        metadata: TAG_UNDO_ADD_METADATA,
+      };
+      expect(await outcomes(own, [...undo(named), takeBack])).toEqual(["applied", "applied", "applied"]);
+      expect((await lives()).medication).toBe(since === "an edit of the medication");
+      expect(!!ok(await tagService.getById(owner.ctx, tagId))).toBe(since !== "nothing");
+    },
+  );
+
+  it("a caretaker's flagged delete takes their own unused tag, never another member's", async () => {
+    const { owner, other, groupId } = await added();
+    const unused = async (by: typeof owner, name: string) =>
+      ok(await tagService.create(by.ctx, { groupId, name, color: null }))!.id;
+    const [mine, theirs] = [await unused(other, "Mine"), await unused(owner, "Theirs")];
+    const del = (id: string) => ({
+      op: "DELETE" as const,
+      table: "tag",
+      id,
+      metadata: TAG_UNDO_ADD_METADATA,
+    });
+    const api = clientFor(other.ctx.authUser);
+    expect(await outcomes(api, [del(mine), del(theirs)])).toEqual(["applied", "applied"]);
+    expect(ok(await tagService.getById(owner.ctx, mine))).toBeNull();
+    expect(ok(await tagService.getById(owner.ctx, theirs))).not.toBeNull();
+  });
 
   it("keeps it, and logs it, when the flag's links can't be read", async () => {
     const { own, id, undo, links, lives } = await added();
