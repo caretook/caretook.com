@@ -146,6 +146,8 @@ export default {
       source: "Dice:",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
+      enlarge: "Ampliar la foto",
+      closePhoto: "Cerrar la foto",
       addField: "Agregar {{label}}",
       add: "Agregar",
       putBack: "Dejar como estaba",

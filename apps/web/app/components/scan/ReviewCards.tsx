@@ -2,10 +2,12 @@ import type { ReviewField, ReviewWords } from "./ScanReview";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Maximize2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { PhotoFull } from "./PhotoFull";
 import { DoubtMark } from "./ScannedMark";
 
 /**
@@ -56,7 +58,13 @@ export type ReviewCards<Key extends string> = {
   reading: string;
 };
 
-/** One card: its name and time, the x that takes it out, its photo, and its values as lines to tap. */
+/**
+ * One card: its name and time, the x that takes it out, its photo, and its values as lines to tap. A tap on a value is the whole
+ * fix's start: its box takes the focus in that tap, its digits selected, so the pad is up and typing replaces
+ * them. A card with something to check (a "?" or an empty box) draws its photo the card's full width, its values
+ * under it, and stays so while it is typed in; a sure card keeps the small photo beside its values. Any card's
+ * photo opens over the whole screen on a tap (`PhotoFull`), to be enlarged (B-4052).
+ */
 export function CardItem<Key extends string>({
   row,
   fields,
@@ -104,8 +112,23 @@ export function CardItem<Key extends string>({
     setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
   };
   const name = state === "read" ? words.summary(row.values) : "";
+  const item = useRef<HTMLLIElement>(null);
+  /** The value's box, open, focused and selected within the tap itself: a phone raises its pad only then. */
+  const edit = (key: Key, value: string) => {
+    flushSync(() => setTyping((now) => ({ ...now, [key]: value })));
+    const box = item.current?.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`);
+    box?.focus();
+    box?.select();
+  };
+  const toCheck =
+    state === "read" &&
+    shown.some(({ key, options }) => !options && (row.unsure.includes(key) || !row.values[key]));
+  /** Once wide, wide: a card doesn't jump under the fingers as its last box is filled. */
+  const [wide, setWide] = useState(toCheck);
+  if (toCheck && !wide) setWide(true);
+  const [full, setFull] = useState(false);
   return (
-    <li className="bg-base-200 rounded-box space-y-2 p-3" data-scan-card={state}>
+    <li ref={item} className="bg-base-200 rounded-box space-y-2 p-3" data-scan-card={state}>
       <div className="flex items-center gap-2">
         <h3 className="min-w-0 grow">
           {name && <span className="me-2 font-semibold">{name}</span>}
@@ -123,14 +146,26 @@ export function CardItem<Key extends string>({
           onClick={() => cards.remove.onPress(row.id)}
         />
       </div>
-      <div className="flex items-start gap-3">
+      <div className={wide ? "space-y-2" : "flex items-start gap-3"}>
         {picture && (
-          <img
-            src={picture.url}
-            alt={picture.alt}
-            className="bg-neutral rounded-field size-28 shrink-0 object-contain max-[22rem]:size-23"
-            data-scan-card-picture=""
-          />
+          <button
+            type="button"
+            className={`rounded-field block shrink-0 ${wide ? "w-full" : ""}`}
+            aria-label={t("review.enlarge")}
+            data-scan-card-enlarge=""
+            onClick={() => setFull(true)}
+          >
+            <img
+              src={picture.url}
+              alt=""
+              className={`bg-neutral rounded-field object-contain ${wide ? "max-h-72 w-full" : "size-28 max-[22rem]:size-23"}`}
+              data-scan-card-picture={wide ? "wide" : ""}
+            />
+            {/* The sign that it enlarges stands under the picture, never over it: a digit may be anywhere. */}
+            <span className={`text-muted flex pt-1 ${wide ? "justify-end" : "justify-center"}`}>
+              <Maximize2 aria-hidden="true" className="size-4" data-scan-card-enlarge-sign="" />
+            </span>
+          </button>
         )}
         <div className="divide-base-300 min-w-0 grow divide-y">
           {state === "reading" && (
@@ -224,7 +259,7 @@ export function CardItem<Key extends string>({
                           }`}
                           disabled={disabled}
                           data-scan-value={key}
-                          onClick={() => setTyping((now) => ({ ...now, [key]: value }))}
+                          onClick={() => edit(key, value)}
                         >
                           {value}
                         </button>
@@ -252,6 +287,14 @@ export function CardItem<Key extends string>({
         <p className="text-error text-sm" role="alert">
           {error}
         </p>
+      )}
+      {full && picture && (
+        <PhotoFull
+          url={picture.url}
+          alt={picture.alt}
+          close={t("review.closePhoto")}
+          onClose={() => setFull(false)}
+        />
       )}
     </li>
   );

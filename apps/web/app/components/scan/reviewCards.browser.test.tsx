@@ -47,7 +47,14 @@ const FIELDS = [
   },
 ];
 
-const open = async (found: readonly ScanRow<Key>[]) => {
+// A made-up picture: a grey square drawn here, no photo of anything.
+const PICTURE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#888"/></svg>',
+  );
+
+const open = async (found: readonly ScanRow<Key>[], pictured = false) => {
   const save = vi
     .fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>()
     .mockResolvedValue({ ok: true });
@@ -60,7 +67,7 @@ const open = async (found: readonly ScanRow<Key>[]) => {
   const cards: ReviewCards<Key> = {
     state: (one) => (!one.values.kind ? "reading" : one.values.kind === "?" ? "ask" : "read"),
     gone: (one) => removed.has(one.id),
-    picture: () => null,
+    picture: () => (pictured ? { url: PICTURE, alt: "The made-up photo" } : null),
     when: (one) => `at ${one.id}`,
     unit: (key) => (key === "level" ? "%" : undefined),
     why: (key) => `Not read: ${key}`,
@@ -245,4 +252,91 @@ test("a value that is a choice among a few is picked by a chip, and Save waits f
   land({ ok: true });
   const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
   expect(rows[0]?.values).toEqual({ kind: "weighed", unit: "b" });
+});
+
+test("one tap on a value is the fix's start: its box has the focus, its digits selected, so typing replaces them (B-4052)", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120", low: "80" })]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  // No second tap: the box is the focused element at once, all of it selected.
+  const top = box(0, "top")!;
+  expect(document.activeElement).toBe(top);
+  expect([top.selectionStart, top.selectionEnd]).toEqual([0, 3]);
+  await userEvent.keyboard("125");
+  expect(top.value).toBe("125");
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows[0]?.values.top).toBe("125");
+});
+
+test("a card with something to check draws its photo the card's width, a sure card keeps it small, and neither jumps while typed in (B-4052)", async () => {
+  await open(
+    [
+      row({ kind: "pair", top: "120", low: "80" }),
+      row({ kind: "pair", top: "118" }),
+      row({ kind: "one", level: "97" }, ["level"]),
+    ],
+    true,
+  );
+  const picture = (at: number) => card(at).querySelector<HTMLImageElement>("[data-scan-card-picture]")!;
+  const widths = () => [0, 1, 2].map((at) => Math.round(picture(at).getBoundingClientRect().width));
+  expect([0, 1, 2].map((at) => picture(at).dataset.scanCardPicture)).toEqual(["", "wide", "wide"]);
+  const [sure, empty, doubted] = widths();
+  expect(sure).toBeLessThanOrEqual(112);
+  // The wide ones span the card, and the values stand under them, not beside.
+  for (const [at, width] of [
+    [1, empty],
+    [2, doubted],
+  ] as const) {
+    expect(width).toBeGreaterThan(card(at).getBoundingClientRect().width * 0.8);
+    const field = card(at).querySelector<HTMLElement>("[data-scan-row-field]")!;
+    expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      picture(at).getBoundingClientRect().bottom,
+    );
+  }
+  // Its empty box filled: the card stays as it was laid out.
+  await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "76");
+  expect(picture(1).dataset.scanCardPicture).toBe("wide");
+});
+
+test("a card's photo opens over the whole screen on a tap, enlarges, and closes back to the check (B-4052)", async () => {
+  await open([row({ kind: "pair", top: "120", low: "80" })], true);
+  const full = () => document.querySelector<HTMLDialogElement>("[data-scan-photo-full]");
+  expect(full()).toBeNull();
+  // The sign that it enlarges is under the picture, clear of every digit in it.
+  const sign = document.querySelector("[data-scan-card-enlarge-sign]")!.getBoundingClientRect();
+  const picture = document.querySelector("[data-scan-card-picture]")!.getBoundingClientRect();
+  expect(sign.top).toBeGreaterThanOrEqual(picture.bottom);
+  await button("Enlarge the photo").click();
+  await expect.poll(() => full()?.open).toBe(true);
+  const whole = full();
+  if (!whole) throw new Error("no photo over the screen");
+  const shown = whole.getBoundingClientRect();
+  expect([Math.round(shown.width), Math.round(shown.height)]).toEqual([
+    window.innerWidth,
+    window.innerHeight,
+  ]);
+  expect(whole.querySelector("img")?.alt).toBe("The made-up photo");
+  // A double tap goes in, another out.
+  const pad = whole.querySelector<HTMLElement>("div");
+  if (!pad) throw new Error("no picture to pinch");
+  await userEvent.dblClick(page.elementLocator(pad));
+  await expect.poll(() => Number(full()?.dataset.scanPhotoFull)).toBeGreaterThan(1);
+  // Two fingers spread: larger still, and never past the most.
+  const finger = (type: string, id: number, x: number, y: number) =>
+    pad.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true }));
+  await userEvent.dblClick(page.elementLocator(pad));
+  await expect.poll(() => Number(full()?.dataset.scanPhotoFull)).toBe(1);
+  finger("pointerdown", 11, 100, 200);
+  finger("pointerdown", 12, 140, 200);
+  finger("pointermove", 12, 220, 200);
+  await expect.poll(() => Number(full()?.dataset.scanPhotoFull)).toBe(3);
+  finger("pointermove", 12, 4000, 200);
+  await expect.poll(() => Number(full()?.dataset.scanPhotoFull)).toBe(6);
+  finger("pointerup", 11, 100, 200);
+  finger("pointerup", 12, 4000, 200);
+  await button("Close the photo").click();
+  await expect.poll(full).toBeNull();
+  // The check is as it was: its card and its value.
+  expect(card(0).querySelector('[data-scan-value="top"]')?.textContent).toBe("120");
 });

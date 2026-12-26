@@ -152,6 +152,8 @@ export const scan = defineNamespace("scan", {
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
+    enlarge: "Enlarge the photo",
+    closePhoto: "Close the photo",
     addField: "Add {{label}}",
     // In the place of a value the page didn't give; and an open row's way back to how it opened.
     add: "Add",
