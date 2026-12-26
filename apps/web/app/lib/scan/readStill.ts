@@ -27,6 +27,9 @@ export const readWebPdf = (file: Blob) =>
     (): { failed: "noReader" } => ({ failed: "noReader" }),
   );
 
+/** How long the apps wait for a PDF's own text before the phone's reader takes the file. */
+export const OWN_TEXT_WAIT_MS = 10_000;
+
 /** What a file input takes where the phone can scan: what `prepareFile` can read. */
 export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
 /** The files that can be read here: any on a phone that scans, a PDF's own text on the website, else none. */
@@ -70,7 +73,11 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
       if (pdf) {
         // A PDF's own text first: whatever fails there (no text of its own, a file it can't open, a reader
         // that throws), the phone reads the pages, pictures included.
-        const own = await readWebPdf(file).catch(() => null);
+        const own = await Promise.race([
+          readWebPdf(file).catch(() => null),
+          // A reader that never answers (a worker the app's web view won't start) mustn't hold the scan.
+          new Promise<null>((done) => setTimeout(() => done(null), OWN_TEXT_WAIT_MS)),
+        ]);
         if (own && "text" in own) return { text: own.text, photo: false };
       }
       // A page's small print is read again in bands cut from the photo as it was taken (`picked`).

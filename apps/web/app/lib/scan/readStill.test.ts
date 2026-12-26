@@ -2,7 +2,7 @@ import type { StillText } from "~/lib/native/textCapture";
 import type { WebPdf } from "./webPdf";
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { stillFrom } from "./readStill";
+import { OWN_TEXT_WAIT_MS, stillFrom } from "./readStill";
 
 const own = vi.fn<(file: Blob) => Promise<WebPdf>>();
 const phone = vi.fn<(file: Blob) => Promise<{ text: StillText } | { failed: true }>>();
@@ -58,4 +58,17 @@ it("where nothing scans, a PDF with no text of its own is said to be pictures, a
   own.mockResolvedValue({ failed: "picture" });
   expect(await stillFrom(pdf, false)).toEqual({ kind: "picturePdf" });
   expect(phone).not.toHaveBeenCalled();
+});
+
+it("a reader that never answers doesn't hold the scan: the phone's reader takes the file", async () => {
+  vi.useFakeTimers();
+  try {
+    own.mockReturnValue(new Promise(() => {}));
+    phone.mockResolvedValue({ text: text("Chloride") });
+    const still = stillFrom(pdf, true);
+    await vi.advanceTimersByTimeAsync(OWN_TEXT_WAIT_MS);
+    expect(await still).toEqual({ text: text("Chloride"), photo: false });
+  } finally {
+    vi.useRealTimers();
+  }
 });
