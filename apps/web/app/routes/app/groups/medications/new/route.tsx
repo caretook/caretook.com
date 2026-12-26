@@ -22,6 +22,7 @@ import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
+import { takeBackBeside } from "~/lib/medications/takeBackBeside.sync";
 import { undoStaysText } from "~/lib/medications/undoStays";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -74,14 +75,10 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   // As written, not as asked: a refused condition or tag is on nothing, and is none of the add's own.
   const linked = conditionIds.length ? await setMedicationConditions(db, result.id, conditionIds) : null;
-  const tagIds = await saveHeldTags(db, group.id, "medication", [result.id], form);
+  const { tagIds, newTagIds } = await saveHeldTags(db, group.id, "medication", [result.id], form);
   const beside: SavedBeside = {
     links: { tagIds, conditionIds: linked?.ok ? [...new Set(conditionIds)] : [] },
-    // Made in the same save when the medication was (`createMedication`: all or none).
-    stays: {
-      contacts: [added.prescriber, added.pharmacy].filter((name) => name !== undefined),
-      medTimes: (added.passes ?? []).map((pass) => pass.name),
-    },
+    made: { ...(result.made ?? { contacts: [], medTimes: [] }), tags: newTagIds },
   };
   return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), beside };
 }
@@ -130,7 +127,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
         // that line, as after the check's own Add: the medication goes with its "started" entry, and with the
-        // conditions and tags this save put on it. A contact or med time the save made stays, and is said.
+        // conditions and tags this save put on it, then a contact, med time or tag it made, unless used since: said.
         const action = recordAction({
           groupId,
           quiet: true,
@@ -141,7 +138,10 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
               entries: entry ? [entry] : [],
               ...(beside && { links: { [id]: beside.links } }),
             });
-            const stays = undone.ok && beside ? undoStaysText(beside.stays) : null;
+            const stays =
+              undone.ok && beside
+                ? undoStaysText(await takeBackBeside(getSync(), groupId, beside.made))
+                : null;
             if (stays) toast({ message: stays });
             return undone;
           },

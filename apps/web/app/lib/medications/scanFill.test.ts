@@ -144,6 +144,16 @@ describe("fillFromScan", () => {
     expect(next.pharmacy?.value).toEqual({ id: null, newName: "Maple Example Pharmacy" });
     expect(fill({ prescriberName: "Ben Sample" }, { prescriberId: "other" }).prescriber).toBeUndefined();
   });
+
+  it("marks a prescriber and a pharmacy the scan had in doubt, and neither when it had none", () => {
+    const names = { prescriberName: "Dr. Ana Sample, MD", pharmacyName: "Maple Example Pharmacy" };
+    const next = fill({ ...names, doubt: ["prescriberName", "pharmacyName"] });
+    expect(next.prescriber).toEqual({ value: { id: "ana", newName: "" }, scan: 1, doubt: true });
+    expect(next.pharmacy).toMatchObject({ doubt: true });
+    const sure = fill({ ...names, doubt: ["rxNumber"] });
+    expect(sure.prescriber).toEqual({ value: { id: "ana", newName: "" }, scan: 1 });
+    expect(sure.pharmacy).toEqual({ value: { id: null, newName: "Maple Example Pharmacy" }, scan: 1 });
+  });
 });
 
 it("suggests no contact of the wrong kind, a removed one, or one of two alike", () => {

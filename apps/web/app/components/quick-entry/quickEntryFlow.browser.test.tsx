@@ -65,6 +65,8 @@ const inLine = (name: string, at = 0) =>
 const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
 const inReview = async (name: string | RegExp) =>
   page.elementLocator(await found(review)).getByRole("button", { name, exact: typeof name === "string" });
+/** Adds the label in the check as a medication of its own, also where the group has one it could update. */
+const ADD_ONE = /^(Add medication|Add as a new one)$/;
 const ticks = () =>
   [...(review()?.querySelectorAll<HTMLElement>("[data-scan-row]") ?? [])].map((row) => row.dataset.scanRow);
 /** A button of the scan's own screen: full Jot has a Done of its own under it. */
@@ -184,7 +186,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
     await expect.poll(() => review()?.textContent).toContain("2 of 2");
-    await userEvent.click(await inReview("Add medication"));
+    await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(lines).toEqual(["added", "added"]);
     await waitUntil(() => !review(), "the walk over");
     expect(await on("2026-03-05")).toBe(1);
@@ -236,9 +238,9 @@ describe("one sitting, from the scan to its Undo", () => {
 
     await userEvent.click(sheet().getByRole("button", { name: "Check 2", exact: true }));
     await expect.poll(() => review()?.textContent).toContain("1 of 2");
-    await userEvent.click(await inReview("Add medication"));
+    await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(() => review()?.textContent).toContain("2 of 2");
-    await userEvent.click(await inReview("Add medication"));
+    await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(lines).toEqual(["added", "added"]);
     expect(await named("Lisinopril")).toBe(before.lisinopril + 1);
     expect(await named("Metformin")).toBe(before.metformin + 1);
@@ -258,7 +260,7 @@ describe("one sitting, from the scan to its Undo", () => {
     await userEvent.click(door);
     await expect.poll(lines).toEqual(["medicationLabel"]);
     await userEvent.click(inLine("Check", 0));
-    await userEvent.click(await inReview("Add medication"));
+    await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(lines).toEqual(["added"]);
     expect(await named("Metformin")).toBe(before.metformin + 1);
     // Nothing waits and nothing was typed: the form closes with Jot, and no count is left anywhere.

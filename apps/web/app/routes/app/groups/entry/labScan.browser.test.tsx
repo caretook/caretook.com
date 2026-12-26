@@ -68,7 +68,7 @@ const SODIUM: LabResult = { name: "Sodium", value: 140, unit: "mmol/L" };
 
 const SECTION = () => document.querySelector<HTMLElement>('main header [data-region="lab-results"]');
 const shown = () => [...(SECTION()?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
-const scanButton = () => page.getByRole("button", { name: "Add from a lab report", exact: true });
+const scanButton = () => page.getByRole("button", { name: "Paste or use a PDF", exact: true });
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-scan-review] [data-scan-row]")];
 const ticks = () => rows().map((row) => row.getAttribute("data-scan-row"));
 /** A row's printed line: shown once its other values are opened, or by itself on a row in doubt. */
@@ -470,7 +470,7 @@ describe("Scan report, on the website", () => {
     await userEvent.click(scanButton());
     await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
-    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
     await userEvent.click(save(1));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
     const said = await found(() => document.querySelector("[data-labs-scanned]"));
@@ -513,7 +513,7 @@ describe("a value read but not surely", () => {
       page.elementLocator(asked).getByRole("button", { name: "Yes, see the note", exact: true }),
     );
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
-    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
     await userEvent.click(save(2));
     await expect
       .poll(async () => (await reports(device))[0]?.results?.[1])
@@ -580,7 +580,7 @@ describe("Scan report, in the phone app", () => {
     onTestFinished(closeQuickEntry);
     onPhone();
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
-    await userEvent.click(page.getByRole("button", { name: "Scan report", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
   };
 
   // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
@@ -660,7 +660,7 @@ describe("Scan report, in the phone app", () => {
   test("a photo of a report, held neither square nor flat, gives the review its rows, each with its printed line, and saves them", async () => {
     onPhone();
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
-    await userEvent.click(page.getByRole("button", { name: "Scan report", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
     // What the phone's reader gives for the picture: the made-up report's lines, each where the photo shows it.
     const report = LAB_PAGES.find((one) => one.id === TABLE)!;
     capture.still = {

@@ -21,6 +21,7 @@ import {
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   PASS_REWRITE_METADATA,
+  PASS_UNDO_ADD_METADATA,
   recordTagService,
   providerPlaceService,
   providerService,
@@ -30,6 +31,7 @@ import {
   STARTED_MOVE_METADATA,
   undoAddOf,
   symptomTypeService,
+  TAG_UNDO_ADD_METADATA,
   tagService,
   timelineEntryService,
   todoService,
@@ -470,6 +472,8 @@ const medication = softDelete({
 // one's own delete restores it with the name the device kept, and puts back
 // the schedules its delete rewrote from the op's metadata
 // (`parseKeptSchedules`; malformed is ignored, and the pass still comes back).
+// An Undo of adding one with a medication leaves one used since, which the
+// device may not have synced: nothing is written, and sync brings it back there.
 const PASS_CONTENT: ColumnMap = { ...each("name time", text), timing: json, sort_order: int };
 
 const medicationPass = softDelete({
@@ -480,6 +484,12 @@ const medicationPass = softDelete({
   content: PASS_CONTENT,
   patch: async (ctx, op, { remove, update }) => {
     const data = op.data ?? {};
+    if (data.deleted_at && op.metadata === PASS_UNDO_ADD_METADATA)
+      return withTransaction(async (tx) => {
+        const used = await medicationPassService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+        if (isError(used)) return used;
+        return used ? applied : remove({ ...ctx, tx }, op.id);
+      }, ctx);
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(PASS_CONTENT, data);
     if ("deleted_at" in data)
@@ -855,7 +865,8 @@ const symptomType: UploadEntry = {
 // passes it to `create` (none: the server picks one no group tag has), a
 // PATCH of it is `recolor` under rename's rule (null clears it), and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links
-// cascade); a deleted tag's is a replay.
+// cascade); a deleted tag's is a replay. One flagged as an Undo of adding it
+// is its maker's, and leaves a tag used since: sync brings it back there.
 const tagColumns = columnsOf({ fixed: ["group_id"], content: ["name", "color"], serverSet: ["name_key"] });
 const tagKnown = new Set(Object.values(tagColumns).flat());
 
@@ -863,6 +874,7 @@ const tag: UploadEntry = {
   columns: tagColumns,
   handle: async (ctx, op) => {
     if (op.op === "DELETE") {
+      if (op.metadata === TAG_UNDO_ADD_METADATA) return outcome(await tagService.undoAdd(ctx, op.id));
       const res = await tagService.remove(ctx, op.id);
       return isError(res) && res.code === "tagService:notFound" ? applied : outcome(res);
     }

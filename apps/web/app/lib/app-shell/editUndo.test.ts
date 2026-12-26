@@ -113,6 +113,19 @@ describe("recordEdit", () => {
     expect(write).toHaveBeenCalledWith({ title: "A", body: "x" });
   });
 
+  it("a quiet save shows no toast and joins no other save to its record: each keeps its own Undo", async () => {
+    const write = vi.fn(() => Promise.resolve({ ok: true }));
+    const save = (before: Record<string, string>, after: Record<string, string>) =>
+      recordEdit({ groupId: GROUP, name: "B", key: "t:1", before, after, write, quiet: true });
+    const first = save({ refills: "1" }, { refills: "2" });
+    const second = save({ quantity: "30" }, { quantity: "60" });
+    expect(toasts).toEqual([]);
+    expect(second?.id).not.toBe(first?.id);
+    await undoAction(second!.id);
+    expect(write).toHaveBeenCalledWith({ quantity: "30" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("fails with the store's error when the write fails (the record gone)", async () => {
     const write = vi.fn(() => Promise.resolve({ ok: false }));
     const action = recordEdit({

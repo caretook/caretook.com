@@ -10,9 +10,9 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import { common, labelWords, scan as scanText, timelineForms } from "@caretook/data/i18n";
 import { vital, vitalField } from "@caretook/data/labels/vitals";
 import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
-import { CircleQuestionMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ScanReview } from "~/components/scan/ScanReview";
+import { DoubtMark } from "~/components/scan/ScannedMark";
 import { toast } from "~/components/ui";
 import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
@@ -336,11 +336,7 @@ export function DisplayScan({
                   // A number in doubt carries the mark before it; with no number, the mark alone.
                   <span className="flex items-center justify-center gap-1">
                     {(!short || (one.state === "read" && one.named.look.length > 0)) && (
-                      <CircleQuestionMark
-                        aria-hidden="true"
-                        className="text-warning-ink size-4 shrink-0"
-                        data-display-doubt=""
-                      />
+                      <DoubtMark compact quiet data-display-doubt="" />
                     )}
                     {short && <span className="font-semibold tabular-nums">{short}</span>}
                   </span>

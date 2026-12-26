@@ -75,13 +75,14 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
  * as read though each value may be right: the page says it is `stopped`, or what belongs to it is `unsure`
  * (words nothing took, lines that ran together, a name with nothing beside it), or its `page` speaks of state
  * somewhere (a medicine stopped, held or changed) in a way that may be meant of any row: such a row is as sure
- * as it reads, and still not taken unseen.
+ * as it reads, and still not taken unseen. `missed`: no entry at all, but a printed line no entry took that looks
+ * like one (a medicine's name, a strength): offered under the entries for the person to add, never counted as read.
  */
 export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
   /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
-  doubt?: "stopped" | "unsure" | "page" | "past";
+  doubt?: "stopped" | "unsure" | "page" | "past" | "missed";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
   /**
