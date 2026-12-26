@@ -6,6 +6,7 @@ import {
   careGroupMemberService,
   conditionManagerId,
   entryEventId,
+  entryMedicationId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -37,7 +38,7 @@ import { clientFor, codeOf, deleteOp, patchOp, putOp, upload } from "./testing";
 // are applied. The oRPC care reads
 // and writes: each person is refused. Each test makes its own world.
 //
-// Each case is real work: five accounts, a 29-op seed through the full
+// Each case is real work: five accounts, a 31-op seed through the full
 // upload path, four people's attempts and five snapshots of every upload
 // table, about 0.5 s of mostly Node CPU alone. A slice check on a machine
 // loaded past its cores (load 30 on 10) starves it past Vitest's 5 s default
@@ -57,6 +58,7 @@ type Ids = {
   /** An entry with no document yet. */
   bareEntry: string;
   event: string;
+  paper: string;
   provider: string;
   place: string;
   otherProvider: string;
@@ -298,6 +300,15 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_event", entryEventId(ids.entry, ids.event)),
   ],
+  // Which medications a paper names: links are added and removed.
+  timeline_entry_medication: (ids) => [
+    putOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.rows.medication!), {
+      group_id: ids.groupId,
+      entry_id: ids.paper,
+      medication_id: ids.rows.medication,
+    }),
+    deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.medication)),
+  ],
   // The group's tags (tags): a new tag is added (rename and delete come later).
   tag: (ids) => [
     putOp("tag", tagId(ids.groupId, "Paperwork"), {
@@ -382,6 +393,7 @@ const groupWithRows = async ({ bare = false } = {}) => {
     entry: randomUUID(),
     bareEntry: randomUUID(),
     event: randomUUID(),
+    paper: randomUUID(),
     provider: randomUUID(),
     place: randomUUID(),
     otherProvider: randomUUID(),
@@ -470,6 +482,17 @@ const groupWithRows = async ({ bare = false } = {}) => {
       group_id: ids.groupId,
       entry_id: ids.entry,
       event_id: ids.event,
+    }),
+    putOp("timeline_entry", ids.paper, {
+      ...SOFT_DELETE.timeline_entry!.row(ids),
+      kind: "paperwork",
+      title: "Discharge papers",
+      details: null,
+    }),
+    putOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.medication), {
+      group_id: ids.groupId,
+      entry_id: ids.paper,
+      medication_id: ids.medication,
     }),
     putOp("timeline_entry_need", entryNeedId(ids.event, "going"), {
       group_id: ids.groupId,

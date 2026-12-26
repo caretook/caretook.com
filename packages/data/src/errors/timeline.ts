@@ -187,4 +187,24 @@ export const TIMELINE_ERRORS = {
     message: "A link's entry and event must be in its care group",
     statusCode: 400,
   },
+  "entryMedicationService:invalid": {
+    message: "The link to the medication is invalid",
+    statusCode: 400,
+  },
+  "entryMedicationService:entryNotFound": {
+    message: "That entry is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryMedicationService:medicationNotFound": {
+    message: "That medication is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryMedicationService:wrongKind": {
+    message: "Only paperwork can be linked to a medication",
+    statusCode: 400,
+  },
+  "entryMedicationService:immutable": {
+    message: "A link's entry and medication must be in its care group",
+    statusCode: 400,
+  },
 } as const;

@@ -13,3 +13,4 @@ export * from "./groupRole";
 export * from "./entryMember";
 export * from "./entryNeed";
 export * from "./entryEvent";
+export * from "./entryMedication";

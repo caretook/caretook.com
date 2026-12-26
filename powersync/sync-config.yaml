@@ -184,6 +184,10 @@ streams:
       - >-
         SELECT id, group_id, entry_id, event_id, created_at, updated_at, created_by, updated_by
         FROM timeline_entry_event WHERE group_id IN my_groups
+      # Which medications a paper names: entry ↔ medication links (hard deletes).
+      - >-
+        SELECT id, group_id, entry_id, medication_id, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_medication WHERE group_id IN my_groups
       # The group's shared tags, and which records carry them (tags; hard deletes).
       - >-
         SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by, color

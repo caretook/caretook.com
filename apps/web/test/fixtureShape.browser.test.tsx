@@ -12,6 +12,7 @@ import {
   entryMember,
   entryNeed,
   entryEvent,
+  entryMedication,
   providerPlace,
   entryTodo,
   fx,
@@ -80,6 +81,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
   timeline_entry_todo: [entryTodo(entryId, newId())],
   provider_place: [providerPlace(providerId, newId())],
   timeline_entry_event: [entryEvent(entryId, newId())],
+  timeline_entry_medication: [entryMedication(entryId, medicationId)],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
   timeline_entry_member: [

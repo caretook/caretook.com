@@ -361,6 +361,12 @@ export default {
         wrongKind:
           "Solo los signos vitales, dosis, síntomas, notas, resultados de laboratorio y papeles médicos se pueden vincular a un evento",
       },
+      entryMedicationService: {
+        invalid: "El vínculo con el medicamento no es válido",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        medicationNotFound: "Ese medicamento ya no está. Es posible que se haya eliminado.",
+        wrongKind: "Solo los papeles médicos se pueden vincular a un medicamento",
+      },
       documentService: {
         invalid: "Revisa el documento e inténtalo de nuevo",
         notFound: "No encontramos el documento",

@@ -17,6 +17,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryEventId,
+  entryMedicationId,
   providerPlaceId,
   entryTodoId,
   groupRoleId,
@@ -808,6 +809,28 @@ export const entryEvent = (
     groupId,
     entryId,
     eventId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Entry medications -------------------------------------------------------
+
+/** A paper linked to a medication it names. */
+export const entryMedication = (
+  entryId: string,
+  medicationId: string,
+  v: Partial<Values<"timelineEntryMedications">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryMedications", {
+    id: entryMedicationId(entryId, medicationId),
+    groupId,
+    entryId,
+    medicationId,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,
