@@ -1,0 +1,102 @@
+import { entrySections } from "@caretook/data/i18n";
+import { Camera, FileUp, Images } from "lucide-react";
+import { useRef } from "react";
+import { Button, ChipList, toast } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+
+/** A file chosen for a paper, not stored yet; `id` is the pick's own. */
+export type PickedPaper = { id: string; file: File };
+
+/** What the two photo buttons take: the photos a file may be (HEIC too, converted on the device). */
+const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
+
+/**
+ * The one way to choose a paper's files, before the paper is saved: "Choose a
+ * PDF" first, then "Take a photo" (the phone's own camera, through a file
+ * field with `capture`: never the live scanner) and "Choose photos", which
+ * takes many at once. What was chosen so far shows under them by name, in
+ * the order chosen, each with a small Remove that is undone from its toast
+ * (the file goes back where it was); "A PDF reads better." stands under it
+ * all. Several photos stay one paper: the caller stores every file on one
+ * entry. Nothing is stored or read here: the caller holds `files` and stores
+ * them once the entry is written. Each field is emptied after a pick, so the
+ * same file can be chosen again.
+ */
+export function PaperFiles({
+  files,
+  onChange,
+  disabled = false,
+}: {
+  files: readonly PickedPaper[];
+  /** The list after a pick, a Remove or its Undo. */
+  onChange: (next: (now: readonly PickedPaper[]) => PickedPaper[]) => void;
+  /** No picking or removing (while the caller saves). */
+  disabled?: boolean;
+}) {
+  const t = useText(entrySections);
+  const pdf = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const photos = useRef<HTMLInputElement>(null);
+
+  const picked = (input: HTMLInputElement) => {
+    const chosen = [...(input.files ?? [])].map((file) => ({ id: crypto.randomUUID(), file }));
+    input.value = "";
+    if (chosen.length) onChange((now) => [...now, ...chosen]);
+  };
+  const remove = (pick: PickedPaper) => {
+    const index = files.findIndex((p) => p.id === pick.id);
+    onChange((now) => now.filter((p) => p.id !== pick.id));
+    toast({
+      message: t("paperFiles.removed", { name: pick.file.name }),
+      undo: () =>
+        onChange((now) =>
+          now.some((p) => p.id === pick.id) ? [...now] : [...now.slice(0, index), pick, ...now.slice(index)],
+        ),
+      data: { "data-paper-file-removed": pick.id },
+    });
+  };
+  const field = (ref: typeof pdf, how: "pdf" | "camera" | "photos") => (
+    <input
+      ref={ref}
+      type="file"
+      hidden
+      accept={how === "pdf" ? "application/pdf" : PHOTO_ACCEPT}
+      multiple={how === "photos"}
+      capture={how === "camera" ? "environment" : undefined}
+      data-paper-input={how}
+      onChange={(e) => picked(e.currentTarget)}
+    />
+  );
+  const look = { variant: "outlined", size: "sm", disabled } as const;
+
+  return (
+    <div className="space-y-2" data-paper-files="">
+      {field(pdf, "pdf")}
+      {field(camera, "camera")}
+      {field(photos, "photos")}
+      <div className="flex flex-wrap gap-2">
+        <Button {...look} icon={FileUp} onClick={() => pdf.current?.click()} data-paper-pick="pdf">
+          {t("paperFiles.pdf")}
+        </Button>
+        <Button {...look} icon={Camera} onClick={() => camera.current?.click()} data-paper-pick="camera">
+          {t("paperFiles.camera")}
+        </Button>
+        <Button {...look} icon={Images} onClick={() => photos.current?.click()} data-paper-pick="photos">
+          {t("paperFiles.photos")}
+        </Button>
+      </div>
+      {files.length > 0 && (
+        <ChipList
+          label={t("paperFiles.chosen")}
+          chips={files.map((pick) => ({
+            id: pick.id,
+            label: pick.file.name,
+            to: null,
+            onRemove: disabled ? undefined : () => remove(pick),
+          }))}
+        />
+      )}
+      <p className="text-muted text-sm">{t("paperFiles.pdfBetter")}</p>
+    </div>
+  );
+}

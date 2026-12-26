@@ -79,6 +79,36 @@ export const entrySections = defineNamespace("entrySections", {
       none: "No events to link",
     },
   },
+  // A paper's summary, a field of its own apart from its notes.
+  summary: {
+    title: "Summary",
+    add: "Add",
+    addSummary: "Add a summary",
+    editSummary: "Edit summary",
+    label: "Summary",
+  },
+  // The medications a paper names.
+  entryMedications: {
+    title: "Medications",
+    link: "Link a medication",
+    remove: "Remove “{{name}}” from this paperwork",
+    removed: "Removed from {{name}}: {{medication}}",
+    picker: {
+      label: "Find a medication to link",
+      placeholder: "Search medications",
+      noMatch: "No medications match",
+      none: "No medications to link",
+    },
+  },
+  // Choosing a new paper's files, before it is saved.
+  paperFiles: {
+    pdf: "Choose a PDF",
+    camera: "Take a photo",
+    photos: "Choose photos",
+    pdfBetter: "A PDF reads better.",
+    chosen: "Chosen files",
+    removed: "Removed: {{name}}",
+  },
   // Either picker's choice: what it is and when ("Vital · Yesterday, 2:00 PM").
   linkChoice: "{{kind}} · {{day}}, {{time}}",
   labResults: {

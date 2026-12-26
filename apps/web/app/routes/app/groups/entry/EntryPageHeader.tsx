@@ -21,6 +21,7 @@ import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
+import { onDemo } from "~/lib/marketing/noindex";
 import { startScan } from "~/lib/scan/waitingScans";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -31,6 +32,9 @@ import { useVisitPrep } from "~/components/visitPrep";
 import { EntryEvents } from "./EntryEvents";
 import { EntryFiles } from "./EntryFiles";
 import { EntryLabResults } from "./EntryLabResults";
+import { EntryMedications } from "./EntryMedications";
+import { EntryPaperFiles } from "./EntryPaperFiles";
+import { EntrySummary } from "./EntrySummary";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceSection } from "./EntryPlaceRow";
@@ -60,7 +64,8 @@ const TICK_MS = 60_000;
  * start; for lab results, the report's values; then a section each: the linked
  * contacts (Seeing or About), an event's Going to, Caretakers and (events)
  * Roles, with the roles an event still to come needs; then its Tags and Files, and a note's or lab
- * results' Events.
+ * results' Events. A paper's stand in its own order: Files (a draft's chosen its own way,
+ * `EntryPaperFiles`), Summary, Medications, Events, then About; its Tags follow its to-dos, on the page.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -149,6 +154,19 @@ export function EntryPageHeader({
     startScan(groupId, userId, { text }, { saved: true });
     resumeQuickEntry();
   };
+
+  // A paper's sections stand in an order of their own: Files, Summary, Medications, Events, About.
+  const paper = entry.kind === "paperwork";
+  const events = stored &&
+    (entry.kind === "note" || entry.kind === "labResults" || entry.kind === "paperwork") && (
+      <EntryEvents entry={entry} />
+    );
+  const files = stored && canHaveNoteDocument(entry.kind) && (
+    <EntryFiles owner={{ entryId: entry.id }} canAdd={live.canWriteText} startOpen={paper} />
+  );
+  // A draft paper's files are chosen its own way, by whoever may add them (nobody on the demo).
+  const canPickFiles = live.canWriteText && !onDemo();
+  const paperFiles = <EntryPaperFiles entryId={entry.id} ensureStored={live.ensureStored} />;
 
   return (
     <>
@@ -250,6 +268,11 @@ export function EntryPageHeader({
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
+              {/* A paper leads with what it is: its files, its summary and what it names. */}
+              {paper && (stored ? files : canPickFiles && paperFiles)}
+              {paper && <EntrySummary live={live} />}
+              {paper && stored && <EntryMedications entry={entry} />}
+              {paper && events}
               {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
               <EntryProvidersSection
                 {...people}
@@ -269,14 +292,13 @@ export function EntryPageHeader({
                 />
               )}
               <EntryPeopleSections {...people} />
-              {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
+              {/* A paper's tags come last on its page, after its to-dos (the route's). */}
+              {stored && !paper && (
+                <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
+              )}
               {/* Events before Files: the Files band stays last, right above the editor. */}
-              {stored && (entry.kind === "note" || entry.kind === "labResults") && (
-                <EntryEvents entry={entry} />
-              )}
-              {stored && canHaveNoteDocument(entry.kind) && (
-                <EntryFiles owner={{ entryId: entry.id }} canAdd={live.canWriteText} />
-              )}
+              {!paper && events}
+              {!paper && files}
             </PlaceFillProvider>
           )
         }
