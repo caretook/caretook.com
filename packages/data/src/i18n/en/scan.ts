@@ -279,6 +279,7 @@ export const scan = defineNamespace("scan", {
   },
   contacts: {
     title: "Contacts found",
+    phone2: "Second phone",
     add_one: "Add {{count}} contact",
     add_other: "Add {{count}} contacts",
     added_one: "{{count}} contact added",

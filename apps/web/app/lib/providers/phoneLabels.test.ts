@@ -2,7 +2,7 @@ import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import { PHONE_LABELS } from "./contactActions";
-import { phoneLabelSuggestions } from "./phoneLabels";
+import { phoneLabelFrom, phoneLabelSuggestions } from "./phoneLabels";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
@@ -35,5 +35,29 @@ describe("phoneLabelSuggestions (B-3076)", () => {
   it("offers nothing for words it doesn't know", () => {
     expect(phoneLabelSuggestions("Billing", ENGLISH)).toEqual([]);
     expect(phoneLabelSuggestions("Sam's desk", ENGLISH)).toEqual([]);
+  });
+});
+
+describe("phoneLabelFrom", () => {
+  it.each([
+    ["Office", "Office"],
+    ["main", "Office"],
+    ["O", "Office"],
+    ["W", "Office"],
+    ["Cell", "Mobile"],
+    ["C", "Mobile"],
+    ["M", "Mobile"],
+    ["Cel.", "Mobile"],
+    ["móvil", "Mobile"],
+    ["Oficina", "Office"],
+    ["After hours", "After hours"],
+    ["Front desk", "Front desk"],
+    ["citas", "Front desk"],
+    ["direct", "Direct"],
+    ["Toll free", "Toll free"],
+    ["H", "H"],
+    ["", ""],
+  ])("saves the card's %j as %j", (printed, saved) => {
+    expect(phoneLabelFrom(printed)).toBe(saved);
   });
 });

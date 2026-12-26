@@ -1,6 +1,6 @@
 import type { Words } from "@caretook/data/i18n";
 
-import { PHONE_LABELS, phoneLabelText } from "./contactActions";
+import { PHONE_LABELS, phoneLabelKey, phoneLabelText } from "./contactActions";
 import { fold } from "./providerDirectory";
 
 type PhoneLabel = (typeof PHONE_LABELS)[number];
@@ -69,4 +69,27 @@ export const phoneLabelSuggestions = (typed: string, words?: Words): PhoneLabel[
   return PHONE_LABELS.filter((label) =>
     [label, phoneLabelText(label, words), ...ALSO[label]].some((term) => startsWith(term, text)),
   );
+};
+
+/** The letters a card puts before a number: office, work, cell, mobile. */
+const LETTERS: Partial<Record<string, PhoneLabel>> = { o: "Office", w: "Office", c: "Mobile", m: "Mobile" };
+
+/**
+ * The label to save for the words a page prints beside a number: the usual one they mean ("Cell", "O"), found by
+ * its name or another common word, whole or from its first three letters on ("Cel."); else the words themselves
+ * ("Direct"). Empty for none.
+ */
+export const phoneLabelFrom = (printed: string): string => {
+  const plain = printed.trim().replace(/[\s.:]+$/, "");
+  const said = fold(plain);
+  if (!said) return "";
+  const usual =
+    LETTERS[said] ??
+    PHONE_LABELS.find((label) =>
+      [label, ...ALSO[label]].some((term) => {
+        const word = fold(term);
+        return word === said || (said.length >= 3 && word.startsWith(said));
+      }),
+    );
+  return usual ?? phoneLabelKey(plain.charAt(0).toUpperCase() + plain.slice(1));
 };
