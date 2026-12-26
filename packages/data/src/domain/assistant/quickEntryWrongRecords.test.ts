@@ -81,6 +81,8 @@ describe("a refusal", () => {
     expect(hoursOf("Refused metformin at 6am, then took it at 8am")).toEqual(["Fri 8 AM"]);
     expect(hoursOf("Refused metformin yesterday at 6am, took it at 8am")).toEqual(["Thu 8 AM"]);
     expect(hoursOf("Refused metformin at 6am then took it")).toEqual(["Fri 6 AM"]);
+    for (const how of ["with food", "in applesauce", "after breakfast", "again"])
+      expect(hoursOf(`Refused metformin at 6am, then took it ${how} at 8am`), how).toEqual(["Fri 8 AM"]);
     expect(hoursOf("Refused metformin at 6am but took it before her appointment at 8am")).toEqual([
       "Fri 6 AM",
     ]);
@@ -88,6 +90,13 @@ describe("a refusal", () => {
   test("keeps a second dose beside it", () => {
     for (const which of ["second dose of metformin later", "evening metformin", "next dose of metformin"])
       expect(doses(`Refused metformin but took her ${which}`), which).toEqual([REFUSED, GIVEN]);
+  });
+  test("keeps a second dose told with when or that it was", () => {
+    for (const told of ["later took", "she later took", "he finally took", "she has taken"])
+      expect(doses(`refused metformin but ${told} her second dose of metformin`), told).toEqual([
+        REFUSED,
+        GIVEN,
+      ]);
   });
   test("keeps no second dose that was never or only maybe given", () => {
     for (const told of ["she never took", "she might have taken", "she will be given"])
@@ -98,6 +107,8 @@ describe("a refusal", () => {
       "Lisinopril refused 1 tablet",
       "Lactulose given 15 ml",
     ]);
+    for (const line of ["she might have swallowed metformin", "has she swallowed metformin?"])
+      expect(doses(line), line).toEqual([]);
     expect(doses("she declined metformin but took it later tylenol 2 tabs")).toEqual([
       GIVEN,
       "Tylenol given 2 tabs",
@@ -238,6 +249,8 @@ describe("two medications joined by plus, with or the like", () => {
       "and she had her lasix at 8am",
     ])
       expect(hoursOf(`gave metformin ${rest}`), rest).toEqual(["Fri 1 PM", "Fri 8 AM"]);
+    // The day a reason began is neither's.
+    expect(hoursOf("gave metformin and lasix at 8am for swelling since Monday")[0]).toMatch(/^Fri/);
     // Nor is it the first's where more is told of that one, which may say when.
     for (const first of [
       "metformin now",

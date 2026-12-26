@@ -319,7 +319,6 @@ export const DOSE_VERBS: Record<string, DoseStatus> = {
   gave: "given",
   given: "given",
   giving: "given",
-  swallowed: "given",
   took: "given",
   taken: "given",
   take: "given",
@@ -798,7 +797,9 @@ const tokenize = (text: string, medications: readonly QuickEntryMedication[] = [
       tokens.push({ raw: raw.slice(trailing[1]!.length), w: trailing[2]! });
       continue;
     }
-    tokens.push({ raw, w });
+    // "but swallowed the lactulose" is a dose taken; "she might have swallowed metformin" may not be.
+    const plainly = /^(?:but|and|then)$/.test(tokens.at(-1)?.w ?? "");
+    tokens.push({ raw, w: w === "swallowed" && plainly ? "took" : w });
   }
   return joinAmounts(tokens, medications);
 };
@@ -3735,10 +3736,11 @@ const doseDetails = (
 const timeAfter = (s: PartState, verb: number) => {
   const words = s.tokens.map((t, k) => (k > verb && s.free.includes(k) ? t.w : ""));
   const found = s.time.spec ? findTime(words) : null;
-  // "took it before her appointment at 8am": the appointment's time.
+  // "took it before her appointment at 8am": the appointment's time; not "after breakfast at 8am", "with food at 8am".
   const from = found ? Math.min(...found.used) : 0;
-  if (!found || s.tokens.slice(verb + 1, from).some((t) => !STANDS_FOR.has(t.w) && !GIVEN_BETWEEN.has(t.w)))
-    return null;
+  const other = (t: Token, k: number, all: readonly Token[]) =>
+    /^(?:before|until|when|for)$/.test(t.w) || (t.w === "after" && DETERMINERS.has(all[k + 1]?.w ?? ""));
+  if (!found || s.tokens.slice(verb + 1, from).some(other)) return null;
   const day = s.time.spec && "day" in s.time.spec ? s.time.spec.day : undefined;
   const spec = day && !("day" in found.spec && found.spec.day) ? { ...found.spec, day } : found.spec;
   return { at: timeOf(spec, s.context).past.at, used: found.used };
@@ -5860,8 +5862,12 @@ const doseAnchors = (tokens: readonly Token[], context: QuickEntryContext) => {
       add(i, forward, i);
     } else if (
       GIVEN_PAST.has(w) &&
-      // Told plainly: not "but she never took her second dose", "she might have taken …".
-      CLAUSE_TURNS.has(word(REFUSERS.has(word(i - 1)) ? i - 2 : i - 1))
+      // Not "but she never took her second dose", "she might have taken …", "she will be given …".
+      !tokens
+        .slice(Math.max(0, i - 3), i)
+        .some(
+          (t) => isNegating(t.w) || UNSURE_GIVING.has(withoutApostrophe(t.w)) || /^(?:will|be)$/.test(t.w),
+        )
     ) {
       const start = anotherDose(i) ?? doseAfterTurn(i);
       if (start !== undefined) cuts.push(start);
@@ -7892,7 +7898,8 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names?: (word: str
     AMOUNT_UNITS.test(w) ||
     AMOUNT_LEADS.has(w) ||
     OWNER_LEADS.has(w) ||
-    /^(?:together|both|each|or|to|maybe|few|couple)$/.test(w) ||
+    /^(?:together|both|or|to|maybe)$/.test(w) ||
+    (!!names && /^(?:few|couple|each)$/.test(w)) ||
     STUCK.test(w)
   );
 };
@@ -7917,9 +7924,9 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     const tokens = tokenize(piece.text);
     const words = tokens.map((t) => t.w);
     const own = findTime(words);
+    // Nor "at 8am for swelling since Monday", whose day is the reason's.
     // Only a medication with its amount and the time: "and skippd lisinopril last night" tells its own story.
-    const until = own ? Math.min(...own.used) : words.length;
-    const plain = tokens.every((_, i) => i >= until || isPlainDoseWord(tokens, i, names));
+    const plain = tokens.every((_, i) => !!own?.used.has(i) || isPlainDoseWord(tokens, i, names));
     // "lisinopril was given and metformin at 8": the first is told whole before the second.
     const first = tokenize(before.text);
     const name = first.findIndex((t) => names(t.w));
