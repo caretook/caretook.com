@@ -1099,6 +1099,25 @@ const rulesOf = (W: ScanWords) => {
     ];
   };
 
+  /** A row with its own count of this field standing, and the same number anywhere else in it (another field's) put out. */
+  const ownCount = (key: "quantity" | "refillsLeft", text: string) => {
+    const after = REFILLS_AFTER.exec(text);
+    const match =
+      key === "quantity"
+        ? [QUANTITY, QUANTITY_OF].map((pattern) => pattern.exec(text)).find((found) => found?.[1])
+        : // "2 REFILLS QTY: 2": the number after the word is the quantity's.
+          after && !QUANTITY.test(after[0])
+          ? after
+          : REFILLS_BEFORE.exec(text);
+    const count = match?.[1];
+    if (!match || !count || !/^\d+$/.test(count)) return text;
+    const own = match.index + match[0].lastIndexOf(count);
+    // A letter in its place: how many words the row holds, and which end each stands at, stay as printed.
+    return text.replace(/(?<![\p{L}\d.,/-])\d+(?![\p{L}\d/-]|[.,]\d)/gu, (number, at: number) =>
+      at !== own && Number(number) === Number(count) ? "x" : number,
+    );
+  };
+
   const NAMED_DAY = new RegExp(`^(${any(W.months)})[a-z]*\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})$`, "i");
   /** A printed US date as "YYYY-MM-DD"; null when it's no day, or its order can't be month first. */
   const printedDay = (text: string): string | null => {
@@ -2211,7 +2230,10 @@ const rulesOf = (W: ScanWords) => {
       if (key === "quantity" || key === "refillsLeft") {
         // A small count is said by other fields' rows too: only one that gives it to this field read it whole.
         const own = new Set(countWays(key, restLines, value).flat());
-        if (own.size) rows = restLines.filter((_, i) => own.has(i));
+        if (own.size)
+          rows = restLines
+            .filter((_, i) => own.has(i))
+            .map((line) => ({ ...line, text: ownCount(key, line.text) }));
       } else if (key === "strength") {
         // A number cut where its row ends, its unit on the row under it: more of it may stand at the seam, unless
         // another row says it.

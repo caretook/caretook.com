@@ -1849,6 +1849,10 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
   it("marks a count cut at its end though another field's row says the same number whole", () => {
     expect(off({ text: "REFILLS: 2" }, { text: "QTY: 2", edge: "right" })).toEqual(["quantity"]);
     expect(off({ text: "QTY: 2" }, { text: "REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    // Both on one row: only the one at the cut end may go on past it.
+    expect(off({ text: "REFILLS: 2 QTY: 2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "2 REFILLS QTY: 2", edge: "left" })).toEqual(["refillsLeft"]);
     // The field's own row, seen whole beside its cut, settles it.
     expect(off({ text: "QTY: 30" }, { text: "QTY: 30", edge: "right" })).toEqual([]);
   });

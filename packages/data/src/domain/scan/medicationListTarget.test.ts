@@ -1403,10 +1403,37 @@ describe("a line that gave no row and looks like a medicine", () => {
         doubt: "missed",
       },
     ]);
+    // Under a medicine's directions it is no part of them: offered as it is above the medicine.
+    const under = (line: string) =>
+      asRead(typed("Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime", line)).map(
+        ({ values, doubt }) => [values.directions, values.strength, doubt],
+      );
+    for (const line of ["the little white one 25 mg", "The blue pill 25 mg"])
+      expect(under(line), line).toEqual([
+        ["take 1 tablet at bedtime", "20 mg", "unsure"],
+        [undefined, "25 mg", "missed"],
+      ]);
+    // One that says how it is taken goes on with them.
+    expect(under("with the white one 5 mg")).toEqual([
+      ["take 1 tablet at bedtime with the white one 5 mg", "20 mg", "unsure"],
+    ]);
     const has = [{ reading: { values: { name: "Lisinopril" }, unsure: [] }, source: "Lisinopril 10 mg" }];
     expect(missedRows(["she takes the lisinopril with breakfast"], { matchName }, has)).toEqual([]);
     // Another strength of it may be another medication: offered.
     expect(missedRows(["lisinopril 20 mg, the old bottle"], { matchName }, has)).toHaveLength(1);
+  });
+
+  it("keeps the printed name of a medicine no list has, and takes no other words for one", () => {
+    const nameRead = (line: string) => missedRows([line], { matchName })[0]!.reading.values.nameRead;
+    expect(nameRead("Zentrafol XQ 20 mg cap (blue)")).toBe("Zentrafol XQ");
+    for (const line of [
+      "The little white one 25 mg",
+      "Stopped the Zentrafol 20 mg",
+      "Dr. Nobody 20 mg",
+      "Monday 20 mg",
+      "Take with 20 mg",
+    ])
+      expect(nameRead(line), line).toBeUndefined();
   });
 
   it("proves nothing of what the text is: a page is no more a medication list for it", () => {
