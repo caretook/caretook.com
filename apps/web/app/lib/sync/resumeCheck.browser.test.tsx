@@ -2,6 +2,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page as screen, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { addUnsaved } from "../app-shell/unsaved";
 import { watchResume } from "./resumeCheck";
 import { stuckDatabase } from "./stuckDatabase";
 
@@ -111,6 +112,14 @@ describe("watchResume on a page", () => {
     const reload = await resume();
     expect(reload).not.toHaveBeenCalled();
     expect(stuckDatabase.get()).not.toBeNull();
+  });
+
+  test("doesn't reload over something held off the screen, until it is let go", async () => {
+    const drop = addUnsaved(() => true);
+    expect(await resume()).not.toHaveBeenCalled();
+    drop();
+    stop?.();
+    expect(await resume()).toHaveBeenCalledTimes(1);
   });
 
   test("reloads a page whose form's choices are as they started, and whose saved tick is outside a form", async () => {

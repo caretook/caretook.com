@@ -30,7 +30,7 @@ export function QuickEntryOpening({
   plain: boolean;
   line: QuickEntryStart;
   onLine: (line: QuickEntryStart) => void;
-  /** Takes a pasted page (`isPage`), which is no line being typed; without it the field keeps the words. */
+  /** Takes a pasted page (`isPage`), which is no line being typed; without it (no box will come to show it) the field keeps the words. */
   onPage?: (text: string) => void;
   failed: boolean;
   onRetry: () => void;

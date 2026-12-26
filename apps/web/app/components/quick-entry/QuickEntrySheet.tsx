@@ -20,7 +20,8 @@ import {
   useQuickEntryOffered,
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
-import { startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import { addUnsaved } from "~/lib/app-shell/unsaved";
+import { endScan, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { QuickEntryOpening } from "./QuickEntryOpening";
 import { JOT } from "./quickEntryCopy";
@@ -102,9 +103,27 @@ const NOTHING: QuickEntryStart = { text: "", startedAt: null };
 function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTextAreaElement | null> }) {
   const group = useGroup();
   const { units } = useCachedSettings(group.userId);
-  const { part, failed, retry } = useQuickEntryPart(true);
   const [reads, setReads] = useState<QuickEntryReads | null>(null);
   const [line, setLine] = useState(NOTHING);
+  const waits = useWaitingScans(group.id, group.userId);
+  // Only the box shows a pasted page: with none to come, its words go back in the field, as the box's own do.
+  const takeBack = () => {
+    const pages = shown
+      ? waits.flatMap(({ id, given, saved }) =>
+          given && "text" in given && !saved ? [{ id, text: given.text.trim() }] : [],
+        )
+      : [];
+    if (!pages.length) return;
+    pages.forEach(({ id }) => endScan(id));
+    setLine((was) => ({
+      text: [was.text.trim(), ...pages.map(({ text }) => text)].filter(Boolean).join("\n"),
+      startedAt: was.startedAt ?? Date.now(),
+    }));
+  };
+  const { part, failed, retry } = useQuickEntryPart(true, takeBack);
+  // Left in the field with no box to take it, a line is still there at the next open: the page doesn't reload over it.
+  const left = !!line.text.trim();
+  useEffect(() => (left ? addUnsaved(() => true) : undefined), [left]);
   // As the box: a pasted page waits under it, for whoever may add what it holds.
   const listScan = useFlag("listScan");
   const takes = group.canWrite && listScan;
@@ -116,16 +135,15 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const [was, setWas] = useState(shown);
   // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
   // with no outside to tap, a slip can't close it in the middle of ten scans.
-  const holds = useWaitingScans(group.id, group.userId).length > 0;
+  const holds = waits.length > 0;
   const [full, setFull] = useState(false);
   if (was !== shown) {
     setWas(shown);
     if (shown) {
       ask.reset();
       setFull(holds);
-      setLine(NOTHING);
       if (failed) retry();
-    }
+    } else if (!failed) setLine(NOTHING);
   } else if (shown && holds && !full) setFull(true);
   const boxed = !!part && !!reads;
   // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
@@ -167,7 +185,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
             plain={!tips}
             line={line}
             onLine={setLine}
-            onPage={takes ? (text) => void startScan(group.id, group.userId, { text }) : undefined}
+            onPage={takes && !failed ? (text) => void startScan(group.id, group.userId, { text }) : undefined}
             failed={failed}
             onRetry={retry}
           />

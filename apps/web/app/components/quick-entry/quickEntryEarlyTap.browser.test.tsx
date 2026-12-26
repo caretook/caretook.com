@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jot } from "@caretook/data/i18n";
+import { anyUnsaved } from "~/lib/app-shell/unsaved";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
+import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
 import { JOT } from "./quickEntryCopy";
 import { boxChunk } from "./useQuickEntryPart";
@@ -16,6 +19,8 @@ const load = boxChunk.load;
 let asks: { come: () => void; fail: () => void }[] = [];
 beforeEach(() => {
   asks = [];
+  // A box that can't load is logged.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   boxChunk.loaded = null;
   boxChunk.load = () =>
     new Promise<void>((resolve, reject) =>
@@ -25,10 +30,13 @@ beforeEach(() => {
 afterEach(() => {
   boxChunk.load = load;
   closeQuickEntry();
+  dropWaitingScans();
   window.reloadOnReturn = false;
+  vi.restoreAllMocks();
 });
 
-const jotButton = () => page.getByRole("button", { name: JOT, exact: true });
+/** Its name says too when something waits in Jot. */
+const jotButton = () => page.getByRole("button", { name: new RegExp(`^${JOT}(,|$)`) });
 const sheet = () => page.getByRole("dialog", { name: JOT });
 const field = () => sheet().getByRole("textbox", { name: "What happened?" });
 /** The box itself, not the field that stands in for it. */
@@ -89,4 +97,62 @@ test("the field is there and focused on the tap; the box takes over its line, it
   await tapJot();
   expect(boxIsHere()).toBe(true);
   await expect.element(field()).toHaveValue("");
+});
+
+const LIST = "Lisinopril 10 mg daily\nMetformin 500 mg twice a day";
+const pasteList = () => pasteText(LIST, field().element());
+
+test("a list pasted before the box fails goes back in the field, and stays there as Jot closes", async () => {
+  await openPage();
+  await tapJot();
+  await pasteList();
+  await expect.element(field()).toHaveValue("");
+  asks[0]!.fail();
+  await expect.element(field()).toHaveValue(LIST);
+
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  // The page waits for a reload, which would lose it.
+  expect(window.reloadOnReturn).toBe(true);
+  expect(anyUnsaved()).toBe(true);
+
+  await tapJot();
+  await expect.element(field()).toHaveValue(LIST);
+  await expect.poll(() => asks.length).toBe(2);
+  asks[1]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue(LIST);
+  expect(window.reloadOnReturn).toBe(false);
+});
+
+test("a list pasted once the box has failed is the field's own text", async () => {
+  await openPage();
+  await tapJot();
+  asks[0]!.fail();
+  await expect.element(sheet().getByText(textOf(jot)("box.failed"))).toBeVisible();
+  field().element().focus();
+  const pasted = new ClipboardEvent("paste", {
+    bubbles: true,
+    cancelable: true,
+    clipboardData: new DataTransfer(),
+  });
+  pasted.clipboardData!.setData("text/plain", LIST);
+  // Not taken from the browser, which puts it in the field.
+  expect(field().element().dispatchEvent(pasted)).toBe(true);
+});
+
+test("a list pasted before Jot closes, whose box then fails, holds off a reload and is there at the next open", async () => {
+  await openPage();
+  await tapJot();
+  await pasteList();
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  asks[0]!.fail();
+  await expect.poll(() => window.reloadOnReturn).toBe(true);
+  expect(anyUnsaved()).toBe(true);
+
+  await tapJot();
+  await expect.poll(() => asks.length).toBe(2);
+  asks[1]!.fail();
+  await expect.element(field()).toHaveValue(LIST);
 });

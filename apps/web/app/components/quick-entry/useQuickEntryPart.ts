@@ -1,6 +1,6 @@
 import type * as Part from "./quickEntryPart";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 
 export type QuickEntryPart = typeof Part;
@@ -11,13 +11,17 @@ export const boxChunk = {
   loaded: null as QuickEntryPart | null,
 };
 
+/** Whether it was this chunk that asked for the reload: a part of the frame may wait for one too (`LayoutChunk`). */
+let askedReload = false;
+
 /**
  * The sheet's box and what it needs, a chunk of its own (`quickEntryPart.ts`): asked for once `on`, null until it is
  * here. `failed`: it couldn't be had (offline before the app kept its files, or gone in a deploy). It is asked for
  * again by `retry` and when the device comes online; the page is never reloaded under what was typed, only the
  * next time it's come back to with nothing open (`reloadOnReturn`), since a browser may keep a failed import.
+ * `onFailed` runs as it fails.
  */
-export function useQuickEntryPart(on: boolean) {
+export function useQuickEntryPart(on: boolean, onFailed: () => void) {
   const [part, setPart] = useState(() => boxChunk.loaded);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -25,19 +29,22 @@ export function useQuickEntryPart(on: boolean) {
     setFailed(false);
     setTries((n) => n + 1);
   };
+  const tellFailed = useEffectEvent(onFailed);
   useEffect(() => {
     if (!on || part) return;
     let live = true;
     void optionalChunk(boxChunk.load).then(
       (chunk) => {
         boxChunk.loaded = chunk;
+        if (askedReload) window.reloadOnReturn = askedReload = false;
         if (!live) return;
-        if (tries) window.reloadOnReturn = false;
         setPart(() => chunk);
       },
-      () => {
+      (error: unknown) => {
         if (!live) return;
-        window.reloadOnReturn = true;
+        console.error("Jot's box didn't load", error);
+        if (!window.reloadOnReturn) window.reloadOnReturn = askedReload = true;
+        tellFailed();
         setFailed(true);
       },
     );

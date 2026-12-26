@@ -5,6 +5,7 @@ import type { ReviewRow } from "./reviewRows";
 import type { ScanFound, ScanMatch } from "./scanFound";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
 
 // What Jot was given and hasn't saved: each paste, file and scan is a line under its box until it is saved,
@@ -248,11 +249,11 @@ export function useWaitingScans(groupId: string, userId: string) {
 }
 
 /** Waiting lines are what a person still has to check or add: not one added, removed, refused or still in the camera. */
-const waiting = (groupId: string) =>
-  scans.filter(
-    (one) =>
-      one.groupId === groupId && !one.added && !one.removed && !isSpent(one) && (one.given ?? one.found),
-  ).length;
+const isWaiting = (one: WaitingScan) =>
+  !one.added && !one.removed && !isSpent(one) && !!(one.given ?? one.found);
+const waiting = (groupId: string) => scans.filter((one) => one.groupId === groupId && isWaiting(one)).length;
+// They are in memory only, and Jot closed shows none: the page doesn't reload by itself over them.
+addUnsaved(() => scans.some(isWaiting));
 const none = () => 0;
 /** How many lines wait in Jot for the group, for its button. */
 export const useWaitingCount = (groupId: string) =>
