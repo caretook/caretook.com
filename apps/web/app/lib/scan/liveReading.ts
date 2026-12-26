@@ -32,7 +32,10 @@ export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
-  read(target: Pick<ScanTarget<Key>, "read">, at: number): Reading<Key>;
+  read(
+    target: Pick<ScanTarget<Key>, "read"> & Partial<Pick<ScanTarget<Key>, "fields">>,
+    at: number,
+  ): Reading<Key>;
   /** The reading to end with: what never settled is unsure. */
   final(): Reading<Key>;
   /** All the label's lines and barcodes so far. */
@@ -83,7 +86,10 @@ export function liveReading<Key extends string>(
         gathered = { ...gathered, tracks: held, at };
       }
       const read = target.read(text());
-      if (fillFirst) return filledReading((filled = fill(filled, read)));
+      if (fillFirst) {
+        const marks = (target.fields ?? []).filter((field) => field.marks).map(({ key }) => key);
+        return filledReading((filled = fill(filled, read, marks)));
+      }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },

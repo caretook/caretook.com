@@ -648,16 +648,15 @@ describe("Scan label", () => {
         }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    // The one number has been read clean six times before the other comes, so the other's first three reads take its
-    // place with a doubt, however long each stood. The scan is held there.
+    // The two numbers are read turn about, so neither ever stands and each is said as often: a doubt. The scan is
+    // held there.
     const fields = () => [...document.querySelectorAll<HTMLElement>("[data-scan-field]")];
-    let clean = 0;
+    let reads = 0;
     let held = false;
     clock.eachRead(() => {
       held = fields().filter((one) => /reading|doubt/.test(one.dataset.scanField ?? "")).length === 2;
       if (held) return false;
-      if (fields().some((one) => one.textContent?.endsWith("90"))) clean++;
-      capture.show({ lines: lines(clean < 6 ? "90" : "30") });
+      capture.show({ lines: lines(reads++ % 2 ? "30" : "90") });
     });
     await expect.poll(() => held).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Done" }));

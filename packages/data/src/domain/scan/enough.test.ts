@@ -26,6 +26,8 @@ const reading = (values: Reading<Key>["values"]): Reading<Key> => ({ values, uns
 const PART = reading({ name: "Examplitol", quantity: "30" });
 const ALL = reading({ name: "Examplitol", strength: "20 mg" });
 
+const WORDS_IN_VIEW = ["take", "one", "tablet", "daily"];
+
 const at = (sinceFirstReadMs: number | null, shownTurn = false) => ({ sinceFirstReadMs, shownTurn });
 
 describe("enough to hand off", () => {
@@ -83,10 +85,11 @@ describe("the cue", () => {
 
 describe("a scan's cue over its readings", () => {
   /** The cue after each reading, one every 200 ms from `from`. */
+  const WORDS = ["take", "one", "tablet", "daily", "with", "food"];
   const over = (readings: readonly Reading<Key>[], was = NOT_CUED, from = 0, inView = true) => {
     let cued = was;
     const shown = readings.map((one, i) => {
-      const step = cueStep(FIELDS, one, cued, from + i * 200, inView);
+      const step = cueStep(FIELDS, one, cued, from + i * 200, inView ? WORDS : []);
       cued = step.cued;
       return step;
     });
@@ -97,13 +100,14 @@ describe("a scan's cue over its readings", () => {
   const QUIET = QUIET_MS / 200;
   const says = ({ shown }: ReturnType<typeof over>) => shown.map(({ shows }) => shows);
 
-  // The user, 2026-12-25: "don't force the 3 second rule", "don't keep searching once nothing is changing".
-  it("stops as soon as nothing has changed for the quiet time, with no wait before it and no end after it", () => {
-    // A clean read: enough a quiet time after its first reading, and the buzz comes with the word, once.
-    const clean = over(times(QUIET + 2, ALL));
-    expect(says(clean)).toEqual([...times(QUIET, null), "enough", "enough"]);
-    expect(clean.shown.map(({ stops }) => stops)).toEqual([...times(QUIET, false), true, false]);
-    // A doubt left: to check, by the same quiet.
+  // The user, 2026-12-26: "a little too quick to decide it is all green"; and before it, "don't keep searching once
+  // nothing is changing".
+  it("stops at once when all it looks for is read and sure, and only then", () => {
+    // Sure is three readings in a row: enough at the third, and the buzz comes with the word, once.
+    const clean = over(times(5, ALL));
+    expect(says(clean)).toEqual([null, null, "enough", "enough", "enough"]);
+    expect(clean.shown.map(({ stops }) => stops)).toEqual([false, false, true, false, false]);
+    // A doubt left: to check, a quiet time after the last change.
     expect(says(over(times(QUIET + 1, DOUBTED))).at(-1)).toBe("check");
     // One still gaining goes on, however long: a new value each reading never stops.
     const gaining = Array.from({ length: 100 }, (_, i) =>
@@ -120,13 +124,13 @@ describe("a scan's cue over its readings", () => {
     expect(quietBut({ ...DOUBTED, values: { ...DOUBTED.values, quantity: "30" } })).toBeNull();
     // A value it hadn't shown.
     expect(quietBut({ ...DOUBTED, values: { ...DOUBTED.values, strength: "40 mg" } })).toBeNull();
-    // The doubt settled: it goes on, and says enough a quiet time later.
+    // The doubt settled: it goes on, and says enough once that is sure.
     expect(quietBut(ALL)).toBeNull();
-    expect(says(over([...times(QUIET, DOUBTED), ...times(QUIET + 1, ALL)])).at(-1)).toBe("enough");
-    // Two readings of one field, turn about: nothing changes after each was shown once.
+    expect(says(over([...times(QUIET, DOUBTED), ...times(3, ALL)])).at(-1)).toBe("enough");
+    // Two readings of one field, turn about: neither is ever sure, so it is never enough.
     const other = reading({ name: "Examplitol", strength: "40 mg" });
     const flips = Array.from({ length: QUIET + 3 }, (_, i) => (i % 2 ? other : ALL));
-    expect(says(over(flips)).at(-1)).toBe("enough");
+    expect(says(over(flips))).not.toContain("enough");
     // The doubt coming back and going again is no change either.
     const wavers = Array.from({ length: QUIET + 3 }, (_, i) => (i % 2 ? DOUBTED : ALL));
     expect(says(over(wavers)).at(-1)).not.toBeNull();
@@ -150,8 +154,8 @@ describe("a scan's cue over its readings", () => {
     const again = over(times(QUIET + 1, more), quiet.cued, quiet.at + 200);
     expect(says(again)).toEqual([...times(QUIET, "turn"), "missing"]);
     expect(again.shown.some(({ stops }) => stops)).toBe(false);
-    // The missing value comes: enough a quiet time later, with its own buzz.
-    const whole = over(times(QUIET + 1, ALL), quiet.cued, quiet.at + 200);
+    // The missing value comes: enough as soon as it is sure, with its own buzz.
+    const whole = over(times(3, ALL), quiet.cued, quiet.at + 200);
     expect(whole.shown.at(-1)).toMatchObject({ shows: "enough", stops: true });
   });
 
@@ -167,12 +171,9 @@ describe("a scan's cue over its readings", () => {
     const same = over(times(quiet + 2, ALL), on, stopped.at + 200).shown;
     expect(same.slice(0, quiet).every(({ shows }) => shows === "turn")).toBe(true);
     expect(same.at(-1)!.shows).toBe("enough");
-    // A needed value that changed, a quiet time after it came.
+    // A needed value that changed, as soon as it is sure.
     const other = reading({ name: "Examplitol", strength: "40 mg" });
-    expect(says(over(times(QUIET + 1, other), on, stopped.at + 200))).toEqual([
-      ...times(QUIET, "turn"),
-      "enough",
-    ]);
+    expect(says(over(times(3, other), on, stopped.at + 200))).toEqual(["turn", "turn", "enough"]);
   });
 
   it("gone on with over a doubt, says to stop once that doubt has gone", () => {
@@ -183,10 +184,62 @@ describe("a scan's cue over its readings", () => {
     expect(says(over(times(QUIET + 1, ALL), on, stopped.at + 200)).at(-1)).toBe("enough");
   });
 
+  describe("with what the form needs read and something most labels show still empty", () => {
+    const LABEL: readonly ScanField<Key>[] = FIELDS.map((field) =>
+      field.key === "quantity" ? { ...field, wanted: true as const } : field,
+    );
+    const FRONT = ["take", "one", "tablet", "daily", "with", "food"];
+    const SIDE = ["maple", "example", "pharmacy", "street", "town", "phone"];
+    const BACK = ["discard", "after", "keep", "away", "from", "children"];
+    /** The cue as each view stands for `readings` readings. */
+    const turned = (views: readonly (readonly string[])[], readings = 10, one = ALL) => {
+      let cued = NOT_CUED;
+      return views
+        .flatMap((view) => times(readings, view))
+        .map((view, i) => {
+          const step = cueStep(LABEL, one, cued, i * 200, view);
+          cued = step.cued;
+          return step;
+        });
+    };
+
+    it("names it at once and never stops by itself, however long the thing is held still", () => {
+      const still = turned([FRONT], 300);
+      expect(new Set(still.map(({ shows }) => shows))).toEqual(new Set(["missing"]));
+      expect(still[0]!.lacks).toEqual(["quantity"]);
+      // A buzz would say to stop turning.
+      expect(still.some(({ stops }) => stops)).toBe(false);
+      expect(hasEnough(LABEL, ALL)).toBe(false);
+    });
+
+    it("says Done is ready once it was turned round and nothing more came, and reads on", () => {
+      // One other side is no turn round.
+      expect(turned([FRONT, SIDE]).map(({ shows }) => shows)).not.toContain("ready");
+      expect(turned([FRONT, SIDE, BACK]).at(-1)!.shows).toBe("ready");
+      expect(turned([FRONT, SIDE, FRONT]).at(-1)!.shows).toBe("ready");
+      expect(turned([FRONT, SIDE, BACK]).filter(({ stops }) => stops)).toHaveLength(1);
+      // A blur's words come and go: they are no side.
+      const blur = Array.from({ length: 30 }, (_, i) => FRONT.map((word) => `${word}${i}`));
+      expect(turned([FRONT, ...blur], 1).map(({ shows }) => shows)).not.toContain("ready");
+    });
+
+    it("is enough as soon as it comes, after Done was ready too", () => {
+      const whole = { ...ALL, values: { ...ALL.values, quantity: "30" } };
+      const { cued } = turned([FRONT, SIDE, BACK]).at(-1)!;
+      let now = cued;
+      const after = times(3, whole).map((one, i) => {
+        const step = cueStep(LABEL, one, now, 10_000 + i * 200, BACK);
+        now = step.cued;
+        return step.shows;
+      });
+      expect(after.at(-1)).toBe("enough");
+    });
+  });
+
   it("never stops a target that needs no field", () => {
     let cued = NOT_CUED;
     for (let at = 0; at <= 10_000; at += 200) {
-      const step = cueStep(NONE_NEEDED, PART, cued, at);
+      const step = cueStep(NONE_NEEDED, PART, cued, at, WORDS_IN_VIEW);
       cued = step.cued;
       expect(step.shows).toBeNull();
     }

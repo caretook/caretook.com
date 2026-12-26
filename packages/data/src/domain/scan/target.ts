@@ -17,6 +17,11 @@ export type ScanField<Key extends string = string> = {
   unsureShows?: Key;
   /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
   needed?: true;
+  /**
+   * Most things of the kind show it (a bottle's refills): a scan goes on for it, and is never all read without it.
+   * Some have none, so its lack is no doubt and Done never waits for it.
+   */
+  wanted?: true;
   /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
   tells?: true;
   /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */

@@ -143,8 +143,8 @@ describe("fill", () => {
     expect(counts("45", "45", "60").values.quantity).toBe("45");
   });
 
-  it("changes to a value three readings in a row have said, however long the first stood", () => {
-    const first = Array.from({ length: 9 }, () => "TAKE 7 TABLET");
+  it("changes to a value three readings in a row have said, while the first never stood three in a row", () => {
+    const first = ["TAKE 7 TABLET", "TAKE 7 TABLET", "TAKE 9 TABLET", "TAKE 7 TABLET", "TAKE 7 TABLET"];
     expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
     expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe(
       "TAKE 1 TABLET",
@@ -254,14 +254,19 @@ describe("fill", () => {
       ]);
     });
 
-    it("isn't replaced by three doubted readings of another value, only by more readings than said it", () => {
+    it("isn't replaced by doubted readings of another value, however many", () => {
       const stood = times(4, "TAKE 1 TABLET DAILY");
-      expect(after(...stood, ...times(3, "TAKE 7 TABLET DAILY", true))).toEqual(CLEAN);
-      expect(after(...stood, ...times(5, "TAKE 7 TABLET DAILY", true))).toEqual({
+      expect(after(...stood, ...times(9, "TAKE 7 TABLET DAILY", true))).toEqual(CLEAN);
+    });
+
+    // Looking longer is what finds the refills on a bottle's other side: it may cost no value in hand (B-4040).
+    it("is locked: never in doubt again, and changed only by a value read clean more often", () => {
+      const first = times(10, "TAKE 1 TABLET DAILY");
+      const other = (n: number) => times(n, "TAKE 7 TABLET DAILY");
+      expect(after(...first, ...other(10))).toEqual(CLEAN);
+      expect(after(...first, ...other(11))).toEqual({
         values: { directions: "TAKE 7 TABLET DAILY" },
         unsure: [],
-        doubt: ["directions"],
-        cut: ["directions"],
       });
     });
 
@@ -277,7 +282,11 @@ describe("fill", () => {
     });
 
     // The hard case: a second bottle coming into view must not pass as the first.
-    it("gives way to another value read clean three times, with a doubt until more readings say the new one", () => {
+    it("gives way, where it marks the record, to another read clean three times, with a doubt until more say it", () => {
+      const after = (...readings: ReturnType<typeof said>[]) =>
+        filledReading(
+          readings.reduce<Filled<"directions">>((state, one) => fill(state, one, ["directions"]), {}),
+        );
       const first = times(10, "TAKE 1 TABLET DAILY");
       const second = (n: number) => times(n, "TAKE 2 CAPSULES AT BEDTIME");
       expect(after(...first, ...second(2))).toEqual(CLEAN);

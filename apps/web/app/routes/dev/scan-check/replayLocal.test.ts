@@ -5,7 +5,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseRecording } from "~/lib/scan/recording";
-import { gatePassed, replay, replayBand, replayReport, savedRun, withMarks } from "~/lib/scan/replay";
+import {
+  frontFirst,
+  gatePassed,
+  replay,
+  replayBand,
+  replayReport,
+  savedRun,
+  withMarks,
+} from "~/lib/scan/replay";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -31,6 +39,7 @@ describe("the recordings on this Mac", () => {
   const results: Replayed[] = [];
   const skipped: string[] = [];
   const bands: { name: string; band: BandResult }[] = [];
+  const fronts: { name: string; band: BandResult }[] = [];
   for (const name of names.sort())
     // A long scan replays every frame and read: far past a unit test's few seconds, and no fault.
     it(name, { timeout: 120_000 }, () => {
@@ -42,7 +51,10 @@ describe("the recordings on this Mac", () => {
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const { fields, reading, shownFirst } = replay(recording, checkTarget(recording.day), label);
       results.push({ name, fields, values: reading.values, shownFirst });
-      bands.push({ name, band: replayBand(recording, checkTarget(recording.day)) });
+      const target = checkTarget(recording.day);
+      bands.push({ name, band: replayBand(recording, target, label) });
+      const front = frontFirst(recording, target);
+      if (front) fronts.push({ name, band: replayBand(front, target, label) });
     });
 
   it("the report", () => {
@@ -61,6 +73,19 @@ describe("the recordings on this Mac", () => {
         `${name}: all clean at ${band.greenAt ?? "-"} ms, ${band.band ? `${band.band.cue} at ${band.band.at} ms` : "no word to stop"}` +
           `; clean then doubted: ${band.dropped.join(", ") || "none"}; changed after the word to stop: ${band.changedAfter.join(", ") || "none"}\n`,
       );
+    for (const [how, all] of [
+      ["as recorded", bands],
+      ["front first", fronts],
+    ] as const) {
+      const wrong = (one: BandResult) =>
+        Object.keys(one.handed).filter((key) => one.handed[key] === "wrong").length;
+      const at = (ms: number | null | undefined) => (ms == null ? "never" : `${(ms / 1000).toFixed(1)} s`);
+      process.stdout.write(`\n${how}:\n`);
+      for (const { name, band } of all)
+        process.stdout.write(
+          `${name}: stopped ${at(band.band?.at)}, Done ready ${at(band.readyAt)}; unread there but shown later: ${band.unread.join(", ") || "none"}; wrong values handed over: ${wrong(band)}\n`,
+        );
+    }
     const dropped = told.filter(({ band }) => band.dropped.length).map(({ name }) => name);
     if (SCAN_REPLAY_SAVE) {
       mkdirSync(join(dir, "runs"), { recursive: true, mode: 0o700 });

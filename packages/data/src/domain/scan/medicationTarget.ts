@@ -146,8 +146,14 @@ const fieldsFor = (
     needed: true,
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
-  { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, tells: true },
+  {
+    key: "refillsLeft",
+    hint: "The refills left, the number only",
+    accept: asCount,
+    prove: saysRefills,
+    wanted: true,
+  },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, wanted: true, tells: true },
   {
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
