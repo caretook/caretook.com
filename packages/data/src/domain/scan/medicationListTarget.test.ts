@@ -1413,6 +1413,11 @@ describe("a line that gave no row and looks like a medicine", () => {
         ["take 1 tablet at bedtime", "20 mg", "unsure"],
         [undefined, "25 mg", "missed"],
       ]);
+    // A comma at the end of the directions leaves nothing open.
+    const comma = asRead(
+      typed("Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime,", "the little white one 25 mg"),
+    );
+    expect(comma.map(({ doubt }) => doubt)).toEqual(["unsure", "missed"]);
     // One that says how it is taken goes on with them.
     expect(under("with the white one 5 mg")).toEqual([
       ["take 1 tablet at bedtime with the white one 5 mg", "20 mg", "unsure"],
@@ -1431,7 +1436,12 @@ describe("a line that gave no row and looks like a medicine", () => {
   it("keeps the printed name of a medicine no list has, and takes no other words for one", () => {
     const nameRead = (line: string) => missedRows([line], { matchName })[0]!.reading.values.nameRead;
     expect(nameRead("Zentrafol XQ 20 mg cap (blue)")).toBe("Zentrafol XQ");
-    expect(nameRead("Zentrafol XQ capsule 20 mg (blue)")).toBe("Zentrafol XQ");
+    for (const line of [
+      "Zentrafol XQ capsule 20 mg (blue)",
+      "Zentrafol XQ, oral cap 20 mg",
+      "Zentrafol XQ - tablet 20 mg",
+    ])
+      expect(nameRead(line), line).toBe("Zentrafol XQ");
     for (const line of [
       "The little white one 25 mg",
       "Stopped the Zentrafol 20 mg",

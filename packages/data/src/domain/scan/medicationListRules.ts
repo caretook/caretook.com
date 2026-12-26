@@ -1200,10 +1200,12 @@ export type ListLists = LabelLists & {
  * written large, none of a sentence, of a state or of how a medicine is taken.
  */
 const nameShaped = (text: string) => {
-  const parts = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "").split(/\s+/);
-  // Its form is no part of the name: "Zentrafol XQ cap 20 mg".
-  while (parts.length > 1 && formOf(parts.at(-1)!)) parts.pop();
-  const name = parts.join(" ");
+  const bare = (said: string) => said.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
+  const parts = text.split(/\s+/).filter((part) => bare(part));
+  const isWay = (part: string) => !!formOf(part) || ROUTE_WORDS.has(foldSearchText(part));
+  // Its form and its way in are no part of the name: "Zentrafol XQ, oral cap 20 mg".
+  while (parts.length > 1 && isWay(bare(parts.at(-1)!))) parts.pop();
+  const name = bare(parts.join(" "));
   const said = words(name);
   return /^\p{Lu}/u.test(name) &&
     /\p{L}{4}/u.test(name) &&
@@ -2204,9 +2206,13 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             loose = true;
             looseText.push(text);
           }
-          // Where the line over it ends open ("… daily with"), it is their next line, whatever it points at.
+          // Where the line over it ends open ("… daily with"), it is their next line, whatever it points at. A
+          // comma alone leaves nothing open.
           const another =
-            lone && !!over && !WANTS_NEXT.test(over.text) && kept.some((one) => hasDirections(one.text))
+            lone &&
+            !!over &&
+            !WANTS_NEXT.test(over.text.replace(/[\s,]+$/, "")) &&
+            kept.some((one) => hasDirections(one.text))
               ? strengthIn(text)
               : null;
           if (another && another !== "open" && strengthOfAnother(text, another.at)) {
