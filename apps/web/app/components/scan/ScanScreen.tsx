@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
+import { ScanRow, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -26,7 +27,7 @@ import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
-import { ScanDialog } from "./ScanDialog";
+import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
 import { DoubtMark } from "./ScannedMark";
 
@@ -52,6 +53,14 @@ export type ScanKept = {
   says: string;
   /** Opens its check; the way back is the scanner. */
   onOpen: () => void;
+  /** Its check has something in doubt: the row's one "?". */
+  doubt?: boolean;
+  /** Still at work (a device's photo being read, a check on its way). */
+  busy?: boolean;
+  /** The row's x: it goes at once, with no question. */
+  remove?: { label: string; onPress: () => void };
+  /** The x took it away: this stands in its place, with Undo, for a while. It no longer counts as kept. */
+  gone?: { said: string; onUndo: () => void };
 };
 /**
  * A place that takes one scan after another (Jot). "Done, scan another" hands the scan over (`onDone`) and
@@ -75,8 +84,7 @@ export type ScanAnother<Kind extends string> = {
  */
 export type ScanDevice = {
   onPhoto: (picture: Blob) => void;
-  /** What was taken, drawn by its owner: it stands in the lower half while `count` is over none. */
-  strip: ReactNode;
+  /** How many photos wait for their check. The place lists them among what it holds (`ScanAnother.kept`). */
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */
   onCheck: () => void;
@@ -394,7 +402,9 @@ function Screen<Kind extends string>({
   // By the kind's name where the scan sorts what it sees: once a label is read, or the camera stopped.
   const over =
     another && (note.kind === "stopped" || (note.kind === "read" && scan.kind === "label")) && startOver;
-  const kept = another?.kept ?? [];
+  const listed = another?.kept ?? [];
+  /** What is kept and still there: a row the x took away stands in the list a while, and counts no more. */
+  const kept = listed.filter((one) => !one.gone);
   // Between scans nobody knows what comes: the box is the default one, with what was scanned in it.
   const between = !scan.taken && (sorts ? scan.kind === null : !live && !has);
   const twoEnds = another && (
@@ -414,8 +424,8 @@ function Screen<Kind extends string>({
       <Button
         variant={photoLeads && !has ? undefined : "primary"}
         disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
-        // What is in hand first; then the devices' photos, whose check comes back here; then what was kept.
-        onClick={() => (has ? void scan.finish() : devicesTaken ? device.onCheck() : another.onAll())}
+        // What is in hand first; then everything kept, the devices' photos among it: the place's one walk.
+        onClick={() => (has ? void scan.finish() : another.onAll())}
       >
         {t("done")}
       </Button>
@@ -466,52 +476,41 @@ function Screen<Kind extends string>({
       )}
     </>
   );
+  // Every kind is the one row (`ScanRow`): a tap opens its check, the x takes it away, Undo in its place.
   const keptRow = (one: ScanKept, fresh: boolean) => (
     <li key={one.id}>
-      <button
-        type="button"
-        className={`motion-colors flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-start ${fresh ? "bg-success/10" : ""}`}
-        data-scan-kept=""
-        onClick={one.onOpen}
-      >
-        {one.icon}
-        {/*
-          The name is never cut for its kind. The kind takes what room is left, and with room for under about
-          four characters it wraps to a second line this one-line span never shows: no stray mark after the name.
-        */}
-        <span className="flex h-6 min-w-0 grow flex-wrap content-start items-center gap-x-2 overflow-hidden">
-          <span className="max-w-full truncate font-medium">{one.name}</span>
-          <span className="text-muted min-w-0 grow basis-[4ch] truncate text-sm" data-scan-kept-under="">
-            {one.under}
-          </span>
-        </span>
-        <Chevron open={false} closed="right" />
-      </button>
+      {one.gone ? (
+        <ScanRowGone said={one.gone.said} onUndo={one.gone.onUndo} />
+      ) : (
+        <ScanRow
+          lead={one.icon}
+          name={one.name}
+          under={one.under}
+          doubt={one.doubt}
+          busy={one.busy}
+          fresh={fresh}
+          openAttrs={{ "data-scan-kept": "" }}
+          onOpen={one.onOpen}
+          remove={one.remove}
+        />
+      )}
     </li>
   );
-  // Three fit beside a short phone's foot; with more, two and the way to the rest.
-  const few = kept.length > 3 ? kept.slice(0, 2) : kept;
+  // Every row, newest on top: the lower half scrolls.
   const keptList = (
-    <div className="bg-base-200 space-y-1 rounded-lg p-2" data-scan-kept-list="">
-      <ul className="space-y-1">{few.map((one, at) => keptRow(one, at === 0 && scan.next))}</ul>
-      {kept.length > few.length && (
-        <button
-          type="button"
-          className="text-primary min-h-10 px-2 text-sm font-medium"
-          data-scan-kept-more=""
-          onClick={another?.onAll}
-        >
-          {t("another.more", { count: kept.length - few.length })}
-        </button>
-      )}
+    <div className="space-y-2" data-scan-kept-list="">
+      <ul className="border-base-300 divide-base-300 rounded-box divide-y overflow-hidden border">
+        {listed.map((one) => keptRow(one, one === kept[0] && scan.next))}
+      </ul>
       {/* How to hold the next one is said only where the camera reads: a door for pages alone has no bottle. */}
-      {sorts && <p className="text-muted border-base-300 border-t px-2 pt-2 text-sm">{t("another.how")}</p>}
+      {sorts && <p className="text-muted px-2 text-sm">{t("another.how")}</p>}
     </div>
   );
-  // Once something is seen the list folds to one line, in a place kept for it so nothing moves.
+  // While a label is followed live the list folds to one line, in a place kept for it so nothing moves: its
+  // fields need the room. For anything else in view the list stays (m282).
   const fold = another && (
     <div className="flex min-h-10 w-full items-center">
-      {!between && !scan.taken && kept.length > 0 && (
+      {(sorts ? scan.kind === "label" : !between) && !scan.taken && kept.length > 0 && (
         <button
           type="button"
           className="flex min-h-10 w-full items-center gap-2 text-start font-medium"
@@ -746,7 +745,7 @@ function Screen<Kind extends string>({
                     data-scan-band=""
                     data-scan-cue="taken"
                     role="status"
-                    className={`flex w-full items-center gap-2 px-4 py-2 text-base ${CUES.enough.weight} ${CUES.enough.band}`}
+                    className={`flex w-full items-center gap-2 px-4 py-2 ${BAND_LINE} ${CUES.enough.weight} ${CUES.enough.band}`}
                   >
                     <Check aria-hidden="true" className="size-5 shrink-0" />
                     {t("another.taken")}
@@ -864,30 +863,29 @@ function Screen<Kind extends string>({
                     ? null
                     : status
                   : status}
-              {/* What was taken of devices, as their own reader draws it: until a label is what is in hand. */}
-              {devicesTaken && !scan.taken && !labelInHand && <div data-scan-devices="">{device.strip}</div>}
               {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
               {!sorts && another && scan.taken && saidHere(t("another.taken"))}
               {!sorts && between && handed && kept[0] && saidHere(kept[0].says)}
               {scan.taken
                 ? takenBox
-                : sorts && scan.kind === null
-                  ? kept.length
-                    ? keptList
-                    : // One quiet line says what the camera is for: no kind is asked.
-                      note.kind !== "stopped" &&
-                      !devicesTaken && (
+                : // Whatever is in view but a label being followed, what was scanned stays listed, the devices'
+                  // photos among it.
+                  sorts && scan.kind !== "label" && listed.length
+                  ? keptList
+                  : sorts && scan.kind === null
+                    ? // One quiet line says what the camera is for: no kind is asked.
+                      note.kind !== "stopped" && (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}
                         </p>
                       )
-                  : // With no camera to tell a kind, what was scanned is listed between scans all the same.
-                    !sorts && between && kept.length
-                    ? keptList
-                    : !sorts || scan.kind === "label"
-                      ? read
-                      : // A page: the line in the picture says what to do, and nothing here repeats it.
-                        null}
+                    : // With no camera to tell a kind, what was scanned is listed between scans all the same.
+                      !sorts && between && listed.length
+                      ? keptList
+                      : !sorts || scan.kind === "label"
+                        ? read
+                        : // A page: the line in the picture says what to do, and nothing here repeats it.
+                          null}
             </div>
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
@@ -1062,16 +1060,16 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
     <div
       data-scan-band=""
       data-scan-cue={cue ?? ""}
-      className={`motion-colors relative grid w-full items-center px-4 py-2 ${cue ? CUES[cue].band : "bg-neutral/80 text-neutral-content"}`}
+      className={`motion-colors relative grid w-full items-center px-4 py-2 ${BAND_LINE} ${cue ? CUES[cue].band : "bg-neutral/80 text-neutral-content"}`}
     >
-      <p className={`col-start-1 row-start-1 text-sm ${cue ? "invisible" : ""}`}>{how}</p>
+      <p className={`col-start-1 row-start-1 font-semibold ${cue ? "invisible" : ""}`}>{how}</p>
       {CUE_KEYS.map((key) => {
         const { words, icon: Icon, weight } = CUES[key];
         return (
           <p
             key={key}
             aria-hidden="true"
-            className={`col-start-1 row-start-1 flex items-center gap-2 text-base ${weight} ${key === cue ? "" : "invisible"}`}
+            className={`col-start-1 row-start-1 flex items-center gap-2 ${weight} ${key === cue ? "" : "invisible"}`}
           >
             {Icon && <Icon className="size-5 shrink-0" />}
             {t(words)}

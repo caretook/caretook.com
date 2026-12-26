@@ -55,9 +55,24 @@ const pick = async (pdf: Blob) => {
 };
 const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
 const lines = () => all().map((one) => one.dataset.quickLine);
-const title = (at = 0) => all()[at]?.querySelector("[data-quick-title]")?.textContent;
+const title = (at = 0) => all()[at]?.querySelector("[data-scan-item-name]")?.textContent;
 const inLine = (name: string | RegExp, at = 0) =>
   page.elementLocator(all()[at]!).getByRole("button", { name, exact: typeof name === "string" });
+/** A line's step is up: its check, or a note's. */
+const step = () => document.querySelector<HTMLElement>("[data-scan-review], [data-quick-note]");
+/**
+ * Opens a line's check by its row, the one way to it. The scanner's Done opens it by itself (one walk through
+ * what waits): then there is nothing to tap.
+ */
+const check = async (at = 0) => {
+  const what = await found(
+    () => step() ?? all()[at]?.querySelector<HTMLButtonElement>("[data-scan-item-open]:enabled"),
+  );
+  if (what.matches("[data-scan-item-open]")) await userEvent.click(page.elementLocator(what));
+  await found(step);
+};
+const inStep = async (name: string | RegExp) =>
+  page.elementLocator(await found(step)).getByRole("button", { name, exact: typeof name === "string" });
 const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
 const inReview = async (name: string | RegExp) =>
   page.elementLocator(await found(review)).getByRole("button", { name, exact: typeof name === "string" });
@@ -91,7 +106,7 @@ describe("a lab report in Jot", () => {
     await expect.poll(lines).toEqual(["labResults"]);
     expect(title()).toBe("Lab report");
     expect(await entries("labResults")).toHaveLength(before);
-    await userEvent.click(inLine("Check"));
+    await check();
     await userEvent.click(await inReview(/^Add \d+ results$/));
     await expect.poll(lines).toEqual(["added"]);
     const saved = (await entries("labResults")).filter(({ occurred_at }) =>
@@ -120,7 +135,7 @@ describe("a lab report in Jot", () => {
       const before = (await entries("labResults")).length;
       await paste(text);
       await expect.poll(lines).toEqual(["labResults"]);
-      await userEvent.click(inLine("Check"));
+      await check();
       await expect.poll(ticks).toEqual(["unticked", "unticked"]);
       // No day yet, not even today's, and nothing to add.
       expect(postedDay("scan-day") ?? "").toBe("");
@@ -147,12 +162,12 @@ describe("a lab report in Jot", () => {
     const { entries } = await open();
     await paste(TABLE);
     await expect.poll(lines).toEqual(["labResults"]);
-    await userEvent.click(inLine("Check"));
+    await check();
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Cancel"));
     await waitUntil(() => !review(), "back in Jot");
-    await userEvent.click(inLine("Check"));
+    await check();
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
     expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
@@ -167,7 +182,7 @@ describe("a lab report in Jot", () => {
     const before = (await entries("labResults")).length;
     await paste(pageText("L33DatesPasted"));
     await expect.poll(lines).toEqual(["labResults"]);
-    await userEvent.click(inLine("Check"));
+    await check();
     await userEvent.click(await inReview(/^Add \d+ results$/));
     await expect.poll(lines).toEqual(["added"]);
     expect((await entries("labResults")).length).toBeGreaterThan(before + 1);
@@ -182,7 +197,8 @@ describe("a lab report in Jot", () => {
     await expect.poll(() => lines().length).toBe(1);
     await expect.poll(() => lines()[0]).not.toBe("reading");
     expect(lines()).not.toEqual(["labResults"]);
-    await userEvent.click(inLine(/^Read as/));
+    await check();
+    await userEvent.click(await inStep(/^Read as/));
     expect(await kindsOffered()).not.toContain("Lab report");
   });
 });
@@ -192,7 +208,7 @@ describe("Read as", () => {
     await open();
     await paste(pageText("L02TablePasted"));
     await expect.poll(lines).toEqual(["labResults"]);
-    await userEvent.click(inLine("Check"));
+    await check();
     // The menu opens over the check, which is a dialog of its own; Escape closes the menu alone.
     await userEvent.click(await inReview(/^Read as/));
     expect(await kindsOffered()).toContain("Contacts");
@@ -204,7 +220,8 @@ describe("Read as", () => {
     await waitUntil(() => !review(), "the check closed");
     await expect.poll(lines).toEqual(["note"]);
     // The results are still a tap away: nothing is pasted again.
-    await userEvent.click(inLine(/^Read as/));
+    await check();
+    await userEvent.click(await inStep(/^Read as/));
     await pickKind("Lab report");
     await expect.poll(lines).toEqual(["labResults"]);
   });
@@ -216,13 +233,15 @@ describe("Read as", () => {
     // Beside another line, so that Jot stays open on the note's own.
     await paste(pageText("L02TablePasted"));
     await expect.poll(lines).toEqual(["labResults", "note"]);
-    await userEvent.click(inLine("Add note", 1));
+    await check(1);
+    await userEvent.click(await inStep("Add note"));
     await expect.poll(lines).toEqual(["labResults", "added"]);
     const notes = await entries("note");
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-quick-read-note]")));
     await expect.poll(() => lines().length).toBe(3);
     await expect.poll(() => lines()[0]).not.toBe("reading");
-    await userEvent.click(inLine(/^Read as/));
+    await check();
+    await userEvent.click(await inStep(/^Read as/));
     const kinds = await kindsOffered();
     expect(kinds).toContain("Lab report");
     expect(kinds).not.toContain("Note");
@@ -239,8 +258,8 @@ describe("the PDF a line was read from", () => {
     const before = (await entries("labResults")).length;
     await pick(madeUpLabPdf("L01TablePdf"));
     await expect.poll(lines).toEqual(["labResults"]);
+    await check();
     expect((await found(keepPdf)).checked).toBe(false);
-    await userEvent.click(inLine("Check"));
     await userEvent.click(await inReview(/^Add \d+ results$/));
     await expect.poll(lines).toEqual(["added"]);
     expect((await entries("labResults")).length).toBe(before + 1);
@@ -257,9 +276,9 @@ describe("the PDF a line was read from", () => {
     await open();
     await pick(madeUpLabPdf("L01TablePdf"));
     await expect.poll(lines).toEqual(["labResults"]);
+    await check();
     await userEvent.click(await found(keepPdf));
     await expect.poll(() => keepPdf()?.checked).toBe(true);
-    await userEvent.click(inLine("Check"));
     const add = await inReview(/^Add \d+ results$/);
     await expect.element(add).toBeVisible();
     expect(await filesHeld()).toBe(0);

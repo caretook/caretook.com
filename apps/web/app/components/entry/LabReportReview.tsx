@@ -76,7 +76,10 @@ export function LabReportReview({
   save: (plan: Extract<LabSavePlan, { mine: unknown }>, left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   onCancel: () => void;
-} & Pick<ComponentProps<typeof ScanReview<LabKey>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
+} & Pick<
+  ComponentProps<typeof ScanReview<LabKey>>,
+  "step" | "kept" | "keep" | "onSkip" | "readAs" | "extra"
+>) {
   const said = useText(scan);
   const t = useText(entrySections);
   const kit = useText(common);
