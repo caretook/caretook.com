@@ -6,6 +6,7 @@ import type { ScanFound, ScanMatch } from "./scanFound";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { onForget } from "~/lib/auth/onForget";
+import { useDisplaysWaitingIn } from "./displaysWaiting";
 
 // What Jot was given and hasn't saved: each paste, file and scan is a line under its box until it is saved,
 // removed or Jot closes on it saved. Held here, not in the box, because the box goes when Jot closes (a label's
@@ -272,4 +273,5 @@ const waiting = (groupId: string) =>
 const none = () => 0;
 /** How many lines wait in Jot for the group, for its button. */
 export const useWaitingCount = (groupId: string) =>
-  useSyncExternalStore(subscribe, () => waiting(groupId), none);
+  // A device's photo waits in the same list: it counts as a line does.
+  useSyncExternalStore(subscribe, () => waiting(groupId), none) + useDisplaysWaitingIn(groupId);

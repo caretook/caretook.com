@@ -797,7 +797,12 @@ export function ScanReview<Key extends string>({
               }}
             />
           )}
-          {extra}
+          {/* Off while a Save is on its way: what it shows is what that Save took. */}
+          {extra && (
+            <fieldset disabled={saving} className="contents">
+              {extra}
+            </fieldset>
+          )}
           {day && (
             <div data-scan-day={picked}>
               <InlineCalendars>

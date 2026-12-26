@@ -156,7 +156,8 @@ test("a device's row in Jot: its x takes it out, with Undo, and out it is never 
   // Jot closed and opened again, it waits as the list's other rows do.
   await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-quick-done]"))));
   await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
-  await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
+  // Jot's button wears its count, as for any row that waits.
+  await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
   await expect.poll(() => taken(JOT)).toBe(1);
 
   await userEvent.click(inJot("Remove Blood pressure"));

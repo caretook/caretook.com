@@ -17,6 +17,11 @@ const hear = (one: () => void) => {
   heard.add(one);
   return () => void heard.delete(one);
 };
+/** How many photos wait for anyone in a group: for the count Jot's button wears, with its lines'. */
+export const useDisplaysWaitingIn = (groupId: string) => {
+  const count = () => (waits?.key.startsWith(`${groupId} `) ? waits.count : 0);
+  return useSyncExternalStore(hear, count, () => 0);
+};
 /** How many photos wait in the place under `key`. */
 export const useDisplaysWaiting = (key: string) => {
   const count = () => (waits?.key === key ? waits.count : 0);
