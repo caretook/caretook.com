@@ -54,6 +54,9 @@ export const AFTER_AMOUNT: ReadonlySet<string> = new Set(
     "taken around about as and then so when while again already too more extra mas más per every she he they i we"
   ).split(" "),
 );
+/** What became of a part of a dose that wasn't taken: "half of it was spat out", "half of it fell". */
+const LOST =
+  /^(?:spat|spit|spits|spilled|spilt|dropped|fell|fallen|lost|left|wasted|vomited|threw|thrown|came|refused|remains?|remaining|missed|stuck|went|crumbled|dribbled|leaked)$/;
 /** Words between "of" and the medication: "one and a half of her metformin". */
 const WHOSE = new Set(["the", "her", "his", "my", "their"]);
 
@@ -184,7 +187,14 @@ export const joinedAmounts = (
     if (words[to] !== "of" && words[to] !== "de") return AFTER_AMOUNT.has(words[to]!);
     // "a tablet and a half of it", never "… of her lunch": that half is no dose.
     const of = to + (WHOSE.has(words[to + 1] ?? "") ? 2 : 1);
-    return of < words.length && (isName(of) || /^(?:it|them|these|those)$/.test(words[of]!));
+    if (of >= words.length || !(isName(of) || /^(?:it|them|these|those)$/.test(words[of]!))) return false;
+    // "and half of it was spat out", "and half of it she dropped": what became of a part of it, never more given.
+    const after = words.slice(of + 1, of + 4);
+    if (/[,;:.!?)]$/.test(tokens[of]!.raw) || !after.length) return true;
+    if (after.some((w) => /^(?:given|taken)$/.test(w))) return true;
+    return isName(of)
+      ? !after.some((w) => LOST.test(w))
+      : AFTER_AMOUNT.has(after[0]!) && !after.some((w) => LOST.test(w));
   };
   const besideName = (from: number, to: number) => {
     let next = to;

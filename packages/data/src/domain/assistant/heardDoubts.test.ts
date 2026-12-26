@@ -176,6 +176,8 @@ describe("a half after a reading", () => {
     ["She weighs 172 and 1/2 pounds", "172 and 1/2", "172.5"],
     ["She weighs 172 pounds and a half", "172 pounds and a half", "172.5 pounds"],
     ["Her temp is 99 1/2 at 8", "99 1/2", "99.5"],
+    ["She weighs 172 and a half fasting", "172 and a half", "172.5"],
+    ["She weighs 172 and a half and ate lunch", "172 and a half", "172.5"],
     ["Slept 7 and a half hours", "7 and a half", "7.5"],
   ])("is asked about, with the number it makes: %s", (line, heard, name) => {
     const start = line.indexOf(heard);
@@ -204,6 +206,10 @@ describe("a half after a reading", () => {
     "Weight 172 2 and a half hours ago",
     "Weight 172 1/2/26",
     "Walked 2 and a half miles",
+    // A half of something named is that thing's.
+    "Weight 172, and a half cup of water",
+    "Weight 172 and a half sandwich",
+    "Weight 172 and half of her lunch",
     "She weighs 172.5",
   ])("is not asked about where no reading lost it: %s", (line) => {
     expect(doubts(line)).toEqual([]);

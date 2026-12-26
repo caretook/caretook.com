@@ -1,5 +1,6 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
+import { AFTER_AMOUNT } from "./quickEntryFractions";
 import { SUGAR_PER_VOLUME, UNIT_WORDS } from "./quickEntryVitalWords";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
@@ -70,6 +71,25 @@ const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "fo
 const SMALL_WORDS = new Set(
   "a an and at for from he her his i in is it of on she so that the this to was with".split(" "),
 );
+
+/** Words that go on after a reading, beside those after any amount (`AFTER_AMOUNT`) and its units. */
+const AFTER_READING = new Set([
+  ...Object.keys(UNIT_WORDS),
+  ...[
+    "fasting",
+    "resting",
+    "standing",
+    "sitting",
+    "lying",
+    "over",
+    "under",
+    "during",
+    "since",
+    "until",
+    "from",
+  ],
+  ...["is", "was", "but", "or", "up", "down", "right", "both", "her", "his", "their", "mom", "dad"],
+]);
 
 /** A whole number, perhaps its unit, then a half as dictation writes one: "172 and a half", "172 1/2", "172½". */
 const HALF =
@@ -177,6 +197,9 @@ const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read):
     if (unit && !Object.hasOwn(UNIT_WORDS, unit.trim().toLowerCase())) return [];
     const start = match.index;
     const end = start + heard.length;
+    // "weight 172, and a half cup of water": a half of something named is no part of the reading.
+    const next = /^\s+(\p{L}+)/u.exec(text.slice(end))?.[1]?.toLowerCase();
+    if (next && (next === "of" || !(AFTER_AMOUNT.has(next) || AFTER_READING.has(next)))) return [];
     const name = `${number}.5${unit}`;
     const after = valuesOf(read(text.slice(0, start) + name + text.slice(end)));
     // Counted, as two readings of one line may be the same.
