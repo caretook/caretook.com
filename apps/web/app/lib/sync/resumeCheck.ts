@@ -16,6 +16,7 @@
 //
 // `./client` re-exports it, so it loads with the database, not in the frame's chunks.
 import { claimReload, type ReloadEnv } from "../app-shell/staleChunk";
+import { anyUnsaved } from "../app-shell/unsaved";
 import { stuckDatabase } from "./stuckDatabase";
 
 /** How long a read may take before the database counts as stuck: a busy sync answers later than usual. */
@@ -74,10 +75,11 @@ const isChanged = (control: Element, picked: Picked) => {
 
 /**
  * Whether a reload could lose something: a dialog or sheet open, a text field
- * focused, text in one, or a form's changed control (outside a form, a tick or
- * a choice saves at once).
+ * focused, text in one, a form's changed control (outside a form, a tick or
+ * a choice saves at once), or something held off the screen (`addUnsaved`).
  */
 const openOrTyped = (picked: Picked) => {
+  if (anyUnsaved()) return true;
   if (document.querySelector('dialog[open], [role="dialog"]')) return true;
   if (document.activeElement?.closest(TEXT_FIELD)) return true;
   if ([...document.forms].some((form) => [...form.elements].some((control) => isChanged(control, picked))))
