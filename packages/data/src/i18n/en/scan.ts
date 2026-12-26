@@ -77,6 +77,9 @@ export const scan = defineNamespace("scan", {
   },
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
+  // A PDF's pages that are pictures (a scan), where only typed ones can be read (the website).
+  picturePages_one: "{{count}} page is a picture and couldn't be read here.",
+  picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
   // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
   unreadable: "Couldn't read that file. Try another.",

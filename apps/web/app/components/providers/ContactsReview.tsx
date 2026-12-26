@@ -3,6 +3,7 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead } from "~/lib/scan/scanFound";
 
 import { isContactKind, isPlaceContact } from "@caretook/data/domain";
 import { labelWords, providerParts, scan } from "@caretook/data/i18n";
@@ -20,7 +21,7 @@ import { getSync } from "~/lib/sync";
 const KINDS: readonly ContactKind[] = ["clinician", "person", "practice", "pharmacy", "lab", "place"];
 
 /** A scanned page's contacts as the review takes them. */
-export type ListedContacts = { found: ScanRow<ContactField>[]; pages?: { read: number; pages: number } };
+export type ListedContacts = { found: ScanRow<ContactField>[]; pages?: PagesRead };
 
 /** A scanned page's rows, fitted to their fields. */
 export const listedContacts = (

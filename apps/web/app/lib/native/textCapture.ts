@@ -23,8 +23,12 @@ export type CaptureFailure =
   | "stopped"
   | "failed";
 
-/** A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. */
-export type StillText = ScanText & { pages: number; pagesRead: number };
+/**
+ * A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. `unread`: how many of
+ * those are pictures of a page, which weren't read here. `drawn`: a PDF's pages were drawn and read as a photo
+ * is, some or all.
+ */
+export type StillText = ScanText & { pages: number; pagesRead: number; unread?: number; drawn?: boolean };
 
 /**
  * Which reader read, for a recording's header: the phone's system and model, the reading's level, and the camera's
@@ -76,7 +80,8 @@ type TextCapturePlugin = {
     data: string;
     fast: boolean;
     languages: ReadLanguage[];
-  }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
+    pictures: number[];
+  }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
@@ -283,12 +288,24 @@ export async function readPicture(
   return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
 }
 
-/** A PDF's text, its first pages only, read on the phone; nothing is kept. */
-export async function readPdf(file: Blob, fast = false): Promise<ReadStill> {
+/**
+ * A PDF's text, its first pages only, read on the phone; nothing is kept. `pictures`: the pages (their indexes)
+ * known to be pictures, which are drawn and read whatever line is typed over them.
+ */
+export async function readPdf(
+  file: Blob,
+  fast = false,
+  pictures: readonly number[] = [],
+): Promise<ReadStill> {
   if (!isNativeApp()) return { failed: true };
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPdf({ data: await base64Of(file), fast, languages: asked() });
+    const read = await TextCapture.readPdf({
+      data: await base64Of(file),
+      fast,
+      languages: asked(),
+      pictures: [...pictures],
+    });
     return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
   } catch {
     return { failed: true };

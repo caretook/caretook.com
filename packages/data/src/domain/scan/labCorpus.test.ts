@@ -10,12 +10,14 @@ const heldout = scoreLabPages(LAB_HELDOUT);
  * The points each page has now, short of all of them. A change to the rules may raise a number here (then raise
  * it here too, or take the page out when it has them all), and may lower none: a page not named has every
  * point. The held-out pages are never fitted to: no rule is changed to pass one by name. `LAB_TABLE=1` prints
- * both sets' totals, and each fitted page's misses.
+ * both sets' totals, and each page's misses.
  */
 const SHORT: Record<string, number> = {
   LH06FlagInResultPasted: 40,
   LH07SpanishPdf: 45,
   LH08SpanishPasted: 45,
+  LH12: 54,
+  LH15: 0,
 };
 
 /**
@@ -62,7 +64,7 @@ describe("the lab report sets", () => {
     const lines = [...fitted, ...heldout].map(
       (one) => `${one.id.padEnd(28)} ${one.right}/${one.of} sure ${one.sure}/${one.rows}`,
     );
-    const misses = fitted.flatMap((one) => one.misses.map((miss) => `${one.id}: ${miss}`));
+    const misses = [...fitted, ...heldout].flatMap((one) => one.misses.map((miss) => `${one.id}: ${miss}`));
     process.stderr.write(
       `\n${[...lines, ...misses, labTotals("fitted", fitted), labTotals("held out", heldout)].join("\n")}\n`,
     );
@@ -72,7 +74,7 @@ describe("the lab report sets", () => {
     const ids = [...LAB_PAGES, ...LAB_HELDOUT].map((page) => page.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(LAB_PAGES.length).toBeGreaterThanOrEqual(12);
-    expect(LAB_HELDOUT.length).toBeGreaterThanOrEqual(10);
+    expect(LAB_HELDOUT.length).toBeGreaterThanOrEqual(18);
   });
 
   it.each([...fitted, ...heldout].map((score) => [score.id, score] as const))(
