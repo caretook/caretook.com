@@ -212,15 +212,16 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   await expect.poll(lines).toEqual(["medicationList"]);
 });
 
-test("a phone that reads no device says why where a device would be, first of the kinds, and still reads the rest (B-3725)", async () => {
+test("a phone that reads no device says why in the opening screen, last of the kinds, and still reads the rest (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
   const tiles = () =>
     [...document.querySelectorAll<HTMLElement>("[data-scan-guide-kind]")].map(
       (one) => `${one.dataset.scanGuideKind}${one.dataset.notOnPhone ? `:${one.dataset.notOnPhone}` : ""}`,
     );
-  await expect.poll(() => tiles()[0]).toBe("device:unsupported");
-  expect(tiles().slice(1)).not.toContain("device");
+  // Under what the camera does take: nobody meets first the one thing it can't.
+  await expect.poll(() => tiles().at(-1)).toBe("device:unsupported");
+  expect(tiles().slice(0, -1)).not.toContain("device");
   expect(tiles().length).toBeGreaterThan(1);
   // It only tells: the camera runs on for a label, a list or a report.
   expect(document.querySelector("[data-scan-guide] button")).toBeNull();

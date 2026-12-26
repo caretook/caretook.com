@@ -76,7 +76,7 @@ export const scan = defineNamespace("scan", {
     point: "Point the camera at one of these",
     guide: {
       // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
-      typed: "Type it in instead.",
+      typed: "You can type the reading.",
       device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
       label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
       list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },

@@ -75,9 +75,9 @@ const DRAWN: Record<GuideKind, ReactNode> = {
  * small drawing, its name and one line of how. Gone once something is seen. It only tells: no tile is a button,
  * for nothing is chosen before the camera sees it.
  *
- * `lacks`: a kind this phone can't scan, with why (B-3725): it keeps its place, first, its drawing faint, and in
- * place of how to scan it the one shared line every such feature says (`common.phone`), with the way that does
- * work here. A tester whose phone has no model sees why a device is not read, where it would be.
+ * `lacks`: a kind this phone can't scan, with why (B-3725): it stands last, under what the camera does take, its
+ * drawing faint, and in place of how to scan it the one shared line every such feature says (`common.phone`),
+ * with the way that does work here. Whoever wonders why a device is not read finds it down the list.
  */
 export function ScanStartGuide({
   kinds,
@@ -89,7 +89,7 @@ export function ScanStartGuide({
   const t = useText(scanText);
   const phone = useText(common);
   const why = lacks ? phone(`phone.${lacks.why}`) : "";
-  const shown = lacks ? [lacks.kind, ...kinds.filter((kind) => kind !== lacks.kind)] : kinds;
+  const shown = lacks ? [...kinds.filter((kind) => kind !== lacks.kind), lacks.kind] : kinds;
   return (
     <ul className="space-y-3 max-[40rem]:space-y-2" data-scan-guide="">
       {shown.map((kind) => (

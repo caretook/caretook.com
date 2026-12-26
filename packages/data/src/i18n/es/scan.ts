@@ -72,7 +72,7 @@ export default {
       },
       point: "Apunta la cámara a uno de estos",
       guide: {
-        typed: "Escríbelo en su lugar.",
+        typed: "Puedes escribir la lectura.",
         device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
         label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
         list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
