@@ -62,6 +62,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
+      ".github/workflows/testflight-archive.yml",
       ".github/workflows/watch.yml",
     ]);
   });
@@ -105,9 +106,12 @@ describe("the deploy workflows", () => {
     for (const ref of ["staging", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
   });
 
-  // The label check's build also runs on a push to its one branch (scripts/scan-check/labelCheckBuild.test.mjs).
+  // The label check's build also runs on a push to its one branch (scripts/scan-check/labelCheckBuild.test.mjs), and
+  // TestFlight's archive on a push to a `testflight/` one (scripts/build/testflight.test.mjs).
   it.each(
-    WORKFLOWS.filter((p) => !/\/(deploy|ci|codeql|chromium-image|watch|label-check-build)\.yml$/.test(p)),
+    WORKFLOWS.filter(
+      (p) => !/\/(deploy|ci|codeql|chromium-image|watch|label-check-build|testflight-archive)\.yml$/.test(p),
+    ),
   )("%s runs only by hand", (path) => {
     expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
   });
