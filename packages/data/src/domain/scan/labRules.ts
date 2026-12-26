@@ -756,8 +756,9 @@ const isDatesTable = (kinds: readonly Column[]) =>
 /**
  * A header that parts the result in two columns, "In Range" beside "Out Of Range": the value stands in one of
  * them, and which one says only what its flag says again. The two are one column of results, as wide as both.
+ * `joined` says which way round they stood: "In Range" first is the `usual` one.
  */
-const oneResult = (row: PageRow): PageRow => {
+const oneResult = (row: PageRow): { row: PageRow; joined?: "usual" | "flipped" } => {
   const heads = row.cells.map((cell) => foldHead(cell.text));
   const at = heads.findIndex(
     (head, i) => IN_RANGE_HEAD.test(head) && OUT_OF_RANGE_HEAD.test(heads[i + 1] ?? ""),
@@ -766,7 +767,7 @@ const oneResult = (row: PageRow): PageRow => {
     (head, i) => OUT_OF_RANGE_HEAD.test(head) && IN_RANGE_HEAD.test(heads[i + 1] ?? ""),
   );
   const first = at >= 0 ? at : flipped;
-  if (first < 0 || !row.places[first] || !row.places[first + 1]) return row;
+  if (first < 0 || !row.places[first] || !row.places[first + 1]) return { row };
   const [left, right] = [row.places[first], row.places[first + 1]!];
   const place = {
     top: Math.min(left.top, right.top),
@@ -780,20 +781,22 @@ const oneResult = (row: PageRow): PageRow => {
     ...row.cells.slice(first + 2),
   ];
   return {
-    ...row,
-    cells,
-    text: cells.map((cell) => cell.text).join(" "),
-    places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
+    row: {
+      ...row,
+      cells,
+      text: cells.map((cell) => cell.text).join(" "),
+      places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
+    },
+    joined: at >= 0 ? "usual" : "flipped",
   };
 };
 const IN_RANGE_HEAD = /^(?:in range|within range|dentro de rango)$/;
 const OUT_OF_RANGE_HEAD = /^(?:out of range|outside range|fuera de rango)$/;
 
 const tableOf = (printed: PageRow): Table | null => {
-  const row = oneResult(printed);
+  const { row, joined } = oneResult(printed);
   let columns = columnsOf(row, HEADS, isLabTable);
-  // A result's column made of two is this reader's own joining: its rows are filled, each for a look.
-  let unnamed = row !== printed;
+  let unnamed = false;
   if (!columns) {
     // Two dates or more head a table of values whatever its first heading says: that column is the names', and
     // every row is for a look, since nothing says so.
@@ -808,6 +811,15 @@ const tableOf = (printed: PageRow): Table | null => {
     }
   }
   if (!columns) return null;
+  // A result's column made of two, "In Range" then "Out Of Range", is how a common lab prints: read as one.
+  // The odd ones are this reader's guess, filled and for a look: the two the other way round, or beside a
+  // result's column of the table's own, or of a day's: which half a value stood in flags the row's own
+  // result, and would flag a dated one beside it too.
+  if (
+    joined &&
+    (joined === "flipped" || columns.filter(({ kind }) => kind === "result" || kind === "date").length > 1)
+  )
+    unnamed = true;
   // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
   const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
   const dated = columns
@@ -2874,7 +2886,8 @@ function joinHeads(rows: readonly PageRow[]): PageRow[] {
  * and the list's lines are nobody's value. Only where the page itself proves it: every code after a name is
  * one the list explains, and two names or more carry one.
  */
-function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
+function offSiteCodes(printed: readonly PageRow[]): PageRow[] {
+  let rows = printed;
   const listed = (row: PageRow) => {
     const said = /^(\d{2})\s+(\S.*)$/.exec(row.text.trim());
     // Words, and many of them: a laboratory's name and where it stands. No row of numbers.
@@ -2890,9 +2903,38 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
   };
   // After a name, never after a label's colon ("Age: 56").
   const ends = (row: PageRow) => /^([^:]*\p{L}[^:]*?)\s+(\d{2})$/u.exec(row.cells[0]?.text.trim() ?? "");
+  // What a lab works out from other results says so after its unit or range ("mg/dL (calc)", "<130 mg/dL
+  // (calc)", "6-22 (calc)"): the mark is nobody's value.
+  rows = rows.map((row) => {
+    if (!row.cells.slice(1).some((cell) => /\S\s*\(calc\)$/i.test(cell.text.trim()))) return row;
+    const cells = row.cells.map((cell, i) =>
+      i ? { ...cell, text: cell.text.trim().replace(/(\S)\s*\(calc\)$/i, "$1") } : cell,
+    );
+    return { ...row, cells, text: cells.map((cell) => cell.text).join(" ") };
+  });
   // The list may stand on the report's last page only: its codes hold for every page of the file.
   const codes = new Set(rows.flatMap((row) => listed(row) ?? []));
-  if (!codes.size) return [...rows];
+  // A code with a leading zero ("01", "02") is no part of a test's name ("Vitamin B 12", "HPV 16" have none):
+  // where most names of a file end on one, alone on their line or before their values, it comes off for sure.
+  const zero = (row: PageRow) => {
+    const end = listed(row) ? null : ends(row);
+    return end && /^0\d$/.test(end[2]!) ? end : null;
+  };
+  // Over the whole file: a report's last page may hold two tests alone.
+  const zeroed = (() => {
+    const coded = rows.filter(zero).length;
+    // Names with a value on their row and no code: the file's other tests.
+    const plain = rows.filter(
+      (row) =>
+        row.cells.length > 1 &&
+        /\p{L}/u.test(row.cells[0]!.text) &&
+        !zero(row) &&
+        !tableOf(row) &&
+        row.cells.slice(1).some((cell) => /\d/.test(cell.text)),
+    ).length;
+    return coded >= 3 && coded > plain;
+  })();
+  if (!codes.size && !zeroed) return [...rows];
   // The listed codes the file's names carry, on any page.
   const inUse = new Set(
     rows.flatMap((row) => {
@@ -2908,8 +2950,15 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
     // "12 Harbor Row, …"), the two digits are the names' own, and the foot's line an address.
     const proved = coded.length >= 2 && coded.every((row) => codes.has(ends(row)![2]!)) && inUse.size >= 2;
     for (const row of own) {
+      const sure = zeroed ? zero(row) : null;
+      if (sure) {
+        const cells = [{ ...row.cells[0]!, text: sure[1]! }, ...row.cells.slice(1)];
+        out.push({ ...row, cells, text: cells.map((cell) => cell.text).join(" ") });
+        continue;
+      }
       const end = proved && !listed(row) ? ends(row) : null;
-      if (proved && listed(row)) continue;
+      // The list of the sites at the page's foot is nobody's value.
+      if ((proved || zeroed) && listed(row)) continue;
       if (!end || !codes.has(end[2]!)) out.push(row);
       else {
         const cells = [{ ...row.cells[0]!, text: end[1]! }, ...row.cells.slice(1)];
@@ -3390,6 +3439,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** Tables a date of an earlier result was read in: by this reader's own say, so every row of theirs is for a look. */
   const earlierDated = new Set<Table>();
+  /** How many lines of a table are such a date under its earlier results: a layout prints one under every row that has an earlier result. */
+  const datesUnder = new Map<Table, number>();
   const doubtName = (row: ScanRow<LabKey>) => {
     if (row.doubt !== "past") row.doubt = "unsure";
     if (!row.reading.unsure.includes("name"))
@@ -3849,7 +3900,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             columnAt(table!.columns, row.places[i]!)?.column.kind === "previous",
         )
       )
-        earlierDated.add(table);
+        datesUnder.set(table, (datesUnder.get(table) ?? 0) + 1);
       const own = row.cells.find(
         (cell, i) =>
           DATE_CELL.test(foldLine(cell.text)) &&
@@ -4480,6 +4531,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   for (const row of found)
     if (row.table && otherDays(row.at, row.table).length !== otherDays(row.at).length)
       earlierDated.add(row.table);
+  // One such date alone may be anything (a second visit's day); under row after row it is the layout's way.
+  for (const [table, count] of datesUnder) if (count < 2) earlierDated.add(table);
   for (const row of found)
     if (row.table && earlierDated.has(row.table) && row.doubt !== "past") {
       row.doubt = "unsure";

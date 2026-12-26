@@ -68,9 +68,11 @@ describe("the display try", () => {
     expect(live).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
     expect(live.match(/\.write\(/g)).toHaveLength(1);
     expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
-    // The shipped plugin hands a still out only in the label check's build.
+    // The shipped plugin hands its still to the page alone: it keeps none, in a file or in the phone's photos.
     const capture = read("apps/web/ios/App/App/TextCapture.swift");
-    expect(capture.replace(/#if LABEL_CHECK[\s\S]*?#endif/g, "")).not.toMatch(/capturePhoto|livePhoto/);
+    expect(capture).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|URLSession/,
+    );
   });
 
   it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
