@@ -360,9 +360,22 @@ test("the part or amount said again after a comma is no more of it", () => {
 });
 
 test("a part of the dose that was lost is never more of it", () => {
-  for (const lost of ["half of it was spat out", "half of it fell on the floor", "half of it she dropped"])
+  for (const lost of [
+    "half of it was spat out",
+    "half of it fell on the floor",
+    "half of it she dropped",
+    "half of it was not taken",
+    "half of it wasn't given",
+    "half of it is in the cup",
+    "half of it on the floor",
+    "half of the metformin was not taken",
+  ])
     expect(["1 tablet", "asks"], lost).toContain(doses(`gave metformin 1 tablet and ${lost}`)[0]![1]);
   expect(doses("gave metformin a tablet and a half of it")).toEqual([[MET, "a tablet and a half"]]);
+  for (const rest of ["", " in applesauce", " to mom", " at 8"])
+    expect(doses(`gave a tablet and a half of metformin${rest}`), rest).toEqual([
+      [MET, "a tablet and a half"],
+    ]);
 });
 
 test("a half-hour is a time, and a half-tablet half a tablet", () => {

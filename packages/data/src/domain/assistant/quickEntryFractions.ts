@@ -57,6 +57,14 @@ export const AFTER_AMOUNT: ReadonlySet<string> = new Set(
     "taken around about as and then so when while again already too more extra mas más per every she he they i we"
   ).split(" "),
 );
+/** Words that go on after "a half of it", telling when or why the dose was given. */
+const GOES_ON = new Set(
+  "at with today tonight yesterday last this just now after before because for around about when while again".split(
+    " ",
+  ),
+);
+/** Words that say no dose was given: "half of it was not taken", "half of it wasn't". */
+const NOT = /^(?:not?|never|none|without|cannot|\p{L}+n['’]t|(?:did|was|do|wo|is|could|would|has|have)nt)$/u;
 /** What became of a part of a dose that wasn't taken: "half of it was spat out", "half of it fell". */
 const LOST =
   /^(?:spat|spit|spits|spilled|spilt|dropped|fell|fallen|lost|left|wasted|vomited|threw|thrown|came|refused|remains?|remaining|missed|stuck|went|crumbled|dribbled|leaked)$/;
@@ -193,13 +201,14 @@ export const joinedAmounts = (
     // "a tablet and a half of it", never "… of her lunch": that half is no dose.
     const of = to + (WHOSE.has(words[to + 1] ?? "") ? 2 : 1);
     if (of >= words.length || !(isName(of) || /^(?:it|them|these|those)$/.test(words[of]!))) return false;
-    // "and half of it was spat out", "and half of it she dropped": what became of a part of it, never more given.
-    const after = words.slice(of + 1, of + 4);
-    if (/[,;:.!?)]$/.test(tokens[of]!.raw) || !after.length) return true;
-    if (after.some((w) => /^(?:given|taken)$/.test(w))) return true;
-    return isName(of)
-      ? !after.some((w) => LOST.test(w))
-      : AFTER_AMOUNT.has(after[0]!) && !after.some((w) => LOST.test(w));
+    // "and half of it was spat out", "and half of it is in the cup": what became of a part of it, never more given.
+    if (/[,;:.!?)]$/.test(tokens[of]!.raw) || of + 1 === words.length) return true;
+    const rest = words.slice(of + 1);
+    if (/^(?:was |were )?(?:given|taken)\b/.test(rest.join(" "))) return !rest.some((w) => NOT.test(w));
+    // "a tablet and a half of metformin in applesauce": named here first, the half is of the dose itself.
+    const first = isName(of) && !words.slice(0, to).some((_, k) => isName(k));
+    if (first) return !rest.slice(0, 4).some((w) => LOST.test(w) || NOT.test(w));
+    return GOES_ON.has(rest[0]!) && !rest.some((w) => LOST.test(w) || NOT.test(w));
   };
   /**
    * Whether the part of one ending before `to` is a time's: "and half an hour ago", "and a quarter to 8". "A half
