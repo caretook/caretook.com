@@ -20,6 +20,7 @@ import {
   dayReadings,
   isLabHere,
   isTwoWays,
+  labApart,
   labDaysAsked,
   labReviewFields,
   numberPicks,
@@ -92,7 +93,12 @@ export function LabReportReview({
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
-    isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
+    isHere: (values) => (isHere(values) ? "here" : false),
+  // The open entry's own values say nothing of a row that will be another entry's.
+  const [ownEntry] = useState(() => labApart(found, into?.day ?? today));
+  const isHere = (values: Partial<Record<LabKey, string>>) =>
+    isLabHere(values, results, onDays, ownEntry(values));
+
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
     // Nor is a date that reads two ways: its question is answered over its rows.
@@ -129,7 +135,7 @@ export function LabReportReview({
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = into?.day ?? today;
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const where = found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+  const where = found.every(({ reading }) => isHere(reading.values))
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count: dated, dates })

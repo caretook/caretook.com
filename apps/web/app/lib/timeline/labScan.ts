@@ -307,6 +307,25 @@ export const labsOnDays = (history: readonly { name: string; day: string }[]): R
   new Set(history.map(({ name, day }) => onDay(name, day)));
 
 /**
+ * Which rows of a page would go into an entry of their own, not the stored one in hand (its day: `entryDay`),
+ * as `planLabSave` parts them: a dated row of another day, where the page surely has a second date. A date still
+ * asked about is either of its two days, so it is a second one only beside a day it can't be.
+ */
+export const labApart = (found: readonly ScanRow<LabKey>[], entryDay: string) => {
+  const dates: string[][] = [];
+  let undated = false;
+  for (const row of found) {
+    const { day, dayAsked } = row.reading.values;
+    const ways = asksDay(row) ? dayReadings(dayAsked) : null;
+    if (day) dates.push([day]);
+    else if (ways) dates.push([ways.us, ways.dmy]);
+    else if (row.reading.unsure.includes("day")) undated = true;
+  }
+  return ({ day }: Values) =>
+    !!day && day !== entryDay && (undated || dates.some((days) => !days.includes(day)));
+};
+
+/**
  * Whether a scanned value is here already: the entry in hand holds the test (an entry holds a test once,
  * whatever day the page prints) and the row would go into it (not `apart`, `labApart`), or the group has a
  * value for that test on that day in any Lab results entry.
