@@ -142,6 +142,26 @@ describe("Paste a list, on the website", () => {
     await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
   });
 
+  test("Add medication: a paste too long to read whole is read in no part, and the sheet says so", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    // Its last line, past what is read at once, is the one that says the rest was stopped.
+    const long = [
+      ...Array.from({ length: 1000 }, () => "Aspirin 81 mg tablet"),
+      "STOP taking both medicines",
+    ];
+    await paste(long.join("\n"));
+    await found(() => document.querySelector("[data-scan-screen] [role=alert]"));
+    expect(document.querySelector("[data-scan-review]")).toBeNull();
+    expect(document.querySelector("[data-scan-paste]")).not.toBeNull();
+  });
+
   test("Add medication: on a touch screen, which takes no drop, the sheet asks for none", async () => {
     const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
     const real = window.matchMedia.bind(window);

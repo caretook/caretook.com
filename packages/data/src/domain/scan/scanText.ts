@@ -203,3 +203,6 @@ export const cutParts = (lines: readonly ScanLine[], knows?: KnowsWord): ScanLin
   );
   return lines.map((line) => (line.box && cut.get(line.box) ? { ...line, part: true as const } : line));
 };
+
+/** A piece of printed text as a pattern that matches only itself. */
+export const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

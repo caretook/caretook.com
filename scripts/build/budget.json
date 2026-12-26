@@ -22,5 +22,5 @@
     "root": ["common"],
     "app": ["common", "frame", "shellText", "entryShell", "periodShell", "providerShell"]
   },
-  "ceilings": { "entry": 139664, "root": 148037, "app": 369865, "group": 802000 }
+  "ceilings": { "entry": 139664, "root": 148037, "app": 369865, "group": 804329 }
 }

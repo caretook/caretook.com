@@ -45,7 +45,7 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 
 ## Lists
 
-- `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content, cut to names people type. `DrugNameLoader` asks for it once the app is idle; until then the short list serves. The Name field's suggestions come from it everywhere, the web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <its date>`.
+- `lib/medications/data/drugNames.txt`: RxNorm's names, a brand in brackets after its generic (a scan pairs rows by it). `DrugNameLoader` asks once idle; the short list serves till then. The Name field suggests from it, web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date>`, monthly.
 - `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength. **Not proven on a phone:** unit tests only.
 
 ## The phone's own check

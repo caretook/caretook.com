@@ -9,6 +9,7 @@ const X = [0, 200, 320, 440, 560];
 /** As a PDF gives them: cells parted by " | ", each at its column's place. */
 const placed = (...lines: string[]) => ({
   barcodes: [],
+  cut: false,
   lines: lines.flatMap((line, y) => line.split(" | ").map((cell, x) => at(X[x]!, y, cell.trim()))),
 });
 const pasted = (...lines: string[]) => pastedText(lines.join("\n").replaceAll(" | ", "\t"));
