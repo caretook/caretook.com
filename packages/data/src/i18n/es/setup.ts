@@ -126,6 +126,7 @@ export default {
       code: {
         title: "Apunta aquí la cámara de tu teléfono",
         line: "Abre la tienda en tu teléfono.",
+        noCode: "Busca Caretook en la tienda de tu teléfono",
         label: "Un código que abre la página de la app en la tienda de tu teléfono",
       },
       appStore: "Descárgalo en el App Store",

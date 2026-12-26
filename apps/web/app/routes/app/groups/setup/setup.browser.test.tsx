@@ -15,6 +15,7 @@ import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { GET_PATH, PLAY_URL, appStoreUrl } from "~/lib/app-shell/storeLinks";
+import { qrSvg } from "~/lib/core/qrSvg";
 import { KIND_CHOICES } from "~/lib/providers/providerFormData";
 import { setup as setupText } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
@@ -84,6 +85,9 @@ const pending = () =>
 const setupPage = () => document.querySelector("[data-setup-page]");
 const addedList = () => document.querySelector("[data-setup-added]");
 const appPage = () => document.querySelector<HTMLElement>("[data-app-push]");
+// The real QR maker, as a spy a test can make fail.
+vi.mock("~/lib/core/qrSvg", { spy: true });
+
 const t = textOf(setupText);
 
 /** A made-up App Store id: the real one isn't known to the code yet. */
@@ -375,6 +379,22 @@ describe("the app, offered on the web", () => {
     ]);
   const notNow = () => getByCss("[data-app-not-now]");
 
+  test("on a computer whose code can't be drawn, the card stops pointing at one and keeps each store's badge", async () => {
+    resetAppOffer(APPLE_ID);
+    vi.mocked(qrSvg).mockRejectedValueOnce(new Error("didn't load"));
+    await open(APP_PAGE, "owner");
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("[data-app-code]")?.dataset.appCode)
+      .toBe("none");
+    expect(document.querySelector("[data-get-code]")).toBeNull();
+    await expect.element(page.getByRole("heading", { name: t("app.code.noCode") })).toBeVisible();
+    expect(document.querySelector("[data-app-code]")?.textContent).not.toContain(t("app.code.line"));
+    expect(badges()).toEqual([
+      ["ios", appStoreUrl(APPLE_ID)],
+      ["android", PLAY_URL],
+    ]);
+  });
+
   test("on a computer, before the first step: a code for the phone and each store's badge; Not now opens the first step", async () => {
     resetAppOffer(APPLE_ID);
     const device = await open(APP_PAGE, "owner");
@@ -391,7 +411,7 @@ describe("the app, offered on the web", () => {
       document.querySelector<HTMLImageElement>("[data-app-code] [data-get-code]"),
     );
     expect(code.alt).toBe(t("app.code.label"));
-    expect(GET_PATH).toBe("/get");
+    expect(vi.mocked(qrSvg).mock.calls.at(-1)).toEqual([new URL(GET_PATH, window.location.origin).href]);
     expect(notNow().element().textContent).toBe(t("app.notNow.computer"));
     await userEvent.click(notNow());
     await expect.poll(device.location).toBe(SETUP);

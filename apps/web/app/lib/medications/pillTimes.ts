@@ -1,6 +1,7 @@
 import type { MedicationSchedule, PassLike } from "@caretook/data/schema";
 
-import { isPassSlot, MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
+import { USUAL_TIMES } from "@caretook/data/domain";
+import { isPassSlot, MEDICATION_PASS_LIMITS, passNameKey } from "@caretook/data/schema";
 
 // "When it's taken" as times of day to tap (`SchedulePills`): which of the
 // group's med times each one means, or the time it makes. Pure.
@@ -9,13 +10,8 @@ import { isPassSlot, MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 export const PILLS = ["morning", "noon", "evening", "bedtime"] as const;
 export type Pill = (typeof PILLS)[number];
 
-/** The clock time each means where the group has no med time of its name. */
-export const PILL_TIMES: Record<Pill, string> = {
-  morning: "08:00",
-  noon: "12:00",
-  evening: "20:00",
-  bedtime: "21:00",
-};
+/** The clock time each means where the group has no med time of its name: the usual ones, kept in one place. */
+export const PILL_TIMES: Record<Pill, string> = USUAL_TIMES;
 
 /**
  * Each one's name in every language the app has (`medications.pills` in the
@@ -29,9 +25,10 @@ export const PILL_NAMES: Record<Pill, readonly string[]> = {
   bedtime: ["Bedtime", "Al acostarse"],
 };
 
-const fold = (name: string) => name.trim().toLocaleLowerCase();
 const named = (pill: Pill, passes: readonly PassLike[]) =>
-  passes.filter((p) => !p.deletedAt && PILL_NAMES[pill].some((name) => fold(name) === fold(p.name)));
+  passes.filter(
+    (p) => !p.deletedAt && PILL_NAMES[pill].some((name) => passNameKey(name) === passNameKey(p.name)),
+  );
 
 /**
  * What a chosen time of day posts: the group's med time, a new med time to

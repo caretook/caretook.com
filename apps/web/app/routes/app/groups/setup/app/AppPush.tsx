@@ -2,11 +2,10 @@ import type { AppOffer } from "~/lib/app-shell/storeLinks";
 
 import { setup } from "@caretook/data/i18n";
 import { Bell, ScanText, WifiOff } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Button, Card, IconChip, Page, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
-import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { GET_PATH } from "~/lib/app-shell/storeLinks";
+import { qrSrc, useQrSvg } from "~/lib/app-shell/useQrSvg";
 import { useText } from "~/lib/i18n/useText";
 import { StoreBadge } from "./StoreBadge";
 
@@ -15,25 +14,6 @@ const REASONS = [
   { id: "reminders", icon: Bell },
   { id: "offline", icon: WifiOff },
 ] as const;
-
-/** The code for `GET_PATH` on this site, as an image's address: undefined while it loads, null if it can't. */
-function useGetCode(wanted: boolean) {
-  const [src, setSrc] = useState<string | null>();
-  useEffect(() => {
-    if (!wanted) return;
-    let current = true;
-    const show = (svg: string | null) => {
-      if (current) setSrc(svg && `data:image/svg+xml,${encodeURIComponent(svg)}`);
-    };
-    optionalChunk(() => import("~/lib/core/qrSvg"))
-      .then(({ qrSvg }) => qrSvg(new URL(GET_PATH, window.location.origin).href))
-      .then(show, () => show(null));
-    return () => {
-      current = false;
-    };
-  }, [wanted]);
-  return src;
-}
 
 /**
  * The app, offered on the web to the person setting up a group: before the
@@ -45,7 +25,8 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
   const t = useText(setup);
   const name = { name: useGroup().displayName };
   const computer = offer.device === "computer";
-  const code = useGetCode(computer);
+  // The code for `GET_PATH` on this site; null when its maker can't load, and the card then says so.
+  const code = useQrSvg(computer ? new URL(GET_PATH, window.location.origin).href : null);
   const notNow = after ? "timeline" : computer ? "computer" : "browser";
   return (
     <Page width={computer ? "wide" : "default"} data-app-push={after ? "after" : "before"}>
@@ -82,14 +63,22 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
           </div>
         </div>
         {offer.device === "computer" && (
-          <Card title={t("app.code.title")} className="text-center lg:w-80" data-app-code="">
+          <Card
+            title={t(code === null ? "app.code.noCode" : "app.code.title")}
+            className="text-center lg:w-80"
+            data-app-code={code === null ? "none" : ""}
+          >
             <div className="flex flex-col items-center gap-3">
-              {code === null ? null : code === undefined ? (
-                <div className="size-48" />
-              ) : (
-                <img src={code} alt={t("app.code.label")} className="rounded-box size-48" data-get-code="" />
+              {code === undefined && <div className="size-48" />}
+              {code && (
+                <img
+                  src={qrSrc(code)}
+                  alt={t("app.code.label")}
+                  className="rounded-box size-48"
+                  data-get-code=""
+                />
               )}
-              <p className="text-muted text-sm">{t("app.code.line")}</p>
+              {code !== null && <p className="text-muted text-sm">{t("app.code.line")}</p>}
               <div className="flex flex-wrap items-center justify-center">
                 {offer.links.map((link) => (
                   <StoreBadge key={link.store} link={link} size="md" />

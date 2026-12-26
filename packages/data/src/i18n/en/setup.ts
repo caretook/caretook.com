@@ -120,6 +120,8 @@ export const setup = defineNamespace("setup", {
     code: {
       title: "Point your phone's camera here",
       line: "It opens the store on your phone.",
+      // The code couldn't be drawn: only the stores' buttons show.
+      noCode: "Find Caretook in your phone's store",
       label: "A code that opens the app's page in your phone's store",
     },
     // Each store's own words for its button.

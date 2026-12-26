@@ -401,16 +401,10 @@ describe("add_medication", () => {
     expect(await w.medications()).toHaveLength(1);
   });
 
-  it("refuses no type, an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
+  it("refuses an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
     const base = { name: "Metformin", type: "prescription", schedule: { type: "asNeeded" } };
-
-    const noType = await callTool(handler, token, "add_medication", { ...base, type: undefined });
-    expect(noType.isError).toBe(true);
-    expect(noType.structuredContent).toMatchObject({
-      error: { code: "mcp:invalidArguments", issues: [{ path: "type" }] },
-    });
 
     const unknown = await callTool(handler, token, "add_medication", {
       ...base,

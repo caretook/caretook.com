@@ -569,13 +569,38 @@ describe("the type", () => {
     schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
   });
 
-  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC] });
+  const ZINC = fx.medication({ name: "Zinc", type: "supplement", schedule: { type: "unknown" } });
+
+  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
   const checkedType = () =>
     FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
   const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
+
+  test("an edit of one with no type saves, and it keeps none", async () => {
+    const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    expect(checkedType()).toBeNull();
+    await userEvent.fill(await found(() => field("strength")), "5 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect((await medication(device, FOLIC.id)).strength).toBe("5 mg");
+    expect(await typeOf(device, FOLIC.id)).toBeNull();
+  });
+
+  test("a type cleared in an edit is stored as none", async () => {
+    const device = await openWith(`${LIST}/${ZINC.id}/edit`);
+    await expect.poll(checkedType).toBe("supplement");
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await expect.poll(checkedType).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await typeOf(device, ZINC.id)).toBeNull();
+  });
 
   test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
