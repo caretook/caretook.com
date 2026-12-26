@@ -3977,9 +3977,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   // "Patient: Sam Sample" on one page and "Patient: Pat Example" on another: two people's lists, wherever the
   // labels stand (one straight under a medicine reads as that row's line). No answer to the list's question
   // lifts it: whose each row is, is no line's to say.
+  // (A card's "Name: Metoprolol Succinate" is its medicine's: a row's first line, or a listed name, is nobody.)
+  const heads = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
   for (const { text: said } of text.lines) {
     const name = personOver(said);
-    if (name) people.set(name, said.trim());
+    if (name && !heads.has(said.trim()) && !words(name).some(listed)) people.set(name, said.trim());
   }
   if (people.size > 1)
     for (const page of new Set(foundOn)) {

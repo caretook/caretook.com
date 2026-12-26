@@ -780,6 +780,21 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Patient: Sam Example");
   });
 
+  it("takes no card's medicine, labelled as a name, for a patient", () => {
+    const card = (name: string, dose: string) => [
+      `Name: ${name}`,
+      `Dose: ${dose}`,
+      "Directions: 1 tablet daily",
+    ];
+    const rows = rowsOf(
+      ...card("Metoprolol Succinate", "25 mg"),
+      ...card("Potassium Chloride", "10 mEq"),
+      ...card("Metformin", "500 mg"),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.flatMap((row) => row.why?.lines ?? [])).toEqual([]);
+  });
+
   it("ticks a list whose pages each end in a foot and a number to call", () => {
     const rows = target.readRows({
       lines: [
