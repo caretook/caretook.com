@@ -208,6 +208,31 @@ describe("in the installed app, a group whose setup was opened on the web (B-398
     await device.settle();
     expect(device.location()).toBe(TIMELINE);
   });
+
+  test.each([
+    { why: "past the setup window", joinedHoursAgo: 15 * 24, done: [] },
+    {
+      why: "with setup finished",
+      joinedHoursAgo: 1,
+      done: [fx.provider({ name: "Dr. Imani Castellanos" }), fx.medication({ name: "Lisinopril" })],
+    },
+  ])("$why, its facts are read once, not on every page (B-3987)", async ({ joinedHoursAgo, done }) => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    resetAppOffer();
+    knownSettings(onWeb);
+    const getAll = vi.spyOn(PowerSyncDatabase.prototype as unknown as { getAll: GetAll }, "getAll");
+    const device = await open(TIMELINE, {
+      role: null,
+      fixtures: [
+        fx.member({ userId: TEST_USER.id, role: "owner", createdAt: hoursAgo(joinedHoursAgo) }),
+        ...done,
+      ],
+    });
+    await userEvent.click(page.getByRole("link", { name: "To the planner" }));
+    await expect.element(page.getByText("Planner page")).toBeVisible();
+    expect(device.location()).toBe(appUrls.planner(TEST_GROUP.id));
+    expect(getAll.mock.calls.filter(([sql]) => sql.includes("AS joined_at"))).toHaveLength(1);
+  });
 });
 
 describe("opens on the Timeline", () => {

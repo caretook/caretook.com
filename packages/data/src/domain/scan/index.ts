@@ -16,7 +16,16 @@ export {
   TURN_SHOWS_MS,
   turnHelps,
 } from "./enough";
-export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+export {
+  type DrugNames,
+  drugNames,
+  genericOfDrug,
+  matchDrug,
+  medicineKey,
+  nearDrug,
+  nearestDrugs,
+  readsNoName,
+} from "./drugMatch";
 export {
   forgetScanText,
   type Gathered,
@@ -81,7 +90,7 @@ export {
   weighContacts,
 } from "./contactsTarget";
 export { joinStrips, type ScanStrip } from "./joinStrips";
-export { labDay, labDaySaid, type LabKey, readLabReport } from "./labRules";
+export { type DateWay, daysOf, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";
 export {
@@ -99,3 +108,12 @@ export {
   nameAnswer,
   nameDisplay,
 } from "./displayNamer";
+export {
+  isDevicePhoto,
+  isDeviceWord,
+  type PhotoTaken,
+  saysDevice,
+  scanWords,
+  showsName,
+  WORDY_PHOTO,
+} from "./deviceWords";

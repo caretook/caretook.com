@@ -166,12 +166,17 @@ describe("the three answers together", () => {
     });
   });
 
-  it("marks an oximeter's two numbers to look at when each could be the other and no word tells them apart", () => {
+  it("marks an oximeter's two numbers to look at when each could be the other, no word tells them apart and the oxygen is the lower", () => {
     const both = ["spo2", "heartRate"];
-    expect(nameAnswer("oximeter", "97\n64").unsure).toEqual(both);
+    expect(nameAnswer("oximeter", "88\n97").unsure).toEqual(both);
+    expect(nameDisplay("oximeter", ["88\n97", "88\n97", "88\n97"])).toEqual({
+      values: { spo2: 88, heartRate: 97 },
+      look: both,
+    });
+    // The oxygen the higher, as nearly every screen has it: no reason to doubt the order (B-3913).
     expect(nameDisplay("oximeter", ["97\n64", "97\n64", "97\n64"])).toEqual({
       values: { spo2: 97, heartRate: 64 },
-      look: both,
+      look: [],
     });
     // A pulse over 100 or under 50 is no oxygen level; a printed word or a heart sign says which is which.
     expect(nameAnswer("oximeter", "97\n104").unsure).toBeUndefined();
@@ -244,19 +249,23 @@ describe("the readings to save", () => {
 });
 
 describe("a thermometer", () => {
-  it("names a temperature with its point, and its unit by the range it lies in, never as sure", () => {
+  it("names a temperature with its point, and its unit by the range it lies in, as sure where the answer wrote the point", () => {
     expect(nameAnswer("thermometer", "98.6")).toEqual({
       values: { temperature: 98.6 },
       several: [],
       unit: "F",
-      unsure: ["temperature"],
     });
     expect(nameAnswer("thermometer", "36.8")).toEqual({
       values: { temperature: 36.8 },
       several: [],
       unit: "C",
-      unsure: ["temperature"],
     });
+    // A digit a line with the point on its own line is the point written too.
+    expect(nameAnswer("thermometer", "9\n8\n.\n6").unsure).toBeUndefined();
+    // A point the answer wrote elsewhere, a point placed, a digit dropped: each is a reason to look.
+    expect(nameAnswer("thermometer", "9.86").unsure).toEqual(["temperature"]);
+    expect(nameAnswer("thermometer", "986").unsure).toEqual(["temperature"]);
+    expect(nameAnswer("thermometer", "98.11").unsure).toEqual(["temperature"]);
     expect(nameAnswer("thermometer", "36,8 °C").unit).toBe("C");
     expect(nameAnswer("thermometer", "08:15\n101.4 °F\nM 12").values).toEqual({ temperature: 101.4 });
   });
@@ -281,7 +290,7 @@ describe("a thermometer", () => {
       look: ["temperature"],
       unit: "C",
     });
-    // A point placed in the one place that fits is marked as every temperature is.
+    // A point placed in the one place that fits is marked: the answer wrote none.
     expect(nameDisplay("thermometer", ["973", "973", "973"])).toEqual({
       values: { temperature: 97.3 },
       look: ["temperature"],
@@ -313,10 +322,15 @@ describe("a thermometer", () => {
     expect(nameAnswer("thermometer", "1004").values).toEqual({ temperature: 100.4 });
   });
 
-  it("offers it, marked, only when the three answers agree", () => {
+  it("offers it only when the three answers agree, marked when any of them had no point written", () => {
     expect(nameDisplay("thermometer", ["98.6", "98.6 °F", "986"])).toEqual({
       values: { temperature: 98.6 },
       look: ["temperature"],
+      unit: "F",
+    });
+    expect(nameDisplay("thermometer", ["98.6", "98.6 °F", "9\n8\n.\n6"])).toEqual({
+      values: { temperature: 98.6 },
+      look: [],
       unit: "F",
     });
     expect(nameDisplay("thermometer", ["98.6", "98.8", "98.6"])).toEqual({

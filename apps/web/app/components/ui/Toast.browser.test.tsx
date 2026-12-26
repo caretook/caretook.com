@@ -259,9 +259,18 @@ describe("the toast's layout", () => {
       expect(r.right).toBeLessThanOrEqual(box.right);
       expect(r.bottom).toBeLessThanOrEqual(box.bottom);
     }
-    for (const el of [it.element(), ...buttons]) {
-      expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
-      expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight);
+    const whole = it.element();
+    expect(whole.scrollWidth).toBeLessThanOrEqual(whole.clientWidth);
+    expect(whole.scrollHeight).toBeLessThanOrEqual(whole.clientHeight);
+    // A button's label or icon stays in it (its scroll size counts its tap area too, which reaches out of it).
+    for (const button of buttons) {
+      const inside = document.createRange();
+      inside.selectNodeContents(button);
+      const [own, held] = [button.getBoundingClientRect(), inside.getBoundingClientRect()];
+      expect(held.left).toBeGreaterThanOrEqual(own.left);
+      expect(held.right).toBeLessThanOrEqual(own.right);
+      expect(held.top).toBeGreaterThanOrEqual(own.top);
+      expect(held.bottom).toBeLessThanOrEqual(own.bottom);
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   }
@@ -295,6 +304,33 @@ describe("the toast's layout", () => {
     expectActionsBelow(laid);
     expectNoOverflow(laid);
   });
+
+  test.each([
+    { width: 420, message: "Tag removed", two: false },
+    { width: 320, message: "Medication removed from the list", two: true },
+  ])(
+    "at $width, each button takes a tap 21px above and below its middle",
+    async ({ width, message, two }) => {
+      await page.viewport(width, 800);
+      await open();
+      toast({
+        message,
+        timeout: null,
+        undo: () => undefined,
+        ...(two && { action: { label: "Add details to this one", onAction: () => undefined } }),
+      });
+      await expect.element(shown(message)).toBeVisible();
+      for (const button of shown(message).getByRole("button").elements()) {
+        const box = button.getBoundingClientRect();
+        for (const off of [-21, 21])
+          expect(
+            document
+              .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + off)
+              ?.closest("button"),
+          ).toBe(button);
+      }
+    },
+  );
 
   test("at a desktop width, message, actions and x share one line", async () => {
     const laid = await lay(1280, { message: "Want help onboarding?", ...two });

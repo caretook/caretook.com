@@ -17,7 +17,7 @@ import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
-import { madeUpPdf } from "../../../../../test/madeUpPdf";
+import { madeUpPdf, wholePage } from "../../../../../test/madeUpPdf";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
 
@@ -397,6 +397,134 @@ describe("Scan report, on the website", () => {
     expect(after?.at).toBe(before?.at);
   });
 
+  test("values that sync in while the review is open, or are changed after the save, outlive the save and its Undo", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    /** Another member's write to the entry arrives. */
+    const syncIn = async (results: LabResult[]) => {
+      await device.sync([{ ...entry, row: { ...entry.row, details: pgJson({ results }) } }]);
+      await device.settle();
+    };
+    const stored = async () => (await reports(device))[0]?.results ?? [];
+    await userEvent.click(scanButton());
+    await paste(
+      "Collected: 12/03/2026\nTest\tResult\tUnits\tReference Range\nPotassium\t4.1\tmmol/L\t3.5 - 5.1\nChloride\t101\tmmol/L\t98 - 107",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    const theirs: LabResult = { name: "Glucose", value: 92, unit: "mg/dL" };
+    const chloride: LabResult = { name: "Chloride", value: 99, unit: "mmol/L" };
+    // One of the scan's own tests came in too: the save stops on its row, and theirs stands.
+    await syncIn([{ ...SODIUM, value: 138 }, theirs, chloride]);
+    await userEvent.click(save(2));
+    await expect.poll(() => rows()[1]?.textContent).toContain("already here");
+    expect(await stored()).toHaveLength(3);
+    await userEvent.click(page.elementLocator(rows()[1] as HTMLElement).getByRole("checkbox"));
+    await userEvent.click(save(1));
+    await expect
+      .poll(async () => (await stored()).map(({ name, value }) => [name, value]))
+      .toEqual([
+        ["Sodium", 138],
+        ["Glucose", 92],
+        ["Chloride", 99],
+        ["Potassium", 4.1],
+      ]);
+
+    // After the save someone sets Glucose right: the Undo takes out the scan's value alone.
+    await syncIn([{ ...SODIUM, value: 138 }, { ...theirs, value: 95 }, chloride, (await stored())[3]!]);
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect
+      .poll(async () => (await stored()).map(({ name, value }) => [name, value]))
+      .toEqual([
+        ["Sodium", 138],
+        ["Glucose", 95],
+        ["Chloride", 99],
+      ]);
+  });
+
+  test("an entry that holds a test: on a page with several dates only its own date's value is here already", async () => {
+    const entry = fx.labResults({
+      occurredAt: "2026-12-01T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Glucose", value: 92, unit: "mg/dL" }] }),
+    });
+    await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf("L32DatesPdf"));
+    await expect.poll(() => rows().length).toBe(10);
+    const here = [...document.querySelectorAll("[data-scan-here] [data-scan-row]")];
+    expect(here.map((row) => row.textContent)).toEqual([expect.stringContaining("Glucose")]);
+    expect(ticks().filter((tick) => tick === "ticked")).toHaveLength(9);
+  });
+
+  test("two dates that read two ways and mirror each other, on an entry that holds the test: answered, each is an entry of its own, so neither value is here already", async () => {
+    const entry = fx.labResults({
+      occurredAt: "2026-12-01T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Glucosa", value: 92, unit: "mg/dL" }] }),
+    });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    const head = ["Prueba", "Resultado", "Unidades", "Valores de referencia"];
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Fecha de toma: 03/04/2026"], head, ["Glucosa", "101", "mg/dL", "70 - 99"]),
+        sheet(["Fecha de toma: 04/03/2026"], head, ["Glucosa", "105", "mg/dL", "70 - 99"]),
+      ]),
+    );
+    // Each question offers both days: the first is answered 3 April, the second 4 March.
+    const picks = (day: string) => [
+      ...document.querySelectorAll<HTMLElement>(`[data-scan-pick-group="${day}"]`),
+    ];
+    await expect.poll(() => picks("2026-04-03").length).toBe(2);
+    await userEvent.click(page.elementLocator(await found(() => picks("2026-04-03")[0])));
+    await userEvent.click(page.elementLocator(await found(() => picks("2026-03-04")[1])));
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    await expect.poll(async () => (await reports(device)).length).toBe(3);
+
+    // Someone sets one of the new entries' values right: the Undo leaves that entry, and takes the other.
+    const [made] = await device.query<{ id: string }>(
+      "SELECT id FROM timeline_entry WHERE kind = 'labResults' AND details LIKE '%105%'",
+    );
+    const mine: LabResult[] = [{ name: "Glucosa", value: 150, unit: "mg/dL" }];
+    await device.sync([
+      { ...entry, id: made!.id, row: { ...entry.row, id: made!.id, details: pgJson({ results: mine }) } },
+    ]);
+    await device.settle();
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect
+      .poll(async () => (await reports(device)).map((one) => one.results?.[0]?.value).sort())
+      .toEqual([150, 92]);
+  });
+
+  test("a date that may start with its year offers its two days, and a pick ticks its rows", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste("Collected: 26-01-09\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145");
+    const pick = (day: string) => document.querySelector<HTMLElement>(`[data-scan-pick-group="${day}"]`);
+    await expect.poll(() => !!pick("2009-01-26") && !!pick("2026-01-09")).toBe(true);
+    expect(ticks()).toEqual(["unticked"]);
+    await userEvent.click(page.elementLocator(await found(() => pick("2026-01-09"))));
+    await expect.poll(ticks).toEqual(["ticked"]);
+  });
+
+  test("date columns that each read two ways ask a question each, and a past result is offered none of the report's days", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Prueba\t05/01/2026\t01/05/2026\t03/02/2026\tUnidades\tValores de referencia\nSodio\t139\t140\t141\tmmol/L\t135 - 145\n" +
+        "Resultados anteriores\nPotasio\n02/31/2026 4.1 mmol/L",
+    );
+    await expect.poll(() => document.querySelectorAll('[data-scan-dated=""]').length).toBe(3);
+    // The past result's own date can't be read: no day for the page is asked, which would be put on it.
+    expect(document.querySelector("[data-scan-day]")).toBeNull();
+    expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector('[data-scan-pick-group="2026-01-05"]'))),
+    );
+    // One order for the page's dates: three days, a column each, and the past result still unticked.
+    await expect.poll(() => ticks().filter((one) => one === "ticked").length).toBe(3);
+    expect(ticks()).toHaveLength(4);
+  });
+
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
@@ -544,9 +672,44 @@ describe("a long report", () => {
   });
 });
 
+describe("a report with a page that is a picture", () => {
+  const typedPage = sheet(
+    HEAD,
+    ["Sodium", "139", "mmol/L", "135 - 145"],
+    ["Glucose", "92", "mg/dL", "70 - 99"],
+  );
+  const letter = sheet(["Dear reader,"], ["The pages behind this one are for you."]);
+  const missed = "1 page is a picture and couldn't be read here.";
+
+  test("the review of its typed pages says so", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpPdf([typedPage, [wholePage()]]));
+    await expect.poll(() => rows().length).toBe(2);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(missed);
+  });
+
+  test("a typed letter over scanned results reads as nothing, and says a page wasn't read", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpPdf([letter, [wholePage()]]));
+    await expect
+      .poll(
+        () =>
+          document.querySelector("[data-scan-screen] [role=alert], [data-scan-said] [role=alert]")
+            ?.textContent,
+      )
+      .toContain(missed);
+  });
+});
+
 describe("Scan report, in the phone app", () => {
   /** A photo of a made-up report, as the phone's reader gives it. */
-  const photoOf = async (id: string, said: (text: string) => string = (text) => text) => {
+  const photoOf = async (
+    id: string,
+    said: (text: string) => string = (text) => text,
+    input = "[data-scan-photo]",
+  ) => {
     const printed = LAB_PAGES.find((one) => one.id === id)!.lines;
     capture.still = {
       lines: photographed(printed, 0.1, 0.0002).map((line) => ({ ...line, text: said(line.text) })),
@@ -560,9 +723,9 @@ describe("Scan report, in the phone app", () => {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     const files = new DataTransfer();
     files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
-    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
-    input.files = files.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    const field = await found(() => document.querySelector<HTMLInputElement>(input));
+    field.files = files.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
     await found(() => document.querySelector("[data-scan-taken]"));
   };
   const inScan = (name: string) =>
@@ -582,6 +745,21 @@ describe("Scan report, in the phone app", () => {
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
   };
+
+  test("the PDF leads and is a file of its own, and a picture the person has is read like a photo taken", async () => {
+    await openOffered();
+    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    // Nothing is read or kept yet, so there is nothing to be done with.
+    expect(inScan("Done").query()).toBeNull();
+    // Asked for with a picture too, a phone opens a menu of photos before its files.
+    const pdf = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+    expect(pdf.accept).toBe("application/pdf");
+    await photoOf(TABLE, undefined, "[data-scan-picture]");
+    // The next page may be a PDF as well.
+    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    await userEvent.click(inScan("Done"));
+    await expect.poll(() => rows().length).toBe(6);
+  });
 
   // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
   test("another page of the same day's report grows the one report, which still goes into this entry", async () => {

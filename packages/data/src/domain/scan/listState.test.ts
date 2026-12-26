@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CORPUS } from "./corpus.fixture";
 import { scorePages } from "./corpusScore";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { HELDOUT } from "./heldout.fixture";
 import { medicationPage } from "./medicationListRules";
@@ -13,6 +13,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const lists = {
   matchName: (text: string) => matchDrug(text, NAMES),
   nearestNames: (text: string) => nearestDrugs(text, NAMES),
+  genericOf: (name: string) => genericOfDrug(name, NAMES),
   nearName: (text: string) => nearDrug(text, NAMES),
 };
 const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
@@ -31,6 +32,42 @@ describe("a page that speaks of state", () => {
       page.stoppedSure.map((name) => `${page.id}: ${name}`),
     );
     expect(sure).toEqual([]);
+  });
+
+  const statesOf = (...lines: string[]) =>
+    target
+      .readRows({ lines: level(typed(...lines)), barcodes: [] })
+      .map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+  // A column that asks whether the medicine is held is answered the other way round from one that asks
+  // whether it is taken: its yes is the stop.
+  it.each([
+    ["tabs", "On hold", "\t", "Yes", "No"],
+    ["tabs, in short", "Held", "\t", "Y", "N"],
+    ["gaps", "On hold", "    ", "Yes", "No"],
+    ["gaps, another word", "Paused", "    ", "Y", "N"],
+    ["Spanish", "Suspendido", "    ", "Sí", "No"],
+  ])(
+    "reads the yes of a column that asks whether a medicine is held as its stop: %s",
+    (_, head, gap, yes, no) => {
+      const line = (...cells: string[]) => cells.join(gap);
+      expect(
+        statesOf(
+          line("Medication", "Strength", "Directions", head),
+          line("Warfarin", "5 mg", "1 daily", yes),
+          line("Lisinopril", "10 mg", "1 daily", no),
+          line("Metformin", "500 mg", "1 twice daily", no),
+        ),
+      ).toEqual(["Warfarin: stopped", "Lisinopril: sure", "Metformin: sure"]);
+    },
+  );
+  it("still reads the no of a column that asks whether a medicine is taken as its stop", () => {
+    expect(
+      statesOf(
+        "Medication    Strength    Directions    Active",
+        "Warfarin    5 mg    1 daily    No",
+        "Lisinopril    10 mg    1 daily    Yes",
+      ),
+    ).toEqual(["Warfarin: stopped", "Lisinopril: sure"]);
   });
 
   const [NAME, DIRECTIONS, ...REST] = [
@@ -100,8 +137,15 @@ describe("a page that speaks of state", () => {
 
   it("keeps a caution that names no state from unticking the page", () => {
     expect(
-      sureOn(NAME, `${DIRECTIONS}. Do not take with potassium supplements unless told to`, ...REST),
-    ).toContain("Metformin");
+      // The medicine straight under it waits with it ("unless told to" may go on); the page keeps its ticks.
+      sureOn(
+        NAME,
+        `${DIRECTIONS}. Do not take with potassium supplements unless told to`,
+        ...REST,
+        "Atorvastatin 20 mg tablet",
+        "Take 1 tablet at bedtime",
+      ),
+    ).toContain("Atorvastatin");
   });
 });
 
@@ -123,7 +167,7 @@ describe("a page with a line or a word no row took", () => {
 
   it.each([
     ["a sentence in words no list has, between medicines", "The top one she gave up in March"],
-    ["a note after the last medicine", "Ask about the little white ones"],
+    ["a note after the last medicine", "Bring this page to every visit, please"],
     ["words beside a medicine that went into no value", "Lisinopril 10 mg tablet (in place of the losartan)"],
   ])("leaves no row of the page sure for %s", (_, line) => {
     const [name, directions, ...rest] = ROWS;
@@ -140,7 +184,6 @@ describe("a page with a line or a word no row took", () => {
     ["a page number", [...ROWS, "Page 1 of 2"]],
     ["a phone number", [...ROWS, "Pharmacy 555-555-0142"]],
     ["an address", [...ROWS, "100 Example St", "Springfield, EX 00000"]],
-    ["a time of day that heads its rows", ["Morning", ...ROWS]],
     [
       "a form's word or a number that went into no value",
       [ROWS[0]!, ROWS[1]!, "Metformin 500 mg oral tablet", ROWS[3]!],
@@ -166,6 +209,14 @@ describe("a page with a line or a word no row took", () => {
     ["a medicine after the day it was printed", "Printed by Sam Sample 12/20/2026 Metformin Gone"],
     ["capitals after a day", "Printed on 3/4 Bottom One Dropped"],
     ["a medicine beside a phone number", "Dr. Sato 555-555-0142 Metformin Gone"],
+    // A word that may say a state is no name, even where a name belongs.
+    ["a state after a doctor's name", "Next visit 3/4 Dr. Sato Gone"],
+    ["a state in a provider's place", "Next visit 3/4 Provider: Dropped Third"],
+    ["a state after an initial", "Next visit 3/4 W. Dropped"],
+    ["a slip's last line that goes on", "Keep this slip for your records, the bottom one he binned"],
+    ["whom to call about a row", "Call the nurse, the second went 555-555-0142"],
+    ["a sentence with a number at its end", "Call the nurse about what went 555-555-0142"],
+    ["a signing that goes on", "Electronically signed 12/19/2026 after he binned the bottom one"],
     // In small letters, joined to the directions over it or not.
     ["a foot in small letters", "printed on 3/4 - the bottom one he gave up"],
     ["a line that goes on", "and the bottom one he gave up"],
@@ -178,37 +229,115 @@ describe("a page with a line or a word no row took", () => {
   it("leaves no row sure under a first line that tells a story or names a medicine, short as a title is", () => {
     expect(sureOn("The bottom one he gave up in March", ...ROWS)).toEqual([]);
     expect(sureOn("Metformin is finished with", ...ROWS)).toEqual([]);
+    // It points at a row by its place or number, in words that say no state themselves.
+    expect(sureOn("Ignore the third entry", ...ROWS)).toEqual([]);
     expect(sureOn("My mother's medicines, winter", ...ROWS)).toHaveLength(2);
   });
 
   it.each([
     ["who printed it and when", "Printed by R. Sample 12/20/2026   Initials: ____"],
+    ["who printed it, by a full name", "Printed by Sam Sample 12/20/2026"],
     ["a doctor and a phone number", "Dr. Tessa Example 555-555-0142"],
     ["a town, its state and code", "Springfield, EX 00000"],
     ["the next visit's day", "Next visit 01/12/2027"],
     ["a follow-up and its provider", "F/U 6 wks. Provider: L. Sample, NP"],
     ["a portal's button", "Request refill"],
     ["a receipt's thanks", "THANK YOU"],
+    ["a slip's last line", "Keep this slip for your records."],
+    ["when it was signed", "Electronically signed 12/19/2026 16:22"],
+    ["who sealed the parcel", "Sealed by: station 4"],
+    ["whom to call", "Questions? Call a pharmacist 24/7 at (555) 555-0142"],
+    ["a nurse line", "Nurse line (555) 555-0142"],
+    ["a ward that printed it", "Printed by: nursing station B        Initials: ____"],
   ])("keeps the page's ticks past a foot that is only %s", (_, line) => {
     expect(sureOn(...ROWS, line)).toHaveLength(2);
   });
 
   it("hands back why the page has no sure row, with the line that did it: a state said, before a line unread", () => {
     // The line stands under the first medicine, whose row has that doubt of its own; the other row has the page's.
-    expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([
-      "unread: Ask about the little white ones",
+    // With no word of stopping or changing it is an aside, for the person to wave off; with one, or where it
+    // names a medicine, it is unread and stays.
+    // The row it stands under keeps a doubt of its own for it (the line is in its block, and may be its own):
+    // an aside adds its reason to the rows that have none, and never takes a row's over.
+    expect(whyOf(ROWS[0]!, ROWS[1]!, "Bring this page to every visit, please", ROWS[2]!, ROWS[3]!)).toEqual([
+      "aside: Bring this page to every visit, please",
     ]);
-    // A state said is what the page is told of, whatever else was left unread on it.
+    expect(
+      target
+        .readRows({
+          lines: level(
+            typed(ROWS[0]!, ROWS[1]!, "Bring this page to every visit, please", ROWS[2]!, ROWS[3]!),
+          ),
+          barcodes: [],
+        })
+        .map(({ doubt }) => doubt),
+    ).toEqual(["unsure", "page"]);
+    // Not where the line gave the row a value, or holds a word of change: that row's doubt is its own.
+    expect(
+      target
+        .readRows({
+          lines: level(
+            typed(ROWS[0]!, "Take 1 tablet daily, see the note about halving", ROWS[2]!, ROWS[3]!),
+          ),
+          barcodes: [],
+        })
+        .map(({ doubt }) => doubt),
+    ).toEqual(["unsure", "page"]);
+    expect(whyOf(ROWS[0]!, ROWS[1]!, "The little white ones he gave up", ROWS[2]!, ROWS[3]!)).toEqual([
+      "unread: The little white ones he gave up",
+    ]);
+    // A line set off as a heading is, or a short one with a medicine under it, may head rows: never an aside.
+    for (const heading of ["[ Kept in the hall cupboard ]", "2. ON THE GO", "Heart", "Para los huesos"])
+      expect(whyOf(ROWS[0]!, ROWS[1]!, heading, ROWS[2]!, ROWS[3]!)[0]).toMatch(/^(?:unread|state): /);
+    // Nor is one in words of change no rule reads as a state, or struck through with letters.
+    for (const told of [
+      "Therapy ceased owing to recurrent infection last spring",
+      "The doctor said to cut it in half from here",
+      "XXXX Warfarin 5 mg - 1 each morning XXXX",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
+    // Nor is one that points at a medicine without its name, or speaks of giving, taking or resting one.
+    for (const told of [
+      "Vamos a darle un descanso a la del colesterol por unas semanas",
+      "Ask the doctor about the little white ones",
+      "Her heart pill is in the kitchen drawer now",
+      "We are giving the morning one a rest for a while",
+      "Qty 90   Refills 3   Dr. said to stay on it",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
+    // A remark that speaks of medicines in general, or of refills, changes none of them.
+    for (const told of [
+      "Dr. Example is away until March, call the office about any medicines",
+      "The nurse will phone about refills on Friday",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toBe(`aside: ${told}`);
+    // A remark under the last medicine is one, short as it is.
+    expect(whyOf(...ROWS, "Love you, Mum")[0]).toBe("aside: Love you, Mum");
+    // The line names a row's medicine: that row waits with a doubt of its own, and still shows the line.
+    expect(
+      target
+        .readRows({
+          lines: level(typed(...ROWS, "Please leave the Lisinopril out from here on")),
+          barcodes: [],
+        })
+        .map(({ doubt, why }) => `${doubt}: ${why?.kind}: ${why?.lines.join(" | ")}`),
+    ).toEqual([
+      "unsure: unread: Please leave the Lisinopril out from here on",
+      "unsure: unread: Please leave the Lisinopril out from here on",
+    ]);
+    // A state said is what the page is told of, and every line that held it is kept to show.
     expect(
       whyOf(
         "Medicine cabinet, checked by Sam",
         ...ROWS,
-        "Ask about the little white ones",
+        "Bring this page to every visit, please",
         "Discontinued medications",
         "Warfarin 5 mg tablet",
         "Take 1 tablet daily",
       ),
-    ).toEqual(["state: Discontinued medications"]);
+    ).toEqual([
+      "state: Medicine cabinet, checked by Sam | Bring this page to every visit, please | Discontinued medications",
+    ]);
     // A row with a doubt of its own says that, and nothing of the page.
     expect(whyOf("Lisinopril 10 mg tablet (in place of the losartan)", ...ROWS.slice(1))).toEqual([
       "unread: Lisinopril 10 mg tablet (in place of the losartan)",

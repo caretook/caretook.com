@@ -50,6 +50,9 @@ export function ciEnv(
     CORPUS_TABLE: "0",
     // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
     LAB_TABLE: "0",
+    // The seeded sample: every place of every page is read only when asked, before a landing (listLaw.test.ts).
+    LIST_LAW: "0",
+    LIST_LAW_SEED: "1",
     // A file the swap test writes its counts to; none in CI.
     LAB_SWAP: "",
     UV_THREADPOOL_SIZE: "8",

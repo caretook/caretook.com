@@ -74,6 +74,7 @@ import {
   forgetSharedFiles,
   SHARED_KEPT_MS,
   tidySharedFiles,
+  watchAway,
 } from "./platform";
 
 /** Let the dynamic imports and their listeners settle. */
@@ -259,6 +260,39 @@ describe("saveFile", () => {
     await saveFile("caretook-export.json", blob());
     expect(doc.clicked).toEqual([{ href: "blob:x", download: "caretook-export.json" }]);
     expect(plugins.writeFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchAway", () => {
+  type Told = Record<string, (event?: object) => void>;
+  const watched = async (platform: "ios" | "android" | "web") => {
+    runAs(platform);
+    const told: string[] = [];
+    const stop = watchAway({ onLeft: () => told.push("left"), onBack: () => told.push("back") });
+    await settle();
+    return { told, stop, say: Object.fromEntries(plugins.listeners) as Told };
+  };
+
+  it("on an iPhone says it was left even when only the coming back is heard, and back once it is active", async () => {
+    const { told, stop, say } = await watched("ios");
+    say.resume!();
+    say.appStateChange!({ isActive: false });
+    expect(told).toEqual(["left"]);
+    say.appStateChange!({ isActive: true });
+    expect(told).toEqual(["left", "back"]);
+    stop();
+    expect(plugins.removed.sort()).toEqual(["appStateChange", "pause", "resume"]);
+  });
+
+  it("on Android never takes a pause for leaving: the camera's own question is one", async () => {
+    const { told, say } = await watched("android");
+    expect(say.pause).toBeUndefined();
+    say.resume!();
+    expect(told).toEqual(["back"]);
+  });
+
+  it("listens to nothing on the web", async () => {
+    expect((await watched("web")).say).toEqual({});
   });
 });
 

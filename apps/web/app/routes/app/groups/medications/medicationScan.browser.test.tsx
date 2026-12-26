@@ -2,7 +2,7 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
-import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
+import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -635,10 +635,11 @@ describe("Scan label", () => {
 
   test("doubts on other tabs: the Check line names each, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
     await open();
-    // A shop no row calls a pharmacy, and a number read two ways as often: both in doubt.
+    // A shop no row calls a pharmacy, and a number read two ways: both in doubt. With no name on the label the
+    // scan never stops by itself.
     const lines = (rx: string) =>
       label("A")
-        .lines.filter((line) => !line.text.includes("Sample Lane"))
+        .lines.filter((line) => !/Sample Lane|LISINOPRIL/.test(line.text))
         .map((line) => ({
           ...line,
           text: line.text
@@ -647,12 +648,18 @@ describe("Scan label", () => {
         }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    let turn = 0;
-    await expect
-      .poll(() => (capture.show({ lines: lines(turn++ % 2 ? "30" : "90") }), turn > 14 && read()), {
-        interval: 20,
-      })
-      .toBeGreaterThanOrEqual(7);
+    // The one number has been read clean six times before the other comes, so the other's first three reads take its
+    // place with a doubt, however long each stood. The scan is held there.
+    const fields = () => [...document.querySelectorAll<HTMLElement>("[data-scan-field]")];
+    let clean = 0;
+    let held = false;
+    clock.eachRead(() => {
+      held = fields().filter((one) => /reading|doubt/.test(one.dataset.scanField ?? "")).length === 2;
+      if (held) return false;
+      if (fields().some((one) => one.textContent?.endsWith("90"))) clean++;
+      capture.show({ lines: lines(clean < 6 ? "90" : "30") });
+    });
+    await expect.poll(() => held).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     await toForm();
@@ -964,6 +971,29 @@ describe("a whole list", () => {
     ]);
   });
 
+  test("a ticked row at rest says the word the page printed for its name, and the time its directions propose", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText("Amlodipino 10 mg - 1 tablet daily\nAtorvastatin 40 mg - 1 tablet daily", box);
+    await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"]]);
+    const under = (at: number, key: string) =>
+      document
+        .querySelectorAll("[data-scan-review] [data-scan-row]")
+        [at]?.querySelector(
+          `[data-scan-row-field="${key}"] [data-scan-under], [data-scan-value="${key}"] [data-scan-under]`,
+        )?.textContent ?? null;
+    // The listed name is what is added; the page's own word stands with it, and with no name printed as listed.
+    expect(document.querySelector('[data-scan-row] [data-scan-value="name"]')?.textContent).toContain(
+      "Amlodipine",
+    );
+    expect(under(0, "name")).toContain("Amlodipino");
+    expect(under(1, "name")).toBeNull();
+    // Added without being opened, so the time it will be given at is said here.
+    expect(under(0, "directions")).toBeTruthy();
+  });
+
   test("a line of the list that gave no row is offered under the rows, added by a tap with the rest, and taken back by the one Undo", async () => {
     const device = await open();
     const gabapentin = () =>
@@ -972,17 +1002,7 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    await pasteText(
-      [
-        "Medications",
-        "Aspirin 81 mg tablet",
-        "Take 1 tablet daily",
-        "Atorvastatin 20 mg tablet",
-        "Take 1 tablet at bedtime",
-        "also gabapentin",
-      ].join("\n"),
-      box,
-    );
+    await pasteText([...TYPED_LIST, "also gabapentin"].join("\n"), box);
     const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
     expect(part.querySelectorAll('[data-scan-row="unticked"]')).toHaveLength(1);
     expect(part.querySelector("[data-scan-source]")?.textContent).toContain("also gabapentin");
@@ -991,6 +1011,33 @@ describe("a whole list", () => {
     await expect.poll(async () => (await gabapentin()).length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await gabapentin()).length).toBe(0);
+  });
+
+  test("a line that gave only a strength opens at its name, and is added once it has one", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText(
+      // Over the rows: under one, it would read on from that row's directions.
+      ["the little white one 25 mg", ...TYPED_LIST].join("\n"),
+      box,
+    );
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    // It can't be added while nobody has said what it is: the tap opens the name's own box.
+    expect(part.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
+    await userEvent.click(page.elementLocator(part).getByRole("button", { name: /Add/ }));
+    await userEvent.fill(
+      await found(() => part.querySelector<HTMLInputElement>('input:not([type="checkbox"])')),
+      "Zorblatine",
+    );
+    await userEvent.click(page.elementLocator(part).getByRole("button", { name: "Done", exact: true }));
+    // Named and looked at, it is ticked.
+    await expect.poll(() => reviewRows().filter(([ticked]) => ticked === "ticked").length).toBe(1);
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add \d+ / }).query()));
+    await expect
+      .poll(() => device.query("SELECT strength FROM medication WHERE name = 'Zorblatine'", []))
+      .toEqual([{ strength: "25 mg" }]);
   });
 
   test("seen by the camera is named a list or report, for a photo, and fills nothing", async () => {

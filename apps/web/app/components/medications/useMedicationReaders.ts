@@ -6,6 +6,7 @@ import { printedDay, scanLanguagesFor } from "@caretook/data/domain";
 import { labelWords, medications } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { useEffect, useMemo } from "react";
+import { useFlag } from "~/lib/app-shell/flags";
 import { formatDate } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -35,6 +36,7 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
       if (yes) void loadBarcodes();
     });
   }, []);
+  const ask = useFlag("listAsk");
   return useMemo(() => {
     const labels: Record<Exclude<ScannedField, "nameRead">, string> = {
       name: t("form.name"),
@@ -52,6 +54,7 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
     return medicationReaders({
       names,
       passes,
+      ask,
       languages: scanLanguagesFor(language),
       labelWords: {
         label: (key) => (key === "nameRead" ? labels.name : labels[key as keyof typeof labels]),
@@ -63,5 +66,5 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
         },
       },
     });
-  }, [language, names, passes, t, words]);
+  }, [language, names, passes, t, words, ask]);
 }

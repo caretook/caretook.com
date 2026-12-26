@@ -6,6 +6,7 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead } from "~/lib/scan/scanFound";
 import type { MedicationReaders } from "./useMedicationReaders";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
@@ -34,7 +35,7 @@ type Current = RefillCurrent;
 export type ListedMedications = {
   found: ScanRow<ListedField>[];
   current: Current[];
-  pages?: { read: number; pages: number };
+  pages?: PagesRead;
 };
 
 /** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
@@ -130,6 +131,9 @@ export function MedicationListReview({
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {
+          // The listed name stands for the word the page spells another way: that word, beside it.
+          if (key === "name")
+            return values.name && values.nameRead ? said("list.printed", { text: values.nameRead }) : null;
           const schedule = key === "directions" ? draftOf(values).schedule : null;
           return schedule
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })

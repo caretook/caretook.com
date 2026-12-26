@@ -263,7 +263,7 @@ describe("takeBackBeside", () => {
         ok: true,
       });
       await db.powersync.execute("DELETE FROM ps_crud");
-      return takeBackBeside(db, GROUP, { ...result.made!, tags: put.newTagIds ?? [] });
+      return takeBackBeside(db, GROUP, result.id, { ...result.made!, tags: put.newTagIds ?? [] });
     };
     return { db, undo, tag };
   };
@@ -297,6 +297,24 @@ describe("takeBackBeside", () => {
     expect(await db.powersync.getAll("SELECT id FROM ps_crud")).toEqual([]);
   });
 
+  // Its own delete can be undone, and the server keeps the tag for it.
+  test("leaves and names a tag on another medication deleted since", async () => {
+    const { db, undo, tag } = await saved();
+    await db.powersync.execute(
+      "INSERT INTO medication (id, group_id, name) VALUES ('since', ?, 'Metformin')",
+      [GROUP],
+    );
+    await tag("since");
+    // Put on later than the tag was made, and never in the same millisecond.
+    await db.powersync.execute(
+      "UPDATE record_tag SET created_at = '2999-01-01T00:00:00.000Z' WHERE medication_id = 'since'",
+    );
+    await db.powersync.execute(
+      "UPDATE medication SET deleted_at = '2999-01-02T00:00:00.000Z' WHERE id = 'since'",
+    );
+    expect((await undo()).tags).toEqual(["Made-up tag"]);
+  });
+
   // Before a sync: the tag's row left here would be found under its name, and never uploaded again.
   test("a tag taken back and typed again is a new tag to upload, and taken back again", async () => {
     const { db, undo, tag } = await saved();
@@ -304,16 +322,21 @@ describe("takeBackBeside", () => {
     await db.powersync.execute("DELETE FROM ps_crud");
     const again = await createMedications(db, GROUP, [LIST[0]!]);
     if (!again.ok) throw new Error(again.error);
-    const put = await tag(again.medications[0]!);
+    const [id] = again.medications as [string];
+    const put = await tag(id);
     expect(put.newTagIds).toHaveLength(1);
     const ops = await queued(db);
     expect(ops.map((op) => `${op.op} ${op.table}`)).toEqual(
       expect.arrayContaining(["PUT tag", "PUT record_tag"]),
     );
     // The first medication's link is still here, and is no use of the tag.
-    const links = { [again.medications[0]!]: { tagIds: put.tagIds ?? [], conditionIds: [] } };
+    const links = { [id]: { tagIds: put.tagIds ?? [], conditionIds: [] } };
     expect(await removeMedications(db, GROUP, { ...again, links })).toEqual({ ok: true });
     const made = { contacts: [], medTimes: [], tags: put.newTagIds ?? [] };
-    expect(await takeBackBeside(db, GROUP, made)).toEqual({ contacts: [], medTimes: [], tags: [] });
+    expect(await takeBackBeside(db, GROUP, id, made)).toEqual({
+      contacts: [],
+      medTimes: [],
+      tags: [],
+    });
   });
 });

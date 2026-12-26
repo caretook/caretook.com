@@ -24,6 +24,7 @@ export const scan = defineNamespace("scan", {
   done: "Done",
   // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
   // how many wait.
+  still: { hold: "Hold still…" },
   another: {
     done: "Done, scan another",
     next: "Kept. Show the next one.",
@@ -47,6 +48,8 @@ export const scan = defineNamespace("scan", {
   cancel: "Cancel",
   file: "Photo or PDF",
   photo: "Take a photo",
+  // Beside "Choose a PDF" where the PDF leads (a lab report): a photo or screenshot the person has.
+  pickPhoto: "Pick a photo",
   // Over the live camera when it sees a whole page, with `photo` as the way on.
   // The camera's switch, and what its box says before anything is read.
   kind: {
@@ -59,7 +62,9 @@ export const scan = defineNamespace("scan", {
     // Under the picture as it opens: what the camera is for. No kind is asked.
     forWhat: "A label, a list or report.",
     // Where devices' screens are read too.
-    forWhatDevice: "A device, a label, a list or report.",
+    forWhatDevice: "Hold a label in view. For a device, a list or a report, take a photo.",
+    // The scan saw a device by the words round its screen.
+    seesDevice: "This looks like a device. Take a photo.",
     device: "Device",
     // The line while an example drawing shows in the outline, naming what is drawn.
     example: {
@@ -75,6 +80,9 @@ export const scan = defineNamespace("scan", {
   },
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
+  // A PDF's pages that are pictures (a scan), where only typed ones can be read (the website).
+  picturePages_one: "{{count}} page is a picture and couldn't be read here.",
+  picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
   // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
   unreadable: "Couldn't read that file. Try another.",
@@ -93,6 +101,9 @@ export const scan = defineNamespace("scan", {
     // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
     dropPdf: "Paste it, or drop a PDF here",
     orPdf: "Paste it, or choose a PDF",
+    // Where the PDF leads (a lab report).
+    pdfFirstDrop: "Drop the PDF here, or paste it",
+    pdfFirst: "Choose the PDF, or paste it",
     orFile: "Paste it, or choose a file",
     only: "Paste it here",
     starts: "Reading starts by itself.",
@@ -104,6 +115,7 @@ export const scan = defineNamespace("scan", {
     privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
     privacy: "Nothing is sent or saved until you save.",
     picturePdf: "This PDF is a picture. Paste the text instead.",
+    tooLong: "That's too long to read in one go. Paste it a part at a time.",
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
   },
@@ -138,6 +150,30 @@ export const scan = defineNamespace("scan", {
     pickDay: "Pick the day first",
     noName: "Needs a name",
     source: "It says:",
+    // Lines of the page that went into no row and say nothing of stopping or changing: shown word for word over
+    // the rows, with the one tap that says so. Until it, none of the page's rows is ticked.
+    aside_one: "This line on the page wasn't read:",
+    aside_other: "These lines on the page weren't read:",
+    asideNone: "Doesn't change these medications",
+    // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
+    // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
+    askAlso: "It also says:",
+    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_other:
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+    askNo: "No, tick the medications",
+    askOne: "I'll go one by one",
+    askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
+    askHeld_other: "These lines may mean a medication was stopped or changed. Tick the ones still taken.",
+    askMark: "May mean a medication was stopped or changed",
+    // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
+    heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
+    heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",
+    heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
+    heldUnread_other:
+      "These lines weren't read, and may be about any of these. Tick the ones that are right:",
+    heldOrder:
+      "It isn't clear which directions go with which medication. Check each one's directions before you tick it.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
@@ -217,6 +253,7 @@ export const scan = defineNamespace("scan", {
     otherStrength: "Another strength is here",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
+    printed: "On the page: {{text}}",
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
@@ -253,7 +290,7 @@ export const scan = defineNamespace("scan", {
     paste: "Paste a report",
     title: "Scan a lab report",
     sheet: "Add from a lab report",
-    how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
+    how: "The PDF from your portal reads best.",
     nothing: "No lab results found in this.",
     found: "Results found",
     // The line under the review's title: which day the results go under.
@@ -406,7 +443,8 @@ export const scan = defineNamespace("scan", {
     why: {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
-      look: "Check it against the photo.",
+      point: "Check the decimal point against the photo.",
+      swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },
   },

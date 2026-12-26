@@ -6,6 +6,9 @@ import { useAppOffer } from "~/lib/app-shell/appOffer";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 
+/** The link as tall as its tap area, so that takes none of the scan button above, on a line of its own too. */
+const TALL = "inline-flex min-h-11 items-center";
+
 /**
  * Under a setup step's scan button, and only with it (the same `useCanScan` and flags decide both): where
  * the button can only take pasted text and the app is on offer, a line that the app scans with the camera,
@@ -22,14 +25,14 @@ export function OrTypeOne({ scans, pastes }: { scans: boolean; pastes: boolean }
   return (
     <>
       {!can && offer && get && (
-        <p className="text-muted mt-2 flex flex-wrap items-center gap-x-3 text-sm" data-get-app="">
+        <p className="text-muted -mb-2 flex min-h-11 flex-wrap items-center gap-x-3 text-sm" data-get-app="">
           {t("app.scans")}
           {offer.device === "phone" ? (
-            <Button variant="link" href={get}>
+            <Button variant="link" href={get} className={TALL}>
               {t("app.get")}
             </Button>
           ) : (
-            <Button variant="link" to={get}>
+            <Button variant="link" to={get} className={TALL}>
               {t("app.get")}
             </Button>
           )}
