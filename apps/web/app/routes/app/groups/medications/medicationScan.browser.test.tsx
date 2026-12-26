@@ -352,8 +352,11 @@ describe("Scan label", () => {
     expect(value("strength")?.textContent).toContain("10 mg");
     expect(value("directions")?.textContent).toContain("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
     expect(value("refillsLeft")?.textContent).toContain("2");
-    // The schedule its directions propose is said under them.
-    expect(document.querySelector("[data-scan-under]")?.textContent).toContain("Schedule:");
+    // Under the name, the type it will be saved with (the label's number says a prescription); under the
+    // directions, the schedule they propose.
+    const under = [...document.querySelectorAll("[data-scan-under]")].map((line) => line.textContent ?? "");
+    expect(under[0]).toBe("Type: Prescription");
+    expect(under[1]).toContain("Schedule:");
     // The rest is folded under one line.
     const also = document.querySelector("[data-scan-also]")!;
     expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Refills left, Form, /);
@@ -632,10 +635,11 @@ describe("Scan label", () => {
 
   test("doubts on other tabs: the Check line names each, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
     await open();
-    // A shop no row calls a pharmacy, and a number read two ways as often: both in doubt.
+    // A shop no row calls a pharmacy, and a number read two ways: both in doubt. With no name on the label the
+    // scan never stops by itself.
     const lines = (rx: string) =>
       label("A")
-        .lines.filter((line) => !line.text.includes("Sample Lane"))
+        .lines.filter((line) => !/Sample Lane|LISINOPRIL/.test(line.text))
         .map((line) => ({
           ...line,
           text: line.text
@@ -644,12 +648,18 @@ describe("Scan label", () => {
         }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    let turn = 0;
-    await expect
-      .poll(() => (capture.show({ lines: lines(turn++ % 2 ? "30" : "90") }), turn > 14 && read()), {
-        interval: 20,
-      })
-      .toBeGreaterThanOrEqual(7);
+    // The one number has been read clean six times before the other comes, so the other's first three reads take its
+    // place with a doubt, however long each stood. The scan is held there.
+    const fields = () => [...document.querySelectorAll<HTMLElement>("[data-scan-field]")];
+    let clean = 0;
+    let held = false;
+    clock.eachRead(() => {
+      held = fields().filter((one) => /reading|doubt/.test(one.dataset.scanField ?? "")).length === 2;
+      if (held) return false;
+      if (fields().some((one) => one.textContent?.endsWith("90"))) clean++;
+      capture.show({ lines: lines(clean < 6 ? "90" : "30") });
+    });
+    await expect.poll(() => held).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     await toForm();

@@ -1,3 +1,4 @@
-// How to install the app on this device: the setup's and the welcome's last page.
-// The steps are apart (`installCopy.ts`), for the install tip.
+// How to put the app on this device's home screen: the install tip's sheet.
+// The steps are apart (`installCopy.ts`).
 export { InstallSteps } from "./InstallSteps";
+export { OrTypeOne } from "./OrTypeOne";

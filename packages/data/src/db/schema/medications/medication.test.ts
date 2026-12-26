@@ -9,7 +9,6 @@ import {
   medicationChangeId,
   medicationContentZSchema,
   medicationCreateZSchema,
-  medicationFormContentZSchema,
   medicationScheduleZSchema,
   medicationUpdateZSchema,
   medicationUpsertZSchema,
@@ -310,17 +309,6 @@ describe("medicationContentZSchema", () => {
     expect(issuePaths(medicationContentZSchema, content({ type: "vitamin" }))).toEqual(["type"]);
   });
 
-  it("as the medication form saves it, needs a type", () => {
-    expect(medicationFormContentZSchema.parse(content({ type: "otc" })).type).toBe("otc");
-    for (const type of [undefined, null, "vitamin"]) {
-      const res = medicationFormContentZSchema.safeParse(content({ type }));
-      expect(res.success).toBe(false);
-      expect(res.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
-        ["type", "Choose a type"],
-      ]);
-    }
-  });
-
   it("checks the form, the dates and the refills", () => {
     expect(issuePaths(medicationContentZSchema, content({ form: "pill" }))).toEqual(["form"]);
     expect(issuePaths(medicationContentZSchema, content({ startedOn: "11/17/2026" }))).toEqual(["startedOn"]);
@@ -336,7 +324,6 @@ describe("medicationContentZSchema", () => {
     const ids = { id: MEDICATION_ID, groupId: MEDICATION_ID };
     const writes = [
       [medicationContentZSchema, {}],
-      [medicationFormContentZSchema, { type: "otc" }],
       [medicationCreateZSchema, { groupId: MEDICATION_ID }],
       [medicationUpsertZSchema, ids],
     ] as const;

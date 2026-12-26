@@ -8,7 +8,6 @@ import { page, userEvent } from "vitest/browser";
 import { useNavigate, useRevalidator } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { inviteNudgeState } from "~/lib/app-shell/retireNudge";
-import { SETUP_FLOW_MARK } from "~/lib/app-shell/setupFlow";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { getByCss } from "../../../../../../test/locators";
@@ -289,7 +288,7 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await atRest(device);
   });
 
-  test("arriving while the page is up opens it, each time; Back doesn't; from the setup flow (state), the mark stays while the sheet is open, then closing clears it", async () => {
+  test("arriving while the page is up opens it, each time; Back doesn't", async () => {
     const { router, routes } = withRouter();
     const device = await open({ url: `${MEMBERS}?from=test`, routes });
     await atRest(device);
@@ -303,44 +302,9 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await router.go?.(-2);
     await expect.poll(device.location).toBe(`${MEMBERS}?from=test`);
     await atRest(device);
-
-    // From the setup flow (state), the mark stays while the sheet is open, then closing clears it.
-    await router.go?.(ASKED, { state: { setupFlow: true } });
-    await expect.poll(sheet).not.toBeNull();
-    await expect.poll(device.location).toBe(MEMBERS);
-    expect(device.locationState()).toEqual({ setupFlow: true });
-    await close();
-    await expect.poll(sheet).toBeNull();
-    await expect.poll(device.locationState).toBeNull();
-    expect(device.location()).toBe(MEMBERS);
   });
 
-  test("from the setup flow (state), offline the mark is cleared at once, and sending the invitation clears it too", async () => {
-    const offline = withRouter();
-    const dev = await open({ url: MEMBERS, routes: offline.routes, online: false });
-    await offline.router.go?.(ASKED, { state: { setupFlow: true } });
-    await expect.poll(dev.locationState).toBeNull();
-    await atRest(dev);
-    await dev.screen.unmount();
-
-    // Sending the invitation clears it too.
-    const sending = withRouter();
-    const online = await open({
-      url: MEMBERS,
-      routes: sending.routes,
-      api: { "invite.createEmail": () => ({ email: "avery.invited@example.com" }) },
-    });
-    await atRest(online);
-    await sending.router.go?.(ASKED, { state: { setupFlow: true } });
-    await expect.poll(sheet).not.toBeNull();
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
-    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
-    await expect.poll(sheet).toBeNull();
-    await expect.poll(online.locationState).toBeNull();
-  });
-
-  test("opened from a member's invite message, the sheet retires it; the setup flow's arrival and one offline don't", async () => {
+  test("opened from a member's invite message, the sheet retires it; an arrival with another state and one offline don't", async () => {
     const save = "me.updatePreferences";
     const arrive = async (state: object, online = true) => {
       const { router, routes } = withRouter();
@@ -359,7 +323,7 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     expect(pending()).toBeNull();
     await offline.device.screen.unmount();
 
-    const flow = await arrive(SETUP_FLOW_MARK);
+    const flow = await arrive({ profileSheet: true });
     expect(flow.saved()).toEqual([]);
     await flow.device.screen.unmount();
 

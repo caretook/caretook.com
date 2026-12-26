@@ -39,6 +39,7 @@ export {
   scanMemo,
   withIds,
 } from "./gatherLines";
+export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";
 export {

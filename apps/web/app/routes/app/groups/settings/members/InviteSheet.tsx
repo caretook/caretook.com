@@ -9,14 +9,12 @@ import {
   type FetcherWithComponents,
   useFetcher,
   useLocation,
-  useNavigate,
   useParams,
   useSearchParams,
 } from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
 import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { fromInviteNudge, retireNudge } from "~/lib/app-shell/retireNudge";
-import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useLanguage, useText } from "~/lib/i18n/useText";
@@ -58,8 +56,7 @@ function useInviteParam(allowed: boolean, openSheet: () => void) {
         next.delete(INVITE_PARAM);
         return next;
       },
-      // The state outlives the parameter: the invite message's mark, and the setup flow's (the button clears that
-      // one once the sheet is shut).
+      // The state outlives the parameter: the invite message's mark.
       { replace: true, preventScrollReset: true, state },
     );
   }, [spent, key, state, setParams]);
@@ -95,24 +92,8 @@ export function InviteButton({
 
   useInviteParam(roles.length > 0 && online && enabled, () => setOpen(true));
 
-  // Opened from the welcome's setup flow (history state): the flow ends when the sheet isn't open, whether
-  // it was closed, sent or never opened (offline); the address stays, without the mark or `?invite=1`.
   const { groupId } = useParams();
-  const inFlow = useInSetupFlow(groupId);
   const location = useLocation();
-  const navigate = useNavigate();
-  const flowEnds = inFlow && !open && roles.length > 0;
-  useEffect(() => {
-    if (!flowEnds) return;
-    const search = new URLSearchParams(location.search);
-    search.delete(INVITE_PARAM);
-    const query = search.toString();
-    void navigate(`${location.pathname}${query ? `?${query}` : ""}${location.hash}`, {
-      replace: true,
-      state: null,
-      preventScrollReset: true,
-    });
-  }, [flowEnds, location.pathname, location.search, location.hash, navigate]);
 
   // Opened from a member's invite message (history state): it has done its work once the sheet is really open.
   const nudgeDone = open && fromInviteNudge(location.state, userId);

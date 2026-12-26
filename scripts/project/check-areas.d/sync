@@ -11,6 +11,8 @@ apps/web/app/lib/sync/pressHold.ts       first-sync roundtrip live-notes
 # Which page syncs where only one can (phones, Safari), and whose uploads go out.
 apps/web/app/lib/sync/syncTurn.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/streamRecord.ts    first-sync
+# A first sync that stands still: its steps are unit-tested; the loading screen starts them.
+apps/web/app/lib/sync/firstSyncRecovery.ts first-sync
 # The staging apps' first-sync numbers: unit-tested.
 apps/web/app/lib/sync/firstSyncNumbers.ts -
 # Whether another page keeps the file locked while this one opens it: the loading screen says so.

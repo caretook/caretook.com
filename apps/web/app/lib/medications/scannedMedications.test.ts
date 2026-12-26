@@ -68,6 +68,13 @@ describe("isMedicationHere", () => {
     expect(here("Cardizem", "120 mg")).toBe(false);
     expect(here("Diltiazem", "120 mg")).toBe(false);
   });
+  it.each(["extended release oral capsule", "ER once daily", "24hr ER", "EC film-coated"])(
+    "takes the plain brand as another medicine than one kept with it as %s",
+    (release) => {
+      const kept = [{ name: `Diltiazem (Cardizem, ${release})`, strength: "120 mg" }];
+      expect(isMedicationHere({ name: "Cardizem", strength: "120 mg" }, kept)).toBe(false);
+    },
+  );
   it("finds nothing for another name, or none", () => {
     expect(isMedicationHere({ name: "Lisinopril HCTZ", strength: "10 mg" }, CURRENT)).toBe(false);
     expect(isMedicationHere({ strength: "10 mg" }, CURRENT)).toBe(false);

@@ -2,18 +2,6 @@ import { defineNamespace } from "../namespace";
 
 // The app frame's words that don't load with the layout.
 export const shellPages = defineNamespace("shellPages", {
-  welcome: {
-    owner:
-      "You can add and change all of this care group's care information, and manage its members and settings.",
-    admin: "You can add and change this care group's care information, and invite and manage its members.",
-    caretaker:
-      "You can log on the timeline and add and change medications, contacts, the planner and the profile.",
-    viewer:
-      "You can see this care group's timeline, medications, contacts and planner, and tick off todos assigned to you.",
-    easy_helper:
-      "You can log notes, events, symptoms, vitals and doses, change what you've logged, and tick off todos assigned to you.",
-    easy_viewer: "You can see what's been logged and what's coming up, and tick off todos assigned to you.",
-  },
   unsaved: {
     because: "{{what}}: {{reason}}",
     unknown: "A change wasn't saved",

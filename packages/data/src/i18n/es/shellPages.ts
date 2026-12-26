@@ -5,19 +5,6 @@ export default {
   ns: "shellPages",
   reviewed: false,
   text: {
-    welcome: {
-      owner:
-        "Puedes agregar y cambiar toda la información de cuidado de este grupo, y administrar sus miembros y su configuración.",
-      admin:
-        "Puedes agregar y cambiar la información de cuidado de este grupo, e invitar y administrar a sus miembros.",
-      caretaker:
-        "Puedes registrar en la cronología, y agregar y cambiar los medicamentos, los contactos, el Planificador y el perfil.",
-      viewer:
-        "Puedes ver la cronología, los medicamentos, los contactos y el Planificador de este grupo de cuidado, y marcar las tareas que tienes asignadas.",
-      easy_helper:
-        "Puedes registrar notas, eventos, síntomas, signos vitales y dosis, cambiar lo que registraste y marcar las tareas que tienes asignadas.",
-      easy_viewer: "Puedes ver lo que se registró y lo que viene, y marcar las tareas que tienes asignadas.",
-    },
     unsaved: {
       because: "{{what}}: {{reason}}",
       unknown: "Un cambio no se guardó",

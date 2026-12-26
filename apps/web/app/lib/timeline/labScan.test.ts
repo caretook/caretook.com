@@ -13,6 +13,7 @@ import {
   isTwoWays,
   labDaysAsked,
   labReportGrows,
+  labScanKey,
   labsOnDays,
   numberPicks,
   numberReadings,
@@ -30,6 +31,7 @@ const words = {
   tooMany: "too many",
   twoWays: "two ways",
   noDay: "no day",
+  here: "here",
 };
 const SODIUM = {
   name: "Sodium",
@@ -501,6 +503,41 @@ describe("isLabHere", () => {
     expect(isLabHere({ name: "sodium", day: "2026-12-03" }, [], onDays)).toBe(true);
     expect(isLabHere({ name: "Sodium", day: "2026-12-04" }, [], onDays)).toBe(false);
     expect(isLabHere({ name: "Sodium" }, [], onDays)).toBe(false);
+  });
+});
+
+describe("a report the entry was new and empty for as the review opened", () => {
+  it("still gives the entry its day, though a value came into it since", () => {
+    const entry = { isNew: true, results: [STORED], opened: [], day: "2026-12-20" };
+    expect(
+      planLabSave({ ticked: [{ values: SODIUM }], days: [SODIUM.day], entry, marks, words }),
+    ).toMatchObject({ day: SODIUM.day, mineAdded: 1, mine: [STORED, { name: "Sodium" }] });
+  });
+});
+
+describe("a test the scan knows with or without its accents", () => {
+  it("is one test for the twin check, the entry's values and the group's", () => {
+    expect(labScanKey("Ácido  úrico")).toBe(labScanKey("ACIDO URICO"));
+    expect(labScanKey("Glucose, urine")).not.toBe(labScanKey("Glucose"));
+    expect(isLabHere({ name: "ACIDO URICO" }, [{ name: "Ácido úrico", value: 5.1 }])).toBe(true);
+    const onDays = labsOnDays([{ name: "Ácido úrico", day: "2026-12-03" }]);
+    expect(isLabHere({ name: "Acido urico", day: "2026-12-03" }, [], onDays)).toBe(true);
+  });
+});
+
+describe("a value that came into the entry while the review was open", () => {
+  it("stops the save on the row of the same test, and one that was there as it opened doesn't", () => {
+    const entry = { isNew: false, results: [{ name: "Sódium", value: 139 }], day: "2026-12-03" };
+    const ticked = [{ values: CRP }, { values: SODIUM }];
+    const days = [CRP.day];
+    expect(planLabSave({ ticked, days, entry: { ...entry, opened: [] }, marks, words })).toEqual({
+      failed: "here",
+      row: 1,
+    });
+    // Known as it opened, the row said "already here" and the tick is the person's.
+    expect(
+      planLabSave({ ticked, days, entry: { ...entry, opened: entry.results }, marks, words }),
+    ).toMatchObject({ mineAdded: 2 });
   });
 });
 

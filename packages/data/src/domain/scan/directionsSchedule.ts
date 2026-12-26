@@ -1,6 +1,7 @@
 import type { MedicationSchedule } from "../../db/schema/medications/medication";
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
+import { USUAL_TIMES } from "../medications/usualTimes";
 import { HANDLING_CAUTION } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
 
@@ -21,10 +22,7 @@ const NUMBERS: Record<string, number> = {
 };
 const HOURS = `(\\d{1,2}|${Object.keys(NUMBERS).join("|")})`;
 
-const MORNING = "08:00";
-const AFTERNOON = "14:00";
-const EVENING = "20:00";
-const BEDTIME = "21:00";
+const { morning: MORNING, afternoon: AFTERNOON, evening: EVENING, bedtime: BEDTIME } = USUAL_TIMES;
 
 type Rule = { say: RegExp; times: readonly string[] };
 const PER_DAY = "(?:daily|(?:a|per|each|every) day)";

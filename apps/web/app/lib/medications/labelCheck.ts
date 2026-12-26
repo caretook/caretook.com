@@ -3,6 +3,7 @@ import type { MedicationContentInput, MedicationForm, MedicationSchedule } from 
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ReviewRow } from "../scan/reviewRows";
 
+import { guessMedicationType } from "@caretook/data/domain";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { LONGEST, nameAsRead, suggestProvider } from "./scanFill";
 
@@ -110,7 +111,15 @@ export function checkedMedication(
     refillsLeft: values.refillsLeft === undefined ? null : Number(values.refillsLeft),
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
-    type: scanned.type,
+    // What the label said, else a guess from the values as they stand now (a number typed in the check).
+    type:
+      scanned.type ??
+      guessMedicationType({
+        rxNumber: values.rxNumber,
+        prescriberName: values.prescriber,
+        pharmacyName: values.pharmacy,
+        name: values.name,
+      }),
     schedule,
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
@@ -129,8 +138,8 @@ export const unlinked = (values: Checked, providers: readonly PickableProvider[]
 /**
  * What the checked row is saved as. Its prescriber and pharmacy are linked when the group has the one contact
  * of that name and kind; a name it has none for is left to the full form, which adds contacts. The schedule is
- * the one its directions plainly say, else unknown; the type is the one the label says, else prescription, which
- * the full form starts the same label on: the two ways save it alike (B-3654).
+ * the one its directions plainly say, else unknown; the type is the scan's guess, else none, which the full
+ * form starts the same label on: the two ways save it alike (B-3654).
  */
 export const checkedInput = (
   checked: ScannedMedication,
@@ -140,7 +149,7 @@ export const checkedInput = (
   strength: checked.strength,
   form: checked.form,
   directions: checked.directions,
-  type: checked.type ?? "prescription",
+  type: checked.type,
   schedule: checked.schedule ?? { type: "unknown" },
   quantity: checked.quantity,
   refillsLeft: checked.refillsLeft,

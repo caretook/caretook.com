@@ -5,10 +5,18 @@ import type { ReactNode } from "react";
 
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { common, labelWords, providerParts, providerShell, scan as scanText } from "@caretook/data/i18n";
+import {
+  common,
+  labelWords,
+  providerParts,
+  providerShell,
+  scan as scanText,
+  setup as setupText,
+} from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { canBeAt, canHavePlaces, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
+import { OrTypeOne } from "~/components/install";
 import { ScanButton } from "~/components/scan";
 import { HeldTags } from "~/components/tags";
 import {
@@ -62,6 +70,7 @@ export function ProviderForm({
   onDone,
   onScanned,
   onCancel,
+  setup = false,
 }: {
   /** Editing this provider; omit to add one. */
   provider?: LocalProvider;
@@ -75,6 +84,8 @@ export function ProviderForm({
   onScanned?: () => void;
   /** Omit for no Cancel (the setup page's form stays on its page). */
   onCancel?: () => void;
+  /** On setup's step: the scan button names what to scan, and a rule sets it apart from typing one in. */
+  setup?: boolean;
 }) {
   const t = useText(providerParts);
   const shell = useText(providerShell);
@@ -84,6 +95,7 @@ export function ProviderForm({
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const scanWords = useText(scanText);
+  const setupWords = useText(setupText);
   const listScan = useFlag("listScan");
   const [scanning, setScanning] = useState(false);
   /** The form holds something of the person's: typed or picked, or what quick entry started it with. */
@@ -370,8 +382,9 @@ export function ProviderForm({
         pastes={listScan}
         onClick={() => setScanning(true)}
       >
-        {scanWords("contact.button")}
+        {setup ? setupWords("scanFirst.providers") : scanWords("contact.button")}
       </ScanButton>
+      {setup && <OrTypeOne scans={listScan} pastes={listScan} />}
       {form}
       {scanning && (
         <Suspense>

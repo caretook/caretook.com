@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as layout from "./layout/route";
 import * as medications from "./medications/route";
@@ -27,6 +28,8 @@ vi.mock("@powersync/capacitor", async () => ({
 // Scan label on setup's medication step: the same scan as Add medication's
 // (medications/medicationScan.browser.test.tsx), on the page's short form.
 
+const footState = () =>
+  document.querySelector<HTMLElement>("[data-setup-page] [data-setup-next]")?.dataset.setupNext;
 const field = (name: string) =>
   document.querySelector<HTMLInputElement>(`[data-medication-form] [name="${name}"]`);
 
@@ -53,7 +56,7 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   const table = MEDICATION_PAGES.find((one) => one.id === "TablePasted")!;
   const added = () =>
     [...document.querySelectorAll("[data-setup-added] li")].map((one) => one.textContent ?? "").join(" | ");
-  await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
   capture.still = { lines: [...table.lines], barcodes: [], pages: 1, pagesRead: 1 };
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
@@ -72,20 +75,28 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");
+  // The step holds something now: its foot button says so, and goes back with the Undo.
+  await expect.poll(footState).toBe("next");
   expect(added()).not.toContain("Warfarin");
   expect(field("name")?.value).toBe("");
 
   const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
   await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
   await expect.poll(added).toBe("");
+  await expect.poll(footState).toBe("skip");
 });
 
 test("a scan fills setup's form, what the short form leaves out included, and the next form is empty", async () => {
   const device = await setup();
   expect(field("refillsLeft")).toBeNull();
+  // The button names what to scan, over a rule; the phone scans, so nothing offers the app.
+  expect(document.querySelector("[data-or-type]")).not.toBeNull();
+  expect(document.querySelector("[data-get-app]")).toBeNull();
+  // The dose is under More details, folded until asked for.
+  await userEvent.click(getByCss("[data-medication-form] [data-more-fields]"));
   await userEvent.fill(await found(() => field("dose")), "1 tablet");
 
-  await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
   await expect.poll(() => capture.running).toBe(true);
   capture.show(SCAN_LABELS[0]);
   await expect.poll(() => document.querySelectorAll('[data-scan-field="read"]').length).toBe(9);
@@ -100,4 +111,8 @@ test("a scan fills setup's form, what the short form leaves out included, and th
   expect(
     await device.query("SELECT refills_left, rx_number FROM medication WHERE name = 'Lisinopril'", []),
   ).toEqual([{ refills_left: 2, rx_number: "6104427" }]);
+  // The label's number says a prescription: the type is the scan's guess, shown under More details, opened.
+  expect(await device.query("SELECT type FROM medication WHERE name = 'Lisinopril'", [])).toEqual([
+    { type: "prescription" },
+  ]);
 });

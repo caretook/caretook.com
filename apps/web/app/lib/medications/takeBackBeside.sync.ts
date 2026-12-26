@@ -9,14 +9,15 @@ import { removeProviders } from "../providers/providers.sync";
 import { canWrite, nowTimestamp } from "../timeline/timeline.sync";
 
 /**
- * The rest of an Undo of a medication's add, once the medication is gone: the contacts, med times and tags its
- * save made with it (`made`, ids) are deleted too, each only if nobody has changed or used it since, judged by the
+ * The rest of an Undo of a medication's add, once the medication (`undone`) is gone: the contacts, med times and
+ * tags its save made with it (`made`, ids) are deleted too, each only if nobody has changed or used it since, judged by the
  * delete itself, for a use may sync in until then. The server judges again at the upload, by what this device
  * hasn't synced (the flag on each delete). Gives the names of those that stay, to say.
  */
 export const takeBackBeside = async (
   db: SyncDb,
   groupId: string,
+  undone: string,
   made: SavedBeside["made"],
 ): Promise<UndoStays> => {
   if (made.contacts.length) await removeProviders(db, { ids: made.contacts, links: [] });
@@ -36,16 +37,18 @@ export const takeBackBeside = async (
     );
   }
   if (made.tags.length && writer) {
-    // A hard delete with its flag. A deleted medication's link is no use of it: an undone one's stays here until a
-    // sync (the server takes it). The row must go here too, or a name added again before that sync would find it
-    // and never be uploaded.
+    // A hard delete with its flag. The undone medication's link stays here until a sync (the server takes it) and is
+    // no use of the tag; nor is one older than the tag's row, left by an earlier Undo of the same name. Any other
+    // deleted medication's is: its delete can be undone, and the server keeps the tag for it. The row must go here
+    // too, or a name added again before that sync would find it and never be uploaded.
     await db.drizzle.run(
       sql`UPDATE tag SET _deleted = TRUE, _metadata = ${TAG_UNDO_ADD_METADATA}
           WHERE id IN (SELECT value FROM json_each(${JSON.stringify(made.tags)})) AND group_id = ${groupId}
             AND created_by = ${db.userId} AND updated_at = created_at
             AND NOT EXISTS (SELECT 1 FROM record_tag r WHERE r.tag_id = tag.id
                   AND NOT EXISTS (SELECT 1 FROM medication m
-                    WHERE m.id = r.medication_id AND m.deleted_at IS NOT NULL))`,
+                    WHERE m.id = r.medication_id AND m.deleted_at IS NOT NULL
+                      AND (m.id = ${undone} OR r.created_at <= tag.created_at)))`,
     );
   }
   const left = (table: "provider" | "medication_pass" | "tag", ids: readonly string[]) =>
