@@ -6,11 +6,12 @@ import { OWN_TEXT_WAIT_MS, stillFrom } from "./readStill";
 
 const own = vi.fn<(file: Blob) => Promise<WebPdf>>();
 const phone = vi.fn<(file: Blob) => Promise<{ text: StillText } | { failed: true }>>();
+const picture = vi.fn<(file: Blob) => Promise<{ text: StillText } | { failed: true }>>();
 
 vi.mock("./webPdf", () => ({ readWebPdf: (file: Blob) => own(file) }));
 vi.mock("~/lib/native/textCapture", () => ({
   readPdf: (file: Blob) => phone(file),
-  readPicture: () => Promise.resolve({ failed: true }),
+  readPicture: (file: Blob) => picture(file),
   readPictureLines: () => Promise.resolve(null),
 }));
 vi.mock("~/lib/documents/documentFile", () => ({
@@ -30,10 +31,12 @@ beforeEach(() => {
   vi.stubGlobal("window", {});
   own.mockReset();
   phone.mockReset();
+  picture.mockReset();
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
 it("a phone that scans reads a PDF's own text first, and asks its own reader nothing", async () => {
-  own.mockResolvedValue({ text: text("Sodium") });
+  own.mockResolvedValue({ text: text("Sodium"), bare: 0 });
   expect(await stillFrom(pdf, true)).toEqual({ text: text("Sodium"), photo: false });
   expect(phone).not.toHaveBeenCalled();
 });
@@ -70,5 +73,39 @@ it("a reader that never answers doesn't hold the scan: the phone's reader takes 
     expect(await still).toEqual({ text: text("Chloride"), photo: false });
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("a PDF with a page of pictures among its typed ones is the phone's to read: no page is dropped", async () => {
+  own.mockResolvedValue({ text: text("Cover"), bare: 1 });
+  phone.mockResolvedValue({ text: text("Every page") });
+  expect(await stillFrom(pdf, true)).toEqual({ text: text("Every page"), photo: false });
+  expect(console.warn).toHaveBeenCalledWith(expect.any(String), "picturePages");
+});
+
+it("a photo never goes to the PDF's reader", async () => {
+  picture.mockResolvedValue({ text: text("Magnesium") });
+  const photo = new Blob(["made up"], { type: "image/jpeg" });
+  expect(await stillFrom(photo, true)).toEqual({ text: text("Magnesium"), photo: true });
+  expect(own).not.toHaveBeenCalled();
+  expect(phone).not.toHaveBeenCalled();
+});
+
+// Last: it loads the module anew, with no chunk to be had.
+it("a reader that can't be had leaves the file to the phone's reader, and says why", async () => {
+  // The chunk's import fails: offline before its first use.
+  vi.resetModules();
+  vi.doMock("./webPdf", () => {
+    throw new Error("made up: no chunk");
+  });
+  try {
+    const fresh = await import("./readStill");
+    phone.mockResolvedValue({ text: text("Calcium") });
+    expect(await fresh.stillFrom(pdf, true)).toEqual({ text: text("Calcium"), photo: false });
+    expect(console.warn).toHaveBeenCalledWith(expect.any(String), "noReader");
+    expect(await fresh.stillFrom(pdf, false)).toEqual({ kind: "noReader" });
+  } finally {
+    vi.doUnmock("./webPdf");
+    vi.resetModules();
   }
 });

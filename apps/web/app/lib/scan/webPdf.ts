@@ -13,7 +13,9 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 export const WEB_PDF_PAGES = 20;
 
 /** What a PDF gave: its text, or why none. `picture`: its pages are pictures, with no text of their own. */
-export type WebPdf = { text: StillText } | { failed: "picture" | "unreadable" };
+export type WebPdf =
+  /** `bare`: how many of the pages read gave no text of their own (a scan's picture among typed pages). */
+  { text: StillText; bare: number } | { failed: "picture" | "unreadable" };
 
 /** One run of text as pdf.js gives it, in the page's own units from its lower left. */
 type Run = { str: string; transform: number[]; width: number; height: number; hasEOL: boolean };
@@ -81,7 +83,7 @@ export function pdfLines(runs: readonly Run[], toPage: readonly number[], page: 
  * A PDF's text, its first pages only: what the apps' `readPdf` gives, for the same readers. A locked or broken
  * file is unreadable; one with no text of its own is a picture.
  */
-export async function readWebPdf(file: Blob): Promise<WebPdf> {
+export async function readWebPdf(file: Blob, stop?: AbortSignal): Promise<WebPdf> {
   GlobalWorkerOptions.workerSrc = workerUrl;
   const task = getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
@@ -95,19 +97,24 @@ export async function readWebPdf(file: Blob): Promise<WebPdf> {
     enableXfa: false,
     verbosity: 0,
   });
+  // Whoever stopped waiting ends the reading, and its worker with it.
+  stop?.addEventListener("abort", () => void task.destroy().catch(() => undefined), { once: true });
   try {
     const pdf = await task.promise;
     const pagesRead = Math.min(pdf.numPages, WEB_PDF_PAGES);
     const lines: ScanLine[] = [];
+    let bare = 0;
     for (let index = 0; index < pagesRead; index++) {
       const page = await pdf.getPage(index + 1);
       const { items } = await page.getTextContent();
       const runs = items.flatMap((item): Run[] => ("str" in item ? [item] : []));
-      lines.push(...pdfLines(runs, page.getViewport({ scale: 1 }).transform, index));
+      const own = pdfLines(runs, page.getViewport({ scale: 1 }).transform, index);
+      if (!own.length) bare++;
+      lines.push(...own);
       page.cleanup();
     }
     if (!lines.length) return { failed: "picture" };
-    return { text: { lines: level(lines), barcodes: [], pages: pdf.numPages, pagesRead } };
+    return { text: { lines: level(lines), barcodes: [], pages: pdf.numPages, pagesRead }, bare };
   } catch {
     return { failed: "unreadable" };
   } finally {

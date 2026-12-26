@@ -7,6 +7,7 @@ import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } 
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
+import { errorKind } from "./barcode";
 import { readBands } from "./pageStrips";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
@@ -19,11 +20,11 @@ import { sortScan } from "./sortScan";
  * has no other; the apps try it first, since it gives a report's table as its cells where the phone's reader
  * gives lines (`stillFrom`).
  */
-export const readWebPdf = (file: Blob) =>
+export const readWebPdf = (file: Blob, stop?: AbortSignal) =>
   // A chunk the page does without: offline before its first use, or after a release, it can't be had,
   // and the page stays as it is, with what was typed on it (no reload for it).
   optionalChunk(() => import("./webPdf")).then(
-    (reader) => reader.readWebPdf(file),
+    (reader) => reader.readWebPdf(file, stop),
     (): { failed: "noReader" } => ({ failed: "noReader" }),
   );
 
@@ -55,6 +56,32 @@ export const pastedStill = (pasted: string): Still => ({
   photo: false,
 });
 
+/** A PDF's own text for the apps, or null with the reason logged: the phone's reader then takes the file. */
+async function ownText(file: Blob): Promise<StillText | null> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const why = (reason: string) => {
+    console.warn("A PDF's own text wasn't used; the phone's reader takes the file", reason);
+    return null;
+  };
+  try {
+    const read = await Promise.race([
+      readWebPdf(file, stop.signal),
+      // A reader that never answers (a worker the app's web view won't start) mustn't hold the scan.
+      new Promise<"late">((done) => (timer = setTimeout(() => done("late"), OWN_TEXT_WAIT_MS))),
+    ]);
+    if (read === "late") return why("late");
+    if ("failed" in read) return why(read.failed);
+    return read.bare ? why("picturePages") : read.text;
+  } catch (error) {
+    return why(errorKind(error));
+  } finally {
+    clearTimeout(timer);
+    // Ends a reading nobody waits for; one that answered is over already.
+    stop.abort();
+  }
+}
+
 /** A file's text, or why there is none. It never throws: whatever fails on the way is `unreadable`. */
 export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | StillRefusal> =>
   prepareFile(picked)
@@ -71,14 +98,11 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
         return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
       }
       if (pdf) {
-        // A PDF's own text first: whatever fails there (no text of its own, a file it can't open, a reader
-        // that throws), the phone reads the pages, pictures included.
-        const own = await Promise.race([
-          readWebPdf(file).catch(() => null),
-          // A reader that never answers (a worker the app's web view won't start) mustn't hold the scan.
-          new Promise<null>((done) => setTimeout(() => done(null), OWN_TEXT_WAIT_MS)),
-        ]);
-        if (own && "text" in own) return { text: own.text, photo: false };
+        // A PDF's own text first, where every page read has some: with a page of pictures among them, no
+        // text at all, a file it can't open, a reader that can't be had or throws, or no answer in time, the
+        // phone reads the pages, pictures included. Why is logged: lines instead of cells is a worse reading.
+        const own = await ownText(file);
+        if (own) return { text: own, photo: false };
       }
       // A page's small print is read again in bands cut from the photo as it was taken (`picked`).
       const still = await (pdf

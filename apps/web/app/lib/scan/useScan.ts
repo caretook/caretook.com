@@ -591,7 +591,7 @@ export function useScan<Kind extends string>({
     live: phase === "live",
     /** Whether there is a camera to go back to. */
     hasCamera: !!followed,
-    /** Where nothing can scan, a PDF's own text can still be read: on the website, not in an old phone's app. */
+    /** Where nothing can scan, a PDF's own text can still be read: on the website, and in an old phone's app. */
     pdfOnly: !canCapture,
     busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
