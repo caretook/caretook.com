@@ -296,9 +296,9 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
     expect(["10 ml", null], rest).toContain(amountOf(`gave lactulose 10 ml ${rest}`));
   expect(["20 ml", null]).toContain(amountOf("gave lactulose with 240 ml water 20 ml"));
   expect(amountOf("gave metformin with 200 ml milk")).toBe("2 tablets");
-  // A word between the name and its amount changes nothing (B-4046).
-  for (const lead of ["at 8", "today", "this morning", "about", "with"])
-    expect(["15 ml", null], lead).toContain(amountOf(`gave lactulose ${lead} 15 ml water about 240 ml`));
+  // With a word between the name and its amount, nothing says which measure is the drink's: it asks (B-4046).
+  for (const lead of ["at 8", "today", "this morning"])
+    expect(amountOf(`gave lactulose ${lead} 15 ml water about 240 ml`), lead).toBeNull();
   // The dose's own count, before the name or after the drink, settles it (B-4047).
   expect(amountOf("gave 2 tablets of metformin 240 ml water")).toBe("2 tablets");
   expect(amountOf("gave 1 tablet metformin 1 tbsp applesauce")).toBe("1 tablet");
