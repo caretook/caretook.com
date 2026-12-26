@@ -250,8 +250,9 @@ describe("medicationListTarget", () => {
     expect(doubts("Visits", "3/4 Dr. Ann Nobody", "Lisinopril 10 mg - 1 tablet daily")).toEqual([]);
     // How to reach someone, whatever its words, where they name, point at and change nothing.
     expect(doubts(...ROWS, "Questions? Call the discharge nurse at 555-555-0142")).toEqual([null, null]);
-    // A place's name over the list is a word nobody knows: the page waits.
-    expect(doubts("Corner Pharmacy (555) 555-0142", ...ROWS)).toEqual(["page", "page"]);
+    // A place's name over the list says nothing of the rows under it.
+    expect(doubts("Corner Pharmacy (555) 555-0142", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Corner Pharmacy - 12 Main St - 555-555-0142", ...ROWS)).toEqual([null, null]);
     expect(doubts(...ROWS, "Call 555-555-0142 before the next dose of warfarin")).not.toContain(null);
     expect(doubts(...ROWS, "Dr. Nobody 555-555-0142 said to stop the top one")).not.toContain(null);
     expect(doubts(...ROWS, "Questions about your medicines? Call us at 555-555-0142")).toEqual([null, null]);
@@ -903,13 +904,17 @@ describe("medicationListTarget", () => {
     it.each([
       [
         "letters before each medicine",
-        typed("Medication list", "a. Lisinopril 10 mg tab, 1 po qd", "b. Metformin 500 mg tab, 1 po bid"),
+        typed(
+          "Example Rheumatology",
+          "a. Lisinopril 10 mg tab, 1 po qd",
+          "b. Metformin 500 mg tab, 1 po bid",
+        ),
         ["Lisinopril | 10 mg | 1 po qd | sure", "Metformin | 500 mg | 1 po bid | sure"],
       ],
       [
         "labels set off by a gap",
         typed(
-          "MEDICATION LIST",
+          "EXAMPLE CLINIC",
           "DRUG    Lisinopril 10 mg tablet",
           "USE     1 tablet every 12 hours",
           "DRUG    Metformin 500 mg tablet",
@@ -968,7 +973,7 @@ describe("medicationListTarget", () => {
       [
         "a till receipt's numbered lines",
         typed(
-          "** PRESCRIPTIONS **",
+          "** EXAMPLE CORNER PHARMACY **",
           "RX# 4410021  LISINOPRIL 10 MG TAB",
           "  TAKE 1 TABLET EVERY 12 HOURS",
           "  QTY 20            COPAY   $4.00",
@@ -985,7 +990,7 @@ describe("medicationListTarget", () => {
       [
         "the day before each medicine",
         typed(
-          "Dad's medications",
+          "Patient: S. Sample",
           "Mondays: lisinopril 10 mg, six small tablets",
           "Daily: metformin 500 mg, one tablet with breakfast",
         ),
