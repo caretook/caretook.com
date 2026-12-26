@@ -7,7 +7,7 @@ import type { LabSavePlan } from "~/lib/timeline/labScan";
 
 import { labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
-import { LAB_FLAGS, labTestKey } from "@caretook/data/schema";
+import { LAB_FLAGS } from "@caretook/data/schema";
 import { useState } from "react";
 import { ScanReview } from "~/components/scan";
 import { formatDate } from "~/lib/core/format";
@@ -23,6 +23,7 @@ import {
   labDaysAsked,
   labReviewFields,
   numberPicks,
+  labScanKey,
   numberReadings,
   offeredDay,
   planLabSave,
@@ -99,7 +100,7 @@ export function LabReportReview({
       isTwoWays(key, values, marks) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
     // Rows under two dates still asked about are no twins: each has its own date, whatever day it is.
-    same: ({ name, day, dayAsked }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? dayAsked ?? ""}` : ""),
+    same: ({ name, day, dayAsked }) => (name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? ""}` : ""),
   };
   const count = found.length;
   const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];

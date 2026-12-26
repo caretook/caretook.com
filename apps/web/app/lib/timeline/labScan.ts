@@ -6,6 +6,7 @@ import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labR
 
 import { labDay, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
+import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
 // A scanned lab report on its way into an entry's values. Pure. What was scanned is read by the by-hand
@@ -24,6 +25,12 @@ export const isMaybeLabs = (rows: readonly ScanRow[]) =>
   rows.filter(({ doubt }) => !doubt || doubt === "past").length < 2;
 
 type Values = Partial<Record<LabKey, string>>;
+
+/**
+ * What makes two names one test to a scan: `labTestKey`, and no accents, which one lab prints and another
+ * leaves out ("Ácido úrico", "ACIDO URICO"). For the scan's comparing only: what is stored keeps its own key.
+ */
+export const labScanKey = (name: string) => labTestKey(name).normalize("NFD").replace(/\p{M}/gu, "");
 
 /** The fields a row opens to in the review, named as the by-hand sheet names them. */
 export const labReviewFields = (
@@ -227,12 +234,12 @@ export function offeredDay(
   const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
   const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
     !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
-  const names = new Set(found.filter(sureDay).map(({ reading }) => labTestKey(reading.values.name ?? "")));
+  const names = new Set(found.filter(sureDay).map(({ reading }) => labScanKey(reading.values.name ?? "")));
   const beside =
     days.length === 1 &&
     !asking &&
     found.every((row) => !row.reading.values.day || sureDay(row)) &&
-    dayless.every(({ reading }) => !names.has(labTestKey(reading.values.name ?? "")))
+    dayless.every(({ reading }) => !names.has(labScanKey(reading.values.name ?? "")))
       ? days[0]
       : undefined;
   const own = new Set(dayless.map(({ reading }) => reading.values.dayOffer ?? ""));
@@ -293,7 +300,7 @@ export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): 
 };
 
 /** A test on a day, as "already here" compares them. */
-const onDay = (name: string, day: string) => `${labTestKey(name)}\n${day}`;
+const onDay = (name: string, day: string) => `${labScanKey(name)}\n${day}`;
 
 /** The group's values as "already here" asks for them: each test on each day it has a value. */
 export const labsOnDays = (history: readonly { name: string; day: string }[]): ReadonlySet<string> =>
@@ -301,7 +308,8 @@ export const labsOnDays = (history: readonly { name: string; day: string }[]): R
 
 /**
  * Whether a scanned value is here already: the entry in hand holds the test (an entry holds a test once,
- * whatever day the page prints), or the group has a value for that test on that day in any Lab results entry.
+ * whatever day the page prints) and the row would go into it (not `apart`, `labApart`), or the group has a
+ * value for that test on that day in any Lab results entry.
  */
 export const isLabHere = (
   values: Values,
@@ -309,7 +317,7 @@ export const isLabHere = (
   onDays: ReadonlySet<string> = new Set(),
 ) =>
   !!values.name?.trim() &&
-  (results.some((result) => labTestKey(result.name) === labTestKey(values.name!)) ||
+  ((!apart && results.some((result) => labScanKey(result.name) === labScanKey(values.name!))) ||
     (!!values.day && onDays.has(onDay(values.name, values.day))));
 
 /** What a save is to write, or the row that stops it. */
@@ -326,6 +334,7 @@ export type LabSavePlan =
   | { failed: string; row?: number };
 
 /**
+  apart = false,
  * A save of the ticked rows, planned: each read through the by-hand form's reader and held to the values' own
  * rules; or the first row the form would refuse, with its message.
  *
