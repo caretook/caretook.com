@@ -81,10 +81,17 @@ describe("a refusal", () => {
     expect(hoursOf("Refused metformin at 6am, then took it at 8am")).toEqual(["Fri 8 AM"]);
     expect(hoursOf("Refused metformin yesterday at 6am, took it at 8am")).toEqual(["Thu 8 AM"]);
     expect(hoursOf("Refused metformin at 6am then took it")).toEqual(["Fri 6 AM"]);
+    expect(hoursOf("Refused metformin at 6am but took it before her appointment at 8am")).toEqual([
+      "Fri 6 AM",
+    ]);
   });
   test("keeps a second dose beside it", () => {
     for (const which of ["second dose of metformin later", "evening metformin", "next dose of metformin"])
       expect(doses(`Refused metformin but took her ${which}`), which).toEqual([REFUSED, GIVEN]);
+  });
+  test("keeps no second dose that was never or only maybe given", () => {
+    for (const told of ["she never took", "she might have taken", "she will be given"])
+      expect(doses(`refused metformin but ${told} her second dose of metformin`), told).toEqual([REFUSED]);
   });
   test("is only of what it names", () => {
     expect(doses("she said no to lisinopril but swallowed the lactulose, gave it")).toEqual([
@@ -161,6 +168,16 @@ describe("a given dose", () => {
     ])
       expect(doses(`gave a tylenol${rest}`), rest).toEqual(["Tylenol given 2 tablets"]);
     expect(doses("gave a tylenol, 2 tablets")).toEqual(["Tylenol given 2 tablets"]);
+    const liquid = { id: "Liquid", name: "Tylenol", strength: null, dose: "15 ml" };
+    const both = parseQuickEntry("gave a tylenol", {
+      ...context,
+      medications: [...context.medications, liquid],
+    });
+    expect(
+      both.parts[0]!.readings.flatMap((r) =>
+        r.actions.flatMap((a) => (a.type === "logDose" ? [a.amount] : [])),
+      ),
+    ).toEqual(expect.arrayContaining(["1 tablet", "15 ml"]));
     expect(doses("gave her a lactulose")).toEqual(["Lactulose given 15 ml"]);
   });
   test("never has another's amount", () => {
@@ -181,7 +198,12 @@ test("what left the body is no drink", () => {
       best(line).map((r) => r.kind),
       line,
     ).toEqual(["note"]);
-  for (const drink of ["juice 300 ml", "blood orange juice 300 ml"])
+  for (const drink of [
+    "juice 300 ml",
+    "blood orange juice 300 ml",
+    "water 8 oz before blood test",
+    "juice 4 oz for low blood sugar",
+  ])
     expect(
       best(drink).map((r) => r.kind),
       drink,
