@@ -21,6 +21,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "photo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise)
@@ -174,6 +175,28 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.host?.removeScanner()
             call.resolve()
         }
+    }
+
+    /// One still from the live scanner's own camera, as a JPEG (base64) with its size in pixels as it stands
+    /// upright: the page draws over the live view, so a photo taken here is aimed by what the page shows. In
+    /// memory only, handed to the page and dropped. `failed`: `none` when no scanner runs or the iOS is before 17.
+    @objc func photo(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let photo = await self.livePhoto(), let data = photo.jpegData(compressionQuality: 0.9) else {
+                return call.resolve(["failed": "none"])
+            }
+            call.resolve([
+                "data": data.base64EncodedString(),
+                "width": Int((photo.size.width * photo.scale).rounded()),
+                "height": Int((photo.size.height * photo.scale).rounded())
+            ])
+        }
+    }
+
+    /// The live scanner's still, or nil when none runs or the iOS is before 17.
+    @MainActor func livePhoto() async -> UIImage? {
+        guard #available(iOS 17, *), let scanner else { return nil }
+        return try? await scanner.capturePhoto()
     }
 
     /// The scan ended by itself: the app left, or the camera went away.
@@ -565,14 +588,3 @@ private extension CGImagePropertyOrientation {
         }
     }
 }
-
-#if LABEL_CHECK
-extension TextCapture {
-    /// For the label check's own build alone (LivePhoto.swift): one still from the live scanner's camera, or nil
-    /// when none runs or the iOS is before 17.
-    @MainActor func livePhoto() async -> UIImage? {
-        guard #available(iOS 17, *), let scanner else { return nil }
-        return try? await scanner.capturePhoto()
-    }
-}
-#endif

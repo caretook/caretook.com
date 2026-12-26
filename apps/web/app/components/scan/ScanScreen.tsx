@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings } from "~/lib/native/textCapture";
+import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
@@ -19,6 +19,15 @@ import { ScanOutline } from "./ScanOutline";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
+/**
+ * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
+ * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
+ * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
+ * some smaller camera's, and the phone's own opens.
+ */
+export const STILL_PIXELS = 9_000_000;
+/** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
+export const STILL_WAIT_MS = 4000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -177,6 +186,45 @@ function Screen<Kind extends string>({
     setShot(input === photo.current);
     take(one);
   };
+  /**
+   * Take a photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
+   * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
+   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
+   * opens the phone's camera as before, and so does every tap after it.
+   */
+  const noStill = useRef(false);
+  const [shooting, setShooting] = useState(false);
+  // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
+  // was left, cancelled or started over (`turn`) is dropped unread.
+  const inShoot = useRef(false);
+  const turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
+  const liveNow = useRef(running);
+  useEffect(() => void (liveNow.current = running), [running]);
+  const shoot = async () => {
+    if (inShoot.current) return;
+    if (!running || noStill.current) return photo.current?.click();
+    inShoot.current = true;
+    setShooting(true);
+    const mine = ++turn.current;
+    let waited: ReturnType<typeof setTimeout> | undefined;
+    const still = await Promise.race([
+      takeStill(),
+      new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
+    ]);
+    clearTimeout(waited);
+    inShoot.current = false;
+    if (mine !== turn.current) return;
+    setShooting(false);
+    // The camera went meanwhile (cancelled, stopped): nothing is read, and nothing opens over what came next.
+    if (!liveNow.current) return;
+    if (!still || still.pixels < STILL_PIXELS) {
+      noStill.current = true;
+      return photo.current?.click();
+    }
+    setShot(true);
+    take(still.picture);
+  };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
@@ -250,7 +298,15 @@ function Screen<Kind extends string>({
     if (to === "picked") change.current?.focus();
   }, [changing]);
   const startOver = hasCamera && (
-    <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
+    <Button
+      disabled={note.kind === "sorting"}
+      onClick={() => {
+        // A still on its way is of what was started over from: dropped when it comes.
+        turn.current++;
+        setShooting(false);
+        scan.startOver();
+      }}
+    >
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -438,7 +494,7 @@ function Screen<Kind extends string>({
                 ) : (
                   <>
                     {photoInput}
-                    <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                    <Button icon={Camera} disabled={busy || shooting} onClick={() => void shoot()}>
                       {t("photo")}
                     </Button>
                   </>
@@ -682,8 +738,8 @@ function Screen<Kind extends string>({
                   variant={photoLeads ? "primary" : undefined}
                   data-scan-leads={photoLeads ? "" : undefined}
                   className={WAY}
-                  disabled={busy}
-                  onClick={() => photo.current?.click()}
+                  disabled={busy || shooting}
+                  onClick={() => void shoot()}
                 >
                   {t("photo")}
                 </Button>
@@ -714,8 +770,8 @@ function Screen<Kind extends string>({
                   <Button
                     variant="primary"
                     icon={Camera}
-                    disabled={busy}
-                    onClick={() => photo.current?.click()}
+                    disabled={busy || shooting}
+                    onClick={() => void shoot()}
                   >
                     {t("photo")}
                   </Button>
