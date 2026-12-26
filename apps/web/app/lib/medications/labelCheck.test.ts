@@ -1,7 +1,7 @@
 import type { PickableProvider } from "~/lib/providers/providerPicker";
 
 import { describe, expect, test } from "vitest";
-import { labelRow, unlinked } from "./labelCheck";
+import { checkedInput, labelRow, unlinked } from "./labelCheck";
 
 const contact = (id: string, name: string, type: PickableProvider["type"]) =>
   ({ id, name, type, deletedAt: null }) as PickableProvider;
@@ -38,6 +38,11 @@ describe("the printed row beside a value in hand", () => {
     prescriberName: "Dr. R. Placeholder",
     pharmacyName: null,
   };
+
+  test("a label that says no type is saved as the form would start it, a prescription; a said type stands", () => {
+    expect(checkedInput(scanned, []).type).toBe("prescription");
+    expect(checkedInput({ ...scanned, type: "otc" }, []).type).toBe("otc");
+  });
 
   test("each value has the row(s) it was read from, a contact's under the check's own key", () => {
     const row = labelRow({
