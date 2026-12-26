@@ -1,6 +1,6 @@
 import type { Reading, ScanField, ScanLine } from "@caretook/data/domain";
 
-import { FEW_WORDS, viewWords } from "@caretook/data/domain";
+import { FEW_WORDS, scanWords } from "@caretook/data/domain";
 
 /**
  * How long no label may be in view before the next one may be another's. A bottle turned in the hand was out of
@@ -45,7 +45,7 @@ export function oneRecord<Key extends string>() {
       at: number,
       alone: () => Reading<Key>,
     ) {
-      const seen = viewWords({ lines: view });
+      const seen = scanWords({ lines: view });
       const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
       const named = fields.some(({ key, marks: isMark }) => isMark && had[key] !== undefined);
       const gone = () => goneSince !== null && at - goneSince >= LABEL_GONE_MS;

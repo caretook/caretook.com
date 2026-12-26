@@ -2,7 +2,7 @@ import type { Reading, ScanTarget, ScanText } from "@caretook/data/domain";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { ScanRecording } from "./recording";
 
-import { cueStep, hasEnough, NOT_CUED, scanTokens, viewWords } from "@caretook/data/domain";
+import { cueStep, hasEnough, NOT_CUED, scanTokens, scanWords } from "@caretook/data/domain";
 import { liveReading } from "./liveReading";
 import { scoreField } from "./scoreScan";
 
@@ -223,7 +223,7 @@ export function replayBand<Key extends string>(
         )
           dropped.add(key);
     if (!green && hasEnough(target.fields, last)) [greenAt, green] = [at, last];
-    const step = cueStep(target.fields, last, cued, at, viewWords(view));
+    const step = cueStep(target.fields, last, cued, at, scanWords(view));
     if (step.shows === "ready") readyAt ??= at;
     cued = step.cued;
     if (!band && step.shows === "enough") {

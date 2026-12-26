@@ -116,6 +116,24 @@ describe("reviewRows", () => {
   });
 });
 
+describe("an edit that says something of the row's other values", () => {
+  it("is asked of the edited row alone: what it names is in doubt, and the tick goes", () => {
+    const rules: ReviewRules<Key> = {
+      ...RULES,
+      edited: (values, key) => ({ values, unsure: key === "name" ? ["strength"] : [] }),
+    };
+    const opened = reviewRows([row("Lisinopril", "10 mg"), row("Losartan", "50 mg")], rules);
+    const [edited, other] = editRow(opened, 0, "name", "Lisinopril HCT", rules);
+    expect(edited).toMatchObject({ ticked: false, unsure: ["strength"], doubt: "unsure", byField: true });
+    expect(other).toEqual(opened[1]);
+    // Answered, the row is as it was.
+    expect(editRow([edited!, other!], 0, "strength", "12.5 mg", rules)[0]).toMatchObject({
+      ticked: true,
+      doubt: null,
+    });
+  });
+});
+
 describe("Tick all", () => {
   const PAGE = [
     row("Lisinopril", "10 mg"),

@@ -4,6 +4,7 @@
 //
 //   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]
 //   node scripts/build/native.mjs <ios|android> --release --server staging|production
+//   node scripts/build/native.mjs ios --release --unsigned-archive --server staging|production
 //   node scripts/build/native.mjs <ios|android> --label-check
 //   node scripts/build/native.mjs ios --try --server staging
 //   (pnpm native:ios, pnpm native:android)
@@ -21,6 +22,9 @@
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
 // Android makes a signed bundle (the upload key from env) to upload to Play.
+// With --unsigned-archive an iOS release stops at the archive, with no signature and
+// nothing sent to Apple: GitHub's build (.github/workflows/testflight-archive.yml),
+// which scripts/build/testflight.mjs signs and exports on a Mac.
 // --try makes the whole app as an app of its own beside Caretook ("Caretook try",
 // iOS only, against a deployed server, never a release): work on a branch tried on
 // a phone before it lands. Unsigned too with LABEL_CHECK_UNSIGNED=1 (GitHub's
@@ -87,6 +91,10 @@ export function parseArgs(argv) {
       options.release = true;
       continue;
     }
+    if (flag === "--unsigned-archive") {
+      options.unsignedArchive = true;
+      continue;
+    }
     if (flag === "--label-check") {
       options.labelCheck = true;
       continue;
@@ -103,6 +111,8 @@ export function parseArgs(argv) {
     else throw new Error(`unknown or incomplete option: ${flag}${value ? ` ${value}` : ""}`);
   }
   if (options.release && options.labelCheck) throw new Error("--label-check is never a release");
+  if (options.unsignedArchive && (platform !== "ios" || !options.release))
+    throw new Error("--unsigned-archive is an iOS --release");
   if (options.try && (options.release || options.labelCheck))
     throw new Error("--try is never a release nor the label check");
   if (options.try && (platform !== "ios" || !named || options.server === "dev"))
@@ -126,20 +136,23 @@ export const ANDROID_UPLOAD_KEY_ENV = [
   "ANDROID_UPLOAD_KEY_PASSWORD",
 ];
 
+/** What makes an iOS build with no signature: GitHub's, which has no certificate. */
+const UNSIGNED = ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="];
+
 /**
  * The commands a release runs after the sync, in `web` (apps/web), as
  * `[command, args, cwd]`. Throws on what would make a useless upload: an
  * Android build without its upload key or google-services.json (no push).
  */
-export function releaseSteps({ platform, number, web, env, hasGoogleServices, xcode = 0 }) {
+export function releaseSteps({ platform, number, web, env, hasGoogleServices, xcode = 0, unsignedArchive = false }) {
   if (platform === "ios") {
     const archive = `build/release/ios-${number}.xcarchive`;
     const project = ["-project", "ios/App/App.xcodeproj"];
-    return [
+    const steps = [
       [
         "xcodebuild",
         [...project, "-scheme", "App", "-configuration", "Release", "-destination", "generic/platform=iOS",
-          "-archivePath", archive, "-allowProvisioningUpdates", "archive",
+          "-archivePath", archive, ...(unsignedArchive ? UNSIGNED : ["-allowProvisioningUpdates"]), "archive",
           ...(swiftConditions({ xcode }) ? [`APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`] : []),
           `CURRENT_PROJECT_VERSION=${number}`],
         web,
@@ -151,6 +164,7 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices, xc
         web,
       ],
     ];
+    return unsignedArchive ? steps.slice(0, 1) : steps;
   }
   const missing = ANDROID_UPLOAD_KEY_ENV.filter((name) => !env[name]?.trim());
   if (missing.length) throw new Error(`an Android release needs the upload key: ${missing.join(", ")} (ops/native-apps.md)`);
@@ -187,9 +201,7 @@ export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = 
           "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
           // GitHub's build has no certificate and makes no signature: this Mac signs what it built
           // (.github/workflows/label-check-build.yml).
-          ...(unsigned
-            ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
-            : ["-allowProvisioningUpdates"]),
+          ...(unsigned ? UNSIGNED : ["-allowProvisioningUpdates"]),
           "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
           "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
           // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
@@ -207,9 +219,7 @@ export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
   "xcodebuild",
   ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
     "-destination", "generic/platform=iOS", "-derivedDataPath", "build/scan-try",
-    ...(unsigned
-      ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
-      : ["-allowProvisioningUpdates"]),
+    ...(unsigned ? UNSIGNED : ["-allowProvisioningUpdates"]),
     "-quiet", "build", `APP_ID=${TRY_ID}`,
     "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Caretook try",
     // Never the label check's own Swift; the phone's own model only by Xcode's version, as in every build.
@@ -247,6 +257,18 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
   return deployed;
 }
 
+/**
+ * Makes the app's web part in `web`/build/native/client (its path is the answer): every step of it, before
+ * `cap sync`, for the build here and for the one laid into GitHub's archive (scripts/build/testflight.mjs).
+ */
+export function buildWebPart({ web, env, run }) {
+  const client = `${web}build/native/client`;
+  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
+  copyFileSync(`${web}native-data/barcodes.bin`, `${client}/barcodes.bin`);
+  return client;
+}
+
 const run = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -272,9 +294,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
-  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
-  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
-  copyFileSync(`${web}native-data/barcodes.bin`, `${web}build/native/client/barcodes.bin`);
+  buildWebPart({ web, env, run });
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
@@ -303,6 +323,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         env,
         hasGoogleServices: existsSync(`${web}android/app/google-services.json`),
         xcode: options.platform === "ios" ? xcodeMajor() : 0,
+        unsignedArchive: options.unsignedArchive,
       });
     } catch (error) {
       console.error(error.message);

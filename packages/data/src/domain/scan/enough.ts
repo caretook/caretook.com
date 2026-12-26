@@ -1,14 +1,7 @@
-import type { ScanText } from "./scanText";
 import type { Reading, ScanField } from "./target";
-
-import { scanTokens } from "./scanText";
 
 /** Fewer words than this in view say nothing of what it is: a picture blurred or moving shows next to none. */
 export const FEW_WORDS = 4;
-/** The words in view, but for the shortest: what a scan judges a view by. */
-export const viewWords = (text: Pick<ScanText, "lines">): string[] =>
-  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
-
 /** How long after the first field is read a scan waits before it says to turn it on. */
 export const TURN_AFTER_MS = 3000;
 
@@ -196,7 +189,7 @@ const sideStep = (was: Cued, words: readonly string[], at: number) => {
  * - Something the form most needs empty: `missing` after the same quiet, reading on (the user, a first bottle: "It
  *   jammed up on first scan here"). It buzzes once a scan.
  *
- * `view`: the words in view (`viewWords`). With few, the picture is blurred or moving: it hasn't looked yet, so the quiet doesn't count while
+ * `view`: the words in view (`scanWords`). With few, the picture is blurred or moving: it hasn't looked yet, so the quiet doesn't count while
  * something needed is empty. Shown none for `FAR_AFTER_MS` after its first read, with anything looked for empty, it
  * says to hold it farther away (`far`) until words come back; nothing tells a blurred picture from an empty one, so
  * it is only said, like the cue to turn.

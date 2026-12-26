@@ -144,6 +144,19 @@ describe("native release build", () => {
     expect(steps[1][1]).toContain("ios/ExportOptions.plist");
   });
 
+  it("stops at an unsigned archive when asked, sending nothing to Apple, on iOS alone", () => {
+    const args = parseArgs(["ios", "--release", "--unsigned-archive", "--server", "staging"]);
+    const steps = releaseSteps({ ...args, number: 512, web: "/web/", env: {}, xcode: 27 });
+    expect(steps).toHaveLength(1);
+    expect(steps[0][1]).toEqual(
+      expect.arrayContaining(["archive", "CODE_SIGNING_ALLOWED=NO", "APP_SWIFT_CONDITIONS=IMAGE_MODEL"]),
+    );
+    expect(steps.flat(2)).not.toContain("-exportArchive");
+    expect(steps.flat(2)).not.toContain("-allowProvisioningUpdates");
+    expect(() => parseArgs(["ios", "--unsigned-archive", "--server", "staging"])).toThrow("iOS --release");
+    expect(() => parseArgs(["android", "--release", "--unsigned-archive", "--server", "staging"])).toThrow("iOS --release");
+  });
+
   it("bundles an Android build signed with the upload key, and refuses one without the key or push", () => {
     expect(releaseSteps({ platform: "android", number: 512, web: "/web/", env: KEY, hasGoogleServices: true })).toEqual([
       ["./gradlew", ["bundleRelease", "-PcaretookVersionCode=512"], "/web/android"],

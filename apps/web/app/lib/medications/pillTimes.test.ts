@@ -73,6 +73,14 @@ it("shows a schedule as times of day only when they say all of it", () => {
   ).toBeNull();
 });
 
+it("shows no time of day for a med time it wouldn't post, where two have the name in two languages", () => {
+  const both = [pass("p-en", "Morning", "07:00"), pass("p-es", "Mañana", "08:00")];
+  const on = (passId: string) => pillChoice({ type: "scheduled", slots: [{ passId }] }, both);
+  expect(pillSlots(["morning"], both, LABELS).morning).toEqual({ passId: "p-en" });
+  expect(on("p-en")).toEqual({ pills: ["morning"], asNeeded: false });
+  expect(on("p-es")).toBeNull();
+});
+
 it("knows each time of day by its name in every language's catalog", () => {
   for (const pill of PILLS)
     expect(PILL_NAMES[pill]).toEqual([medications.text.pills[pill], spanish.text.pills[pill]]);

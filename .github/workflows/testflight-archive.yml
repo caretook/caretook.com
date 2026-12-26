@@ -1,0 +1,53 @@
+# Archives the iPhone app for TestFlight UNSIGNED with Xcode 27 (ops/native-apps.md, "A TestFlight file with the
+# device reader"): the Mac that signs it has an older Xcode, which can't compile the phone's own model reading a
+# photo of a device's screen (IMAGE_MODEL, apps/web/ios/App/App/DisplayPhoto.swift). Code only: no secret,
+# certificate, profile or sync address is read here, and nothing is sent to Apple. That Mac lays in the web part
+# with the real address and signs (scripts/build/testflight.mjs).
+#
+# It runs by hand, or on a push to a `testflight/` branch: push the commit to build there, then delete the branch.
+# Never for a pull request. The runner is the standard `xcode-27`, free for a public repo: never a larger one.
+#
+# Secrets: none.
+name: TestFlight archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - testflight/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-archive-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+      - uses: ./.github/actions/setup
+      - name: Archive, unsigned
+        env:
+          VITE_POWERSYNC_URL: https://placeholder.invalid
+        run: node scripts/build/native.mjs ios --release --unsigned-archive --server staging
+      - name: Pack
+        run: |
+          mkdir "$RUNNER_TEMP/archive"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/archive/archive-commit.txt"
+          cd apps/web/build/release
+          ditto -c -k --keepParent ios-*.xcarchive "$RUNNER_TEMP/archive/archive.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: caretook-archive-unsigned
+          path: ${{ runner.temp }}/archive
+          retention-days: 7

@@ -148,8 +148,71 @@ describe("a dose with no medicine", () => {
     },
   );
 
+  test.each([
+    "Glucose is 126 milligrams per deciliter",
+    "Her sugar was 126 mg per dL",
+    "Blood sugar 126mg/dL",
+    "126 milligrams per deciliter",
+    "Her sugar was 126 milligrams a decilitre",
+  ])("a sugar reading's unit, said or written, is no dose: %s", (line) => {
+    expect(doubts(line)).toEqual([]);
+  });
+
+  test("a dose said beside a sugar reading in words is still asked about", () => {
+    expect(doubts("Sugar 126 milligrams per deciliter, gave 10 mg")).toMatchObject([{ kind: "noMedicine" }]);
+  });
+
   test("is not asked beside a question that already names a medicine", () => {
     expect(doubts("Gave metforman 500 mg").map((doubt) => doubt.kind)).toEqual(["otherMedicine"]);
+  });
+});
+
+describe("a half after a reading", () => {
+  test.each([
+    ["She weighs 172 and a half", "172 and a half", "172.5"],
+    ["She weighs 172, and a half", "172, and a half", "172.5"],
+    ["She weighs 172 1/2", "172 1/2", "172.5"],
+    ["She weighs 172½ today", "172½", "172.5"],
+    ["She weighs 172 and 1/2 pounds", "172 and 1/2", "172.5"],
+    ["She weighs 172 pounds and a half", "172 pounds and a half", "172.5 pounds"],
+    ["Her temp is 99 1/2 at 8", "99 1/2", "99.5"],
+    ["She weighs 172 and a half fasting", "172 and a half", "172.5"],
+    ["She weighs 172 and a half and ate lunch", "172 and a half", "172.5"],
+    ["Slept 7 and a half hours", "7 and a half", "7.5"],
+  ])("is asked about, with the number it makes: %s", (line, heard, name) => {
+    const start = line.indexOf(heard);
+    expect(doubts(line)).toEqual([{ kind: "half", heard, start, end: start + heard.length, names: [name] }]);
+  });
+
+  test("one is asked about though the line has the same reading, whole, already", () => {
+    expect(doubts("Weight 172.5 this morning, weight 172 and a half tonight")).toMatchObject([
+      { kind: "half" },
+    ]);
+  });
+
+  test("each is asked about in its own place", () => {
+    const line = "Gave metformin at 8\nWeight 172 and a half, temp 99 and a half";
+    expect(doubts(line)).toMatchObject([
+      { kind: "half", start: line.indexOf("172"), names: ["172.5"] },
+      { kind: "half", start: line.indexOf("99"), names: ["99.5"] },
+    ]);
+  });
+
+  test.each([
+    // A dose's half, a time's, a date's and a note's: the reading beside it is whole.
+    "Weight 172 and a half tablet of metformin",
+    "Pulse 72, 1/2 tablet metformin",
+    "Pulse 72 an hour and a half ago",
+    "Weight 172 2 and a half hours ago",
+    "Weight 172 1/2/26",
+    "Walked 2 and a half miles",
+    // A half of something named is that thing's.
+    "Weight 172, and a half cup of water",
+    "Weight 172 and a half sandwich",
+    "Weight 172 and half of her lunch",
+    "She weighs 172.5",
+  ])("is not asked about where no reading lost it: %s", (line) => {
+    expect(doubts(line)).toEqual([]);
   });
 });
 

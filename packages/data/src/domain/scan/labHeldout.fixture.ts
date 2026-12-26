@@ -1,6 +1,7 @@
 import type { LabFixturePage, LabFixtureRow } from "./labPages.fixture";
 import type { ScanLine } from "./scanText";
 
+import { LAB_HELDOUT_LAYOUTS } from "./labHeldoutLayouts.fixture";
 import { at, typed } from "./labPages.fixture";
 
 // Made-up lab reports held out from the rules: written before the rules by someone who never read them, their
@@ -414,4 +415,5 @@ Page 1 of 1
       v("Hemoglobin", "13.9", "g/dL", ["12.0", "16.0"]),
     ),
   },
+  ...LAB_HELDOUT_LAYOUTS,
 ];

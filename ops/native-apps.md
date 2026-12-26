@@ -157,3 +157,20 @@ Release builds go against staging (`--server staging`): testers use fictional gr
 
 - **iPhone:** `VITE_POWERSYNC_URL=<staging's> pnpm native:ios --release --server staging` archives and uploads to App Store Connect (`ios/ExportOptions.plist`; Xcode's signed-in account, automatic signing; the token's push host is production). After processing (about 15 minutes) the build is in App Store Connect → TestFlight: add an **Internal Testing** group, add testers by Apple ID, tick the build. Testers install TestFlight and accept the email. Encryption is declared exempt (HTTPS only, `ITSAppUsesNonExemptEncryption`), so there's no question per build.
 - **Android:** once, make an upload key and keep it (and its passwords) in the password manager: `keytool -genkeypair -v -keystore ~/caretook-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`. Then, with `ANDROID_UPLOAD_KEYSTORE` (its path), `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD` in the shell: `VITE_POWERSYNC_URL=<staging's> pnpm native:android --release --server staging` makes `apps/web/android/app/build/outputs/bundle/release/app-release.aab` (it refuses without the key or `google-services.json`). Play Console → Test and release → Testing → **Internal testing** → Create release: accept **Play App Signing**, upload the bundle, save and roll out; under Testers make a list of tester emails and send them the opt-in link. Then add Play's app-signing key's SHA-256 (Setup → App signing) to staging's `ANDROID_CERT_SHA256`, comma-separated beside the debug one, so App Links open the installed build.
+
+### A TestFlight file with the device reader
+
+The reader of a device's display needs Xcode 27 (_The app's own display reader, and Xcode 27_, above). Until this Mac has it, GitHub makes the app and this Mac signs it. Nothing below but the last step sends anything to Apple.
+
+1. **Archive on GitHub:** push the commit to build to a branch of its own, `git push origin <commit>:refs/heads/testflight/<name>`. `testflight-archive.yml` makes the artifact `caretook-archive-unsigned` (free runner, no secret, a placeholder for the sync address). Delete the branch once it is built.
+2. **Fetch it:** `gh run download <run> -n caretook-archive-unsigned -D <new empty folder>`.
+3. **Make the file,** in a clean checkout of that commit: `VITE_POWERSYNC_URL=<staging's> node scripts/build/testflight.mjs <folder> --profile "<the App Store profile's name>"`. It builds the web part with the real address and Apple's production push host, lays it in, signs, exports an `.ipa` in `apps/web/build/testflight/` and opens it again to check: Xcode 27, the reader, the push right and web links, no placeholder left. `--debugging` runs the same steps with the development certificate, for a trial; that file is never for TestFlight.
+4. **Upload, the user's own step:** Apple's **Transporter** app (free, Mac App Store): sign in, drop the `.ipa` in, Deliver. Then TestFlight as below.
+
+Step 3 needs, once, made by the user (agents make nothing in the Apple account, and the script never lets Xcode):
+
+- **The certificate:** Xcode → Settings → Accounts (sign in again if it asks) → the team → Manage Certificates → + → **Apple Distribution**.
+- **The profile:** developer.apple.com → Certificates, Identifiers & Profiles → Profiles → + → Distribution, **App Store Connect** → `com.caretook.app` → that certificate → a name → Download, then double-click the file. Xcode's own managed profiles won't do: the export refuses them.
+- **The app's record** in App Store Connect (hand-off c, part 3), before the upload.
+
+**Tried 2026-12-26 (B-4051):** Xcode 27.2's archive, signed and exported here by Xcode 26.3 with `--debugging`, passed every check. Unproven until the first real one: the App Store signature with the production push right, Apple taking the upload, and the reader working on a tester's phone from it.

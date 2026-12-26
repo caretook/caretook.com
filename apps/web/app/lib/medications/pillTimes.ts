@@ -25,6 +25,9 @@ export const PILL_NAMES: Record<Pill, readonly string[]> = {
   bedtime: ["Bedtime", "Al acostarse"],
 };
 
+/** The live med time of its name at a clock time: the one a chosen time of day posts. */
+const clockPass = (same: readonly PassLike[]) => same.find((p) => !p.timing);
+
 const named = (pill: Pill, passes: readonly PassLike[]) =>
   passes.filter(
     (p) => !p.deletedAt && PILL_NAMES[pill].some((name) => passNameKey(name) === passNameKey(p.name)),
@@ -54,7 +57,7 @@ export function pillSlots(
   for (const pill of PILLS) {
     if (!chosen.includes(pill)) continue;
     const same = named(pill, passes);
-    const at = same.find((p) => !p.timing);
+    const at = clockPass(same);
     if (at) slots[pill] = { passId: at.id };
     else if (same.length > 0 || room <= 0) slots[pill] = { time: PILL_TIMES[pill], name: "" };
     else {
@@ -71,7 +74,7 @@ export type PillChoice = { pills: readonly Pill[]; asNeeded: boolean };
 /**
  * A schedule as times of day, or null when they can't show it: every few
  * hours, as needed with a limit or a med time, an amount of its own on a time, a med time
- * that is no time of day, or a clock time that isn't one's usual time. None
+ * that is no time of day (or that `pillSlots` wouldn't post for it, another having the name too), or a clock time that isn't one's usual time. None
  * (a new medication) and unknown are nothing chosen.
  */
 export function pillChoice(
@@ -86,8 +89,8 @@ export function pillChoice(
   for (const slot of schedule.slots) {
     if (slot.amount) return null;
     const pill = isPassSlot(slot)
-      ? PILLS.find((p) => named(p, passes).some((pass) => pass.id === slot.passId && !pass.timing))
-      : PILLS.find((p) => PILL_TIMES[p] === slot.time && !named(p, passes).some((pass) => !pass.timing));
+      ? PILLS.find((p) => clockPass(named(p, passes))?.id === slot.passId)
+      : PILLS.find((p) => PILL_TIMES[p] === slot.time && !clockPass(named(p, passes)));
     if (!pill || pills.has(pill)) return null;
     pills.add(pill);
   }

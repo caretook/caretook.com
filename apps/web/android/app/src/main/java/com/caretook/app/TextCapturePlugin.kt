@@ -305,12 +305,14 @@ class TextCapturePlugin : Plugin() {
         theReader().readPicture(bytes)?.let { page -> said(page.lines.map { it to RectF(it.box) }, page.codes) }
     }
 
+    /** Every page is drawn and read here (`drawn`), so the pages the app names as pictures are too. */
     @PluginMethod
     fun readPdf(call: PluginCall) = readStill(call) { bytes ->
         val (page, pages) = theReader().readPdf(bytes, MOST_PAGES)
         said(page.lines.map { it to RectF(it.box) }, page.codes)
             .put("pages", pages)
             .put("pagesRead", minOf(pages, MOST_PAGES))
+            .put("drawn", true)
     }
 
     private fun readStill(call: PluginCall, read: (ByteArray) -> JSObject?) {

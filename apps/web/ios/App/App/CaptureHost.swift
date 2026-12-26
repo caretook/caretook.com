@@ -10,6 +10,7 @@ class CaptureHostController: UIViewController {
     /// Where the page shows the camera, in its own points.
     private var window = CGRect.zero
     private let cover = UIView()
+    private var stand: UIView?
 
     /// Told when the app's leaving has ended a scan.
     var onLeft: (() -> Void)?
@@ -39,6 +40,8 @@ class CaptureHostController: UIViewController {
         self.window = window
         guard let scanner, let page = web.webView else { return }
         scanner.view.frame = view.convert(window, from: page)
+        stand?.frame = scanner.view.frame
+        stand?.layer.sublayers?.forEach { $0.frame = stand?.bounds ?? .zero }
     }
 
     /// Shows the camera where `place` last said.
@@ -54,7 +57,26 @@ class CaptureHostController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
+    /// A still's own camera shows its picture where the scanner's was, under the page, while the scanner rests.
+    /// It goes with the scanner it stands over: the next scanner shown takes its place with no gap between.
+    func showStand(_ picture: CALayer) {
+        removeStand()
+        guard let scanner else { return }
+        let stand = UIView(frame: scanner.view.frame)
+        stand.backgroundColor = .black
+        picture.frame = stand.bounds
+        stand.layer.addSublayer(picture)
+        view.insertSubview(stand, aboveSubview: scanner.view)
+        self.stand = stand
+    }
+
+    func removeStand() {
+        stand?.removeFromSuperview()
+        stand = nil
+    }
+
     func removeScanner() {
+        removeStand()
         guard let scanner else { return }
         self.scanner = nil
         scanner.stopScanning()
