@@ -80,7 +80,8 @@ export type DisplayWalk = {
 
 /** The way in for a place with a camera of its own: see `DisplayScan`. */
 export type DisplayDoor = {
-  onPhoto: (picture: Blob) => void;
+  /** `seen`: the device the words round its screen named, where the place read them. */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
   /** Its photos, oldest first, those just taken away among them (`gone`). */
   rows: readonly DisplayRow[];
   /** How many wait for their check. */
@@ -261,8 +262,8 @@ export function DisplayScan({
     setHosted(false);
     setView("camera");
   };
-  const take = (picture: Blob) => {
-    const id = queue.add(picture);
+  const take = (picture: Blob, seen?: DisplayKind | null) => {
+    const id = queue.add(picture, undefined, seen);
     const url = URL.createObjectURL(picture);
     drawn().set(id, url);
     setUrls((now) => ({ ...now, [id]: url }));
@@ -526,10 +527,10 @@ export function DisplayScan({
       </button>
     );
   const door: DisplayDoor = {
-    onPhoto: (picture) => {
+    onPhoto: (picture, seen) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
-      take(picture);
+      take(picture, seen);
     },
     rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
     count: live.length,
@@ -544,7 +545,7 @@ export function DisplayScan({
         <DisplayCamera
           onCancel={leave}
           onDone={live.length ? check : undefined}
-          onPhoto={take}
+          onPhoto={(picture) => take(picture)}
           examples={kinds}
           strip={stripOf(check)}
         />

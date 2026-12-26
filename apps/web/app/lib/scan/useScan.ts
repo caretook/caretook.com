@@ -1,10 +1,19 @@
-import type { Cued, PhotoTaken, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type {
+  Cued,
+  DisplayKind,
+  PhotoTaken,
+  Reading,
+  ScanCue,
+  ScanLine,
+  ScanText,
+} from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
+  deviceKindSaid,
   forgetScanText,
   isDevicePhoto,
   NOT_CUED,
@@ -137,7 +146,8 @@ export function useScan<Kind extends string>({
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onAnother?: (found: ScanFound<Kind>) => void;
-  takesPicture?: (picture: Blob) => void;
+  /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
+  takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -482,12 +492,13 @@ export function useScan<Kind extends string>({
     // A photo nothing places is a device's, where the place reads those: it goes there, and the camera runs on.
     const picture = photo ? shot.current : null;
     const toDevice = () => {
+      const seen = deviceKindSaid(text);
       forget();
       // What the camera took it for before is no part of this photo: only the person's own say stays.
       setKind((now) => (now?.byHand ? now : null));
       setStopped(null);
       setPhase(followed ? "live" : "file");
-      takesPicture?.(picture!);
+      takesPicture?.(picture!, seen);
     };
     const mayBeDevice = !!picture && !!takesPicture;
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
@@ -587,7 +598,7 @@ export function useScan<Kind extends string>({
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
       setStopped(null);
-      return takesPicture(picked);
+      return takesPicture(picked, view.current && deviceKindSaid(view.current));
     }
     forget();
     setStopped(null);

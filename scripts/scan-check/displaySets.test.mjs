@@ -268,9 +268,9 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("d", "cuff", answers(["cuff", "cuff"], [good, null, good])),
       // The screen shows no pulse: a number given there is wrong.
       photo("e", "cuff", answers(["cuff", "cuff"], [good, good, good])),
-      // The model took it for an oximeter; the two asks differ and a third settles nothing.
+      // The model took it for an oximeter; or its one answer, the first kept, names no device.
       photo("f", "cuff", answers(["oximeter", "oximeter"], [good, good, good])),
-      photo("g", "cuff", answers(["cuff", "other", "oximeter"], [good, good, good])),
+      photo("g", "cuff", answers(["other", "cuff", "cuff"], [good, good, good])),
       photo("h", "cuff", undefined),
       photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n45", "97\n45", "97\n45"]), false),
       // Two numbers that could each be the other, the oxygen the lower, and a temperature with no point
@@ -321,14 +321,16 @@ test("a picture whose asks, as the app makes them, take over ten seconds is coun
   const groups = scoreSet(
     [
       photo("a", "cuff", answers(["cuff", "cuff"], [good, good, good], 1.9)),
-      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 2.6)),
-      // A third kind ask the app would not make (the first two agree) is not counted in.
-      photo("c", "cuff", answers(["cuff", "cuff", "cuff"], [good, good, good], 1.9)),
+      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 3.5)),
+      // The asks the app would not make (a second kind, a third list after two that agree) are not counted in.
+      photo("c", "cuff", answers(["cuff", "cuff", "cuff"], [good, good, good], 2.6)),
+      // Two lists that differ: the app asks a third, and it counts.
+      photo("d", "cuff", answers(["cuff"], [good, "120\n80\n73", good], 2.6)),
     ],
     {},
   );
-  expect(groups.cuff.slow).toBe(1);
-  expect(groups.cuff.seconds).toHaveLength(3);
+  expect(groups.cuff.slow).toBe(2);
+  expect(groups.cuff.seconds).toHaveLength(4);
 });
 
 test("the report prints counts and never a number read", () => {
