@@ -3,6 +3,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReactNode } from "react";
 import type { Waved } from "~/lib/scan/asideRows";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead } from "~/lib/scan/scanFound";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { CheckCheck, Plus } from "lucide-react";
@@ -41,6 +42,7 @@ import {
   weighAgain,
   twins,
 } from "~/lib/scan/reviewRows";
+import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ReviewCards } from "./ReviewCards";
 
 import { NamePicks } from "./NamePicks";
@@ -211,6 +213,8 @@ export type ReviewDay<Key extends string = string> = {
   value: string | null;
   /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
   settles?: Key;
+  /** Whether a row with none waits for it (every one, when left out): one whose own date can't be read may not. */
+  isFor?: (values: Partial<Record<Key, string>>) => boolean;
   /**
    * A day the page itself gives a reason to offer (the one day its dated rows have): `said` asks, and one tap
    * on `label` picks `value`, as a heading's answers do. The field stays for any other day.
@@ -347,7 +351,7 @@ export function ScanReview<Key extends string>({
   words: ReviewWords<Key>;
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
-  pages?: { read: number; pages: number };
+  pages?: PagesRead;
   compact?: ReviewCompact<Key>;
   groups?: ReviewGroups<Key>;
   /** The quick check of one record (`ReviewOne`): `found` is that one row. */
@@ -437,6 +441,7 @@ export function ScanReview<Key extends string>({
           !!day?.settles &&
           reading.unsure.includes(day.settles) &&
           !reading.values[day.settles] &&
+          (day.isFor?.(reading.values) ?? true) &&
           !groups?.ask?.(reading.values)
             ? [id]
             : [],
@@ -812,7 +817,7 @@ export function ScanReview<Key extends string>({
                 one?.line ??
                 (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
                 t("review.found", { count: rows.length })}
-              {pages && ` ${t("firstPages", pages)}`}
+              {pages && ` ${pagesSaid(pages, t)}`}
             </p>
           )}
           {readAs && (

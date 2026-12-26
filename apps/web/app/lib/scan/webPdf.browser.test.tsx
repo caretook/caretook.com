@@ -10,7 +10,7 @@ import {
 } from "@caretook/data/domain";
 import { MEDICATION_PAGES, PAGE_DRUGS } from "@caretook/data/scan-pages";
 import { expect, test } from "vitest";
-import { madeUpPdf } from "../../../test/madeUpPdf";
+import { madeUpPdf, wholePage } from "../../../test/madeUpPdf";
 import { readWebPdf } from "./webPdf";
 
 // The website's PDF reader, on PDFs made here from the made-up pages: a typed PDF gives the rows its page
@@ -71,14 +71,64 @@ test("a line a PDF writes in pieces is one line, and a table's cells stay apart"
 });
 
 test("a PDF with no text of its own is a picture, and a broken one is unreadable", async () => {
-  expect(await readWebPdf(madeUpPdf([[]]))).toEqual({ failed: "picture" });
+  expect(await readWebPdf(madeUpPdf([[]]))).toEqual({ failed: "picture", pictures: [] });
+  expect(await readWebPdf(madeUpPdf([[wholePage()]]))).toEqual({ failed: "picture", pictures: [0] });
   expect(await readWebPdf(new Blob(["%PDF-1.4 not really"]))).toEqual({ failed: "unreadable" });
 });
 
-test("a PDF says how many of its pages gave no text of their own", async () => {
-  const typed = [{ x: 0, top: 0, text: "Made-up cover" }];
-  expect(await readWebPdf(madeUpPdf([typed, [], typed]))).toMatchObject({ bare: 1 });
-  expect(await readWebPdf(madeUpPdf([typed, typed]))).toMatchObject({ bare: 0 });
+const line = (text: string, top = 0, x = 0) => ({ x, top, text });
+const footer = line("Page 1 of 1", 900);
+const typed = ["Made-up cover", "To whom it may concern", "Three lines alone"].map((text, i) =>
+  line(text, 24 * i),
+);
+
+test.for([
+  ["a scan with its page number typed over it", [wholePage(), footer]],
+  [
+    "a scan under a fax's header of five cells",
+    [
+      wholePage(),
+      ...["12/01/2026", "09:14", "From: 555-0100", "To: 555-0199", "P. 1/1"].map((text, i) =>
+        line(text, 0, 200 * i),
+      ),
+    ],
+  ],
+  [
+    "a scan in strips",
+    Array.from({ length: 10 }, (_, i) => ({
+      x: 0,
+      top: 100 * i,
+      width: 1400,
+      height: 100,
+      as: "scan" as const,
+    })),
+  ],
+  ["a fax whose picture can't be opened", [wholePage("broken")]],
+  ["such a fax with a footer", [wholePage("broken"), footer]],
+] as const)("%s is a picture, and the file has no typed page", async ([, page]) => {
+  expect(await readWebPdf(madeUpPdf([page]))).toEqual({ failed: "picture", pictures: [0] });
+});
+
+test("a page with a logo is typed, and so is a short one, or one on a white ground", async () => {
+  const logo = { x: 0, top: 200, width: 300, height: 200, as: "scan" as const };
+  // Two of a small picture, one over the other, cover no more of the page than one.
+  const read = await readWebPdf(madeUpPdf([[logo, logo, ...typed], typed, [wholePage("ground"), ...typed]]));
+  expect(read).toMatchObject({ pictures: [] });
+  expect("text" in read && read.text.lines).toHaveLength(9);
+});
+
+test("a scan among typed pages is said by its place, its footer left out; a blank page is no picture", async () => {
+  const told: number[][] = [];
+  const read = await readWebPdf(
+    madeUpPdf([typed, [wholePage(), footer], typed, [], [wholePage("ground")]]),
+    undefined,
+    (pages) => told.push(pages),
+  );
+  expect(read).toMatchObject({ pictures: [1], text: { pages: 5, pagesRead: 5 } });
+  expect("text" in read && read.text.lines.some(({ text }) => text === footer.text)).toBe(false);
+  // Given up while the first page's drawing is looked at, or once the scan is found, no page is dropped; given up
+  // between, on typed pages alone, none is drawn.
+  expect(told.slice(0, 4)).toEqual([[0, 1, 2, 3, 4], [], [1, 2, 3, 4], [1, 2, 3, 4]]);
 });
 
 test("a long PDF is read to its twentieth page, and says how many it has", async () => {

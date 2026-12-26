@@ -12,6 +12,7 @@ import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
 
 // The scan's screen with a made-up target of two fields (it knows no form), and
 // a stand-in camera (`capture`).
@@ -107,6 +108,16 @@ const photo = async () => {
   return new File([blob!], "photo.png", { type: "image/png" });
 };
 const pdf = () => new File(["%PDF-1.4\n%%EOF"], "sheet.pdf", { type: "application/pdf" });
+/** The page hidden, as it is while the app is away, and shown again. */
+const hide = () => {
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  onTestFinished(() => void Reflect.deleteProperty(document, "visibilityState"));
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+const show = () => {
+  Reflect.deleteProperty(document, "visibilityState");
+  document.dispatchEvent(new Event("visibilitychange"));
+};
 const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
 beforeEach(() => {
   capture.reset();
@@ -155,20 +166,112 @@ describe("the camera", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  test("leaving the app ends it and forgets what was read", async () => {
+  // The user, 2026-12-26: "when the phone unlocks on the scanner screen the camera is black and nothing will work
+  // until i cancel and reopen the scanner". `lost`: the phone slept before the page was told.
+  test.each([{ lost: false }, { lost: true }])(
+    "leaving the app forgets what was read, and the camera starts again by itself, time after time ($lost)",
+    async ({ lost }) => {
+      const { drafts } = await open();
+      await expect.poll(() => capture.running).toBe(true);
+      for (const time of [1, 2]) {
+        capture.show(LABEL);
+        await expect.poll(() => ticked().length).toBe(2);
+        capture.leave({ lost });
+        if (!lost) await expect.poll(ticked).toEqual([]);
+        // Nothing starts while the app is away.
+        expect(capture.starts).toBe(time);
+        capture.back();
+        await expect.poll(() => capture.starts).toBe(time + 1);
+        await expect.poll(() => capture.running).toBe(true);
+        await expect.element(page.getByRole("status")).toHaveTextContent("Looking for words…");
+        expect(ticked()).toEqual([]);
+      }
+      capture.show(LABEL);
+      await expect.poll(() => ticked().length).toBe(2);
+      await button("Done").click();
+      await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+      expect(capture.starts).toBe(3);
+    },
+  );
+
+  test("a camera the lock ended as failed starts again too, and one that can't says so with Start over", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    const band = () => document.querySelector("[data-scan-band]");
+    expect(band()).not.toBeNull();
+    capture.end("failed");
+    capture.leave();
+    capture.back();
+    await expect.poll(() => capture.running).toBe(true);
+    expect(alert()).toBeUndefined();
+
+    capture.refuses = "failed";
+    capture.leave();
+    capture.back();
+    await expect.poll(alert).toContain("The camera stopped.");
+    // No camera, so no word of how to hold it over where its picture was: the line under says what happened.
+    expect(band()).toBeNull();
+    capture.refuses = null;
+    await button("Start over").click();
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(band).not.toBeNull();
+  });
+
+  test("the app switcher opened and shut leaves the scan as it was", async () => {
     await open();
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(2);
-    expect(document.querySelector("[data-scan-band]")).not.toBeNull();
-    capture.end("left");
-    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
-    expect(ticked()).toEqual([]);
-    // No camera, so no word of how to hold it over where its picture was: the line under says what happened.
-    expect(document.querySelector("[data-scan-band]")).toBeNull();
-    await button("Start over").click();
+    capture.active();
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(ticked().length).toBe(2);
+    expect(capture.starts).toBe(1);
+  });
+
+  test("a photo asked for as the phone locks is dropped, and the next tap is the live camera's", async () => {
+    const bytes = new Uint8Array(await (await photo()).arrayBuffer());
+    capture.photo = btoa(String.fromCharCode(...bytes));
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.element(button("Take a photo")).toBeEnabled();
+    await expect.poll(() => capture.running).toBe(true);
+    const own = vi.spyOn(document.querySelector<HTMLInputElement>("[data-scan-photo]")!, "click");
+    own.mockImplementation(() => {});
+    let come = () => {};
+    capture.photoWait = new Promise<void>((done) => (come = done));
+    await button("Take a photo").click();
+    await expect.poll(() => capture.photos).toBe(1);
+    capture.leave();
+    capture.back();
     await expect.poll(() => capture.starts).toBe(2);
-    await expect.poll(() => document.querySelector("[data-scan-band]")).not.toBeNull();
+    come();
+    await expect.poll(() => capture.photosGiven).toBe(1);
+    capture.photoWait = null;
+    await expect.element(button("Take a photo")).toBeEnabled();
+    await button("Take a photo").click();
+    await expect.poll(() => capture.photos).toBe(2);
+    // Only the second photo is read, and the phone's own camera opened for neither.
+    await expect.poll(() => capture.read).toEqual(["picture"]);
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  test("a photo being read as the phone locks is forgotten, and the camera runs again", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    let come = () => {};
+    capture.readWait = new Promise<void>((done) => (come = done));
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => capture.read).toEqual(["picture"]);
+    hide();
+    capture.leave();
+    show();
+    capture.back();
+    await expect.poll(() => capture.running).toBe(true);
+    come();
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(page.getByText(/^The scan stopped/).query()).toBeNull();
   });
 
   test("a refused camera says so, with the way to the phone's settings", async () => {
@@ -378,6 +481,17 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
     expect(capture.buzzes).toBe(1);
+    await expect.poll(() => capture.held).toBe(true);
+    // The phone locked and unlocked over a held picture: the next camera reads on, and the hold went with the
+    // last one.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => capture.starts).toBe(2);
+    await expect.poll(() => capture.running).toBe(true);
+    expect(document.querySelector("[data-scan-resting]")).toBeNull();
+    expect(alert()).toBeUndefined();
+    capture.show(LABEL);
+    await expect.poll(later).toBe("enough");
     await expect.poll(() => capture.held).toBe(true);
     // The picture is held and dimmed, with no box drawn on it.
     expect(document.querySelector("[data-scan-resting]")).not.toBeNull();
@@ -691,14 +805,29 @@ describe("a whole page", () => {
     await expect.element(take()).toBeEnabled();
   });
 
-  test("a camera that never answers opens the phone's camera after a wait", async () => {
-    const { take } = await ready();
-    capture.photoWait = new Promise(() => {});
+  test("a still that fails: the live view stays and says to try again, nothing opens by itself, and the next tap is a photo (B-4037)", async () => {
+    const { drafts, take } = await ready();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     const opened = ownCamera();
+    const band = () => document.querySelector("[data-scan-band]")?.textContent ?? "";
+    // From the tap, the band says a photo is on its way.
+    let come: () => void = () => undefined;
+    capture.photoWait = new Promise((resolve) => (come = resolve));
+    capture.photoFails = true;
     await take().click();
+    await expect.poll(band).toContain(scanText.text.still.hold);
+    come();
+    await expect.poll(band).toContain(scanText.text.display.noPhoto);
     expect(opened).not.toHaveBeenCalled();
-    await expect.poll(() => opened.mock.calls.length).toBe(1);
-    await expect.element(take()).toBeEnabled();
+    expect(capture.running).toBe(true);
+    // The next tap asks the camera again, and its photo is read.
+    capture.photoWait = null;
+    capture.photoFails = false;
+    await take().click();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(2);
+    expect(opened).not.toHaveBeenCalled();
   });
 
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
@@ -784,11 +913,13 @@ describe("a whole page", () => {
     capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
     pick(await photo());
     await expect.poll(() => ticked().length).toBe(2);
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    onTestFinished(() => void Reflect.deleteProperty(document, "visibilityState"));
-    document.dispatchEvent(new Event("visibilitychange"));
-    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
-    expect(ticked()).toEqual([]);
+    hide();
+    capture.leave();
+    await expect.poll(ticked).toEqual([]);
+    show();
+    capture.back();
+    await expect.poll(() => capture.running).toBe(true);
+    expect(page.getByText(/^The scan stopped/).query()).toBeNull();
   });
 
   test("says how much of a long PDF it read, and what it couldn't", async () => {

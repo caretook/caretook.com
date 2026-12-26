@@ -50,6 +50,14 @@ export const at = (x: number, y: number, text: string): ScanLine => ({
 });
 /** Lines as pasted: no places, a tab between a table's cells. */
 export const typed = (...lines: string[]): ScanLine[] => lines.map((text) => ({ text }));
+/** A short list as typed, each row read whole: a line added to it that gives no row is what is tried. */
+export const TYPED_LIST: readonly string[] = [
+  "Medications",
+  "Aspirin 81 mg tablet",
+  "Take 1 tablet daily",
+  "Atorvastatin 20 mg tablet",
+  "Take 1 tablet at bedtime",
+];
 
 /**
  * A page as a phone held at an angle gives it: turned by `turn`, its rows fanning out by `fan` a unit down the

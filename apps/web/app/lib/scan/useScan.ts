@@ -1,16 +1,19 @@
-import type { Cued, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type { Cued, PhotoTaken, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
-import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
+import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
   forgetScanText,
+  isDevicePhoto,
   NOT_CUED,
   pastedText,
   readOn,
+  saysDevice,
   scanLinesText,
-  scanTokens,
+  scanWords,
+  showsName,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -29,10 +32,11 @@ const WEIGH_EVERY = 3;
 
 type FileNote =
   | StillRefusal
-  | { kind: "nothing" }
   /** A paste past what is read at once: read in part, its unread end might change what the rest says. */
   | { kind: "tooLong" }
-  | { kind: "pages"; read: number; pages: number };
+  /** `pages`: what of the file wasn't read, which may be where it is. */
+  | { kind: "nothing"; pages?: PagesRead }
+  | ({ kind: "pages" } & PagesRead);
 /** What the screen says: how far it is, or what went wrong. */
 export type ScanNote =
   | FileNote
@@ -56,11 +60,10 @@ const OPEN_MS = 2000;
 const LABEL_FIELDS = 2;
 /**
  * What the camera may be shown: a label it follows, a page a photo reads, or a device's screen, whose photo is
- * another reader's (`takesPicture`) and is named only by the person's own say.
+ * another reader's (`takesPicture`): named by the person, or by the words a device prints round its screen
+ * (`saysDevice`), which are no label's (B-4036, B-4038).
  */
 export type ScanKind = "label" | "page" | "device";
-/** A photo nobody's reader takes, with fewer words than this, is a device's: its screen shows a few, or none. */
-const DEVICE_WORDS = 12;
 /** Fewer words than this in view say nothing of what it is. */
 const FEW_WORDS = 4;
 /**
@@ -68,8 +71,6 @@ const FEW_WORDS = 4;
  * shown the kinds to pick from: the app can't tell.
  */
 const UNPLACED_MS = 4000;
-const wordsOf = (text: Pick<ScanText, "lines">) =>
-  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 const codeOf = ({ kind, value }: ScanText["barcodes"][number]) => `${kind} ${value}`;
 
 /**
@@ -161,6 +162,8 @@ export function useScan<Kind extends string>({
    */
   const sorts = !!followed && (readers.some((reader) => !isOne(reader)) || !!takesPicture);
   const [kind, setKind] = useState<{ is: ScanKind; byHand: boolean } | null>(null);
+  /** Since when a device the scan itself saw is out of view with other words in it, by the scan's clock. */
+  const deviceGone = useRef<number | null>(null);
   /** Since when words are in view with no kind known, by the scan's clock; and whether that is too long. */
   const wordsFrom = useRef<number | null>(null);
   const [unplaced, setUnplaced] = useState(false);
@@ -294,7 +297,7 @@ export function useScan<Kind extends string>({
         // Since when there is next to nothing in view, or words: the tick judges both by the clock, since an
         // emptied view is said once and never again.
         const at = performance.now();
-        const few = wordsOf(seen).length < FEW_WORDS;
+        const few = scanWords(seen).length < FEW_WORDS;
         was.clearSince = few ? (was.clearSince ?? at) : null;
         was.wordsSince = few ? null : (was.wordsSince ?? at);
         // Anything with a barcode the last one didn't have is new.
@@ -308,9 +311,17 @@ export function useScan<Kind extends string>({
       setLines(text.lines);
     },
     onEnded: (why) => {
+      // The camera is gone, and its hold with it: asked to run on, it would answer that it can't, and the page
+      // would hear that of the next one.
+      atRest.current = false;
       forget();
-      setStopped(why);
+      setStaying(false);
+      if (phase === "sorting") setPhase("live");
+      // Left: it starts again by itself as the app comes back, and there is nothing to say.
+      if (why !== "left") setStopped(why);
     },
+    // A lock or a call may end it as a camera that failed, a moment before the app is left.
+    onBack: () => setStopped((was) => (was === "left" ? was : null)),
   });
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
@@ -321,6 +332,39 @@ export function useScan<Kind extends string>({
     // stands over words nobody reads.
     if (sorts && kind?.byHand && kind.is !== "label") return setLines((now) => (now.length ? [] : now));
     const at = now();
+    // A device's own words in view (a cuff's SYSTOLIC, an oximeter's %SpO2): it is a device, said at once, and
+    // nothing of it is read as a label's. It holds while they show, and goes once other words have stood in
+    // view without them for a while: an empty or blurred view is the same device, moved.
+    if (sorts && takesPicture && !kind?.byHand) {
+      const seen = !!view.current && saysDevice(view.current);
+      // A printed page names them too (a visit summary's "Pulse", "mmHg"): where a page's reader takes what is
+      // in view it is that page, asked about below as any page is, and never a device by its words.
+      const paged = () => {
+        // By what is in view this moment: what was gathered counts only once read, and a read here would count twice.
+        const most = view.current ? whatIsIt(view.current, readers)[0] : undefined;
+        return !!most && !isOne(most);
+      };
+      if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name) && !paged()) {
+        deviceGone.current = null;
+        clean();
+        setKind({ is: "device", byHand: false });
+        return setLines((now) => (now.length ? [] : now));
+      }
+      if (kind?.is === "device") {
+        // Taken for a device before a page's reader could say (what it reads with was on its way): a page now.
+        if (!(ticks.current++ % WEIGH_EVERY) && paged()) {
+          deviceGone.current = null;
+          return setKind(null);
+        }
+        const others = !seen && !!view.current && scanWords(view.current).length >= FEW_WORDS;
+        deviceGone.current = others ? (deviceGone.current ?? at) : null;
+        if (deviceGone.current === null || at - deviceGone.current < CLEAR_MS)
+          return setLines((now) => (now.length ? [] : now));
+        deviceGone.current = null;
+        setKind(null);
+        return clean();
+      }
+    }
     const next = live.current.read(followed.target, at);
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
     // again; what reads as another starts clean, from the next tick; and until something tells, nothing shows,
@@ -344,7 +388,7 @@ export function useScan<Kind extends string>({
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
     // Words in view: a picture blurred or moving shows next to none, and says nothing of what is still to come.
-    const inView = !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+    const inView = !!view.current && scanWords(view.current).length >= FEW_WORDS;
     // Words stand in view and nothing says what they are: after a while the kinds are offered.
     if (sorts && !kind) {
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
@@ -385,8 +429,10 @@ export function useScan<Kind extends string>({
     if (!canCapture) return;
     if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
     forget();
+    setStaying(false);
     setPhase(followed ? "live" : "file");
-    setStopped("left");
+    // With the camera to come back to, it runs again and says enough; with none on show, words must.
+    if (!followed || !ready) setStopped("left");
   });
   useEffect(() => {
     // Leaving the app: the answers kept by scanned text go at once, whatever the scan does next.
@@ -452,8 +498,33 @@ export function useScan<Kind extends string>({
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
     const most = matches[0];
-    if (!most && mayBeDevice && wordsOf(text).length < DEVICE_WORDS) return toDevice();
-    if (!most && !takesWords) return setFileNote({ kind: "nothing" });
+    if (mayBeDevice) {
+      // What the readers made of it: a page's rows and a sure label are never a device; the rest is weighed
+      // by the device's own words, by a name the photo doesn't even print, and by how many words it holds.
+      const one = most && isOne(most) ? forOne(most, { text, photo }) : null;
+      const draft =
+        most && isOne(most) && one
+          ? (most.target.toDraft(most.target.read(one), one) as { maybe?: true; name?: string })
+          : null;
+      // Words no reader takes, in which one still read a value of its own (a note that names a medicine).
+      const mentions = () =>
+        readers.some(
+          (reader) =>
+            isOne(reader) &&
+            Object.keys(reader.target.read(forOne(reader, { text, photo })).values).length > 0,
+        );
+      const taken: PhotoTaken = !most
+        ? mentions()
+          ? "mention"
+          : "none"
+        : !draft
+          ? "page"
+          : draft.maybe
+            ? "maybeLabel"
+            : "label";
+      if (isDevicePhoto(text, taken, showsName(text, draft?.name))) return toDevice();
+    }
+    if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;
@@ -664,6 +735,8 @@ export function useScan<Kind extends string>({
     finish,
     /** Which it is, where the camera may see either: null while nobody knows; undefined where only one can be. */
     kind: sorts ? (kind?.is ?? null) : undefined,
+    /** The scan itself saw a device, by its words: said so, with the photo as the way on. */
+    seesDevice: sorts && kind?.is === "device" && !kind.byHand,
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
     /** The person says which it is: the one tap that mends a wrong guess. */

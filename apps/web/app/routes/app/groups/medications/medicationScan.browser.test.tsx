@@ -2,7 +2,7 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
-import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
+import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -1002,17 +1002,7 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    await pasteText(
-      [
-        "Medications",
-        "Aspirin 81 mg tablet",
-        "Take 1 tablet daily",
-        "Atorvastatin 20 mg tablet",
-        "Take 1 tablet at bedtime",
-        "also gabapentin",
-      ].join("\n"),
-      box,
-    );
+    await pasteText([...TYPED_LIST, "also gabapentin"].join("\n"), box);
     const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
     expect(part.querySelectorAll('[data-scan-row="unticked"]')).toHaveLength(1);
     expect(part.querySelector("[data-scan-source]")?.textContent).toContain("also gabapentin");
@@ -1021,6 +1011,33 @@ describe("a whole list", () => {
     await expect.poll(async () => (await gabapentin()).length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await gabapentin()).length).toBe(0);
+  });
+
+  test("a line that gave only a strength opens at its name, and is added once it has one", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText(
+      // Over the rows: under one, it would read on from that row's directions.
+      ["the little white one 25 mg", ...TYPED_LIST].join("\n"),
+      box,
+    );
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    // It can't be added while nobody has said what it is: the tap opens the name's own box.
+    expect(part.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
+    await userEvent.click(page.elementLocator(part).getByRole("button", { name: /Add/ }));
+    await userEvent.fill(
+      await found(() => part.querySelector<HTMLInputElement>('input:not([type="checkbox"])')),
+      "Zorblatine",
+    );
+    await userEvent.click(page.elementLocator(part).getByRole("button", { name: "Done", exact: true }));
+    // Named and looked at, it is ticked.
+    await expect.poll(() => reviewRows().filter(([ticked]) => ticked === "ticked").length).toBe(1);
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add \d+ / }).query()));
+    await expect
+      .poll(() => device.query("SELECT strength FROM medication WHERE name = 'Zorblatine'", []))
+      .toEqual([{ strength: "25 mg" }]);
   });
 
   test("seen by the camera is named a list or report, for a photo, and fills nothing", async () => {

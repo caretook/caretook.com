@@ -48,6 +48,14 @@ export type ReviewRules<Key extends string> = {
   ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
+  /**
+   * What an edit of one value says of the row's others, for a kind where it says something: the values as they
+   * stand then, and those now in doubt (the typed one may be among them), which take the row's tick off.
+   */
+  edited?: (
+    values: Partial<Record<Key, string>>,
+    key: Key,
+  ) => { values: Partial<Record<Key, string>>; unsure: readonly Key[] };
   /** What two rows of one entry share; empty for a row that is nobody's twin. */
   same: (values: Partial<Record<Key, string>>) => string;
 };
@@ -225,7 +233,16 @@ export function editRow<Key extends string>(
     const values = { ...row.values };
     if (value) values[key] = value;
     else delete values[key];
-    return { ...row, values, ...answered(row, key), edited: true };
+    const now = { ...row, values, ...answered(row, key), edited: true };
+    const after = rules.edited?.(values, key);
+    if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;
+    return {
+      ...now,
+      values: after.values,
+      unsure: [...new Set([...now.unsure, ...after.unsure])],
+      ...(!now.doubt && { doubt: "unsure" as const, byField: true }),
+      ticked: false,
+    };
   });
   const twice = twins(edited, rules);
   return edited.map((row, i) => {

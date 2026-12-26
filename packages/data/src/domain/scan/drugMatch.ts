@@ -1,4 +1,5 @@
 import { foldSearchText } from "../search/search";
+import { isDeviceWord } from "./deviceWords";
 import { lettersApart } from "./gatherLines";
 
 // Whether printed words are a known medicine's name. Exact or nothing: two salts
@@ -208,13 +209,14 @@ export function matchDrug(text: string, names: DrugNames): string | null {
  * it may be off, by a letter (two when it has eight or more), and only when no other listed name is as near as
  * that: a wrong medicine spelled right is harder to notice than a right one misspelled, so with two near ones what
  * was read is shown. A short word is too near too many. A name cut short is the one listed name that starts so,
- * so the name shows before its row is read whole.
+ * so the name shows before its row is read whole. A word a health device prints is never one: a cuff's
+ * SYSTOLIC is a letter from Bystolic (B-4038).
  */
 export function nearDrug(text: string, names: DrugNames): string | null {
   const said = words(text);
   const own = said.filter((word) => !SALTS.has(word) && !RELEASES.has(word) && !names.byFirst.has(word));
   const [word] = own;
-  if (own.length !== 1 || !word || word.length < 5) return null;
+  if (own.length !== 1 || !word || word.length < 5 || isDeviceWord(word)) return null;
   const slips = word.length >= 8 ? 2 : 1;
   // A digit is a letter misread ("METF0RMIN"); more of them is a number.
   if ((word.match(/\d/g) ?? []).length > slips) return null;

@@ -85,7 +85,22 @@ export function DisplayCamera({
   const [taken, setTaken] = useState(false);
   /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
   const [noPhoto, setNoPhoto] = useState(false);
-  const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
+  /** The last tap's still failed: said until one comes. */
+  const [failed, setFailed] = useState(false);
+  /** Rises to ask for a camera that stopped again. */
+  const [again, setAgain] = useState(0);
+  /** Rises as a camera goes: a still asked of it that never comes is waited for no longer. */
+  const camera = useRef(0);
+  const { windowRef, state } = useCapture({
+    on: true,
+    again,
+    fast: true,
+    onText: () => {},
+    onEnded: () => {
+      camera.current++;
+      setTaking(false);
+    },
+  });
   const outline = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLInputElement>(null);
   /** Cancel closed the camera: a still that comes after is no one's, and is dropped. Done waits for it instead. */
@@ -113,10 +128,17 @@ export function DisplayCamera({
     setTaking(true);
     setTaken(true);
     const tapped = performance.now();
+    const mine = camera.current;
     try {
-      const still = await takeStill();
+      const still = await takeStill(true);
       if (closed.current) return;
+      // The camera went before it gave one (the phone locked): no fault of the next camera's.
+      if ((!still || still === "again") && mine !== camera.current) return;
+      // A still that failed: the live view stays and says to try again. No still on this phone at all: its own
+      // camera from the next tap on.
+      if (still === "again") return setFailed(true);
       if (!still) return setNoPhoto(true);
+      setFailed(false);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       const cut = await cutToOutline(still.picture, view, box);
       if (closed.current) return;
@@ -126,9 +148,9 @@ export function DisplayCamera({
       onStill?.({ picture: still.picture, view: { width: view.width, height: view.height }, outline: box });
       onPhoto(cut);
     } catch {
-      setNoPhoto(true);
+      if (mine === camera.current) setNoPhoto(true);
     } finally {
-      setTaking(false);
+      if (mine === camera.current) setTaking(false);
     }
   };
 
@@ -195,9 +217,14 @@ export function DisplayCamera({
                     {t("settings")}
                   </Button>
                 )}
+                {!refused && (
+                  <Button size="sm" data-display-again="" onClick={() => setAgain((n) => n + 1)}>
+                    {t("camera")}
+                  </Button>
+                )}
               </div>
             )}
-            {noPhoto && <p role="status">{t("display.noPhoto")}</p>}
+            {(noPhoto || failed) && <p role="status">{t("display.noPhoto")}</p>}
           </div>
           <div className="flex items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {/* The phone's own camera: the way on where the live one can't run. Its photo is handed on whole. */}
