@@ -218,6 +218,54 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
     for (const row of rows.slice(-2)) expect(row).not.toMatch(/\| sure$/);
   });
 
+  // On a list of two lines a medicine, the next part's heading may itself say when or how ("Every day", "At
+  // bedtime", "With meals") and read as the end of the directions over it. No word tells which: it breaks.
+  it.each([
+    "Every day",
+    "EVERY DAY",
+    "Every day:",
+    "At bedtime",
+    "Every morning",
+    "Once daily",
+    "Twice daily:",
+    "With meals",
+    "By mouth",
+    "By injection",
+  ])("a heading that reads as directions (%s) on a list of two lines a medicine breaks it", (heading) => {
+    const weekly = said(target, [
+      "My medicines",
+      "Weekly",
+      "Methotrexate 2.5 mg tablet",
+      "Take 6 tablets",
+      heading,
+      "Folic acid 1 mg tablet",
+      "Take 1 tablet in the morning",
+      "Lisinopril 10 mg tablet",
+      "Take 1 tablet",
+    ]);
+    expect(weekly.slice(-2).map((row) => row.split(" | ")[1])).toEqual([
+      "Take 1 tablet in the morning",
+      "Take 1 tablet",
+    ]);
+    for (const row of weekly.slice(-2)) expect(row).not.toMatch(/\| sure$/);
+    const needed = said(target, [
+      "Medication List",
+      "As needed",
+      "Acetaminophen 500 mg tablet",
+      "Take 1 tablet every 6 hours for pain",
+      heading,
+      "Lisinopril 10 mg tablet",
+      "Take 1 tablet in the morning",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet twice daily",
+    ]);
+    expect(needed.slice(-2).map((row) => row.split(" | ")[1])).toEqual([
+      "Take 1 tablet in the morning",
+      "Take 1 tablet twice daily",
+    ]);
+    for (const row of needed.slice(-2)) expect(row).not.toMatch(/\| sure$/);
+  });
+
   it("a page's note under such a heading hides it from nobody", () => {
     const rows = said(target, [
       "PRN Medications",

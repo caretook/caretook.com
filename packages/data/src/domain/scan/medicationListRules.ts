@@ -794,20 +794,17 @@ const onlyWhen = (line: string) => {
   );
 };
 /**
- * A line that may head a part of the page though it reads as a medicine's last line: a few words in a capital,
- * no number, opening with no word directions open with and saying nothing of when or how often.
+ * A line that may head a part of the page though it reads as a medicine's last line: a few words in a capital
+ * and no number. By its words nothing tells "Eye drops", "Every day" or "At bedtime" over the next medicines
+ * from the end of the directions over it, so no list of words is asked: only a line that says when it is
+ * needed ("As needed for pain") or a handling caution ("Do not crush") is surely the medicine's own.
  */
 const mayHead = (line: string) =>
   /^\W*\p{Lu}/u.test(line) &&
   !/\d/.test(line) &&
   words(line).length <= 5 &&
   !SAYS_WHEN.test(line) &&
-  !SAYS_OFTEN.test(line) &&
-  // "Do not crush", "Swallow whole": a caution ends its medicine's directions and heads nothing.
-  !CAUTION.test(line) &&
-  !/^\W*(?:take|use|apply|inject|inhale|give|place|instill|swallow|chew|with|without|by|at|as|every|each|once|twice|before|after|tomar?|usar?|aplicar?|con|sin|cada|antes|despu[eé]s)(?![\p{L}])/iu.test(
-    line,
-  );
+  !CAUTION.test(line);
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
