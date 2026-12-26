@@ -5,6 +5,7 @@ import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-d
 import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
 import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
+import { keepTemplate } from "./databaseTemplate";
 import { WAIT_TIMEOUT } from "./found";
 
 // The test device's database: a real PowerSync database with the device
@@ -43,12 +44,13 @@ export const storedDatabases = () => {
 
 /** A new, empty PowerSync database with its watches tracked, opened and ready. */
 const openPowerSync = async (): Promise<PowerSyncDatabase> => {
+  const dbFilename = `test-device-${crypto.randomUUID()}.sqlite`;
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
     logger: testLogger,
     database: {
       // Its own database per test: nothing carries over between tests.
-      dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,
+      dbFilename,
       // In the page itself: no shared worker to outlive the test, no tab locks.
       enableMultiTabs: false,
       useWebWorker: false,
@@ -62,6 +64,7 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
   });
   const watches = trackWatches(powersync);
   await powersync.init();
+  keepTemplate(dbFilename);
   watches.listen();
   trackers.set(powersync, watches);
   return powersync;
