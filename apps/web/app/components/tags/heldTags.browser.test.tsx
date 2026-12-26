@@ -106,8 +106,13 @@ describe("tagging what a form has just saved", () => {
     const device = await openWith();
     const gone = "3c5f0c1e-6a0b-4d52-9d3f-1c2b3a495867";
     const held = [{ name: "URGENT" }, { id: gone }, { name: "Refill" }];
-    expect(await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id, TWO.id], held)).toMatchObject({
+    const put = await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id, TWO.id], held);
+    const [refill] = await device.query<{ id: string }>("SELECT id FROM tag WHERE name = 'Refill'");
+    // What it put on, and which of them it made: what an Undo of the add takes back.
+    expect({ ...put, tagIds: put.tagIds?.toSorted() }).toEqual({
       ok: true,
+      tagIds: [URGENT.id, refill!.id].sort(),
+      newTagIds: [refill!.id],
     });
     const links = await storedTags(device, "entry_id");
     expect(links.sort()).toEqual(
