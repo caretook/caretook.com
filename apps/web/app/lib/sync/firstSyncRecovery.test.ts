@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FIRST_SYNC_RECONNECT_AFTER_MS,
   FIRST_SYNC_RELOAD_AFTER_MS,
+  FIRST_SYNC_RELOAD_GUARD_MS,
   followReconnects,
   RECONNECT_HUNG_AFTER_MS,
   recoverFirstSync,
@@ -44,9 +45,20 @@ describe("recoverFirstSync", () => {
     vi.advanceTimersByTime(FIRST_SYNC_RELOAD_AFTER_MS * 10);
     for (const a of [refused, offline]) {
       expect(a.reload).not.toHaveBeenCalled();
-      expect(a.reconnect).toHaveBeenCalledTimes(11);
+      expect(a.reconnect.mock.calls.length).toBeGreaterThan(2);
     }
     expect(offline.mayReload).not.toHaveBeenCalled();
+  });
+
+  it("waits longer each time, so a slow line has time to arrive, but never past the reload guard", () => {
+    const a = actions({ mayReload: false });
+    const at: number[] = [];
+    a.reconnect.mockImplementation(() => void at.push(Date.now()));
+    recoverFirstSync(a);
+    vi.advanceTimersByTime(FIRST_SYNC_RELOAD_GUARD_MS * 8);
+    const waits = at.slice(1).map((time, i) => time - at[i]!);
+    expect(waits.slice(2, 4)).toEqual([waits[1]! * 2, waits[1]! * 4]);
+    expect(Math.max(...waits)).toBe(FIRST_SYNC_RELOAD_GUARD_MS);
   });
 
   it("reloads once the guard allows it again", () => {
@@ -129,5 +141,18 @@ describe("followReconnects", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(reconnects.hung()).toBe(false);
     expect(reconnects.since()).toBeNull();
+  });
+
+  it("counts from the newer one's start once the older has ended", async () => {
+    const reconnects = followReconnects();
+    let end = () => undefined as void;
+    reconnects.follow(new Promise<void>((resolve) => (end = resolve)));
+    vi.advanceTimersByTime(RECONNECT_HUNG_AFTER_MS);
+    const newer = Date.now();
+    reconnects.follow(new Promise(() => undefined));
+    end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reconnects.since()).toBe(newer);
+    expect(reconnects.hung()).toBe(false);
   });
 });

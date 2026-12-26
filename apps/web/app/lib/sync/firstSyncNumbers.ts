@@ -25,7 +25,7 @@ export type FirstSyncFacts = {
   stream: Readonly<StreamFigures>;
   /** PowerSync's own status (null: no database open to ask). */
   connected: boolean | null;
-  /** When the reconnect under way began (null: none is). One that never ends is a hang on the device. */
+  /** When the reconnect under way began (null: none is). One that goes on is held up on the device, or waits for the service or another page. */
   reconnectingSince: number | null;
   /** PowerSync's count of the download's operations (null: it gives none). */
   operations: { downloaded: number; total: number } | null;

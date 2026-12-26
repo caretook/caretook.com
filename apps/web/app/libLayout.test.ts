@@ -30,6 +30,7 @@ const SYNC_PLUMBING = [
   "firstSync.ts",
   "firstSyncNumbers.test.ts",
   "firstSyncNumbers.ts",
+  "firstSyncRecovery.browser.test.tsx",
   "firstSyncRecovery.test.ts",
   "firstSyncRecovery.ts",
   "index.test.ts",

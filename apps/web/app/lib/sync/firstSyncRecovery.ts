@@ -8,14 +8,18 @@
 
 /** How long the download may stand still before the sync is reconnected. */
 export const FIRST_SYNC_RECONNECT_AFTER_MS = 10_000;
-/** How long it may stand still before the page reloads; as long again before each later try. */
+/** How long it may stand still before the page reloads; as long again before the next try, then twice as long each time. */
 export const FIRST_SYNC_RELOAD_AFTER_MS = 30_000;
 /** The least time between two automatic reloads of a tab, so it can't reload in a loop. */
 export const FIRST_SYNC_RELOAD_GUARD_MS = 5 * 60_000;
 /** The marker: when this tab last reloaded for a stuck first sync. */
 export const FIRST_SYNC_RELOAD_KEY = "caretook:first-sync-reload";
 
-/** How long a reconnect may take before it counts as hung: longer than a sync token may (`TOKEN_ANSWER_MS`). */
+/**
+ * How long a reconnect may take before a reload is worth more than another: longer than a sync token may
+ * (`TOKEN_ANSWER_MS`). It may be held up on the device, or only waiting for the service (PowerSync gives that 30 s)
+ * or another page's lock: a new page starts afresh in each.
+ */
 export const RECONNECT_HUNG_AFTER_MS = 18_000;
 
 /**
@@ -23,29 +27,31 @@ export const RECONNECT_HUNG_AFTER_MS = 18_000;
  * begins, then waits for the old connection's work to end (a save, an upload,
  * a token) before it makes the new one, and every later reconnect waits behind
  * it. So one that never ends looks like having no connection, which only a new
- * page gets out of (B-3187).
+ * page gets out of (B-3187). Each counts from its own start.
  */
 export const followReconnects = (now = () => Date.now()) => {
-  let underWay = 0;
-  let since: number | null = null;
+  const starts = new Set<{ at: number }>();
+  const since = () => (starts.size === 0 ? null : Math.min(...[...starts].map(({ at }) => at)));
   return {
     follow: (reconnect: Promise<unknown>) => {
-      if (underWay++ === 0) since = now();
-      const ended = () => {
-        if (--underWay === 0) since = null;
-      };
+      const start = { at: now() };
+      starts.add(start);
+      const ended = () => void starts.delete(start);
       reconnect.then(ended, ended);
     },
     /** When the one that has taken longest began (null: none is under way). */
-    since: () => since,
-    hung: () => since !== null && now() - since >= RECONNECT_HUNG_AFTER_MS,
+    since,
+    hung: () => {
+      const at = since();
+      return at !== null && now() - at >= RECONNECT_HUNG_AFTER_MS;
+    },
   };
 };
 
 export type FirstSyncActions = {
   /** Whether PowerSync has its connection. Without one it retries by itself, and a reload could land on an error page. */
   connected: () => boolean;
-  /** Whether a reconnect never ended (`followReconnects`): another one would wait behind it, so the page reloads. */
+  /** Whether a reconnect has taken too long (`followReconnects`): another could wait behind it, so the page reloads. */
   hung: () => boolean;
   /** PowerSync's count of what has come (null: it gives none). Unlike the screen's, it can go back. */
   downloaded: () => number | null;
@@ -61,13 +67,18 @@ const reloadHelps = ({ connected, hung }: FirstSyncActions) => connected() || hu
 export const recoverFirstSync = (actions: FirstSyncActions) => {
   let timer: ReturnType<typeof setTimeout>;
   let before: number | null = null;
+  let wait = FIRST_SYNC_RELOAD_AFTER_MS;
   const step = () => {
     const downloaded = actions.downloaded();
     // Downloading again what the screen already counted: a reconnect would only cut it short.
     const isMoving = before !== null && downloaded !== null && downloaded > before;
     before = downloaded;
-    timer = setTimeout(step, FIRST_SYNC_RELOAD_AFTER_MS);
+    if (isMoving) wait = FIRST_SYNC_RELOAD_AFTER_MS;
+    timer = setTimeout(step, wait);
     if (isMoving) return;
+    // Twice as long each time: a reconnect drops a line half received, and on a very slow network
+    // one may take longer than a wait, so ever the same wait would never let it finish.
+    wait = Math.min(wait * 2, FIRST_SYNC_RELOAD_GUARD_MS);
     if (reloadHelps(actions) && actions.mayReload()) actions.reload();
     else actions.reconnect();
   };
