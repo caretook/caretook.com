@@ -233,9 +233,9 @@ describe("/admin/usage", () => {
     expect(document.querySelector('[data-database="groupsMade"] dd')?.textContent).toBe("2");
     // On a phone the two wide tables are lists: each row's name whole, then
     // each column named. Group, total, then notes, symptoms, events, vitals,
-    // doses, food, labs, todos, medications, contacts, files.
+    // doses, food, labs, paperwork, todos, medications, contacts, files.
     expect(stacked("Items added by group", GROUP_ID)).toBe(
-      "Rivera FamilyTotal9Notes4Symptoms0Events0Vitals0Doses3Food and drink0Lab results0Todos2Medications0Contacts0Files0",
+      "Rivera FamilyTotal9Notes4Symptoms0Events0Vitals0Doses3Food and drink0Lab results0Paperwork0Todos2Medications0Contacts0Files0",
     );
     expect(stacked("Accounts", DANA_ID)).toBe(
       "Dana Riveradana@example.comMadeJun 1, 2027Last sign-inJun 7, 2027, 3:30 PM UTC",
@@ -260,7 +260,7 @@ describe("/admin/usage", () => {
     // A wide screen keeps the tables.
     await page.viewport(1280, 900);
     await expect.element(page.getByRole("table", { name: "Items added by group" })).toBeVisible();
-    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940003002000");
+    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family9400030002000");
     expect(row("Accounts", DANA_ID)).toBe("Dana Riveradana@example.comJun 1, 2027Jun 7, 2027, 3:30 PM UTC");
     expect(row("Accounts", SAM_ID)).toBe("sam@example.comJun 2, 2027Never");
     expect(page.getByRole("list", { name: "Accounts" }).query()).toBeNull();
