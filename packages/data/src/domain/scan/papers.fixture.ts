@@ -64,13 +64,18 @@ export const PAPER_DRUGS: readonly string[] = [
 ];
 
 type Item =
-  { title: string } | { h: string } | { p: readonly string[] } | { t: readonly (readonly string[])[] };
+  | { title: string }
+  | { h: string }
+  | { p: readonly string[] }
+  | { t: readonly (readonly string[])[]; like?: readonly string[] };
 
-const title = (text: string): Item => ({ title: text });
-const h = (text: string): Item => ({ h: text });
-const p = (...lines: string[]): Item => ({ p: lines });
+export const title = (text: string): Item => ({ title: text });
+export const h = (text: string): Item => ({ h: text });
+export const p = (...lines: string[]): Item => ({ p: lines });
 /** A table: a row an array of cells, a cell's wrapped lines parted by "\n". */
-const t = (...rows: string[][]): Item => ({ t: rows });
+export const t = (...rows: string[][]): Item => ({ t: rows });
+/** A table that goes on from the page before: its columns stand where that one's did (`like`: its widest cells). */
+export const more = (like: string[], ...rows: string[][]): Item => ({ t: rows, like });
 
 const ROW = 24;
 const line = (x: number, y: number, text: string, page: number, height = 18): ScanLine => ({
@@ -83,7 +88,11 @@ const line = (x: number, y: number, text: string, page: number, height = 18): Sc
  * A paper's pages as printed: body print 18 high and 10 wide a letter, headings taller, a table's cells under
  * each other, `head` at the top and `foot` at the bottom of every page (with its number).
  */
-function paper(pages: readonly (readonly Item[])[], head: readonly string[] = [], foot = ""): ScanLine[] {
+export function paper(
+  pages: readonly (readonly Item[])[],
+  head: readonly string[] = [],
+  foot = "",
+): ScanLine[] {
   return pages.flatMap((items, page) => {
     const lines: ScanLine[] = head.map((text, i) => line(0, i * ROW, text, page));
     let y = head.length * ROW + 12;
@@ -102,8 +111,9 @@ function paper(pages: readonly (readonly Item[])[], head: readonly string[] = []
         }
       } else {
         const cells = item.t.map((row) => row.map((cell) => (cell ? cell.split("\n") : [])));
-        const wide = cells[0]!.map((_, column) =>
-          Math.max(...cells.flatMap((row) => (row[column] ?? []).map((text) => text.length))),
+        const sized = [...cells, ...(item.like ? [item.like.map((cell) => [cell])] : [])];
+        const wide = sized[0]!.map((_, column) =>
+          Math.max(...sized.flatMap((row) => (row[column] ?? []).map((text) => text.length))),
         );
         const left = wide.map((_, column) => wide.slice(0, column).reduce((sum, w) => sum + w * 10 + 40, 0));
         for (const row of cells) {
@@ -149,7 +159,8 @@ const DISCHARGE_TABLE: FixturePaper = {
         ),
       ],
       [
-        t(
+        more(
+          ["metoprolol", "Dose", "STOP taking until your follow-up visit", "STOPPED"],
           ["furosemide", "40 mg\nwas 20 mg", "1 tablet by mouth every morning", "CHANGED"],
           ["atorvastatin", "20 mg", "1 tablet at bedtime", "Continue"],
           ["acetaminophen", "500 mg", "2 tablets every 6 hours if needed for pain", "Continue"],

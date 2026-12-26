@@ -50,6 +50,24 @@ export {
   weighLabel,
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
+export { dosesOf, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
+export {
+  isWholeMoment,
+  momentText,
+  paperMoment,
+  type PaperMoment,
+  paperStay,
+  type PaperStay,
+} from "./paperMoment";
+export {
+  paperPages,
+  type PaperPart,
+  type PaperPartKind,
+  paperParts,
+  type PaperSaid,
+  weighPaper,
+} from "./paperParts";
+export { paperOf, type PaperRead, paperTarget, type ScannedPaperRow } from "./paperTarget";
 export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";

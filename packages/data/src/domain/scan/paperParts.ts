@@ -119,26 +119,26 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   [
     "homeMedicines",
     new RegExp(
-      `^(?:(?:discharge |home |current |active |updated )?${MEDS}(?: list)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS})$`,
+      `^(?:(?:discharge |home |current |active |updated |prior to admission )?${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
     ),
   ],
   [
     "homeMedicines",
     new RegExp(
-      `^(?:lista de )?${MEDS_ES}(?: al alta| de alta| para (?:tomar en )?(?:la )?casa| actuales| en casa)?$`,
+      `^(?:(?:lista de |plan de )?${MEDS_ES}(?: al alta| de alta| al egreso| para (?:tomar en )?(?:la )?casa| actuales| en casa)?|tratamiento (?:al|de) (?:egreso|alta)|tratamiento ambulatorio)$`,
     ),
   ],
   [
     "followUp",
-    /^(?:follow up(?: appointments?| visits?| care| instructions)?|(?:next|upcoming|future|scheduled) (?:appointment|visit)s?|appointments?(?: to (?:make|schedule)| and follow up)?|seguimiento|citas?(?: de seguimiento| programadas| proximas)?|proximas citas)$/,
+    /^(?:follow up(?: appointments?| visits?| care| instructions)?|(?:next|upcoming|future|scheduled) (?:appointment|visit)s?|appointments?(?: to (?:make|schedule)| and follow up)?|what s next|next steps|seguimiento|citas?(?: de seguimiento| programadas| proximas| y controles)?|proximas citas|controles(?: y citas)?|proximos pasos)$/,
   ],
   [
     "careTeam",
-    /^(?:(?:care|treatment|health ?care) team|(?:providers|doctors)(?: you saw| seen)?|who (?:you saw|cared for you)|equipo (?:de atencion|medico|de cuidado)(?: medica)?|medicos|proveedores)$/,
+    /^(?:(?:care|treatment|health ?care) team|(?:providers|doctors)(?: you saw| seen)?|who (?:you saw|cared for you)|equipo (?:de atencion|medico|de cuidado|tratante)(?: medica)?|medicos|proveedores)$/,
   ],
   [
     "diagnoses",
-    /^(?:(?:discharge |final |primary |principal |visit |new )?diagnos[ie]s(?: .*)?|problem list|(?:new )?conditions|diagnosticos?(?: de alta| principal(?:es)?)?)$/,
+    /^(?:(?:discharge |final |primary |principal |visit |new )?diagnos[ie]s(?: .*)?|problem list|(?:new )?conditions|diagnosticos?(?: de alta| de egreso| de ingreso| principal(?:es)?)?)$/,
   ],
   [
     "allergies",
@@ -146,11 +146,11 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   ],
   [
     "visit",
-    /^(?:(?:emergency department |emergency room |ed |er |hospital |inpatient |patient )?(?:discharge|after visit|aftercare|after care|visit|encounter|admission)(?: care)? (?:instructions|summary|information|details|paperwork|papers)|(?:doctor s |physician s |provider s )?orders(?: and requisitions)?|hospital stay|about (?:your |this )?(?:stay|visit)|stay|admission and discharge)$/,
+    /^(?:(?:emergency department |emergency room |ed |er |hospital |inpatient |patient )?(?:discharge|after visit|aftercare|after care|visit|encounter|admission)(?: care)? (?:instructions|summary|information|details|paperwork|papers)|(?:doctor s |physician s |provider s |physician |nursing |medical |provider )?orders(?: and requisitions)?|hospital stay|about (?:your |this )?(?:stay|visit)|stay|admission and discharge)$/,
   ],
   [
     "visit",
-    /^(?:(?:instrucciones|resumen|informe|hoja|indicaciones) (?:de|del|al|de la|para el) (?:alta|visita|consulta|egreso)(?: hospitalaria| medica)?|ordenes(?: medicas| del medico)?|(?:informacion|datos) de (?:la visita|la hospitalizacion|ingreso|la estancia)|estancia(?: hospitalaria)?)$/,
+    /^(?:(?:instrucciones|resumen|informe|hoja|indicaciones) (?:de|del|al|de la|de su|para el) (?:alta|visita|consulta|egreso)(?: hospitalaria| medica)?|epicrisis|ordenes(?: medicas| del medico)?|(?:informacion|datos) de (?:la visita|la hospitalizacion|ingreso|la estancia)|estancia(?: hospitalaria)?)$/,
   ],
 ];
 
@@ -175,11 +175,31 @@ const asHeading = (text: string) =>
 
 type Known = { kind: PaperPartKind; said?: PaperSaid };
 
+/** What may follow a heading's own words and say nothing of what kind it is: where, when, for whom. */
+const TAIL =
+  / (?:as of|sent to|for (?:this|your)|from (?:this|your)|during|while|at (?:this|your)|on \d|durante|en (?:el|la|su)) .*$/;
+const TAIL_SAID: readonly (readonly [PaperSaid, RegExp])[] = [
+  ["stop", /\b(?:stop|do not take|discontinue|hold|deje|suspenda|no tome)\b/],
+  ["continue", /\b(?:keep taking|continue|siga|continue tomando)\b/],
+  ["change", /\b(?:change|new dose|cambie|dosis nueva)\b/],
+  ["new", /\b(?:start|begin|new|empiece|comience|nuev[oa]s?)\b/],
+];
+
+/**
+ * The heading these words are, or null. What stands in brackets or after a dash names no kind: after a dash it
+ * may still say what to do with every medicine under it ("… BEFORE ADMISSION - KEEP TAKING").
+ */
 const known = (text: string): Known | null => {
-  const folded = asHeading(text);
+  const [main, ...after] = text.replace(/\([^)]*\)/g, " ").split(/\s[-–—]\s/);
+  const folded = asHeading(main ?? "").replace(TAIL, "");
   if (!folded || folded.split(" ").length > HEADING_WORDS) return null;
   const found = KNOWN.find(([, pattern]) => pattern.test(folded));
-  return found ? { kind: found[0], ...(found[2] && { said: found[2] }) } : null;
+  if (!found) return null;
+  const tail = foldHead(after.join(" "));
+  const told =
+    found[0] === "homeMedicines" && tail ? TAIL_SAID.find(([, words]) => words.test(tail))?.[0] : undefined;
+  if (told) return { kind: "medicineChanges", said: told };
+  return { kind: found[0], ...(found[2] && { said: found[2] }) };
 };
 
 /** One row of a page, with the lines it was made of as they came. */
@@ -275,7 +295,15 @@ export function paperParts(text: ScanText): PaperPart[] {
   const capitals = alone.filter((row) => isCapitals(row.text)).length * 3 < alone.length;
   const parts: { kind: PaperPartKind; heading: string; said?: PaperSaid; lines: ScanLine[] }[] = [];
   for (const row of rows) {
-    const head = headed(row);
+    const found = headed(row);
+    const within = parts.at(-1);
+    // Inside a medicine's own lines "What changed" is a label, not the paper's part of changes.
+    const label =
+      found?.kind === "medicineChanges" &&
+      !found.said &&
+      /^what changed$/.test(foldHead(found.heading)) &&
+      (within?.kind === "homeMedicines" || (within?.kind === "medicineChanges" && !!within.said));
+    const head = label ? null : found;
     if (head) {
       parts.push({
         kind: head.kind,
@@ -283,7 +311,7 @@ export function paperParts(text: ScanText): PaperPart[] {
         ...(head.said && { said: head.said }),
         lines: head.rest ? [head.rest] : [],
       });
-    } else if (looksLikeHeading(row, usual, capitals)) {
+    } else if (!label && looksLikeHeading(row, usual, capitals)) {
       parts.push({ kind: "other", heading: row.text.trim().replace(/:$/, ""), lines: [] });
     } else {
       if (!parts.length) parts.push({ kind: "other", heading: "", lines: [] });

@@ -1,0 +1,265 @@
+import type { PaperPart } from "./paperParts";
+
+import { foldHead } from "./pageColumns";
+
+// A moment as a paper prints it: a day, a time of day, or both. Only what is printed is read: a time with no
+// day stays a time, and a date with no year takes one only from the paper's own stay.
+
+/**
+ * `day` as "2026-12-18", `time` as "21:00", either missing when it wasn't printed. `doubt`: the date reads two
+ * ways (the day or the month first) and nothing settles which; `day` is then the likelier reading.
+ */
+export type PaperMoment = { day?: string; time?: string; doubt?: true };
+
+/**
+ * How a paper writes its dates: the month first (`false`), maybe the day first (`true`: a date that reads two
+ * ways is in doubt), or the day first for sure (`dayFirst`: some date on it can be read no other way, and none
+ * only the other).
+ */
+export type PaperDates = boolean | "dayFirst";
+
+/** The days a stay ran, as far as the paper prints them. */
+export type PaperStay = { from?: string; to?: string };
+
+const MONTHS: readonly (readonly [RegExp, number])[] = [
+  [/^(?:jan|ene)/, 1],
+  [/^feb/, 2],
+  [/^mar/, 3],
+  [/^(?:apr|abr)/, 4],
+  [/^may/, 5],
+  [/^jun/, 6],
+  [/^jul/, 7],
+  [/^(?:aug|ago)/, 8],
+  [/^sep|^set/, 9],
+  [/^oct/, 10],
+  [/^nov/, 11],
+  [/^(?:dec|dic)/, 12],
+];
+const MONTH_WORD =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|abr|ago|set|dic)";
+const monthOf = (word: string) => MONTHS.find(([pattern]) => pattern.test(word))?.[1];
+
+const two = (n: number) => String(n).padStart(2, "0");
+const isDay = (year: number, month: number, day: number) => {
+  if (month < 1 || month > 12 || day < 1) return false;
+  return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+};
+const dayOf = (year: number, month: number, day: number) =>
+  isDay(year, month, day) ? `${year}-${two(month)}-${two(day)}` : undefined;
+const yearOf = (text: string) => (text.length === 2 ? 2000 + Number(text) : Number(text));
+
+/** The year in which a day with none falls inside the stay, when there is one. */
+function yearIn(month: number, day: number, stay: PaperStay | undefined): number | undefined {
+  const [from, to] = [stay?.from ?? stay?.to, stay?.to ?? stay?.from];
+  if (!from || !to) return undefined;
+  const years = [...new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))])];
+  const fits = years.filter((year) => {
+    const at = dayOf(year, month, day);
+    return !!at && at >= from && at <= to;
+  });
+  return fits.length === 1 ? fits[0] : undefined;
+}
+
+const TIME_12 = /\b(\d{1,2})(?:[:.h](\d{2}))?\s*([ap])\.?\s?m\b\.?/iu;
+const TIME_24 = /\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/u;
+const TIME_4 = /(?<![\d/.-])([01]\d|2[0-3])([0-5]\d)(?:\s?(?:h|hrs?|hours))?(?![\d/-])/u;
+
+/** A time of day in the words, with where it stood. */
+function timeIn(text: string): { time: string; at: number; length: number } | null {
+  const noon = /\b(noon|mediod[ií]a|midnight|medianoche)\b/iu.exec(text);
+  const half = TIME_12.exec(text);
+  if (half) {
+    const hour = Number(half[1]);
+    const minute = Number(half[2] ?? "0");
+    if (hour >= 1 && hour <= 12 && minute < 60) {
+      const late = half[3]!.toLowerCase() === "p";
+      const of24 = (hour % 12) + (late ? 12 : 0);
+      return { time: `${two(of24)}:${two(minute)}`, at: half.index, length: half[0].length };
+    }
+  }
+  const whole = TIME_24.exec(text);
+  if (whole)
+    return { time: `${two(Number(whole[1]))}:${whole[2]}`, at: whole.index, length: whole[0].length };
+  const four = TIME_4.exec(text);
+  if (four) return { time: `${four[1]}:${four[2]}`, at: four.index, length: four[0].length };
+  if (noon)
+    return {
+      time: /^(?:noon|mediod)/iu.test(noon[1]!) ? "12:00" : "00:00",
+      at: noon.index,
+      length: noon[0].length,
+    };
+  return null;
+}
+
+type Read = { day?: string; doubt?: true; at: number; length: number };
+
+/** A date in the words, with where it stood: the day, or nothing where no year can be told. */
+function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "dayFirst"): Read | null {
+  const iso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/u.exec(text);
+  if (iso) {
+    const day = dayOf(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+    return { ...(day && { day }), at: iso.index, length: iso[0].length };
+  }
+  const named =
+    new RegExp(
+      `\\b(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?![\\d:])`,
+      "iu",
+    ).exec(text) ?? null;
+  const dayFirst = new RegExp(
+    `\\b(\\d{1,2})\\s+(?:de\\s+)?(${MONTH_WORD})\\.?(?:,?\\s+(?:de\\s+|del\\s+)?(\\d{4}))?\\b`,
+    "iu",
+  ).exec(text);
+  const word = dayFirst && (!named || dayFirst.index <= named.index) ? dayFirst : named;
+  if (word) {
+    const [monthWord, dayWord] = word === dayFirst ? [word[2]!, word[1]!] : [word[1]!, word[2]!];
+    const month = monthOf(foldHead(monthWord));
+    const date = Number(dayWord);
+    const year = word[3] ? Number(word[3]) : month ? yearIn(month, date, stay) : undefined;
+    const day = month && year ? dayOf(year, month, date) : undefined;
+    return { ...(day && { day }), at: word.index, length: word[0].length };
+  }
+  const digits = /(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{4}|\d{2}))?(?![\d/-])/u.exec(text);
+  if (!digits) return null;
+  const [a, b] = [Number(digits[1]), Number(digits[3])];
+  const place = { at: digits.index, length: digits[0].length };
+  const read = (month: number, date: number) => {
+    const year = digits[4] ? yearOf(digits[4]) : yearIn(month, date, stay);
+    return year ? dayOf(year, month, date) : undefined;
+  };
+  const [monthFirst, dateFirst] = [read(a, b), read(b, a)];
+  if (a === b || !dateFirst || !monthFirst) {
+    const day = b > 12 || !dateFirst ? monthFirst : a > 12 || !monthFirst ? dateFirst : monthFirst;
+    // One reading is no date at all: the other is the day, however the paper writes its dates.
+    return { ...(day && { day }), ...place };
+  }
+  if (foreign === "dayFirst") return { day: dateFirst, ...place };
+  if (!foreign) return { day: monthFirst, ...place };
+  // Both readings are days: the stay settles it where only one falls inside it.
+  const inside = (day: string) =>
+    !!stay?.from && !!stay.to && day >= stay.from && day <= stay.to ? day : undefined;
+  const [first, second] = [inside(monthFirst), inside(dateFirst)];
+  if (first && !second) return { day: first, ...place };
+  if (second && !first) return { day: second, ...place };
+  return { day: dateFirst, doubt: true, ...place };
+}
+
+/**
+ * The moment these words print. `stay`: the days the paper's stay ran, from which a date with no year takes the
+ * year it falls in; with none, or outside it, the day is missing. `foreign`: the paper may write the day before
+ * the month (`mayBeDayFirst`), so a date that reads two ways is in doubt unless only one reading is in the stay.
+ */
+export function paperMoment(
+  words: string,
+  { stay, foreign = false }: { stay?: PaperStay; foreign?: PaperDates } = {},
+): PaperMoment {
+  const date = dateIn(words, stay, foreign);
+  // The date's own digits are no time ("12/19 0645": the time stands after it).
+  const rest = date
+    ? words.slice(0, date.at) + " ".repeat(date.length) + words.slice(date.at + date.length)
+    : words;
+  const time = timeIn(rest);
+  return {
+    ...(date?.day && { day: date.day }),
+    ...(time && { time: time.time }),
+    ...(date?.doubt && { doubt: true as const }),
+  };
+}
+
+/** Every moment the words print, in order: for a line that tells several ("given 11/02 14:10 and 11/02 18:25"). */
+export function paperMoments(
+  words: string,
+  { stay, foreign = false }: { stay?: PaperStay; foreign?: PaperDates } = {},
+): PaperMoment[] {
+  const blank = (text: string, at: number, length: number) =>
+    text.slice(0, at) + " ".repeat(length) + text.slice(at + length);
+  const dates: Read[] = [];
+  let rest = words;
+  for (
+    let date = dateIn(rest, stay, foreign);
+    date && dates.length < 40;
+    date = dateIn(rest, stay, foreign)
+  ) {
+    dates.push(date);
+    rest = blank(rest, date.at, date.length);
+  }
+  dates.sort((a, b) => a.at - b.at);
+  const timesIn = (text: string) => {
+    const found: string[] = [];
+    let left = text;
+    for (let time = timeIn(left); time && found.length < 40; time = timeIn(left)) {
+      found.push(time.time);
+      left = blank(left, time.at, time.length);
+    }
+    return found;
+  };
+  // A time stands after its date; what stands before the first date is a time alone.
+  const before = timesIn(rest.slice(0, dates[0]?.at ?? rest.length)).map((time) => ({ time }));
+  return [
+    ...before,
+    ...dates.flatMap((date, i): PaperMoment[] => {
+      const times = timesIn(rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length));
+      const day = { ...(date.day && { day: date.day }), ...(date.doubt && { doubt: true as const }) };
+      return times.length ? times.map((time) => ({ ...day, time })) : [day];
+    }),
+  ];
+}
+
+/** A moment as a row's value: "2026-12-18T21:00", or the day or the time alone. */
+export const momentText = ({ day, time }: PaperMoment) =>
+  day && time ? `${day}T${time}` : (day ?? time ?? "");
+
+/** Whether a row's value is a whole moment: a day and a time. */
+export const isWholeMoment = (text: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text);
+
+const WHEN = "(?: date| time| date time| date and time|(?: date)? ?/ ?time)?";
+const FROM = new RegExp(
+  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:admit(?:ted)?|admission|arriv(?:ed|al)|ingreso|admision|llegada)${WHEN})$`,
+);
+const TO = new RegExp(
+  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:discharged?|departed|departure|left|alta|egreso|salida)${WHEN})$`,
+);
+const VISIT =
+  /(?:^| )(?:visit date|date of visit|date of service|order date|encounter date|appointment date|date|fecha|fecha de la visita|fecha de la consulta|fecha de la orden)$/;
+
+/**
+ * The days the paper's stay ran, read from its `visit` part: where it says the person arrived and left, or the
+ * one day of a visit. A day that reads two ways is taken as none.
+ */
+export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = false): PaperStay {
+  const stay: PaperStay = {};
+  let visit: string | undefined;
+  for (const part of parts) {
+    if (part.kind !== "visit") continue;
+    for (const { text } of part.text.lines) {
+      // "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM": each label with what follows it.
+      const labels = [...text.matchAll(/([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
+      labels.forEach((label, i) => {
+        const said = foldHead(label[1]!);
+        const value = text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length);
+        const { day, doubt } = paperMoment(value, { foreign });
+        if (!day || doubt) return;
+        if (FROM.test(said)) stay.from ??= day;
+        else if (TO.test(said)) stay.to ??= day;
+        else if (VISIT.test(said)) visit ??= day;
+      });
+    }
+  }
+  if (!stay.from && !stay.to && visit) return { from: visit, to: visit };
+  return stay;
+}
+
+/**
+ * How this paper writes its dates. One paper is one place's printing: where a date on it can only be the day
+ * first (13/11/2026) and none can only be the month first, every date on it is day first. Else `maybe` decides:
+ * whether anything suggests it may be (`mayBeDayFirst`).
+ */
+export function paperDates(lines: readonly { text: string }[], maybe: boolean): PaperDates {
+  let [dayFirst, monthFirst] = [false, false];
+  for (const { text } of lines)
+    for (const date of text.matchAll(/(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/-])/gu)) {
+      const [a, b] = [Number(date[1]), Number(date[3])];
+      if (a > 12 && b >= 1 && b <= 12) dayFirst = true;
+      if (b > 12 && a >= 1 && a <= 12) monthFirst = true;
+    }
+  return dayFirst && !monthFirst ? "dayFirst" : maybe || dayFirst;
+}

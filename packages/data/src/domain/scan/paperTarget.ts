@@ -1,0 +1,85 @@
+import type { ListedField } from "./medicationListRules";
+import type { ScannedMedication } from "./medicationTarget";
+import type { PaperField, PaperLists } from "./paperMedicines";
+import type { PaperStay } from "./paperMoment";
+import type { PaperSaid } from "./paperParts";
+import type { ScanText } from "./scanText";
+import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
+
+import { mayBeDayFirst } from "./labRules";
+import { medicationListTarget } from "./medicationListTarget";
+import { dosesOf, givenMedicines, homeMedicines } from "./paperMedicines";
+import { paperDates, paperStay } from "./paperMoment";
+import { paperParts } from "./paperParts";
+
+/** One row of a paper as a draft: the medicine, what the paper says to do with it, and the doses it prints. */
+export type ScannedPaperRow = {
+  part: "home" | "given";
+  said: PaperSaid | null;
+  /** The dose it had before, as printed. */
+  was: string | null;
+  medication: ScannedMedication;
+  amount: string | null;
+  route: string | null;
+  every: string | null;
+  /** The moments to log, each as "2026-12-18T21:00" in the paper's own clock: only those it prints. */
+  doses: readonly string[];
+};
+
+/** What a paper holds beside its rows. `title`: its own heading. `stay`: the days it says the stay ran. */
+export type PaperRead = {
+  title: string | null;
+  stay: PaperStay;
+  rows: readonly ScanRow<PaperField>[];
+};
+
+/** A whole paper read: parted by its headings, each part by the reader that knows it. */
+export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
+  const parts = paperParts(text);
+  const foreign = paperDates(text.lines, mayBeDayFirst(text));
+  const stay = paperStay(parts, foreign);
+  return {
+    title: parts.find(({ kind }) => kind === "visit")?.heading || null,
+    stay,
+    rows: [...homeMedicines(parts, lists), ...givenMedicines(parts, lists, { stay, foreign })],
+  };
+}
+
+const only = (hint: string, key: PaperField): ScanField<PaperField> => ({ key, hint, rulesOnly: true });
+
+/**
+ * A paper from a visit or a hospital stay as a scan's target: a row for each medicine to take, change or stop
+ * at home, and one for each medicine given during the stay. From a still only, never the live camera.
+ */
+export function paperTarget(lists: PaperLists): ScanListTarget<PaperField, ScannedPaperRow> {
+  const list = medicationListTarget(lists);
+  return {
+    fields: [
+      ...(list.fields as readonly ScanField<PaperField>[]),
+      { key: "part", hint: "Whether it is for home or was given during the stay", quiet: true },
+      only("What the paper says to do: new, continue, change or stop", "said"),
+      only("The dose it had before, such as 10 mg", "was"),
+      only("How much was given each time, such as 1 g", "amount"),
+      only("How it was given, such as IV or by mouth", "route"),
+      only("How often it was given, such as every 8 hours", "every"),
+      only("When it was first given", "first"),
+      only("When it was last given", "last"),
+      only("Every time it was given", "times"),
+    ],
+    rows: "many",
+    readRows: (text) => paperOf(text, lists).rows,
+    toDraft(reading) {
+      const { values } = reading;
+      return {
+        part: values.part === "given" ? "given" : "home",
+        said: (values.said as PaperSaid | undefined) ?? null,
+        was: values.was ?? null,
+        medication: list.toDraft(reading as Reading<ListedField>),
+        amount: values.amount ?? null,
+        route: values.route ?? null,
+        every: values.every ?? null,
+        doses: values.part === "given" ? dosesOf(reading) : [],
+      };
+    },
+  };
+}
