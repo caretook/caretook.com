@@ -756,6 +756,29 @@ const RANGE_HEAD = HEADS.find(([kind]) => kind === "range")![1];
 const isLabTable = (kinds: readonly Column[]) =>
   kinds.includes("name") && (kinds.includes("result") || kinds.includes("date"));
 
+/**
+ * Columns of a lab's own that say nothing of the value, each with the only cells that are set apart there: a
+ * lab's code (a letter or more with a number, "2951-2", "001453"), a result that is in, and how it was measured.
+ * Anything else under such a heading is left unread, for a look: "Pending", a flag, or a number that may be the
+ * result of a row that stands shifted.
+ */
+const SET_APART: readonly (readonly [head: RegExp, cell: RegExp])[] = [
+  [
+    /^(?:(?:test |order |lab )?code|loinc(?: code)?|cpt(?: code)?|codigo(?: de prueba)?)$/,
+    /^(?:[a-z]{1,5}-?\d{2,6}|0\d{3,7}|\d{3,5}-\d)$/,
+  ],
+  [
+    /^(?:(?:result |test )?status|estado|estatus)$/,
+    /^(?:final(?: results?)?|completed?|verified|completado|completo|definitivo|validado|verificado)$/,
+  ],
+  [
+    /^(?:(?:test )?method(?:ology)?|technique|metodo|metodologia|tecnica)$/,
+    /^(?:immunoassay|immunoturbidimetric|enzymatic|colorimetric|enzymatic colorimetric|hplc|calculated|calculation|electrode|ion selective electrode|ise|photometric|spectrophotometry|turbidimetric|nephelometry|chemiluminescence|eclia|clia|elisa|pcr|lc-ms\/ms|flow cytometry|microscopy|automated|hexokinase|jaffe|kinetic|inmunoensayo|enzimatico|colorimetrico|calculado|quimioluminiscencia)$/,
+  ],
+];
+const isSetApart = (head: string, cell: string) =>
+  SET_APART.some(([heads, cells]) => heads.test(head) && cells.test(fold(cell).toLowerCase()));
+
 type Table = {
   columns: PageColumn<Column>[];
   spanish: boolean;
@@ -1154,7 +1177,8 @@ function tableRow(
     // Where it was run is a short code; words there are left unread.
     if (
       (at?.column.kind === "previous" && isEarlier(cell.text)) ||
-      (at?.column.kind === "apart" && /^\S{1,8}$/.test(cell.text.trim()))
+      (at?.column.kind === "apart" && /^\S{1,8}$/.test(cell.text.trim())) ||
+      (!!at && !at.column.kind && !at.across && isSetApart(at.column.head, cell.text))
     )
       apart.push(cell.text.trim());
     if (at?.column.kind === "previous" && isEarlier(cell.text)) earlier.push(cell.text.trim());

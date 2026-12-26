@@ -4303,3 +4303,35 @@ it("a line under a row of a page that was seen is never taken into its name by w
   expect(first(false)).toEqual(["Glucose Venous Plasma", "unsure"]);
   expect(first(true)).toEqual(["Glucose", "unsure"]);
 });
+
+describe("a lab's code, status and method columns (B-4054)", () => {
+  const HEAD = ["Code", "Test", "Result", "Units", "Range", "Flag", "Method", "Status"].join("\t");
+  const row = (...cells: string[]) => cells.join("\t");
+  const RIGHT = "Sodium 131 mmol/L 135-145 low";
+
+  it("a row is sure with a code, a method and a final status beside it", () => {
+    for (const code of ["C101", "2951-2", "001453"])
+      expect(
+        sure(HEAD, row(code, "Sodium", "131", "mmol/L", "135-145", "L", "Enzymatic", "Final")),
+        code,
+      ).toEqual([RIGHT]);
+  });
+
+  it("anything else under them is left for a look: not in yet, a flag out of its place", () => {
+    for (const [method, status] of [
+      ["Enzymatic", "Pending"],
+      ["Enzymatic", "Corrected"],
+      ["H", "Final"],
+    ])
+      expect(
+        sure(HEAD, row("C101", "Sodium", "131", "mmol/L", "135-145", "L", method!, status!)),
+        `${method} ${status}`,
+      ).toEqual([]);
+  });
+
+  it("a row that stands shifted by an empty code never ticks an earlier result as this one", () => {
+    expect(
+      sure(row("Test", "Code", "Result", "Previous", "Units"), row("Sodium", "131", "140", "mmol/L")),
+    ).toEqual([]);
+  });
+});
