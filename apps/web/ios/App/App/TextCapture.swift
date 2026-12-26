@@ -179,10 +179,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     /// One still from the live scanner's own camera, as a JPEG (base64) with its size in pixels as it stands
     /// upright: the page draws over the live view, so a photo taken here is aimed by what the page shows. In
-    /// memory only, handed to the page and dropped. `failed`: `none` when no scanner runs or the iOS is before 17.
+    /// memory only, handed to the page and dropped. `failed`: `none` when no scanner runs or the iOS is before 17,
+    /// `failed` when the camera refused the capture: a kind, never the error's words.
     @objc func photo(_ call: CAPPluginCall) {
         Task { @MainActor in
-            guard let photo = await self.livePhoto(), let data = photo.jpegData(compressionQuality: 0.9) else {
+            let taken: UIImage?
+            do { taken = try await self.liveStill() } catch { return call.resolve(["failed": "failed"]) }
+            guard let photo = taken, let data = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(["failed": "none"])
             }
             call.resolve([
@@ -193,10 +196,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The live scanner's still, or nil when none runs or the iOS is before 17.
-    @MainActor func livePhoto() async -> UIImage? {
+    /// The live scanner's still, or nil when none runs or the iOS is before 17; a capture that fails throws.
+    @MainActor func liveStill() async throws -> UIImage? {
         guard #available(iOS 17, *), let scanner else { return nil }
-        return try? await scanner.capturePhoto()
+        return try await scanner.capturePhoto()
+    }
+
+    /// The same, a failed capture as nil too.
+    @MainActor func livePhoto() async -> UIImage? {
+        try? await liveStill()
     }
 
     /// The scan ended by itself: the app left, or the camera went away.
