@@ -109,7 +109,7 @@ describe("tagging what a form has just saved", () => {
     const put = await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id, TWO.id], held);
     const [refill] = await device.query<{ id: string }>("SELECT id FROM tag WHERE name = 'Refill'");
     // What it put on, and which of them it made: what an Undo of the add takes back.
-    expect({ ...put, tagIds: put.tagIds?.toSorted() }).toEqual({
+    expect({ ...put, tagIds: [...(put.tagIds ?? [])].sort() }).toEqual({
       ok: true,
       tagIds: [URGENT.id, refill!.id].sort(),
       newTagIds: [refill!.id],

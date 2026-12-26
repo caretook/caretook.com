@@ -427,9 +427,11 @@ describe("Jot's lines", () => {
     await userEvent.click(inLine("Check"));
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     const names = async () =>
-      (await device.query<{ name: string }>("SELECT name FROM provider WHERE deleted_at IS NULL"))
-        .map((row) => row.name)
-        .toSorted();
+      (
+        await device.query<{ name: string }>(
+          "SELECT name FROM provider WHERE deleted_at IS NULL ORDER BY name",
+        )
+      ).map((row) => row.name);
     const before = await names();
     await userEvent.click(
       page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
@@ -451,7 +453,7 @@ describe("Jot's lines", () => {
       return;
     }
     // The medication went; what is used since stays, and the toast names it.
-    expect(await names()).toEqual([...before, ...made].toSorted());
+    expect(await names()).toEqual([...before, ...made].sort());
     const said = await found(() => document.querySelector("[data-toast]"));
     expect(said.textContent).toContain(made[0]);
   });

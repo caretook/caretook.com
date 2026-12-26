@@ -1,5 +1,5 @@
 import type { TagTarget } from "@caretook/data/schema";
-import type { ActionResult, CreateResult, Refusal } from "../core/api";
+import type { ActionResult, Refusal } from "../core/api";
 import type { PlannedOwner } from "../providers/providers.sync";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
