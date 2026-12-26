@@ -54,6 +54,7 @@ describe("a refusal", () => {
     "Refused metformin but took it later is that right?",
     "Refused metformin but took it later did she?",
     "Refused metformin but took it do you think?",
+    "Refused metformin but I doubt that it was given",
   ])("stands past a question, a denial or carrying it off: %s", (line) => {
     expect(doses(line)).toEqual([REFUSED]);
   });
@@ -70,6 +71,7 @@ describe("a refusal", () => {
     "Refused metformin but took it at 9 should I give another?",
     "Refused metformin but took it at 9, what do I do now?",
     "Refused metformin but took it at 9 need another?",
+    "Refused metformin but she denied nausea and took it",
     "Refused metformin but took it at 9 any side effects?",
     "metformin, she said no then took it",
   ])("is taken back by a giving: %s", (line) => {
@@ -138,6 +140,7 @@ describe("a given dose", () => {
       "had a bowel movement at 9",
       "had a large bm",
       "no fever had bm at 9",
+      "no bm had bm at 9",
       "no trouble with bowel movement",
     ])
       expect(best(`gave lactulose for constipation ${rest}`)[0]!.kind, rest).toBe("vital");
@@ -146,13 +149,18 @@ describe("a given dose", () => {
     for (const line of ["gave her a Tylenol", "she took a tylenol for her hip", "had a tylenol"])
       expect(doses(line), line).toEqual(["Tylenol given 1 tablet"]);
     expect(doses("gave a tylenol 2 tabs")).toEqual(["Tylenol given 2 tabs"]);
-    // A count said after it stands.
-    for (const line of ["gave a tylenol x2", "gave a tylenol 2"])
-      expect(doses(line), line).toEqual(["Tylenol given 2 tablets"]);
+    // Not where a number is told with it, which may be how many: the usual stands.
+    for (const rest of [
+      " x2",
+      " 2",
+      " this morning x2",
+      " for pain x2",
+      ", two",
+      ", two of them",
+      ", she took two",
+    ])
+      expect(doses(`gave a tylenol${rest}`), rest).toEqual(["Tylenol given 2 tablets"]);
     expect(doses("gave a tylenol, 2 tablets")).toEqual(["Tylenol given 2 tablets"]);
-    // One told apart from it may be how many, or something else's: it asks.
-    for (const rest of ["two", "x2", "two of them", "2 total", "actually two", "8"])
-      expect(doses(`gave a tylenol, ${rest}`), rest).toEqual(["Tylenol given asks"]);
     expect(doses("gave her a lactulose")).toEqual(["Lactulose given 15 ml"]);
   });
   test("never has another's amount", () => {
@@ -168,7 +176,7 @@ describe("a given dose", () => {
 });
 
 test("what left the body is no drink", () => {
-  for (const line of ["output 300 ml", "drain output 40 ml"])
+  for (const line of ["output 300 ml", "drain output 40 ml", "emesis 200 ml coffee colored"])
     expect(
       best(line).map((r) => r.kind),
       line,
@@ -246,7 +254,7 @@ describe("two medications joined by plus, with or the like", () => {
   });
   test("are none when asked or planned", () => {
     expect(doses("will give tylenol with lisinopril")).toEqual([]);
-    for (const rest of ["not yet", "due at 8pm", "still due"])
+    for (const rest of ["not yet", "due at 8pm", "still due", "tomorrow", "when she wakes"])
       expect(doses(`gave metformin with lisinopril ${rest}`), rest).not.toContain(
         "Lisinopril given 1 tablet",
       );
