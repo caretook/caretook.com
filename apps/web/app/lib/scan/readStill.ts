@@ -32,9 +32,11 @@ export const readWebPdf = (file: Blob, stop?: AbortSignal) =>
 export const OWN_TEXT_WAIT_MS = 10_000;
 
 /** What a file input takes where the phone can scan: what `prepareFile` can read. */
-export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
+export const PICTURE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
+export const PDF_ACCEPT = "application/pdf";
+export const FILE_ACCEPT = `${PICTURE_ACCEPT},${PDF_ACCEPT}`;
 /** The files that can be read here: any on a phone that scans, a PDF's own text on the website, else none. */
-export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : "application/pdf");
+export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : PDF_ACCEPT);
 
 /** Why a file gave no text. */
 export type StillRefusal =
