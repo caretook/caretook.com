@@ -516,6 +516,11 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 [data-collapse][data-open][data-settled] > * {
   overflow: visible;
 }
+/* Closed, the cell holds what is placed absolutely inside it (a screen-reader-only
+   legend), so that is clipped too and can't make the page taller. */
+[data-collapse]:not([data-open]) > * {
+  position: relative;
+}
 
 @utility motion-colors {
   @media (prefers-reduced-motion: no-preference) {

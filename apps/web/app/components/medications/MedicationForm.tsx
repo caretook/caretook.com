@@ -517,6 +517,8 @@ export function MedicationForm({
           {/* A pharmacy is asked for only where a scan read one. */}
           {pickerMark("pharmacy") && pharmacyField}
         </div>
+        {/* The short form ends at More details, so its Tags row is in here. */}
+        {!medication && <HeldTags target="medication" />}
       </MoreFields>
     </div>
   );
@@ -711,7 +713,7 @@ export function MedicationForm({
           />
         )}
 
-        {!medication && <HeldTags target="medication" />}
+        {!medication && !essentials && <HeldTags target="medication" />}
 
         {general && (
           <Message tone="error" data-form-error="">
