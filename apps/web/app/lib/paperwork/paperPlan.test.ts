@@ -1,0 +1,293 @@
+import type { PaperContext, PaperPlan, PaperTicked } from "./paperPlan";
+import type { PaperMedication } from "./paperRows";
+
+import {
+  drugNames,
+  genericOfDrug,
+  matchDrug,
+  nearDrug,
+  nearestDrugs,
+  paperTarget,
+} from "@caretook/data/domain";
+import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
+import { describe, expect, it } from "vitest";
+import { planPaper } from "./paperPlan";
+import { paperActs } from "./paperRows";
+
+// The acts of a paper's rows and the plan of its save, over the made-up papers. Nobody here is real.
+
+const names = drugNames(PAPER_DRUGS);
+const target = paperTarget({
+  matchName: (text: string) => matchDrug(text, names),
+  nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
+  nearName: (text: string) => nearDrug(text, names),
+  passes: [],
+  now: () => new Date("2026-12-23T18:00:00Z"),
+});
+
+const NOTE = "Last dose before home";
+const context = (over: Partial<PaperContext> = {}): PaperContext => ({
+  canWrite: true,
+  paper: { title: "Discharge Instructions", day: "2026-12-21", time: null, summary: null },
+  timeZone: "America/Chicago",
+  given: {},
+  tags: [],
+  hospitalTag: { name: "In hospital", names: ["In hospital", "En el hospital"] },
+  lastDoseNote: NOTE,
+  ...over,
+});
+
+/** A paper's rows, with every row's act against the group and the rows as ticked ones. */
+function read(id: string, group: readonly PaperMedication[] = [], picks?: ReadonlyMap<number, string>) {
+  const paper = PAPERS.find((one) => one.id === id)!;
+  const found = target.readRows({ lines: [...paper.lines], barcodes: [] });
+  const rows = found.map(({ reading, source }) => ({ values: reading.values, source }));
+  const acts = paperActs(rows, group, picks);
+  const all = found.map(({ reading }, key): PaperTicked => ({
+    key,
+    act: acts[key]!,
+    draft: target.toDraft(reading),
+  }));
+  const named = (name: string, part = "home") =>
+    all.find(({ draft }) => draft.medication.name === name && draft.part === part)!;
+  return { acts, all, named };
+}
+
+const medication = (id: string, name: string, strength: string | null, status = "current") =>
+  ({ id, name, strength, directions: null, status }) as PaperMedication;
+
+/** The group and its given doses as a save of the plan leaves them. */
+function saved(group: readonly PaperMedication[], given: PaperContext["given"], plan: PaperPlan) {
+  const idOf = (ref: PaperPlan["links"][number]) => ("id" in ref ? ref.id : `new-${ref.row}`);
+  const after: PaperMedication[] = [
+    ...group.map((one) => {
+      const patch = plan.changes.find(({ id }) => id === one.id)?.patch;
+      if (!patch) return one;
+      return {
+        ...one,
+        status: patch.status ?? one.status,
+        strength: patch.strength ?? one.strength,
+        directions: patch.directions ?? one.directions,
+      };
+    }),
+    ...plan.medications.map(({ row, content }) => ({
+      id: `new-${row}`,
+      name: content.name,
+      strength: content.strength ?? null,
+      directions: content.directions ?? null,
+      status: content.status ?? "current",
+    })),
+  ];
+  const doses: Record<string, string[]> = Object.fromEntries(
+    Object.entries(given).map(([id, at]) => [id, [...at]]),
+  );
+  for (const { medication: ref, dose } of plan.doses) (doses[idOf(ref)] ??= []).push(dose.occurredAt);
+  return { group: after, given: doses };
+}
+
+const GROUP = [
+  medication("atorvastatin", "Atorvastatin (Lipitor)", "20mg"),
+  medication("lisinopril", "Lisinopril", "10 mg"),
+  medication("acetaminophen", "Acetaminophen (Tylenol)", "325 mg"),
+  medication("metoprolol-50", "Metoprolol", "50 mg"),
+  medication("metoprolol-100", "Metoprolol", "100 mg"),
+  medication("ondansetron-old", "Ondansetron", "4 mg", "completed"),
+];
+
+describe("paperActs", () => {
+  it("says each row's act by what the group has", () => {
+    const { acts, named } = read("DischargeTable", GROUP);
+    const act = (name: string, part?: string) => acts[named(name, part).key];
+    expect(act("Furosemide")).toEqual({ act: "add" });
+    expect(act("Atorvastatin")).toEqual({ act: "here", id: "atorvastatin" });
+    expect(act("Acetaminophen")).toMatchObject({
+      act: "change",
+      id: "acetaminophen",
+      was: { strength: "325 mg" },
+      now: { strength: "500 mg" },
+    });
+    expect(act("Lisinopril")).toMatchObject({ act: "stop", id: "lisinopril", was: { strength: "10 mg" } });
+    // The same strength taken another way is a change to offer, not "already here".
+    const other = GROUP.map((one) =>
+      one.id === "atorvastatin" ? { ...one, directions: "1 tablet every morning" } : one,
+    );
+    const again = read("DischargeTable", other);
+    expect(again.acts[again.named("Atorvastatin").key]).toMatchObject({
+      act: "change",
+      id: "atorvastatin",
+      now: { directions: "1 tablet at bedtime" },
+    });
+    expect(act("Metoprolol")).toEqual({ act: "pick", ids: ["metoprolol-50", "metoprolol-100"] });
+    // Nobody knows which of two: its hospital doses go to neither.
+    expect(act("Metoprolol", "given")).toEqual({ act: "given", onto: "new", goesOn: false });
+    expect(act("Ceftriaxone", "given")).toEqual({ act: "given", onto: "new", goesOn: false });
+    // A stopped one of that name takes the doses, never a second stopped copy.
+    expect(act("Ondansetron", "given")).toEqual({
+      act: "given",
+      onto: { id: "ondansetron-old" },
+      goesOn: false,
+    });
+  });
+
+  it("judges a picked row, and the same medicine's given row, by the picked one alone", () => {
+    const first = read("DischargeTable", GROUP);
+    const key = first.named("Metoprolol").key;
+    const { acts, named } = read("DischargeTable", GROUP, new Map([[key, "metoprolol-50"]]));
+    expect(acts[key]).toMatchObject({ act: "change", id: "metoprolol-50", now: { strength: "25 mg" } });
+    expect(acts[named("Metoprolol", "given").key]).toEqual({
+      act: "given",
+      onto: { id: "metoprolol-50" },
+      goesOn: true,
+    });
+  });
+
+  it("never offers a medicine the paper stops as a current one", () => {
+    const { acts, named } = read("DischargeTable");
+    expect(acts[named("Lisinopril").key]).toEqual({ act: "addStopped" });
+    // The paper stops the one the group has: its hospital doses go on it, and it doesn't go on at home.
+    const stopping = read("AltaHospital", [medication("furosemide", "Furosemide (Lasix)", "40 mg")]);
+    expect(stopping.acts[stopping.named("Furosemide").key]).toMatchObject({ act: "stop", id: "furosemide" });
+  });
+});
+
+describe("planPaper", () => {
+  it("puts a home medicine's hospital doses on the home medicine, the last one noted", () => {
+    const { all, named } = read("DischargeTable");
+    const plan = planPaper(all, context());
+    const home = named("Metoprolol").key;
+    expect(plan.medications.filter(({ content }) => content.name === "Metoprolol")).toHaveLength(1);
+    const doses = plan.doses.filter(({ row }) => row === named("Metoprolol", "given").key);
+    expect(doses.map(({ medication: ref }) => ref)).toEqual([{ row: home }, { row: home }]);
+    expect(doses.map(({ dose }) => [dose.occurredAt, dose.amount, dose.note])).toEqual([
+      ["2026-12-21T02:00:00.000Z", "25 mg", null],
+      ["2026-12-21T14:00:00.000Z", "25 mg", NOTE],
+    ]);
+    // A medicine that stays in the hospital has no last dose before home.
+    expect(plan.doses.filter(({ dose }) => dose.note)).toHaveLength(1);
+  });
+
+  it("saves a hospital medicine as stopped, from its first printed day to its last", () => {
+    const { all, named } = read("DischargeTable");
+    const plan = planPaper(all, context());
+    const of = (name: string) => plan.medications.find(({ content }) => content.name === name)!;
+    expect(of("Ceftriaxone")).toMatchObject({
+      row: named("Ceftriaxone", "given").key,
+      tagged: true,
+      content: {
+        strength: "1 g",
+        status: "discontinued",
+        stopReason: "other",
+        startedOn: "2026-12-18",
+        stoppedOn: "2026-12-20",
+        schedule: { type: "unknown" },
+      },
+    });
+    // No dose it prints can be placed: no day is claimed for it.
+    expect(of("Heparin").content).not.toHaveProperty("startedOn");
+    expect(of("Metoprolol")).toMatchObject({ tagged: false, content: { schedule: { type: "scheduled" } } });
+    expect(of("Lisinopril").content).toMatchObject({ status: "discontinued" });
+    expect(plan.links).toHaveLength(plan.medications.length);
+  });
+
+  it("makes a given medicine a stopped one of its own while its home row is unticked", () => {
+    const { all, named } = read("DischargeTable");
+    const plan = planPaper(
+      all.filter((row) => row !== named("Metoprolol")),
+      context(),
+    );
+    const given = named("Metoprolol", "given").key;
+    expect(plan.medications.find(({ row }) => row === given)?.content.status).toBe("discontinued");
+    expect(plan.doses.filter(({ row }) => row === given).map(({ dose }) => dose.note)).toEqual([null, null]);
+  });
+
+  it.each(PAPERS.map(({ id }) => id))("logs no dose twice, and nothing on a second save: %s", (id) => {
+    for (const group of [[], GROUP]) {
+      const first = planPaper(read(id, group).all, context());
+      const minutes = first.doses.map(
+        ({ medication: ref, dose }) => `${JSON.stringify(ref)} ${dose.occurredAt}`,
+      );
+      expect(new Set(minutes).size).toBe(minutes.length);
+
+      const after = saved(group, {}, first);
+      const second = planPaper(read(id, after.group).all, context({ given: after.given }));
+      expect(second.medications).toEqual([]);
+      expect(second.doses).toEqual([]);
+      expect(second.changes).toEqual([]);
+    }
+  });
+
+  it("changes or stops only a medication whose row is ticked", () => {
+    const { all, named } = read("DischargeTable", GROUP);
+    const rows = [named("Lisinopril"), named("Acetaminophen")];
+    const without = planPaper(
+      all.filter((row) => !rows.includes(row)),
+      context(),
+    );
+    expect(without.changes).toEqual([]);
+    expect(without.links).not.toContainEqual({ id: "lisinopril" });
+    expect(without.links).not.toContainEqual({ id: "acetaminophen" });
+
+    const { changes } = planPaper(rows, context());
+    expect(changes).toEqual([
+      {
+        row: named("Lisinopril").key,
+        id: "lisinopril",
+        judged: { strength: "10 mg", directions: null, status: "current" },
+        patch: { status: "discontinued", stopReason: "prescriberStopped", stoppedOn: "2026-12-21" },
+      },
+      {
+        row: named("Acetaminophen").key,
+        id: "acetaminophen",
+        judged: { strength: "325 mg", directions: null, status: "current" },
+        // Its new directions plainly say a schedule, so that goes with them.
+        patch: {
+          strength: "500 mg",
+          directions: "2 tablets every 6 hours if needed for pain",
+          schedule: { type: "asNeeded", minMinutes: 360 },
+        },
+      },
+    ]);
+  });
+
+  it("takes the group's tag in either language, makes one where there is none, and tags nothing when off", () => {
+    const { all } = read("DischargeTable");
+    const tags = [{ id: "tag-1", name: "en el  Hospital" }];
+    expect(planPaper(all, context({ tags })).tag).toEqual({ id: "tag-1" });
+    expect(planPaper(all, context({ tags: [{ id: "tag-2", name: "Hospital" }] })).tag).toEqual({
+      create: "In hospital",
+    });
+    const off = planPaper(all, context({ tags, hospitalTag: null }));
+    expect(off.tag).toBeNull();
+    expect(off.medications.some((one) => one.tagged)).toBe(false);
+    // A paper with nothing given in a hospital tags nothing.
+    expect(planPaper(read("AfterVisit").all, context()).tag).toBeNull();
+  });
+
+  it("gives who isn't a writer the paper alone", () => {
+    const paper = { title: "Discharge", day: "2026-12-21", time: "14:30", summary: "Home on Monday." };
+    expect(planPaper(read("DischargeTable", GROUP).all, context({ canWrite: false, paper }))).toEqual({
+      entry: { ...paper, timeZone: "America/Chicago" },
+      medications: [],
+      changes: [],
+      doses: [],
+      tag: null,
+      links: [],
+    });
+  });
+
+  it("places a dose on a day the clocks change once, at a moment that exists", () => {
+    const { named } = read("DischargeTable", [medication("ceftriaxone", "Ceftriaxone", "1 g")]);
+    const given = named("Ceftriaxone", "given");
+    const on = (doses: string[], before: string[] = []) =>
+      planPaper(
+        [{ ...given, draft: { ...given.draft, doses } }],
+        context({ given: { ceftriaxone: before } }),
+      ).doses.map(({ dose }) => dose.occurredAt);
+    // 2:30 is skipped that night in Chicago: it is 3:30, and the 3:30 printed beside it is the same dose.
+    expect(on(["2026-03-08T02:30", "2026-03-08T03:30"])).toEqual(["2026-03-08T08:30:00.000Z"]);
+    // 1:30 happens twice: the first, and never again once it is logged.
+    expect(on(["2026-11-01T01:30"])).toEqual(["2026-11-01T06:30:00.000Z"]);
+    expect(on(["2026-11-01T01:30"], ["2026-11-01T06:30:12.000Z"])).toEqual([]);
+  });
+});

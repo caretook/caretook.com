@@ -1,0 +1,227 @@
+import type { ScannedPaperRow } from "@caretook/data/domain";
+import type { MedicationContentInput, MedicationUpdateInput } from "@caretook/data/schema";
+import type { PaperAct, PaperDosing } from "./paperRows";
+
+import { zonedInstant } from "@caretook/data/domain";
+import { MEDICATION_LIMITS, tagKey } from "@caretook/data/schema";
+import { isSameName, listedMedicationInput, strengthKey } from "../medications/scannedMedications";
+
+// Everything one save of a paper writes, as plain data: no database, and no id made. A medication the save
+// itself adds is named by the paper's row that adds it. Pure.
+
+/** A ticked row: its place among the paper's rows, its act (`paperActs`) and what it reads as. */
+export type PaperTicked = { key: number; act: PaperAct; draft: ScannedPaperRow };
+
+export type PaperContext = {
+  /** Whether the person may add medications, doses and links. Who may not saves the paper alone. */
+  canWrite: boolean;
+  /** The entry as the person left it: `day` as "2026-12-21", `time` as "14:30" or null for all day. */
+  paper: { title: string | null; day: string; time: string | null; summary: string | null };
+  /** The care recipient's time zone: the paper's clock. */
+  timeZone: string;
+  /** When each of the group's medications already has a given dose (ISO 8601), by the medication's id. */
+  given: Readonly<Record<string, readonly string[]>>;
+  /** The group's tags. */
+  tags: readonly { id: string; name: string }[];
+  /**
+   * The tag of what a hospital gave: `name` in the person's language, `names` in every language it may stand
+   * in. Null: switched off, and nothing is tagged.
+   */
+  hospitalTag: { name: string; names: readonly string[] } | null;
+  /** The note of a medicine's last hospital dose where it is taken at home after, in the person's language. */
+  lastDoseNote: string;
+};
+
+/** A medication of the group, or one this save adds (by the row that adds it: `PaperPlan.medications`). */
+export type PaperMedicationRef = { id: string } | { row: number };
+
+/** What one save writes, in the order it is written: `medications`, `changes`, `entry`, `doses`, `tag`, `links`. */
+export type PaperPlan = {
+  entry: { title: string | null; day: string; time: string | null; summary: string | null; timeZone: string };
+  /** New medications, each with its "started" entry. `tagged`: it takes the plan's `tag`. */
+  medications: readonly { row: number; content: MedicationContentInput; tagged: boolean }[];
+  /**
+   * Stops and changes of the group's medications. `judged`: the fields the row was judged by, as they were; the
+   * save refuses where they are no longer so, and an Undo puts them back.
+   */
+  changes: readonly {
+    row: number;
+    id: string;
+    judged: PaperDosing & { status: "current" };
+    patch: MedicationUpdateInput;
+  }[];
+  /** The doses to log, oldest first. Every one takes the plan's `tag`. */
+  doses: readonly {
+    row: number;
+    medication: PaperMedicationRef;
+    dose: {
+      occurredAt: string;
+      timeZone: string;
+      status: "given";
+      amount: string | null;
+      note: string | null;
+    };
+  }[];
+  /** The tag of the plan's doses and `tagged` medications: one the group has, or one to make. Null: none. */
+  tag: { id: string } | { create: string } | null;
+  /** The medications the paper is linked to. */
+  links: readonly PaperMedicationRef[];
+};
+
+const refKey = (ref: PaperMedicationRef) => ("id" in ref ? `id:${ref.id}` : `row:${ref.row}`);
+const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
+
+/** An amount that says a strength: a number and its unit, nothing more ("1 g", "5,000 units"). */
+const STRENGTH =
+  /^\d[\d.,/]*\s?(?:mg|mcg|µg|ug|g|gm|ml|units?|unidad(?:es)?|iu|ui|meq|%)(?:\/\d*(?:ml|l))?$/iu;
+const strengthOf = (amount: string | null) =>
+  amount && amount.length <= MEDICATION_LIMITS.strength && STRENGTH.test(amount.trim())
+    ? amount.trim()
+    : null;
+
+/** What a change writes: the paper's strength and directions where they say something else. */
+function changePatch(
+  was: PaperDosing,
+  now: PaperDosing,
+  schedule: ScannedPaperRow["medication"]["schedule"],
+): MedicationUpdateInput {
+  const directions = now.directions?.trim() !== was.directions?.trim() && !!now.directions?.trim();
+  return {
+    ...(strengthKey(now.strength) &&
+      strengthKey(now.strength) !== strengthKey(was.strength) && { strength: now.strength }),
+    // The schedule follows new directions only where they plainly say one.
+    ...(directions && { directions: now.directions, ...(schedule && { schedule }) }),
+  };
+}
+
+type Hospital = { row: number; name: string; from: PaperTicked[] };
+
+/**
+ * The plan of one save, from the rows the person ticked. A row not ticked gives nothing: no medication is
+ * changed or stopped unseen. A dose is never logged at a minute its medication already has a given one, so a
+ * paper saved twice doubles nothing.
+ */
+export function planPaper(ticked: readonly PaperTicked[], context: PaperContext): PaperPlan {
+  const { timeZone } = context;
+  const entry = { ...context.paper, timeZone };
+  if (!context.canWrite) return { entry, medications: [], changes: [], doses: [], tag: null, links: [] };
+
+  const medications: { row: number; content: MedicationContentInput; tagged: boolean }[] = [];
+  const changes: PaperPlan["changes"][number][] = [];
+  const links = new Map<string, PaperMedicationRef>();
+  const link = (ref: PaperMedicationRef) => links.set(refKey(ref), ref);
+  const added = new Set<number>();
+
+  for (const { key, act, draft } of ticked) {
+    if (act.act === "add" || act.act === "addStopped") {
+      const content = listedMedicationInput(draft.medication, act.act === "addStopped");
+      medications.push({ row: key, content, tagged: false });
+      added.add(key);
+      link({ row: key });
+    } else if (act.act === "here") link({ id: act.id });
+    else if (act.act === "stop") {
+      changes.push({
+        row: key,
+        id: act.id,
+        judged: { ...act.was, status: "current" },
+        patch: { status: "discontinued", stopReason: "prescriberStopped", stoppedOn: context.paper.day },
+      });
+      link({ id: act.id });
+    } else if (act.act === "change") {
+      const patch = changePatch(act.was, act.now, draft.medication.schedule);
+      if (Object.keys(patch).length)
+        changes.push({ row: key, id: act.id, judged: { ...act.was, status: "current" }, patch });
+      link({ id: act.id });
+    }
+  }
+
+  // Given medicines: each on the medication its doses go to. One no ticked row adds and the group doesn't
+  // have is a new one, and two rows of one such medicine are one medication.
+  const hospital: Hospital[] = [];
+  const targets = new Map<string, { ref: PaperMedicationRef; rows: PaperTicked[]; goesOn: boolean }>();
+  for (const row of ticked) {
+    const { act, draft } = row;
+    if (act.act !== "given") continue;
+    const name = draft.medication.name || draft.medication.nameRead?.text || "";
+    if (!name.trim()) continue;
+    let ref: PaperMedicationRef;
+    let goesOn = act.goesOn;
+    if (act.onto !== "new" && "id" in act.onto) ref = act.onto;
+    else if (act.onto !== "new" && added.has(act.onto.row)) ref = { row: act.onto.row };
+    else {
+      let made = hospital.find((one) => isSameName(one.name, name));
+      if (!made) hospital.push((made = { row: row.key, name, from: [] }));
+      made.from.push(row);
+      ref = { row: made.row };
+      // It goes on at home only as a medication of the group's, and this one is saved as stopped.
+      goesOn = false;
+    }
+    link(ref);
+    const target = targets.get(refKey(ref)) ?? { ref, rows: [], goesOn: false };
+    target.rows.push(row);
+    target.goesOn ||= goesOn;
+    targets.set(refKey(ref), target);
+  }
+
+  for (const { row, name, from } of hospital) {
+    const days = from.flatMap(({ draft }) => draft.doses.map((dose) => dose.slice(0, 10))).sort();
+    const strengths = from.map(({ draft }) => strengthOf(draft.amount));
+    const [first] = from;
+    medications.push({
+      row,
+      tagged: !!context.hospitalTag,
+      content: {
+        name,
+        // Rows that give it in different amounts say no one strength.
+        strength: strengths.every((one) => strengthKey(one) === strengthKey(strengths[0]))
+          ? strengths[0]
+          : null,
+        directions: first!.draft.medication.directions,
+        type: null,
+        schedule: { type: "unknown" },
+        status: "discontinued",
+        stopReason: "other",
+        ...(days.length && { startedOn: days[0], stoppedOn: days.at(-1) }),
+      },
+    });
+  }
+
+  const doses: PaperPlan["doses"][number][] = [];
+  for (const { ref, rows, goesOn } of targets.values()) {
+    const taken = new Set("id" in ref ? (context.given[ref.id] ?? []).map(minuteOf) : []);
+    const printed = rows.flatMap((row) =>
+      row.draft.doses.map((moment) => ({
+        row,
+        occurredAt: zonedInstant(moment.slice(0, 10), moment.slice(11, 16), timeZone).toISOString(),
+      })),
+    );
+    const last = Math.max(...printed.map(({ occurredAt }) => minuteOf(occurredAt)));
+    for (const { row, occurredAt } of printed) {
+      const minute = minuteOf(occurredAt);
+      if (taken.has(minute)) continue;
+      taken.add(minute);
+      const amount = row.draft.amount?.trim() || null;
+      doses.push({
+        row: row.key,
+        medication: ref,
+        dose: {
+          occurredAt,
+          timeZone,
+          status: "given",
+          amount: amount && amount.length <= MEDICATION_LIMITS.doseAmount ? amount : null,
+          note: goesOn && minute === last ? context.lastDoseNote : null,
+        },
+      });
+    }
+  }
+  doses.sort((a, b) => a.dose.occurredAt.localeCompare(b.dose.occurredAt));
+
+  // A tag of that name in either language is the group's own; else one is made, in the person's language.
+  const { hospitalTag } = context;
+  const tagged = !!hospitalTag && (doses.length > 0 || medications.some((one) => one.tagged));
+  const keys = new Set(hospitalTag ? [hospitalTag.name, ...hospitalTag.names].map(tagKey) : []);
+  const known = context.tags.find((one) => keys.has(tagKey(one.name)));
+  const tag = !tagged ? null : known ? { id: known.id } : { create: hospitalTag.name };
+
+  return { entry, medications, changes, doses, tag, links: [...links.values()] };
+}

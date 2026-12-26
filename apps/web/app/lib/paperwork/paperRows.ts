@@ -1,0 +1,136 @@
+import type { PaperField } from "@caretook/data/domain";
+import type { MedicationStatus } from "@caretook/data/schema";
+
+import { isSameName, strengthKey } from "../medications/scannedMedications";
+
+// A paper's rows against the group's medications: what ticking each one would do. Pure.
+
+/** A paper's row as it stands: its values (the person's edits too) and the printed lines it came from. */
+export type PaperRow = { values: Partial<Record<PaperField, string>>; source: string };
+
+/** A medication of the group, as far as a paper's row is judged by it. */
+export type PaperMedication = {
+  id: string;
+  name: string;
+  strength: string | null;
+  directions: string | null;
+  status: MedicationStatus;
+};
+
+/** A medication's strength and directions, as they were or as the paper makes them. */
+export type PaperDosing = { strength: string | null; directions: string | null };
+
+/**
+ * Where a given medicine's doses go: a row of the same paper that adds the medicine (its place among the rows;
+ * only while that row is ticked), a medication of the group, or a new one.
+ */
+export type PaperOnto = { row: number } | { id: string } | "new";
+
+/**
+ * What ticking a row does.
+ * - `add`: a new medication. `addStopped`: the paper stops a medicine the group doesn't have; ticked, it is
+ *   saved as a stopped one.
+ * - `here`: the group has it as the paper says it (a stopped one too, where the paper stops it).
+ * - `stop`: the group's current one stops; `line`: the paper's printed words.
+ * - `change`: the group's current one, at another strength or with other directions, takes the paper's (`now`).
+ * - `pick`: several current ones have that name, and nobody knows which the paper means.
+ * - `given`: its printed doses are logged `onto` a medication. `goesOn`: the medicine is taken at home after.
+ */
+export type PaperAct =
+  | { act: "add" | "addStopped" }
+  | { act: "here"; id: string }
+  | { act: "stop"; id: string; was: PaperDosing; line: string }
+  | { act: "change"; id: string; was: PaperDosing; now: PaperDosing }
+  | { act: "pick"; ids: readonly string[] }
+  | { act: "given"; onto: PaperOnto; goesOn: boolean };
+
+const nameOf = ({ values }: PaperRow) => values.name ?? values.nameRead;
+const isGiven = ({ values }: PaperRow) => values.part === "given";
+const stops = ({ values }: PaperRow) => values.said === "stop";
+const dosing = ({ strength, directions }: PaperDosing): PaperDosing => ({ strength, directions });
+
+/** Directions by what they say: their case, spacing and last full stop aside. */
+const directionsKey = (directions: string | null | undefined) =>
+  (directions ?? "").toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "").trim();
+
+/**
+ * Whether nothing tells the row from the medication: its strength and its directions each the same, or not
+ * said by one of the two.
+ */
+const isAlike = (row: PaperRow, medication: PaperMedication) =>
+  (!strengthKey(row.values.strength) ||
+    !strengthKey(medication.strength) ||
+    strengthKey(row.values.strength) === strengthKey(medication.strength)) &&
+  (!directionsKey(row.values.directions) ||
+    !directionsKey(medication.directions) ||
+    directionsKey(row.values.directions) === directionsKey(medication.directions));
+
+/**
+ * Each row's act, in the rows' order, by the group's medications of its name (`isSameName`). `picks`: the
+ * medication the person picked for a row in doubt, by the row's place; the row is then judged by that one alone,
+ * and so is a given row of the same medicine.
+ */
+export function paperActs(
+  rows: readonly PaperRow[],
+  medications: readonly PaperMedication[],
+  picks: ReadonlyMap<number, string> = new Map(),
+): PaperAct[] {
+  const named = (row: PaperRow) => medications.filter((one) => isSameName(one.name, nameOf(row)));
+  /** The current medications a row may mean: the picked one, else every current one of its name. */
+  const currentOf = (row: PaperRow, at: number) => {
+    const current = named(row).filter((one) => one.status === "current");
+    const picked = current.find((one) => one.id === picks.get(at));
+    return picked ? [picked] : current;
+  };
+
+  const home = rows.map((row, at): PaperAct | null => {
+    if (isGiven(row)) return null;
+    const current = currentOf(row, at);
+    if (!current.length) {
+      // A medicine the paper stops and the group has already stopped is as the paper says it.
+      const stopped = stops(row) ? named(row)[0] : undefined;
+      return stopped ? { act: "here", id: stopped.id } : { act: stops(row) ? "addStopped" : "add" };
+    }
+    const changes = row.values.said === "change";
+    if (!stops(row) && !changes) {
+      const alike = current.find((one) => isAlike(row, one));
+      if (alike) return { act: "here", id: alike.id };
+    }
+    const [one, another] = current;
+    if (another) return { act: "pick", ids: current.map(({ id }) => id) };
+    const was = dosing(one!);
+    if (stops(row)) return { act: "stop", id: one!.id, was, line: row.source };
+    return {
+      act: "change",
+      id: one!.id,
+      was,
+      now: {
+        strength: row.values.strength ?? was.strength,
+        directions: row.values.directions ?? was.directions,
+      },
+    };
+  });
+
+  return rows.map((row, at): PaperAct => {
+    const own = home[at];
+    if (own) return own;
+    const same = rows
+      .map((other, i) => ({ other, i, act: home[i]?.act }))
+      .filter(({ other, act }) => act && isSameName(nameOf(other), nameOf(row)));
+    // One medicine, one record: a home row that adds it takes its hospital doses.
+    const added = same.find(({ act }) => act === "add" || act === "addStopped");
+    if (added) return { act: "given", onto: { row: added.i }, goesOn: added.act === "add" };
+    const pickedAt = [at, ...same.map(({ i }) => i)].find((i) => picks.has(i)) ?? at;
+    const current = currentOf(row, pickedAt);
+    if (current.length === 1)
+      return {
+        act: "given",
+        onto: { id: current[0]!.id },
+        goesOn: !same.some(({ other }) => stops(other)),
+      };
+    // One the group has stopped (a hospital medicine an earlier paper made) takes them too: no second copy.
+    const stopped = named(row).filter((one) => one.status !== "current");
+    if (stopped.length === 1) return { act: "given", onto: { id: stopped[0]!.id }, goesOn: false };
+    return { act: "given", onto: "new", goesOn: false };
+  });
+}
