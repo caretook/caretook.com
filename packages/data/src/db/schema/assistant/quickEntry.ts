@@ -2347,7 +2347,7 @@ const SERVED = /^(?:ml|mls|cc|tsp|tbsp|teaspoons?|tablespoons?|cucharadas?|cucha
 const SERVED_THINGS = new Set(
   (
     "water milk juice tea coffee soup applesauce pudding yogurt soda broth ensure honey ale cola smoothie shake " +
-    "gatorade pedialyte lemonade formula flush fluid fluids carb carbs agua leche jugo"
+    "gatorade pedialyte lemonade formula flush fluid fluids carb carbs agua leche jugo flushed"
   ).split(" "),
 );
 /** Words for the dose itself: "with a 30 ml dose". */
@@ -2389,10 +2389,20 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
   // "30 ml milk of magnesia": the medication's own name, not milk.
   if (name.includes(of) && (!OTHER_THINGS.has(word(of)) || [1, 2].some((d) => name.includes(of + d))))
     return false;
+  // "15 ml lactulose": the dose's own, whatever stands before it.
+  if (name.includes(of)) return false;
+  // "10 ml flush 30 ml": a drink said before its measure has the later one, and the first is the dose's.
+  const isDrink = (k: number) => SERVED_THINGS.has(word(k)) && !name.includes(k);
+  const measured = (k: number) => {
+    const at = /^(?:with|of|w\/)$/.test(word(k)) ? k + 1 : k;
+    return isNumberish(tokens, at) && SERVED.test(word(at + 1)) && !name.includes(at + 2);
+  };
+  if (counted && isDrink(/^(?:with|of|w\/)$/.test(word(i - 1)) ? i - 2 : i - 1)) return true;
   const plain = (k: number) =>
     /^\p{L}/u.test(word(k)) && !NO_THING.has(word(k)) && !AMOUNT_UNITS.test(word(k));
   // "cold water", "ginger ale": the drink one word on.
-  const drink = SERVED_THINGS.has(word(of)) || (plain(of) && SERVED_THINGS.has(word(of + 1)));
+  const at = [of, of + 1].find((k) => isDrink(k) && (k === of || plain(of)));
+  const drink = at !== undefined && !measured(at + 1) && !(isDrink(at + 1) && measured(at + 2));
   let lead = i - 1;
   while (lead > i - 3 && /^(?:about|around|only|just|some|roughly|a)$/.test(word(lead))) lead--;
   const taken = TAKEN_WITH.test(word(lead));
@@ -6828,7 +6838,10 @@ const askLeftPart = (
   if (kindCue(piece.text)) return null;
   const words = tokens.map((token) => token.w);
   // Another medication's piece is its own; "another half of the metformin" is more of this one.
-  const more = words.some((w) => MORE_WORDS.has(w));
+  // "the full fifteen milliliters" is the amount, no more of it.
+  const more = words.some(
+    (w, k) => MORE_WORDS.has(w) && !(/^(?:full|whole)$/.test(w) && words[k - 1] === "the"),
+  );
   const named = matchMedications(
     context,
     tokens,
@@ -6848,6 +6861,9 @@ const askLeftPart = (
   const ahead = findTime(words);
   if (ahead && timeOf(ahead.spec, context)[saysFuture(ahead.spec) ? "future" : "usual"].at > context.now)
     return null;
+  // "half a Lasix, just the half": the same part said again.
+  const again = /^(?:just|only)\s+(?:the\s+)?(half|quarter|third)[.!]*$/i.exec(piece.text.trim());
+  if (again && action.amount?.toLowerCase().startsWith(again[1]!.toLowerCase())) return null;
   const unread = tokens.some((token, i) => {
     // "ate a sandwich and half": what was eaten is no dose; "another half after she ate" is.
     if (words.slice(0, i).some(eats)) return false;

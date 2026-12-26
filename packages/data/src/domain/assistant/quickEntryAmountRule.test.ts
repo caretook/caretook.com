@@ -279,6 +279,18 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
     "dinner with 240 ml of water",
   ])
     expect(["20 ml", null], rest).toContain(amountOf(`gave lactulose 20 ml ${rest}`));
+  // A drink said before its measure: the first measure is the dose's.
+  for (const rest of [
+    "flush 30 ml",
+    "flush with 30 ml",
+    "water 240 ml",
+    "prune juice 120 ml",
+    "flush 30 ml water",
+  ]) {
+    expect(amountOf(`gave lactulose 10 ml ${rest}`), rest).toBe("10 ml");
+    expect(amountOf(`gave metformin 1 tablet ${rest}`), rest).toBe("1 tablet");
+  }
+  expect(amountOf("gave 2 tbsp water 10 ml lactulose")).toBe("10 ml");
   // Nothing says which the 10 ml is: it stays what was typed.
   expect(amountOf("gave metformin 10 ml water after")).toBe("10 ml");
   expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
@@ -334,4 +346,9 @@ test("a time of day before or after the amount is no doubt, whatever its shape",
   for (const line of ["gave metformin at 830 1 tablet", "gave metformin at seven, 1 tablet"])
     expect(doses(line), line).toEqual([[MET, "1 tablet"]]);
   expect(doses("gave lisinopril 1900")).toEqual([[LIS, "1 tablet"]]);
+});
+
+test("the part or amount said again after a comma is no more of it", () => {
+  expect(doses("mom had half a lisinopril, just the half.")).toEqual([[LIS, "half a tablet"]]);
+  expect(doses("gave metformin last night, the full 2 tablets")).toEqual([[MET, "2 tablets"]]);
 });
