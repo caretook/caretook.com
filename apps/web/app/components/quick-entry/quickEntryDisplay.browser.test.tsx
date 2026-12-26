@@ -91,16 +91,14 @@ const inScan = (name: string) =>
   page
     .elementLocator(document.querySelector("[data-scan-screen]")!)
     .getByRole("button", { name, exact: true });
-/** The toast's Undo, tapped once and at once: Jot opened a moment ago. */
-const tapUndo = async () => {
-  const undo = await found(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-toast] button")].find(
-      (one) => one.textContent === "Undo",
-    ),
-  );
-  undo.click();
-  await expect.poll(() => document.querySelector("[data-toast]:not([data-exiting])")).toBeNull();
-};
+const SCANNER = "[data-scan-screen]";
+const JOT = "[data-quick-lines]";
+/** What Jot's list holds, the newest first. */
+const lines = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-quick-line]")].map((one) => one.dataset.quickLine);
+const review = () => document.querySelector("[data-scan-review]");
+const inJot = (name: string | RegExp) =>
+  page.elementLocator(document.querySelector<HTMLElement>(JOT)!).getByRole("button", { name });
 const taken = (within: string) => document.querySelectorAll(`${within} [data-display-photo]`).length;
 const vitals = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ readings: string }>(
@@ -114,70 +112,96 @@ beforeEach(() => {
   phone.reads = [];
 });
 
-test("a device's photo on Jot's scanner waits in the strip, is checked over the scanner and saved as one reading", async () => {
+test("a device's photo on Jot's scanner is a row there and, the scanner closed, in Jot's list; its tap opens the check and one Save saves it", async () => {
   const device = await open(BOTH);
   await wordless();
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await expect.poll(() => taken(SCANNER)).toBe(1);
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
 
+  // Done opens its check in the scanner's place, its camera stopped.
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
-  // The check stands in the scanner's place, its camera stopped; and it is seen, though the camera ran behind
-  // a hidden page a moment before.
-  expect(document.querySelector("[data-scan-screen]")).toBeNull();
+  expect(document.querySelector(SCANNER)).toBeNull();
   await expect.element(page.getByRole("button", { name: /^Save/ })).toBeVisible();
-  // Cancel goes back to the scanner with the photo kept.
+  // Cancel leaves it a row of Jot's list, saying what was read; nothing is saved before its Save.
   await page.getByRole("button", { name: "Cancel" }).last().click();
-  await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
-  await expect.poll(() => document.querySelector("[data-scan-screen]")).not.toBeNull();
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await expect.poll(review).toBeNull();
+  await expect.poll(() => taken(JOT)).toBe(1);
+  expect(lines()).toEqual(["device"]);
+  await expect.element(inJot("Blood pressure 121/79 · pulse 66")).toBeVisible();
   expect(await vitals(device)).toEqual([]);
 
-  await userEvent.click(inScan("Done"));
+  await userEvent.click(inJot(/^Blood pressure/));
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect.poll(async () => (await vitals(device)).length).toBe(1);
   expect((await vitals(device))[0]?.readings).toContain("121");
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(0);
+  await expect.poll(() => document.querySelector("[data-display-photo]")).toBeNull();
 });
 
-test("Cancel on Jot's scanner drops the devices' photos behind a toast, and its Undo opens the scanner on them again (B-3989)", async () => {
+test("a device's row in Jot: its x takes it out, with Undo, and out it is never checked; left in, it waits while Jot is closed", async () => {
   const device = await open(BOTH);
   await wordless();
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await expect.poll(() => taken(SCANNER)).toBe(1);
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
-
-  await userEvent.click(inScan("Cancel"));
-  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
-  expect(document.querySelector("[data-display-photo]")).toBeNull();
-  await expect.element(page.getByText("1 photo dropped")).toBeVisible();
-  // The scanner is up again with the photo in its strip, and it saves as it would have.
-  await tapUndo();
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  // The x in the scanner's own list is the same one: out, with its Undo there.
+  await userEvent.click(inScan("Remove Blood pressure"));
+  await expect.poll(() => taken(SCANNER)).toBe(0);
+  await userEvent.click(inScan("Undo"));
+  await expect.poll(() => taken(SCANNER)).toBe(1);
   await userEvent.click(inScan("Done"));
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect.poll(async () => (await vitals(device)).length).toBe(1);
-  expect((await vitals(device))[0]?.readings).toContain("121");
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect.poll(review).toBeNull();
+  await expect.poll(() => taken(JOT)).toBe(1);
+
+  // Jot closed and opened again, it waits as the list's other rows do.
+  await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-quick-done]"))));
+  await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
+  // Jot's button wears its count, as for any row that waits.
+  await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+  await expect.poll(() => taken(JOT)).toBe(1);
+
+  await userEvent.click(inJot("Remove Blood pressure"));
+  await expect.poll(() => taken(JOT)).toBe(0);
+  await expect.element(page.getByText("Blood pressure removed")).toBeVisible();
+  await userEvent.click(inJot("Undo"));
+  await expect.poll(() => taken(JOT)).toBe(1);
+  await userEvent.click(inJot("Remove Blood pressure"));
+  await expect.poll(() => taken(JOT)).toBe(0);
+  // Nothing waits to be checked: no row opens a check, and nothing was saved.
+  expect(inJot(/^Blood pressure/).elements()).toHaveLength(0);
+  expect(await vitals(device)).toEqual([]);
 });
 
-test("photos a Cancel dropped are gone once the scanner is opened again with no Undo", async () => {
-  await open(BOTH);
+test("a device and a list wait in one list in the order scanned; Check all walks the devices' step, then the list's, and Cancel leaves the list a row", async () => {
+  const device = await open(BOTH);
   await wordless();
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
-  await userEvent.click(inScan("Cancel"));
-  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
-  await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
-  await found(() => document.querySelector("[data-scan-screen]"));
-  expect(document.querySelector("[data-display-photo]")).toBeNull();
-  // The scanner closed again with nothing taken, the first toast's Undo, tapped late, brings nothing back and opens no scanner.
-  await userEvent.click(inScan("Cancel"));
-  await expect.poll(() => document.querySelector("[data-scan-screen]")).toBeNull();
-  await tapUndo();
-  await expect.poll(() => document.querySelector("[data-toast]")).toBeNull();
-  expect(document.querySelector("[data-scan-screen]")).toBeNull();
-  // And the next scan starts with none.
-  await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
-  await found(() => document.querySelector("[data-scan-screen]"));
-  expect(document.querySelector("[data-display-photo]")).toBeNull();
+  await expect.poll(() => taken(SCANNER)).toBe(1);
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+  await photoOf(...list.lines.map(({ text }) => text));
+  await found(() => document.querySelector("[data-scan-taken]"));
+  // Done walks what waits: the devices' readings first, as one step. Skip keeps them.
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
+  expect(document.querySelectorAll("[data-scan-card]")).toHaveLength(1);
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("2 of 2");
+  expect(document.querySelector("[data-scan-card]")).toBeNull();
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect.poll(review).toBeNull();
+  // One list, the newest on top: the list was scanned after the device.
+  await expect.poll(lines).toEqual(["medicationList", "device"]);
+
+  await page.getByRole("button", { name: "Check all", exact: true }).click();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  expect(await vitals(device)).toEqual([]);
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect.poll(async () => (await vitals(device)).length).toBe(1);
+  // On to the list's own check; Cancel there leaves it a row.
+  await expect.poll(() => !!review() && !document.querySelector("[data-scan-card]")).toBe(true);
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect.poll(review).toBeNull();
+  await expect.poll(lines).toEqual(["medicationList"]);
 });
 
 test("a phone that reads no device: a photo with no words is said to have none, and nothing is taken", async () => {
@@ -191,7 +215,7 @@ test("a phone that reads no device: a photo with no words is said to have none, 
 test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
   await open(BOTH);
   await photoOf(...CUFF, ...BEHIND);
-  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  await expect.poll(() => taken(SCANNER)).toBe(1);
   expect(phone.reads).toHaveLength(1);
   // Nothing was kept of it as words, the camera runs on, and its picture is not held.
   expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
@@ -218,7 +242,7 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   capture.photo = canvas.toDataURL("image/jpeg").replace(/^[^,]*,/, "");
   for (let tap = 1; tap <= 20; tap += 1) {
     await userEvent.click(inScan("Take a photo"));
-    await expect.poll(() => taken("[data-scan-devices]")).toBe(tap);
+    await expect.poll(() => taken(SCANNER)).toBe(tap);
     expect([capture.running, capture.held]).toEqual([true, false]);
   }
   // Not one was read for words: each went to the device's reader as it came.

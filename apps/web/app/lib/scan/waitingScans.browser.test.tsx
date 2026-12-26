@@ -34,11 +34,12 @@ it("holds each group's scans apart, the oldest first, until each ends", async ()
     startScan("theirs", "ana"),
   ];
   keepScan(second, FOUND);
+  // Each with the time it was made (the one list's order), which the clock gives.
   await expect
-    .poll(() => ours.result.current)
+    .poll(() => ours.result.current.map(({ at, ...rest }) => ({ ...rest, timed: typeof at === "number" })))
     .toEqual([
-      { id: first, groupId: "ours", userId: "ana", found: null, as: "note" },
-      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note" },
+      { id: first, groupId: "ours", userId: "ana", found: null, as: "note", timed: true },
+      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note", timed: true },
     ]);
   expect(ids(theirs)).toEqual([other]);
   // A box that comes back is given what waited: the scans outlive whoever showed them.

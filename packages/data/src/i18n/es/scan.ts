@@ -181,6 +181,8 @@ export default {
         "No queda claro qué indicaciones van con qué medicamento. Revisa las indicaciones de cada uno antes de marcarlo.",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
+      enlarge: "Ampliar la foto",
+      closePhoto: "Cerrar la foto",
       addField: "Agregar {{label}}",
       add: "Agregar",
       putBack: "Dejar como estaba",
@@ -387,7 +389,7 @@ export default {
       stillNote: "Tu nota queda como está.",
       cut: "Es más largo que una nota: se omitirán sus últimos renglones.",
       check: "Revisar",
-      checkAll: "Revisar {{count}}",
+      checkAll: "Revisar todo",
       waiting: "{{count}} por revisar",
       readAs: "Leer como",
       readNoteAs: "Leer como…",
@@ -421,6 +423,8 @@ export default {
       open: "Revisar las fotos tomadas",
       // Under a small picture in the strip, and the strip's one line.
       mark: "Leyendo",
+      // A device's photo as a row among the other scans: its name while there is none, and its line.
+      row: { reading: "Leyendo…", photo: "Foto", pulse: "pulso {{value}}", taken: "Foto · {{time}}" },
       oneReading: "1 tomada · leyéndola",
       oneRead: "1 tomada · leída",
       manyReading: "{{count}} tomadas · leyendo {{reading}}",
