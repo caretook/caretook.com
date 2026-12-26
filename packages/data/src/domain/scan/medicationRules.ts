@@ -2082,7 +2082,11 @@ const rulesOf = (W: ScanWords) => {
     // A name whose "LA" stands only alone before a number no form follows ("LISINOPRIL" over "LA 27 G"): the two
     // letters are Louisiana's as much as a release's, so the name is asked about, as its strength is (B-3575).
     const stateRelease = (name: string) => {
-      const rows = rest.filter((line) => words(line).some((word) => word === "la"));
+      // Only where the letters may be a release: opening or ending a row, or before a number ("POR LA BOCA" is neither).
+      const rows = rest.filter((line) => {
+        const said = words(line);
+        return said[0] === "la" || said.at(-1) === "la" || /\bla\s+\d/i.test(line);
+      });
       return (
         /\sLA$/.test(name) &&
         rows.length > 0 &&
