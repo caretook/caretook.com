@@ -57,6 +57,14 @@ class DisplayPhoto: CAPPlugin, CAPBridgedPlugin {
         let what = call.getString("what") ?? ""
         Task { @MainActor in
             guard let picture = self.held else { return call.resolve(["failed": "none"]) }
+            #if IMAGE_MODEL && LABEL_CHECK
+            // The label check's try of questions that tell more (B-3472): never asked by the app itself.
+            if #available(iOS 27, *), what == "kindHint" || what == "listHint" {
+                let told = what == "kindHint" ? Eyes.whichKindHinted : Eyes.listHinted(call.getString("kind") ?? "")
+                let role = what == "kindHint" ? Eyes.looker : Eyes.reader
+                return call.resolve(await Eyes.ask(picture, told, as: role))
+            }
+            #endif
             #if IMAGE_MODEL
             if #available(iOS 27, *) {
                 switch what {
@@ -114,6 +122,48 @@ private enum Eyes {
         "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
         + "cuff, oximeter, thermometer, scale, glucose meter, bedside monitor, other, can't tell. "
         + "(cuff means a blood pressure monitor; oximeter a fingertip pulse oximeter.)"
+
+    #if LABEL_CHECK
+    /// The kind's question with a few words on each kind: what it looks like and what its screen shows.
+    static let whichKindHinted =
+        "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
+        + "cuff, oximeter, thermometer, scale, glucose meter, bedside monitor, other, can't tell. "
+        + "A cuff is a blood pressure monitor: its screen shows SYS, DIA and a pulse. "
+        + "An oximeter clips on a fingertip: it shows %SpO2 and a pulse. "
+        + "A thermometer shows one number, in °F or °C. "
+        + "A scale shows a weight, in lb or kg. "
+        + "A glucose meter takes a test strip: it shows mg/dL or mmol/L."
+
+    /// The list's question told the kind: how many numbers and what stands by them. Never an example number.
+    static func listHinted(_ kind: String) -> String {
+        let told: String
+        switch kind {
+        case "cuff":
+            told =
+                "This is a blood pressure monitor. Its reading is three numbers: the upper pressure (SYS), the "
+                + "lower pressure (DIA) and the pulse. After each of those three write a space and SYS, DIA or PUL."
+        case "oximeter":
+            told =
+                "This is a fingertip pulse oximeter. Its reading is two numbers: the oxygen level in percent and "
+                + "the pulse. Say which is which: after each write a space and SpO2 or PUL."
+        case "thermometer":
+            told =
+                "This is a thermometer. Its reading is one temperature: three digits, or four from one hundred up, "
+                + "with a decimal point before the last digit. After it write a space and F or C if the screen "
+                + "shows the unit."
+        case "scale":
+            told =
+                "This is a scale. Its reading is one weight, with a decimal point where the screen shows one. "
+                + "After it write a space and lb or kg if the screen shows the unit."
+        case "glucose":
+            told =
+                "This is a glucose meter. Its reading is one number, in mg/dL or in mmol/L; in mmol/L it has a "
+                + "decimal point."
+        default: told = ""
+        }
+        return told.isEmpty ? plainList : "\(told) \(plainList)"
+    }
+    #endif
 
     /// One ask, in a session of its own: the answer's `text`, cut to 600 characters, or `failed`.
     static func ask(_ picture: CGImage, _ question: String, as role: String) async -> [String: Any] {

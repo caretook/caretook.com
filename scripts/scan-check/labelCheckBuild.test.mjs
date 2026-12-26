@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { labelCheckStep } from "../build/native.mjs";
+import { labelCheckStep, parseArgs, tryStep } from "../build/native.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 // What it does, without what its comments say.
@@ -37,4 +37,30 @@ test("Xcode's version alone compiles the image call, and the unsigned build make
     "APP_SWIFT_CONDITIONS=LABEL_CHECK",
   );
   expect(workflow).toMatch(/LABEL_CHECK_UNSIGNED: "1"/);
+});
+
+test("the try is the whole app under its own id, unsigned on GitHub, with a placeholder where the sync address goes", () => {
+  const [, shell] = tryStep("web", { unsigned: true, xcode: 27 });
+  expect(shell).toContain("APP_ID=com.caretook.app.scantry");
+  expect(shell).toContain("APP_DISPLAY_NAME=Caretook try");
+  expect(shell).toContain("CODE_SIGNING_ALLOWED=NO");
+  // The label check's own Swift is never in it; the model's call is, by Xcode's version alone.
+  expect(shell).toContain("APP_SWIFT_CONDITIONS=IMAGE_MODEL");
+  expect(tryStep("web", { xcode: 26 })[1]).toContain("APP_SWIFT_CONDITIONS=");
+  expect(workflow).toMatch(/native\.mjs ios --try --server staging/);
+  // The real address is not public: no workflow may hold it.
+  expect(workflow.match(/VITE_POWERSYNC_URL: (.+)/g)).toEqual([
+    "VITE_POWERSYNC_URL: https://placeholder.invalid",
+  ]);
+  expect(workflow).toMatch(/try-commit\.txt/);
+});
+
+test("a try names a deployed server, on iOS, and is never a release nor the label check", () => {
+  expect(parseArgs(["ios", "--try", "--server", "staging"])).toMatchObject({ try: true, server: "staging" });
+  expect(() => parseArgs(["ios", "--try"])).toThrow(/--server/);
+  expect(() => parseArgs(["android", "--try", "--server", "staging"])).toThrow(/ios only/);
+  expect(() => parseArgs(["ios", "--try", "--release", "--server", "staging"])).toThrow(/never a release/);
+  expect(() => parseArgs(["ios", "--try", "--label-check", "--server", "staging"])).toThrow(
+    /never a release/,
+  );
 });

@@ -27,6 +27,7 @@ import {
   withStill,
 } from "./displayTry";
 import { DisplaySetRead } from "./displaySetRead";
+import { PaperSummaryRead } from "./paperSummaryRead";
 import { DISPLAY_PHOTO_KIND } from "./displayTryNames";
 
 const BUILD: string = import.meta.env.VITE_SCAN_BUILD ?? "unknown";
@@ -252,6 +253,7 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
       </Button>
       {step === "camera" && <Button onClick={() => leave()}>Start over</Button>}
       <DisplaySetRead />
+      <PaperSummaryRead />
       <Button onClick={onBack}>Back</Button>
     </main>
   );
