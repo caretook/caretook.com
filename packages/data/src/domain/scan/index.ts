@@ -18,6 +18,7 @@ export {
 } from "./enough";
 export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {
+  forgetScanText,
   type Gathered,
   gatheredLines,
   gatherLines,
@@ -26,6 +27,7 @@ export {
   type Numbered,
   type SeenLine,
   rowsApart,
+  scanMemo,
   withIds,
 } from "./gatherLines";
 export { type ListedField } from "./medicationListRules";
@@ -76,6 +78,7 @@ export {
   type ScannedContact,
   weighContacts,
 } from "./contactsTarget";
+export { joinStrips, type ScanStrip } from "./joinStrips";
 export { labDay, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";

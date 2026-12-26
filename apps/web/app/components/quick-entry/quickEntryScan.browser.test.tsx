@@ -16,6 +16,7 @@ import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
+import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
@@ -144,7 +145,10 @@ const fieldSays = (label: string) =>
 /** Everything the browser keeps beyond memory, and the page's history state. */
 const kept = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]);
 
-beforeEach(() => capture.reset());
+beforeEach(() => {
+  capture.reset();
+  scanClock();
+});
 afterEach(() => {
   clearUndo();
   closeQuickEntry();
@@ -701,10 +705,10 @@ describe("one scan after another", () => {
     await userEvent.click(inScan("Done, scan another"));
     // It waits in Jot, the camera's screen stays, and the camera was never stopped.
     await expect.poll(lines).toEqual(["medicationLabel"]);
-    // The box is the default one again, neither half lit, and lists it as Jot's line says it.
+    // The box is the default one again, no kind named, and lists it as Jot's line says it.
     const keptRows = () => [...document.querySelectorAll("[data-scan-kept]")].map((one) => one.textContent);
     expect(keptRows()).toEqual(["Lisinopril 10 mgMedicine label"]);
-    expect(document.querySelector('input[name="scan-kind"]:checked')).toBeNull();
+    expect(document.querySelector("[data-scan-kind]")).toBeNull();
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Label kept.");
     expect(capture.running).toBe(true);
     expect(capture.starts).toBe(starts);
@@ -836,7 +840,7 @@ describe("one scan after another", () => {
     await scanPhoto(TABLE.lines);
     await found(() => document.querySelector("[data-scan-taken]"));
     await userEvent.click(inScan("Take it again"));
-    await found(() => document.querySelector("[data-scan-steps]"));
+    await found(() => document.querySelector('[data-scan-kind="page"]'));
     expect(lines()).toEqual([]);
     expect(document.querySelectorAll("[data-scan-kept]").length).toBe(0);
   });
@@ -866,49 +870,62 @@ describe("one scan after another", () => {
   });
 });
 
-// The user, 2026-12-24: what it is looking at comes before any checkmarks, and the box says what to show it.
+// The user, 2026-12-24: what it is looking at comes before any checkmarks. And 2026-12-25: "start with the
+// \"bottle\" image as the default": one small outline, no kind asked, the kinds behind "Change".
 describe("a label or a page", () => {
-  const half = (is: "label" | "page") =>
-    document.querySelector<HTMLInputElement>(`input[name="scan-kind"][value="${is}"]`)!;
-  const lit = () => (half("label").checked ? "label" : half("page").checked ? "page" : null);
+  const named = () => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind") ?? null;
+  const outline = () => document.querySelector("[data-scan-outline]")?.getAttribute("data-scan-outline");
   const fields = () => document.querySelectorAll("[data-scan-field]").length;
+  const quiet = () => document.querySelector("[data-scan-for]");
+  /** "Change", then a tap on one of the kinds. */
+  const say = async (is: "label" | "page") => {
+    await userEvent.click(inScan("Change"));
+    (
+      await found(() => document.querySelector<HTMLInputElement>(`input[name="scan-kind"][value="${is}"]`))
+    ).click();
+    await waitUntil(() => !document.querySelector("[data-scan-kinds]"), "the kinds to go");
+  };
   const start = async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    await found(() => document.querySelector("[data-scan-ways-said]"));
+    await found(quiet);
   };
 
-  test("opens with what to show it and no field; a bottle lights its half and shows the fields", async () => {
+  test("opens on the small outline with one quiet line, no kind and no field; a bottle names itself and shows the fields", async () => {
     await start();
-    expect(lit()).toBeNull();
+    expect(named()).toBeNull();
+    expect(outline()).toBe("small");
+    expect(document.querySelector("[data-scan-kinds]")).toBeNull();
     expect(fields()).toBe(0);
     await expect.element(inScan("Done")).toBeDisabled();
-    // No half wears a focus ring as it opens: the focus is on the screen itself.
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
+    // Nothing wears a focus ring as it opens: the focus is on the screen itself.
     expect(document.activeElement).toBe(document.querySelector("[data-scan-screen]"));
-    await expect.poll(() => (capture.show(LABEL), lit())).toBe("label");
+    await expect.poll(() => (capture.show(LABEL), named())).toBe("label");
     expect(fields()).toBeGreaterThan(5);
-    expect(document.querySelector("[data-scan-ways-said]")).toBeNull();
+    expect(quiet()).toBeNull();
+    // The outline does not move for a label.
+    expect(outline()).toBe("small");
     // It never goes dark again by itself: the bottle turned away leaves the fields.
     capture.show();
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(lit()).toBe("label");
+    expect(named()).toBe("label");
   });
 
-  test("a page seen lights its half over the steps, and one tap on the other half is the way back, clean", async () => {
+  test("a page seen names itself and the outline glides out; Change, then Label, is the way back, and it stays", async () => {
     await start();
-    await expect.poll(() => (capture.show(TABLE), lit())).toBe("page");
-    await found(() => document.querySelector("[data-scan-page]"));
-    expect(document.querySelector("[data-scan-steps]")).not.toBeNull();
+    await expect.poll(() => (capture.show(TABLE), named())).toBe("page");
+    expect(outline()).toBe("page");
     expect(fields()).toBe(0);
-    half("label").click();
-    await waitUntil(() => !document.querySelector("[data-scan-page]"), "the card to go");
-    expect(lit()).toBe("label");
-    // Nothing of the page is in the label's reading, and the page isn't asked about again.
-    expect(read()).toBe(0);
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
+    await say("label");
+    expect(named()).toBe("label");
+    expect(outline()).toBe("small");
+    // A tap wins and stays: the page isn't seen again in this scan.
     capture.show(TABLE);
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(document.querySelector("[data-scan-page]")).toBeNull();
+    expect(named()).toBe("label");
   });
 
   // m405 (a): the stopped camera said "Start over" and showed no such button where one scan follows another.
@@ -919,27 +936,28 @@ describe("a label or a page", () => {
     await userEvent.click(inScan("Start over"));
     await expect.poll(() => capture.starts).toBe(2);
     await expect.poll(() => capture.running).toBe(true);
-    await expect.poll(() => (capture.show(LABEL), lit())).toBe("label");
+    await expect.poll(() => (capture.show(LABEL), named())).toBe("label");
     capture.end("failed");
     await expect.element(page.getByText(/^The camera stopped/)).toBeVisible();
     await userEvent.click(inScan("Start over"));
     await expect.poll(() => capture.starts).toBe(3);
   });
 
-  test("Page by hand shows the steps with no card and reads nothing; Start over forgets the choice", async () => {
+  test("List or report by hand reads nothing; Label by hand reads what is in view; Start over forgets the choice", async () => {
     await start();
     await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
-    half("page").click();
-    await found(() => document.querySelector("[data-scan-steps]"));
-    expect(document.querySelector("[data-scan-page]")).toBeNull();
+    await say("page");
+    expect(named()).toBe("page");
+    expect(outline()).toBe("page");
     capture.show(LABEL);
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     expect(fields()).toBe(0);
     await expect.element(inScan("Done, scan another")).toBeDisabled();
-    half("label").click();
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    // The bottle held still says nothing new: what is in view is read all the same.
+    await say("label");
+    await expect.poll(read).toBe(9);
     await userEvent.click(inScan("Start over"));
-    await found(() => document.querySelector("[data-scan-ways-said]"));
-    expect(lit()).toBeNull();
+    await found(quiet);
+    expect(named()).toBeNull();
   });
 });

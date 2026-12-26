@@ -135,8 +135,30 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   return { tracks, now: Object.fromEntries(lines.map((l) => [l.id, l.text])), at, drift };
 }
 
+// Held weakly: a place whose readers are gone (made again as the names load) is let go with them.
+const memos = new Set<WeakRef<Map<string, unknown>>>();
+/**
+ * A place to keep an answer by the scanned text it was given for, while a scan runs: a live scan asks the same
+ * of the same rows at every look. Scanned text lives in memory only as long as its scan: `forgetScanText` empties
+ * every such place when the scan ends.
+ */
+export const scanMemo = <Answer>(): Map<string, Answer> => {
+  const kept = new Map<string, Answer>();
+  for (const memo of memos) if (!memo.deref()) memos.delete(memo);
+  memos.add(new WeakRef(kept));
+  return kept;
+};
+/** The scan ended: no scanned text, and nothing kept by it, stays. */
+export const forgetScanText = () => {
+  for (const memo of memos) {
+    const kept = memo.deref();
+    if (kept) kept.clear();
+    else memos.delete(memo);
+  }
+};
+
 // A live scan folds the same rows again at every look: each text's answer is kept, up to some thousands.
-const folds = new Map<string, string>();
+const folds = scanMemo<string>();
 const fold = (text: string) => {
   let folded = folds.get(text);
   if (folded === undefined) {

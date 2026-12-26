@@ -10,9 +10,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LABEL_CHECK_ID } from "../build/native.mjs";
 
-/** The real runner: quiet, since devicectl's own lines can name files. */
+/** As long as one command to the phone may take: a phone that stopped answering once held one for 45 minutes. */
+export const PHONE_WAIT_MS = 180_000;
+
+/**
+ * The real runner: quiet, since devicectl's own lines can name files. A command that outlasts the wait is
+ * stopped and counts as failed, so no caller hangs on a phone that doesn't answer.
+ */
 export const runQuiet = (command, args) => {
-  const { status } = spawnSync(command, args, { stdio: "ignore" });
+  const { status } = spawnSync(command, args, {
+    stdio: "ignore",
+    timeout: PHONE_WAIT_MS,
+    killSignal: "SIGKILL",
+  });
   return { status: status ?? 1 };
 };
 

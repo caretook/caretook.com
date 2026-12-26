@@ -51,20 +51,24 @@ export default {
       name: "Qué es",
       label: "Etiqueta",
       page: "Lista o informe",
-      show: "Muéstrale una etiqueta, una lista o un informe",
-      bottle: "Mantenla plana, o gira el frasco despacio",
-      flat: "Toma una foto de todo",
-      labelTitle: "Una etiqueta de medicamento",
-      labelHow: "Ponla plana si puedes. O gira el frasco despacio.",
-      pageTitle: "Una lista, un análisis o contactos",
-      pageHow: "Toma una foto de todo, o elige una captura o un PDF.",
-      step1: "Que todo quepa en la imagen",
-      step2: "Que se vea nítido, sin reflejos",
-      step3: "Toma una foto",
+      // The one line over the small outline, whatever is shown; and the line once a page is seen.
+      show: "Aléjalo hasta que quepa en el contorno",
+      flat: "Llena el contorno y toma la foto",
+      // Under the picture as it opens: what the camera is for. No kind is asked.
+      forWhat: "Una etiqueta, una lista o un informe.",
+      // Where devices' screens are read too.
+      forWhatDevice: "Un aparato, una etiqueta, una lista o un informe.",
+      device: "Aparato",
+      // The line while an example drawing shows in the outline, naming what is drawn.
+      example: {
+        device: "Un aparato: llena el contorno con su pantalla",
+        bottle: "Un frasco o etiqueta: que quepa en el contorno",
+        list: "Una lista o informe: llena la imagen",
+      },
+      // Beside the kind's name: shows the kinds to pick from.
+      change: "Cambiar",
     },
     page: {
-      title: "Esto parece una lista o un informe",
-      line: "Una foto lo lee mejor que el escaneo en vivo.",
       keep: "Seguir escaneando",
     },
     camera: "Usar la cámara",
@@ -175,6 +179,8 @@ export default {
       title: "Escanear una etiqueta o una lista",
       sheet: "Agregar desde una lista o una etiqueta",
       how: "Aléjala para que quepa en el contorno. No hace falta leerla.",
+      // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
+      howStill: "Toma una foto de una lista de medicamentos, o elige una que tengas.",
       nothing: "Nada aquí parece un medicamento.",
       loading: "Buscando los nombres de los medicamentos…",
     },
@@ -351,6 +357,53 @@ export default {
       removeThis: "Quitar",
       removed: "{{name}}: se quitó",
       failed: "No se pudo abrir en este momento. Revisa tu conexión e inténtalo de nuevo.",
+    },
+    // A device's screen, aimed by an outline over the camera.
+    display: {
+      title: "Escanear una lectura",
+      // The camera that stays open for one device after another.
+      far: "Llena el contorno con la pantalla del aparato",
+      got: "Listo",
+      notRead: "No se leyó",
+      better: "Más cerca y de frente se lee mejor.",
+      which: "¿Qué lectura?",
+      noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
+      // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+      denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
+      restricted: "Este teléfono no permite usar la cámara.",
+      stopped: "La cámara se detuvo. Tomar foto abre la cámara de tu teléfono.",
+      // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
+      check: "Revisar",
+      open: "Revisar las fotos tomadas",
+      // Under a small picture in the strip, and the strip's one line.
+      mark: "Leyendo",
+      oneReading: "1 tomada · leyéndola",
+      oneRead: "1 tomada · leída",
+      manyReading: "{{count}} tomadas · leyendo {{reading}}",
+      manyRead: "{{count}} tomadas · todas leídas",
+      // The check: a card a photo.
+      readings_one: "{{count}} lectura",
+      readings_many: "{{count}} lecturas",
+      readings_other: "{{count}} lecturas",
+      readingNumbers: "Leyendo los números…",
+      another: "Tomar otra",
+      save: "Guardar",
+      photoAlt: "La foto que tomaste",
+      unit: "Unidad",
+      remove: "Quitar esta foto",
+      removed: "Foto quitada",
+      dropped_one: "{{count}} foto descartada",
+      dropped_many: "{{count}} fotos descartadas",
+      dropped_other: "{{count}} fotos descartadas",
+      saved_one: "{{count}} lectura guardada",
+      saved_many: "{{count}} lecturas guardadas",
+      saved_other: "{{count}} lecturas guardadas",
+      why: {
+        needed: "No se leyó. Escríbelo viendo la foto.",
+        optional: "No se leyó. Escríbelo o déjalo vacío.",
+        look: "Compáralo con la foto.",
+        unit: "¿Libras o kilogramos?",
+      },
     },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",

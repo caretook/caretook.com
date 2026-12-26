@@ -9,6 +9,9 @@ const plugin = vi.hoisted(() => ({
   start: vi.fn((): Promise<{ ok: true } | { failed: string }> => Promise.resolve({ ok: true })),
   stop: vi.fn(() => Promise.resolve()),
   sortText: vi.fn(() => new Promise<never>(() => undefined)),
+  photo: vi.fn((): Promise<{ data: string; width: number; height: number } | { failed: string }> =>
+    Promise.resolve({ failed: "none" }),
+  ),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -20,6 +23,7 @@ vi.mock("@capacitor/core", () => ({
       start: plugin.start,
       stop: plugin.stop,
       sortText: plugin.sortText,
+      photo: plugin.photo,
       addListener: (event: string, fn: (data: unknown) => void) => {
         const set = plugin.listeners.get(event) ?? new Set();
         plugin.listeners.set(event, set.add(fn));
@@ -124,6 +128,19 @@ describe("text capture", () => {
     emit("text", { lines: [line], barcodes: [] });
     expect(onText).toHaveBeenCalledExactlyOnceWith({ lines: [line], barcodes: [] });
     await capture.stopCapture();
+  });
+
+  it("takes the scanner's still; none is silent, a capture the camera refused is said by its kind alone", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await capture.takeStill()).toBeNull();
+    expect(warned).not.toHaveBeenCalled();
+    plugin.photo.mockResolvedValueOnce({ failed: "the lens said MADE-UP WORDS" });
+    expect(await capture.takeStill()).toBeNull();
+    expect(warned.mock.calls).toEqual([["The camera gave no still", "failed"]]);
+    plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000 });
+    const still = await capture.takeStill();
+    expect([still?.picture.size, still?.picture.type, still?.pixels]).toEqual([3, "image/jpeg", 12_000_000]);
+    warned.mockRestore();
   });
 
   it("leaves nothing running when stopped before the start has finished", async () => {

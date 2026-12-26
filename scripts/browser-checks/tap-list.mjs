@@ -15,6 +15,8 @@ import { readFileSync } from "node:fs";
 
 /** In every record these taps make. */
 export const TAP_NOTE = "tap speed check";
+/** How often a tap is pressed, when a press lands beside its target, before the checks fail. */
+export const MAX_PRESSES = 3;
 
 const timeline = (p) => p.go("/timeline", () => p.screen("Timeline"));
 const planner = (p) => p.go("/planner", () => p.screen("Planner", { long: true }));
@@ -99,6 +101,12 @@ const noteOpen = (p) =>
       p.path().includes("/entries/") && p.one("main [contenteditable=true]") && !p.one("[data-sheet=panel]"),
     "the saved note to open",
   );
+/**
+ * The undone note, deleted: its page has no text to write in. The toast goes as Undo is pressed, the
+ * delete is written a moment later, and a timeline opened between the two (nobody is that quick)
+ * still lists the note, then drops its row.
+ */
+const noteGone = (p) => p.until(() => !p.one("main [contenteditable=true]"), "the undone note to go");
 const jotSave = (p) => p.all("[data-sheet=panel] button[type=submit]").find((b) => p.shown(b) && !b.disabled);
 
 export const TAPS = [
@@ -172,6 +180,7 @@ export const TAPS = [
     async after(p) {
       await noteOpen(p);
       await undo(p, "the note");
+      await noteGone(p);
     },
   },
   {
@@ -185,11 +194,19 @@ export const TAPS = [
     },
     target: (p) => p.toastButton("Undo"),
     done: (p) => !p.toastButton("Undo"),
+    after: noteGone,
   },
 
   {
     name: "a row's menu",
-    before: timeline,
+    async before(p) {
+      // Another row's, opened by a press that missed: it covers the page.
+      if (p.one("[role=menu]")) {
+        p.escape();
+        await p.until(() => !p.one("[role=menu]"), "the other row's menu closed");
+      }
+      await timeline(p);
+    },
     target: (p) => p.one("main [data-entry-actions]"),
     done: (p) => !!p.one("[role=menu]"),
     async after(p) {
@@ -277,7 +294,7 @@ export const TAPS = [
  */
 export function tapSource() {
   const probe = readFileSync(new URL("./tap-probe.js", import.meta.url), "utf8");
-  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave, noteOpen };
+  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave, noteOpen, noteGone };
   const fn = (f) => {
     const text = String(f);
     // A method (`async after(p) {…}`, `target(p) {…}`) as a function.

@@ -1,0 +1,89 @@
+import type { DisplayKind } from "@caretook/data/domain";
+import type { DisplayRead } from "~/lib/scan/displayRead";
+import type { ScannedReading } from "./DisplayScan";
+
+import { beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { DisplayScan } from "./DisplayScan";
+
+// A place with a camera of its own (Jot's scanner) hands its photos of devices to the same queue, strip and
+// check: no second camera opens, the check goes back to the place with the photos kept, and one Save takes all.
+// The reader is a stand-in whose answers the test gives. Every number is made up.
+
+const phone = vi.hoisted(() => ({ reads: [] as ((said: DisplayRead) => void)[] }));
+vi.mock("~/lib/scan/displayRead", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  readDisplay: () => new Promise<DisplayRead>((answer) => phone.reads.push(answer)),
+}));
+
+const KINDS: readonly DisplayKind[] = ["cuff", "oximeter"];
+const photo = () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" });
+const cuff = (values: Record<string, number>): DisplayRead => ({
+  kind: "cuff",
+  answers: ["a", "a"],
+  named: { values, look: [] },
+});
+const button = (name: string | RegExp) => page.getByRole("button", { name });
+const strip = () => document.querySelectorAll("[data-host-strip] [data-display-photo]").length;
+
+const host = async () => {
+  const saved: (readonly ScannedReading[])[] = [];
+  await render(
+    <DisplayScan
+      kinds={KINDS}
+      save={(readings) => {
+        saved.push(readings);
+        return Promise.resolve({ ok: true });
+      }}
+    >
+      {(_open, door) => (
+        <div>
+          <button type="button" onClick={() => door.onPhoto(photo())}>
+            host photo
+          </button>
+          <button type="button" onClick={door.onCheck}>
+            host done
+          </button>
+          <output data-host-count="">{door.count}</output>
+          <div data-host-strip="">{door.strip}</div>
+        </div>
+      )}
+    </DisplayScan>,
+  );
+  return saved;
+};
+
+beforeEach(() => {
+  phone.reads = [];
+});
+
+test("a place's own camera fills the same strip and check: no second camera, the photos kept on the way back, one Save", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  expect(document.querySelector("[data-host-count]")?.textContent).toBe("2");
+  expect(document.querySelector("[data-display-outline]")).toBeNull();
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
+
+  await button("host done").click();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(2);
+  // Take another goes back to the place's camera, not to a second one, and nothing is dropped.
+  await button("Take another").click();
+  await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
+  expect(document.querySelector("[data-display-outline]")).toBeNull();
+  expect(strip()).toBe(2);
+
+  await button("host done").click();
+  await button("Cancel").click();
+  await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
+  expect(strip()).toBe(2);
+
+  await button("host done").click();
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toHaveLength(2);
+  await expect.poll(strip).toBe(0);
+});

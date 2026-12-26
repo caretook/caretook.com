@@ -125,6 +125,14 @@ export const common = defineNamespace("common", {
     // The support address follows, as a link.
     help: "If this keeps happening, email us:",
   },
+  // Where a camera or microphone feature would be, on a phone that can't run it: one line, the same everywhere.
+  phone: {
+    update: "Update iOS to use this",
+    unsupported: "This phone doesn't support it",
+    // The phone can, and Apple Intelligence is switched off in its settings.
+    // The feature's name is never broken over two rows (a no-break space).
+    off: "Turn on Apple\u00a0Intelligence to use this",
+  },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.
   // Planner side: providers, events, todos, care periods, tags.

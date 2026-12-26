@@ -35,6 +35,12 @@ class CaretookViewController: CAPBridgeViewController {
         #if LABEL_CHECK
         bridge?.registerPluginInstance(LivePhoto())
         #endif
+        #if LABEL_CHECK
+        bridge?.registerPluginInstance(DocumentRead())
+        #endif
+        #if LABEL_CHECK
+        bridge?.registerPluginInstance(PaperSummary())
+        #endif
         webView?.allowsBackForwardNavigationGestures = true
     }
 }

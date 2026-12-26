@@ -32,9 +32,10 @@ describe("the display try", () => {
     expect(sets).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
     expect(sets).not.toMatch(/localizedDescription|"\\\(error\)"/);
     // One write, into a folder the phone has confirmed stays out of its backups; no method works without it.
-    expect(sets.match(/\.write\(/g)).toHaveLength(1);
-    expect(sets).toMatch(/\.write\(\s*to: folder\./);
-    expect(sets.match(/guard let folder = DisplayTry\.guarded\(name\) else/g)).toHaveLength(3);
+    // Two writes, both into the guarded folder: a picture's answers, and a photo the camera guide took.
+    expect(sets.match(/\.write\(/g)).toHaveLength(2);
+    expect(sets.match(/\.write\(\s*to: folder\./g)).toHaveLength(2);
+    expect(sets.match(/guard let folder = DisplayTry\.guarded\(name\) else/g)).toHaveLength(4);
     // The screen that asks is the label check's own: no screen of the app imports it.
     const screen = read("apps/web/app/routes/dev/scan-check/displayTryScreen.tsx");
     expect(screen).toMatch(/from "\.\/displaySetRead"/);
@@ -57,6 +58,24 @@ describe("the display try", () => {
     expect(open).not.toMatch(/FoundationModels|SheetEyes\./);
   });
 
+  it("reads a page as a document in the label check alone, writing and sending nothing", () => {
+    const reader = read("apps/web/ios/App/App/DocumentRead.swift");
+    expect(reader.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(reader.trimEnd().endsWith("#endif")).toBe(true);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(
+      /#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(DocumentRead\(\)\)\n\s*#endif/,
+    );
+    expect(host.match(/DocumentRead/g)).toHaveLength(1);
+    expect(reader).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http|PrivateCloudCompute/);
+    expect(reader).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum/,
+    );
+    expect(reader).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    // Every use of the reader is behind the system that has it.
+    expect(reader.match(/#?available\(iOS 26, \*\)/g)).toHaveLength(3);
+  });
+
   it("takes a still from the live view in the label check alone, kept in a guarded folder", () => {
     const live = read("apps/web/ios/App/App/LivePhoto.swift");
     expect(live.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
@@ -68,9 +87,12 @@ describe("the display try", () => {
     expect(live).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
     expect(live.match(/\.write\(/g)).toHaveLength(1);
     expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
-    // The shipped plugin hands a still out only in the label check's build.
+    // The shipped plugin hands its still to the page alone: it keeps none, in a file or in the phone's photos.
     const capture = read("apps/web/ios/App/App/TextCapture.swift");
-    expect(capture.replace(/#if LABEL_CHECK[\s\S]*?#endif/g, "")).not.toMatch(/capturePhoto|livePhoto/);
+    expect(capture).toMatch(/capturePhoto\(\)/);
+    expect(capture).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|URLSession/,
+    );
   });
 
   it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {

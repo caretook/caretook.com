@@ -5,6 +5,7 @@
 //   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]
 //   node scripts/build/native.mjs <ios|android> --release --server staging|production
 //   node scripts/build/native.mjs <ios|android> --label-check
+//   node scripts/build/native.mjs ios --try --server staging
 //   (pnpm native:ios, pnpm native:android)
 //
 // --label-check makes the scan's own check (routes/dev/scan-check) as an app of
@@ -20,6 +21,11 @@
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
 // Android makes a signed bundle (the upload key from env) to upload to Play.
+// --try makes the whole app as an app of its own beside Caretook ("Caretook try",
+// iOS only, against a deployed server, never a release): work on a branch tried on
+// a phone before it lands. Unsigned too with LABEL_CHECK_UNSIGNED=1 (GitHub's
+// build, which is given a placeholder for the sync address: ops/native-apps.md).
+//
 // Its build number rises each time (minutes since 2026). It names its server:
 // a release never defaults to one.
 //
@@ -85,6 +91,10 @@ export function parseArgs(argv) {
       options.labelCheck = true;
       continue;
     }
+    if (flag === "--try") {
+      options.try = true;
+      continue;
+    }
     const value = rest[++i];
     if (flag === "--server" && SERVERS.includes(value)) {
       options.server = value;
@@ -93,6 +103,10 @@ export function parseArgs(argv) {
     else throw new Error(`unknown or incomplete option: ${flag}${value ? ` ${value}` : ""}`);
   }
   if (options.release && options.labelCheck) throw new Error("--label-check is never a release");
+  if (options.try && (options.release || options.labelCheck))
+    throw new Error("--try is never a release nor the label check");
+  if (options.try && (platform !== "ios" || !named || options.server === "dev"))
+    throw new Error("--try is ios only and needs --server staging or --server production");
   if (options.release && (!named || options.server === "dev"))
     throw new Error("--release needs --server staging or --server production");
   return options;
@@ -185,6 +199,24 @@ export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = 
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
 
+/** The try's own app id, so it installs beside Caretook and the label check. */
+export const TRY_ID = "com.caretook.app.scantry";
+
+/** The command that builds the try's app after the sync: the whole app, under its own id and name. */
+export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
+  "xcodebuild",
+  ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
+    "-destination", "generic/platform=iOS", "-derivedDataPath", "build/scan-try",
+    ...(unsigned
+      ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
+      : ["-allowProvisioningUpdates"]),
+    "-quiet", "build", `APP_ID=${TRY_ID}`,
+    "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Caretook try",
+    // Never the label check's own Swift; the phone's own model only by Xcode's version, as in every build.
+    `APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`],
+  web,
+];
+
 /**
  * The build's environment for `server` on `platform`, over `env` (the
  * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
@@ -250,6 +282,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [command, args, cwd] = labelCheckStep(options.platform, web, {
       unsigned: env.LABEL_CHECK_UNSIGNED === "1",
       xcode: options.platform === "ios" ? xcodeMajor() : 0,
+    });
+    run(command, args, { cwd, env: toolEnv });
+  }
+  if (options.try) {
+    const [command, args, cwd] = tryStep(web, {
+      unsigned: env.LABEL_CHECK_UNSIGNED === "1",
+      xcode: xcodeMajor(),
     });
     run(command, args, { cwd, env: toolEnv });
   }

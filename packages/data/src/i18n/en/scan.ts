@@ -53,20 +53,24 @@ export const scan = defineNamespace("scan", {
     name: "What it is",
     label: "Label",
     page: "List or report",
-    show: "Show it a label, a list or a report",
-    bottle: "Hold it flat, or turn the bottle slowly",
-    flat: "Take a photo of all of it",
-    labelTitle: "A medicine label",
-    labelHow: "Lay it flat if you can. Or turn the bottle slowly.",
-    pageTitle: "A list, lab report or contacts",
-    pageHow: "Take a photo of all of it, or pick a screenshot or PDF.",
-    step1: "Fit all of it in the picture",
-    step2: "Keep it sharp, no glare",
-    step3: "Take a photo",
+    // The one line over the small outline, whatever is shown; and the line once a page is seen.
+    show: "Hold it back to fit the outline",
+    flat: "Fill the outline, then take a photo",
+    // Under the picture as it opens: what the camera is for. No kind is asked.
+    forWhat: "A label, a list or report.",
+    // Where devices' screens are read too.
+    forWhatDevice: "A device, a label, a list or report.",
+    device: "Device",
+    // The line while an example drawing shows in the outline, naming what is drawn.
+    example: {
+      device: "A device: fill the outline with its screen",
+      bottle: "A bottle or label: fit it inside the outline",
+      list: "A list or report: fill the picture",
+    },
+    // Beside the kind's name: shows the kinds to pick from.
+    change: "Change",
   },
   page: {
-    title: "This looks like a list or report",
-    line: "A photo reads it better than the live scan.",
     keep: "Keep scanning",
   },
   camera: "Use the camera",
@@ -184,6 +188,8 @@ export const scan = defineNamespace("scan", {
     sheet: "Add from a list or a label",
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
     how: "Hold it back to fit the outline. You don't need to read it.",
+    // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
+    howStill: "Take a photo of a medication list, or pick one you have.",
     nothing: "Nothing here looks like a medication.",
     loading: "Getting the medicine names…",
   },
@@ -352,6 +358,51 @@ export const scan = defineNamespace("scan", {
     removeThis: "Remove",
     removed: "{{name}} removed",
     failed: "Couldn't open this just now. Check your connection and try again.",
+  },
+  // A device's screen, aimed by an outline over the camera.
+  display: {
+    title: "Scan a reading",
+    // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
+    // lcd seemed to work well").
+    far: "Fill the outline with the device's screen",
+    got: "Got it",
+    notRead: "Not read",
+    better: "Closer and straight on reads better.",
+    which: "Which reading?",
+    noPhoto: "Couldn't take the photo. Try again.",
+    // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+    denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
+    restricted: "This phone doesn't allow the camera.",
+    stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
+    check: "Done",
+    open: "Check the photos taken",
+    // Under a small picture in the strip, and the strip's one line.
+    mark: "Reading",
+    oneReading: "1 taken · reading it",
+    oneRead: "1 taken · read",
+    manyReading: "{{count}} taken · reading {{reading}}",
+    manyRead: "{{count}} taken · all read",
+    // The check: a card a photo.
+    readings_one: "{{count}} reading",
+    readings_other: "{{count}} readings",
+    readingNumbers: "Reading the numbers…",
+    another: "Take another",
+    save: "Save",
+    photoAlt: "The photo you took",
+    unit: "Unit",
+    remove: "Remove this photo",
+    removed: "Photo removed",
+    dropped_one: "{{count}} photo dropped",
+    dropped_other: "{{count}} photos dropped",
+    saved_one: "{{count}} reading saved",
+    saved_other: "{{count}} readings saved",
+    why: {
+      needed: "Not read. Type it from the photo.",
+      optional: "Not read. Type it, or leave it out.",
+      look: "Check it against the photo.",
+      unit: "Pounds or kilograms?",
+    },
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

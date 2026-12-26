@@ -5,6 +5,7 @@ import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-d
 import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteVFS } from "@powersync/web";
 import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
+import { keepTemplate } from "./databaseTemplate";
 import { WAIT_TIMEOUT } from "./found";
 
 // The test device's database: a real PowerSync database with the device
@@ -43,12 +44,13 @@ export const storedDatabases = () => {
 
 /** A new, empty PowerSync database with its watches tracked, opened and ready. */
 const openPowerSync = async (): Promise<PowerSyncDatabase> => {
+  const dbFilename = `test-device-${crypto.randomUUID()}.sqlite`;
   const powersync = new PowerSyncDatabase({
     schema: AppSchema,
     logger: testLogger,
     database: {
       // Its own database per test: nothing carries over between tests.
-      dbFilename: `test-device-${crypto.randomUUID()}.sqlite`,
+      dbFilename,
       // In the page itself: no shared worker to outlive the test, no tab locks.
       enableMultiTabs: false,
       useWebWorker: false,
@@ -60,8 +62,10 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
       vfs,
     },
   });
+  rememberTables(powersync);
   const watches = trackWatches(powersync);
   await powersync.init();
+  keepTemplate(dbFilename);
   watches.listen();
   trackers.set(powersync, watches);
   return powersync;
@@ -135,6 +139,35 @@ type Tracker = {
 const trackers = new WeakMap<PowerSyncDatabase, Tracker>();
 
 const TABLE_PREFIX = /^ps_data(_local)?__/;
+
+/** The tables each query reads, by its SQL, for every database of this page: they all have the one schema. */
+const tablesOf = new Map<string, readonly string[]>();
+
+/**
+ * Has `powersync` find the tables a query reads once a page, not once a watch. It asks SQLite to `EXPLAIN` the
+ * query, for its own watch and again for the tracker's below, on every screen a test opens: that was over half
+ * of all the time in SQL. The tables come from the query's text alone, whatever its parameters. The first ask is
+ * PowerSync's own, and one that fails is not kept.
+ */
+const rememberTables = (powersync: PowerSyncDatabase) => {
+  const resolveTables = powersync.resolveTables.bind(powersync);
+  const asked = new Map<string, Promise<string[]>>();
+  powersync.resolveTables = async (sql, params, options) => {
+    if (options?.tables) return resolveTables(sql, params, options);
+    const known = tablesOf.get(sql);
+    if (known) return [...known];
+    let answer = asked.get(sql);
+    if (!answer) {
+      answer = resolveTables(sql, params, options);
+      asked.set(sql, answer);
+      answer.then(
+        (tables) => tablesOf.set(sql, tables),
+        () => asked.delete(sql),
+      );
+    }
+    return [...(await answer)];
+  };
+};
 
 /**
  * Wraps one database's watches so `settle` can tell when every live query

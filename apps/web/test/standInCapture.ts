@@ -36,6 +36,15 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
+  photo: null as string | null,
+  /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
+  photoSize: { width: 4032, height: 3024 },
+  photos: 0,
+  /** The stills handed over, each after its wait. */
+  photosGiven: 0,
+  /** What the still waits for before it comes (a slow bridge, a camera that never answers), or null. */
+  photoWait: null as Promise<void> | null,
   reset: () => {
     listeners.clear();
     Object.assign(capture, {
@@ -46,6 +55,11 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      photo: null,
+      photoSize: { width: 4032, height: 3024 },
+      photos: 0,
+      photosGiven: 0,
+      photoWait: null,
     });
     Object.assign(capture, {
       windows: [],
@@ -99,6 +113,14 @@ const PLUGIN = {
   stop: () => Promise.resolve(void (capture.running = false)),
   hold: () => Promise.resolve(void (capture.held = true)),
   resume: () => Promise.resolve(void (capture.held = false)),
+  photo: async () => {
+    capture.photos++;
+    await capture.photoWait;
+    capture.photosGiven++;
+    return capture.running && capture.photo
+      ? { data: capture.photo, ...capture.photoSize }
+      : ({ failed: "none" } as const);
+  },
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
   buzz: () => Promise.resolve(void capture.buzzes++),
   readPicture: () => {

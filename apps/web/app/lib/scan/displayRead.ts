@@ -5,7 +5,9 @@ import { useSyncExternalStore } from "react";
 import type { FlagName } from "~/lib/app-shell/flags";
 
 import { useFlag } from "~/lib/app-shell/flags";
-import { askPicture, displayModelHere, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
+import type { DisplayModel } from "~/lib/native/displayPhoto";
+
+import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { uprightJpeg } from "./displayPicture";
 
 // A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
@@ -86,15 +88,15 @@ export function namedAs(
   return { kind, answers: read.answers, named: nameDisplay(kind, read.answers) };
 }
 
-/** Whether the phone's own model is here: asked once, `undefined` until it has answered. */
-let here: boolean | undefined;
+/** Whether the phone's own model is here, and why not: asked once, `undefined` until it has answered. */
+let here: DisplayModel | undefined;
 let asked = false;
 const watchers = new Set<() => void>();
 const watchModel = (watcher: () => void) => {
   watchers.add(watcher);
   if (!asked) {
     asked = true;
-    void displayModelHere().then((model) => {
+    void displayModel().then((model) => {
       here = model;
       for (const one of watchers) one();
     });
@@ -113,25 +115,32 @@ const NO_KINDS: readonly DisplayKind[] = [];
 /** One list per set of kinds, so a screen that reads it is not drawn again for nothing. */
 const lists = new Map<string, readonly DisplayKind[]>();
 
-/**
- * The kinds of device whose screen this phone can scan: those whose switch is on, and only with the phone's own
- * model here. None until the phone has answered, and on every other phone and the web, where a reading is typed
- * as ever.
- */
-export function useDisplayKinds(): readonly DisplayKind[] {
+/** The kinds whose switch is on, whatever the phone. */
+function useSwitched(): DisplayKind[] {
   const on: Record<DisplayKind, boolean> = {
     cuff: useFlag(SWITCHES.cuff),
     oximeter: useFlag(SWITCHES.oximeter),
     thermometer: useFlag(SWITCHES.thermometer),
     scale: useFlag(SWITCHES.scale),
   };
-  const model = useSyncExternalStore(
+  return (Object.keys(SWITCHES) as DisplayKind[]).filter((kind) => on[kind]);
+}
+const useModel = () =>
+  useSyncExternalStore(
     watchModel,
-    () => here === true,
-    () => false,
+    () => here,
+    () => undefined,
   );
-  if (!model) return NO_KINDS;
-  const kinds = (Object.keys(SWITCHES) as DisplayKind[]).filter((kind) => on[kind]);
+
+/**
+ * The kinds of device whose screen this phone can scan: those whose switch is on, and only with the phone's own
+ * model here. None until the phone has answered, and on every other phone and the web, where a reading is typed
+ * as ever.
+ */
+export function useDisplayKinds(): readonly DisplayKind[] {
+  const kinds = useSwitched();
+  const model = useModel();
+  if (!model?.model) return NO_KINDS;
   const key = kinds.join();
   const list = lists.get(key) ?? kinds;
   lists.set(key, list);
@@ -140,3 +149,18 @@ export function useDisplayKinds(): readonly DisplayKind[] {
 
 /** Can this phone scan any device's screen? */
 export const useCanScanDisplay = (): boolean => useDisplayKinds().length > 0;
+
+/**
+ * Why this iPhone can't scan a device's screen, where saying so helps a person: `update` (a newer iOS has the
+ * model), `unsupported` (this phone never will) or `off` (it can, and Apple Intelligence is switched off).
+ * Nothing where it can, where no kind is switched on, on Android and the web, and where the model is still on
+ * its way. It is asked of the phone
+ * each time the app opens and kept nowhere.
+ */
+export function useDisplayMissing(): "update" | "unsupported" | "off" | null {
+  const switched = useSwitched().length > 0;
+  const model = useModel();
+  if (!switched || !model || model.model) return null;
+  if (model.why === "off") return "off";
+  return model.why === "system" ? "update" : model.why === "phone" ? "unsupported" : null;
+}

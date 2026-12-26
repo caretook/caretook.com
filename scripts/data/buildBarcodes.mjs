@@ -30,7 +30,11 @@ const formOf = (form, route) => {
   if (/^(?:SOLUTION|SUSPENSION|EMULSION)/.test(form) && /OPHTHALMIC|AURICULAR/.test(route)) return "drops";
   if (/RESPIRATORY|ORAL/.test(route) && /METERED|INHALANT/.test(form) && !/NASAL/.test(route))
     return "inhaler";
-  if (/^(?:CREAM|OINTMENT|GEL|LOTION)/.test(form) && /TOPICAL|VAGINAL|RECTAL/.test(route)) return "cream";
+  // The app's own forms (B-3692): a box's barcode says what its printed words say (B-3897).
+  if (/^OINTMENT/.test(form) && /TOPICAL|OPHTHALMIC|VAGINAL|RECTAL|NASAL/.test(route)) return "ointment";
+  if (/^(?:CREAM|GEL|LOTION)/.test(form) && /TOPICAL|VAGINAL|RECTAL/.test(route)) return "cream";
+  if (/^(?:SPRAY|AEROSOL, SPRAY)/.test(form) && /NASAL|TOPICAL|ORAL|SUBLINGUAL/.test(route)) return "spray";
+  if (/^POWDER$/.test(form) && /TOPICAL/.test(route)) return "powder";
   if (
     /^(?:LIQUID|SOLUTION|SYRUP|SUSPENSION|ELIXIR|POWDER, FOR (?:SOLUTION|SUSPENSION))/.test(form) &&
     /ORAL/.test(route)

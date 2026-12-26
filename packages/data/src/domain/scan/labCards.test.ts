@@ -423,7 +423,7 @@ describe("the floor: what a row may never tick without", () => {
 });
 
 describe("a cell is what is in it, whatever heading it stands under", () => {
-  const read = (lines: ReturnType<typeof pasted>) =>
+  const read = (lines: Parameters<typeof readLabReport>[0]) =>
     readLabReport(lines).map(({ doubt, reading: { values, unsure } }) =>
       [
         values.name,
