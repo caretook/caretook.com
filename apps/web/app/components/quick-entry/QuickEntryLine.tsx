@@ -18,7 +18,7 @@ import {
   subscribeRecentActions,
   undoAction,
 } from "~/lib/app-shell/recentActions";
-import { noteWords } from "~/lib/assistant/jotMode";
+import { noteWords } from "~/lib/assistant/plainNote";
 import { formatDate } from "~/lib/core/format";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";

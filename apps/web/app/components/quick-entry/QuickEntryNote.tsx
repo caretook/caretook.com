@@ -5,7 +5,7 @@ import { scan } from "@caretook/data/i18n";
 import { useId } from "react";
 import { ReadAsMenu, ScanDialog } from "~/components/scan";
 import { Button, Message } from "~/components/ui";
-import { noteWords } from "~/lib/assistant/jotMode";
+import { noteWords } from "~/lib/assistant/plainNote";
 import { useText } from "~/lib/i18n/useText";
 import { onDemo } from "~/lib/marketing/noindex";
 import { canKeepPdf, tickPdf } from "~/lib/scan/waitingScans";
