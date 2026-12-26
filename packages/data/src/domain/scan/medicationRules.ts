@@ -1067,6 +1067,36 @@ const rulesOf = (W: ScanWords) => {
     return said.map((count, i) => count ?? alone[i]);
   };
 
+  /** The rows whose own reading is the value. */
+  const saying = (found: readonly (string | undefined)[], value: string) =>
+    found.flatMap((one, i) => (one === value ? [i] : []));
+  /** As `beside` reads: the row with the word, and the row under it when the value stands alone there. */
+  const besideAt = (rows: readonly Row[], pattern: RegExp, value: string, fits?: RegExp) =>
+    besideRows(rows, pattern, fits).flatMap((found) => (found?.value === value ? found.at : []));
+  /** The rows that give this value to the quantity's own readers, or the refills', by each way they read, the surest first. */
+  const countWays = (key: "quantity" | "refillsLeft", rows: readonly Row[], value: string): number[][] => {
+    if (key === "quantity")
+      return [
+        besideAt(rows, QUANTITY, value, COUNT_ALONE),
+        saying(
+          rows.map(({ text }) => QUANTITY_OF.exec(text)?.[1]),
+          value,
+        ),
+        saying(
+          rows.map(({ text }) => countSigned(text)),
+          value,
+        ),
+      ];
+    const inRow = rows.map(({ text }) => {
+      const count = refillsSaid(text);
+      return count && (/^\d/.test(count) ? String(Number(count)) : "0");
+    });
+    return [
+      saying(inRow, value),
+      besideAt(rows, REFILLS_ALONE, value, REFILLS_SHAPE).filter((i) => inRow[i] === undefined),
+    ];
+  };
+
   const NAMED_DAY = new RegExp(`^(${any(W.months)})[a-z]*\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})$`, "i");
   /** A printed US date as "YYYY-MM-DD"; null when it's no day, or its order can't be month first. */
   const printedDay = (text: string): string | null => {
@@ -1519,12 +1549,13 @@ const rulesOf = (W: ScanWords) => {
           (PRESCRIBER.test(line) || CREDENTIAL.test(line) || words(line).some(namesPeople)),
       );
 
+  /** `seam`: a number the edge of view cut ends the first of the rows it was joined from: more of it may stand there. */
+  type JoinedLine = ScanLine & { seam?: true };
+  const cutAtRight = ({ edge }: ScanLine) => edge === "right" || edge === "both";
+
   /** Two rows as one, the second going on from the first: its start is the first's, its end the second's. */
   const joinedEdge = (first: ScanLine, second: ScanLine): Pick<ScanLine, "edge"> => ({
-    edge: edgeOf(
-      first.edge === "left" || first.edge === "both",
-      second.edge === "right" || second.edge === "both",
-    ).edge,
+    edge: edgeOf(first.edge === "left" || first.edge === "both", cutAtRight(second)).edge,
   });
 
   /** A label's lines sorted into fields. `today`: "YYYY-MM-DD". */
@@ -1532,8 +1563,8 @@ const rulesOf = (W: ScanWords) => {
    * The rows as printed before a narrow label wrapped them: a word broken with a hyphen is one word again, and a unit
    * that starts the row under a number that ends one is that number's. A part stays a part.
    */
-  const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"]): ScanLine[] => {
-    const rows: ScanLine[] = [];
+  const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"]): JoinedLine[] => {
+    const rows: JoinedLine[] = [];
     for (const line of lines) {
       const above = rows.at(-1);
       const [over, under] = [above?.text.trim() ?? "", line.text.trim()];
@@ -1546,6 +1577,7 @@ const rulesOf = (W: ScanWords) => {
       const broken = below ? /(\p{L}{2,})-$/u.exec(over)?.[1] : undefined;
       const first = /^\p{L}{2,}/u.exec(under)?.[0];
       let text: string | undefined;
+      let seam = false;
       // "LISINO-" over "PRIL" is one word; "LOSARTAN-" over another name is two, and stays as printed.
       const word = broken && first ? broken + first : "";
       const known = (said: string) =>
@@ -1555,13 +1587,16 @@ const rulesOf = (W: ScanWords) => {
         !!formOf(said);
       if (word && known(word.toLowerCase())) text = over.slice(0, -1) + under;
       // Not under a part: the edge of view may have cut that number short.
-      else if (below && !above?.part && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(over) && UNIT_FIRST.test(under))
+      else if (below && !above?.part && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(over) && UNIT_FIRST.test(under)) {
         text = `${over} ${under}`;
+        seam = cutAtRight(above);
+      }
       if (above && text !== undefined) {
         rows[rows.length - 1] = {
           ...above,
           text,
           ...((above.part || line.part) && { part: true as const }),
+          ...(seam && { seam: true as const }),
           ...joinedEdge(above, line),
         };
         continue;
@@ -1571,7 +1606,13 @@ const rulesOf = (W: ScanWords) => {
       const at =
         UNIT_FIRST.test(under) && line.box ? rows.map((row) => endsOver(row, line)).lastIndexOf(true) : -1;
       const row = rows[at];
-      if (row) rows[at] = { ...row, text: `${row.text.trim()} ${under}`, ...joinedEdge(row, line) };
+      if (row)
+        rows[at] = {
+          ...row,
+          text: `${row.text.trim()} ${under}`,
+          ...(cutAtRight(row) && { seam: true as const }),
+          ...joinedEdge(row, line),
+        };
       else rows.push(line);
     }
     return rows;
@@ -1659,13 +1700,7 @@ const rulesOf = (W: ScanWords) => {
     const { lines, printed, isName, directions } = labelRows(seen, matchName, fillFirst);
     const restAt = lines.flatMap((line, i) => (directions.lines.has(line) ? [] : [i]));
     const rest = restAt.map((i) => lines[i]!.text);
-    /** The rows whose own reading is the value. */
-    const said = (found: readonly (string | undefined)[], value: string) =>
-      found.flatMap((one, i) => (one === value ? [i] : []));
-    /** As `beside` reads: the row with the word, and the row under it when the value stands alone there. */
     const restRows = restAt.map((i) => lines[i]!);
-    const besideAt = (pattern: RegExp, value: string, fits?: RegExp) =>
-      besideRows(restRows, pattern, fits).flatMap((found) => (found?.value === value ? found.at : []));
     const first = (...ways: (() => readonly number[])[]) => {
       for (const way of ways) {
         const rows = way();
@@ -1690,41 +1725,23 @@ const rulesOf = (W: ScanWords) => {
           return found && found !== "open" && found.text === value ? [i] : [];
         }),
       form: (value) => {
-        const rows = said(rest.map(formIn), value);
+        const rows = saying(rest.map(formIn), value);
         // The medicine's own row before a warning that names a form too.
         const own = rows.filter((i) => isName(rest[i]!) || !!strengthIn(rest[i]!));
         return own.length ? own : rows;
       },
-      quantity: (value) =>
-        first(
-          () => besideAt(QUANTITY, value, COUNT_ALONE),
-          () =>
-            said(
-              rest.map((line) => QUANTITY_OF.exec(line)?.[1]),
-              value,
-            ),
-          () => said(rest.map(countSigned), value),
-        ),
-      refillsLeft: (value) => {
-        const inRow = rest.map((line) => {
-          const count = refillsSaid(line);
-          return count && (/^\d/.test(count) ? String(Number(count)) : "0");
-        });
-        return first(
-          () => said(inRow, value),
-          () => besideAt(REFILLS_ALONE, value, REFILLS_SHAPE).filter((i) => inRow[i] === undefined),
-        );
-      },
+      quantity: (value) => countWays("quantity", restRows, value).find((rows) => rows.length) ?? [],
+      refillsLeft: (value) => countWays("refillsLeft", restRows, value).find((rows) => rows.length) ?? [],
       rxNumber: (value) =>
         first(
-          () => besideAt(RX, value, RX_ALONE),
+          () => besideAt(restRows, RX, value, RX_ALONE),
           () =>
-            said(
+            saying(
               rest.map((line) => RX_MISREAD.exec(line)?.[1]),
               value,
             ),
           () =>
-            said(
+            saying(
               rest.map((line) => NUMBERED.exec(line)?.[1]),
               value,
             ),
@@ -1742,9 +1759,9 @@ const rulesOf = (W: ScanWords) => {
       prescriberName: (value) =>
         first(
           () => pairs(wrappedPrescribers(restRows), value),
-          () => said(prescribersIn(rest), value),
+          () => saying(prescribersIn(rest), value),
           () =>
-            said(
+            saying(
               rest.map((line) => shortPrescribers([line])[0]),
               value,
             ),
@@ -1752,9 +1769,9 @@ const rulesOf = (W: ScanWords) => {
       pharmacyName: (value) =>
         first(
           () => pairs(housePharmacies(restRows), value),
-          () => said(pharmaciesIn(rest), value),
+          () => saying(pharmaciesIn(rest), value),
           () => pairs(wrappedPharmacies(restRows), value),
-          () => said(shopsIn(rest, matchName), value),
+          () => saying(shopsIn(rest, matchName), value),
         ),
     };
     const from: Partial<Record<LabelField, readonly string[]>> = {};
@@ -2172,12 +2189,51 @@ const rulesOf = (W: ScanWords) => {
           ? [line.slice(found.at, found.end)]
           : [value];
       };
-      const off = offEdge(
-        value,
-        lines,
-        key === "lastFilledOn" && printedDay(value) ? days : key === "strength" ? strengths : undefined,
-        (word, at) => knowsLabelWord(word, at, matchName),
-      );
+      // A count of refills is the same with a zero before it ("02").
+      const counts = (line: string) => {
+        const same = scanTokens(line).filter((word) => /^\d+$/.test(word) && Number(word) === Number(value));
+        return same.length ? [...new Set(same)] : [value];
+      };
+      const printed = {
+        ...(printedDay(value) && { lastFilledOn: days }),
+        strength: strengths,
+        refillsLeft: counts,
+      }[key as string];
+      const offIn = (rows: readonly ScanLine[]) =>
+        offEdge(value, rows, printed, (word, at) => knowsLabelWord(word, at, matchName));
+      // Which rows say it, and so may say it whole.
+      let rows: readonly JoinedLine[] = lines;
+      let seam = false;
+      if (key === "quantity" || key === "refillsLeft") {
+        // A small count is said by other fields' rows too: only one that gives it to this field read it whole.
+        const own = new Set(countWays(key, restLines, value).flat());
+        if (own.size) rows = restLines.filter((_, i) => own.has(i));
+      } else if (key === "strength") {
+        // A number cut where its row ends, its unit on the row under it: more of it may stand at the seam, unless
+        // another row says it.
+        const says = ({ text }: ScanLine) => {
+          const found = strengthIn(text);
+          return !!found && found !== "open" && found.text === value;
+        };
+        rows = lines.filter((line) => !(line.seam && says(line)));
+        seam = rows.length < lines.length && !rows.some(says);
+      } else if (key === "prescriberName" || key === "pharmacyName") {
+        // A name wrapped over two rows is whole in neither: it starts where the first does and ends with the second.
+        const pairs =
+          key === "prescriberName"
+            ? wrappedPrescribers(restLines)
+            : [...housePharmacies(restLines), ...wrappedPharmacies(restLines)];
+        rows = [
+          ...lines,
+          ...pairs
+            .filter((pair) => pair.value === value)
+            .map(({ at: [first, second] }) => ({
+              text: `${restLines[first!]!.text} ${restLines[second!]!.text}`,
+              ...joinedEdge(restLines[first!]!, restLines[second!]!),
+            })),
+        ];
+      }
+      const off = seam || offIn(rows);
       return [key, off ? { ...answer, edge: true } : answer];
     };
     const filled = (Object.keys(careful) as LabelField[]).map((key): [LabelField, Answer] => {
