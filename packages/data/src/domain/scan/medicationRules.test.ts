@@ -1856,6 +1856,8 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
   it("marks a count of refills cut after its zero", () => {
     expect(off({ text: "REFILLS: 02", edge: "right" })).toEqual(["refillsLeft"]);
     expect(off({ text: "REFILLS: 02" })).toEqual([]);
+    // Another number on the row is not its count.
+    expect(off({ text: "RX 02 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
   });
 
   it("marks a strength whose number a cut row ends with, its unit on the row under it, unless a row says it whole", () => {

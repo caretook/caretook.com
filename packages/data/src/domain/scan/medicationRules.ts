@@ -2191,6 +2191,8 @@ const rulesOf = (W: ScanWords) => {
       };
       // A count of refills is the same with a zero before it ("02").
       const counts = (line: string) => {
+        const said = refillsSaid(line);
+        if (said && /^\d/.test(said)) return [said];
         const same = scanTokens(line).filter((word) => /^\d+$/.test(word) && Number(word) === Number(value));
         return same.length ? [...new Set(same)] : [value];
       };
