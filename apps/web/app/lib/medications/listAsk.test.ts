@@ -272,6 +272,21 @@ describe("a reason on a line of its own under its medicine", () => {
   });
 });
 
+describe("two pages labelled as two patients", () => {
+  it("are held by no question: a No says nothing of whose each row is", () => {
+    const rows = asking.readRows({
+      lines: [
+        ...["Patient: Pat Sample", ...DASHED.slice(0, 2)].map((text) => ({ text, page: 0 })),
+        ...["Patient: Sam Example", DASHED[2]!].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
+});
+
 describe("a list that gives no directions at all", () => {
   // A pill organizer's sheet: names and strengths. Its rows tick, under its title too; under a line that holds
   // the list, a No ticks them.

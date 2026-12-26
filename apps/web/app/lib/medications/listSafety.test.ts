@@ -1056,17 +1056,20 @@ describe("a hold that a later pass must not lose", () => {
       );
     });
 
-    it("still holds the first page for a line under the next page's allergies that may go on from a medicine", () => {
-      const rows = target.readRows({
-        lines: [
-          ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
-          ...["Allergies", "Penicillin", "for 7 days", "Page 2 of 2"].map((text) => ({ text, page: 1 })),
-        ],
-        barcodes: [],
-      });
-      expect(rows.filter((row) => !row.doubt)).toEqual([]);
-      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("for 7 days");
-    });
+    it.each(["for 7 days", "For 7 days", "Take with food"])(
+      "still holds the first page for a line under the next page's allergies that may go on from a medicine: %s",
+      (line) => {
+        const rows = target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+            ...["Allergies", "Penicillin", line, "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
+      },
+    );
   });
 
   it("ticks a list that only goes on over a page's foot", () => {
@@ -1187,8 +1190,10 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication record - Sam Sample",
     "Medication Reconciliation - Pat Sample - 10/30/2026",
     "Uncle Sam - medicines",
-    "Grandpa Sam's meds (updated Dec 1)",
     "After Visit Summary",
+    "Medication List for: Sam A. Sample Printed 12/09/2026",
+    "WEEKLY PILL ORGANIZER - June Sample",
+    "Sample's Creek Family Clinic",
     "Mercy Hospital Home Medications",
     "Mercy Hospital",
     "Weekly pill organizer - Sam Sample",
@@ -1216,6 +1221,33 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Name: Earlier Version",
     "Resident Comfort Kit",
     "Resident Emergency Kit",
+    // By its shape: a word that is no name's, no shop's and no title's may say anything of the rows.
+    "Archived medications",
+    "Pills we got rid of",
+    "Medications we threw out",
+    "Outdated list",
+    "Medication history",
+    "Wrong list",
+    "Used up",
+    "Done with",
+    "Ineffective medications",
+    "Caused a rash",
+    "Neighbor’s medications",
+    "Roommate medications",
+    "Late husband’s pills",
+    "Medications (ex-husband)",
+    "Pet medications",
+    "Proposed medications",
+    "USED UP",
+    "Caused A Rash",
+    "With food",
+    "Every six hours",
+    "Maximum 2 tablets daily",
+    // A name with "'s" may be whose they were: one tap.
+    "Grandpa Sam's meds (updated Dec 1)",
+    "Father John's Medicine",
+    "Dr. Teal's Epsom",
+    "Neighbor's Clinic Medications",
     // A place that gives medicines itself: its list may be of what was only given there.
     "Mercy Hospital Medications",
     "Dialysis Center Medications",
