@@ -319,16 +319,20 @@ describe("a title that names a place or a person", () => {
     expect(sure(title, ...THREE)).toEqual([]);
   });
 
-  // A title that says when is each row's: a row ticks only with its words in the directions, and one that says
-  // how often itself under "Weekly" waits.
+  // A title that says when is written into no row: a row under it ticks only where its own directions say so,
+  // and stands as printed.
   it.each([
-    ["Weekly medications", "weekly", ["Atorvastatin"]],
-    ["PRN medications", "as needed", ["Lisinopril", "Atorvastatin", "Metformin"]],
-    ["Medications to take as needed", "as needed", ["Lisinopril", "Atorvastatin", "Metformin"]],
-  ])("under %j a row ticks only with its words", (title, words, names) => {
-    const ticked = rowsOf(title, ...THREE).filter(({ doubt }) => !doubt);
-    expect(ticked.map(({ reading }) => reading.values.name)).toEqual(names);
-    for (const { reading } of ticked) expect(reading.values.directions).toContain(words);
+    ["Weekly medications", "weekly"],
+    ["PRN medications", "as needed"],
+    ["Medications to take as needed", "as needed"],
+  ])("under %j a row ticks only where it says so itself", (title, words) => {
+    const rows = rowsOf(title, ...THREE);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    for (const { reading } of rows) expect(reading.values.directions ?? "").not.toContain(words);
+    const own = rowsOf(title, `Lisinopril 10 mg - 1 tablet ${words}`);
+    expect(own.map(({ reading, doubt }) => [reading.values.directions, doubt])).toEqual([
+      [`1 tablet ${words}`, undefined],
+    ]);
   });
 
   it("ticks nothing under a heading that says more between the rows", () => {
