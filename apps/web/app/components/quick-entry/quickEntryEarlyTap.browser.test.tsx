@@ -31,7 +31,6 @@ afterEach(() => {
   boxChunk.load = load;
   closeQuickEntry();
   dropWaitingScans();
-  window.reloadOnReturn = false;
   vi.restoreAllMocks();
 });
 
@@ -113,16 +112,32 @@ test("a list pasted before the box fails goes back in the field, and stays there
   closeQuickEntry();
   await expect.element(sheet()).not.toBeInTheDocument();
   // The page waits for a reload, which would lose it.
-  expect(window.reloadOnReturn).toBe(true);
+  expect(window.reloadOnReturn).toBe(1);
   expect(anyUnsaved()).toBe(true);
 
+  // Closed again while the box is still being asked for.
   await tapJot();
   await expect.element(field()).toHaveValue(LIST);
   await expect.poll(() => asks.length).toBe(2);
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(anyUnsaved()).toBe(true);
+
+  // Another part of the frame waits for a reload too: the box, once here, leaves it that.
+  window.reloadOnReturn = (window.reloadOnReturn ?? 0) + 1;
+  await tapJot();
   asks[1]!.come();
   await expect.poll(boxIsHere).toBe(true);
   await expect.element(field()).toHaveValue(LIST);
-  expect(window.reloadOnReturn).toBe(false);
+  expect(window.reloadOnReturn).toBe(1);
+  window.reloadOnReturn = 0;
+
+  // The box had it: the next open is a new line.
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(anyUnsaved()).toBe(false);
+  await tapJot();
+  await expect.element(field()).toHaveValue("");
 });
 
 test("a list pasted once the box has failed is the field's own text", async () => {
@@ -148,7 +163,8 @@ test("a list pasted before Jot closes, whose box then fails, holds off a reload 
   closeQuickEntry();
   await expect.element(sheet()).not.toBeInTheDocument();
   asks[0]!.fail();
-  await expect.poll(() => window.reloadOnReturn).toBe(true);
+  await expect.poll(() => vi.mocked(console.error).mock.calls.length).toBe(1);
+  expect(window.reloadOnReturn).toBe(1);
   expect(anyUnsaved()).toBe(true);
 
   await tapJot();

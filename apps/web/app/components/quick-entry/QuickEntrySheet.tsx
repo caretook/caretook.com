@@ -121,7 +121,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     }));
   };
   const { part, failed, retry } = useQuickEntryPart(true, takeBack);
-  // Left in the field with no box to take it, a line is still there at the next open: the page doesn't reload over it.
+  const boxed = !!part && !!reads;
+  // Until the box has it, a line stays here though Jot closes, and is there at the next open: no reload over it.
   const left = !!line.text.trim();
   useEffect(() => (left ? addUnsaved(() => true) : undefined), [left]);
   // As the box: a pasted page waits under it, for whoever may add what it holds.
@@ -137,15 +138,22 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   // with no outside to tap, a slip can't close it in the middle of ten scans.
   const holds = waits.length > 0;
   const [full, setFull] = useState(false);
+  // Whether the box has been shown with the line, in this opening: only then is the line the box's to keep or lose.
+  const [taken, setTaken] = useState(false);
   if (was !== shown) {
     setWas(shown);
     if (shown) {
       ask.reset();
       setFull(holds);
       if (failed) retry();
-    } else if (!failed) setLine(NOTHING);
-  } else if (shown && holds && !full) setFull(true);
-  const boxed = !!part && !!reads;
+    } else if (taken) {
+      setLine(NOTHING);
+      setTaken(false);
+    }
+  } else if (shown) {
+    if (holds && !full) setFull(true);
+    if (boxed && !taken) setTaken(true);
+  }
   // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
   useLayoutEffect(() => {
     const at = caret.current;

@@ -53,12 +53,12 @@ test("a needed part is asked for three times, then the page waits for a reload; 
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(load).toHaveBeenCalledTimes(3);
     expect(logged).toHaveBeenCalledOnce();
-    expect(window.reloadOnReturn).toBe(true);
+    expect(window.reloadOnReturn).toBe(1);
     fails = false;
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(0);
     expect(load).toHaveBeenCalledTimes(4);
-    expect(window.reloadOnReturn).toBe(false);
+    expect(window.reloadOnReturn).toBe(0);
   } finally {
     vi.useRealTimers();
     logged.mockRestore();

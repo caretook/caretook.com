@@ -11,8 +11,12 @@ export const boxChunk = {
   loaded: null as QuickEntryPart | null,
 };
 
-/** Whether it was this chunk that asked for the reload: a part of the frame may wait for one too (`LayoutChunk`). */
+/** Whether this chunk is one of those the page waits to reload for (`reloadOnReturn`), across the groups' sheets. */
 let askedReload = false;
+const askReload = (on: boolean) => {
+  if (askedReload !== on) window.reloadOnReturn = (window.reloadOnReturn ?? 0) + (on ? 1 : -1);
+  askedReload = on;
+};
 
 /**
  * The sheet's box and what it needs, a chunk of its own (`quickEntryPart.ts`): asked for once `on`, null until it is
@@ -36,14 +40,14 @@ export function useQuickEntryPart(on: boolean, onFailed: () => void) {
     void optionalChunk(boxChunk.load).then(
       (chunk) => {
         boxChunk.loaded = chunk;
-        if (askedReload) window.reloadOnReturn = askedReload = false;
+        askReload(false);
         if (!live) return;
         setPart(() => chunk);
       },
       (error: unknown) => {
         if (!live) return;
         console.error("Jot's box didn't load", error);
-        if (!window.reloadOnReturn) window.reloadOnReturn = askedReload = true;
+        askReload(true);
         tellFailed();
         setFailed(true);
       },
