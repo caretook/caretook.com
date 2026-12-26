@@ -335,9 +335,7 @@ describe("a page with a line or a word no row took", () => {
         "Warfarin 5 mg tablet",
         "Take 1 tablet daily",
       ),
-    ).toEqual([
-      "state: Medicine cabinet, checked by Sam | Bring this page to every visit, please | Discontinued medications",
-    ]);
+    ).toEqual(["state: Bring this page to every visit, please | Discontinued medications"]);
     // A row with a doubt of its own says that, and nothing of the page.
     expect(whyOf("Lisinopril 10 mg tablet (in place of the losartan)", ...ROWS.slice(1))).toEqual([
       "unread: Lisinopril 10 mg tablet (in place of the losartan)",

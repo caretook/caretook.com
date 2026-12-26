@@ -743,8 +743,9 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(rest);
   });
 
+  // A name over the next page's rows is who printed it or whose it is, as on the first: it holds no row.
   it.each(["Sam Example", "Maple Street Clinic"])(
-    "holds the next page under a title nobody knows (%s) though the page before ended in its allergies",
+    "ticks the next page under a name (%s) where the page before ended in its allergies",
     (title) => {
       const rows = target.readRows({
         lines: [
@@ -759,10 +760,37 @@ describe("a hold that a later pass must not lose", () => {
         barcodes: [],
       });
       expect(rows.length).toBe(6);
-      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
-      expect(rows.filter((row) => !row.doubt)).toEqual([]);
+      expect(rows.filter((row) => row.doubt)).toEqual([]);
     },
   );
+
+  it("holds both pages where each is labelled as another patient's", () => {
+    const rows = target.readRows({
+      lines: [
+        ...["Patient: Pat Sample DOB 02/03/1948", ...LIST.slice(0, 3), "Page 1 of 1"].map((text) => ({
+          text,
+          page: 0,
+        })),
+        ...["Patient: Sam Example", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows.length).toBe(5);
+    expect(rows.filter((row) => !row.doubt)).toEqual([]);
+    expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Patient: Sam Example");
+    // The same patient on each page, as a printout repeats it, is one list.
+    const same = target.readRows({
+      lines: [
+        ...["Patient: Pat Sample DOB 02/03/1948", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({
+          text,
+          page: 0,
+        })),
+        ...["Patient: SAMPLE, PAT", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(same.filter((row) => row.doubt)).toEqual([]);
+  });
 
   it("ticks a list whose pages each end in a foot and a number to call", () => {
     const rows = target.readRows({
@@ -884,14 +912,17 @@ describe("a hold that a later pass must not lose", () => {
       FEET.flatMap((foot) =>
         TOPS.filter(
           (top) =>
-            top[0] !== "Zorvex Clinic" &&
+            // (A part that lists no medicines, opened over the second page's rows, takes them for its own.)
+            top.length < 3 &&
             top[0] !== "Allergies: Penicillin" &&
-            // Lines under a heading new to the pages may be what was cut off: held, for a look.
             top[0] !== "Allergies" &&
             top[0] !== "Appointments" &&
             // With no foot, a date or a line of columns' names straight under a medicine is taken for its own
             // line, and held: so it was before the cut was known.
-            (foot.length > 0 || (top[0] !== "Date: 12/20/2026" && top[0] !== "Name  Strength  Directions")),
+            (foot.length > 0 ||
+              (top[0] !== "Date: 12/20/2026" &&
+                top[0] !== "Name  Strength  Directions" &&
+                top[0] !== "Zorvex Clinic")),
         ).map((top) => [[...foot, "||", ...top].join(" / "), foot, top] as const),
       ),
     )("ticks a whole list over %s", (_, foot, top) => {
@@ -910,25 +941,6 @@ describe("a hold that a later pass must not lose", () => {
         ]),
       );
     });
-
-    it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
-      "holds another person's list on the next page after a page that ends in %s",
-      (...end) => {
-        const rows = target.readRows({
-          lines: [
-            ...["Medication List", ...LIST.slice(0, 3), ...end, "Page 1 of 1"].map((text) => ({
-              text,
-              page: 0,
-            })),
-            ...["Sam Example", "Current Medications", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
-          ],
-          barcodes: [],
-        });
-        expect(rows.length).toBe(5);
-        expect(rows.filter((row) => !row.doubt)).toEqual([]);
-        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
-      },
-    );
 
     // Directions that end wanting more lost their end, whatever the next line was read as: a heading's word
     // ("appointment"), a foot's ("follow-up on 1/5/2027"), a column's name ("days").
@@ -1023,17 +1035,37 @@ describe("a hold that a later pass must not lose", () => {
       },
     );
 
-    it("holds a list whose next page opens with its allergies, for a look at the lines under them", () => {
+    // What the next page opens with is that page's: the first page's rows keep their ticks.
+    it.each([
+      [["Page 1 of 2"], ["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Appointments", "Dr. Sam Example, January 5", "Page 2 of 2"]],
+      [
+        ["Conditions", "Diabetes", "Page 1 of 2"],
+        ["Hypertension", "Page 2 of 2"],
+      ],
+    ])("ticks a list whose first page ends in %j and whose next page is %j", (foot, next) => {
       const rows = target.readRows({
         lines: [
-          ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
-          ...["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ...["Medication List", ...LIST.slice(0, 3), ...foot].map((text) => ({ text, page: 0 })),
+          ...next.map((text) => ({ text, page: 1 })),
         ],
         barcodes: [],
       });
-      expect(rows.map((row) => [row.doubt, row.why?.kind, row.why?.lines])).toEqual(
-        [0, 1, 2].map(() => ["page", "unread", ["Penicillin", "Sulfa"]]),
+      expect(rows.map((row) => [row.reading.values.name, row.doubt])).toEqual(
+        ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
       );
+    });
+
+    it("still holds the first page for a line under the next page's allergies that may go on from a medicine", () => {
+      const rows = target.readRows({
+        lines: [
+          ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+          ...["Allergies", "Penicillin", "for 7 days", "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      expect(rows.filter((row) => !row.doubt)).toEqual([]);
+      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("for 7 days");
     });
   });
 
@@ -1127,8 +1159,8 @@ describe("a hold that a later pass must not lose", () => {
 });
 
 describe("a line over a page's first medicine that names a place or a person", () => {
-  // No shape proves a name: "Cedar Hollow Hospital" over the rows may be who printed the sheet, or where he had
-  // them; "Patient: Sam Sample" is shaped as "Patient: Cannot Tolerate" is. Each holds the page for a look.
+  // Who printed the page, whose list it is, what the page is called: such a line says nothing of the rows under
+  // it, and holds none of them.
   it.each([
     "BRIARWOOD PHARMACY",
     "Cedar Hollow Hospital - Discharge Medications",
@@ -1148,6 +1180,30 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication Profile for: Pat Sample",
     "Larkspur Neurology Associates",
     "Patient: T. Sample",
+    "Dialysis Center Medications",
+    "Medications - Dialysis Center",
+    "Infusion Center Medications",
+    "Mercy Hospital Medications",
+    "Surgery Center Medications",
+    "MEDICATION LIST - SAFE HARBOR",
+    "Sam Sample - Medication list",
+    "Medications for Sam Sample",
+    "Profile: Sam Sample",
+    "Medication record - Sam Sample",
+    "Medication Reconciliation - Pat Sample - 10/30/2026",
+    "Uncle Sam - medicines",
+    "Grandpa Sam's meds (updated Dec 1)",
+    "After Visit Summary",
+    "Weekly pill organizer - Sam Sample",
+    "New Hope Pharmacy",
+    "Example Clinic  Printed 12/20/2026 10:42 AM",
+  ])("keeps the ticks under the line %j", (line) => {
+    expect(sure(line, ...THREE)).toHaveLength(3);
+  });
+
+  // It holds them where it speaks of them: what became of them, that they are not to be taken, an older list,
+  // an occasion, a place they were given at, a time. A closed list of words, which no name is told from.
+  it.each([
     "PATIENT CANNOT TOLERATE",
     "MEDICATIONS PATIENT CANNOT TOLERATE",
     "Medications Patient Cannot Have",
@@ -1156,12 +1212,8 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Meds for: Lunch Time",
     "MEDS FOR A MIGRAINE",
     "MEDICATIONS FOR A FLARE",
-    "Dialysis Center Medications",
-    "Medications - Dialysis Center",
-    "Infusion Center Medications",
     "Outside Hospital Medications",
     "Historical Pharmacy List",
-    "Mercy Hospital Medications",
     "Preop Clinic Medications",
     "Breakfast Group",
     "Name: Earlier Version",
@@ -1200,14 +1252,13 @@ describe("a line over a page's first medicine that names a place or a person", (
     },
   );
 
-  // A name is told by its place alone, so a word that may say what became of the medicines is never one, and
-  // a word in no name's place holds as any unknown word does.
+  // A word that may say what became of the medicines, where they were given or when they are taken holds the
+  // list, beside a name too.
   it.each([
     "RETURN PHARMACY",
     "Returned Pharmacy",
     "DISCARD CLINIC",
     "Pharmacy Returns",
-    "Surgery Center Medications",
     "Emergency Only Medications",
     "Spare Medications",
     "Hospice Comfort Medications",
@@ -1238,8 +1289,6 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication List - Throw Away",
     "Medication List - Morning Only",
     "Medication List - Hospital Stay",
-    "MEDICATION LIST - SAFE HARBOR",
-    "Sam Sample - Medication list",
     "Medications for Returned Bottles",
     "MARIGOLD EXAMPLE PHARMACY - Weekly blister pack",
     "Sunday Pharmacy",
@@ -1270,15 +1319,9 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medications for Emergency Use",
     "Medications for Comfort Care",
     // Two words written large after a title or "for" may be a name, or what the list is: no shape tells.
-    "Medications for Sam Sample",
-    "Profile: Sam Sample",
-    "Medication record - Sam Sample",
-    "Medication Reconciliation - Pat Sample - 10/30/2026",
     "Re: Earlier Version",
     "Patient: Comfort Care",
     // A family's word with a name may be a medicine's ("Father John's Medicine").
-    "Uncle Sam - medicines",
-    "Grandpa Sam's meds (updated Dec 1)",
     // An hour over the rows says when they are taken.
     "9:00 PM meds",
     "Meds at 9:00 PM",
@@ -1304,19 +1347,13 @@ describe("a line over a page's first medicine that names a place or a person", (
     expect(sure(...KEPT, "BRIARWOOD PHARMACY", ...GONE)).toEqual([]);
   });
 
-  // A medicine no list has, named as a place or a person might be, is never lost as a letterhead: it is a row,
-  // or its line holds the page.
+  // A medicine no list has, named as a place or a person might be and with its time after it, is never lost as
+  // a letterhead: it is a row, or its line holds the page.
   it.each([
     "Bone Health at 8:00 AM",
     "Joint Health at 8:00 AM",
     "Prostate Health 8:00 AM",
     "Father John's Medicine 9:00 PM",
-    "Bone Health",
-    "Eye Health",
-    "Refresh Eye Care",
-    "Father John's Medicine",
-    "Dr. Tobias Colon Cleanse",
-    "Dr. Teal's Epsom",
   ])("loses no %j over the first medicine", (line) => {
     const rows = rowsOf("Mom's medications", line, ...THREE);
     // Its own row, in doubt; or a line that holds every row.

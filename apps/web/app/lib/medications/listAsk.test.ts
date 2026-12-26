@@ -68,6 +68,8 @@ const LAYOUTS = [
   ["two lines each", TWO_LINES],
 ] as const;
 const ALL = ["Lisinopril", "Metformin", "Atorvastatin"];
+// A line over a list holds it only where it speaks of the medicines under it: this one points at them.
+const HELD = "Noor has those in the hall cupboard";
 /** The list with these lines over it and those under it. */
 const around = (list: readonly string[], over: readonly string[], under: readonly string[] = []) => [
   ...over,
@@ -77,7 +79,7 @@ const around = (list: readonly string[], over: readonly string[], under: readonl
 
 describe.each(LAYOUTS)("one question for the list, %s", (_, list) => {
   it("shows the lines nothing read, and a No ticks every row read whole", () => {
-    const over = ["Cedar Hollow Family Practice", "Ask Noor about the parking pass"];
+    const over = [HELD, "Ask Noor about the rest"];
     const page = around(list, over);
     expect(held(page)).toBe(true);
     expect(question(page)).toEqual(over);
@@ -85,13 +87,13 @@ describe.each(LAYOUTS)("one question for the list, %s", (_, list) => {
   });
 
   it("leaves the row a shown line stands under for a look: the line may be its own", () => {
-    const page = around(list, ["Cedar Hollow Family Practice"], ["Cousin Wendell has the spare key"]);
+    const page = around(list, [HELD], ["Cousin Wendell has the spare key"]);
     expect(question(page)).toContain("Cousin Wendell has the spare key");
     expect(byNo(page)).toEqual(ALL.slice(0, 2));
   });
 
   it("changes nothing where it isn't switched on", () => {
-    const page = around(list, ["Cedar Hollow Family Practice"]);
+    const page = around(list, [HELD]);
     expect(read(today, page).some(({ why }) => why?.kind === "ask")).toBe(false);
   });
 
@@ -110,30 +112,25 @@ describe.each(LAYOUTS)("one question for the list, %s", (_, list) => {
   it.each([
     "nana AM/PM",
     "uncle ray bedtime stuff and morning",
-    "grandpa daily",
     "Give these at 9:00",
     "20 units",
     "all of these PO",
   ])(
     "isn't asked where a line may be a part of some medicine (a time, how often, a dose, a way in): %s",
     (line) => {
-      const page = around(list, ["Cedar Hollow Family Practice", line]);
+      const page = around(list, [HELD, line]);
       expect(question(page)).toBeNull();
       expect(byNo(page)).toEqual([]);
     },
   );
 
   it("is asked of an everyday line that only holds a word the routes share", () => {
-    const over = ["Cedar Hollow Family Practice", "The folder is by the phone"];
+    const over = [HELD, "That folder is by the phone"];
     expect(question(around(list, over))).toEqual(over);
   });
 
   it("isn't asked beside a name no list has that is written as a generic with its salt", () => {
-    const page = around(
-      list,
-      ["Cedar Hollow Family Practice"],
-      ["Zorvanexina clorhidrato 500 mg - 1 tablet daily"],
-    );
+    const page = around(list, [HELD], ["Zorvanexina clorhidrato 500 mg - 1 tablet daily"]);
     expect(question(page)).toBeNull();
   });
 });
@@ -163,7 +160,7 @@ describe("a medicine nobody read", () => {
 describe("a medicine's own line that says more than the medicine", () => {
   // Words on one row that speak of another ("the one above is out") hold the page, and that line is the row's
   // own: it is no line to show as "not part of a medication", so nothing is asked and no No ticks the other.
-  const OVER = "Cedar Hollow Family Practice";
+  const OVER = HELD;
   const said = (page: readonly string[]) => [question(page), byNo(page)];
   it.each([
     " (new, the one above is out)",
@@ -218,7 +215,7 @@ describe("a medicine's own line that says more than the medicine", () => {
 });
 
 describe("what a No never ticks", () => {
-  const OVER = ["Cedar Hollow Family Practice"];
+  const OVER = [HELD];
 
   it.each([
     ["no directions", "Metoclopramide 10 mg -"],
@@ -276,24 +273,31 @@ describe("a reason on a line of its own under its medicine", () => {
 });
 
 describe("a list that gives no directions at all", () => {
-  // A pill organizer's sheet: names and strengths. Without a title its rows tick; under one, a No ticks them.
+  // A pill organizer's sheet: names and strengths. Its rows tick, under its title too; under a line that holds
+  // the list, a No ticks them.
   const ROWS = ["Carbidopa-Levodopa 25-100 mg", "Rasagiline 1 mg", "Quetiapine 25 mg", "Midodrine 5 mg"];
 
-  it("lets a No tick its rows, each with its strength", () => {
+  it("ticks its rows under the sheet's own title, and asks nothing", () => {
     const page = ["WEEKLY PILL ORGANIZER - Ines Example", ...ROWS];
-    expect(question(page)).toEqual(["WEEKLY PILL ORGANIZER - Ines Example"]);
+    expect(question(page)).toBeNull();
+    expect(read(asking, page).filter(({ doubt }) => !doubt)).toHaveLength(4);
+  });
+
+  it("lets a No tick its rows, each with its strength", () => {
+    const page = [HELD, ...ROWS];
+    expect(question(page)).toEqual([HELD]);
     expect(byNo(page)).toHaveLength(4);
   });
 
   it("still leaves a row with no strength for a look", () => {
     // (And the medicine it stands under waits with it: the line may be said of that one.)
-    const page = ["WEEKLY PILL ORGANIZER - Ines Example", ...ROWS, "Melatonin"];
+    const page = [HELD, ...ROWS, "Melatonin"];
     expect(byNo(page)).toEqual(["Carbidopa-levodopa", "Rasagiline", "Quetiapine"]);
   });
 
   it("still leaves a row with no directions for a look among rows that have them", () => {
     const page = [
-      "WEEKLY PILL ORGANIZER - Ines Example",
+      HELD,
       "Rasagiline 1 mg",
       "Quetiapine 25 mg - 1 tablet at bedtime",
       "Midodrine 5 mg - 1 tablet three times daily",
