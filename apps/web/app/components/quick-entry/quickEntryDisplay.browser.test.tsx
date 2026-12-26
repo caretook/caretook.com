@@ -98,11 +98,13 @@ test("a device's photo on Jot's scanner waits in the strip, is checked over the 
 
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  // The check stands in the scanner's place: beside a running camera it would be hidden with the page.
+  expect(document.querySelector("[data-scan-screen]")).toBeNull();
   // Cancel goes back to the scanner with the photo kept.
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
-  expect(document.querySelector("[data-scan-screen]")).not.toBeNull();
-  expect(taken("[data-scan-devices]")).toBe(1);
+  await expect.poll(() => document.querySelector("[data-scan-screen]")).not.toBeNull();
+  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
   expect(await vitals(device)).toEqual([]);
 
   await userEvent.click(inScan("Done"));

@@ -452,8 +452,11 @@ export default function QuickEntryLines({
         {(_open, door) => (
           <>
             {!camera && door.count > 0 && <div data-quick-devices="">{door.strip}</div>}
-            {/* A line's check opened from the scanner takes its place; closed, the scanner is back. */}
-            {camera && !checking && passRows !== NOT_YET && (
+            {/*
+              A check opened from the scanner, a line's or the devices', takes its place; closed, the scanner is
+              back. Beside a running camera the check would not be seen: the page is hidden but for the scanner.
+            */}
+            {camera && !checking && !door.checking && passRows !== NOT_YET && (
               <ScanScreen
                 // One screen for the scans made one after another: the camera stays on between them.
                 key="camera"

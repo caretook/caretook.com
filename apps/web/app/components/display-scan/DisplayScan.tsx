@@ -47,6 +47,11 @@ export type DisplayDoor = {
   strip: ReactNode;
   count: number;
   onCheck: () => void;
+  /**
+   * The check is up. A place whose live camera runs behind the page takes its camera's screen down meanwhile:
+   * all but that screen is hidden while it runs (`data-camera-behind`), the check with it.
+   */
+  checking: boolean;
 };
 
 /** What opens the scan, drawn by the place it stands in. */
@@ -355,6 +360,7 @@ export function DisplayScan({
     strip: stripOf(checkHosted),
     count: live.length,
     onCheck: checkHosted,
+    checking: view === "check",
   };
 
   return (
