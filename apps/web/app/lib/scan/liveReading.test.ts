@@ -3,7 +3,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 
-const NAMES = drugNames(["Lisinopril"]);
+const NAMES = drugNames(["Lisinopril", "Zestril", "Metformin"]);
 // The careful way, as each reading here is (`liveReading(…, false)`).
 const target = medicationTarget({
   fillFirst: false,
@@ -279,5 +279,105 @@ describe("filling first, a row at the edge of view", () => {
     );
     expect(values.rxNumber).toBe("7741203");
     expect(doubt).toBeUndefined();
+  });
+});
+
+describe("a second bottle in view while the first is read", () => {
+  const filling = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+  /** Each side held for so many readings; the reading at the end. */
+  const held = (...sides: [string[], number][]) => {
+    const reading = liveReading(filling.knowsWord);
+    let at = 0;
+    for (const [side, [rows, readings]] of sides.entries()) {
+      const lines = rows.map((text, i) => ({
+        id: `${side}-${i}`,
+        text,
+        box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+      }));
+      reading.see({ lines, barcodes: [] }, at);
+      for (let i = 0; i < readings; i++) reading.read(filling, (at += READ_EVERY_MS));
+    }
+    return reading.final();
+  };
+  const FRONT = ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"];
+
+  // The first one's words, seen longer, win what is gathered: only what is in view alone tells (B-4040).
+  it("puts a doubt on what it says otherwise, though it fills what the first lacked", () => {
+    const { values, doubt } = held([FRONT, 8], [["LISINOPRIL 20 MG TABLET", "REFILLS: 5", "RX# 9988776"], 3]);
+    expect(values).toMatchObject({ strength: "10 mg", refillsLeft: "5", rxNumber: "9988776" });
+    expect(doubt).toContain("strength");
+  });
+
+  it("keeps the doubt however long the second is held, and through the first come back", () => {
+    const second: [string[], number] = [["LISINOPRIL 20 MG TABLET", "REFILLS: 5", "RX# 9988776"], 40];
+    expect(held([FRONT, 8], second).doubt).toContain("strength");
+    // What the second filled is still in the record.
+    expect(held([FRONT, 8], second, [FRONT, 40]).doubt).toContain("strength");
+  });
+
+  it("keeps it for one whose strength is out of view now and then", () => {
+    const second = ["RX# 9988776", "REFILLS: 5", "QTY: 30"];
+    const flickers = Array.from({ length: 12 }, (_, i): [string[], number] => [
+      i % 3 === 2 ? second : ["LISINOPRIL 20 MG TABLET", ...second],
+      1,
+    ]);
+    expect(held([FRONT, 8], ...flickers).doubt).toContain("strength");
+  });
+
+  it("tells another medicine by its name, though its strength is never read", () => {
+    const { doubt } = held(
+      [FRONT, 8],
+      [["METFORMIN", "TAKE 1 TABLET TWICE DAILY", "RX# 9988776", "REFILLS: 5"], 6],
+    );
+    expect(doubt).toContain("name");
+  });
+
+  it("is a misreading, and no doubt, where all that was read was seen with the right value too", () => {
+    const misread = [FRONT[0]!.replace("10", "70"), FRONT[1]!];
+    const back: [string[], number] = [["RX# 7741203", "REFILLS: 5", "QTY: 30"], 15];
+    // At the start, in the middle, and with fields coming in after it.
+    expect(held([misread, 1], [FRONT, 20], back, [FRONT, 60]).doubt ?? []).not.toContain("strength");
+    expect(held([FRONT, 8], [misread, 3], [FRONT, 2], back, [FRONT, 60]).doubt ?? []).not.toContain(
+      "strength",
+    );
+    expect(held([FRONT, 8], [misread, 3], [FRONT, 2], [[...FRONT, ...back[0]], 80]).doubt ?? []).toEqual([]);
+  });
+
+  it("is no second bottle that a small note names the brand", () => {
+    const { doubt } = held([FRONT, 8], [["ZESTRIL", "RX# 7741203", "REFILLS: 5", "QTY: 30"], 8]);
+    expect(doubt ?? []).not.toContain("name");
+  });
+
+  it("asks a store's own box for no refills, and a package with a pharmacy's label on it for them", () => {
+    const box = ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "DRUG FACTS"];
+    const absent = (...more: string[]) => {
+      const reading = liveReading(filling.knowsWord);
+      const lines = [...box, ...more].map((text, i) => ({
+        id: `r${i}`,
+        text,
+        box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+      }));
+      reading.see({ lines, barcodes: [] }, 0);
+      return reading.read(filling, READ_EVERY_MS).absent;
+    };
+    expect(absent("DISTRIBUTED BY: MAPLE EXAMPLE PHARMACY")).toEqual(["refillsLeft", "rxNumber"]);
+    expect(absent("RX# 7741203")).toBeUndefined();
+  });
+
+  it("tells one medicine's two bottles by their numbers", () => {
+    const { doubt } = held([[...FRONT, "RX# 7741203"], 8], [["RX# 9988776", "REFILLS: 5", "QTY: 30"], 3]);
+    expect(doubt).toContain("rxNumber");
+  });
+
+  it("is nothing of the same bottle's other side", () => {
+    const { doubt } = held([FRONT, 8], [["RX# 7741203", "REFILLS: 5", "LISINOPRIL 10 MG TABLET"], 8]);
+    expect(doubt ?? []).not.toContain("strength");
+    expect(doubt ?? []).not.toContain("name");
   });
 });

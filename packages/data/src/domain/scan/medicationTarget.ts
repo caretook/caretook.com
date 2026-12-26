@@ -146,8 +146,14 @@ const fieldsFor = (
     needed: true,
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
-  { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, tells: true },
+  {
+    key: "refillsLeft",
+    hint: "The refills left, the number only",
+    accept: asCount,
+    prove: saysRefills,
+    wanted: true,
+  },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, wanted: true, tells: true },
   {
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
@@ -317,6 +323,16 @@ export function medicationTarget({
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
         ...(edge.length && { edge }),
+        // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
+        ...(isPackage({ lines }) &&
+          // Unless a pharmacy's label stands on it: a store's own box names the shop too, in doubt.
+          !(
+            values.rxNumber ??
+            values.refillsLeft ??
+            (doubt.includes("pharmacyName") ? undefined : values.pharmacyName)
+          ) && {
+            absent: ["refillsLeft", "rxNumber"] as const,
+          }),
       };
     },
     toDraft({ values, found, doubt }, text) {

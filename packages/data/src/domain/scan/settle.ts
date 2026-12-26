@@ -128,6 +128,8 @@ export type Filled<Key extends string = string> = Partial<
       rival?: boolean;
       /** The last reading that said it read it off the edge of view: a mark, which no rule here weighs. */
       edge?: boolean;
+      /** It stood clean, whole in view and with no rival: nothing seen later changes or doubts it (`fill`). */
+      locked?: boolean;
     }
   >
 >;
@@ -153,8 +155,21 @@ const rivalled = (said: Record<string, number>, stands: string) =>
  * Only another value read clean does: three in a row take its place with a "?" (two values each read clean: a
  * second bottle in view, or a misreading that stood), until more readings have said the new one than said the
  * old.
+ *
+ * Once a value has stood clean three readings in a row, whole in view and unrivalled, it is locked: a longer look
+ * fills what is empty and leaves it as it is, which is what makes looking longer safe (B-4040). It never gets a "?"
+ * again, and no streak of another value takes its place. Clean readings still mend it, and it stays locked: its
+ * own row seen whole after a part of it, and a value more readings have said than said it (on a real bottle a
+ * misread date stood clean for 18 readings, and the right one for 42 after it).
+ *
+ * `marks`: the fields that tell one record from another (a medicine's name, its strength, its number). They are never
+ * locked: a second bottle in view while the first is read must show a "?", not fill in what the first lacked.
  */
-export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Key>): Filled<Key> {
+export function fill<Key extends string>(
+  state: Filled<Key>,
+  reading: Reading<Key>,
+  marks: readonly Key[] = [],
+): Filled<Key> {
   const next = { ...state };
   for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
     const field = next[key];
@@ -173,6 +188,11 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     const shrinks = field && (growsFrom(field.value, value) || beginsNumber(field.value, value));
     const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
     const saidMore = !!field && said[value]! > (said[field.value] ?? 0);
+    if (field?.locked) {
+      const takes = !same(value, field.value) && !doubted && !offEdge && (grows || (saidMore && !shrinks));
+      next[key] = { ...field, said, last, ...(takes && { value }) };
+      continue;
+    }
     const inARow = last.times >= FILL_CHANGES_AFTER && !(field?.sure && doubted);
     // A guess (a shop no row calls a pharmacy) never takes the place of a value that stands with no doubt on it,
     // however often it is said: on a real bottle a warning's row misread did, once the pharmacy's row left view.
@@ -189,6 +209,14 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
       const cut = doubt && !rival && (says ? cutNow : !!field.cut);
       // A worse look at it (a doubt of its own) says nothing of the edge: the mark stays as it was.
       const edge = says && !doubted ? offEdge : !!field.edge;
+      const locked =
+        sure &&
+        says &&
+        last.times >= FILL_STANDS_AFTER &&
+        !edge &&
+        !doubt &&
+        !marks.includes(key) &&
+        !keptChanging(said, stands);
       next[key] = {
         value: stands,
         said,
@@ -199,6 +227,7 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
         ...(sure && { sure }),
         ...(rival && { rival }),
         ...(edge && { edge }),
+        ...(locked && { locked }),
       };
       continue;
     }
@@ -243,17 +272,19 @@ const keptChanging = (said: Record<string, number>, stands: string) =>
       !beginsNumber(other, stands),
   );
 
+/** Whether two readings of a field may be one value: the same, or one a part of the other. */
+export const mayBeOne = (a: string, b: string) =>
+  same(a, b) || growsFrom(a, b) || growsFrom(b, a) || beginsNumber(a, b) || beginsNumber(b, a);
+
 /** The filled fields as a reading: none is unsure, and those in doubt say so, one read off the edge of view too. */
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};
   const doubt: Key[] = [];
   const cut: Key[] = [];
-  for (const [key, field] of Object.entries(state) as [
-    Key,
-    { value: string; said: Record<string, number>; doubt?: boolean; cut?: boolean; edge?: boolean },
-  ][]) {
+  for (const [key, field] of Object.entries(state) as [Key, NonNullable<Filled[string]>][]) {
     values[key] = field.value;
-    if (field.doubt || field.edge || keptChanging(field.said, field.value)) doubt.push(key);
+    if (field.doubt || field.edge || (!field.locked && keptChanging(field.said, field.value)))
+      doubt.push(key);
     if ((field.doubt && field.cut) || field.edge) cut.push(key);
   }
   return { values, unsure: [], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };

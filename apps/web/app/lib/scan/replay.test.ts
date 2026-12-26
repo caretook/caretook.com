@@ -7,7 +7,16 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { recorder } from "./recording";
-import { countFields, gatePassed, replay, replayBand, replayReport, savedRun, withMarks } from "./replay";
+import {
+  countFields,
+  frontFirst,
+  gatePassed,
+  replay,
+  replayBand,
+  replayReport,
+  savedRun,
+  withMarks,
+} from "./replay";
 import { scoreField } from "./scoreScan";
 
 const NAMES = drugNames(["Lisinopril"]);
@@ -278,6 +287,46 @@ describe("a replay past the word to stop", () => {
   it("drops no value that stood clean when a worse look at it follows", () => {
     const worse = recordingOf(view("RX 6104427", "QTY 30"), view("RX 6104427", "QTY 30", "BLUR"));
     expect(replayBand(worse, TWO).dropped).toEqual([]);
+  });
+});
+
+describe("a bottle scanned from its front", () => {
+  /** The scan the kept recordings hold: the number's side first, then the directions'. */
+  const recorded = () => {
+    const keeper = recorder({ day: "2026-12-23", fields: FIELDS });
+    const live = liveReading<string>(target.knowsWord);
+    const side = (...said: string[]): ScanText => ({
+      lines: said.map((text, i) => ({
+        id: `${said[0]}${i}`,
+        text,
+        box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+      })),
+      barcodes: [],
+    });
+    let clock = 5000;
+    for (const view of [
+      side("RX# 7741203", "REFILLS: 3", "QTY: 30", "MAPLE EXAMPLE PHARMACY"),
+      side("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"),
+    ]) {
+      live.see(view, keeper.see(view, clock));
+      for (let i = 0; i < 10; i++) live.read(target, keeper.readAt((clock += READ_EVERY_MS))!);
+    }
+    return keeper.finish(live.final(), []);
+  };
+
+  it("doesn't stop before the refills and the number, and stops once they are read", () => {
+    const front = frontFirst(recorded(), target)!;
+    const { band, unread, neverShown, handed } = replayBand(front, target);
+    expect(band).not.toBeNull();
+    // The other side comes after the front has stood for its second.
+    expect(band!.at).toBeGreaterThan(1000);
+    expect({ unread, neverShown }).toEqual({ unread: [], neverShown: [] });
+    expect(handed).toMatchObject({ rxNumber: "right", refillsLeft: "right" });
+  });
+
+  it("is none of a scan that saw its directions from the start", () => {
+    const { recording } = scanned();
+    expect(frontFirst({ ...recording, frames: recording.frames.slice(0, 1) }, target)).toBeNull();
   });
 });
 

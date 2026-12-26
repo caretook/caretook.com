@@ -1,6 +1,7 @@
 // Reading printed text into a draft: what a scan looks for (a target), the lines
 // it gathers and how sure it is. Pure: no camera, no list, no screen.
 export {
+  FEW_WORDS,
   type Cued,
   type CueState,
   cueFor,
@@ -15,6 +16,7 @@ export {
   TURN_AFTER_MS,
   TURN_SHOWS_MS,
   turnHelps,
+  viewWords,
 } from "./enough";
 export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {
@@ -69,6 +71,7 @@ export {
   settle,
   type Settled,
   settledReading,
+  mayBeOne,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";

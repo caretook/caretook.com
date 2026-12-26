@@ -1,36 +1,51 @@
+import type { ScanText } from "./scanText";
 import type { Reading, ScanField } from "./target";
+
+import { scanTokens } from "./scanText";
+
+/** Fewer words than this in view say nothing of what it is: a picture blurred or moving shows next to none. */
+export const FEW_WORDS = 4;
+/** The words in view, but for the shortest: what a scan judges a view by. */
+export const viewWords = (text: Pick<ScanText, "lines">): string[] =>
+  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
 /** How long after the first field is read a scan waits before it says to turn it on. */
 export const TURN_AFTER_MS = 3000;
 
 /**
- * What a live scan says of how far it is: turn it a little more; there is enough; `check`, it has read all
- * it can and a "?" is left for the person (stop turning: more of it has not helped); or `missing`, a needed
- * field is still empty and nothing more is coming as it is held: it reads on; or `far`, a needed field is still
- * empty and the picture has shown no words for a while (held too close, it blurs).
+ * What a live scan says of how far it is: turn it a little more; there is `enough`, all it looks for read and sure;
+ * `check`, all of it read and a "?" left for the person, reading on; `missing`, something it looks for is still empty (`lacks`
+ * names it): it reads on; `ready`, it was turned round and what is empty never came: Done is ready, and it reads
+ * on; or `far`, something is empty and the picture has shown no words for a while (held too close, it blurs).
  */
-export type ScanCue = "turn" | "enough" | "check" | "missing" | "far";
+export type ScanCue = "turn" | "enough" | "check" | "missing" | "ready" | "far";
 
 /**
- * A scan stops once nothing has changed for this long, and only then: no clock makes it wait and none ends it
- * (the user: "don't force the 3 second rule", "don't keep searching once nothing is changing").
+ * How long nothing has changed before a scan with something in doubt or empty says so. All read and sure waits for
+ * nothing, and no clock alone ends a scan with something still unread (the user: "a little too quick to decide it is
+ * all green", "don't keep searching once nothing is changing").
  */
 export const QUIET_MS = 1000;
 /** How long a picture must have shown no words, a needed field still empty, before a scan says to hold it farther away. */
 export const FAR_AFTER_MS = 2000;
 
+/** What a scan goes on for: what the form most needs, and what most of the kind show. */
+const lookedFor = <Key extends string>(fields: readonly ScanField<Key>[], reading: Reading<Key>) =>
+  fields.filter((field) => field.needed || (field.wanted && !reading.absent?.includes(field.key)));
+
 /**
- * Whether every field the form most needs has a value the reading doesn't doubt. A target that marks none
- * never has enough.
+ * Whether every field a scan looks for (`needed`, `wanted`) has a value the reading doesn't doubt. A target that
+ * needs none never has enough.
  */
 export function hasEnough<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
 ): boolean {
-  const needed = fields.filter((field) => field.needed);
   return (
-    needed.length > 0 &&
-    needed.every(({ key }) => reading.values[key] !== undefined && !reading.doubt?.includes(key))
+    fields.some((field) => field.needed) &&
+    lookedFor(fields, reading).every(
+      ({ key }) => reading.values[key] !== undefined && !reading.doubt?.includes(key),
+    )
   );
 }
 
@@ -95,6 +110,8 @@ export type Cued = {
   ended: boolean;
   /** What it said at the last read: a buzz comes with each new word to stop. */
   said: ScanCue | null;
+  /** The words it has buzzed for: all but `enough` do once a scan, however often a new value brings them back. */
+  buzzed: readonly ScanCue[];
   /** Every value each field has shown in this scan, and every one it has shown without a doubt. */
   had: readonly string[];
   sure: readonly string[];
@@ -102,6 +119,15 @@ export type Cued = {
   newSince: number;
   /** Since when the picture has shown no words with a needed field still empty. */
   blurSince: number | null;
+  /** How many readings in a row each field has shown the value it has, free of doubt. */
+  steady: Readonly<Record<string, { pair: string; times: number }>>;
+  /** The sides of the thing seen so far, each by its words, and a view that may be another one (`sideStep`). */
+  sides: readonly (readonly string[])[];
+  maybe: { words: readonly string[]; times: number } | null;
+  /** It was turned: to a third side, or back to its first. */
+  turned: boolean;
+  /** When a new side last came. */
+  sideSince: number;
   /**
    * The person went on scanning after a word to stop (`readOn`): when, and the needed values and doubts there
    * were then. It says to stop again only over something new, or after a while.
@@ -115,44 +141,93 @@ export const NOT_CUED: Cued = {
   cutSince: null,
   ended: false,
   said: null,
+  buzzed: [],
   had: [],
   sure: [],
   newSince: 0,
   blurSince: null,
+  steady: {},
+  sides: [],
+  maybe: null,
+  turned: false,
+  sideSince: 0,
+};
+
+/** Readings in a row free of doubt that make a value sure, as `fill` has it. */
+const SURE_AFTER = 3;
+/** Words a view must hold to be a side of its own, and the share of them another side may hold too. */
+const SIDE_WORDS = 6;
+const SIDE_SHARE = 1 / 3;
+/** Readings in a row a view must stand to be one: a blur's misread words come and go. */
+const SIDE_STANDS = 2;
+
+/**
+ * What the views say of the turning: a view that shares few of its words with every side seen is another side, and
+ * a third one, or the first come back after another, says the thing was turned round. A thing held still shows one.
+ */
+const sideStep = (was: Cued, words: readonly string[], at: number) => {
+  const view = [...new Set(words)];
+  const { sides, maybe, turned, sideSince } = was;
+  if (view.length < SIDE_WORDS) return { sides, maybe: null, turned, sideSince };
+  const shares = (side: readonly string[]) =>
+    view.filter((word) => side.includes(word)).length / Math.min(view.length, side.length);
+  const on = sides.findIndex((side) => shares(side) >= SIDE_SHARE);
+  if (on >= 0) return { sides, maybe: null, turned: turned || (on === 0 && sides.length > 1), sideSince };
+  const times = maybe && shares(maybe.words) >= SIDE_SHARE ? maybe.times + 1 : 1;
+  if (times < SIDE_STANDS) return { sides, maybe: { words: view, times }, turned, sideSince };
+  return { sides: [...sides, view], maybe: null, turned: turned || sides.length >= 2, sideSince: at };
 };
 
 /**
  * A live scan's cue after the reading at `at` (milliseconds on the scan's own clock): what it remembers now,
- * the word to show (`shows`), and whether that word is a new one to stop at (`stops`: the buzz).
+ * the word to show (`shows`), what that word names (`lacks`: the fields looked for and still empty), and whether it
+ * is a new one to stop at or to tap Done over (`stops`: the buzz).
  *
- * It stops (`enough`, or `check` with a doubt left) once nothing has changed for `QUIET_MS`, however soon or
- * late that is: a clean read stops at once, one still gaining goes on. Changed: a field shows a value it has not
- * shown in this scan (a new field, a better value), or shows one free of doubt for the first time (a doubt
- * settled). A value going back and forth between two readings changes nothing.
+ * - All it looks for read and sure (`SURE_AFTER` readings): `enough`, at once when all else is too,
+ *   else once nothing has changed for `QUIET_MS`: the quantity and the pharmacy may still be coming into view.
+ * - All read and one in doubt: `check`, once nothing has changed for `QUIET_MS`, and it reads on: on real bottles
+ *   that settled the doubt in three of eight, and a sure value no longer suffers by it (`fill`). Changed: a field shows a value it
+ *   has not shown in this scan, or shows one free of doubt for the first time. A value going back and forth between
+ *   two readings changes nothing.
+ * - What the form most needs read, and something looked for empty: `missing` at once, whatever the clock says, for
+ *   as long as it takes. Held still it proves nothing. Turned round (`sideStep`), with nothing new for
+ *   `QUIET_MS`, it says Done is `ready`; that is no stop, and whatever comes still goes in. That a view looks like
+ *   a flat label seen whole says nothing: so do the fronts of real bottles.
+ * - Something the form most needs empty: `missing` after the same quiet, reading on (the user, a first bottle: "It
+ *   jammed up on first scan here"). It buzzes once a scan.
  *
- * With a needed field still empty it says so (`missing`) after the same quiet, and that is no stop: the scan
- * reads on and takes whatever comes by itself (the user, a first bottle: "It jammed up on first scan here").
- * `inView`: words are in view. A picture blurred or moving shows none: it hasn't looked yet, so the quiet doesn't
- * count while something is missing. `missing` buzzes once a scan. Shown no words for `FAR_AFTER_MS` after its
- * first read, it says to hold it farther away (`far`) until words come back; nothing tells a blurred picture
- * from an empty one, so it is only said, like the cue to turn.
+ * `view`: the words in view (`viewWords`). With few, the picture is blurred or moving: it hasn't looked yet, so the quiet doesn't count while
+ * something needed is empty. Shown none for `FAR_AFTER_MS` after its first read, with anything looked for empty, it
+ * says to hold it farther away (`far`) until words come back; nothing tells a blurred picture from an empty one, so
+ * it is only said, like the cue to turn.
  */
 export function cueStep<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
   was: Cued,
   at: number,
-  inView = true,
-): { cued: Cued; shows: ScanCue | null; stops: boolean } {
-  const needed = JSON.stringify(fields.map(({ key, needed }) => needed && reading.values[key]));
+  view: readonly string[],
+): { cued: Cued; shows: ScanCue | null; stops: boolean; lacks: Key[] } {
+  const inView = view.length >= FEW_WORDS;
+  const needed = JSON.stringify(
+    fields.map(({ key, needed, wanted }) => (needed || wanted) && reading.values[key]),
+  );
   const filled = fields.every(({ key, needed }) => !needed || reading.values[key] !== undefined);
+  const lacks = lookedFor(fields, reading).flatMap(({ key }) =>
+    reading.values[key] === undefined ? [key] : [],
+  );
   const shown = fields.flatMap(({ key }) =>
     reading.values[key] === undefined ? [] : [{ key, pair: JSON.stringify([key, reading.values[key]]) }],
   );
   const had = shown.map(({ pair }) => pair).filter((pair) => !was.had.includes(pair));
-  const sure = shown
-    .filter(({ key, pair }) => !reading.doubt?.includes(key) && !was.sure.includes(pair))
-    .map(({ pair }) => pair);
+  const clean = shown.filter(({ key }) => !reading.doubt?.includes(key));
+  const sure = clean.map(({ pair }) => pair).filter((pair) => !was.sure.includes(pair));
+  const steady = Object.fromEntries(
+    clean.map(({ key, pair }) => {
+      const before = was.steady[key];
+      return [key, { pair, times: before?.pair === pair ? before.times + 1 : 1 }];
+    }),
+  );
   const changed = had.length > 0 || sure.length > 0;
   const cued: Cued = {
     firstRead:
@@ -163,25 +238,39 @@ export function cueStep<Key extends string>(
     cutSince: needsTurn(fields, reading) ? (was.cutSince ?? at) : null,
     ended: was.ended,
     said: null,
+    buzzed: was.buzzed,
     had: changed ? [...was.had, ...had] : was.had,
     sure: changed ? [...was.sure, ...sure] : was.sure,
     newSince: changed || (!filled && !inView) ? at : was.newSince,
-    blurSince: !filled && !inView && was.firstRead !== null ? (was.blurSince ?? at) : null,
+    blurSince: lacks.length && !inView && was.firstRead !== null ? (was.blurSince ?? at) : null,
+    steady,
+    ...sideStep(was, view, at),
     ...(was.readOn && { readOn: was.readOn }),
   };
-  const quiet =
-    fields.some((field) => field.needed) && cued.firstRead !== null && at - cued.newSince >= QUIET_MS;
-  const asked: ScanCue | null = quiet
-    ? hasEnough(fields, reading)
+  const needs = fields.some((field) => field.needed);
+  const quiet = needs && cued.firstRead !== null && at - cued.newSince >= QUIET_MS;
+  const allSure = lookedFor(fields, reading).every(({ key }) => (steady[key]?.times ?? 0) >= SURE_AFTER);
+  // Nothing at all is empty or new: there is nothing more to come.
+  const listRead = fields.every(
+    ({ key, quiet }) => quiet || (steady[key]?.times ?? 0) >= SURE_AFTER || reading.absent?.includes(key),
+  );
+  const turned = cued.turned && at - cued.sideSince >= QUIET_MS;
+  const asked: ScanCue | null =
+    needs && allSure && (listRead || quiet)
       ? "enough"
-      : filled
-        ? "check"
-        : "missing"
-    : cueFor(fields, reading, {
-        sinceFirstReadMs: cued.firstRead === null ? null : at - cued.firstRead,
-        shownTurn: cued.turn !== null,
-        cutMs: cued.cutSince === null ? 0 : at - cued.cutSince,
-      });
+      : needs && filled && lacks.length
+        ? quiet && turned
+          ? "ready"
+          : "missing"
+        : quiet && !(filled && hasEnough(fields, reading))
+          ? filled
+            ? "check"
+            : "missing"
+          : cueFor(fields, reading, {
+              sinceFirstReadMs: cued.firstRead === null ? null : at - cued.firstRead,
+              shownTurn: cued.turn !== null,
+              cutMs: cued.cutSince === null ? 0 : at - cued.cutSince,
+            });
   // Gone on with by the person: the same word over the same values would stop the scan the moment it went on.
   const on = cued.readOn;
   const nothingNew =
@@ -196,10 +285,16 @@ export function cueStep<Key extends string>(
   // The cue to turn stays a while, or until what it asked for has come, then goes quiet for the rest of the scan.
   const turning = cued.turn !== null && at - cued.turn < TURN_SHOWS_MS && turnHelps(fields, reading);
   const far = cued.blurSince !== null && at - cued.blurSince >= FAR_AFTER_MS;
+  // With what the form needs in hand, only a turn is asked for, and a buzz would say to stop turning.
+  const goesOn = due === "missing" && (filled || was.ended);
+  const stops =
+    !!due && due !== "turn" && was.said !== due && !goesOn && (due === "enough" || !was.buzzed.includes(due));
+  if (stops) cued.buzzed = [...was.buzzed, due];
   return {
     cued,
-    shows: due ?? (far ? "far" : turning || cued.ended ? "turn" : null),
-    stops: !!due && due !== "turn" && was.said !== due && !(due === "missing" && was.ended),
+    shows: far && due !== "ready" ? "far" : (due ?? (turning || cued.ended ? "turn" : null)),
+    stops,
+    lacks,
   };
 }
 

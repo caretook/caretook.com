@@ -5,11 +5,12 @@ import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
+  FEW_WORDS,
   forgetScanText,
   NOT_CUED,
   readOn,
   scanLinesText,
-  scanTokens,
+  viewWords,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -32,8 +33,11 @@ export type ScanNote =
   | { kind: "starting" | "looking" | "readingFile" | "sorting" | "waiting" }
   /** A still is held until what the readers read with is here. */
   | { kind: "loading" }
-  /** `cue`: what a live scan says of how far it is; a photo's or a PDF's record never has one. */
-  | { kind: "read"; count: number; cue?: ScanCue }
+  /**
+   * `cue`: what a live scan says of how far it is, `lacks` the fields it still looks for; a photo's or a PDF's
+   * record never has one.
+   */
+  | { kind: "read"; count: number; cue?: ScanCue; lacks?: readonly string[] }
   | { kind: "stopped"; why: CaptureFailure };
 
 const NO_PAUSE = { since: 0, stood: 0, missed: null };
@@ -54,15 +58,11 @@ const LABEL_FIELDS = 2;
 export type ScanKind = "label" | "page" | "device";
 /** A photo nobody's reader takes, with fewer words than this, is a device's: its screen shows a few, or none. */
 const DEVICE_WORDS = 12;
-/** Fewer words than this in view say nothing of what it is. */
-const FEW_WORDS = 4;
 /**
  * With words in view for this long and nothing that places them (no label's fields, no page), the person is
  * shown the kinds to pick from: the app can't tell.
  */
 const UNPLACED_MS = 4000;
-const wordsOf = (text: Pick<ScanText, "lines">) =>
-  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 const codeOf = ({ kind, value }: ScanText["barcodes"][number]) => `${kind} ${value}`;
 
 /**
@@ -163,7 +163,7 @@ export function useScan<Kind extends string>({
    */
   const pause = useRef<{ since: number; stood: number; missed: ScanText | null }>(NO_PAUSE);
   /**
-   * The scan said to stop (`enough` or `check`) and reads no more: what shows is what Done hands over, and
+   * The scan said there is enough, and reads no more: what shows is what Done hands over, and
    * nothing seen later changes it. The clock stands as for the page's question; "Keep scanning" reads on.
    */
   const [resting, setResting] = useState(false);
@@ -192,6 +192,7 @@ export function useScan<Kind extends string>({
   const shot = useRef<Blob | null>(null);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
+  const [lacks, setLacks] = useState<readonly string[]>([]);
 
   const cued = useRef<Cued>(NOT_CUED);
   /**
@@ -287,7 +288,7 @@ export function useScan<Kind extends string>({
         // Since when there is next to nothing in view, or words: the tick judges both by the clock, since an
         // emptied view is said once and never again.
         const at = performance.now();
-        const few = wordsOf(seen).length < FEW_WORDS;
+        const few = viewWords(seen).length < FEW_WORDS;
         was.clearSince = few ? (was.clearSince ?? at) : null;
         was.wordsSince = few ? null : (was.wordsSince ?? at);
         // Anything with a barcode the last one didn't have is new.
@@ -344,22 +345,24 @@ export function useScan<Kind extends string>({
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
+    const seen = view.current ? viewWords(view.current) : [];
     // Words in view: a picture blurred or moving shows next to none, and says nothing of what is still to come.
-    const inView = !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+    const inView = seen.length >= FEW_WORDS;
     // Words stand in view and nothing says what they are: after a while the kinds are offered.
     if (sorts && !kind) {
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, inView);
+    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, seen);
     if (step) {
       cued.current = step.cued;
       if (step.stops) void buzz();
       setCue(step.shows);
+      setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
-    if (step?.shows === "enough" || step?.shows === "check") {
-      // It stops here: a longer look only gives a worse reading the chance to unsettle a good one. With a needed
-      // field still empty it only says so and reads on: whatever comes into view goes in by itself.
+    if (step?.shows === "enough") {
+      // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
+      // reads on: whatever comes into view goes in by itself, and a longer look unsettles no sure value.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
@@ -455,7 +458,7 @@ export function useScan<Kind extends string>({
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
     const most = matches[0];
-    if (!most && mayBeDevice && wordsOf(text).length < DEVICE_WORDS) return toDevice();
+    if (!most && mayBeDevice && viewWords(text).length < DEVICE_WORDS) return toDevice();
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
@@ -599,7 +602,7 @@ export function useScan<Kind extends string>({
           ? { kind: "stopped", why: failed }
           : (fileNote ??
             (count
-              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue }) }
+              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue, lacks }) }
               : !followed
                 ? { kind: "waiting" }
                 : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
