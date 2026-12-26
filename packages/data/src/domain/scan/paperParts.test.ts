@@ -1,0 +1,81 @@
+import type { ScanLine, ScanText } from "./scanText";
+
+import { describe, expect, it } from "vitest";
+import { LAB_HELDOUT } from "./labHeldout.fixture";
+import { LAB_PAGES } from "./labPages.fixture";
+import { CONTACT_PAGES, MEDICATION_PAGES } from "./pages.fixture";
+import { paperPages, paperParts, weighPaper } from "./paperParts";
+import { PAPERS } from "./papers.fixture";
+import { level } from "./scanText";
+
+const textOf = (lines: readonly ScanLine[]): ScanText => ({ lines: level(lines), barcodes: [] });
+const said = (text: ScanText) => text.lines.map((line) => line.text.toLowerCase()).join("\n");
+
+describe("a paper's parts", () => {
+  it.each(PAPERS.map((paper) => [paper.id, paper] as const))("parts %s by its headings", (_, paper) => {
+    const parts = paperParts(textOf(paper.lines))
+      .filter((part) => part.heading)
+      .map((part) => `${part.kind}${part.said ? `/${part.said}` : ""}: ${part.heading}`);
+    expect(parts).toEqual(paper.parts);
+  });
+
+  it.each(PAPERS.flatMap((paper) => (paper.leaflet ? [[paper.id, paper] as const] : [])))(
+    "keeps %s's leaflet medicines out of every medicine part",
+    (_, paper) => {
+      const medicines = paperParts(textOf(paper.lines))
+        .filter(({ kind }) => kind === "homeMedicines" || kind === "medicineChanges" || kind === "given")
+        .map((part) => said(part.text))
+        .join("\n");
+      for (const name of paper.leaflet!) expect(medicines).not.toContain(name.toLowerCase());
+    },
+  );
+
+  it("drops what each page repeats at its ends, so a table over a page's end is one part", () => {
+    const [paper] = PAPERS;
+    const parts = paperParts(textOf(paper!.lines));
+    const all = parts.map((part) => said(part.text)).join("\n");
+    expect(all).not.toContain("cedar hill");
+    expect(all).not.toContain("page 2 of 3");
+    const list = said(parts.find(({ kind }) => kind === "homeMedicines")!.text);
+    expect(list).toContain("metoprolol");
+    expect(list).toContain("acetaminophen");
+  });
+
+  it("takes a known heading's words after its colon as the part's first", () => {
+    const parts = paperParts({
+      lines: [{ text: "Discharge Instructions" }, { text: "Follow-up: See Dr. Sample in 1 week" }],
+      barcodes: [],
+    });
+    expect(parts.at(-1)).toMatchObject({ kind: "followUp", heading: "Follow-up" });
+    expect(said(parts.at(-1)!.text)).toBe("see dr. sample in 1 week");
+  });
+
+  it("numbers several files' pages on, as one paper", () => {
+    const one: ScanText = {
+      lines: [
+        { text: "a", page: 0 },
+        { text: "b", page: 1 },
+      ],
+      barcodes: [],
+    };
+    const two: ScanText = { lines: [{ text: "c" }], barcodes: [], seen: true };
+    const joined = paperPages([one, two]);
+    expect(joined.lines.map((line) => line.page)).toEqual([0, 1, 2]);
+    expect(joined.seen).toBe(true);
+  });
+});
+
+describe("how surely a text is a paper", () => {
+  it.each(PAPERS.map((paper) => [paper.id, paper] as const))("weighs %s", (_, paper) => {
+    const weight = weighPaper(textOf(paper.lines));
+    if (paper.about === "none") expect(weight).toBe(0);
+    else expect(weight).toBeGreaterThan(0);
+  });
+
+  it("weighs nothing on a medication list, a page of contacts or a lab report", () => {
+    const heavy = [...MEDICATION_PAGES, ...CONTACT_PAGES, ...LAB_PAGES, ...LAB_HELDOUT]
+      .filter((page) => weighPaper(textOf(page.lines)) > 0)
+      .map((page) => page.id);
+    expect(heavy).toEqual([]);
+  });
+});

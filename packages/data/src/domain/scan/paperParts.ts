@@ -1,0 +1,341 @@
+import type { PageRow } from "./pageRows";
+import type { ScanLine, ScanText } from "./scanText";
+
+import { foldHead } from "./pageColumns";
+import { pageRows } from "./pageRows";
+
+// A paper from a visit or a hospital stay (discharge instructions, an after-visit summary, a doctor's orders)
+// cut into its parts by its headings, before anything in it is read. Each part then goes to the reader that
+// knows it, and a part nobody knows goes to none: a leaflet's medicines are no medicines of the person's.
+
+/** What a part of a paper holds. `other`: nothing any reader reads (advice, a leaflet, legal text). */
+export type PaperPartKind =
+  | "visit"
+  | "homeMedicines"
+  | "medicineChanges"
+  | "given"
+  | "followUp"
+  | "careTeam"
+  | "diagnoses"
+  | "allergies"
+  | "other";
+
+/** What a paper says to do with a medicine. */
+export type PaperSaid = "new" | "continue" | "change" | "stop";
+
+/**
+ * One part: its heading as printed (none for what stands before the first), and its lines, the heading's own
+ * left out. `said`: what a heading of changes says of every medicine under it ("STOP taking").
+ */
+export type PaperPart = {
+  kind: PaperPartKind;
+  heading: string;
+  text: ScanText;
+  said?: PaperSaid;
+};
+
+const MEDS = "(?:medications?|medicines?|meds|prescriptions?)";
+const MEDS_ES = "(?:medicamentos?|medicinas?|recetas?)";
+const THESE = "(?: these| this| the following| estos| estas| los siguientes| las siguientes)?";
+
+/** The headings known, as folded (`foldHead`) and without a leading "your": the first that fits names the part. */
+const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
+  // What the paper says to do, said of every medicine under the heading.
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:start|begin)(?: taking)?${THESE}(?: new)?(?: ${MEDS})?|new ${MEDS}(?: to (?:start|take))?|${MEDS} to start)$`,
+    ),
+    "new",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:empiece|comience|empezar|comenzar|inicie|iniciar)(?: a tomar)?${THESE}(?: ${MEDS_ES})?|${MEDS_ES} nuev[oa]s|nuev[oa]s ${MEDS_ES})$`,
+    ),
+    "new",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:stop|do not take|don t take|quit)(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} (?:to stop|stopped|discontinued|you should stop(?: taking)?)|(?:stopped|discontinued) ${MEDS})$`,
+    ),
+    "stop",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:deje de tomar|dejar de tomar|suspenda|suspender|no tome|no tomar)${THESE}(?: ${MEDS_ES})?|${MEDS_ES} (?:suspendid[oa]s|descontinuad[oa]s))$`,
+    ),
+    "stop",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:change(?: how you take)?${THESE}(?: ${MEDS})?|(?:changed|change in) (?:${MEDS}|doses?)|${MEDS} (?:to change|changed|with (?:a )?(?:new|changed) doses?))$`,
+    ),
+    "change",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:cambie|cambiar)(?: la forma de tomar| como toma)?${THESE}(?: ${MEDS_ES})?|${MEDS_ES} (?:modificad[oa]s|con cambios|cambiad[oa]s))$`,
+    ),
+    "change",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:continue|keep)(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} to (?:continue|keep taking)|(?:unchanged|continued) ${MEDS})$`,
+    ),
+    "continue",
+  ],
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:(?:continue|continuar|siga|seguir) (?:tomando|con)${THESE}(?: ${MEDS_ES})?|${MEDS_ES} (?:sin cambios|que continuan))$`,
+    ),
+    "continue",
+  ],
+  // Changes told in sentences: each says its own.
+  [
+    "medicineChanges",
+    new RegExp(
+      `^(?:${MEDS} changes|what changed|changes to (?:your )?${MEDS}|cambios en (?:sus |los |las )?${MEDS_ES})$`,
+    ),
+  ],
+  [
+    "given",
+    new RegExp(
+      `^(?:${MEDS} (?:given|administered|received)(?: .*)?|${MEDS} you (?:received|were given)(?: .*)?|medication administration(?: record| summary)?|given in the (?:hospital|emergency department|ed)|(?:hospital|inpatient|ed) ${MEDS}(?: given)?)$`,
+    ),
+  ],
+  [
+    "given",
+    new RegExp(
+      `^(?:${MEDS_ES} (?:administrad[oa]s|recibid[oa]s|dad[oa]s)(?: .*)?|${MEDS_ES} que recibio(?: .*)?)$`,
+    ),
+  ],
+  [
+    "homeMedicines",
+    new RegExp(
+      `^(?:(?:discharge |home |current |active |updated )?${MEDS}(?: list)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS})$`,
+    ),
+  ],
+  [
+    "homeMedicines",
+    new RegExp(
+      `^(?:lista de )?${MEDS_ES}(?: al alta| de alta| para (?:tomar en )?(?:la )?casa| actuales| en casa)?$`,
+    ),
+  ],
+  [
+    "followUp",
+    /^(?:follow up(?: appointments?| visits?| care| instructions)?|(?:next|upcoming|future|scheduled) (?:appointment|visit)s?|appointments?(?: to (?:make|schedule)| and follow up)?|seguimiento|citas?(?: de seguimiento| programadas| proximas)?|proximas citas)$/,
+  ],
+  [
+    "careTeam",
+    /^(?:(?:care|treatment|health ?care) team|(?:providers|doctors)(?: you saw| seen)?|who (?:you saw|cared for you)|equipo (?:de atencion|medico|de cuidado)(?: medica)?|medicos|proveedores)$/,
+  ],
+  [
+    "diagnoses",
+    /^(?:(?:discharge |final |primary |principal |visit |new )?diagnos[ie]s(?: .*)?|problem list|(?:new )?conditions|diagnosticos?(?: de alta| principal(?:es)?)?)$/,
+  ],
+  [
+    "allergies",
+    /^(?:(?:drug |medication )?allerg(?:y|ies)(?: and reactions)?|alergias(?: a medicamentos)?)$/,
+  ],
+  [
+    "visit",
+    /^(?:(?:emergency department |emergency room |ed |er |hospital |inpatient |patient )?(?:discharge|after visit|aftercare|after care|visit|encounter|admission)(?: care)? (?:instructions|summary|information|details|paperwork|papers)|(?:doctor s |physician s |provider s )?orders(?: and requisitions)?|hospital stay|about (?:your |this )?(?:stay|visit)|stay|admission and discharge)$/,
+  ],
+  [
+    "visit",
+    /^(?:(?:instrucciones|resumen|informe|hoja|indicaciones) (?:de|del|al|de la|para el) (?:alta|visita|consulta|egreso)(?: hospitalaria| medica)?|ordenes(?: medicas| del medico)?|(?:informacion|datos) de (?:la visita|la hospitalizacion|ingreso|la estancia)|estancia(?: hospitalaria)?)$/,
+  ],
+];
+
+/** A heading is a few words, never a sentence. */
+const HEADING_WORDS = 8;
+/** Print this much taller than the paper's usual is a heading's. */
+const TALLER = 1.12;
+/** How many rows at each end of a page may be its head or foot. */
+const END_ROWS = 3;
+
+const PAGE_NUMBER = /^(?:page|pagina|pag|pg)? ?# ?(?:of|de|\/)? ?#?$/;
+
+const median = (numbers: readonly number[]) =>
+  [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? 0;
+
+/** A row as compared between pages: folded, every number the same. */
+const likeness = (text: string) => foldHead(text).replace(/\p{N}+/gu, "#");
+
+/** A heading as matched: folded, with no "your" before it and no colon's rest after it. */
+const asHeading = (text: string) =>
+  foldHead(text).replace(/^(?:your|the|my|sus|su|tus|tu|mis|los|las|el|la) /, "");
+
+type Known = { kind: PaperPartKind; said?: PaperSaid };
+
+const known = (text: string): Known | null => {
+  const folded = asHeading(text);
+  if (!folded || folded.split(" ").length > HEADING_WORDS) return null;
+  const found = KNOWN.find(([, pattern]) => pattern.test(folded));
+  return found ? { kind: found[0], ...(found[2] && { said: found[2] }) } : null;
+};
+
+/** One row of a page, with the lines it was made of as they came. */
+type Row = { lines: ScanLine[]; text: string; page: number; tall: number };
+
+/** The paper's rows, page by page, in the order each page is read. */
+function rowsOf(text: Pick<ScanText, "lines">): Row[][] {
+  const lines = text.lines.filter((line) => line.text.trim());
+  const pages = new Map<number, ScanLine[]>();
+  for (const line of lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  const placed = lines.every((line) => line.box);
+  return [...pages.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([page, own]) =>
+      placed
+        ? pageRows({ lines: own }).map((row: PageRow) => ({
+            lines: row.cells,
+            text: row.text,
+            page,
+            tall: Math.max(...row.cells.map((cell) => cell.box?.height ?? 0)),
+          }))
+        : own.map((line) => ({ lines: [line], text: line.text.trim(), page, tall: 0 })),
+    );
+}
+
+/**
+ * The pages without what each repeats at an end: a head, a foot, a page's number. A row is one when a row like
+ * it (its numbers aside) stands at the same end of another page; a page's number alone is one on any page.
+ */
+function withoutEnds(pages: readonly Row[][]): Row[][] {
+  const ends = (rows: readonly Row[]) => ({
+    head: rows.slice(0, END_ROWS).map(({ text }) => likeness(text)),
+    foot: rows.slice(-END_ROWS).map(({ text }) => likeness(text)),
+  });
+  const all = pages.map(ends);
+  const repeats = (like: string, end: "head" | "foot", page: number) =>
+    !!like && all.some((other, at) => at !== page && other[end].includes(like));
+  return pages.map((rows, page) =>
+    rows.filter((row, at) => {
+      const like = likeness(row.text);
+      const atHead = at < END_ROWS;
+      const atFoot = at >= rows.length - END_ROWS;
+      if ((atHead || atFoot) && PAGE_NUMBER.test(like) && like.includes("#")) return false;
+      // A foot that ends with the page's number is one whatever stands before it.
+      if (atFoot && /(?:page|pagina|pag) # (?:of|de) #$/.test(like)) return false;
+      return !((atHead && repeats(like, "head", page)) || (atFoot && repeats(like, "foot", page)));
+    }),
+  );
+}
+
+const isCapitals = (text: string) => {
+  const letters = text.replace(/[^\p{L}]/gu, "");
+  return letters.length >= 4 && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+};
+
+/**
+ * Whether a row nobody knows is a heading all the same: alone on its line, a few words and no sentence, and set
+ * off as a heading is (taller print, capitals on a paper not printed in them, a colon at its end).
+ */
+function looksLikeHeading(row: Row, usual: number, capitals: boolean): boolean {
+  if (row.lines.length !== 1) return false;
+  const text = row.text.trim();
+  const words = text.split(/\s+/);
+  if (words.length > HEADING_WORDS || !/\p{L}{3}/u.test(text) || /[.,;!?]$/.test(text)) return false;
+  if (usual > 0 && row.tall >= TALLER * usual) return true;
+  if (/\p{N}/u.test(text)) return false;
+  return /:$/.test(text) || (capitals && isCapitals(text) && words.length >= 2);
+}
+
+/** A known heading with its part's first words after a colon ("Follow-up: see Dr. Reyes in a week"). */
+function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) | null {
+  if (row.lines.length !== 1) return null;
+  const whole = known(row.text);
+  if (whole) return { ...whole, heading: row.text.trim().replace(/:$/, ""), rest: null };
+  const at = row.text.indexOf(":");
+  if (at < 0) return null;
+  const [head, rest] = [row.text.slice(0, at), row.text.slice(at + 1).trim()];
+  const first = known(head);
+  if (!first || !rest) return null;
+  return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
+}
+
+/**
+ * The paper's parts, in order. A heading is a known phrase, English or Spanish, alone on its line; one nobody
+ * knows opens a part of kind `other`, as does what stands before the first. A part ends at the next heading,
+ * of any kind, and runs over a page's end: each page's repeated head and foot are dropped first.
+ */
+export function paperParts(text: ScanText): PaperPart[] {
+  const rows = withoutEnds(rowsOf(text)).flat();
+  const usual = median(rows.flatMap((row) => row.lines.map((line) => line.box?.height ?? 0)));
+  const alone = rows.filter((row) => row.lines.length === 1);
+  // A paper printed in capitals says nothing by them.
+  const capitals = alone.filter((row) => isCapitals(row.text)).length * 3 < alone.length;
+  const parts: { kind: PaperPartKind; heading: string; said?: PaperSaid; lines: ScanLine[] }[] = [];
+  for (const row of rows) {
+    const head = headed(row);
+    if (head) {
+      parts.push({
+        kind: head.kind,
+        heading: head.heading,
+        ...(head.said && { said: head.said }),
+        lines: head.rest ? [head.rest] : [],
+      });
+    } else if (looksLikeHeading(row, usual, capitals)) {
+      parts.push({ kind: "other", heading: row.text.trim().replace(/:$/, ""), lines: [] });
+    } else {
+      if (!parts.length) parts.push({ kind: "other", heading: "", lines: [] });
+      parts.at(-1)!.lines.push(...row.lines);
+    }
+  }
+  return parts
+    .filter((part) => part.heading || part.lines.length)
+    .map(({ lines, ...part }) => ({
+      ...part,
+      text: { lines, barcodes: [], ...(text.seen && { seen: true as const }) },
+    }));
+}
+
+/** Several files' texts as one paper's, in the order given: photos kept as one paper read as one. */
+export function paperPages(stills: readonly ScanText[]): ScanText {
+  let from = 0;
+  const lines: ScanLine[] = [];
+  for (const still of stills) {
+    const last = Math.max(0, ...still.lines.map((line) => line.page ?? 0));
+    lines.push(...still.lines.map((line) => ({ ...line, page: from + (line.page ?? 0) })));
+    from += last + 1;
+  }
+  return {
+    lines,
+    barcodes: stills.flatMap((still) => still.barcodes),
+    ...(stills.some((still) => still.seen) && { seen: true as const }),
+  };
+}
+
+/** What a part counts as when a paper is weighed: a list in two parts is still one thing. */
+const FAMILY: Partial<Record<PaperPartKind, string>> = {
+  visit: "visit",
+  homeMedicines: "medicines",
+  medicineChanges: "medicines",
+  given: "given",
+  followUp: "followUp",
+  careTeam: "careTeam",
+  diagnoses: "diagnoses",
+};
+
+/**
+ * How surely a text is a paper from a visit or a stay: how many different things it holds under headings of
+ * their own, when it holds two or more and one of them is medicines, what was given, or what comes next. A bare
+ * medication list and a lab report hold one, and weigh nothing.
+ */
+export function weighPaper(text: ScanText): number {
+  const held = new Set(
+    paperParts(text).flatMap((part) =>
+      part.text.lines.length && FAMILY[part.kind] ? [FAMILY[part.kind]!] : [],
+    ),
+  );
+  if (held.size < 2) return 0;
+  return ["medicines", "given", "followUp"].some((family) => held.has(family)) ? held.size : 0;
+}
