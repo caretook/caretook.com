@@ -1,6 +1,7 @@
 import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
-import type { QuickEntryAsk } from "./QuickEntryTips";
+import type { QuickEntryStart } from "./useQuickEntry";
+import type { QuickEntryAsk } from "./useQuickEntryAsk";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 import type { Given } from "~/lib/scan/waitingScans";
 
@@ -9,6 +10,7 @@ import { common, jot, scan as scanText } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
 import { filesRead } from "~/lib/scan/readStill";
+import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
 import { Button, Field, Message } from "~/components/ui";
@@ -26,16 +28,15 @@ import { QuickEntryHelpButton, QuickEntryHelpRow } from "./QuickEntryHelpRow";
 import { QuickEntryMicButton } from "./QuickEntryMicButton";
 import { BUTTON_ROOM, QuickEntryScanButtons } from "./QuickEntryScanButton";
 import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
-import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
+import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
+import { useQuickEntryAsk } from "./useQuickEntryAsk";
 import { useQuickEntryMic } from "./useQuickEntryMic";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
+import { isPage } from "./isPage";
 import { JOT, quickEntryExamples } from "./quickEntryCopy";
 import { quickEntryRules } from "./quickEntryText";
-
-/** Text pasted as a thing of its own (a list, a page), not a line being typed: words on two lines or more. */
-const isPage = (text: string) => text.split("\n").filter((line) => /[\p{L}\p{N}]/u.test(line)).length > 1;
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
 export type QuickEntrySize = "md" | "lg";
@@ -91,6 +92,8 @@ type QuickEntryBoxProps = {
   /** The sheet's: it fills the screen, for the lines, so it has a Done (`onDone`) and closes by nothing else. */
   full?: boolean;
   onDone?: () => void;
+  /** The sheet's: what was typed in its field before the box was there. */
+  start?: QuickEntryStart;
   /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
   /** The dictation hint as a line under the field (easy mode's box, where it can dictate), so the tips don't. */
@@ -113,6 +116,7 @@ function QuickEntryForm({
   ask: sheetAsk,
   full = false,
   onDone,
+  start,
   hintShown = size === "lg",
   dictationLine = false,
   reads,
@@ -128,13 +132,16 @@ function QuickEntryForm({
   // full form closes Jot, and the rest is here when it opens again.
   const lines = useWaitingScans(groupId, userId);
   useEffect(() => endSitting, []);
-  const holdsLines = full || lines.length > 0;
+  // A device's photo waits in the same list, held by the lines' own part (`DisplayScan` there).
+  const devices = useDisplaysWaiting(displaysKey(groupId, userId));
+  const holdsLines = full || lines.length > 0 || devices > 0;
   const q = useQuickEntry({
     groupId,
     units,
     reads,
     field,
     stay: holdsLines,
+    start,
     onSaved: holdsLines ? undefined : onSaved,
   });
   const { plain } = q;
@@ -427,7 +434,7 @@ function QuickEntryForm({
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
       <Message tone="error">{partFailed ? said("jot.failed") : undefined}</Message>
       {/* Outside the form: Enter in a review's fields saves no line. */}
-      {lines.length > 0 && (
+      {(lines.length > 0 || devices > 0) && (
         <QuickEntryHeld
           lines={lines}
           reading={said("jot.reading")}
