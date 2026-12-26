@@ -197,6 +197,37 @@ describe("the three answers together", () => {
   });
 });
 
+describe("a cuff's screen that shows more than one reading", () => {
+  it("marks every number named when an answer lists more than three numbers, or more than nine digits", () => {
+    // A fourth number: an older reading's row beside this one.
+    const beside = "120\n80\n72\n118";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: ["systolic", "diastolic", "heartRate"],
+    });
+    // Two readings side by side, a digit a line: more digits than a cuff holds.
+    const two = "1\n2\n0\n8\n0\n7\n2\n1\n1\n8\n7\n9";
+    const named = nameDisplay("cuff", [two, two]);
+    for (const field of Object.keys(named.values)) expect(named.look).toContain(field);
+    // One answer of three that lists too much is enough.
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72", beside]).look).toEqual([
+      "systolic",
+      "diastolic",
+      "heartRate",
+    ]);
+  });
+
+  it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72"]).look).toEqual([]);
+    const digits = "1\n2\n0\n8\n0\n7\n2";
+    expect(nameDisplay("cuff", [digits, digits])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
+    expect(nameDisplay("oximeter", ["97\n64\n12\n30", "97\n64\n12\n30"]).look).not.toContain("spo2");
+  });
+});
+
 describe("the kind", () => {
   it("takes two answers that agree", () => {
     expect(displayKind(["cuff", "cuff"])).toBe("cuff");
