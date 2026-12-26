@@ -3835,3 +3835,242 @@ describe("a day's name that proves no day on dev proves none here", () => {
       expect(read(said), said).toEqual([["2026-03-14", "", "ticked"]]);
   });
 });
+
+describe("a PDF's table keeps its header and its names' second lines", () => {
+  /** Cells by place: `[text, left, top]`, 9 high, as a PDF's own text gives them. */
+  const page = (...cells: [string, number, number][]) =>
+    readAsIs({
+      lines: [["Collected: 03/04/2026", 35, 100] as const, ...cells].map(([text, x, y]) => ({
+        text,
+        box: { x, y, width: text.length * 5, height: 9 },
+      })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`);
+  const head = (y: number): [string, number, number][] => [
+    ["Component", 38, y],
+    ["Your Value", 184, y],
+    ["Standard Range", 273, y],
+    ["Units", 401, y],
+  ];
+  const row = (
+    name: string,
+    value: string,
+    range: string,
+    unit: string,
+    y: number,
+  ): [string, number, number][] => [
+    [name, 38, y],
+    [value, 184, y],
+    [range, 273, y],
+    [unit, 401, y],
+  ];
+
+  it("a heading 'Results' over the table's header takes no header for a value of the line before it", () => {
+    expect(
+      page(
+        ["Specimen", 41, 160],
+        ["Result status", 219, 160],
+        ["Blood, Venous", 41, 172],
+        ["Final", 219, 172],
+        ["Results", 35, 198],
+        ...head(218),
+        ...row("Sodium", "139", "136 - 145", "mmol/L", 234),
+        ...row("Potassium", "4.2", "3.5 - 5.1", "mmol/L", 253),
+      ),
+    ).toEqual(["Sodium 139 mmol/L 136-145", "Potassium 4.2 mmol/L 3.5-5.1"]);
+  });
+
+  it("a line tight under its row is its name's end whatever letter it opens on; the name is for a look", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("Iron, Serum", "31", "37 - 145", "ug/dL", 201),
+        ...row("Unsaturated Iron Binding", "437", "112 - 346", "ug/dL", 220),
+        ["Capacity", 38, 230],
+        ...row("Transferrin", "371", "200 - 360", "mg/dL", 249),
+        ...row("Ferritin", "8", "15 - 150", "ng/mL", 268),
+      ),
+    ).toEqual([
+      "Iron, Serum 31 ug/dL 37-145",
+      "? Unsaturated Iron Binding Capacity 437 ug/dL 112-346",
+      "Transferrin 371 mg/dL 200-360",
+      "Ferritin 8 ng/mL 15-150",
+    ]);
+  });
+
+  it("a line that closes the bracket its name left open is the name's end", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("eGFR (Estimated Glomerular", "56", ">=60", "mL/min/1.73m2", 201),
+        ["Filtration Rate)", 38, 211],
+        ...row("Glucose", "112", "70 - 99", "mg/dL", 230),
+      ),
+    ).toEqual([
+      "? eGFR (Estimated Glomerular Filtration Rate) 56 mL/min/1.73m2 >=60",
+      "Glucose 112 mg/dL 70-99",
+    ]);
+  });
+
+  it("words as far from the row over them as from the one under are no name's end by their place", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("Sodium", "139", "136 - 145", "mmol/L", 201),
+        ["Kidney Function", 38, 220],
+        ...row("Creatinine", "1.08", "0.50 - 1.10", "mg/dL", 239),
+      ).filter((line) => /Sodium/.test(line)),
+    ).toEqual(["Sodium 139 mmol/L 136-145"]);
+  });
+});
+
+describe("a report that parts its results in two columns, in range and out of it", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 9 } })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said(row.reading.values)}`);
+  const head = (y: number): [string, number, number][] => [
+    ["Test Name", 39, y],
+    ["In Range", 244, y],
+    ["Out Of Range", 325, y],
+    ["Reference Range", 406, y],
+    ["Lab", 536, y],
+  ];
+
+  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code", () => {
+    expect(
+      page(
+        ["COLLECTED: 06/09/2026", 222, 102],
+        ...head(142),
+        ["CHOLESTEROL, TOTAL", 44, 175],
+        ["188", 244, 175],
+        ["<200 mg/dL", 406, 175],
+        ["KV", 536, 175],
+        ["HDL CHOLESTEROL", 44, 187],
+        ["38 L", 325, 187],
+        ["> OR = 40 mg/dL", 406, 187],
+        ["KV", 536, 187],
+        ["GLUCOSE", 44, 200],
+        ["134 H", 325, 200],
+        ["65-99 mg/dL", 406, 200],
+        ["KV", 536, 200],
+      ),
+    ).toEqual([
+      "CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
+      "HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
+      "GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
+    ]);
+  });
+
+  it("a value under 'Out Of Range' with no mark of its own is abnormal by where it stands; one in range is not", () => {
+    expect(
+      page(
+        ["COLLECTED: 06/09/2026", 222, 102],
+        ...head(142),
+        ["COLOR", 44, 175],
+        ["DARK YELLOW", 325, 175],
+        ["YELLOW", 406, 175],
+        ["APPEARANCE", 44, 187],
+        ["CLEAR", 244, 187],
+        ["CLEAR", 406, 187],
+        ["KETONES", 44, 200],
+        ["TRACE", 325, 200],
+        ["NEGATIVE", 406, 200],
+      ),
+    ).toEqual([
+      "COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
+      "APPEARANCE CLEAR CLEAR 2026-06-09",
+      "KETONES TRACE NEGATIVE abnormal 2026-06-09",
+    ]);
+  });
+});
+
+describe("a header on two lines, and a laboratory's code after each name", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 8 } })),
+      barcodes: [],
+    }).map((row) => said({ ...row.reading.values, day: undefined }));
+  const report = (...foot: [string, number, number][]): [string, number, number][] => [
+    ["Date collected: 08/21/2026", 38, 93],
+    ["Current Result and", 217, 127],
+    ["Test", 38, 138],
+    ["Flag", 217, 138],
+    ["Units", 422, 138],
+    ["Reference Interval", 487, 138],
+    ["WBC 01", 38, 182],
+    ["11.3 High", 217, 182],
+    ["x10E3/uL", 422, 182],
+    ["3.4-10.8", 487, 182],
+    ["Glucose 02", 38, 206],
+    ["103 High", 217, 206],
+    ["mg/dL", 422, 206],
+    ["70-99", 487, 206],
+    ...foot,
+  ];
+
+  it("joins the first words of a heading standing over it, and takes off the codes the page's own list explains", () => {
+    expect(
+      page(
+        ...report(
+          ["01 NGTN Northgate Tennyson, 5 Cedar Commons, Tennyson, NC 27000", 38, 300],
+          ["02 NGBR Northgate Briarwood, 212 Assay Drive, Briarwood, NJ 07000", 38, 310],
+        ),
+      ),
+    ).toEqual(["WBC 11.3 x10E3/uL 3.4-10.8 high", "Glucose 103 mg/dL 70-99 high"]);
+  });
+
+  it("leaves a number after a name where no list explains it", () => {
+    expect(page(...report())).toEqual([
+      "WBC 01 11.3 x10E3/uL 3.4-10.8 high",
+      "Glucose 02 103 mg/dL 70-99 high",
+    ]);
+    // A list that explains one code only proves nothing of the other.
+    expect(
+      page(...report(["01 NGTN Northgate Tennyson, 5 Cedar Commons, Tennyson, NC 27000", 38, 300])).map(
+        (row) => row.slice(0, 10),
+      ),
+    ).toEqual(["WBC 01 11.", "Glucose 02"]);
+  });
+});
+
+describe("dates under a row's values, and a table of what a value means", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 8 } })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said(row.reading.values)}`);
+
+  it("a line of dates under the results and the earlier results is the row's days: no row, no table, no other day", () => {
+    expect(
+      page(
+        ["Collected: Oct 14, 2026", 35, 120],
+        ["Component", 39, 170],
+        ["Your value", 201, 170],
+        ["Previous value", 285, 170],
+        ["Units", 399, 170],
+        ["Standard range", 462, 170],
+        ["Thyroid Stimulating Hormone", 39, 192],
+        ["6.82 H", 201, 192],
+        ["9.45 H", 285, 192],
+        ["uIU/mL", 399, 192],
+        ["0.27 - 4.20", 462, 192],
+        ["(TSH)", 39, 203],
+        ["10/14/2026", 201, 206],
+        ["7/8/2026", 285, 206],
+        ["Thyroxine, Free", 39, 227],
+        ["1.02", 201, 227],
+        ["0.81 L", 285, 227],
+        ["ng/dL", 399, 227],
+        ["0.93 - 1.70", 462, 227],
+        ["10/14/2026", 201, 241],
+        ["7/8/2026", 285, 241],
+      ),
+    ).toEqual([
+      // A date under the earlier results is the reader's say: every row of the table is for a look.
+      "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
+      "? Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+    ]);
+  });
+});

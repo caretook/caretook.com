@@ -8,7 +8,7 @@ import type * as SearchModuleNs from "../search/search.sync";
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { claimReload } from "../app-shell/staleChunk";
-import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY } from "./firstSyncRecovery";
+import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY, followReconnects } from "./firstSyncRecovery";
 import { clearRemembered } from "./remembered";
 import { advanceStartup, resetStartup } from "./startup";
 import { isTurnLost, syncStall } from "./syncStall";
@@ -278,11 +278,21 @@ export const waitForFirstSync = async (db: SyncDb, ms = FIRST_SYNC_WAIT_MS): Pro
   return isFirstSyncDone(db);
 };
 
+const firstSyncReconnects = followReconnects();
+
+/** When the first sync's reconnect under way began (null: none is): for `shell/FirstSyncNumbers`. */
+export const firstSyncReconnectSince = firstSyncReconnects.since;
+
 /** What a stuck first sync's recovery does to the open database and the page (`./firstSyncRecovery`). */
 export const firstSyncActions: FirstSyncActions = {
   connected: () => !!ready?.powersync.currentStatus.connected,
+  hung: firstSyncReconnects.hung,
+  downloaded: () => ready?.powersync.currentStatus.downloadProgress?.downloadedOperations ?? null,
   reconnect: () => {
-    ready?.reconnect?.().catch((e: unknown) => console.error("Couldn't reconnect the sync", e));
+    const reconnect = ready?.reconnect?.();
+    if (!reconnect) return;
+    firstSyncReconnects.follow(reconnect);
+    reconnect.catch((e: unknown) => console.error("Couldn't reconnect the sync", e));
   },
   mayReload: () => {
     let storage: Storage | null = null;
