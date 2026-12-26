@@ -4220,3 +4220,68 @@ describe("a date that may be two days, or none (B-3688, B-3681, B-3682)", () => 
     ]);
   });
 });
+
+describe("two columns of tests side by side (B-3493)", () => {
+  const HEAD = "Test|Result|Units|Range";
+  const EDGES = [0, 120, 200, 280, 420, 540, 620, 700];
+  const page = (rows: readonly string[], lower = 0) =>
+    rows.flatMap((row, y) =>
+      row
+        .split("|")
+        .flatMap((cell, x) => (cell.trim() ? [at(EDGES[x]!, y + (x >= 4 ? lower : 0), cell.trim())] : [])),
+    );
+  const rowsOf = (lines: ReturnType<typeof page>) =>
+    readAsIs({ lines: level(lines), barcodes: [] }).map(({ reading: { values }, doubt }) => [
+      said(values),
+      doubt ?? null,
+    ]);
+  const TWO = [
+    "Collected: 03/04/2026",
+    `${HEAD}|${HEAD}`,
+    "Sodium|139|mmol/L|135-145|Glucose|92|mg/dL|70-99",
+    "Potassium|4.1|mmol/L|3.5-5.1|Albumin|4.0|g/dL|3.5-5.0",
+  ];
+  const RIGHT = [
+    ["Sodium 139 mmol/L 135-145 2026-03-04", null],
+    ["Potassium 4.1 mmol/L 3.5-5.1 2026-03-04", null],
+    ["Glucose 92 mg/dL 70-99 2026-03-04", null],
+    ["Albumin 4.0 g/dL 3.5-5.0 2026-03-04", null],
+  ];
+
+  it("each value under its own test, level or half a line lower, the page's day over both", () => {
+    expect(rowsOf(page(TWO))).toEqual(RIGHT);
+    expect(rowsOf(page(TWO, 0.5))).toEqual(RIGHT);
+  });
+
+  it("a test still pending never names its neighbour's value", () => {
+    const pending = "Potassium|Pending|||Calcium|9.4|mg/dL|8.6-10.2";
+    expect(rowsOf(page([...TWO.slice(0, 3), pending]))).toEqual([
+      RIGHT[0],
+      RIGHT[2],
+      ["Calcium 9.4 mg/dL 8.6-10.2 2026-03-04", null],
+    ]);
+    // With nothing to show two columns: placed, by tabs and by spaces, no such row ticks.
+    const alone = "Potassium|Pending|Calcium|9.4 mg/dL|8.6-10.2";
+    expect(rowsOf(page(["Collected: 03/04/2026", alone])).filter(([, doubt]) => !doubt)).toEqual([]);
+    for (const between of ["\t", " ", "   "])
+      expect(sure("Collected: 03/04/2026", alone.replaceAll("|", between)), between).toEqual([]);
+  });
+
+  it("pasted, with nothing to tell the columns apart, nothing ticks", () => {
+    expect(sure("Sodium Glucose 92 mg/dL 70-99", "Potassium Calcium 9.4 mg/dL 8.6-10.2")).toEqual([]);
+    expect(sure(...TWO.map((row) => row.replaceAll("|", "\t")))).toEqual([]);
+  });
+
+  it("a test named by two tests' words is one test all the same", () => {
+    for (const name of [
+      "Albumin/Globulin Ratio",
+      "Urea Nitrogen (BUN)",
+      "Albumin Creatinine Ratio",
+      "ALT SGPT",
+      "HDL Cholesterol",
+    ])
+      expect(sure("Test\tResult\tUnits\tRange", `${name}\t30\tmg/g\t20-40`), name).toEqual([
+        `${name} 30 mg/g 20-40`,
+      ]);
+  });
+});

@@ -3,6 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
+import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
 import { unitMisfits, unitTest } from "./labUnits";
@@ -283,6 +284,16 @@ const DATE_NAMES: readonly string[][] = [
   ["date", "fecha"],
 ];
 
+/** Each of those names with a date after it, anywhere on a line (`named`) and as a cell's start (`alone`). */
+const DATED_NAMES = DATE_NAMES.map((names) =>
+  names.map((pattern) => ({
+    pattern,
+    named: new RegExp(`(?:^|[^\\p{L}])(?:${pattern})[ :.-]*(?:${WEEKDAY},? )?(${DATE})`, "gu"),
+    alone: new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`, "g"),
+    label: new RegExp(`^(?:${pattern})$`),
+  })),
+);
+
 /** A line's words as compared, the marks of a date kept. */
 const foldLine = (text: string) =>
   text
@@ -341,12 +352,10 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
     const order = orderOf(row);
     const cells = row.cells.map((cell) => foldLine(cell.text));
     const line = cells.join(" ");
-    DATE_NAMES.forEach((names, rank) => {
-      for (const pattern of names) {
+    DATED_NAMES.forEach((names, rank) => {
+      for (const { pattern, named, alone, label: labelled } of names) {
         // On the line: the name, then its date. A bare "date" only at a cell's start, where it is the whole name.
         // Every such date counts: two on one line are two days, as on two lines.
-        const named = new RegExp(`(?:^|[^\\p{L}])(?:${pattern})[ :.-]*(?:${WEEKDAY},? )?(${DATE})`, "gu");
-        const alone = new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`, "g");
         const inLines =
           rank < 2 ? [...line.matchAll(named)] : cells.flatMap((cell) => [...cell.matchAll(alone)]);
         for (const inLine of inLines) {
@@ -365,7 +374,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const words = (dated > 0 ? cased.slice(0, dated) : "").replace(/[\s:.-]+$/, "").split(" ");
           const label = [1, 2, 3, 4, 5, 6].some((count) => {
             const last = words.slice(-count).join(" ");
-            return /^\p{Lu}/u.test(last) && new RegExp(`^(?:${pattern})$`).test(foldLine(last));
+            return /^\p{Lu}/u.test(last) && labelled.test(foldLine(last));
           });
           const placed =
             label ||
@@ -1647,6 +1656,32 @@ const FLAG_LABEL =
 /** What stands where a value would and is none: the test isn't done yet, or was never run. */
 const NO_RESULT =
   /^(?:(?:result|resultado|results|status|estado)\s*:?\s*)?(?:pending|in process|in progress|cancell?ed|not performed|test not performed|tnp|see (?:below|note|comment|comments)|pendiente|en proceso|cancelado|no realizado)\b/i;
+/** Such words inside a name: another test's, not back yet, beside this one's ("Potassium Pending Calcium"). */
+const NOT_BACK =
+  /(?:^|\s)(?:pending|in process|in progress|cancell?ed|not (?:performed|done)|tnp|pendiente|en proceso|cancelado|no realizado)(?!\p{L})/iu;
+/** What two tests' words make one test's name with: a ratio, one worked out from another. */
+const OF_TWO = /[/(,]|\b(?:ratio|index|corrected|indice|razon|relacion|cociente|corregid[oa])\b/i;
+/**
+ * Whether a name may be two tests': two tests' words side by side ("Sodium Glucose"), in cells of their own or
+ * more than a space apart ("LDL | Ferritin"), or a test's beside words for a result still to come.
+ */
+const isTwoNames = (name: string, row: PageRow | undefined) => {
+  const said = fold(name);
+  if (NOT_BACK.test(said) && isKnownTest(said.replace(NOT_BACK, " "))) return true;
+  if (OF_TWO.test(said)) return false;
+  const words = foldHead(name).split(" ");
+  if (
+    words.some(
+      (word, i) => word !== words[i + 1] && [word, words[i + 1] ?? ""].every((one) => KNOWN_TEST.test(one)),
+    )
+  )
+    return true;
+  const pieces = (row?.cells ?? []).flatMap((cell) => cell.text.trim().split(/\s{2,}|\t/)).map(foldHead);
+  return pieces.some((piece, i) => {
+    const next = pieces[i + 1];
+    return !!next && isKnownTest(piece) && isKnownTest(next) && foldHead(name).includes(`${piece} ${next}`);
+  });
+};
 /** A value that is no number, as a report prints one: a word, a grade, a titer. */
 const QUALITATIVE =
   /^(?:[1-4]\+|\d+:\d+|[<>]\s?\d+:\d+|no growth(?: to date| at \d+ (?:hours|days))?|sin crecimiento)(?![\p{L}\p{N}])/iu;
@@ -3329,13 +3364,49 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
   return out;
 }
 
+/** What a cell names as a table's heading, for telling two columns of tests apart (`partPage`). */
+const headKind = (text: string): HeadKind => {
+  const head = foldHead(text);
+  const kind = HEADS.find(([, pattern]) => pattern.test(head))?.[0];
+  return kind === "name" || kind === "result" || kind === "date" ? kind : kind && "other";
+};
+/**
+ * The text in the parts its rows are tied in: pages with two columns of tests side by side each by its columns,
+ * what stands between them together. The text whole where no page has any, or it has no places.
+ */
+function partsOf(text: ScanText): ScanLine[][] {
+  if (!text.lines.every((line) => line.box)) return [[...text.lines]];
+  const pages = new Map<number, ScanLine[]>();
+  for (const line of text.lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  const parts: ScanLine[][] = [];
+  let open = false;
+  for (const [, page] of [...pages].sort(([a], [b]) => a - b)) {
+    const own = partPage(page, headKind);
+    if (own.length === 1 && open) parts.at(-1)!.push(...page);
+    else parts.push(...own);
+    open = own.length === 1;
+  }
+  return parts;
+}
+/** An empty row where one part ends: a column's last row and the next one's first are no neighbours. */
+const seam = (after: PageRow): PageRow => {
+  const place = { ...after.place, top: after.place.bottom };
+  return { cells: [{ text: "", page: pageOn(after) }], text: "", place, places: [place] };
+};
+
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   // The page's rows as every reader finds them. A file's own text, which no reader gave a lean, is read as
   // it stands only where that shows cards a tall value ties (their value's size passes for a lean): any
   // other page, a turned table under a straight letter too, is read as before.
-  const leant = partAcross(pageRows(text));
+  const parts = partsOf(text);
+  const rowsIn = (flat: boolean) =>
+    parts.flatMap((lines, i) => {
+      const own = partAcross(pageRows({ lines }, undefined, flat));
+      return i < parts.length - 1 && own.length ? [...own, seam(own.at(-1)!)] : own;
+    });
+  const leant = rowsIn(false);
   const printed = !text.seen && text.lines.every((line) => line.tilt === undefined);
-  const flat = printed ? partAcross(pageRows(text, undefined, true)) : leant;
+  const flat = printed ? rowsIn(true) : leant;
   const tied = partStacked(flat);
   // Read as it stands only where that parts plain cards and leaves every other row as every reader finds
   // it: a page the two readings part differently anywhere else is read as before.
@@ -3829,6 +3900,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       FOOTNOTED.test(title) ||
       raised ||
       nearKnown(title) ||
+      (!more.fields?.includes("name") && isTwoNames(title, rows[at])) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
         return word === "(%)" || (PER_VOLUME.test(bare) && !/^a\/g$/i.test(bare));
