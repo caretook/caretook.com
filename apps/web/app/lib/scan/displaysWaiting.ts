@@ -2,6 +2,9 @@ import { useSyncExternalStore } from "react";
 
 // How many photos wait to be checked in the place under a key, for what stands round that place (Jot's sheet,
 // which stays whole while anything waits in its list): a count only, in memory.
+/** Whose photos: the one key a place sets them aside under and its frame hears their count by. */
+export const displaysKey = (groupId: string, userId: string) => `${groupId} ${userId}`;
+
 let waits: { key: string; count: number } | null = null;
 const heard = new Set<() => void>();
 /** The place under `key` has this many photos waiting. */

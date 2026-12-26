@@ -36,6 +36,8 @@ export type DisplayQueue = {
   /** The person says which device a photo shows: named again from its answers, or read with the kind told. */
   as: (id: number, kind: DisplayKind) => void;
   remove: (id: number) => void;
+  /** These photos are saved: their pictures are let go at once, their places in the list kept. */
+  spend: (ids: readonly number[]) => void;
   /** Every photo let go. */
   clear: () => void;
   subscribe: (watcher: () => void) => () => void;
@@ -107,6 +109,7 @@ export function displayQueue({
       start(id, picture, kind);
     },
     remove: (id) => set(list.filter((one) => one.id !== id)),
+    spend: (ids) => set(list.map((one) => (ids.includes(one.id) ? { ...one, picture: new Blob([]) } : one))),
     clear: () => set([]),
     subscribe(watcher) {
       watchers.add(watcher);
@@ -132,6 +135,15 @@ export type KeptDisplays<Left = unknown> = {
 let aside: { key: string; kept: KeptDisplays } | null = null;
 /** The key whose place is about to close only for a while. */
 let away: string | null = null;
+
+// The queues places hold right now: at sign-out, and when another person opens the device's copy, each is
+// emptied where it stands, so a place that closes after that has nothing left to set aside.
+const held = new Set<DisplayQueue>();
+/** A place holds `queue` until what this gives back is called. */
+export const holdDisplays = (queue: DisplayQueue) => {
+  held.add(queue);
+  return () => void held.delete(queue);
+};
 
 const letGo = ({ queue, urls }: KeptDisplays) => {
   queue.clear();
@@ -171,4 +183,7 @@ export const dropDisplaysAside = () => {
   aside = null;
   away = null;
 };
-onForget(dropDisplaysAside);
+onForget(() => {
+  for (const queue of held) queue.clear();
+  dropDisplaysAside();
+});

@@ -9,7 +9,7 @@ import { common, jot, scan as scanText } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
 import { filesRead } from "~/lib/scan/readStill";
-import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
+import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
 import { Button, Field, Message } from "~/components/ui";
@@ -130,7 +130,7 @@ function QuickEntryForm({
   const lines = useWaitingScans(groupId, userId);
   useEffect(() => endSitting, []);
   // A device's photo waits in the same list, held by the lines' own part (`DisplayScan` there).
-  const devices = useDisplaysWaiting(`${groupId} ${userId}`);
+  const devices = useDisplaysWaiting(displaysKey(groupId, userId));
   const holdsLines = full || lines.length > 0 || devices > 0;
   const q = useQuickEntry({
     groupId,

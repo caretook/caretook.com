@@ -82,12 +82,9 @@ export function PhotoFull({
       <div
         className="size-full touch-none overflow-hidden"
         onPointerDown={(e) => {
-          // The finger stays ours when it leaves the picture; a pointer the browser no longer has throws.
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            // Uncaptured: its moves still come while it is over the picture.
-          }
+          // The finger stays ours when it leaves the picture. Only a real finger's: an event a script made
+          // has a pointer the browser doesn't hold, and capturing that throws.
+          if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
           down.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }}
         onPointerMove={move}

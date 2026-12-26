@@ -20,6 +20,7 @@ import { PhotoLead, ScanRow, ScanRowGone } from "~/components/scan/ScanRow";
 import { onDemo } from "~/lib/marketing/noindex";
 import { QuickEntryNote } from "./QuickEntryNote";
 import { leaveDisplaysFor } from "~/lib/scan/displayQueue";
+import { displaysKey } from "~/lib/scan/displaysWaiting";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
@@ -128,7 +129,7 @@ export default function QuickEntryLines(props: Props) {
     <DisplayScan
       kinds={displayKinds}
       save={(readings) => addScannedVitals(getSync(), group.id, readings)}
-      aside={`${group.id} ${group.userId}`}
+      aside={displaysKey(group.id, group.userId)}
       // Rows of Jot's list, they wait as its other rows do while Jot is closed.
       stays
       // From a row in Jot's list no camera is up: "Take another" opens the scanner (B-3991).
@@ -151,7 +152,7 @@ function Lines({
   const group = useGroup();
   const { userId } = group;
   /** Whose the devices' photos are, where they wait while Jot is away at a form. */
-  const devicesOf = `${group.id} ${userId}`;
+  const devicesOf = displaysKey(group.id, userId);
   const navigate = useNavigate();
   const location = useLocation();
   const headingId = useId();

@@ -16,7 +16,7 @@ import {
   useQuickEntryOffered,
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
-import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
+import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { useWaitingScans } from "~/lib/scan/waitingScans";
 import { QuickEntryBox } from "./QuickEntryBox";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
@@ -100,7 +100,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const [was, setWas] = useState(shown);
   // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
   // with no outside to tap, a slip can't close it in the middle of ten scans.
-  const devices = useDisplaysWaiting(`${group.id} ${group.userId}`);
+  const devices = useDisplaysWaiting(displaysKey(group.id, group.userId));
   const holds = useWaitingScans(group.id, group.userId).length > 0 || devices > 0;
   const [full, setFull] = useState(false);
   if (was !== shown) {

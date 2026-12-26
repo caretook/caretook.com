@@ -40,6 +40,7 @@ import {
   displaysAside,
   displaysAway,
   endDisplaysAside,
+  holdDisplays,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
 import { DisplayCamera } from "./DisplayCamera";
@@ -176,6 +177,7 @@ export function DisplayScan({
   const [gone, setGone] = useState<readonly number[]>(held?.left.gone ?? []);
   /** Photos the list's x took away, while their Undo stands in the list. */
   const [struck, setStruck] = useState<readonly number[]>([]);
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   /** The walk the hosted check is a step of, while it is up. */
   const [walk, setWalk] = useState<DisplayWalk | null>(null);
   /** The photos the Save under way writes. */
@@ -224,7 +226,10 @@ export function DisplayScan({
   const here = useRef(false);
   useEffect(() => {
     here.current = true;
+    // Forgotten with the person's other data while it is up: emptied where it stands, so nothing is set aside.
+    const letGoOfQueue = holdDisplays(queue);
     return () => {
+      letGoOfQueue();
       here.current = false;
       if (!aside) return leaving();
       // A place that sets photos aside lets go only once it is truly gone: an effect run again at once (as
@@ -431,7 +436,12 @@ export function DisplayScan({
   const strike = (id: number) => {
     setGone((now) => [...now, id]);
     setStruck((now) => [...now, id]);
-    setTimeout(() => setStruck((now) => now.filter((one) => one !== id)), RECENT_UNDO_TOAST_MS);
+    // One timer a row: an x, its Undo and an x again start the Undo's time afresh.
+    clearTimeout(timers.current.get(id));
+    timers.current.set(
+      id,
+      setTimeout(() => setStruck((now) => now.filter((one) => one !== id)), RECENT_UNDO_TOAST_MS),
+    );
   };
   const rowOf = (one: QueuedDisplay): DisplayRow => {
     const time = formatTime(new Date(one.takenAt).toISOString(), words.language);
@@ -461,6 +471,7 @@ export function DisplayScan({
           onUndo: () => {
             setGone((now) => now.filter((id) => id !== one.id));
             setStruck((now) => now.filter((id) => id !== one.id));
+            clearTimeout(timers.current.get(one.id));
           },
         },
       }),
@@ -577,8 +588,19 @@ export function DisplayScan({
             setView(null);
             const wrote = saving.current;
             // A photo still read when the others were saved stays, a row in the place's list.
-            if (hosted && live.some((one) => !wrote.includes(one.id))) setGone((now) => [...now, ...wrote]);
-            else forget();
+            if (hosted && live.some((one) => !wrote.includes(one.id))) {
+              setGone((now) => [...now, ...wrote]);
+              // No photo outlives its Save: the saved ones' pictures go now, though their rows' places stay.
+              queue.spend(wrote);
+              for (const id of wrote) {
+                const url = drawn().get(id);
+                if (url) URL.revokeObjectURL(url);
+                drawn().delete(id);
+              }
+              setUrls((now) =>
+                Object.fromEntries(Object.entries(now).filter(([id]) => !wrote.includes(+id))),
+              );
+            } else forget();
             onSaved?.(saved);
             setWalk(null);
             walk?.onNext();

@@ -958,6 +958,69 @@ describe("where devices are read too", () => {
     expect(band.getBoundingClientRect().height).toBe(before);
   });
 
+  test("what the place holds is a list of rows: a row's tap opens its check, its x removes it, and Undo stands in a removed one's place", async () => {
+    onPhone("ios");
+    const opened = vi.fn();
+    const Place = () => {
+      const [gone, setGone] = useState(false);
+      return (
+        <ScanScreen
+          readers={[labelReader()]}
+          words={{
+            title: "Scan it",
+            sheet: "Add it from text",
+            how: "Hold it still.",
+            nothing: "Nothing here.",
+          }}
+          device={{ kinds: ["cuff"], onPhoto: () => {}, count: 1, onCheck: () => {} }}
+          another={{
+            kept: [
+              {
+                id: "device-1",
+                icon: <span data-test-lead="" />,
+                name: "Blood pressure",
+                under: "121/79",
+                says: "Kept.",
+                onOpen: () => void opened("device"),
+                remove: { label: "Remove Blood pressure", onPress: () => {} },
+              },
+              {
+                id: 2,
+                icon: <span data-test-lead="" />,
+                name: "A made-up list",
+                under: "3 medications",
+                says: "Kept.",
+                doubt: true,
+                onOpen: () => void opened("list"),
+                remove: { label: "Remove A made-up list", onPress: () => setGone(true) },
+                ...(gone && { gone: { said: "A made-up list removed", onUndo: () => setGone(false) } }),
+              },
+            ],
+            onDone: () => {},
+            onAll: () => {},
+            onRetake: () => {},
+          }}
+          onDone={() => {}}
+          onCancel={() => {}}
+        />
+      );
+    };
+    await render(<Place />);
+    const rows = () => document.querySelectorAll("[data-scan-kept]").length;
+    await expect.poll(rows).toBe(2);
+    // One "?" on the row whose check has a doubt, none on the other.
+    expect(document.querySelectorAll("[data-scan-item-doubt]")).toHaveLength(1);
+    await page.getByRole("button", { name: /^A made-up list/ }).click();
+    expect(opened).toHaveBeenLastCalledWith("list");
+    await page.getByRole("button", { name: /^Blood pressure/ }).click();
+    expect(opened).toHaveBeenLastCalledWith("device");
+    await button("Remove A made-up list").click();
+    await expect.poll(rows).toBe(1);
+    await expect.element(page.getByText("A made-up list removed")).toBeVisible();
+    await button("Undo").click();
+    await expect.poll(rows).toBe(2);
+  });
+
   test("a photo with no words goes to the devices' reader, the camera runs on, and Done opens their check", async () => {
     const { taken, onCheck, onDone } = await openWith();
     // A label's camera alone sorts too once devices are read: no field shows before something says what it is.
