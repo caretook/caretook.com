@@ -804,6 +804,8 @@ describe("an earlier result with its date on the line under it", () => {
 
   it("is left unread where nothing on the page shows which way its date reads", () => {
     expect(read("Mar 14, 2026").filter((row) => row.endsWith("past"))).toEqual([]);
+    // The same number twice shows no order, however each is written.
+    expect(read("01/1/2026").filter((row) => row.endsWith("past"))).toEqual([]);
   });
 });
 
@@ -883,5 +885,28 @@ describe("a portal's page as a browser prints it", () => {
         lines: on(1, ...test(80, "Sodium", "140 mmol/L", "135 - 145 mmol/L")),
       }).map(({ reading: { values } }) => values.day),
     ).toEqual([undefined]);
+  });
+
+  it("two reports' numbers on two sheets are two reports: the second has no day of the first's", () => {
+    const days = readLabReport({
+      barcodes: [],
+      lines: [
+        ...on(
+          0,
+          line(28, 120, 7.9, "Report ID: LB123456"),
+          line(28, 136, 7.9, "Collected: Oct 16, 2024 9:07 AM"),
+          ...test(209.2, "RBC", "4.22 M/uL", "3.90 - 5.20 M/uL"),
+        ),
+        ...on(
+          1,
+          line(28, 60, 7.9, "Report ID: LB654321"),
+          ...test(80, "Sodium", "140 mmol/L", "135 - 145 mmol/L"),
+        ),
+      ],
+    }).map(({ reading: { values } }) => [values.name, values.day]);
+    expect(days).toEqual([
+      ["RBC", "2024-10-16"],
+      ["Sodium", undefined],
+    ]);
   });
 });

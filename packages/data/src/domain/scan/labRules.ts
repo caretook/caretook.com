@@ -159,7 +159,7 @@ const shownByPage = (lines: readonly ScanLine[]) => {
       const digits = whole(DIGITS).exec(date);
       const [us, dmy] = [labDay(date, false, "us"), labDay(date, false, "dmy")];
       // Read the same day whichever order is said, with two numbers that differ: it reads one way only.
-      if (!digits || !us || us !== dmy || digits[1] === digits[2]) continue;
+      if (!digits || !us || us !== dmy || Number(digits[1]) === Number(digits[2])) continue;
       const way = Number(us.slice(5, 7)) === Number(digits[1]) ? "us" : "dmy";
       shown.set(line.page ?? 0, (shown.get(line.page ?? 0) ?? new Set()).add(way));
     }
@@ -3415,6 +3415,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         !!before?.print &&
         !!now.print &&
         now.print.from === before.print.from &&
+        // Two reports' numbers on the two sheets are two reports, whatever the browser printed around them.
+        !(now.report && before.report && now.report !== before.report) &&
         now.print.of === before.print.of &&
         now.print.n === before.print.n + 1;
       if (
