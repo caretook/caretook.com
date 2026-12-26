@@ -495,6 +495,36 @@ describe("Scan report, on the website", () => {
       .toEqual([150, 92]);
   });
 
+  test("a date that may start with its year offers its two days, and a pick ticks its rows", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste("Collected: 26-01-09\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145");
+    const pick = (day: string) => document.querySelector<HTMLElement>(`[data-scan-pick-group="${day}"]`);
+    await expect.poll(() => !!pick("2009-01-26") && !!pick("2026-01-09")).toBe(true);
+    expect(ticks()).toEqual(["unticked"]);
+    await userEvent.click(page.elementLocator(await found(() => pick("2026-01-09"))));
+    await expect.poll(ticks).toEqual(["ticked"]);
+  });
+
+  test("date columns that each read two ways ask a question each, and a past result is offered none of the report's days", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Prueba\t05/01/2026\t01/05/2026\t03/02/2026\tUnidades\tValores de referencia\nSodio\t139\t140\t141\tmmol/L\t135 - 145\n" +
+        "Resultados anteriores\nPotasio\n02/31/2026 4.1 mmol/L",
+    );
+    await expect.poll(() => document.querySelectorAll('[data-scan-dated=""]').length).toBe(3);
+    // The past result's own date can't be read: no day for the page is asked, which would be put on it.
+    expect(document.querySelector("[data-scan-day]")).toBeNull();
+    expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector('[data-scan-pick-group="2026-01-05"]'))),
+    );
+    // One order for the page's dates: three days, a column each, and the past result still unticked.
+    await expect.poll(() => ticks().filter((one) => one === "ticked").length).toBe(3);
+    expect(ticks()).toHaveLength(4);
+  });
+
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());

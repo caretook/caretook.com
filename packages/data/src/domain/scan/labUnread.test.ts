@@ -125,8 +125,10 @@ describe("a row is sure only when nothing on its lines went unread", () => {
   });
 
   it("beside a date that can't be U.S., a date that reads two ways is nobody's guess: its row asks", () => {
+    // In doubt by its day alone, which `sure` sets aside.
     expect(sure("Test\t25/11/2026\t03/12/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
       "Sodium 140 mmol/L 135-145 2026-11-25",
+      "Sodium 138 mmol/L 135-145",
     ]);
     expect(sure("Test\t11/25/2026\t03/12/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
       "Sodium 140 mmol/L 135-145 2026-11-25",
@@ -4071,6 +4073,150 @@ describe("dates under a row's values, and a table of what a value means", () => 
       // A date under the earlier results of row after row is the layout's way: only the name in two lines asks.
       "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
       "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+    ]);
+  });
+});
+
+describe("a date that may be two days, or none (B-3688, B-3681, B-3682)", () => {
+  const read = (...lines: string[]) => readAsIs({ lines: typed(...lines), barcodes: [] });
+  /** Each row: its name, value and day, then what its day asks, and whether the day is all its doubt. */
+  const state = (...lines: string[]) =>
+    read(...lines).map(({ reading: { values, unsure }, doubt, byField }) => ({
+      row: [values.name, values.result, values.day].filter(Boolean).join(" "),
+      asks: values.dayAsked?.split("\n")[0] ?? null,
+      apart: values.dayApart?.split("\n")[0] ?? null,
+      doubt: doubt ?? null,
+      unsure: [...unsure],
+      byDay: !!byField && unsure.join() === "day",
+    }));
+  const US = "Test\tResult\tUnits\tReference Range";
+  const NA = "Sodium\t139\tmmol/L\t135-145";
+  const HEADS = (...dates: string[]) => `Test\t${dates.join("\t")}\tUnits\tReference Range`;
+  const DAY = { doubt: "unsure", unsure: ["day"], byDay: true };
+
+  it.each(["26-01-09", "26/01/09", "26.01.09", "25/12/26"])("%s may start with its year: it asks", (date) => {
+    expect(state(`Collected: ${date}`, US, NA)).toEqual([
+      { row: "Sodium 139", asks: date, apart: null, ...DAY },
+    ]);
+    expect(state(HEADS(date), NA)).toEqual([{ row: "Sodium 139", asks: date, apart: null, ...DAY }]);
+  });
+
+  it("the page's own word on its order settles such a date, and a day over what a month holds never could be one", () => {
+    expect(state("Dates are DD/MM/YY", "Collected: 26-01-09", US, NA)).toMatchObject([
+      { row: "Sodium 139 2009-01-26", doubt: null },
+    ]);
+    expect(state("Collected: 25/12/2026", US, NA)).toMatchObject([
+      { row: "Sodium 139 2026-12-25", doubt: null },
+    ]);
+  });
+
+  it("three such heads are read the year first only where time proves that order alone", () => {
+    const days = (...dates: string[]) =>
+      read(HEADS(...dates), "Sodium\t139\t140\t141\tmmol/L\t135-145").map(
+        ({ reading }) => reading.values.day ?? reading.values.dayAsked,
+      );
+    // Day first they would run 2012, 2010, 2011.
+    expect(days("24-01-12", "25-02-10", "26-03-11")).toEqual(["2024-01-12", "2025-02-10", "2026-03-11"]);
+    // Both orders run forward: nothing is proved.
+    expect(days("24-01-09", "25-01-10", "26-01-11")).toEqual(["24-01-09\n0", "25-01-10\n0", "26-01-11\n0"]);
+  });
+
+  it("a date that can't be month first still makes the page's other dates ask", () => {
+    expect(state("Printed: 25/12/26", "Collected: 03/04/26", US, NA)).toMatchObject([
+      { asks: "03/04/26", ...DAY },
+    ]);
+  });
+
+  it("two days of taking on one line are two, spaced, by a tab or placed: nothing is sure", () => {
+    for (const between of [" ", "\t"])
+      expect(
+        read(`Collected: 2026-01-05${between}Collected: 2026-03-01`, US, NA).map(({ doubt }) => doubt),
+      ).toEqual(["unsure"]);
+    const placed = [
+      { ...at(0, 0, "Collected: 2026-01-05"), page: 0 },
+      { ...at(300, 0, "Collected: 2026-03-01"), page: 0 },
+      ...sheet(0, "", "", "Test|Result|Units|Range", "Sodium|139|mmol/L|135-145").filter(({ text }) => text),
+    ];
+    expect(readAsIs({ lines: placed, barcodes: [] }).map(({ doubt }) => doubt)).toEqual(["unsure"]);
+    // The same day said twice is one.
+    expect(state("Collected: 2026-01-05 Collected: 2026-01-05", US, NA)).toMatchObject([{ doubt: null }]);
+  });
+
+  it("a date nobody can read is a doubt on the day, for a head, down the side, in a history and in a row's own Date", () => {
+    // One alone waits for the day the page is asked for; the date the page prints elsewhere is no offer.
+    expect(state(HEADS("02/31/2026"), NA)).toEqual([{ row: "Sodium 139", asks: null, apart: null, ...DAY }]);
+    // Two are two days: no one pick is both's.
+    expect(state(HEADS("02/31/2026", "02/30/2026"), "Sodium\t139\t140\tmmol/L\t135-145")).toEqual([
+      { row: "Sodium 139", asks: null, apart: "02/31/2026", ...DAY },
+      { row: "Sodium 140", asks: null, apart: "02/30/2026", ...DAY },
+    ]);
+    expect(
+      state("Date\tSodium (mmol/L)\tPotassium (mmol/L)", "02/31/2026\t139\t4.1", "02/30/2026\t140\t4.2").map(
+        ({ row, apart, unsure }) => [row, apart, unsure],
+      ),
+    ).toEqual([
+      ["Sodium 139", "02/31/2026", ["day"]],
+      ["Potassium 4.1", "02/31/2026", ["day"]],
+      ["Sodium 140", "02/30/2026", ["day"]],
+      ["Potassium 4.2", "02/30/2026", ["day"]],
+    ]);
+    expect(state("Sodium (135-145 mmol/L)", "02/31/2026 140 mmol/L", "01/05/2026 141 mmol/L")).toMatchObject([
+      { row: "Sodium 140", apart: "02/31/2026", doubt: "past", unsure: ["day"] },
+      { row: "Sodium 141 2026-01-05", doubt: "past", unsure: [] },
+    ]);
+    // The row's own Date says another day than the page's: it doesn't take the page's.
+    expect(
+      state(
+        "Collected: 02/03/2026",
+        `${US}\tDate`,
+        `${NA}\t02/31/2026`,
+        "Chloride\t101\tmmol/L\t98-107\t02/03/2026",
+      ),
+    ).toMatchObject([
+      { row: "Sodium 139", ...DAY },
+      { row: "Chloride 101 2026-02-03", doubt: null },
+    ]);
+  });
+
+  it("each head and each past date that reads two ways asks by itself, as printed", () => {
+    expect(
+      state(
+        "Prueba\t05/01/2026\t01/05/2026\t03/02/2026\tUnidades\tValores de referencia",
+        "Sodio\t139\t140\t141\tmmol/L\t135-145",
+      ),
+    ).toEqual(
+      ["05/01/2026", "01/05/2026", "03/02/2026"].map((asks, i) => ({
+        row: `Sodio ${139 + i}`,
+        asks,
+        apart: null,
+        ...DAY,
+      })),
+    );
+    expect(
+      state("Printed 25/12/2025", HEADS("05.01.26", "01.05.26"), "Sodium\t139\t140\tmmol/L\t135-145").map(
+        ({ asks }) => asks,
+      ),
+    ).toEqual(["05.01.26", "01.05.26"]);
+    expect(
+      state(
+        ...["Birth date: 25/01/1950", "Collected: 03/14/2026", US, NA],
+        ...["Previous results", "Potassium", "02/03/2026 4.1 mmol/L"],
+      )[1],
+    ).toMatchObject({ row: "Potassium 4.1", asks: "02/03/2026", doubt: "past", unsure: ["day"] });
+    // Spaces round the slashes change no date.
+    expect(state("Fecha de toma: 03 / 04 / 2026", US, NA)).toMatchObject([{ asks: "03/04/2026", ...DAY }]);
+  });
+
+  it("one line's rows stay in doubt together once their days are said", () => {
+    const line = [
+      "Printed 25/12/2025",
+      HEADS("05/01/2026", "01/05/2026", "03/02/2026"),
+      "Sodium\t139\t900\t138\tmmol/L\t135-145",
+    ];
+    expect(labDaySaid(read(...line), "2026-05-01").map(({ doubt }) => doubt)).toEqual([
+      "unsure",
+      "unsure",
+      "unsure",
     ]);
   });
 });

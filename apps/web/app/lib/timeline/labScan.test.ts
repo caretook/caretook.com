@@ -8,6 +8,7 @@ import { numberMarks } from "./labResultsForm";
 import {
   asksDay,
   checkLabRows,
+  dayPicks,
   dayReadings,
   isLabHere,
   isTwoWays,
@@ -556,12 +557,18 @@ describe("a date that reads two ways", () => {
 
   it("is two days only where both readings are days and differ", () => {
     expect(dayReadings("03/04/2026\n2")).toEqual({
-      us: "2026-03-04",
-      dmy: "2026-04-03",
+      ways: [
+        { way: "us", day: "2026-03-04" },
+        { way: "dmy", day: "2026-04-03" },
+      ],
       printed: "03/04/2026",
       page: "2",
     });
-    expect(dayReadings("05.06.26\n0")).toMatchObject({ us: "2026-05-06", dmy: "2026-06-05" });
+    const days = (one: string) => dayReadings(one)?.ways.map(({ day }) => day);
+    expect(days("05.06.26\n0")).toEqual(["2026-05-06", "2026-06-05"]);
+    // Two digits first that are no month may be the year.
+    expect(days("26-01-09\n0")).toEqual(["2009-01-26", "2026-01-09"]);
+    expect(days("25/12/26\n0")).toEqual(["2026-12-25", "2025-12-26"]);
     for (const one of ["13/04/2026\n0", "04/13/2026\n0", "03/03/2026\n0", "2026-03-04\n0", "", undefined])
       expect(dayReadings(one), String(one)).toBeNull();
   });
@@ -638,6 +645,39 @@ describe("a date that reads two ways", () => {
       ["2026-03-04", false, "unsure"],
       [undefined, true, "unsure"],
     ]);
+  });
+
+  it("never offers a day still to come where the other has been, and asks each date where an order can't be both's", () => {
+    const { ways } = dayReadings("25/12/26\n0")!;
+    expect(dayPicks(ways, "2026-12-01").map(({ day }) => day)).toEqual(["2025-12-26"]);
+    expect(dayPicks(ways, "2026-12-31").map(({ day }) => day)).toEqual(["2025-12-26", "2026-12-25"]);
+    expect(days(labDaysAsked([asked("25/12/26")], "2026-12-01"))).toEqual([["2025-12-26", false, "unsure"]]);
+    // Only day first is an order for both, which proves nothing.
+    expect(days(labDaysAsked([asked("26-01-09"), asked("03/04/26")], "2026-12-25"))).toEqual([
+      [undefined, true, "unsure"],
+      [undefined, true, "unsure"],
+    ]);
+  });
+
+  it("a row whose own date can't be read is never saved on another day, and is offered none", () => {
+    const past = { values: { name: "Potassium", result: "4.1", dayApart: "02/31/2026\n0" }, unsure: [] };
+    const report = { values: { name: "Sodium", result: "139", day: "2026-03-09" }, unsure: [] };
+    for (const isNew of [true, false])
+      expect(
+        planLabSave({
+          ticked: [report, past],
+          days: ["2026-03-09"],
+          entry: { isNew, results: [], day: "2026-03-09" },
+          marks,
+          words,
+        }),
+      ).toEqual({ failed: "no day", row: 1 });
+    const rows = [
+      { reading: { values: report.values, unsure: [] }, source: "" },
+      { reading: { values: past.values, unsure: ["day" as const] }, source: "", doubt: "past" as const },
+    ];
+    expect(offeredDay(rows, false)).toEqual({ day: "2026-03-09" });
+    expect(offeredDay(rows.slice(1), false)).toBeUndefined();
   });
 
   it("a row that asks nothing is left as it is", () => {

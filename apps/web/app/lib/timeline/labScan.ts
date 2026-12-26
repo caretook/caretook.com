@@ -1,10 +1,10 @@
-import type { LabKey, ScanRow } from "@caretook/data/domain";
+import type { DateWay, LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabFlag, LabResult } from "@caretook/data/schema";
 import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { labDay, labTarget, weighLabs } from "@caretook/data/domain";
+import { daysOf, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -196,16 +196,24 @@ export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): Scan
     };
   });
 
+/** A day a printed date may be, and the order of its numbers that gives it. */
+type DayWay = { way: DateWay; day: string };
 /**
- * The two days a date asked about may be (`dayAsked`: "03/04/2026", then its page after a line break): read the
- * month first, and the day first, with what was printed and its page. Null where it reads one way, or none.
+ * The two days a date asked about may be (`dayAsked`: "03/04/2026", then its page after a line break), each with
+ * the order that gives it, what was printed and its page. Null where it reads one way, or none.
  */
 export const dayReadings = (
   asked: string | undefined,
-): { us: string; dmy: string; printed: string; page: string } | null => {
+): { ways: DayWay[]; printed: string; page: string } | null => {
   const [printed, page = ""] = asked?.split("\n") ?? [];
-  const [us, dmy] = printed ? [labDay(printed, false, "us"), labDay(printed, false, "dmy")] : [];
-  return printed && us && dmy && us !== dmy ? { us, dmy, printed, page } : null;
+  const ways = printed ? daysOf(printed) : [];
+  return printed && ways.length > 1 ? { ways, printed, page } : null;
+};
+
+/** The days to pick from for such a date, the earlier first: never one after `latest`, where another is left. */
+export const dayPicks = (ways: readonly DayWay[], latest: string): DayWay[] => {
+  const past = ways.filter(({ day }) => day <= latest);
+  return [...(past.length ? past : ways)].sort((a, b) => a.day.localeCompare(b.day));
 };
 
 /** Whether a row's day is still a question: its printed date reads two ways (`dayAsked`), and nobody said which. */
@@ -231,7 +239,9 @@ export function offeredDay(
     }
   | undefined {
   const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
-  const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
+  const dayless = found.filter(
+    ({ reading }) => !reading.values.day && !reading.values.dayApart && reading.unsure.includes("day"),
+  );
   const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
     !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
   const names = new Set(found.filter(sureDay).map(({ reading }) => labScanKey(reading.values.name ?? "")));
@@ -279,22 +289,28 @@ const notToCome = (row: ScanRow<LabKey>, latest: string): ScanRow<LabKey> => {
  * needs no asking isn't put: a reading that falls after `latest` (the latest day it can be today, anywhere)
  * is no day a sample was taken, so where one order alone leaves every asked date of a page in the past, the
  * page's rows take their days in that order. No question then, but the day stays in doubt, for the person's
- * tick: nothing opens ticked on a day worked out. A page's dates are written in one order: where neither fits
- * all of them, or both do, each is asked.
+ * tick: nothing opens ticked on a day worked out. A page's dates are written in one order: where none fits all
+ * of them, or more than one does, each is asked. So is each where an order can't be one of them at all (one may
+ * start with its year, another can't): that leaves an order over, and proves none.
  */
 export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): ScanRow<LabKey>[] => {
   const asking = rows.flatMap((row) => (asksDay(row) ? [dayReadings(row.reading.values.dayAsked)!] : []));
   const order = (page: string) => {
     const own = asking.filter((one) => one.page === page);
-    const fits = (["us", "dmy"] as const).filter((way) => own.every((one) => one[way] <= latest));
+    const all = [...new Set(own.flatMap(({ ways }) => ways.map(({ way }) => way)))];
+    if (own.some(({ ways }) => ways.length < all.length)) return null;
+    const fits = all.filter((way) =>
+      own.every(({ ways }) => ways.some((one) => one.way === way && one.day <= latest)),
+    );
     return fits.length === 1 ? fits[0]! : null;
   };
   return rows.map((row) => {
     if (!asksDay(row)) return notToCome(row, latest);
-    const ways = dayReadings(row.reading.values.dayAsked)!;
-    const way = order(ways.page);
+    const { ways, page } = dayReadings(row.reading.values.dayAsked)!;
+    const way = order(page);
+    const said = way && ways.find((one) => one.way === way)!.day;
     const { day: _, dayAsked, ...rest } = row.reading.values;
-    const values = way ? { ...rest, day: ways[way] } : { ...rest, dayAsked };
+    const values = said ? { ...rest, day: said } : { ...rest, dayAsked };
     return { ...row, reading: { ...row.reading, values } };
   });
 };
@@ -403,10 +419,12 @@ export function planLabSave({
   const fresh = entry.isNew && !(entry.opened ?? entry.results).length;
   // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
   // a stored entry has its own, and a row ticked there goes on it.
-  // Nor one whose printed date is still asked about, on any entry: its day is the answer's.
+  // Nor one whose printed date is still asked about, on any entry: its day is the answer's. Nor one whose own
+  // date can't be read, a past result's too (`dayApart`): it is another day's than the entry's.
   const noDay = ticked.findIndex(
     ({ values, unsure }) =>
-      !!unsure?.includes("day") && ((fresh && !values.day) || !!dayReadings(values.dayAsked)),
+      (!values.day && !!values.dayApart) ||
+      (!!unsure?.includes("day") && ((fresh && !values.day) || !!dayReadings(values.dayAsked))),
   );
 
   if (noDay >= 0) return { failed: words.noDay, row: noDay };

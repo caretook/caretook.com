@@ -197,6 +197,8 @@ export type ReviewDay<Key extends string = string> = {
   value: string | null;
   /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
   settles?: Key;
+  /** Whether a row with none waits for it (every one, when left out): one whose own date can't be read may not. */
+  isFor?: (values: Partial<Record<Key, string>>) => boolean;
   /**
    * A day the page itself gives a reason to offer (the one day its dated rows have): `said` asks, and one tap
    * on `label` picks `value`, as a heading's answers do. The field stays for any other day.
@@ -421,6 +423,7 @@ export function ScanReview<Key extends string>({
           !!day?.settles &&
           reading.unsure.includes(day.settles) &&
           !reading.values[day.settles] &&
+          (day.isFor?.(reading.values) ?? true) &&
           !groups?.ask?.(reading.values)
             ? [id]
             : [],

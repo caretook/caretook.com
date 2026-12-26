@@ -17,6 +17,7 @@ import { numberMarks } from "~/lib/timeline/labResultsForm";
 import {
   asksDay,
   checkLabRows,
+  dayPicks,
   dayReadings,
   isLabApart,
   isLabHere,
@@ -82,12 +83,8 @@ export function LabReportReview({
   const [marks] = useState(() => numberMarks(locale));
   // The latest day it can be anywhere: a reading after it is surely still to come. Never the entry's own day
   // (`today` on an entry), which may be set back.
-  const [found] = useState(() =>
-    labDaysAsked(
-      checkLabRows(listed.found, marks),
-      new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
-    ),
-  );
+  const [latest] = useState(() => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+  const [found] = useState(() => labDaysAsked(checkLabRows(listed.found, marks), latest));
   // As the review opened: what it calls "already here" doesn't change under the person.
   const [results] = useState(() => into?.results ?? []);
   const isNew = into?.isNew ?? true;
@@ -116,7 +113,8 @@ export function LabReportReview({
       isTwoWays(key, values, marks) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
     // Rows under two dates still asked about are no twins: each has its own date, whatever day it is.
-    same: ({ name, day, dayAsked }) => (name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? ""}` : ""),
+    same: ({ name, day, dayAsked, dayApart }) =>
+      name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? dayApart ?? ""}` : "",
   };
   const count = found.length;
   const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
@@ -129,8 +127,11 @@ export function LabReportReview({
   // A date printed that reads two ways is asked over its own rows, as a date of its own: the two days it may
   // be are offered there, and the page's day is asked only for rows with no such date.
   const asked = new Set(dayless.flatMap((row) => (asksDay(row) ? [row.reading.values.dayAsked] : [])));
-  const undated = dayless.filter((row) => !asksDay(row)).length;
-  const pickDay = (undated > 0 || (!days.length && !asked.size)) && fresh;
+  const unasked = dayless.filter((row) => !asksDay(row));
+  const undated = unasked.length;
+  // Rows whose own dates can't be read are several days': one pick for the page is none of theirs (`dayApart`).
+  const waiting = unasked.filter(({ reading }) => !reading.values.dayApart).length;
+  const pickDay = (waiting > 0 || (!days.length && !asked.size && !undated)) && fresh;
   const offered = offeredDay(found, asked.size > 0);
   // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
   // stored one they are a date of their own, the entry's by a tick.
@@ -219,19 +220,16 @@ export function LabReportReview({
           const ways = dayReadings(dayAsked);
           if (!dayAsked || !ways) return null;
           const { printed } = ways;
-          const picks = [
-            { value: ways.us, way: "us" },
-            { value: ways.dmy, way: "dmy" },
-          ].sort((a, b) => a.value.localeCompare(b.value));
           return {
             key: dayAsked,
             title: printed,
             said: said("labs.askDay", { value: printed }),
             // One answer goes for its own page's dates: another page may be another report's, in another order.
             together: ways.page,
-            picks: picks.map((pick) => ({
-              ...pick,
-              label: formatDate(`${pick.value}T00:00:00Z`, "weekdayYear", "UTC"),
+            picks: dayPicks(ways.ways, latest).map(({ way, day }) => ({
+              value: day,
+              way,
+              label: formatDate(`${day}T00:00:00Z`, "weekdayYear", "UTC"),
             })),
           };
         },
@@ -270,6 +268,7 @@ export function LabReportReview({
               label: said("labs.dayLabel"),
               value: keptDay ?? null,
               settles: "day",
+              isFor: ({ dayApart }) => !dayApart,
               // The report's one printed day, where its other rows have one and no date is still asked about:
               // the pages with none are most often more of the same report, so that day is one tap away.
               ...(offered && {
