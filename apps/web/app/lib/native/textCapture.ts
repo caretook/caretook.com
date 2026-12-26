@@ -249,18 +249,35 @@ const base64Of = (blob: Blob) =>
 
 type ReadStill = { text: StillText } | { failed: true };
 
-/** A photo's text, read on the phone; nothing is kept. */
-export async function readPicture(file: Blob, fast = false): Promise<ReadStill> {
-  if (!isNativeApp()) return { failed: true };
+/** A picture's lines as the phone's reader gives them, not yet turned level; null when it can't be read. */
+export async function readPictureLines(data: string, fast = false): Promise<Seen | null> {
+  if (!isNativeApp()) return null;
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPicture({ data: await base64Of(file), fast, languages: asked() });
-    return "failed" in read
-      ? { failed: true }
-      : { text: { ...read, lines: level(read.lines), pages: 1, pagesRead: 1 } };
+    const read = await TextCapture.readPicture({ data, fast, languages: asked() });
+    return "failed" in read ? null : read;
   } catch {
-    return { failed: true };
+    return null;
   }
+}
+
+/**
+ * A photo's text, read on the phone; nothing is kept. `again`: given the first reading's lines, it may answer
+ * with the page's lines read another way (its small print in bands, `pageStrips.ts`), which then stand.
+ */
+export async function readPicture(
+  file: Blob,
+  fast = false,
+  again?: (first: readonly ScanLine[]) => Promise<ScanLine[] | null>,
+): Promise<ReadStill> {
+  const read = await readPictureLines(await base64Of(file).catch(() => ""), fast);
+  if (!read) return { failed: true };
+  const lines =
+    (await again?.(read.lines).catch((error: unknown) => {
+      console.warn("A photo's second reading failed", errorKind(error));
+      return null;
+    })) ?? read.lines;
+  return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
 }
 
 /** A PDF's text, its first pages only, read on the phone; nothing is kept. */
