@@ -175,6 +175,12 @@ test("one of two is one, and how many there were stays in the note", () => {
     const note = action?.type === "logDose" ? action.note : null;
     expect(note, line).toMatch(/1 (?:out )?of (?:the |her )?[23]/);
   }
+  for (const line of [
+    "one of two metformin given",
+    "gave mom 1 of 2 metformin",
+    "gave only 1 of 2 metformin",
+  ])
+    expect(doses(line)[0]?.[1], line).toMatch(/^(?:1|one) tablet$/);
   // A dose's place among several is no count.
   expect(doses("gave metformin 2 of 3 doses")).not.toEqual([[MET, "2 tablets"]]);
 });
@@ -241,7 +247,25 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
     expect(amountOf(line), line).toBe("30 ml");
   for (const after of ["am dose", "pm", "lunch", "lunch at 12", "empty stomach", "bottle is almost empty"])
     expect(amountOf(`gave lactulose 20 ml ${after}`), after).toBe("20 ml");
-  expect(amountOf("gave lactulose with 20 ml dose")).toBe("20 ml");
+  for (const line of [
+    "with 20 ml dose",
+    "with 20 ml po",
+    "with 20 ml daily",
+    "in 20 ml syringe",
+    "20 ml juice",
+  ])
+    expect(amountOf(`gave lactulose ${line}`), line).toBe("20 ml");
+  for (const drink of [
+    "and 240 ml water",
+    ", 30 ml water",
+    "30 ml water flush",
+    "1 tbsp applesauce",
+    "and 45 g lunch",
+  ]) {
+    expect(amountOf(`gave metformin 1 tablet ${drink}`), drink).toBe("1 tablet");
+    expect(amountOf(`gave lactulose 20 ml ${drink}`), drink).toBe("20 ml");
+  }
+  expect(amountOf("gave metformin with about 100 ml water")).toBe("2 tablets");
   expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
 });
 
@@ -254,7 +278,8 @@ test("a reading said before its label is kept when a small number in words follo
     );
   for (const line of [
     ...["142 weight one pound down", "142 weight three days ago", "72 heart rate two times today"],
-    ...["98.6 temp two loose stools", "101 temp one metformin given"],
+    ...["98.6 temp two loose stools", "101 temp one metformin given", "16 respirations nine pm"],
+    ...["220 glucose forty five carbs", "150 weight one hundred fifty two last week"],
   ])
     expect(vitals(line), line).toHaveLength(1);
 });
@@ -264,6 +289,7 @@ test("a later piece about doses to come, stock, meals or hours leaves a sure amo
     ...["will give 2 more at 8", "can have 2 more at 8", "one more tomorrow", "2 more pills left"],
     ...["need 2 more tablets from pharmacy", "lunch half eaten", "breakfast 1/2 eaten", "make dinner for 4"],
     ...["make 2 calls", "actually has 2 bruises", "nurse here 1-3", "napped from 1-3"],
+    ...["next dose 2 tablets at 8", "2 tablets due at 8", "10 pills in the bottle", "dropped 1 tablet"],
   ])
     expect(doses(`gave metformin 1 tablet, ${after}`), after).toEqual([[MET, "1 tablet"]]);
   for (const after of [
@@ -271,6 +297,7 @@ test("a later piece about doses to come, stock, meals or hours leaves a sure amo
     "actually gave 2",
     "at lunch 2 more tablets",
     "Will gave another half",
+    "actually mom took 2",
   ])
     expect(doses(`gave metformin 1 tablet, ${after}`), after).toEqual([[MET, "asks"]]);
 });
