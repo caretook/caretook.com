@@ -546,7 +546,11 @@ describe("a long report", () => {
 
 describe("Scan report, in the phone app", () => {
   /** A photo of a made-up report, as the phone's reader gives it. */
-  const photoOf = async (id: string, said: (text: string) => string = (text) => text) => {
+  const photoOf = async (
+    id: string,
+    said: (text: string) => string = (text) => text,
+    input = "[data-scan-photo]",
+  ) => {
     const printed = LAB_PAGES.find((one) => one.id === id)!.lines;
     capture.still = {
       lines: photographed(printed, 0.1, 0.0002).map((line) => ({ ...line, text: said(line.text) })),
@@ -560,9 +564,9 @@ describe("Scan report, in the phone app", () => {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     const files = new DataTransfer();
     files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
-    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
-    input.files = files.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    const field = await found(() => document.querySelector<HTMLInputElement>(input));
+    field.files = files.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
     await found(() => document.querySelector("[data-scan-taken]"));
   };
   const inScan = (name: string) =>
@@ -582,6 +586,21 @@ describe("Scan report, in the phone app", () => {
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
   };
+
+  test("the PDF leads and is a file of its own, and a picture the person has is read like a photo taken", async () => {
+    await openOffered();
+    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    // Nothing is read or kept yet, so there is nothing to be done with.
+    expect(inScan("Done").query()).toBeNull();
+    // Asked for with a picture too, a phone opens a menu of photos before its files.
+    const pdf = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+    expect(pdf.accept).toBe("application/pdf");
+    await photoOf(TABLE, undefined, "[data-scan-picture]");
+    // The next page may be a PDF as well.
+    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    await userEvent.click(inScan("Done"));
+    await expect.poll(() => rows().length).toBe(6);
+  });
 
   // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
   test("another page of the same day's report grows the one report, which still goes into this entry", async () => {

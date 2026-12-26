@@ -47,6 +47,8 @@ export const scan = defineNamespace("scan", {
   cancel: "Cancel",
   file: "Photo or PDF",
   photo: "Take a photo",
+  // Beside "Choose a PDF" where the PDF leads (a lab report): a photo or screenshot the person has.
+  pickPhoto: "Pick a photo",
   // Over the live camera when it sees a whole page, with `photo` as the way on.
   // The camera's switch, and what its box says before anything is read.
   kind: {
@@ -93,6 +95,9 @@ export const scan = defineNamespace("scan", {
     // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
     dropPdf: "Paste it, or drop a PDF here",
     orPdf: "Paste it, or choose a PDF",
+    // Where the PDF leads (a lab report).
+    pdfFirstDrop: "Drop the PDF here, or paste it",
+    pdfFirst: "Choose the PDF, or paste it",
     orFile: "Paste it, or choose a file",
     only: "Paste it here",
     starts: "Reading starts by itself.",
@@ -253,7 +258,7 @@ export const scan = defineNamespace("scan", {
     paste: "Paste a report",
     title: "Scan a lab report",
     sheet: "Add from a lab report",
-    how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
+    how: "The PDF from your portal reads best.",
     nothing: "No lab results found in this.",
     found: "Results found",
     // The line under the review's title: which day the results go under.
