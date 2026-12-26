@@ -103,8 +103,9 @@ export function DisplayScan({
   onSaved?: (count: number) => void;
   /**
    * For a place that may close for a while and come back (Jot, for a medicine's full form): whose photos these
-   * are. Closed that way (`leaveDisplaysFor`), the photos still to check are set aside under it, in memory, and
-   * taken up again when the place is back; closed any other way they go, as everywhere.
+   * are. Closed that way (`leaveDisplaysFor`), the photos are set aside under it, in memory, with what the
+   * person did so far (those taken out, the numbers typed), and taken up again when the place is back; closed
+   * any other way they go, as everywhere.
    */
   aside?: string;
   children: (open: () => void, door: DisplayDoor) => ReactNode;

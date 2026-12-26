@@ -140,17 +140,23 @@ test("photos set aside are saved once the place is back, and a plain close keeps
     .click();
   await button("Take another").click();
   await expect.poll(strip).toBe(1);
+  // One more photo, still being read when the place closes for a while; its read ends while it is away.
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
   leaveDisplaysFor(WHOSE);
   await first.close();
+  phone.reads[2]?.(cuff({ systolic: 124, diastolic: 81 }));
 
-  // Back, the photo taken out stays out and the number typed is the one saved.
+  // Back, the photo taken out stays out, and Save takes the number typed and the reading that ended meanwhile.
   const back = await host(WHOSE);
-  await expect.poll(strip).toBe(1);
+  await expect.poll(strip).toBe(2);
   await button("host done").click();
   await button(/^Save/).click();
   await expect.poll(() => back.length).toBe(1);
-  expect(back[0]).toHaveLength(1);
-  expect(JSON.stringify(back[0])).toContain("77");
+  const numbers = back[0]?.map(({ readings }) => readings.map((one) => JSON.stringify(one)).join(" "));
+  expect(numbers).toHaveLength(2);
+  expect(numbers?.[0]).toMatch(/118.*77/);
+  expect(numbers?.[1]).toMatch(/124.*81/);
   await expect.poll(strip).toBe(0);
   // One more photo, and the place closed with no word that it is coming back: gone.
   await button("host photo").click();
