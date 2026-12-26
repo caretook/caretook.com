@@ -1228,26 +1228,25 @@ export const missedRows = (
 // ---------------------------------------------------------------------------
 
 /**
- * A prescription's number after its label, as source: "Rx# 4410021", "Prescription no. 4410021-00". Five to nine
- * digits: a shop's own number ("RX #114"), an entry's ("Rx 2."), a phone's and an amount are none.
+ * A prescription's number after its label: "Rx# 4410021", "Prescription no. 4410021-00". Six to nine digits: a
+ * shop's own number ("RX #10114"), an entry's ("Rx 2."), a long phone's and an amount are none.
  */
-const RX_SAID =
-  "(?<![\\p{L}\\p{N}])(?:rx|prescription|receta)\\s*(?:#|no\\b\\.?|n[º°]\\.?|num\\b\\.?|number|nbr\\b\\.?|n[uú]mero)?\\s*[:#]?\\s*" +
-  "([a-z]?\\d{5,9}[a-z]?)(?:-\\d{1,5})?(?![\\p{L}\\p{N}]|[-.,/]\\d|\\s*(?:iu|ui|units?|unidades|mc?g)\\b)";
-const RX_NUMBER = new RegExp(RX_SAID, "iu");
-/** What stands before a number that isn't one of this medicine's: "no longer Rx 4410021", "non-prescription 12345". */
+const RX_NUMBER = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:rx|prescription|receta)\\s*(?:#|no\\b\\.?|n\\.?\\s?[º°]\\.?|num\\b\\.?|number|nbr\\b\\.?|n[uú]mero)?\\s*[:#]?\\s*" +
+    "([a-z]?\\d{6,9}[a-z]?)(?:-\\d{1,5})?(?![\\p{L}\\p{N}]|[-.,/]\\d|\\s*(?:iu|ui|units?|unidades|mc?g)\\b)",
+  "iu",
+);
+/** What stands before a number that isn't one of this medicine's now: "no longer Rx 4410021", "call Rx 5550100". */
 const RX_DENIED =
-  /(?:(?<![\p{L}])(?:no|not|non|never|longer|was|formerly|previously|sin|nunca|antes)|n['’]t)\W*$/iu;
-/** The number a medicine's own line says, wherever on it. */
-const rxNumberOn = (line: string) => {
-  const found = RX_NUMBER.exec(line);
-  return found && !RX_DENIED.test(line.slice(0, found.index)) ? found[1]! : null;
-};
+  /(?:(?<![\p{L}])(?:no|not|non|never|longer|was|old|prior|former|formerly|previous|previously|replaces|replaced|replacing|instead of|call|phone|sin|nunca|antes|anterior|reemplaza|en lugar de|llame)|n['’]t)\W*$/iu;
+/** A line that says its medicine is bought without a prescription, whatever number stands on it. */
+const SAYS_OTC =
+  /\b(?:otc|over the counter|non ?prescription|without a prescription|venta libre|sin receta)\b/;
 /** A column's name for it. "Prescription" alone is the medicine's column. */
 const RX_HEAD =
   /^(?:rx(?: (?:number|no|num|nbr))?|prescription (?:number|no|num|nbr)|(?:numero|num|no) de receta)$/;
 /** What such a column holds for a row: the number and nothing else. A day or a count is none. */
-const RX_CELL = /^\s*(?:rx\b)?\s*#?\s*([a-z]?\d{5,9}[a-z]?(?:-\d{1,5})?|\d{4}-\d{4})\s*$/i;
+const RX_CELL = /^\s*(?:rx\b)?\s*#?\s*([a-z]?\d{6,9}[a-z]?(?:-\d{1,5})?|\d{4}-\d{4})\s*$/i;
 /**
  * The rows, each with its prescription's number as a quiet value, where its own line or its table's Rx column says
  * one. Read last, over rows already made: it changes no other value and no doubt, and nothing reads it but the
@@ -1255,14 +1254,22 @@ const RX_CELL = /^\s*(?:rx\b)?\s*#?\s*([a-z]?\d{5,9}[a-z]?(?:-\d{1,5})?|\d{4}-\d
  * medicine's as much as the last's) and a heading that says a type ("Vitamins") tell nothing: four tries at
  * reading how far those reach each typed some medicine wrong.
  */
-const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] => {
+const typeTold = (
+  text: ScanText,
+  rows: readonly ScanRow<ListedField>[],
+  { matchName, genericOf }: ListLists,
+): ScanRow<ListedField>[] => {
   const flat = (line: string) => line.replace(/\s+/g, " ").trim();
   /**
    * A row's own lines: the one that says its name, or the one it opens on where that is printed another way
-   * ("Omeprazol"), and those of the other entries made one row with it.
+   * ("Omeprazol"), and those of the other entries made one row with it. Where two rows are one medicine each
+   * holds the other's lines too, after its own ("ibuprofen 800 mg" by prescription, "200 mg" without): only the
+   * line it opens on is surely its.
    */
-  const own = rows.map(({ source, reading: { values } }) => {
+  const own = rows.map(({ source, reading: { values } }, i) => {
     const lines = source.split("\n").map(flat);
+    if (values.name && rows.some(({ reading }, j) => j !== i && reading.values.name === values.name))
+      return new Set(lines.slice(0, 1));
     const has = (line: string, name: readonly string[]) => {
       const said = new Set(words(line));
       return name.length > 0 && name.every((word) => said.has(word));
@@ -1274,16 +1281,23 @@ const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRo
   });
   /** The number each table's row has in the column for it, by the row's whole line. */
   const inColumn = new Map<string, string>();
+  const sources = new Set(rows.flatMap(({ source }) => source.split("\n").map(flat)));
   let column: PagePlace | null = null;
+  let width = 0;
   for (const row of pageRows(text)) {
     if (headerOf(row)) {
+      width = row.cells.length;
       const rx = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
       column = rx < 0 ? null : row.places[rx]!;
       continue;
     }
+    // A line between tables ends the column.
+    if (row.cells.length === 1 && !sources.has(flat(row.text))) column = null;
     const place = column;
+    // A pasted row short of a cell has the ones after it in the wrong columns.
     const cell =
       place &&
+      (row.cells.length >= width || row.cells.every(({ box }) => box)) &&
       row.cells.find(
         ({ text }, c) =>
           RX_CELL.test(text) &&
@@ -1291,12 +1305,36 @@ const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRo
       );
     if (cell) inColumn.set(flat(row.text), RX_CELL.exec(cell.text)![1]!);
   }
+  /** The number a medicine's own line says, wherever on it, unless another medicine is named just before it. */
+  const numberOn = (
+    line: string,
+    { name, nameRead, strength }: ScanRow<ListedField>["reading"]["values"],
+  ) => {
+    const found = RX_NUMBER.exec(line);
+    if (!found) return null;
+    const before = line.slice(0, found.index);
+    if (RX_DENIED.test(before)) return null;
+    const mine = new Set(words(`${name ?? ""} ${nameRead ?? ""}`));
+    const generic = name && (genericOf(name) ?? name);
+    const amount = /\d+/.exec(strength ?? "")?.[0];
+    const after = amount ? before.slice(before.indexOf(amount) + 1) : before;
+    const another = words(after).some((word) => {
+      const listed = word.length < 4 || mine.has(word) ? null : matchName(word);
+      return listed !== null && (genericOf(listed) ?? listed) !== generic;
+    });
+    return another ? null : found[1]!;
+  };
   return rows.map((row, i) => {
     // A line two medicines share says a number of either.
-    const lines = [...own[i]!].filter((line) =>
-      rows.every(({ reading }, j) => !own[j]!.has(line) || reading.values.name === row.reading.values.name),
+    const lines = [...own[i]!].filter(
+      (line) =>
+        rows.every(
+          ({ reading }, j) => !own[j]!.has(line) || reading.values.name === row.reading.values.name,
+        ) && !SAYS_OTC.test(words(line).join(" ")),
     );
-    const rxNumber = lines.map((line) => inColumn.get(line) ?? rxNumberOn(line)).find(Boolean);
+    const rxNumber = lines
+      .map((line) => inColumn.get(line) ?? numberOn(line, row.reading.values))
+      .find(Boolean);
     return rxNumber
       ? { ...row, reading: { ...row.reading, values: { ...row.reading.values, rxNumber } } }
       : row;
@@ -1365,7 +1403,11 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
           ? said(row.reading.values.name) === said(values.name)
           : said(row.reading.values.strength) === said(values.strength)),
     );
-  return typeTold(text, [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))]);
+  return typeTold(
+    text,
+    [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))],
+    lists,
+  );
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */

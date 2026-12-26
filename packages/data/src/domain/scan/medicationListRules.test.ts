@@ -48,6 +48,7 @@ describe("what tells a list row's type", () => {
       "Omeprazole 20 mg capsule Rx# 4410021-12345",
       "Omeprazole 20 mg capsule Rx Nbr: 4410021",
       "Omeprazol 20 mg cápsula Rx# 4410021",
+      "Omeprazole 20 mg capsule - Receta N.º 4410021",
     ])
       expect(
         told(line).map(({ rxNumber, type }) => [rxNumber, type]),
@@ -58,6 +59,12 @@ describe("what tells a list row's type", () => {
       "Omeprazole 20 mg - non-prescription 12345",
       "Omeprazole 20 mg capsule, was Rx# 4410021, now OTC",
       "Omeprazole 20 mg - Rx 8005550100",
+      "Omeprazole 20 mg capsule Rx# 4410021 discontinued, now OTC",
+      "Omeprazole 20 mg capsule OTC (old Rx# 4410021)",
+      "Omeprazole 20 mg capsule - venta libre, reemplaza receta 4410021",
+      "Omeprazole 20 mg capsule - Corner Drug Rx 10114",
+      "Omeprazole 20 mg capsule - call Rx 5550100",
+      "Omeprazole 20 mg capsule - take 1 capsule daily with warfarin Rx# 4410021",
       "Rx 1. Omeprazole 20 mg capsule - take 1 capsule daily",
     ])
       expect(
@@ -86,6 +93,27 @@ describe("what tells a list row's type", () => {
     ]);
   });
 
+  it("gives no number to the other row of the same medicine, by prescription and without", () => {
+    const next = "Lisinopril 10 mg tablet Rx# 4410022 - take 1 tablet daily";
+    for (const lines of [
+      ["Omeprazole 40 mg capsule Rx# 4410021 - take 1 capsule daily", next, "Over the counter", O],
+      [O, next, "STOP taking:", "Omeprazole 40 mg capsule Rx# 4410021"],
+      [
+        "Medication\tDirections\tRx #",
+        "Omeprazole 40 mg\tTake 1 daily\t4410021",
+        "Omeprazole 20 mg\tTake 1 daily\tOTC",
+      ],
+    ]) {
+      const target20 = target
+        .readRows({ lines: typed(...lines), barcodes: [] })
+        .filter(({ reading: { values } }) => values.name === "Omeprazole" && values.strength === "20 mg");
+      expect(
+        target20.map(({ reading }) => target.toDraft(reading).type),
+        lines.join(" / "),
+      ).toEqual([null]);
+    }
+  });
+
   it("reads a table's Rx column for each row, and only a number alone: no day, no count, no other column's cell", () => {
     const cells = (...lines: string[]) => told(...lines).map(({ rxNumber, type }) => [rxNumber, type]);
     expect(
@@ -109,6 +137,10 @@ describe("what tells a list row's type", () => {
         cells("Medication\tRx #", `Omeprazole 20 mg\t${cell}`).map(([, type]) => type),
         cell,
       ).toEqual(["prescription"]);
+    // A pasted row that lost its empty cell: the phone after it is no number of its.
+    expect(
+      cells("Medication\tDirections\tRx #\tPharmacy phone", "Aspirin 81 mg\tTake 1 tablet daily\t5550100"),
+    ).toEqual([[null, null]]);
     expect(cells("Medication\tDirections\tRx", "Omeprazole 20 mg\tTake 1 daily\t1000")).toEqual([
       [null, null],
     ]);
