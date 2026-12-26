@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { jot } from "@caretook/data/i18n";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { textOf } from "~/lib/i18n/text";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_GROUP } from "../../../test/fixtures";
+import { PROBE } from "../../../test/probe";
+import { JOT } from "./quickEntryCopy";
+import { boxChunk } from "./useQuickEntryPart";
+
+// Jot tapped before its box has loaded (`useQuickEntryPart`): the window and a field are there on the tap, and
+// what is typed meanwhile is the box's. The box's chunk is held here until a test lets it come.
+
+const load = boxChunk.load;
+let asks: { come: () => void; fail: () => void }[] = [];
+beforeEach(() => {
+  asks = [];
+  boxChunk.loaded = null;
+  boxChunk.load = () =>
+    new Promise<void>((resolve, reject) =>
+      asks.push({ come: resolve, fail: () => reject(new Error("no chunk")) }),
+    ).then(load);
+});
+afterEach(() => {
+  boxChunk.load = load;
+  closeQuickEntry();
+  window.reloadOnReturn = false;
+});
+
+const jotButton = () => page.getByRole("button", { name: JOT, exact: true });
+const sheet = () => page.getByRole("dialog", { name: JOT });
+const field = () => sheet().getByRole("textbox", { name: "What happened?" });
+/** The box itself, not the field that stands in for it. */
+const boxIsHere = () => !!document.querySelector("[role=dialog] section[data-quick-entry]");
+const cardKinds = () =>
+  [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-quick-card]")].map(
+    (c) => c.dataset.quickCard,
+  );
+
+const openPage = async () => {
+  await renderWithDevice({ route: PROBE, url: `/app/groups/${TEST_GROUP.id}/contacts`, frame: true });
+  await expect.element(jotButton()).toBeVisible();
+};
+/** The tap, then React's flush of it (a microtask), with no frame run yet. */
+const tapJot = async () => {
+  jotButton()
+    .element()
+    .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await Promise.resolve();
+};
+
+test("a box that can't load says so, keeps what was typed and is asked for again", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  await expect.poll(() => asks.length).toBe(1);
+  asks[0]!.fail();
+  const why = sheet().getByText(textOf(jot)("box.failed"));
+  await expect.element(why).toBeVisible();
+  await expect.element(field()).toHaveValue("bp 120/80");
+
+  await userEvent.click(sheet().getByRole("button", { name: "Try again" }));
+  await expect.poll(() => asks.length).toBe(2);
+  await expect.element(why).not.toBeInTheDocument();
+  asks[1]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await expect.poll(cardKinds).toEqual(["vital"]);
+});
+
+test("the field is there and focused on the tap; the box takes over its line, its focus and its cursor", async () => {
+  await openPage();
+  await tapJot();
+  expect(document.activeElement).toBe(field().element());
+  expect(boxIsHere()).toBe(false);
+  await userEvent.keyboard("bp 1280{ArrowLeft}{ArrowLeft}");
+
+  asks[0]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  expect(document.activeElement).toBe(field().element());
+  await userEvent.keyboard("0/");
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await expect.poll(cardKinds).toEqual(["vital"]);
+
+  // The next open is a new line.
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await tapJot();
+  expect(boxIsHere()).toBe(true);
+  await expect.element(field()).toHaveValue("");
+});

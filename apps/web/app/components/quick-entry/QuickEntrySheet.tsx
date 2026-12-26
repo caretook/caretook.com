@@ -1,8 +1,12 @@
 import type { RefObject } from "react";
+import type { OpeningCaret } from "./QuickEntryOpening";
+import type { QuickEntryStart } from "./useQuickEntry";
+import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
 import { jotMode } from "~/lib/assistant/jotMode";
@@ -16,14 +20,14 @@ import {
   useQuickEntryOffered,
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
-import { useWaitingScans } from "~/lib/scan/waitingScans";
-import { QuickEntryBox } from "./QuickEntryBox";
+import { startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
-import { useQuickEntryAsk } from "./QuickEntryTips";
+import { QuickEntryOpening } from "./QuickEntryOpening";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 import { isSamePage } from "@caretook/ui";
-import { useQuickEntryReads } from "./useQuickEntryReads";
+import { useQuickEntryAsk } from "./useQuickEntryAsk";
+import { useQuickEntryPart } from "./useQuickEntryPart";
 import { useQuickEntryWarm } from "./useQuickEntryWarm";
 import { useOpeningTapGuard } from "./useOpeningTapGuard";
 
@@ -57,6 +61,11 @@ import { useOpeningTapGuard } from "./useOpeningTapGuard";
  * renders the box twice. Opening them on the tap had PowerSync look up each
  * query's tables, then run them, one at a time: the names, passes and
  * suggestions came in most of a second after the window.
+ *
+ * The box itself, with the parser and the scanner's code, is a chunk of its
+ * own asked for at that same moment (`useQuickEntryPart`), so a group page
+ * doesn't wait for it. A tap before it is here opens the window on a plain
+ * field (`QuickEntryOpening`), whose line and cursor the box takes over.
  */
 export function QuickEntrySheet() {
   const shown = useQuickEntryOpen();
@@ -87,11 +96,19 @@ export function QuickEntrySheet() {
   return warm ? <ReadySheet shown={shown} field={field} /> : null;
 }
 
-/** The sheet with its box's reads held, open or not. */
+const NOTHING: QuickEntryStart = { text: "", startedAt: null };
+
+/** The sheet, open or not, with its box's reads held once the box has loaded. */
 function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTextAreaElement | null> }) {
   const group = useGroup();
   const { units } = useCachedSettings(group.userId);
-  const reads = useQuickEntryReads(group.id);
+  const { part, failed, retry } = useQuickEntryPart(true);
+  const [reads, setReads] = useState<QuickEntryReads | null>(null);
+  const [line, setLine] = useState(NOTHING);
+  // As the box: a pasted page waits under it, for whoever may add what it holds.
+  const listScan = useFlag("listScan");
+  const takes = group.canWrite && listScan;
+  const caret = useRef<OpeningCaret>(null);
   const ask = useQuickEntryAsk(field);
   // The plain box has no tips, so its title is only a title.
   const tips = jotMode(useLanguage()) === "parse";
@@ -106,28 +123,56 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     if (shown) {
       ask.reset();
       setFull(holds);
+      setLine(NOTHING);
+      if (failed) retry();
     }
   } else if (shown && holds && !full) setFull(true);
+  const boxed = !!part && !!reads;
+  // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
+  useLayoutEffect(() => {
+    const at = caret.current;
+    caret.current = null;
+    if (!shown || !boxed || !at) return;
+    field.current?.focus({ preventScroll: true });
+    field.current?.setSelectionRange(at.start, at.end);
+  }, [shown, boxed, field]);
   return (
-    <Sheet
-      isOpen={shown}
-      onOpenChange={(next) => !next && closeQuickEntry()}
-      title={JOT}
-      titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
-      placement={full ? "full" : "center"}
-      outsideCloses={!full}
-      inset={full ? undefined : "narrow"}
-    >
-      <QuickEntryBox
-        groupId={group.id}
-        units={units}
-        fieldRef={field}
-        reads={reads}
-        onSaved={closeQuickEntry}
-        ask={ask}
-        full={full}
-        onDone={closeQuickEntry}
-      />
-    </Sheet>
+    <>
+      {part && <part.QuickEntryReadsHeld groupId={group.id} onReads={setReads} />}
+      <Sheet
+        isOpen={shown}
+        onOpenChange={(next) => !next && closeQuickEntry()}
+        title={JOT}
+        titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
+        placement={full ? "full" : "center"}
+        outsideCloses={!full}
+        inset={full ? undefined : "narrow"}
+      >
+        {part && reads ? (
+          <part.QuickEntryBox
+            groupId={group.id}
+            units={units}
+            fieldRef={field}
+            reads={reads}
+            start={line}
+            onSaved={closeQuickEntry}
+            ask={ask}
+            full={full}
+            onDone={closeQuickEntry}
+          />
+        ) : (
+          <QuickEntryOpening
+            fieldRef={field}
+            caretRef={caret}
+            plain={!tips}
+            line={line}
+            onLine={setLine}
+            onPage={takes ? (text) => void startScan(group.id, group.userId, { text }) : undefined}
+            failed={failed}
+            onRetry={retry}
+          />
+        )}
+      </Sheet>
+    </>
   );
 }
