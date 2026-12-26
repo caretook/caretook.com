@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 
 import { useEffect } from "react";
 import { Outlet, redirect, useLocation, useNavigate } from "react-router";
-import { QuickEntrySheet } from "~/components/quick-entry";
+import { QuickEntrySheet } from "~/components/quick-entry/QuickEntrySheet";
 import { getGroup, GroupProvider, setGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { MemberLooksProvider } from "~/lib/care-groups/useMemberLooks";

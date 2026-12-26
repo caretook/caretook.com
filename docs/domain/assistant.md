@@ -22,11 +22,11 @@
 - **Preview wording** (`actionPreview`, `whenText`): connectors' too.
 - **The box** (`components/quick-entry/`; card rules in `quickEntryCards.ts`):
   - Enter saves. A card per part: a badge (`[data-quick-kind]`), "Make it a note" / "Make it an event", same-kind alternatives Edit, Remove. Notices (`doseWarnings`) follow the title.
-  - **Edit:** vitals and symptoms open the add sheet, todos theirs, doses the Dose sheet (`draftState`). Notes and events save and open.
+  - **Edit** opens the kind's sheet (`draftState`); notes and events save and open.
   - A near-match symptom saves as the closest name (`withSymptomGates`).
-- **The tips** (`QuickEntryTips`): first three focuses, until X; ? (field's row, sheet's title) opens them; their link, a tab.
+- **The tips** (`QuickEntryTips`): first three focuses, until X; ? opens them.
 - **Suggestions:** none while empty. Sparkles Popover: the due pass, "Usual around now" (`usualAtHour`), recent lines. Typing: "Matching names" (`completeName`); Tab completes or focuses the first chip.
-- **Recent lines:** last 8 per user, group (`recentLineFor`: no notes, events); `wipeDevice()` clears.
+- **Recent lines:** last 8 per user, group (no notes, events); `wipeDevice()` clears.
 - **Passes:** `givePass` (`{ passId, occurredAt }`) logs a pass like Given all: "gave evening meds", "gave all" (`context.passes`, longest name wins); "gave meds" picks one with something left; `open: 0` blocks (`context.openAt`). The runner and a later dose's notice plan it (`givenInBatch`); refuses gone, empty or given. An `asNeeded` one only by name, at the typed time, if not empty or given that minute. The server locks `pass:<id>@<minute>`.
 - **Todos:** `addTodo` (a time or `repeatRule` needs `dueOn`) comes from a leading kind word (todo, task…), `t:`, a note line ahead or a repeat. note/event cues keep the line whole (`KIND_CUE`). "for Sam"/"@Sam" match `context.members`. Written by `plannedTodo`; Undo removes it.
 - **Repeats** (`quickEntryRepeat.ts`): daily, every (other / N) days, weekdays, every N weeks "on <days>", monthly "on the 15th"; 1–99. A repeat line is a todo (0.85) unless the rest reads as another log (≥ 0.5) or a new medication/provider. A strong event (≥ 0.8) stays first (`REPEATING_EVENT_MESSAGE`), the todo second.
@@ -34,6 +34,6 @@
 - **After save:** one note or event opens its page's empty field (`quickEntryLanding.ts`); your first note in the group stays put (`staysPut`).
 - **The draft:** the first new medication or provider (`quickEntryNewItem.ts`; writers only), else the first event with a provider and no text (`markDraft`). Save writes the other cards, then opens it (an `EventDraft` in history). See [live-notes](live-notes.md).
 - **Undo after Save** (20 s) soft-deletes it.
-- **Commands** (`readCommand`, `quickEntryGoTo.ts`): read whole before splitting; device only. go to / jump to / show + a day (**viewer's** zone; future blocked) or + a page (`QUICK_ENTRY_PAGES`); a whole line in `HELP_PHRASES` is the cheat sheet; `NEW_TAB_PHRASES` set `newTab`. `runCommand` opens the URL.
-- **The sheet** (`QuickEntrySheet`): the box in a `Sheet` (`openQuickEntry`; iPhone focus: `afterSheetPaints`); Save closes it ([lines](scan-pages.md) no), Undo in its toast, not a Given all's. Keys: `/` outside a field, Cmd/Ctrl+K, where the button shows, not in a layer. **Readers** (`!canLog`): only `READER_REFUSAL`.
+- **Commands** (`readCommand`, `quickEntryGoTo.ts`): read whole before splitting; device only. go to / jump to / show + a day (**viewer's** zone; future blocked) or + a page (`QUICK_ENTRY_PAGES`); a whole line in `HELP_PHRASES` is the cheat sheet; `NEW_TAB_PHRASES` set `newTab`.
+- **The sheet** (`QuickEntrySheet`): the box in a `Sheet` (`openQuickEntry`; iPhone focus: `afterSheetPaints`); the box, parser and scanner load after the page (`useQuickEntryPart`): the group layout imports none; a tap before types in `QuickEntryOpening`; Save closes it ([lines](scan-pages.md) no), Undo in its toast, not a Given all's. Keys: `/` outside a field, Cmd/Ctrl+K, where the button shows, not in a layer. **Readers** (`!canLog`): only `READER_REFUSAL`.
 - **Page context** (`pageContextFor` → `context.page`): a provider's page links a note or event naming none, a visit verb their event; a medication's page makes a dose line naming none ("gave 1", "skipped") its dose. A named one wins.

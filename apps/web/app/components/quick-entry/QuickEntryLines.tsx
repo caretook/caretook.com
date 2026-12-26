@@ -24,7 +24,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
-import { noteWords, plainParts } from "~/lib/assistant/jotMode";
+import { noteWords, plainParts } from "~/lib/assistant/plainNote";
 import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
 import { withoutDraft } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";

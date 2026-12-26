@@ -162,6 +162,8 @@ describe("a draft's first save under Jot", () => {
     await openJot();
     await begun();
     await userEvent.keyboard("n: Went for");
+    // The box itself, once it has loaded, not the field that stood in for it (`QuickEntryOpening`).
+    await found(() => document.querySelector("section[data-quick-entry]"));
     const box = BOX();
     const sheets = watchSheets();
     release();

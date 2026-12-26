@@ -27,10 +27,10 @@ declare global {
     /** How many chunks the page does without are loading. */
     optionalChunks?: number;
     /**
-     * A part of the frame that works unseen gave up loading (`LayoutChunk`): the page reloads the next time
-     * it's shown again with nothing open or typed (lib/sync/resumeCheck.ts).
+     * How many parts gave up loading (`LayoutChunk`'s, which work unseen, and Jot's box): while any has, the
+     * page reloads the next time it's shown again with nothing open or typed (lib/sync/resumeCheck.ts).
      */
-    reloadOnReturn?: boolean;
+    reloadOnReturn?: number;
   }
 }
 

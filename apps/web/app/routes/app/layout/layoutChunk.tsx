@@ -46,7 +46,8 @@ export function LayoutChunk<P extends object>({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gaveUp = false;
     const giveUp = (on: boolean) => {
-      if (gaveUp !== on) window.reloadOnReturn = gaveUp = on;
+      if (gaveUp !== on) window.reloadOnReturn = (window.reloadOnReturn ?? 0) + (on ? 1 : -1);
+      gaveUp = on;
     };
     const stop = () => {
       clearTimeout(timer);

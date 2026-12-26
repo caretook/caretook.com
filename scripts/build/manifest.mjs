@@ -9,7 +9,7 @@
 //
 // Groups: `entry` (the client entry), `root` (entry + the root route) and `app`
 // (root + the /app layout and its ancestors): what a first visit to /app loads.
-// `group` adds the group layout: Jot's and the scan's helpers, which `app` doesn't hold (B-3825).
+// `group` adds the group layout, which `app` doesn't hold (B-3825); Jot's box and the scan's code load after it (B-4083).
 // Then the public pages (B-966): `home` (/) and `sign-in`, each with its
 // ancestors, and `public`: what any public page loads (every route
 // chunks.mjs's routeKind doesn't count as the app's, with its ancestors).

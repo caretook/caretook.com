@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { jot } from "@caretook/data/i18n";
+import { anyUnsaved } from "~/lib/app-shell/unsaved";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { textOf } from "~/lib/i18n/text";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_GROUP } from "../../../test/fixtures";
+import { pasteText } from "../../../test/pasteText";
+import { PROBE } from "../../../test/probe";
+import { JOT } from "./quickEntryCopy";
+import { boxChunk } from "./useQuickEntryPart";
+
+// Jot tapped before its box has loaded (`useQuickEntryPart`): the window and a field are there on the tap, and
+// what is typed meanwhile is the box's. The box's chunk is held here until a test lets it come.
+
+const load = boxChunk.load;
+let asks: { come: () => void; fail: () => void }[] = [];
+beforeEach(() => {
+  asks = [];
+  // A box that can't load is logged.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  boxChunk.loaded = null;
+  boxChunk.load = () =>
+    new Promise<void>((resolve, reject) =>
+      asks.push({ come: resolve, fail: () => reject(new Error("no chunk")) }),
+    ).then(load);
+});
+afterEach(() => {
+  boxChunk.load = load;
+  closeQuickEntry();
+  dropWaitingScans();
+  vi.restoreAllMocks();
+});
+
+/** Its name says too when something waits in Jot. */
+const jotButton = () => page.getByRole("button", { name: new RegExp(`^${JOT}(,|$)`) });
+const sheet = () => page.getByRole("dialog", { name: JOT });
+const field = () => sheet().getByRole("textbox", { name: "What happened?" });
+/** The box itself, not the field that stands in for it. */
+const boxIsHere = () => !!document.querySelector("[role=dialog] section[data-quick-entry]");
+const cardKinds = () =>
+  [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-quick-card]")].map(
+    (c) => c.dataset.quickCard,
+  );
+
+const openPage = async () => {
+  await renderWithDevice({ route: PROBE, url: `/app/groups/${TEST_GROUP.id}/contacts`, frame: true });
+  await expect.element(jotButton()).toBeVisible();
+};
+/** The tap, then React's flush of it (a microtask), with no frame run yet. */
+const tapJot = async () => {
+  jotButton()
+    .element()
+    .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await Promise.resolve();
+};
+
+test("a box that can't load says so, keeps what was typed and is asked for again", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  await expect.poll(() => asks.length).toBe(1);
+  asks[0]!.fail();
+  const why = sheet().getByText(textOf(jot)("box.failed"));
+  await expect.element(why).toBeVisible();
+  await expect.element(field()).toHaveValue("bp 120/80");
+
+  await userEvent.click(sheet().getByRole("button", { name: "Try again" }));
+  await expect.poll(() => asks.length).toBe(2);
+  await expect.element(why).not.toBeInTheDocument();
+  asks[1]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await expect.poll(cardKinds).toEqual(["vital"]);
+});
+
+test("the field is there and focused on the tap; the box takes over its line, its focus and its cursor", async () => {
+  await openPage();
+  await tapJot();
+  expect(document.activeElement).toBe(field().element());
+  expect(boxIsHere()).toBe(false);
+  await userEvent.keyboard("bp 1280{ArrowLeft}{ArrowLeft}");
+
+  asks[0]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  expect(document.activeElement).toBe(field().element());
+  await userEvent.keyboard("0/");
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await expect.poll(cardKinds).toEqual(["vital"]);
+
+  // The next open is a new line.
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await tapJot();
+  expect(boxIsHere()).toBe(true);
+  await expect.element(field()).toHaveValue("");
+});
+
+const LIST = "Lisinopril 10 mg daily\nMetformin 500 mg twice a day";
+const pasteList = () => pasteText(LIST, field().element());
+
+test("a list pasted before the box fails goes back in the field, and stays there as Jot closes", async () => {
+  await openPage();
+  await tapJot();
+  await pasteList();
+  await expect.element(field()).toHaveValue("");
+  asks[0]!.fail();
+  await expect.element(field()).toHaveValue(LIST);
+
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  // The page waits for a reload, which would lose it.
+  expect(window.reloadOnReturn).toBe(1);
+  expect(anyUnsaved()).toBe(true);
+
+  // Closed again while the box is still being asked for.
+  await tapJot();
+  await expect.element(field()).toHaveValue(LIST);
+  await expect.poll(() => asks.length).toBe(2);
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(anyUnsaved()).toBe(true);
+
+  // Another part of the frame waits for a reload too: the box, once here, leaves it that.
+  window.reloadOnReturn = (window.reloadOnReturn ?? 0) + 1;
+  await tapJot();
+  asks[1]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue(LIST);
+  expect(window.reloadOnReturn).toBe(1);
+  window.reloadOnReturn = 0;
+
+  // The box had it: the next open is a new line.
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(anyUnsaved()).toBe(false);
+  await tapJot();
+  await expect.element(field()).toHaveValue("");
+});
+
+test("a list pasted once the box has failed is the field's own text", async () => {
+  await openPage();
+  await tapJot();
+  asks[0]!.fail();
+  await expect.element(sheet().getByText(textOf(jot)("box.failed"))).toBeVisible();
+  field().element().focus();
+  const pasted = new ClipboardEvent("paste", {
+    bubbles: true,
+    cancelable: true,
+    clipboardData: new DataTransfer(),
+  });
+  pasted.clipboardData!.setData("text/plain", LIST);
+  // Not taken from the browser, which puts it in the field.
+  expect(field().element().dispatchEvent(pasted)).toBe(true);
+});
+
+test("a list pasted before Jot closes, whose box then fails, holds off a reload and is there at the next open", async () => {
+  await openPage();
+  await tapJot();
+  await pasteList();
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  asks[0]!.fail();
+  await expect.poll(() => vi.mocked(console.error).mock.calls.length).toBe(1);
+  expect(window.reloadOnReturn).toBe(1);
+  expect(anyUnsaved()).toBe(true);
+
+  await tapJot();
+  await expect.poll(() => asks.length).toBe(2);
+  asks[1]!.fail();
+  await expect.element(field()).toHaveValue(LIST);
+});
+
+test("a line whose box comes while Jot is fading out is there at the next open", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  // The fade is held until the box is here.
+  const panel = field().element().closest<HTMLElement>("[role=dialog]")!;
+  document.documentElement.style.setProperty("--motion-exit", "1500ms");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => !!panel.closest("[data-closing]")).toBe(true);
+  asks[0]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  expect(panel.closest("[data-closing]")).not.toBeNull();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  document.documentElement.style.removeProperty("--motion-exit");
+
+  await tapJot();
+  await expect.element(field()).toHaveValue("bp 120/80");
+});
