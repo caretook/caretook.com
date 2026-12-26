@@ -382,7 +382,8 @@ export function useScan<Kind extends string>({
     setStopped("left");
   });
   useEffect(() => {
-    const hidden = () => document.visibilityState === "hidden" && leave();
+    // Leaving the app: the answers kept by scanned text go at once, whatever the scan does next.
+    const hidden = () => document.visibilityState === "hidden" && (forgetScanText(), leave());
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, []);
