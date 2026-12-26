@@ -37,6 +37,7 @@ import {
   displayQueue,
   displaysAside,
   displaysAway,
+  displaysSetAside,
   dropDisplaysAside,
   endDisplaysAside,
   setDisplaysAside,
@@ -261,23 +262,29 @@ export function DisplayScan({
   const cancelHosted = (back: () => void) => {
     if (dropped.current || !live.length) return;
     const mine = { undone: false, hosted: true as const };
+    /** These photos still wait for this toast: here, or set aside by this place since it closed. */
+    const waits = () =>
+      here.current
+        ? dropped.current === mine
+        : (displaysSetAside() as KeptDisplays<Left> | undefined)?.left.dropped === mine;
     dropped.current = mine;
     setHidden(true);
     setView(null);
     toast({
       message: t("display.dropped", { count: live.length }),
       undo: () => {
-        if (mine.undone) return;
+        // An older toast's Undo, its photos gone since (a new scan, a later Cancel), brings nothing back.
+        if (mine.undone || !waits()) return;
         mine.undone = true;
         if (dropped.current === mine) dropped.current = null;
         setHidden(false);
         back();
       },
       onClose: () => {
-        if (mine.undone) return;
+        if (mine.undone || !waits()) return;
         // Still here, they go as any dropped photos do; set aside by a place since closed, from there.
-        if (dropped.current === mine && here.current) return forget();
-        if (aside && displaysAside(aside)?.queue === queue) dropDisplaysAside();
+        if (here.current) forget();
+        else dropDisplaysAside();
       },
     });
   };
