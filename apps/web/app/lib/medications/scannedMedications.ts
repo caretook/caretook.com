@@ -29,10 +29,14 @@ export const strengthKey = (strength: string | null | undefined) =>
 const RELEASE =
   /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
 
-/** What may stand beside a release that is said by itself ("extended release tablets", "24 hour ER"). */
-const BESIDE_RELEASE = /\b(?:tablets?|capsules?|caplets?|coated|hours?|hr|form|formula)\b|[^\p{L}]/gu;
-const isReleaseAlone = (part: string) =>
-  RELEASE.test(part) && !part.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+/** What may stand beside a release that is said by itself ("extended release oral tablets", "ER once daily"). */
+const BESIDE_RELEASE =
+  /\b(?:tablets?|capsules?|caplets?|film|coated|oral|once|daily|hours?|hr|form|formula)\b|[^\p{L}]/gu;
+const isReleaseAlone = (part: string) => {
+  // Without its digits: "24hr" is one word to `\b`.
+  const words = part.replace(/\d+/g, " ");
+  return RELEASE.test(words) && !words.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+};
 
 /**
  * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. A release said there
