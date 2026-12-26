@@ -1,4 +1,4 @@
-import type { Cued, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type { Cued, PhotoTaken, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
@@ -6,8 +6,10 @@ import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 import {
   cueStep,
   forgetScanText,
+  isDevicePhoto,
   NOT_CUED,
   readOn,
+  saysDevice,
   scanLinesText,
   scanTokens,
   whatIsIt,
@@ -49,11 +51,10 @@ const OPEN_MS = 2000;
 const LABEL_FIELDS = 2;
 /**
  * What the camera may be shown: a label it follows, a page a photo reads, or a device's screen, whose photo is
- * another reader's (`takesPicture`) and is named only by the person's own say.
+ * another reader's (`takesPicture`): named by the person, or by the words a device prints round its screen
+ * (`saysDevice`), which are no label's (B-4036, B-4038).
  */
 export type ScanKind = "label" | "page" | "device";
-/** A photo nobody's reader takes, with fewer words than this, is a device's: its screen shows a few, or none. */
-const DEVICE_WORDS = 12;
 /** Fewer words than this in view say nothing of what it is. */
 const FEW_WORDS = 4;
 /**
@@ -154,6 +155,8 @@ export function useScan<Kind extends string>({
    */
   const sorts = !!followed && (readers.some((reader) => !isOne(reader)) || !!takesPicture);
   const [kind, setKind] = useState<{ is: ScanKind; byHand: boolean } | null>(null);
+  /** Since when a device the scan itself saw is out of view with other words in it, by the scan's clock. */
+  const deviceGone = useRef<number | null>(null);
   /** Since when words are in view with no kind known, by the scan's clock; and whether that is too long. */
   const wordsFrom = useRef<number | null>(null);
   const [unplaced, setUnplaced] = useState(false);
@@ -314,6 +317,27 @@ export function useScan<Kind extends string>({
     // stands over words nobody reads.
     if (sorts && kind?.byHand && kind.is !== "label") return setLines((now) => (now.length ? [] : now));
     const at = now();
+    // A device's own words in view (a cuff's SYSTOLIC, an oximeter's %SpO2): it is a device, said at once, and
+    // nothing of it is read as a label's. It holds while they show, and goes once other words have stood in
+    // view without them for a while: an empty or blurred view is the same device, moved.
+    if (sorts && takesPicture && !kind?.byHand) {
+      const seen = !!view.current && saysDevice(view.current);
+      if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name)) {
+        deviceGone.current = null;
+        clean();
+        setKind({ is: "device", byHand: false });
+        return setLines((now) => (now.length ? [] : now));
+      }
+      if (kind?.is === "device") {
+        const others = !seen && !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+        deviceGone.current = others ? (deviceGone.current ?? at) : null;
+        if (deviceGone.current === null || at - deviceGone.current < CLEAR_MS)
+          return setLines((now) => (now.length ? [] : now));
+        deviceGone.current = null;
+        setKind(null);
+        return clean();
+      }
+    }
     const next = live.current.read(followed.target, at);
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
     // again; what reads as another starts clean, from the next tick; and until something tells, nothing shows,
@@ -445,7 +469,35 @@ export function useScan<Kind extends string>({
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
     const most = matches[0];
-    if (!most && mayBeDevice && wordsOf(text).length < DEVICE_WORDS) return toDevice();
+    if (mayBeDevice) {
+      // What the readers made of it: a page's rows and a sure label are never a device; the rest is weighed
+      // by the device's own words, by a name the photo doesn't even print, and by how many words it holds.
+      const one = most && isOne(most) ? forOne(most, { text, photo }) : null;
+      const draft =
+        most && isOne(most) && one
+          ? (most.target.toDraft(most.target.read(one), one) as { maybe?: true; name?: string })
+          : null;
+      // Words no reader takes, in which one still read a value of its own (a note that names a medicine).
+      const mentions = () =>
+        readers.some(
+          (reader) =>
+            isOne(reader) &&
+            Object.keys(reader.target.read(forOne(reader, { text, photo })).values).length > 0,
+        );
+      const taken: PhotoTaken = !most
+        ? mentions()
+          ? "mention"
+          : "none"
+        : !draft
+          ? "page"
+          : draft.maybe
+            ? "maybeLabel"
+            : "label";
+      const printed = scanLinesText(text).toLowerCase();
+      // A listed name is written out as listed ("succinate" for a label's SUCC): its first word is what shows.
+      const first = draft?.name?.toLowerCase().split(/\s+/)[0];
+      if (isDevicePhoto(text, taken, !first || printed.includes(first))) return toDevice();
+    }
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
@@ -635,6 +687,8 @@ export function useScan<Kind extends string>({
     finish,
     /** Which it is, where the camera may see either: null while nobody knows; undefined where only one can be. */
     kind: sorts ? (kind?.is ?? null) : undefined,
+    /** The scan itself saw a device, by its words: said so, with the photo as the way on. */
+    seesDevice: sorts && kind?.is === "device" && !kind.byHand,
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
     /** The person says which it is: the one tap that mends a wrong guess. */

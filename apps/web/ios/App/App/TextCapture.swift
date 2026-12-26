@@ -180,11 +180,22 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// One still from the live scanner's own camera, as a JPEG (base64) with its size in pixels as it stands
     /// upright: the page draws over the live view, so a photo taken here is aimed by what the page shows. In
     /// memory only, handed to the page and dropped. `failed`: `none` when no scanner runs or the iOS is before 17,
-    /// `failed` when the camera refused the capture: a kind, never the error's words.
+    /// `failed` when the camera refused the capture, `timeout` when it gave no answer in time (the page is never
+    /// left waiting on a camera that says nothing, B-4037): a kind, never the error's words.
     @objc func photo(_ call: CAPPluginCall) {
         Task { @MainActor in
+            let once = Once()
+            let late = Task { @MainActor in
+                try? await Task.sleep(for: Self.stillLimit)
+                if !Task.isCancelled, once.first() { call.resolve(["failed": "timeout"]) }
+            }
+            defer { late.cancel() }
             let taken: UIImage?
-            do { taken = try await self.liveStill() } catch { return call.resolve(["failed": "failed"]) }
+            do { taken = try await self.liveStill() } catch {
+                if once.first() { call.resolve(["failed": "failed"]) }
+                return
+            }
+            guard once.first() else { return }
             guard let photo = taken, let data = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(["failed": "none"])
             }
@@ -193,6 +204,19 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 "width": Int((photo.size.width * photo.scale).rounded()),
                 "height": Int((photo.size.height * photo.scale).rounded())
             ])
+        }
+    }
+
+    /// How long the camera may take over one still.
+    private static let stillLimit: Duration = .seconds(4)
+
+    /// Answers once: the still, or that it came too late.
+    @MainActor private final class Once {
+        private var done = false
+        func first() -> Bool {
+            if done { return false }
+            done = true
+            return true
         }
     }
 
