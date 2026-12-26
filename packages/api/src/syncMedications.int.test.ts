@@ -15,6 +15,7 @@ import {
   OWN_DOSE_COPY_METADATA,
   providerService,
   recipientConditionService,
+  recordTagModel,
   recordTagService,
   scheduleHistory,
   scheduleWithPasses,
@@ -22,6 +23,7 @@ import {
   tagService,
   timelineEntryService,
   toChangeTime,
+  withTransaction,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
@@ -937,6 +939,24 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
     expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
     expect(await lives()).toEqual({ medication: true, entry: true });
     expect(await links()).toEqual({ tags: 1, conditions: 1 });
+  });
+
+  // Read, then deleted, in one transaction: another member's change of that link waits for it (B-3796).
+  it("holds its own links from the read to the delete", async () => {
+    const { owner, id } = await added();
+    const db = getDb().$client;
+    const { rows } = await db.query<{ id: string }>(`SELECT id FROM record_tag WHERE medication_id = $1`, [
+      id,
+    ]);
+    const link = rows[0]!.id;
+    const waits = await withTransaction(async (tx) => {
+      expect(await recordTagModel.lockMine([link], owner.user.id, tx)).toEqual([link]);
+      return db.query(`SELECT id FROM record_tag WHERE id = $1 FOR UPDATE NOWAIT`, [link]).then(
+        () => false,
+        (error: { code?: string }) => error.code === "55P03",
+      );
+    });
+    expect(waits).toBe(true);
   });
 
   it("keeps it, and logs it, when the flag's links can't be read", async () => {

@@ -497,7 +497,9 @@ export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLin
     const times = started.map((entry) => entry.createdAt);
     const entryIds = started.map((entry) => entry.id);
     // The add's own links: those the flag names that the actor made. A link is hard-deleted and its id derived,
-    // so one another member took off and put back since has this id too, and is their work.
+    // so one another member took off and put back since has this id too, and is their work. Locked, so none is
+    // taken off and put back between this and its delete below.
+    const actor = ctx.authUser?.id;
     const own = { tags: [] as string[], conditions: [] as string[] };
     for (const [model, kind, linkIds] of [
       [recordTagModel, "tags", (links?.tagIds ?? []).map((tagId) => recordTagId(tagId, id))],
@@ -507,18 +509,10 @@ export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLin
         (links?.conditionIds ?? []).map((conditionId) => medicationConditionId(id, conditionId)),
       ],
     ] as const) {
-      const actor = ctx.authUser?.id;
       if (!linkIds.length || !actor) continue;
-      const mine = await model.list({
-        authUser: SYSTEM_USER,
-        tx,
-        filter: {
-          id: { type: "inArray", value: linkIds },
-          createdBy: { type: "eq", value: actor },
-        },
-      });
+      const mine = await model.lockMine(linkIds, actor, tx);
       if (isError(mine)) return mine;
-      own[kind] = mine.data.map((link) => link.id);
+      own[kind] = mine;
     }
     const use = await connectorImportUseModel.useOf(seen.groupId, "medication", [id], times, tx, [
       ...own.tags,
