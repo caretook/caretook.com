@@ -676,3 +676,99 @@ it("'In Range | Out Of Range' beside a day's column of results ticks nothing: th
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
 });
+
+describe("a national lab's page that prints where each test was run", () => {
+  /** A test of the layout: its name with the site's code, its cells level with it, the earlier result's date under. */
+  const X = [31, 214, 309, 403, 475];
+  const HEAD = ["Test", "Current Result and Flag", "Previous Result and Date", "Units", "Reference Interval"];
+  const test = (
+    y: number,
+    name: string,
+    result: string,
+    flag: string,
+    before: string,
+    unit: string,
+    range: string,
+  ) => [
+    line(31, y, 8, name),
+    line(214, y + 1, 8, result),
+    ...(flag ? [line(236, y + 1, 8, flag)] : []),
+    ...(before ? [line(309, y + 1, 8, before), line(309, y + 13, 6, "12/02/2025")] : []),
+    line(403, y + 1, 8, unit),
+    line(475, y + 1, 8, range),
+  ];
+  const read = (...tests: ReturnType<typeof line>[][]) =>
+    readLabReport(
+      page(
+        line(403, 74, 8, "Date collected: 03/14/2026"),
+        ...HEAD.map((text, i) => line(X[i]!, 153, 7, text)),
+        line(31, 172, 9, "CBC With Differential/Platelet"),
+        ...tests.flat(),
+        line(
+          28,
+          700,
+          7,
+          "01 BN Brookline North Laboratory, 14 Alder Way, Fenwick, NC 27000 Dir: Rowan Hale, MD",
+        ),
+        line(
+          28,
+          710,
+          7,
+          "02 CS Cedar South Reference Lab, 9 Larch Yard, Moss Bay, NC 27001 Dir: Ines Quill, PhD",
+        ),
+      ),
+    ).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.unit, values.flag ?? "-", doubt ?? "ticked"].join(" | "),
+    );
+
+  it("a code with a leading zero after most names comes off them, and the rows tick", () => {
+    expect(
+      read(
+        test(185, "WBC 01", "5.2", "", "5.6", "x10E3/uL", "3.4-10.8"),
+        test(209, "RBC 01", "3.51", "Low", "3.72", "x10E6/uL", "3.77-5.28"),
+        test(233, "Platelets 01", "250", "", "", "x10E3/uL", "150-450"),
+        test(257, "Ferritin 02", "44", "", "51", "ng/mL", "15-150"),
+      ).filter((row) => !row.endsWith("past")),
+    ).toEqual([
+      "WBC | 5.2 | x10E3/uL | - | ticked",
+      "RBC | 3.51 | x10E6/uL | low | ticked",
+      "Platelets | 250 | x10E3/uL | - | ticked",
+      "Ferritin | 44 | ng/mL | - | ticked",
+    ]);
+  });
+
+  it("two digits with no leading zero are a name's own, however many names end on them", () => {
+    expect(
+      read(
+        test(185, "Vitamin B 12", "450", "", "", "pg/mL", "232-1245"),
+        test(209, "HPV 16", "0.2", "", "", "index", "0.0-0.9"),
+        test(233, "HPV 18", "0.1", "", "", "index", "0.0-0.9"),
+      ).map((row) => row.split(" | ")[0]),
+    ).toEqual(["Vitamin B 12", "HPV 16", "HPV 18"]);
+  });
+
+  it("'(calc)' after a unit or a range is nobody's value", () => {
+    const rows = readLabReport(
+      page(
+        line(40, 20, 9, "COLLECTED: 03/19/2026"),
+        ...["Test Name", "Result", "Reference Range"].map((text, i) => line([40, 244, 406][i]!, 50, 9, text)),
+        ...["LDL-CHOLESTEROL", "88", "<100 mg/dL (calc)"].map((text, i) =>
+          line([40, 244, 406][i]!, 66, 9, text),
+        ),
+        ...["A/G RATIO", "1.6", "1.0-2.5 (calc)"].map((text, i) => line([40, 244, 406][i]!, 80, 9, text)),
+      ),
+    ).map(({ doubt, reading: { values } }) =>
+      [
+        values.name,
+        values.result,
+        values.unit ?? "-",
+        values.rangeText ?? `${values.low}-${values.high}`,
+        doubt ?? "ticked",
+      ].join(" | "),
+    );
+    expect(rows).toEqual([
+      "LDL-CHOLESTEROL | 88 | mg/dL | <100 | ticked",
+      "A/G RATIO | 1.6 | - | 1.0-2.5 | ticked",
+    ]);
+  });
+});

@@ -4068,9 +4068,9 @@ describe("dates under a row's values, and a table of what a value means", () => 
         ["7/8/2026", 285, 241],
       ),
     ).toEqual([
-      // A date under the earlier results is the reader's say: every row of the table is for a look.
+      // A date under the earlier results of row after row is the layout's way: only the name in two lines asks.
       "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
-      "? Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+      "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
     ]);
   });
 });
