@@ -244,6 +244,9 @@ const LANGUAGES: readonly (readonly [ScanLanguage, ScanWords])[] = [
   ["es", es],
 ];
 
+/** The languages a scan has words for, in the order their words are joined. */
+export const SCAN_LANGUAGES: readonly ScanLanguage[] = LANGUAGES.map(([language]) => language);
+
 type ListName = Exclude<keyof ScanWords, "forms">;
 const LIST_NAMES = Object.keys(en).filter((name) => name !== "forms") as ListName[];
 
