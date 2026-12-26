@@ -15,7 +15,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
-import { forOne, hasText, pagesOf, pastedStill, readingsOf, readWebPdf, stillFrom } from "./readStill";
+import { forOne, hasText, pagesOf, pastedStill, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
@@ -602,8 +602,8 @@ export function useScan<Kind extends string>({
     live: phase === "live",
     /** Whether there is a camera to go back to. */
     hasCamera: !!followed,
-    /** Where nothing can scan, a PDF's own text can still be read: on the website, not in an old phone's app. */
-    pdfOnly: !canCapture && !!readWebPdf,
+    /** Where nothing can scan, a PDF's own text can still be read: on the website, and in an old phone's app. */
+    pdfOnly: !canCapture,
     busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
     /** The reader whose fields show, with what it read. */

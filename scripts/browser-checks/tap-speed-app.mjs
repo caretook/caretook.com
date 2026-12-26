@@ -26,7 +26,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DEV_FAMILY, PASSWORD, psql, randomIp } from "./fixtures.mjs";
-import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
+import { MAX_PRESSES, TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
 import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
@@ -78,7 +78,7 @@ async function serverAnswers() {
  * The page's side: signs in, then takes the taps in turn. A classic script,
  * loaded before the app's own.
  */
-function pageDriver({ control, group, password, names, rounds, hold }) {
+function pageDriver({ control, group, password, names, rounds, presses, hold }) {
   const tell = (path, body) =>
     fetch(`${control}${path}`, { method: "POST", body: JSON.stringify(body) })
       .then((answer) => answer.json())
@@ -115,7 +115,7 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
         for (const name of timed) {
           let timing;
           for (let press = 1; !timing || timing.missed; press++) {
-            if (press > 3) throw new Error(`${name}: three presses missed it`);
+            if (press > presses) throw new Error(`${name}: ${presses} presses missed it`);
             if (timing) await tell("/note", { note: `${name}: the press missed it, again` });
             const at = await window.__tap.start(name, group);
             window.__tap.arm();
@@ -203,6 +203,7 @@ const pageScript = () =>
     password: PASSWORD,
     names: taps.map((tap) => tap.name),
     rounds: ROUNDS,
+    presses: MAX_PRESSES,
     hold: 0.08,
   })});`;
 

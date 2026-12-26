@@ -41,6 +41,7 @@ const SYNC_PLUMBING = [
   "ownCopy.ts",
   "pageCache.test.ts",
   "pageCache.ts",
+  "pressHold.ts",
   "remembered.test.ts",
   "remembered.ts",
   "resumeCheck.test.ts",
