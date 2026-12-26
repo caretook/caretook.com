@@ -112,6 +112,42 @@ export default {
       },
       undo: { deleted: "Se eliminó: {{name}}" },
     },
+    app: {
+      title: "Primero descarga la app de Caretook",
+      line: "Configurar el grupo de {{name}} es más rápido ahí, y también cada día después. Tu cuenta es la misma.",
+      lineComputer:
+        "Configurar el grupo de {{name}} es más rápido en tu teléfono, y también cada día después. Tu cuenta es la misma.",
+      readyTitle: "El grupo de {{name}} está listo. Ahora llévalo en el bolsillo.",
+      readyLine: "Todo lo que acabas de agregar te espera en la app.",
+      reasons: {
+        scan: {
+          title: "Escanea en vez de escribir",
+          line: "Apunta la cámara a un frasco de pastillas, una lista de medicamentos o una hoja del equipo de cuidado.",
+        },
+        reminders: {
+          title: "Recordatorios que te llegan",
+          line: "Cuando toca una dosis o una visita.",
+        },
+        offline: {
+          title: "Funciona sin señal",
+          line: "En la sala de espera, el sótano, el auto.",
+        },
+      },
+      code: {
+        title: "Apunta aquí la cámara de tu teléfono",
+        line: "Abre la tienda en tu teléfono.",
+        label: "Un código que abre la página de la app en la tienda de tu teléfono",
+      },
+      appStore: "Descárgalo en el App Store",
+      googlePlay: "Descargar en Google Play",
+      notNow: {
+        browser: "Ahora no, configurar en el navegador",
+        computer: "Ahora no, configurar en esta computadora",
+        timeline: "Ahora no, ir a la cronología",
+      },
+      scans: "La app escanea una lista con la cámara.",
+      get: "Descargar la app",
+    },
     install: {
       title: "Pon Caretook en tu pantalla de inicio",
       intro: "Caretook se abre desde tu pantalla de inicio como cualquier otra app.",

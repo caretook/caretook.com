@@ -20,7 +20,6 @@ const ME = "2b0c4d6e-1a3f-4c5b-9d7e-000000000001";
 const OTHER = "2b0c4d6e-1a3f-4c5b-9d7e-000000000002";
 const NOW = Date.UTC(2027, 5, 9, 19, 0);
 const DAY = 24 * 60 * 60_000;
-const ZONE = "America/Los_Angeles";
 const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
 
 const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
@@ -50,7 +49,6 @@ const input = (over: Partial<SetupNudgeInput> = {}): SetupNudgeInput => ({
   onSetupPage: false,
   leftSetup: false,
   now: NOW,
-  timeZone: ZONE,
   lastShownAt: null,
   shownThisSession: false,
   followUpAt: null,
@@ -197,8 +195,8 @@ describe("the rotation", () => {
       const { hasCarePeriod: _, ...allButOne } = FLOW_DONE;
       expect(next(last, { facts: facts({ ...allButOne, connected: false }) })).toEqual({ nudge });
       expect(next(last, { joinedAt: daysAgo(SETUP_WINDOW_DAYS) })).toEqual({ nudge });
-      // On the day of joining, or with an entry of their own, help alone.
-      expect(next(last, { joinedAt: daysAgo(0) })).toEqual({ nudge: "help" });
+      expect(next(last, { joinedAt: daysAgo(0) })).toEqual({ nudge });
+      // With an entry of their own, help alone.
       expect(next(last, { facts: facts({ connected: false, hasOwnEntry: true }) })).toEqual({
         nudge: "help",
       });
@@ -206,12 +204,13 @@ describe("the rotation", () => {
   );
 
   const OTHERS = ["entry", "invite", "connect", "contact", "entry"];
-  it.each<[string, Partial<SetupNudgeInput>, string[]?]>([
+  it.each<[string, Partial<SetupNudgeInput>]>([
     ["every step done", { facts: facts({ ...FLOW_DONE, connected: false }) }],
     ["help retired", retiring("help")],
     ["the setup window over, a step left", { joinedAt: daysAgo(SETUP_WINDOW_DAYS + 1) }],
-    ["no known join time, a step left", { joinedAt: null }, ["invite", "connect", "contact", "invite"]],
-  ])("%s: help is gone, and the others take turns", (_, over, turns = OTHERS) => {
+    ["no known join time, a step left", { joinedAt: null }],
+  ])("%s: help is gone, and the others take turns", (_, over) => {
+    const turns = OTHERS;
     const shown = ["help"];
     for (let i = 0; i < turns.length; i++)
       shown.push(
@@ -262,53 +261,36 @@ describe("on the demo", () => {
   });
 });
 
-describe("entry, from the day after joining", () => {
-  /** The setter with only entry left, and an Easy helper, who gets no other. */
-  const SETTER = retiring("help", "invite", "connect", "contact");
-  const HELPER = { role: "easy_helper", facts: facts({ earliestMemberId: OTHER }) };
+describe("entry, from the day of joining", () => {
+  const TODAY = { joinedAt: new Date(NOW - 60_000).toISOString() };
+  const MEMBER = { ...TODAY, facts: facts({ earliestMemberId: OTHER }) };
 
-  it.each<[string, Partial<SetupNudgeInput>]>([
-    ["the setter", SETTER],
-    ["an Easy helper", HELPER],
-  ])("%s: not at 23:59 on the day of joining, and at 00:00 the next", (_, who) => {
-    const joinedAt = "2027-06-09T16:00:00.000Z"; // 09:00 in the zone
-    const midnight = Date.parse("2027-06-10T07:00:00.000Z");
-    const at = (now: number) => input({ ...who, joinedAt, now });
-    expect(nextSetupNudge(at(midnight - 60_000))).toEqual({ nudge: null, checkAt: midnight });
-    expect(nudgeStillApplies("entry", at(midnight - 60_000))).toBe(false);
-    expect(nextSetupNudge(at(midnight))).toEqual({ nudge: "entry" });
-    // The same instants in a zone already on the next day.
-    expect(nextSetupNudge({ ...at(midnight - 60_000), timeZone: "America/New_York" })).toEqual({
-      nudge: "entry",
-    });
+  it("the setter gets help first on leaving setup unfinished, then entry and help in turn", () => {
+    expect(nextSetupNudge(input({ ...TODAY, leftSetup: true }))).toEqual({ nudge: "help" });
+    expect(nextSetupNudge(input({ ...TODAY, lastNudge: "help" }))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...TODAY, lastNudge: "entry" }))).toEqual({ nudge: "help" });
   });
 
-  it("the day after a 25-hour day starts by the calendar", () => {
-    // Joined at 00:30 as the clocks go back; 24 hours on it's still that day.
-    const day = { ...HELPER, joinedAt: "2027-11-07T07:30:00.000Z" };
-    const midnight = Date.parse("2027-11-08T08:00:00.000Z");
-    expect(nextSetupNudge(input({ ...day, now: midnight - 30 * 60_000 }))).toEqual({
-      nudge: null,
-      checkAt: midnight,
-    });
+  it("the setter who finished or retired help gets entry the same day", () => {
+    expect(nextSetupNudge(input({ ...TODAY, ...retiring("help") }))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...TODAY, facts: facts(FLOW_DONE) }))).toEqual({ nudge: "entry" });
   });
 
-  it("with another nudge left on the day of joining, that one shows", () => {
-    const today = { joinedAt: daysAgo(0) };
-    expect(nextSetupNudge(input({ ...today, ...retiring("help") }))).toEqual({ nudge: "invite" });
-    const member = { ...today, facts: HELPER.facts };
-    expect(nextSetupNudge(input({ ...member, role: "caretaker" }))).toEqual({ nudge: "contact" });
-    expect(nextSetupNudge(input({ ...member, role: "viewer" }))).toEqual({ nudge: "contact" });
+  it("a member who logs gets it as they join; one who only views never does", () => {
+    expect(nextSetupNudge(input({ ...MEMBER, role: "caretaker" }))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...MEMBER, role: "easy_helper" }))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...MEMBER, role: "viewer" }))).toEqual({ nudge: "contact" });
+    expect(nextSetupNudge(input({ ...MEMBER, role: "easy_viewer" }))).toEqual({ nudge: null, checkAt: null });
   });
 
-  it("waits for no day once it's retired or done, over a setup page, or while the join isn't known", () => {
+  it("is gone once retired or done, and waits over a setup page", () => {
     const none = { nudge: null, checkAt: null };
-    const today = { ...SETTER, joinedAt: daysAgo(0) };
-    expect(nextSetupNudge(input({ ...today, facts: facts({ hasOwnEntry: true }) }))).toEqual(none);
+    const only = { ...TODAY, ...retiring("help", "invite", "connect", "contact") };
+    expect(nextSetupNudge(input(only))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...only, facts: facts({ hasOwnEntry: true }) }))).toEqual(none);
     const refused = retiring("help", "entry", "invite", "connect", "contact");
-    expect(nextSetupNudge(input({ ...today, ...refused }))).toEqual(none);
-    expect(nextSetupNudge(input({ ...today, onSetupPage: true }))).toEqual(none);
-    expect(nextSetupNudge(input({ ...SETTER, joinedAt: null }))).toEqual(none);
+    expect(nextSetupNudge(input({ ...TODAY, ...refused }))).toEqual(none);
+    expect(nextSetupNudge(input({ ...only, onSetupPage: true }))).toEqual(none);
   });
 });
 

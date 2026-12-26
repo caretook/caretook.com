@@ -103,6 +103,38 @@ export const setup = defineNamespace("setup", {
     },
     undo: { deleted: "Deleted: {{name}}" },
   },
+  // The app, offered on the web before the first step, on each step and after the last.
+  app: {
+    title: "Get the Caretook app first",
+    line: "Setting up {{name}}'s group is quicker there, and so is every day after. Your account is the same.",
+    lineComputer:
+      "Setting up {{name}}'s group is quicker on your phone, and so is every day after. Your account is the same.",
+    readyTitle: "{{name}}'s group is ready. Now put it in your pocket.",
+    readyLine: "Everything you just added is waiting in the app.",
+    reasons: {
+      scan: {
+        title: "Scan instead of typing",
+        line: "Point the camera at a pill bottle, a medication list or a care team sheet.",
+      },
+      reminders: { title: "Reminders that reach you", line: "When a dose or a visit is due." },
+      offline: { title: "Works without a signal", line: "In the waiting room, the basement, the car." },
+    },
+    code: {
+      title: "Point your phone's camera here",
+      line: "It opens the store on your phone.",
+      label: "A code that opens the app's page in your phone's store",
+    },
+    // Each store's own words for its button.
+    appStore: "Download on the App Store",
+    googlePlay: "Get it on Google Play",
+    notNow: {
+      browser: "Not now, set up in the browser",
+      computer: "Not now, set up on this computer",
+      timeline: "Not now, go to the timeline",
+    },
+    scans: "The app scans a list with the camera.",
+    get: "Get the app",
+  },
   install: {
     title: "Put Caretook on your home screen",
     intro: "Caretook opens from your home screen like any other app.",

@@ -61,7 +61,7 @@ const settingsKnown = ({ dismissed = true } = {}) => {
   localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
 };
 
-/** Your membership, invited two days ago: entry is due (from the day after joining). */
+/** Your membership, invited two days ago: entry is due (from the day of joining). */
 const invitedHere = (role: GroupRole) => fx.member({ userId: TEST_USER.id, role, createdAt: hoursAgo(48) });
 
 /** The timeline page as an invited member, with `mine` as their membership; counts assistant reads. */

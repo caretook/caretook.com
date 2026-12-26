@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { appStoreUrl, PLAY_URL, storeFor, storeUrl } from "./storeLinks";
+import { appOffer, appStoreUrl, PLAY_URL, storeFor, storeUrl } from "./storeLinks";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
@@ -29,4 +29,14 @@ it("has no App Store address without the app's id there, and Play's always", () 
   expect(storeUrl("ios", "0000000000")).toBe("https://apps.apple.com/app/id0000000000");
   expect(storeUrl("android", null)).toBe(PLAY_URL);
   expect(new URL(PLAY_URL).searchParams.get("id")).toBe("com.caretook.app");
+});
+
+it("offers a phone its own store, a computer each store with the app, and an iPhone nothing without an id", () => {
+  const apple = { store: "ios", url: "https://apps.apple.com/app/id0000000000" };
+  const play = { store: "android", url: PLAY_URL };
+  expect(appOffer("android", null)).toEqual({ device: "phone", link: play });
+  expect(appOffer("ios", "0000000000")).toEqual({ device: "phone", link: apple });
+  expect(appOffer("ios", null)).toBeNull();
+  expect(appOffer(null, "0000000000")).toEqual({ device: "computer", links: [apple, play] });
+  expect(appOffer(null, null)).toEqual({ device: "computer", links: [play] });
 });

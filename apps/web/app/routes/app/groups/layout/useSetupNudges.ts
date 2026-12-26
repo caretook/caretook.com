@@ -150,8 +150,6 @@ export const forgetShownNudges = () => {
   leftSetupHere.clear();
 };
 
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 const lookNow = () => ({ at: Date.now() });
 
 export function useSetupNudges() {
@@ -184,7 +182,6 @@ export function useSetupNudges() {
   const lastNudge = readLastNudge(userId, groupId);
   const device = live && { ...live.setup, ...live.facts };
   const joinedAt = live?.joinedAt ?? null;
-  const timeZone = deviceZone();
   const demo = onDemo();
   const connected = useConnected(
     groupId,
@@ -199,7 +196,6 @@ export function useSetupNudges() {
         settings,
         lastNudge,
         now: wake.at,
-        timeZone,
         demo,
       }),
   );
@@ -253,13 +249,12 @@ export function useSetupNudges() {
       settingsKnown: known,
       settings,
       now: Date.now(),
-      timeZone,
       demo,
     };
     if (!stepDone && nudgeStillApplies(shown.nudge, input)) return;
     dismissToast(shown.id);
     shownToast.current = null;
-  }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone, demo]);
+  }, [groupId, userId, role, facts, joinedAt, known, settings, demo]);
 
   useEffect(() => {
     const leftKey = leftSetupKey(userId, groupId);
@@ -278,7 +273,6 @@ export function useSetupNudges() {
       onSetupPage: setupPage,
       leftSetup: leftSetupHere.has(leftKey),
       now,
-      timeZone,
       demo,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
@@ -339,7 +333,6 @@ export function useSetupNudges() {
     joinedAt,
     known,
     settings,
-    timeZone,
     demo,
     setupPage,
     lastNudge,

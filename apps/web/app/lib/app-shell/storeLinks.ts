@@ -39,3 +39,23 @@ export const storeFor = (nav: DictationNav, coarsePointer: boolean): Store | nul
   if (!canDictate(nav, coarsePointer)) return null;
   return isIosAgent(nav.userAgent) ? "ios" : "android";
 };
+
+/** A store and the app's page in it. */
+export type StoreLink = { store: Store; url: string };
+
+/**
+ * What a device on the web is offered: a phone its own store, a computer every
+ * store that has the app (beside a code for `GET_PATH`). Null for a phone
+ * whose store has no page of ours: nothing is offered that would lead nowhere.
+ */
+export type AppOffer = { device: "phone"; link: StoreLink } | { device: "computer"; links: StoreLink[] };
+
+export const appOffer = (store: Store | null, appleId: string | null = APPLE_APP_ID): AppOffer | null => {
+  const linkTo = (to: Store): StoreLink[] => {
+    const url = storeUrl(to, appleId);
+    return url ? [{ store: to, url }] : [];
+  };
+  if (!store) return { device: "computer", links: [...linkTo("ios"), ...linkTo("android")] };
+  const [link] = linkTo(store);
+  return link ? { device: "phone", link } : null;
+};
