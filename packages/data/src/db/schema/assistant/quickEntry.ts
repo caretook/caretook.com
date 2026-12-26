@@ -2418,6 +2418,9 @@ const NO_THING = new Set(
   ).split(" "),
 );
 
+/** What only a medication is counted in, never a drink: "2 tablets", "10 units". */
+const DOSE_COUNTS = /^(?:tablets?|tabs?|pills?|capsules?|caps?|units?|puffs?|drops?|patch(?:es)?|mg|mcg)$/;
+
 /**
  * Whether the number at `i` measures what a dose was taken with, a drink or food named after it: "with 100 ml of
  * orange juice", "in 2 tbsp applesauce", or with no such word where the dose's own amount is said besides
@@ -2433,10 +2436,19 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
   if (name.includes(of) && (!OTHER_THINGS.has(word(of)) || [1, 2].some((d) => name.includes(of + d))))
     return false;
   // "lactulose 15 ml water about 240 ml": right after the medication's name it is the dose, whatever comes later.
-  // "2 tylenol 240 ml water": its count came before the name.
+  // "2 tylenol 240 ml water", "2 tablets of tylenol 240 ml water": its count came before the name.
   let first = i - 1;
   while (name.includes(first)) first--;
-  if (counted && first < i - 1 && of === i + 2 && !isNumberish(tokens, first)) return false;
+  const unit = /^(?:of|de)$/.test(word(first)) ? first - 1 : first;
+  const countBefore =
+    (first < i - 1 && isNumberish(tokens, first)) ||
+    (AMOUNT_UNITS.test(word(unit)) && isNumberish(tokens, unit - 1));
+  // "tylenol 240 ml water 2 tablets": a count of the medication itself comes later.
+  const countAfter = tokens.some(
+    (_, k) => k > i + 2 && isNumberish(tokens, k) && DOSE_COUNTS.test(word(k + 1)) && !name.includes(k),
+  );
+  const sure = countBefore || countAfter;
+  if (counted && first < i - 1 && of === i + 2 && !sure) return false;
   // "10 ml flush 30 ml": a drink said before its measure has the later one, and the first is the dose's.
   const isDrink = (k: number) =>
     SERVED_THINGS.has(word(k)) && !(name.includes(k) && [1, 2].some((d) => name.includes(k + d)));
@@ -2444,7 +2456,20 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
     const at = /^(?:with|of|w\/)$/.test(word(k)) ? k + 1 : k;
     return isNumberish(tokens, at) && SERVED.test(word(at + 1)) && !name.includes(at + 2);
   };
-  if (counted && isDrink(/^(?:with|of|w\/)$/.test(word(i - 1)) ? i - 2 : i - 1)) return true;
+  // "with 240 ml water 20 ml": that drink has its measure already.
+  const drinkAt = /^(?:with|of|w\/)$/.test(word(i - 1)) ? i - 2 : i - 1;
+  const hasOwn = SERVED.test(word(drinkAt - 1)) && TAKEN_WITH.test(word(drinkAt - 3));
+  if (counted && isDrink(drinkAt) && !hasOwn) return true;
+  // "lactulose at 8 15 ml water about 240 ml": a later measure of nothing named may be the drink's, so neither is.
+  const loose = tokens.some(
+    (_, k) =>
+      k > i + 2 &&
+      isNumberish(tokens, k) &&
+      SERVED.test(word(k + 1)) &&
+      !name.includes(k + 2) &&
+      ![k + 2, k + 3, k + 4].some(isDrink),
+  );
+  if (counted && of === i + 2 && isDrink(of) && loose && !sure) return false;
   const plain = (k: number) =>
     /^\p{L}/u.test(word(k)) && !NO_THING.has(word(k)) && !AMOUNT_UNITS.test(word(k));
   // "cold water", "ginger ale": the drink one word on.
@@ -7109,6 +7134,9 @@ const askLeftPart = (
   // "half a Lasix, just the half": the same part said again.
   const again = /^(?:just|only)\s+(?:the\s+)?(half|quarter|third)[.!]*$/i.exec(piece.text.trim());
   if (again && action.amount?.toLowerCase().startsWith(again[1]!.toLowerCase())) return null;
+  // "10 units, the full 10 units": the same amount said again.
+  if (words.length <= 4 && words[1] && full(1) && action.amount?.toLowerCase().endsWith(words.at(-1)!))
+    return null;
   const unread = tokens.some((token, i) => {
     // "ate a sandwich and half": what was eaten is no dose; "another half after she ate" is.
     if (words.slice(0, i).some(eats)) return false;

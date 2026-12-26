@@ -296,6 +296,14 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
     expect(["10 ml", null], rest).toContain(amountOf(`gave lactulose 10 ml ${rest}`));
   expect(["20 ml", null]).toContain(amountOf("gave lactulose with 240 ml water 20 ml"));
   expect(amountOf("gave metformin with 200 ml milk")).toBe("2 tablets");
+  // A word between the name and its amount changes nothing (B-4046).
+  for (const lead of ["at 8", "today", "this morning", "about", "with"])
+    expect(["15 ml", null], lead).toContain(amountOf(`gave lactulose ${lead} 15 ml water about 240 ml`));
+  // The dose's own count, before the name or after the drink, settles it (B-4047).
+  expect(amountOf("gave 2 tablets of metformin 240 ml water")).toBe("2 tablets");
+  expect(amountOf("gave 1 tablet metformin 1 tbsp applesauce")).toBe("1 tablet");
+  expect(amountOf("gave 15 ml lactulose 100 ml juice")).toBe("15 ml");
+  expect(amountOf("gave metformin 240 ml water 1 tablet")).toBe("1 tablet");
   // Nothing says which the 10 ml is: it stays what was typed.
   expect(amountOf("gave metformin 10 ml water after")).toBe("10 ml");
   expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
@@ -357,6 +365,7 @@ test("the part or amount said again after a comma is no more of it", () => {
   expect(doses("mom had half a lisinopril, just the half.")).toEqual([[LIS, "half a tablet"]]);
   expect(doses("gave metformin last night, the full 2 tablets")).toEqual([[MET, "2 tablets"]]);
   expect(doses("gave metformin last night, the full 3 tablets")).toEqual([[MET, "asks"]]);
+  expect(doses("gave metformin 3 tablets, the full 3 tablets")).toEqual([[MET, "3 tablets"]]);
 });
 
 test("a part of the dose that was lost is never more of it", () => {
