@@ -247,6 +247,28 @@ test("a whole number that is full moves on to the card's next empty or marked bo
   expect(rows[0]?.values).toEqual({ kind: "pair", top: "128", low: "82" });
 });
 
+test("a marked number moved into stands selected: typing replaces it, and left untouched it stays as read", async () => {
+  const { save } = await open([
+    row({ kind: "pair", low: "80" }, ["top", "low"]),
+    row({ kind: "pair", low: "80" }, ["top", "low"]),
+  ]);
+  box(0, "top")!.focus();
+  await userEvent.keyboard("128");
+  await expect.poll(() => document.activeElement === box(0, "low")).toBe(true);
+  expect(box(0, "low")?.value).toBe("80");
+  // Left as it is: the number read stays.
+  await userEvent.keyboard("{Enter}");
+  box(1, "top")!.focus();
+  await userEvent.keyboard("128");
+  await expect.poll(() => document.activeElement === box(1, "low")).toBe(true);
+  // Typed into: the first key replaces the number read.
+  await userEvent.keyboard("79");
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows.map((one) => one.values.low)).toEqual(["80", "79"]);
+});
+
 test("a box left with a sure number after it is not moved on to", async () => {
   await open([row({ kind: "pair", top: "", low: "80" }, ["top"])]);
   box(0, "top")!.focus();
