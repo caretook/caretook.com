@@ -27,6 +27,7 @@ import {
   settledReading,
   withIds,
 } from "@caretook/data/domain";
+import { oneRecord } from "./oneRecord";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
@@ -69,8 +70,14 @@ export function liveReading<Key extends string>(
   const kept: Partial<Record<Key, Record<string, number>>> = {};
   /** By such a word: the views it stood in. */
   const inViews: Record<string, number> = {};
-  /** The last view read by itself: its rows, and what they said with no doubt. */
-  let alone: { rows: string; values: Reading<Key>["values"] } | null = null;
+  /** The last view read by itself: a label held still says the same rows view after view, and is read once. */
+  let alone: { rows: string; reading: Reading<Key> } | null = null;
+  const readAlone = (target: LiveTarget<Key>, lines: readonly ScanLine[]): Reading<Key> => {
+    const rows = lines.map(({ text: row, edge }) => `${edge ?? ""} ${row}`).join("\n");
+    if (rows !== alone?.rows) alone = { rows, reading: target.read({ lines, barcodes: [] }) };
+    return alone.reading;
+  };
+  const record = oneRecord<Key>();
   /** The rows a field's value was read off the edge of view from. */
   const cutRows: Partial<Record<Key, ReadonlySet<string>>> = {};
   /**
@@ -96,20 +103,8 @@ export function liveReading<Key extends string>(
       }
       for (const lines of views) {
         if (!lines.some(({ text: row }) => keeps.words(row).length)) continue;
-        // A label held still says the same rows view after view: read once, counted each time.
-        const rows = lines.map(({ text: row, edge }) => `${edge ?? ""} ${row}`).join("\n");
-        if (rows !== alone?.rows) {
-          const { values, doubt } = target.read({ lines, barcodes: [] });
-          alone = {
-            rows,
-            values: doubt?.length
-              ? (Object.fromEntries(
-                  Object.entries(values).filter(([said]) => !doubt.includes(said as Key)),
-                ) as typeof values)
-              : values,
-          };
-        }
-        const value = alone.values[key];
+        const { values, doubt } = readAlone(target, lines);
+        const value = doubt?.includes(key) ? undefined : values[key];
         if (value !== undefined) seen[value] = (seen[value] ?? 0) + 1;
       }
       const more = Object.entries(seen)
@@ -182,13 +177,15 @@ export function liveReading<Key extends string>(
         const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
         filled = fill(filled, read, marks);
         clearOfEdge(all.lines, read);
-        const reading = filledReading(filled);
+        const inViewNow = views.at(-1) ?? [];
+        record.follow(fields, inViewNow, filledReading(filled), at, () => readAlone(target, inViewNow));
+        const reading = record.ask(filledReading(filled));
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? filledReading(filled) : finalReading(settled)),
+    final: () => (fillFirst ? record.ask(filledReading(filled)) : finalReading(settled)),
     text,
   };
 }

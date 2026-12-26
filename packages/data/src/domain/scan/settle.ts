@@ -163,7 +163,7 @@ const rivalled = (said: Record<string, number>, stands: string) =>
  * misread date stood clean for 18 readings, and the right one for 42 after it).
  *
  * `marks`: the fields that tell one record from another (a medicine's name, its strength, its number). They are never
- * locked: a lock would hide a second bottle's, which `fill` can still give a "?" (not every one yet: B-4065).
+ * locked: a lock would hide a second bottle's.
  */
 export function fill<Key extends string>(
   state: Filled<Key>,
