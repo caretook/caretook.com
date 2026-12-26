@@ -210,6 +210,7 @@ export default {
     undoStays: {
       contact: "{{name}} sigue en Contactos.",
       medTime: "La ronda «{{name}}» sigue.",
+      tag: "La etiqueta «{{name}}» sigue.",
       two: "{{a}} y {{b}} siguen.",
       three: "{{a}}, {{b}} y {{c}} siguen.",
       more: "{{a}}, {{b}} y {{count}} más siguen.",
