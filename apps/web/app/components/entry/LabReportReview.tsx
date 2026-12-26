@@ -18,9 +18,9 @@ import {
   asksDay,
   checkLabRows,
   dayReadings,
+  isLabApart,
   isLabHere,
   isTwoWays,
-  labApart,
   labDaysAsked,
   labReviewFields,
   labScanKey,
@@ -94,14 +94,21 @@ export function LabReportReview({
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   const { onDays } = listed;
 
+  type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[] };
+  // The page's days as its rows stand, for the save and for what is here already. Whether it has rows with none
+  // is as the page was read: a look (Done) clears a row's doubt, never what the page is. Or one still waits for
+  // its date's answer; an answered date is a date like any other.
+  const daysOf = (rows: readonly Row[]) => ({
+    days: rows.flatMap(({ values }) => (values.day ? [values.day] : [])),
+    undated: undated > 0 || rows.some(({ values, unsure }) => !values.day && unsure.includes("day")),
+  });
   // The open entry's own values say nothing of a row that will be another entry's.
-  const [ownEntry] = useState(() => labApart(found, into?.day ?? today));
-  const isHere = (values: Partial<Record<LabKey, string>>) =>
-    isLabHere(values, results, onDays, ownEntry(values));
+  const isHere = (values: Row["values"], rows: readonly Row[]) =>
+    isLabHere(values, results, onDays, isLabApart(values, daysOf(rows), into?.day));
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
-    isHere: (values) => (isHere(values) ? "here" : false),
+    isHere: (values, rows) => (isHere(values, rows) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
     // Nor is a date that reads two ways: its question is answered over its rows.
@@ -138,7 +145,12 @@ export function LabReportReview({
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = into?.day ?? today;
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const where = found.every(({ reading }) => isHere(reading.values))
+  const where = found.every(({ reading }) =>
+    isHere(
+      reading.values,
+      found.map((row) => row.reading),
+    ),
+  )
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count: dated, dates })
@@ -276,10 +288,7 @@ export function LabReportReview({
       save={async (rows, left, all) => {
         const plan = planLabSave({
           ticked: rows,
-          days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
-          // As the page was read: a look (Done) clears a row's doubt, never what the page is.
-          // Or still waits for its date's answer; an answered date is a date like any other.
-          undated: undated > 0 || all.some(({ values, unsure }) => !values.day && unsure.includes("day")),
+          ...daysOf(all),
           entry: {
             isNew,
             results: (await resultsNow?.()) ?? results,

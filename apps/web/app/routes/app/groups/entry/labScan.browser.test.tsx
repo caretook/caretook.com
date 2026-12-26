@@ -455,6 +455,46 @@ describe("Scan report, on the website", () => {
     expect(ticks().filter((tick) => tick === "ticked")).toHaveLength(9);
   });
 
+  test("two dates that read two ways and mirror each other, on an entry that holds the test: answered, each is an entry of its own, so neither value is here already", async () => {
+    const entry = fx.labResults({
+      occurredAt: "2026-12-01T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Glucosa", value: 92, unit: "mg/dL" }] }),
+    });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    const head = ["Prueba", "Resultado", "Unidades", "Valores de referencia"];
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Fecha de toma: 03/04/2026"], head, ["Glucosa", "101", "mg/dL", "70 - 99"]),
+        sheet(["Fecha de toma: 04/03/2026"], head, ["Glucosa", "105", "mg/dL", "70 - 99"]),
+      ]),
+    );
+    // Each question offers both days: the first is answered 3 April, the second 4 March.
+    const picks = (day: string) => [
+      ...document.querySelectorAll<HTMLElement>(`[data-scan-pick-group="${day}"]`),
+    ];
+    await expect.poll(() => picks("2026-04-03").length).toBe(2);
+    await userEvent.click(page.elementLocator(await found(() => picks("2026-04-03")[0])));
+    await userEvent.click(page.elementLocator(await found(() => picks("2026-03-04")[1])));
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    await expect.poll(async () => (await reports(device)).length).toBe(3);
+
+    // Someone sets one of the new entries' values right: the Undo leaves that entry, and takes the other.
+    const [made] = await device.query<{ id: string }>(
+      "SELECT id FROM timeline_entry WHERE kind = 'labResults' AND details LIKE '%105%'",
+    );
+    const mine: LabResult[] = [{ name: "Glucosa", value: 150, unit: "mg/dL" }];
+    await device.sync([
+      { ...entry, id: made!.id, row: { ...entry.row, id: made!.id, details: pgJson({ results: mine }) } },
+    ]);
+    await device.settle();
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect
+      .poll(async () => (await reports(device)).map((one) => one.results?.[0]?.value).sort())
+      .toEqual([150, 92]);
+  });
+
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());

@@ -242,7 +242,7 @@ export function tickAllBut<Key extends string>(
 /**
  * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
  * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
- * tick they took off). The others are weighed again for twins, as `settleAll` weighs them.
+ * tick they took off). The others are weighed again, as `settleAll` weighs them.
  */
 export function takeBackAll<Key extends string>(
   rows: readonly ReviewRow<Key>[],
@@ -259,15 +259,14 @@ export function takeBackAll<Key extends string>(
       values: kept,
       unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
       ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
-      here: rules.isHere(kept),
       ticked: false,
     };
   });
   const twice = twins(back, rules);
   return back.map((row, i) => {
-    if (ids.has(row.id) || twice[i]! === row.twice) return { ...row, twice: twice[i]! };
-    const now = { ...row, twice: twice[i]! };
-    return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
+    if (ids.has(row.id) || (now.twice === row.twice && now.here === row.here)) return now;
+    return { ...now, ticked: !now.unticked && clear(now, rules) };
   });
 }
 

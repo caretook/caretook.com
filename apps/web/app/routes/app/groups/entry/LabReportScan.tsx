@@ -162,10 +162,30 @@ export default function LabReportScan({
           label: labsAddedText({ added: plan.added, reports: reports.length ? entries : undefined, left }),
           toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
           undo: async () => {
-            const removed = reports.length
+            // An entry made for another date goes whole, unless somebody changed its values since: then the
+            // scan's own go, and theirs stay on it.
+            const made = await Promise.all(
+              reports.map(async (report) => {
+                const now = (await storedNow(report.id)).results;
+                const theirs = withoutScanned(now, report.results);
+                return { id: report.id, theirs };
+              }),
+            );
+            for (const { id, theirs } of made)
+              if (theirs.length) {
+                const kept = await updateEntry(
+                  getSync(),
+                  id,
+                  { details: { results: theirs } },
+                  { detach: true },
+                );
+                if (!kept.ok) return kept;
+              }
+            const gone = made.filter(({ theirs }) => !theirs.length);
+            const removed = gone.length
               ? await removeEntries(
                   getSync(),
-                  reports.map(({ id }) => id),
+                  gone.map(({ id }) => id),
                 )
               : null;
             if (removed && !removed.ok) return removed;

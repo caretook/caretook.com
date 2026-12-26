@@ -11,7 +11,6 @@ import {
   dayReadings,
   isLabHere,
   isTwoWays,
-  labApart,
   labDaysAsked,
   labReportGrows,
   labScanKey,
@@ -507,45 +506,12 @@ describe("isLabHere", () => {
   });
 });
 
-describe("labApart", () => {
-  const row = (day?: string, dayAsked?: string): ScanRow<LabKey> => ({
-    reading: {
-      values: { name: "Glucose", result: "92", ...(day && { day }), ...(dayAsked && { dayAsked }) },
-      unsure: day ? [] : ["day"],
-    },
-    source: "",
-  });
-  const entryDay = "2026-12-01";
-
-  it("is so for exactly the rows the save makes an entry of their own", () => {
-    const pages = [
-      [row("2026-12-01"), row("2026-09-02")],
-      [row("2026-10-05"), row("2026-09-02")],
-      [row("2026-09-02")],
-      [row("2026-09-02"), row()],
-      [row("2026-12-01"), row()],
-    ];
-    for (const page of pages) {
-      const apart = labApart(page, entryDay);
-      for (const { reading } of page) {
-        const got = planLabSave({
-          ticked: [{ values: reading.values }],
-          days: page.flatMap((one) => one.reading.values.day ?? []),
-          undated: page.some((one) => !one.reading.values.day),
-          entry: { isNew: false, results: [], day: entryDay },
-          marks,
-          words,
-        });
-        expect(apart(reading.values)).toBe("others" in got && got.others.length > 0);
-      }
-    }
-  });
-
-  it("isn't so for the one date of a page that reads two ways, but is beside a date it can't be", () => {
-    const asks = row(undefined, "03/04/2026\n0");
-    const said = { ...asks.reading.values, day: "2026-03-04" };
-    expect(labApart([asks], entryDay)(said)).toBe(false);
-    expect(labApart([asks, row("2026-09-02")], entryDay)(said)).toBe(true);
+describe("a report the entry was new and empty for as the review opened", () => {
+  it("still gives the entry its day, though a value came into it since", () => {
+    const entry = { isNew: true, results: [STORED], opened: [], day: "2026-12-20" };
+    expect(
+      planLabSave({ ticked: [{ values: SODIUM }], days: [SODIUM.day], entry, marks, words }),
+    ).toMatchObject({ day: SODIUM.day, mineAdded: 1, mine: [STORED, { name: "Sodium" }] });
   });
 });
 

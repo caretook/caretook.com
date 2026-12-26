@@ -306,28 +306,24 @@ const onDay = (name: string, day: string) => `${labScanKey(name)}\n${day}`;
 export const labsOnDays = (history: readonly { name: string; day: string }[]): ReadonlySet<string> =>
   new Set(history.map(({ name, day }) => onDay(name, day)));
 
+/** The days of a page's rows, ticked or not, and whether it has rows with none (`planLabSave`'s `undated`). */
+export type LabPageDays = { days: readonly string[]; undated?: boolean };
+
 /**
- * Which rows of a page would go into an entry of their own, not the stored one in hand (its day: `entryDay`),
- * as `planLabSave` parts them: a dated row of another day, where the page surely has a second date. A date still
- * asked about is either of its two days, so it is a second one only beside a day it can't be.
+ * Whether a row goes into an entry of its own and not the one that takes `mineDay`: a dated row of another day,
+ * on a page with several dates. Rows no day was proved for beside dated ones count as a date of their own. The
+ * one rule for the save (`planLabSave`) and for what the review calls "already here".
  */
-export const labApart = (found: readonly ScanRow<LabKey>[], entryDay: string) => {
-  const dates: string[][] = [];
-  let undated = false;
-  for (const row of found) {
-    const { day, dayAsked } = row.reading.values;
-    const ways = asksDay(row) ? dayReadings(dayAsked) : null;
-    if (day) dates.push([day]);
-    else if (ways) dates.push([ways.us, ways.dmy]);
-    else if (row.reading.unsure.includes("day")) undated = true;
-  }
-  return ({ day }: Values) =>
-    !!day && day !== entryDay && (undated || dates.some((days) => !days.includes(day)));
+export const isLabApart = ({ day }: Values, page: LabPageDays, mineDay: string | undefined) =>
+  !!day && day !== mineDay && hasSeveralDates(page);
+const hasSeveralDates = ({ days, undated }: LabPageDays) => {
+  const dates = new Set(days).size;
+  return dates > 1 || (dates === 1 && !!undated);
 };
 
 /**
  * Whether a scanned value is here already: the entry in hand holds the test (an entry holds a test once,
- * whatever day the page prints) and the row would go into it (not `apart`, `labApart`), or the group has a
+ * whatever day the page prints) and the row would go into it (not `apart`, `isLabApart`), or the group has a
  * value for that test on that day in any Lab results entry.
  */
 export const isLabHere = (
@@ -403,7 +399,8 @@ export function planLabSave({
   // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
   const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
   if (open >= 0) return { failed: words.twoWays, row: open };
-  const fresh = entry.isNew && !entry.results.length;
+  // As the review opened, which said where the rows go: a value that came in since doesn't change that.
+  const fresh = entry.isNew && !(entry.opened ?? entry.results).length;
   // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
   // a stored entry has its own, and a row ticked there goes on it.
   // Nor one whose printed date is still asked about, on any entry: its day is the answer's.
@@ -416,16 +413,10 @@ export function planLabSave({
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
   // day takes no dated row then, as with two dates (an older date's column beside an undated Result column).
-  const dates = new Set([...found, ...days]).size;
-  const several = dates > 1 || (dates === 1 && !!undated);
-  const mineDay = !several
-    ? days[0]
-    : fresh
-      ? days.at(-1)
-      : days.includes(entry.day ?? "")
-        ? entry.day
-        : null;
-  const isMine = (values: Values) => !several || !values.day || values.day === mineDay;
+  const page = { days: [...found, ...days], undated };
+  const several = hasSeveralDates(page);
+  const mineDay = !several ? days[0] : fresh ? days.at(-1) : entry.day;
+  const isMine = (values: Values) => !isLabApart(values, page, mineDay);
   /** The rows at `rows` (places among the ticked) read after `held`, or the row that stops them. */
   const read = (rows: readonly number[], held: readonly LabResult[]) => {
     const stored = held.map((result, key) => resultBlock(key, result, marks));
