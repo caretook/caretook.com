@@ -38,6 +38,11 @@ describe("a medication's guessed type", () => {
     ["Non-prescription medications", "otc"],
     ["Prescription medications", "prescription"],
     ["Medicamentos recetados", "prescription"],
+    ["Rx Medications", "prescription"],
+    ["Non-Rx", "otc"],
+    ["Medicines bought without a prescription", "otc"],
+    ["No prescription", "otc"],
+    ["OTC and supplements", null],
     ["Current medications", null],
   ] as const)("reads a list's heading %j as %s", (heading, type) => {
     expect(guessMedicationType({ heading })).toBe(type);
