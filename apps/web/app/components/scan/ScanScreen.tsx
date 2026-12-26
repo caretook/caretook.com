@@ -270,15 +270,17 @@ function Screen<Kind extends string>({
   const photoLeads = sorts && scan.kind !== "label" && !scan.taken;
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
+  // A label the person named by hand, with nothing of one read since, holds nothing: the devices' photos that
+  // wait keep their strip, and Done is theirs (B-3927).
+  const labelInHand =
+    scan.kind === "label" && !(devicesTaken && !Object.values(reading?.values ?? {}).some(Boolean));
   const done = (
     <Button
       variant={photoLeads ? undefined : "primary"}
       // A still on its way belongs to this scan: Done waits for it, so it is never read into the next one.
       disabled={busy || shooting || !(scan.canFinish || devicesTaken)}
       // With no label in hand and no page's rows taken, Done is for the devices' photos that wait.
-      onClick={() =>
-        devicesTaken && scan.kind !== "label" && !scan.taken ? device.onCheck() : void scan.finish()
-      }
+      onClick={() => (devicesTaken && !labelInHand && !scan.taken ? device.onCheck() : void scan.finish())}
     >
       {t("done")}
     </Button>
@@ -755,9 +757,7 @@ function Screen<Kind extends string>({
                     : status
                   : status}
               {/* What was taken of devices, as their own reader draws it: until a label is what is in hand. */}
-              {devicesTaken && !scan.taken && scan.kind !== "label" && (
-                <div data-scan-devices="">{device.strip}</div>
-              )}
+              {devicesTaken && !scan.taken && !labelInHand && <div data-scan-devices="">{device.strip}</div>}
               {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
               {!sorts && another && scan.taken && saidHere(t("another.taken"))}
               {!sorts && between && handed && kept[0] && saidHere(kept[0].says)}

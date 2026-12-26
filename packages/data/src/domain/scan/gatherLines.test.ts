@@ -2,11 +2,13 @@ import type { Numbered, SeenLine } from "./gatherLines";
 
 import { describe, expect, it } from "vitest";
 import {
+  forgetScanText,
   gatheredLines,
   gatherLines,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
+  scanMemo,
   withIds,
 } from "./gatherLines";
 
@@ -461,5 +463,19 @@ describe("rowsApart", () => {
       { text: "RX# 4420917", box: { ...box, y: 100, height: 20 } },
       { text: "QTY: 30", box: { ...box, y: 140, height: 20 } },
     ]);
+  });
+});
+
+describe("scanned text kept while a scan runs", () => {
+  it("is gone from every place that kept an answer by it once the scan ends", () => {
+    const one = scanMemo<number>();
+    const other = scanMemo<string>();
+    one.set("LISINOPRIL 10 MG", 1);
+    other.set("TAKE 1 TABLET DAILY", "kept");
+    forgetScanText();
+    expect([one.size, other.size]).toEqual([0, 0]);
+    // The places themselves stay, for the next scan.
+    one.set("ASPIRIN 81 MG", 2);
+    expect(one.get("ASPIRIN 81 MG")).toBe(2);
   });
 });

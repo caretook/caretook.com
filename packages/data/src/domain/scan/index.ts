@@ -18,6 +18,7 @@ export {
 } from "./enough";
 export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {
+  forgetScanText,
   type Gathered,
   gatheredLines,
   gatherLines,
@@ -26,6 +27,7 @@ export {
   type Numbered,
   type SeenLine,
   rowsApart,
+  scanMemo,
   withIds,
 } from "./gatherLines";
 export { type ListedField } from "./medicationListRules";

@@ -7,14 +7,15 @@ import {
   medicationTarget,
   nearDrug,
   nearestDrugs,
+  scanMemo,
   weighLabel,
   weighList,
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
 
-/** `look` with its answers kept by text, up to a few thousand: then it starts over. */
+/** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
 const remembered = <Answer>(look: (text: string) => Answer) => {
-  const kept = new Map<string, Answer>();
+  const kept = scanMemo<Answer>();
   return (text: string): Answer => {
     if (kept.has(text)) return kept.get(text)!;
     if (kept.size >= 4000) kept.clear();
