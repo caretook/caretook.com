@@ -4,14 +4,17 @@ import type { LabResult } from "@caretook/data/schema";
 import { labTarget } from "@caretook/data/domain";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
+import { editRow, reviewRows } from "../scan/reviewRows";
 import { numberMarks } from "./labResultsForm";
 import {
   asksDay,
   checkLabRows,
+  dayPicks,
   dayReadings,
   isLabHere,
   isTwoWays,
   labDaysAsked,
+  labEdited,
   labReportGrows,
   labScanKey,
   labsOnDays,
@@ -556,12 +559,18 @@ describe("a date that reads two ways", () => {
 
   it("is two days only where both readings are days and differ", () => {
     expect(dayReadings("03/04/2026\n2")).toEqual({
-      us: "2026-03-04",
-      dmy: "2026-04-03",
+      ways: [
+        { way: "us", day: "2026-03-04" },
+        { way: "dmy", day: "2026-04-03" },
+      ],
       printed: "03/04/2026",
       page: "2",
     });
-    expect(dayReadings("05.06.26\n0")).toMatchObject({ us: "2026-05-06", dmy: "2026-06-05" });
+    const days = (one: string) => dayReadings(one)?.ways.map(({ day }) => day);
+    expect(days("05.06.26\n0")).toEqual(["2026-05-06", "2026-06-05"]);
+    // Two digits first that are no month may be the year.
+    expect(days("26-01-09\n0")).toEqual(["2009-01-26", "2026-01-09"]);
+    expect(days("25/12/26\n0")).toEqual(["2026-12-25", "2025-12-26"]);
     for (const one of ["13/04/2026\n0", "04/13/2026\n0", "03/03/2026\n0", "2026-03-04\n0", "", undefined])
       expect(dayReadings(one), String(one)).toBeNull();
   });
@@ -638,6 +647,39 @@ describe("a date that reads two ways", () => {
       ["2026-03-04", false, "unsure"],
       [undefined, true, "unsure"],
     ]);
+  });
+
+  it("never offers a day still to come where the other has been, and asks each date where an order can't be both's", () => {
+    const { ways } = dayReadings("25/12/26\n0")!;
+    expect(dayPicks(ways, "2026-12-01").map(({ day }) => day)).toEqual(["2025-12-26"]);
+    expect(dayPicks(ways, "2026-12-31").map(({ day }) => day)).toEqual(["2025-12-26", "2026-12-25"]);
+    expect(days(labDaysAsked([asked("25/12/26")], "2026-12-01"))).toEqual([["2025-12-26", false, "unsure"]]);
+    // Only day first is an order for both, which proves nothing.
+    expect(days(labDaysAsked([asked("26-01-09"), asked("03/04/26")], "2026-12-25"))).toEqual([
+      [undefined, true, "unsure"],
+      [undefined, true, "unsure"],
+    ]);
+  });
+
+  it("a row whose own date can't be read is never saved on another day, and is offered none", () => {
+    const past = { values: { name: "Potassium", result: "4.1", dayApart: "02/31/2026\n0" }, unsure: [] };
+    const report = { values: { name: "Sodium", result: "139", day: "2026-03-09" }, unsure: [] };
+    for (const isNew of [true, false])
+      expect(
+        planLabSave({
+          ticked: [report, past],
+          days: ["2026-03-09"],
+          entry: { isNew, results: [], day: "2026-03-09" },
+          marks,
+          words,
+        }),
+      ).toEqual({ failed: "no day", row: 1 });
+    const rows = [
+      { reading: { values: report.values, unsure: [] }, source: "" },
+      { reading: { values: past.values, unsure: ["day" as const] }, source: "", doubt: "past" as const },
+    ];
+    expect(offeredDay(rows, false)).toEqual({ day: "2026-03-09" });
+    expect(offeredDay(rows.slice(1), false)).toBeUndefined();
   });
 
   it("a row that asks nothing is left as it is", () => {
@@ -727,5 +769,88 @@ describe("offeredDay", () => {
     expect(
       offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
     ).toBeUndefined();
+  });
+});
+
+describe("a scanned number set right by hand (B-3687)", () => {
+  const CALCIUM = {
+    name: "Calcio",
+    result: "2,350",
+    low: "2,150",
+    high: "2,550",
+    unit: "mmol/L",
+    resultIs: "2,350\n2350",
+    lowIs: "2,150\n2150",
+    highIs: "2,550\n2550",
+  };
+  const review = (locale: string) => {
+    const marks = numberMarks(locale);
+    const rules = {
+      name: "name" as const,
+      isHere: () => false as const,
+      same: () => "",
+      edited: (values: Partial<Record<LabKey, string>>, key: LabKey) => labEdited(values, key, marks),
+    };
+    let rows = reviewRows<LabKey>(
+      [{ reading: { values: CALCIUM, unsure: [] }, source: "Calcio 2,350 (2,150 - 2,550)" }],
+      rules,
+    );
+    return {
+      row: () => rows[0]!,
+      edit: (key: LabKey, typed: string) => (rows = editRow(rows, 0, key, typed, rules)),
+      save: () =>
+        planLabSave({
+          ticked: rows,
+          days: [],
+          entry: { isNew: false, results: [] },
+          marks,
+          words,
+        }),
+    };
+  };
+
+  it("typed with the page's thousands mark as a decimal's, both ends of the range are asked about", () => {
+    const { row, edit, save } = review("de-DE");
+    expect(row().ticked).toBe(true);
+    edit("result", "2,4");
+    expect(row()).toMatchObject({ ticked: false, doubt: "unsure", byField: true, unsure: ["low", "high"] });
+    expect(save()).toEqual({ failed: "two ways", row: 0 });
+    // The page's own words typed again are read as this device reads them: asked about too.
+    edit("result", "2,350");
+    expect([...row().unsure].sort()).toEqual(["high", "low", "result"]);
+  });
+
+  it("the same words typed at once after the scan's are the person's, never the reader's number again", () => {
+    expect(labEdited({ ...CALCIUM, low: "150", high: "250" }, "result", numberMarks("de-DE"))).toEqual({
+      values: {
+        name: "Calcio",
+        result: "2,350",
+        low: "150",
+        high: "250",
+        unit: "mmol/L",
+        lowIs: "2,150\n2150",
+        highIs: "2,550\n2550",
+      },
+      unsure: ["result"],
+    });
+  });
+
+  it("in the page's own form nothing is asked, and the range stays as it was understood", () => {
+    const { row, edit, save } = review("en-US");
+    for (const typed of ["2,400", "2400"]) {
+      edit("result", typed);
+      expect(row(), typed).toMatchObject({ ticked: true, unsure: [], values: { lowIs: "2,150\n2150" } });
+    }
+    expect(save()).toMatchObject({ mine: [{ name: "Calcio", value: 2400, low: 2150, high: 2550 }] });
+  });
+
+  it("an edit of its name or its unit says nothing of the numbers", () => {
+    const { row, edit } = review("de-DE");
+    edit("unit", "mg/dL");
+    edit("name", "Calcio total");
+    expect(row()).toMatchObject({
+      ticked: true,
+      values: { resultIs: CALCIUM.resultIs, lowIs: CALCIUM.lowIs, highIs: CALCIUM.highIs },
+    });
   });
 });

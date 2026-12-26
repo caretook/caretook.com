@@ -74,6 +74,9 @@ export default {
     },
     camera: "Usar la cámara",
     firstPages: "Se leyeron las primeras {{read}} de {{pages}} páginas.",
+    picturePages_one: "{{count}} página es una imagen y no se pudo leer aquí.",
+    picturePages_many: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
+    picturePages_other: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     noWords: "No se encontraron palabras en ese archivo.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     denied:

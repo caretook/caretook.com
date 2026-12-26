@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
 import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
 
@@ -27,6 +28,14 @@ export type ScreenReader<Kind extends string = ScanKind> = OneReader<Kind> | Man
 export const isOne = <Kind extends string>(reader: ScreenReader<Kind>): reader is OneReader<Kind> =>
   reader.target.rows === "one";
 
+/** How much of a PDF was read, where it wasn't all. `unread`: pages read that are pictures, their words not. */
+export type PagesRead = { read: number; pages: number; unread?: number };
+/** What of a PDF wasn't read, in words. */
+export const pagesSaid = ({ read, pages, unread }: PagesRead, t: TFunction<"scan">) =>
+  [read < pages && t("firstPages", { read, pages }), unread && t("picturePages", { count: unread })]
+    .filter(Boolean)
+    .join(" ");
+
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
   { kind: Kind; rows: "one"; draft: unknown } | { kind: Kind; rows: "many"; found: readonly ScanRow[] };
@@ -40,8 +49,8 @@ export type ScanFound<Kind extends string = ScanKind> = {
   readings: ScanMatch<Kind>[];
   /** What was read (a photo, a PDF, pasted words), to read it again another way. The live camera leaves none. */
   still?: Still;
-  /** A PDF longer than was read. */
-  pages?: { read: number; pages: number };
+  /** A PDF that wasn't read whole. */
+  pages?: PagesRead;
   /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture. */
   file?: File;
 };

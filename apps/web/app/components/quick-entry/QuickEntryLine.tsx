@@ -24,6 +24,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { onDemo } from "~/lib/marketing/noindex";
 import { readAnything } from "~/lib/medications/scanFill";
+import { pagesSaid } from "~/lib/scan/scanFound";
 import { canKeepPdf, endScan, markAdded, removeScan, tickPdf } from "~/lib/scan/waitingScans";
 import { isMaybeLabs } from "~/lib/timeline/labScan";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -252,7 +253,7 @@ export function QuickEntryLine({
   const note = line.as === "note";
   const pages = line.found?.pages;
   const more: ReactNode[] = [
-    pages && t("firstPages", { read: pages.read, pages: pages.pages }),
+    pages && pagesSaid(pages, t),
     note && line.found && noteWords(line.found.text).cut && t("jot.cut"),
   ].filter(Boolean);
   return (
