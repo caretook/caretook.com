@@ -62,6 +62,7 @@ const openPowerSync = async (): Promise<PowerSyncDatabase> => {
       vfs,
     },
   });
+  rememberTables(powersync);
   const watches = trackWatches(powersync);
   await powersync.init();
   keepTemplate(dbFilename);
@@ -138,6 +139,35 @@ type Tracker = {
 const trackers = new WeakMap<PowerSyncDatabase, Tracker>();
 
 const TABLE_PREFIX = /^ps_data(_local)?__/;
+
+/** The tables each query reads, by its SQL, for every database of this page: they all have the one schema. */
+const tablesOf = new Map<string, readonly string[]>();
+
+/**
+ * Has `powersync` find the tables a query reads once a page, not once a watch. It asks SQLite to `EXPLAIN` the
+ * query, for its own watch and again for the tracker's below, on every screen a test opens: that was over half
+ * of all the time in SQL. The tables come from the query's text alone, whatever its parameters. The first ask is
+ * PowerSync's own, and one that fails is not kept.
+ */
+const rememberTables = (powersync: PowerSyncDatabase) => {
+  const resolveTables = powersync.resolveTables.bind(powersync);
+  const asked = new Map<string, Promise<string[]>>();
+  powersync.resolveTables = async (sql, params, options) => {
+    if (options?.tables) return resolveTables(sql, params, options);
+    const known = tablesOf.get(sql);
+    if (known) return [...known];
+    let answer = asked.get(sql);
+    if (!answer) {
+      answer = resolveTables(sql, params, options);
+      asked.set(sql, answer);
+      answer.then(
+        (tables) => tablesOf.set(sql, tables),
+        () => asked.delete(sql),
+      );
+    }
+    return [...(await answer)];
+  };
+};
 
 /**
  * Wraps one database's watches so `settle` can tell when every live query

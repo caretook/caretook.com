@@ -407,6 +407,26 @@ test("a new device's database has the first one's schema and nothing written on 
   expect(await next.queued()).toEqual([]);
 });
 
+// The tables a query reads are remembered by its text (test/database.ts).
+test("a query already watched on one device is live on the next, with other parameters too", async () => {
+  const goesLive = async (device: Awaited<ReturnType<typeof openDevice>>, kind: string) => {
+    const seen: number[] = [];
+    const stop = new AbortController();
+    device.db.powersync.watchWithCallback(
+      "SELECT id FROM timeline_entry WHERE kind = ?",
+      [kind],
+      { onResult: (result) => void seen.push(result.rows?.length ?? 0) },
+      { signal: stop.signal },
+    );
+    await expect.poll(() => seen).toEqual([0]);
+    await device.sync(kind === "note" ? fx.note({ text: "New" }) : fx.symptom({ name: "Sore knee" }));
+    await expect.poll(() => seen).toEqual([0, 1]);
+    stop.abort();
+  };
+  await goesLive(await openDevice(), "note");
+  await goesLive(await openDevice(), "symptom");
+});
+
 describe("a session check a test leaves running", () => {
   // Left running past the reset, it asked again on the next test's answers or none, and a
   // signed-out answer took Vitest's frame to /sign-in (the file hung).
