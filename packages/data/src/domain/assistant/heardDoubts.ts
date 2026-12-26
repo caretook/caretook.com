@@ -1,5 +1,7 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
+import { SUGAR_PER_VOLUME } from "./quickEntryVitalWords";
+
 // What to doubt in a line the phone heard, before it is saved: words that may
 // be one of the group's medicines misheard, a dose with no medicine, and an
 // ending that looks cut off. Pure and English only. It reads the parser's
@@ -248,7 +250,7 @@ const lineDoubts = (
   if (
     names.length &&
     // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
-    DOSE_SHAPE.test(text.replace(/mg\s*\/\s*dl/gi, "")) &&
+    DOSE_SHAPE.test(text.replace(SUGAR_PER_VOLUME, "")) &&
     !inLine.size &&
     !kinds.includes("dose") &&
     !kept.some((one) => one.names.length)

@@ -148,6 +148,19 @@ describe("a dose with no medicine", () => {
     },
   );
 
+  test.each([
+    "Glucose is 126 milligrams per deciliter",
+    "Her sugar was 126 mg per dL",
+    "Blood sugar 126mg/dL",
+    "126 milligrams per deciliter",
+  ])("a sugar reading's unit, said or written, is no dose: %s", (line) => {
+    expect(doubts(line)).toEqual([]);
+  });
+
+  test("a dose said beside a sugar reading in words is still asked about", () => {
+    expect(doubts("Sugar 126 milligrams per deciliter, gave 10 mg")).toMatchObject([{ kind: "noMedicine" }]);
+  });
+
   test("is not asked beside a question that already names a medicine", () => {
     expect(doubts("Gave metforman 500 mg").map((doubt) => doubt.kind)).toEqual(["otherMedicine"]);
   });
