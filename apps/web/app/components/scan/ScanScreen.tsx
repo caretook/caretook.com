@@ -428,7 +428,7 @@ function Screen<Kind extends string>({
           </Button>
           <Button
             icon={Image}
-            className={WAY}
+            className={`${WAY} max-[351px]:w-10 max-[351px]:px-0 max-[351px]:[&_svg]:size-6`}
             disabled={busy || shooting}
             onClick={() => picture.current?.click()}
           >
