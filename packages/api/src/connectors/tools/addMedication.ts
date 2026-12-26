@@ -9,7 +9,6 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
-  MEDICATION_TYPES,
   newError,
   newItemPreview,
   normalizeSchedule,
@@ -21,7 +20,7 @@ import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { scheduleInput, toStoredSchedule, UNKNOWN_SCHEDULE_TEXT } from "./scheduleInput";
 import { asMember } from "./shared";
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, MEDICATION_TYPES } from "@caretook/data/domain";
 
 // add_medication: a member's assistant adds a medication with its type and
 // schedule, current or past (completed or discontinued, by the service's

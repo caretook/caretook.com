@@ -13,12 +13,12 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
-  MEDICATION_TYPES,
   newError,
   normalizeSchedule,
   scheduleText,
   stoppedText,
 } from "@caretook/data";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
