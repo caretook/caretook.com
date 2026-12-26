@@ -245,6 +245,6 @@ describe("the schedule proposed under such a heading", () => {
       "WEEKLY:",
       "Methotrexate 2.5 mg - 6 tablets in the morning",
     ]);
-    expect(schedule?.type === "times" || schedule?.type === "daily").toBe(false);
+    expect(schedule?.type === "scheduled" || schedule?.type === "interval").toBe(false);
   });
 });
