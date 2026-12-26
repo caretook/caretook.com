@@ -2,7 +2,7 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
-import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
+import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -979,17 +979,7 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    await pasteText(
-      [
-        "Medications",
-        "Aspirin 81 mg tablet",
-        "Take 1 tablet daily",
-        "Atorvastatin 20 mg tablet",
-        "Take 1 tablet at bedtime",
-        "also gabapentin",
-      ].join("\n"),
-      box,
-    );
+    await pasteText([...TYPED_LIST, "also gabapentin"].join("\n"), box);
     const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
     expect(part.querySelectorAll('[data-scan-row="unticked"]')).toHaveLength(1);
     expect(part.querySelector("[data-scan-source]")?.textContent).toContain("also gabapentin");
@@ -1006,14 +996,8 @@ describe("a whole list", () => {
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText(
-      [
-        "Medications",
-        "the little white one 25 mg",
-        "Aspirin 81 mg tablet",
-        "Take 1 tablet daily",
-        "Atorvastatin 20 mg tablet",
-        "Take 1 tablet at bedtime",
-      ].join("\n"),
+      // Over the rows: under one, it would read on from that row's directions.
+      ["the little white one 25 mg", ...TYPED_LIST].join("\n"),
       box,
     );
     const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
