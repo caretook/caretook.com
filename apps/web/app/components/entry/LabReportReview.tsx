@@ -23,8 +23,8 @@ import {
   labApart,
   labDaysAsked,
   labReviewFields,
-  numberPicks,
   labScanKey,
+  numberPicks,
   numberReadings,
   offeredDay,
   planLabSave,
@@ -56,6 +56,7 @@ export function LabReportReview({
   into,
   today,
   keptDay,
+  resultsNow,
   save,
   onSaved,
   onCancel,
@@ -67,6 +68,8 @@ export function LabReportReview({
   today: string;
   /** The day an earlier look at this page picked for it (`keep`'s second): it opens with that one. */
   keptDay?: string;
+  /** The entry's values as stored now, read at Save: they may have changed since the review opened. */
+  resultsNow?: () => Promise<readonly LabResult[]>;
   save: (plan: Extract<LabSavePlan, { mine: unknown }>, left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   onCancel: () => void;
@@ -91,14 +94,14 @@ export function LabReportReview({
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   const { onDays } = listed;
 
-  const rules: ReviewRules<LabKey> = {
-    name: "name",
-    isHere: (values) => (isHere(values) ? "here" : false),
   // The open entry's own values say nothing of a row that will be another entry's.
   const [ownEntry] = useState(() => labApart(found, into?.day ?? today));
   const isHere = (values: Partial<Record<LabKey, string>>) =>
     isLabHere(values, results, onDays, ownEntry(values));
 
+  const rules: ReviewRules<LabKey> = {
+    name: "name",
+    isHere: (values) => (isHere(values) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
     // Nor is a date that reads two ways: its question is answered over its rows.
@@ -277,7 +280,12 @@ export function LabReportReview({
           // As the page was read: a look (Done) clears a row's doubt, never what the page is.
           // Or still waits for its date's answer; an answered date is a date like any other.
           undated: undated > 0 || all.some(({ values, unsure }) => !values.day && unsure.includes("day")),
-          entry: { isNew, results, ...(into && { day: into.day }) },
+          entry: {
+            isNew,
+            results: (await resultsNow?.()) ?? results,
+            opened: results,
+            ...(into && { day: into.day }),
+          },
           marks,
           words: {
             thousands: t("labResults.thousands"),
@@ -286,6 +294,7 @@ export function LabReportReview({
             tooMany: said("labs.tooMany"),
             twoWays: said("labs.twoWays"),
             noDay: said("labs.noDayYet"),
+            here: said("labs.leadHere", { count: 1 }),
           },
         });
         return "failed" in plan ? plan : save(plan, left);

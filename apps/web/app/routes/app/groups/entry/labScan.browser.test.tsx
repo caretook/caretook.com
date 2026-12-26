@@ -397,6 +397,64 @@ describe("Scan report, on the website", () => {
     expect(after?.at).toBe(before?.at);
   });
 
+  test("values that sync in while the review is open, or are changed after the save, outlive the save and its Undo", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    /** Another member's write to the entry arrives. */
+    const syncIn = async (results: LabResult[]) => {
+      await device.sync([{ ...entry, row: { ...entry.row, details: pgJson({ results }) } }]);
+      await device.settle();
+    };
+    const stored = async () => (await reports(device))[0]?.results ?? [];
+    await userEvent.click(scanButton());
+    await paste(
+      "Collected: 12/03/2026\nTest\tResult\tUnits\tReference Range\nPotassium\t4.1\tmmol/L\t3.5 - 5.1\nChloride\t101\tmmol/L\t98 - 107",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    const theirs: LabResult = { name: "Glucose", value: 92, unit: "mg/dL" };
+    const chloride: LabResult = { name: "Chloride", value: 99, unit: "mmol/L" };
+    // One of the scan's own tests came in too: the save stops on its row, and theirs stands.
+    await syncIn([{ ...SODIUM, value: 138 }, theirs, chloride]);
+    await userEvent.click(save(2));
+    await expect.poll(() => rows()[1]?.textContent).toContain("already here");
+    expect(await stored()).toHaveLength(3);
+    await userEvent.click(page.elementLocator(rows()[1] as HTMLElement).getByRole("checkbox"));
+    await userEvent.click(save(1));
+    await expect
+      .poll(async () => (await stored()).map(({ name, value }) => [name, value]))
+      .toEqual([
+        ["Sodium", 138],
+        ["Glucose", 92],
+        ["Chloride", 99],
+        ["Potassium", 4.1],
+      ]);
+
+    // After the save someone sets Glucose right: the Undo takes out the scan's value alone.
+    await syncIn([{ ...SODIUM, value: 138 }, { ...theirs, value: 95 }, chloride, (await stored())[3]!]);
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect
+      .poll(async () => (await stored()).map(({ name, value }) => [name, value]))
+      .toEqual([
+        ["Sodium", 138],
+        ["Glucose", 95],
+        ["Chloride", 99],
+      ]);
+  });
+
+  test("an entry that holds a test: on a page with several dates only its own date's value is here already", async () => {
+    const entry = fx.labResults({
+      occurredAt: "2026-12-01T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Glucose", value: 92, unit: "mg/dL" }] }),
+    });
+    await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf("L32DatesPdf"));
+    await expect.poll(() => rows().length).toBe(10);
+    const here = [...document.querySelectorAll("[data-scan-here] [data-scan-row]")];
+    expect(here.map((row) => row.textContent)).toEqual([expect.stringContaining("Glucose")]);
+    expect(ticks().filter((tick) => tick === "ticked")).toHaveLength(9);
+  });
+
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());

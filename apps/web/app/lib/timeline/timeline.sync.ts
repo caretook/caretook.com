@@ -654,7 +654,8 @@ export const createEntries = async (
   return { ok: true };
 };
 
-const existingEntry = async (db: SyncDb, id: string) => {
+/** A live entry as this device has it stored now, or null. */
+export const existingEntry = async (db: SyncDb, id: string) => {
   const rows = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [id],
