@@ -152,12 +152,18 @@ let cardsPage = false;
 let shownOrders: ReadonlyMap<number, DateOrder> | undefined;
 const shownByPage = (lines: readonly ScanLine[]) => {
   const shown = new Map<number, Set<"us" | "dmy">>();
-  for (const line of lines)
-    for (const [, first, second] of line.text.matchAll(/(?<!\d)(\d{1,2})\/(\d{1,2})\/\d{2,4}(?!\d)/g)) {
-      const [a, b] = [Number(first), Number(second)];
-      const way = a > 12 && b <= 12 ? "dmy" : b > 12 && a <= 12 ? "us" : null;
-      if (way) shown.set(line.page ?? 0, (shown.get(line.page ?? 0) ?? new Set()).add(way));
+  for (const line of lines) {
+    // When a browser printed the page is no date of the report's.
+    if (PRINT_STAMP.test(line.text.trim())) continue;
+    for (const [date] of line.text.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))) {
+      const digits = whole(DIGITS).exec(date);
+      const [us, dmy] = [labDay(date, false, "us"), labDay(date, false, "dmy")];
+      // Read the same day whichever order is said, with two numbers that differ: it reads one way only.
+      if (!digits || !us || us !== dmy || digits[1] === digits[2]) continue;
+      const way = Number(us.slice(5, 7)) === Number(digits[1]) ? "us" : "dmy";
+      shown.set(line.page ?? 0, (shown.get(line.page ?? 0) ?? new Set()).add(way));
     }
+  }
   return new Map(
     [...shown].map(([page, ways]): [number, DateOrder] => [page, ways.size === 1 ? [...ways][0]! : null]),
   );
@@ -1698,12 +1704,6 @@ const isBlockName = (text: string, spanish: boolean) => {
   );
 };
 
-/**
- * A test that stands over several lines, from the row that starts it: its name, or its name and value on one
- * line (`head`). Under the name the value, within a few lines; then whatever is near attaches by its own shape,
- * under a label or under none: the unit, the range, a flag's word, and a date or a bar's leftover numbers, which
- * are nobody's. Null when no value stands under the name, or the test has none yet.
- */
 /** A row of two cells, a test's name and its value with a unit ("WBC" and, at the card's right, "3.1 K/uL"). */
 const namedValue = (row: PageRow) => {
   if (row.cells.length !== 2) return false;
@@ -1725,6 +1725,12 @@ const namedValue = (row: PageRow) => {
   );
 };
 
+/**
+ * A test that stands over several lines, from the row that starts it: its name, or its name and value on one
+ * line (`head`). Under the name the value, within a few lines; then whatever is near attaches by its own shape,
+ * under a label or under none: the unit, the range, a flag's word, and a date or a bar's leftover numbers, which
+ * are nobody's. Null when no value stands under the name, or the test has none yet.
+ */
 function blockRow(
   all: readonly PageRow[],
   at: number,
@@ -2852,13 +2858,13 @@ const fits = (row: PageRow, { columns, days }: Table) =>
 const asksDay = (table: Table, one: TableRead) => !one.past && !!one.day && !!table.asksDays?.has(one.day);
 
 const BIRTH = /\b(?:birth|dob|born|nacimiento|nac)\b/;
-/** A page's number among its report's ("Page 2 of 3"), and a report's own number under any of its names. */
 /** A browser's print: when it was printed, at each page's head. */
 const PRINT_STAMP = /^\d{1,2}\/\d{1,2}\/\d{2,4}, \d{1,2}:\d{2}(?:\s?[AP]M)?$/i;
 /** A browser's print: the web page's address, at each page's foot. */
 const PRINT_ADDRESS = /^https?:\/\/\S+$/;
 /** A browser's print: the sheet's number of how many, at each page's foot ("2/3"). */
 const PRINT_SHEET = /^(\d{1,2})\/(\d{1,2})$/;
+/** A page's number among its report's ("Page 2 of 3"), and a report's own number under any of its names. */
 const PAGE_OF = /\b(?:page|pagina|pag)\.? (\d{1,2}) (?:of|de) (\d{1,2})\b/;
 const REPORT_NUMBER =
   /\b(?:(?:accession|requisition)(?: (?:no|number|num|id))?|(?:report|order|specimen|lab|control|folio|orden|informe) (?:no|number|num|id|numero))[ .:#]+((?=(?:[a-z-]*\d){4})[a-z0-9-]{6,})\b/;
@@ -2931,16 +2937,9 @@ function joinHeads(rows: readonly PageRow[]): PageRow[] {
 }
 
 /**
- * A report that prints after each test's name the code of the laboratory that ran it ("WBC 01", "Glucose 02"),
- * and lists the codes at the page's foot, each at the start of its own line before the laboratory's name and
- * address ("01 NGTN Northgate Tennyson, 5 Cedar Commons"). The code is where the test was run: off the name,
- * and the list's lines are nobody's value. Only where the page itself proves it: every code after a name is
- * one the list explains, and two names or more carry one.
- */
-/**
  * A portal's card says how a value stands in words beside its labelled range ("Standard range: 150 - 450 K/uL"
- * and, at the card's right, "Below low normal"): the words are the row's flag, on a line of their own, and no
- * end of the range.
+ * and, at the card's right, "Below low normal"): the words are the row's flag, on a line of their own as
+ * printed, and no end of the range.
  */
 function flagsApart(rows: readonly PageRow[]): PageRow[] {
   return rows.flatMap((row): PageRow[] => {
@@ -2957,13 +2956,17 @@ function flagsApart(rows: readonly PageRow[]): PageRow[] {
       text: cell.text,
       place,
     });
-    return [
-      one(range, row.places[0]!),
-      one({ ...words, text: `Flag: ${words.text.trim()}` }, row.places[1]!),
-    ];
+    return [one(range, row.places[0]!), one(words, row.places[1]!)];
   });
 }
 
+/**
+ * A report that prints after each test's name the code of the laboratory that ran it ("WBC 01", "Glucose 02"),
+ * and lists the codes at the page's foot, each at the start of its own line before the laboratory's name and
+ * address ("01 NGTN Northgate Tennyson, 5 Cedar Commons"). The code is where the test was run: off the name,
+ * and the list's lines are nobody's value. Only where the page itself proves it: every code after a name is
+ * one the list explains, and two names or more carry one.
+ */
 function offSiteCodes(printed: readonly PageRow[]): PageRow[] {
   let rows = printed;
   const listed = (row: PageRow) => {
@@ -4738,10 +4741,6 @@ const NAME_END =
 /** A cell that is a date and nothing else, a time after it or not. */
 const DATE_CELL = new RegExp(`^(${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`);
 /**
- * Whether a line under a table's row says only when the values over it were taken: a date under the results'
- * column or the earlier results', one for each at most, and nothing else but words in the names' column.
- */
-/**
  * A row with the date that stands alone on the line under its earlier result ("5.6" under "Previous Result and
  * Date", "12/02/2025" under it): the day that result was taken, as if printed beside it.
  */
@@ -4765,6 +4764,10 @@ function withDayUnder(row: PageRow, next: PageRow | undefined, { columns }: Tabl
   };
 }
 
+/**
+ * Whether a line under a table's row says only when the values over it were taken: a date under the results'
+ * column or the earlier results', one for each at most, and nothing else but words in the names' column.
+ */
 function daysUnder(row: PageRow, { columns }: Table) {
   let dates = 0;
   const kinds = row.cells.map((cell, i) => {

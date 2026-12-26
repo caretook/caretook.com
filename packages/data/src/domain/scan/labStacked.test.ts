@@ -835,28 +835,28 @@ describe("a portal's page as a browser prints it", () => {
     line(30, y + 11, 7.1, `Standard range: ${range}`),
     ...(flag ? [line(521, y + 14.5, 7.1, flag)] : []),
   ];
-  const read = () =>
-    flagged({
-      barcodes: [],
-      lines: [
-        ...on(
-          0,
-          line(28, 136, 7.9, "Collected: Oct 16, 2024 9:07 AM"),
-          line(28, 188.6, 9.4, "CBC AND DIFFERENTIAL"),
-          ...test(209.2, "WBC", "3.1 K/uL", "4.0 - 11.0 K/uL", "Below low normal"),
-          ...test(243.7, "RBC", "4.22 M/uL", "3.90 - 5.20 M/uL"),
-          ...test(274.5, "Hemoglobin", "12.4 g/dL", "11.7 - 15.5 g/dL"),
-          ...test(306, "Hematocrit", "37.2 %", "35.0 - 47.0 %"),
-        ),
-        ...on(
-          1,
-          line(28, 60, 9.4, "COMPREHENSIVE METABOLIC PANEL"),
-          ...test(80, "Glucose, Fasting", "84 mg/dL", "70 - 99 mg/dL"),
-          ...test(112, "Potassium", "3.4 mmol/L", "3.5 - 5.0 mmol/L", "Below low normal"),
-          ...test(144, "Sodium", "140 mmol/L", "135 - 145 mmol/L"),
-        ),
-      ],
-    });
+  const text = () => ({
+    barcodes: [],
+    lines: [
+      ...on(
+        0,
+        line(28, 136, 7.9, "Collected: Oct 16, 2024 9:07 AM"),
+        line(28, 188.6, 9.4, "CBC AND DIFFERENTIAL"),
+        ...test(209.2, "WBC", "3.1 K/uL", "4.0 - 11.0 K/uL", "Below low normal"),
+        ...test(243.7, "RBC", "4.22 M/uL", "3.90 - 5.20 M/uL"),
+        ...test(274.5, "Hemoglobin", "12.4 g/dL", "11.7 - 15.5 g/dL"),
+        ...test(306, "Hematocrit", "37.2 %", "35.0 - 47.0 %"),
+      ),
+      ...on(
+        1,
+        line(28, 60, 9.4, "COMPREHENSIVE METABOLIC PANEL"),
+        ...test(80, "Glucose, Fasting", "84 mg/dL", "70 - 99 mg/dL"),
+        ...test(112, "Potassium", "3.4 mmol/L", "3.5 - 5.0 mmol/L", "Below low normal"),
+        ...test(144, "Sodium", "140 mmol/L", "135 - 145 mmol/L"),
+      ),
+    ],
+  });
+  const read = () => flagged(text());
 
   it("words for a flag beside the range are the flag; a panel's heading is no test; the rows tick", () => {
     expect(read().slice(0, 4)).toEqual([
@@ -873,6 +873,10 @@ describe("a portal's page as a browser prints it", () => {
       "Potassium | 3.4 | mmol/L | 3.5-5.0 | low | ticked",
       "Sodium | 140 | mmol/L | 135-145 | - | ticked",
     ]);
+    expect(readLabReport(text()).map(({ reading: { values } }) => values.day)).toEqual(
+      Array.from({ length: 7 }, () => "2024-10-16"),
+    );
+    // A sheet alone has no day: the print's time is none.
     expect(
       readLabReport({
         barcodes: [],
