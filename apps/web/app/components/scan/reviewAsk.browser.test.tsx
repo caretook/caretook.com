@@ -21,7 +21,7 @@ const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
 });
 const ASK = { doubt: "page", why: { kind: "ask", lines: LINES } } as const;
 const said = () => document.querySelector<HTMLElement>("[data-scan-list-ask]")?.dataset.scanListAsk;
-const toCheck = () => document.querySelector<HTMLElement>("[data-scan-to-check]")?.dataset.scanToCheck;
+const toCheck = () => document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook;
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
 /** Each row's tick, by the row's name: the review shows what is ticked first, so their order on screen moves. */
 const ticks = () =>

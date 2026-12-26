@@ -18,6 +18,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
+import { DoubtMark } from "./ScannedMark";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
@@ -162,6 +163,8 @@ function Screen<Kind extends string>({
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
   const [pasting, setPasting] = useState(!canCapture);
+  /** What was last handed to the readers: the hint under "nothing found" fits it. */
+  const [given, setGiven] = useState<ScanGiven>("photo");
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const scan = useScan({
@@ -193,6 +196,7 @@ function Screen<Kind extends string>({
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
+    setGiven(givenAs({ file: one }));
     void readFile(one);
   };
   const picked = (input: HTMLInputElement) => {
@@ -262,7 +266,7 @@ function Screen<Kind extends string>({
       ))}
     </ul>
   );
-  const status = <ScanStatus note={note} words={words} pasted={pasting} />;
+  const status = <ScanStatus note={note} words={words} given={given} />;
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
@@ -554,6 +558,7 @@ function Screen<Kind extends string>({
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
             if (another) setPasting(false);
+            setGiven("pasted");
             void scan.readPasted(text);
           }}
           onFile={(one) => {
@@ -872,18 +877,23 @@ function ScanFieldRow({
   const ticked = value !== undefined;
   const asked = ticked && !!doubt && !settling;
   const reading = ticked && !!doubt && !!settling;
-  const Icon = asked ? CircleQuestionMark : ticked && !reading ? Check : Circle;
+  const Icon = ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
       data-scan-field={asked ? "doubt" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
-      <Icon
-        aria-hidden="true"
-        // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
-        strokeDasharray={reading ? "3.5 3.5" : undefined}
-        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : reading ? "text-muted" : ticked ? "text-success" : "text-muted"}`}
-      />
+      {asked ? (
+        // The one mark of doubt, in the tick's place: the words after the label say it to a screen reader.
+        <DoubtMark compact quiet className="mt-0.5" />
+      ) : (
+        <Icon
+          aria-hidden="true"
+          // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
+          strokeDasharray={reading ? "3.5 3.5" : undefined}
+          className={`mt-0.5 size-4 shrink-0 ${ticked && !reading ? "text-success" : "text-muted"}`}
+        />
+      )}
       <span className="min-w-0">
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
         <span className="sr-only">
@@ -968,16 +978,23 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
   );
 }
 
-/** How the scan is doing, said as it changes; what went wrong, with a way on. */
-/** What a scan says of how far it is, or what went wrong. */
+/** What the readers were given: a photo (any picture), a file with its own words (a PDF), or pasted text. */
+export type ScanGiven = "photo" | "file" | "pasted";
+export const givenAs = (given: { text: string } | { file: Blob } | null | undefined): ScanGiven =>
+  !given ? "photo" : "text" in given ? "pasted" : given.file.type.startsWith("image/") ? "photo" : "file";
+
+/**
+ * What a scan says of how far it is, or what went wrong, with a way on. The hint after "nothing found" is picked
+ * here, once, by what was given: a sharper photo for a photo, the whole of it for pasted text, none for a file.
+ */
 export function ScanStatus({
   note,
   words,
-  pasted,
+  given,
 }: {
   note: ScanNote;
   words: Pick<ScanWords, "nothing" | "loading">;
-  pasted: boolean;
+  given: ScanGiven;
 }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -997,12 +1014,20 @@ export function ScanStatus({
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
   if (note.kind === "tooLong") return <Message tone="error">{t("paste.tooLong")}</Message>;
-  if (note.kind === "noWords" || note.kind === "unreadable")
-    return <Message tone="error">{t(note.kind)}</Message>;
+  const hint = given === "photo" ? ` ${t("photoHint")}` : given === "pasted" ? ` ${t("paste.hint")}` : "";
+  if (note.kind === "unreadable") return <Message tone="error">{t("unreadable")}</Message>;
+  if (note.kind === "noWords")
+    return (
+      <Message tone="error">
+        {t("noWords")}
+        {given === "photo" ? hint : ""}
+      </Message>
+    );
   if (note.kind === "nothing")
     return (
       <Message tone="error">
-        {words.nothing} {t(pasted ? "paste.hint" : "photoHint")}
+        {words.nothing}
+        {hint}
       </Message>
     );
   if (note.kind === "waiting") return null;

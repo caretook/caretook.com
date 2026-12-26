@@ -1789,6 +1789,11 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     expect(off({ text: "RX 7741203", edge: "left" })).toEqual([]);
   });
 
+  it("marks no strength whose whole unit ends the cut row, in any spelling", () => {
+    for (const unit of ["MCG", "µg", "UG", "GM", "IU"])
+      expect(off({ text: `LEVOTHYROXINE 50 ${unit}`, edge: "right" }), unit).toEqual([]);
+  });
+
   it("marks none in the middle of a cut row, and none that another row says whole", () => {
     expect(off({ text: "RX 7741203 QTY: 30", edge: "right" })).toEqual(["quantity"]);
     expect(off({ text: "RX 7741203", edge: "right" }, { text: "RX 7741203 QTY: 30" })).toEqual([]);

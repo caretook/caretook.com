@@ -12,7 +12,7 @@ import type {
   PassLike,
 } from "@caretook/data/schema";
 import type { KeptSummary } from "@caretook/data/domain";
-import type { ActionResult, Refusal } from "../core/api";
+import type { ActionResult, MadeBeside, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
 import type { careRecipients, DeviceRow } from "../sync/schema";
@@ -317,8 +317,11 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-/** `entry`: the "started" entry a new medication was written with, if any. */
-export type MedicationWriteResult = { ok: true; id: string; entry?: string } | Refusal;
+/**
+ * `entry`: the "started" entry a new medication was written with, if any. `made`: the new contacts and med times
+ * a new medication was written with, if any.
+ */
+export type MedicationWriteResult = { ok: true; id: string; entry?: string; made?: MadeBeside } | Refusal;
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -675,6 +678,9 @@ export const createMedication = async (
     ok: true,
     id: rows.medication.id,
     ...(rows.entry && { entry: rows.entry.id }),
+    ...(added.any && {
+      made: { contacts: [...added.providerIds], medTimes: added.passes.map((pass) => pass.id) },
+    }),
   };
 };
 

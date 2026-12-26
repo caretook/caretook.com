@@ -4,6 +4,7 @@ import type { ListedField, ScanRow } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
+import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { MedicationReaders } from "./useMedicationReaders";
 
@@ -15,7 +16,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addScannedMedications } from "~/lib/medications/addScannedMedications";
-import { medicationsQuery } from "~/lib/medications/medications.sync";
+import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import {
   acceptListed,
   fitListed,
@@ -27,7 +28,8 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
-type Current = { name: string; strength: string | null };
+/** A current medication of the group: what tells it from a scanned one, and its fill, which a refill's label updates. */
+type Current = RefillCurrent;
 /** A scanned list's rows as the review takes them, with what the group has now. */
 export type ListedMedications = {
   found: ScanRow<ListedField>[];
@@ -44,7 +46,18 @@ export const listedMedications = async (
   const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
   return {
     found: fitListed(found as ScanRow<ListedField>[]),
-    current: rows.flatMap(({ name, strength }) => (name ? [{ name, strength }] : [])),
+    current: toMedications(rows).map(
+      ({ id, name, strength, refillsLeft, lastFilledOn, rxNumber, quantity, pharmacyId }) => ({
+        id,
+        name,
+        strength,
+        refillsLeft,
+        lastFilledOn,
+        rxNumber,
+        quantity,
+        pharmacyId,
+      }),
+    ),
     pages,
   };
 };

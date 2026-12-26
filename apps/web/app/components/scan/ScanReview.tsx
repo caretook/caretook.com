@@ -5,7 +5,7 @@ import type { Waved } from "~/lib/scan/asideRows";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { CheckCheck, CircleQuestionMark, Plus } from "lucide-react";
+import { CheckCheck, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
@@ -49,6 +49,7 @@ import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
+import { DoubtMark } from "./ScannedMark";
 
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
@@ -73,7 +74,7 @@ export type ReviewField<Key extends string> = {
 /**
  * One record's quick check, in place of a page's rows: no tick (the button adds the one
  * thing), `line` under the title, the row's name picks while its name is typed, and `more` as a plain way on to
- * the record's full form.
+ * the record's full form, at the end of its fields.
  */
 export type ReviewOne<Key extends string> = {
   line: string;
@@ -86,6 +87,25 @@ export type ReviewOne<Key extends string> = {
   /** Over the printed row a value in hand was read from: what it was read off ("From the label:"). */
   from?: string;
   more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
+  /**
+   * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
+   * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
+   * (`changes`, each a field of the row: its "?" goes with it), the primary is `label` and writes them (`save`),
+   * and `addNew` stays as a plain button at the end of the fields. With no change the primary is `addNew`.
+   */
+  update?: (row: ReviewRow<Key>) => ReviewUpdate<Key> | null;
+};
+
+/** What a record already there would take from this one (`ReviewOne.update`). */
+export type ReviewUpdate<Key extends string> = {
+  note: string;
+  /** The check's lead while Update is what it does; null: none (there is nothing to do). */
+  line: string | null;
+  /** `text`: as shown ("2 → 5"); `heard`: the same in words for a screen reader. */
+  changes: readonly { key: Key; label: string; text: string; heard: string }[];
+  label: string;
+  addNew: string;
+  save: () => Promise<ReviewSaved>;
 };
 
 /** The words a kind of row gives the review. */
@@ -264,6 +284,23 @@ export function takeBackAll<Key extends string>(
     return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
   });
 }
+
+/**
+ * How many of one record's values still need a look: each one read in doubt (a "?") that the person has neither
+ * changed nor looked at since (Done on its row settles them).
+ */
+export const valuesToLook = <Key extends string>(
+  row: Pick<ReviewRow<Key>, "values" | "unsure"> | undefined,
+  fields: readonly ReviewField<Key>[],
+) =>
+  row
+    ? fields.filter(
+        ({ key, shows }) => (shows?.(row.values) ?? true) && !!row.values[key] && row.unsure.includes(key),
+      ).length
+    : 0;
+
+/** A printed line no row took that looks like one, offered as a row to add: it asks nothing and is counted nowhere. */
+const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row.doubt === "missed";
 
 /** A foot of three buttons on the narrowest phone: each a little less wide, so they share one row. */
 const NARROW = "max-[22rem]:px-2.5";
@@ -471,11 +508,21 @@ export function ScanReview<Key extends string>({
   /** A row that asks nothing of itself: its heading asks for it, once. */
   const headed = (row: ReviewRow<Key>) =>
     !!by && !!groupOf(row.id) && row.unsure.length > 0 && row.unsure.every((key) => key === by);
-  // What is left to check, a thing each: a row with a doubt of its own, a heading in doubt once for all the
-  // rows that only wait for it, and the list's one question while nobody answered it.
-  const toCheck = one
-    ? 0
-    : rows.filter((row) => asksLook(row, rules) && !headed(row)).length +
+  /** A row its page holds unticked (a list that speaks of state): a look each, till ticked or unticked by hand. */
+  const heldByPage = (row: ReviewRow<Key>) =>
+    row.doubt === "page" && !row.ticked && !row.unticked && !row.here && !row.twice;
+  // What still needs a look, a thing each: a row with a doubt of its own, a heading in doubt once for all the
+  // rows that only wait for it, and the list's one question while nobody answered it; of one record, each
+  // value with a "?".
+  const needLook = one
+    ? valuesToLook(rows[0], fields)
+    : rows.filter(
+        (row) =>
+          // A row that waits on the list's one question is that question's look, till it is answered.
+          (asksLook(row, rules) || (heldByPage(row) && !(ask?.ids.includes(row.id) && !askAnswer))) &&
+          !headed(row) &&
+          !isMissed(row),
+      ).length +
       dated.filter((group) =>
         rows.some((row) => group.ids.includes(row.id) && asksLook(row, rules) && headed(row)),
       ).length +
@@ -483,19 +530,22 @@ export function ScanReview<Key extends string>({
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here && !groupOf(row.id);
   const folded = one || cards ? [] : rows.filter(folds);
+  // A line that gave no row, offered as one: under the read rows, apart from them, never ticked for the person.
+  const missed = one || cards ? [] : rows.filter((row) => isMissed(row) && !folds(row));
   const allHere = rows.length > 0 && folded.length === rows.length;
   // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
   // those with no doubt of their own before those with one. An answered row stays where it is.
   const [order] = useState(() => {
     // One record stands alone, under no heading.
     // Nor do the rows under a heading in doubt: they stand with it.
-    const shown = one || cards ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id));
+    const shown =
+      one || cards ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id) && !isMissed(row));
     return lookOrder(shown, rules);
   });
   const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
   const [sure, plain, doubted] = [byId(order.ticked), byId(order.plain), byId(order.doubted)];
   const keys = groups
-    ? [...new Set(rows.filter((row) => !folds(row)).map((row) => groups.of(row.values)))]
+    ? [...new Set(rows.filter((row) => !folds(row) && !isMissed(row)).map((row) => groups.of(row.values)))]
     : [];
   // Headings stand where the review opened with more than one: rows that take a heading's value later (the
   // page's day, picked) count under it, and nothing jumps.
@@ -511,6 +561,8 @@ export function ScanReview<Key extends string>({
       : [{ key: "", rows: sure }];
   const asked = dated.flatMap((group) => byId(group.ids));
   const unticked = [...asked, ...plain, ...doubted];
+  // "Look closer" only where every unticked row asks for a look: one the group has asks for none.
+  const lookCloser = unticked.every((row) => row.ticked || asksLook(row, rules));
   /**
    * An answer to a heading's question: its rows take the value, and so does every other question of the page
    * nobody answered by hand, read the same way (the order one date is written in is the report's).
@@ -562,6 +614,14 @@ export function ScanReview<Key extends string>({
         : editRow(next, held.id, key, typed, rules, accept);
     }, now) as ReviewRow<Key>[];
   };
+  /**
+   * One record that would update one the group has: what the foot and the fields' end offer, by the values as
+   * they stand, a box still open counted.
+   */
+  const updateOf = (now: readonly ReviewRow<Key>[]) => (now[0] && one?.update?.(now[0])) || null;
+  const update = updateOf(open ? withBoxes(rows, open) : rows);
+  // The count is of what the primary button writes: an update's own values in doubt, and none where it only closes.
+  const toLook = update ? update.changes.filter(({ key }) => rows[0]?.unsure.includes(key)).length : needLook;
   const hold = (next: Open<Key> | null) => {
     openNow.current = next;
     setOpen(next);
@@ -646,6 +706,24 @@ export function ScanReview<Key extends string>({
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
+  /** Update: the record the group has takes what this one says anew; nothing is added. */
+  const saveUpdate = async () => {
+    flushSync(close);
+    const now = updateOf(latest.current);
+    if (out.current || !now?.changes.length) return;
+    out.current = true;
+    setSaving(true);
+    setRefused(null);
+    const saved = await now.save().catch((): ReviewSaved => ({ failed: t("review.refused") }));
+    out.current = false;
+    setSaving(false);
+    if ("ok" in saved) {
+      keep?.(latest.current, picked || undefined);
+      return onSaved(1);
+    }
+    setRefused({ message: saved.failed });
+  };
+
   /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
   const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
     const error =
@@ -728,9 +806,10 @@ export function ScanReview<Key extends string>({
               </span>
             )}
           </h2>
-          {!cards && (
+          {!cards && !(update && !update.line) && (
             <p className="text-muted text-sm" data-scan-lead="">
-              {one?.line ??
+              {update?.line ??
+                one?.line ??
                 (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
                 t("review.found", { count: rows.length })}
               {pages && ` ${t("firstPages", pages)}`}
@@ -842,6 +921,35 @@ export function ScanReview<Key extends string>({
             }}
           />
           {one && <ul>{rows.map((row) => item(row))}</ul>}
+          {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}
+          {(one?.more || update) && (
+            <p className="flex flex-wrap gap-2 pb-2">
+              {update && (
+                <Button
+                  disabled={saving || !chosen.length}
+                  data-scan-add-new=""
+                  onClick={() => void submit()}
+                >
+                  {update.addNew}
+                </Button>
+              )}
+              {one?.more && (
+                <Button
+                  disabled={saving}
+                  data-scan-more=""
+                  onClick={() => {
+                    flushSync(close);
+                    const [row] = latest.current;
+                    if (!row || out.current) return;
+                    keep?.(latest.current, picked || undefined);
+                    one.more?.onPress(row);
+                  }}
+                >
+                  {one.more.label}
+                </Button>
+              )}
+            </p>
+          )}
           {cards?.removed && (
             <p role="status" className="flex items-center gap-3 pb-2 text-sm" data-scan-card-removed="">
               <span className="min-w-0 grow">{cards.removed.said}</span>
@@ -923,7 +1031,9 @@ export function ScanReview<Key extends string>({
                   {/* All of them ticked since (the page's day picked), with no ticked part over them: the
                       title says what they are now. */}
                   {unticked.some((row) => !row.ticked)
-                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    ? t(lookCloser ? "review.unticked" : "review.untickedPlain", {
+                        count: unticked.filter((row) => !row.ticked).length,
+                      })
                     : t("review.ticked", { count: unticked.length })}
                 </h3>
               )}
@@ -1025,6 +1135,18 @@ export function ScanReview<Key extends string>({
               </ul>
             </section>
           )}
+          {missed.length > 0 && (
+            <section data-scan-part="missed">
+              <h3
+                className={`pb-1 font-semibold ${sure.length || unticked.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+              >
+                {t("review.missed", { count: missed.length })}
+              </h3>
+              {/* Each as the page printed it: a tap on its tick adds one that has a name, a tap on its name
+                  opens the box of one that has none. */}
+              <ul className="divide-base-300 divide-y">{missed.map((row) => item(row, null, true))}</ul>
+            </section>
+          )}
           {folded.length > 0 && words.hereMore && (
             <details className="border-base-300 border-t py-2" open={allHere || undefined} data-scan-here="">
               <summary className="text-muted min-h-11 cursor-pointer py-2.5 text-sm">
@@ -1044,69 +1166,70 @@ export function ScanReview<Key extends string>({
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* Cards say each doubt on its own line, and their foot holds three buttons: no count beside them. */}
-            {toCheck > 0 && !cards && !(day && !picked) && (
-              <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
-                {t("review.toCheck", { count: toCheck })}
+            {toLook > 0 && !cards && !(day && !picked) && (
+              <Badge tone="warning" className="me-auto" data-scan-need-look={String(toLook)}>
+                {t("review.needLook", { count: toLook })}
               </Badge>
             )}
-            {one?.more && (
+            {/* Too wide for one line with the count, the buttons go under it together: never one alone. */}
+            <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
+              {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
+              {!(allHere && !chosen.length) && !(update && !update.changes.length) && (
+                <Button disabled={saving} className={cards ? NARROW : undefined} onClick={cancel}>
+                  {t("cancel")}
+                </Button>
+              )}
+              {onSkip && (
+                <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                  {t("review.skip")}
+                </Button>
+              )}
+              {cards && (
+                <Button
+                  // A refused value lives only in its box: leaving now would lose it, and the old number would stand.
+                  disabled={saving || blocked.length > 0}
+                  className={NARROW}
+                  data-scan-another=""
+                  onClick={() => {
+                    if (out.current) return;
+                    keep?.(latest.current, picked || undefined);
+                    cards.another.onPress();
+                  }}
+                >
+                  {cards.another.label}
+                </Button>
+              )}
               <Button
-                variant="ghost"
-                disabled={saving}
-                className="me-auto"
-                data-scan-more=""
-                onClick={() => {
-                  flushSync(close);
-                  const [row] = latest.current;
-                  if (!row || out.current) return;
-                  keep?.(latest.current, picked || undefined);
-                  one.more?.onPress(row);
-                }}
+                variant="primary"
+                // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+                disabled={
+                  cardsWait ||
+                  (!chosen.length && !allHere) ||
+                  (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
+                }
+                busy={saving}
+                className={cards ? NARROW : undefined}
+                data-scan-save=""
+                data-scan-update={update?.changes.length ? "" : undefined}
+                onClick={() =>
+                  update
+                    ? update.changes.length
+                      ? void saveUpdate()
+                      : cancel()
+                    : chosen.length
+                      ? void submit()
+                      : cancel()
+                }
               >
-                {one.more.label}
+                {update
+                  ? update.changes.length
+                    ? update.label
+                    : t("review.done")
+                  : chosen.length
+                    ? words.add(chosen.length)
+                    : t(allHere ? "review.done" : "review.save")}
               </Button>
-            )}
-            {/* Every row here already: there is nothing to add, and the one button says so. */}
-            {!(allHere && !chosen.length) && (
-              <Button disabled={saving} className={cards ? NARROW : undefined} onClick={cancel}>
-                {t("cancel")}
-              </Button>
-            )}
-            {onSkip && (
-              <Button disabled={saving} data-scan-skip="" onClick={skip}>
-                {t("review.skip")}
-              </Button>
-            )}
-            {cards && (
-              <Button
-                // A refused value lives only in its box: leaving now would lose it, and the old number would stand.
-                disabled={saving || blocked.length > 0}
-                className={NARROW}
-                data-scan-another=""
-                onClick={() => {
-                  if (out.current) return;
-                  keep?.(latest.current, picked || undefined);
-                  cards.another.onPress();
-                }}
-              >
-                {cards.another.label}
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
-              disabled={
-                cardsWait ||
-                (!chosen.length && !allHere) ||
-                (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
-              }
-              busy={saving}
-              className={cards ? NARROW : undefined}
-              data-scan-save=""
-              onClick={() => (chosen.length ? void submit() : cancel())}
-            >
-              {chosen.length ? words.add(chosen.length) : t(allHere ? "review.done" : "review.save")}
-            </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -1125,8 +1248,8 @@ export function ScanReview<Key extends string>({
 
 /**
  * "Tick all", under the rows it takes: plain, for the one primary is Add. A long run of right rows is one tap,
- * not one each; it says how many it leaves for a look, and becomes "Untick all" for the rows it ticked, while
- * they all still are.
+ * not one each; how many are left for a look is the foot's to say, once. It becomes "Untick all" for the rows it
+ * ticked, while they all still are.
  */
 function TickAll<Key extends string>({
   rows,
@@ -1158,12 +1281,7 @@ function TickAll<Key extends string>({
           setTickedAll(undo ? null : taken);
         }}
       >
-        {undo
-          ? t("review.untickAll")
-          : all &&
-            `${t("review.tickAll", { n: all.ids.length })}${
-              all.look ? ` · ${t("review.needLook", { count: all.look })}` : ""
-            }`}
+        {undo ? t("review.untickAll") : all && t("review.tickAll", { n: all.ids.length })}
       </Button>
     </li>
   );
@@ -1209,8 +1327,13 @@ type ItemProps<Key extends string> = {
   onEdit: (key: Key, value: string) => void;
 };
 
-/** The mark of a value read but not surely: on the value itself, never a tick's green. */
-const Doubt = () => <CircleQuestionMark aria-hidden="true" className="text-warning size-4 shrink-0" />;
+/**
+ * The mark of a value read but not surely (`DoubtMark`): on the value itself, never a tick's green. Only seen:
+ * what it stands in says the doubt in its own words (a line's name, a heading's hidden words).
+ */
+const Doubt = (data: { [key: `data-${string}`]: string | undefined }) => (
+  <DoubtMark compact quiet {...data} />
+);
 
 /** In the place of a value the page didn't give: a tap adds it. */
 function AddMark({ text }: { text: string }) {
@@ -1247,7 +1370,8 @@ function badgesOf<Key extends string>(
     badges.push({ id: "here", tone: "neutral", text: HERE_BADGE(row.here, t, words.hereOther) });
   if (row.twice) badges.push({ id: "twice", tone: "neutral", text: t("review.twice") });
   if (row.doubt === "stopped") badges.push({ id: "stopped", tone: "neutral", text: t("review.stopped") });
-  if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
+  // A line offered as a row asks for nothing: its name's own "+ Add" is the way to give it one.
+  if (!tickable && !isMissed(row)) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
   // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
@@ -1260,11 +1384,16 @@ function badgesOf<Key extends string>(
 function Badges({ badges }: { badges: ReturnType<typeof badgesOf> }) {
   return badges.length > 0 ? (
     <p className="flex flex-wrap gap-1.5">
-      {badges.map(({ id, tone, text }) => (
-        <Badge key={id} tone={tone} data-scan-badge={id}>
-          {text}
-        </Badge>
-      ))}
+      {badges.map(({ id, tone, text }) =>
+        // A row to check carries the one mark of doubt, as a value does.
+        id === "check" ? (
+          <DoubtMark key={id} words={text} data-scan-badge={id} />
+        ) : (
+          <Badge key={id} tone={tone} data-scan-badge={id}>
+            {text}
+          </Badge>
+        ),
+      )}
     </p>
   ) : null;
 }
@@ -1295,6 +1424,7 @@ function ReviewItem<Key extends string>({
   const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
   // One record's name on no list, or not read: the nearest names stand under it.
   const picks = one ? words.picks?.(row) : null;
+  const update = one?.update?.(row) ?? null;
   /** One record's: a value still in doubt, or a name on no list. */
   const asking = (field: ReviewField<Key>) =>
     field.key === rules.name
@@ -1305,8 +1435,11 @@ function ReviewItem<Key extends string>({
   const [asks] = useState(() => new Set<Key>(one ? shown.filter(asking).map((field) => field.key) : []));
   const [unfolded, setUnfolded] = useState(false);
   const check = shown.filter((field) => asks.has(field.key));
-  const tucked = shown.filter((field) => field.folded && !asks.has(field.key));
-  const first = shown.filter((field) => !field.folded && !asks.has(field.key));
+  // What an update would change is said once, over the record: its own line goes with the lesser ones.
+  const lesser = (field: ReviewField<Key>) =>
+    !!field.folded || !!update?.changes.some((change) => change.key === field.key);
+  const tucked = shown.filter((field) => lesser(field) && !asks.has(field.key));
+  const first = shown.filter((field) => !lesser(field) && !asks.has(field.key));
   const read = tucked.filter((field) => row.values[field.key]);
   const right = first.filter((field) => row.values[field.key]).length + read.length;
   const headed = right > 0 && check.length > 0;
@@ -1333,7 +1466,7 @@ function ReviewItem<Key extends string>({
         >
           {heads ? (
             <span className="flex min-w-0 grow items-center gap-1 font-medium">
-              {!one && doubted(field) && <Doubt />}
+              {doubted(field) && <Doubt data-scan-doubt={field.key} />}
               <span className="min-w-0 wrap-anywhere">{saidIn(field, row.values)}</span>
             </span>
           ) : (
@@ -1341,7 +1474,7 @@ function ReviewItem<Key extends string>({
               <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
               {value ? (
                 <span className="flex min-w-0 items-start gap-1">
-                  {!one && doubted(field) && <Doubt />}
+                  {doubted(field) && <Doubt data-scan-doubt={field.key} />}
                   <span className="min-w-0 wrap-anywhere whitespace-pre-line">
                     {saidIn(field, row.values)}
                   </span>
@@ -1356,19 +1489,6 @@ function ReviewItem<Key extends string>({
             </span>
           )}
         </button>
-        {one && value && doubted(field) && (
-          // The one doubt mark, as a form's scanned field has it (`ScannedMark`).
-          <p className={field.key === rules.name ? "pb-1" : `${LINE} pb-1`}>
-            <Badge
-              tone="warning"
-              className="col-start-2 gap-1 justify-self-start"
-              data-scan-doubt={field.key}
-            >
-              <CircleQuestionMark aria-hidden="true" className="size-3.5" />
-              {t("mark.doubt")}
-            </Badge>
-          </p>
-        )}
         {picks && field.key === rules.name && <NamePicks {...picks} onPick={onPick} />}
         {field.key === rules.name && (
           // Said as it comes, also over a name just typed or picked.
@@ -1400,10 +1520,36 @@ function ReviewItem<Key extends string>({
         </label>
       )}
       <div className="min-w-0 grow space-y-2">
-        {one && row.here && (
-          <p className="text-sm" data-scan-here-line={row.here}>
-            {one.here(row.values, row.here)}
-          </p>
+        {update ? (
+          <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
+            <p>{update.note}</p>
+            {update.changes.length > 0 && (
+              <ul>
+                {update.changes.map((change) => (
+                  <li key={change.key} className={`${LINE} items-start py-1`} data-scan-change={change.key}>
+                    <span className="text-muted wrap-anywhere">{change.label}</span>
+                    <span className="flex min-w-0 items-start gap-1">
+                      {row.unsure.includes(change.key) && <Doubt />}
+                      <span aria-hidden="true" className="min-w-0 font-medium wrap-anywhere">
+                        {change.text}
+                      </span>
+                      <span className="sr-only">
+                        {change.heard}
+                        {row.unsure.includes(change.key) ? `. ${t("review.inDoubt")}` : ""}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          one &&
+          row.here && (
+            <p className="text-sm" data-scan-here-line={row.here}>
+              {one.here(row.values, row.here)}
+            </p>
+          )
         )}
         {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
         <div>
@@ -1434,7 +1580,10 @@ function ReviewItem<Key extends string>({
               {read.length === 0 && tucked.map(line)}
             </>
           ) : (
-            shown.map(line)
+            // A line offered as a row is its name and what it says until it is ticked: then its values open.
+            (isMissed(row) && !row.ticked ? shown.filter((field) => field.key === rules.name) : shown).map(
+              line,
+            )
           )}
         </div>
         <Badges

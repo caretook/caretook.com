@@ -5,6 +5,7 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { CheckField } from "~/lib/medications/labelCheck";
+import type { RefillCurrent, RefillField } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { MedicationReaders } from "./useMedicationReaders";
 
@@ -13,6 +14,7 @@ import { medicationForm } from "@caretook/data/labels/medications";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { ScanReview } from "~/components/scan";
+import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
@@ -26,6 +28,8 @@ import {
   namePicks,
   unlinked,
 } from "~/lib/medications/labelCheck";
+import { updateMedication } from "~/lib/medications/medications.sync";
+import { refillUpdate } from "~/lib/medications/refillUpdate";
 import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
@@ -36,7 +40,9 @@ type Review = ComponentProps<typeof ScanReview<CheckField>>;
  * One scanned label's quick check, in place of the form: the shared review (`ScanReview`) with the label as
  * its one row, each value on a line to compare with the printed lines under them and to fix with a tap, a "?"
  * on what the reading doubts. Add saves it, with the list scan's Undo; "More details" hands it, as it stands,
- * to the full form (`onMore`). Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
+ * to the full form (`onMore`). A label of the one current medication of that name and strength is a refill's
+ * (`refillUpdate`): the check shows what of its fill would change, Update writes only that, with the edit
+ * page's Undo, and "Add as a new one" still adds a second. Who may write is who may add. Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
  * several passes `step`, `kept`, `keep` and `onSkip` through).
  */
 export function MedicationLabelCheck({
@@ -52,8 +58,8 @@ export function MedicationLabelCheck({
   ...walk
 }: {
   scanned: ScannedMedication;
-  /** The group's current medications, for "Already here". */
-  current: readonly { name: string; strength: string | null }[];
+  /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
+  current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
   readers: MedicationReaders;
   passes: readonly LocalPass[];
@@ -75,6 +81,14 @@ export function MedicationLabelCheck({
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
     checkedMedication(scanned, row, scheduleOf(row.values));
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
+  const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
+  const changeLabel: Record<RefillField, string> = {
+    refillsLeft: t("form.refillsLeft"),
+    lastFilledOn: t("form.lastFilled"),
+    rxNumber: t("form.rxNumber"),
+    quantity: t("form.quantity"),
+    pharmacy: t("providers.pharmacy.title"),
+  };
   const rules: ReviewRules<CheckField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, current),
@@ -102,6 +116,53 @@ export function MedicationLabelCheck({
         doubt: said("check.doubt"),
         from: said("check.from"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
+        // Worked out from the values as they stand in the check, so a value fixed here counts.
+        update: (row) => {
+          const refill = refillUpdate(checked(row), current, providers);
+          if (!refill) return null;
+          const name = medicationTitle({
+            name: refill.name,
+            strength: current.find((one) => one.id === refill.id)?.strength ?? null,
+          });
+          const say = (field: RefillField, value: string) =>
+            field === "lastFilledOn" ? sayDay(value) : value;
+          return {
+            note: said(refill.changes.length ? "check.refill" : "check.refillNone", { name }),
+            changes: refill.changes.map(({ field, from, to }) => {
+              const label = changeLabel[field];
+              const [was, now] = [from === null ? null : say(field, from), say(field, to)];
+              return {
+                key: field,
+                label,
+                text: was === null ? now : said("check.change", { from: was, to: now }),
+                heard:
+                  was === null
+                    ? said("check.changeNewHeard", { label, to: now })
+                    : said("check.changeHeard", { label, from: was, to: now }),
+              };
+            }),
+            line: refill.changes.length ? said("check.lineUpdate") : null,
+            label: said("check.update"),
+            addNew: said("check.addNew"),
+            save: async () => {
+              const db = getSync();
+              const written = await updateMedication(db, refill.id, refill.patch);
+              if (!written.ok) return { failed: written.error };
+              // The edit page's Undo: the same columns, back to what they were.
+              const action = recordEdit({
+                groupId,
+                name,
+                key: `medication:${refill.id}`,
+                before: refill.before,
+                after: refill.patch,
+                write: (prior) => updateMedication(db, refill.id, prior),
+                quiet: !!shown,
+              });
+              if (action) shown?.(action);
+              return { ok: true };
+            },
+          };
+        },
       }}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
@@ -126,7 +187,7 @@ export function MedicationLabelCheck({
           label: t("form.lastFilled"),
           input: "date",
           // "2026-12-04" is said as the reader's own order of day and month.
-          say: (day) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC"),
+          say: sayDay,
           folded: true,
         },
         { key: "prescriber", label: t("providers.prescriber.title"), folded: true },

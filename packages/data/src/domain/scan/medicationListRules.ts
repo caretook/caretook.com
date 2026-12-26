@@ -1194,14 +1194,86 @@ export type ListLists = LabelLists & {
   ask?: true;
 };
 
-export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] =>
-  medicationPage(text, lists, today).rows.map((row) =>
+/**
+ * The lines no row took that look like a medicine, a row each for the person to add (`missed`): one that says a
+ * listed medicine's name, or a strength. Its values are only that name and that strength, as far as each was
+ * found; the line itself is its source. A line that only names a medicine a row already has adds nothing.
+ */
+export const missedRows = (
+  unread: readonly string[],
+  { matchName }: Pick<LabelLists, "matchName">,
+  read: readonly ScanRow<ListedField>[] = [],
+): ScanRow<ListedField>[] => {
+  const has = new Set(read.map(({ reading }) => scanTokens(reading.values.name ?? "").join(" ")));
+  return unread.flatMap((source): ScanRow<ListedField>[] => {
+    const said = source.split(/\s+/).map((word) => word.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, ""));
+    // Two words before one: "potassium chloride" is no "potassium".
+    const name = said
+      .flatMap((_, i) => [2, 1].map((count) => said.slice(i, i + count).join(" ")))
+      .flatMap((words) => (words.length >= 4 ? (matchName(words) ?? []) : []))[0];
+    const found = strengthIn(source);
+    const strength = found && found !== "open" ? found.text : undefined;
+    if (!name && !strength) return [];
+    if (name && !strength && has.has(scanTokens(name).join(" "))) return [];
+    return [
+      {
+        reading: { values: { ...(name && { name }), ...(strength && { strength }) }, unsure: [] },
+        source,
+        doubt: "missed",
+      },
+    ];
+  });
+};
+
+/**
+ * The page's rows as read, then the lines that gave none and look like a medicine (`missedRows`). Such a row has a
+ * doubt of its own: nothing that ticks a page's held rows (an answer to its question) ticks it.
+ */
+export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] => {
+  const page = medicationPage(text, lists, today);
+  const read = page.rows.map((row) =>
     // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
     // From typed text it is as printed.
     text.seen && !row.doubt && !row.reading.values.name && row.reading.values.nameRead
       ? { ...row, reading: named(row.reading, ["name"]), doubt: "unsure" as const, byField: true as const }
       : row,
   );
+  // The list's one question (`ask`) and a row to add are one asking, never two: a line of the question that
+  // names a medicine no row has is offered as that row, and is no line of the question any more. A row that
+  // waited on such lines alone is as sure as it read; one with a doubt of its own keeps it.
+  const has = new Set(read.map(({ reading }) => scanTokens(reading.values.name ?? "").join(" ")));
+  const offered = new Set(
+    missedRows([...new Set(read.flatMap(({ why }) => (why?.kind === "ask" ? why.lines : [])))], lists, read)
+      .filter(({ reading: { values } }) => values.name && !has.has(scanTokens(values.name).join(" ")))
+      .map(({ source }) => source),
+  );
+  const rows = read.map((row): ScanRow<ListedField> => {
+    if (row.why?.kind !== "ask" || !row.why.lines.some((line) => offered.has(line))) return row;
+    const lines = row.why.lines.filter((line) => !offered.has(line));
+    if (lines.length) return { ...row, why: { ...row.why, lines } };
+    const { why, doubt, ...free } = row;
+    // What else held the page stays: the order of its directions.
+    if (why.order) return { ...row, why: { kind: "order", lines: [], order: true } };
+    return doubt === "page" ? free : { ...free, ...(doubt && { doubt }) };
+  });
+  // What no row took: the lines that tell of a medicine, and those that left their page with no sure row.
+  const untaken = new Set([
+    ...page.unread,
+    ...rows.flatMap(({ why }) => (why?.kind === "unread" ? why.lines : [])),
+    ...offered,
+  ]);
+  const said = (text: string | undefined) => scanTokens(text ?? "").join(" ");
+  // A row held by what stands beside its medicine is that line's row already: the line offers it no second time.
+  const isRead = ({ reading: { values }, source }: ScanRow<ListedField>) =>
+    rows.some(
+      (row) =>
+        row.source.split("\n").includes(source) &&
+        (values.name
+          ? said(row.reading.values.name) === said(values.name)
+          : said(row.reading.values.strength) === said(values.strength)),
+    );
+  return [...rows, ...missedRows([...untaken], lists, rows).filter((row) => !isRead(row))];
+};
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */
 const kept = (lists: ListLists): ListLists => {

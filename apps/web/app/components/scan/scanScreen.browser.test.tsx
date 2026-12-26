@@ -1,6 +1,7 @@
 import type { ScanListTarget, ScanTarget } from "@caretook/data/domain";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { useState } from "react";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -361,6 +362,9 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("check");
     await expect.poll(states).toEqual(["doubt", "read"]);
+    // The same mark every check and the form draw, in the tick's place.
+    expect(document.querySelector('[data-scan-field="doubt"] [data-doubt-mark="compact"]')).not.toBeNull();
+    expect(document.querySelector('[data-scan-field="read"] [data-doubt-mark]')).toBeNull();
   });
 
   // "enough" had another row's words joined onto a value that was right (B-3624).
@@ -515,6 +519,11 @@ describe("a photo or a PDF", () => {
     capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
     pick(await photo());
     await expect.poll(alert).toContain("Nothing to read here.");
+    // A photo may be read better sharper; a file with words of its own is never told so.
+    expect(alert()).toContain(scanText.text.photoHint);
+    pick(pdf());
+    await expect.poll(alert).not.toContain(scanText.text.photoHint);
+    expect(alert()).toContain("Nothing to read here.");
     expect(onDone).not.toHaveBeenCalled();
   });
 

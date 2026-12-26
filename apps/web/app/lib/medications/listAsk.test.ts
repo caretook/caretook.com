@@ -354,3 +354,38 @@ describe("a heading that says when its medicines are taken", () => {
     expect(rows[1]!.reading.values.directions).toMatch(/as needed for pain$/);
   });
 });
+
+describe("a line that is offered as a row to add is not asked about as well", () => {
+  const offered = (page: readonly string[]) =>
+    read(asking, page)
+      .filter(({ doubt }) => doubt === "missed")
+      .map(nameOf);
+
+  it("offers a line that names a medicine no row has, and asks nothing where it was the only line", () => {
+    const page = [...DASHED, "also gabapentin"];
+    expect(offered(page)).toEqual(["Gabapentin"]);
+    expect(question(page)).toBeNull();
+    // The rows that waited on that line alone are as sure as they read; the one right over it keeps its doubt.
+    expect(read(asking, page).map(({ doubt }) => doubt ?? null)).toEqual([null, null, "unsure", "missed"]);
+  });
+
+  it("asks only about the lines it does not offer", () => {
+    const page = [...DASHED, "also gabapentin", "Printed by the front desk"];
+    expect(offered(page)).toEqual(["Gabapentin"]);
+    expect(question(page)).toEqual(["Printed by the front desk"]);
+    expect(byNo(page)).toEqual(["Lisinopril", "Metformin"]);
+  });
+
+  it("offers the same row as the app's way today", () => {
+    const page = [...TWO_LINES, "also gabapentin"];
+    const rows = (target: typeof asking) => read(target, page).filter(({ doubt }) => doubt === "missed");
+    expect(rows(asking)).toEqual(rows(today));
+    expect(rows(asking)).toHaveLength(1);
+  });
+
+  it("offers no row for a line it asks about", () => {
+    const page = [...DASHED, "Printed by the front desk"];
+    expect(offered(page)).toEqual([]);
+    expect(question(page)).toEqual(["Printed by the front desk"]);
+  });
+});

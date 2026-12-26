@@ -3,7 +3,8 @@ import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
 import { drugNames, genericOfDrug, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
-import { medicationListTarget } from "./medicationListTarget";
+import { missedRows } from "./medicationListRules";
+import { medicationListTarget, weighList } from "./medicationListTarget";
 import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
 
@@ -1365,5 +1366,64 @@ describe("medicationListTarget", () => {
     counting.readRows({ lines: level(lines), barcodes: [] });
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.length).toBe(new Set(asked).size);
+  });
+});
+
+describe("a line that gave no row and looks like a medicine", () => {
+  const ROWS = [
+    "Medications",
+    "Lisinopril 10 mg tablet",
+    "Take 1 tablet daily",
+    "Metformin 500 mg tablet",
+    "Take 1 tablet twice daily",
+  ];
+  const names = (lines: readonly string[]) =>
+    rowsOf(typed(...lines)).map(({ reading, doubt, source }) =>
+      `${reading.values.name ?? "-"} ${doubt === "missed" ? `(missed: ${source})` : ""}`.trim(),
+    );
+  const matchName = (text: string) => matchDrug(text, NAMES);
+
+  it("is offered after the read rows, with the listed name it says, and its line as its source", () => {
+    expect(names([...ROWS, "also gabapentin"])).toEqual([
+      "Lisinopril",
+      "Metformin",
+      "Gabapentin (missed: also gabapentin)",
+    ]);
+    // The read rows are what they are without it, in their order.
+    const read = (lines: readonly string[]) =>
+      asRead(typed(...lines)).filter(({ doubt }) => doubt !== "missed");
+    expect(read([...ROWS, "also gabapentin"]).map(({ values }) => values)).toEqual(
+      read(ROWS).map(({ values }) => values),
+    );
+  });
+
+  it("is none for a note that names no medicine and says no strength, a heading, or a line under allergies", () => {
+    for (const extra of [["Ask about the little white ones"], ["Page 1 of 2"], ["Allergies", "Penicillin"]])
+      expect(names([...ROWS, ...extra]), extra.join(" / ")).toEqual(["Lisinopril", "Metformin"]);
+  });
+
+  it("holds a strength with no name, for the person to name; and is none for a name a row already has", () => {
+    expect(missedRows(["the little white one 25 mg at night"], { matchName })).toEqual([
+      {
+        reading: { values: { strength: "25 mg" }, unsure: [] },
+        source: "the little white one 25 mg at night",
+        doubt: "missed",
+      },
+    ]);
+    const has = [{ reading: { values: { name: "Lisinopril" }, unsure: [] }, source: "Lisinopril 10 mg" }];
+    expect(missedRows(["she takes the lisinopril with breakfast"], { matchName }, has)).toEqual([]);
+    // Another strength of it may be another medication: offered.
+    expect(missedRows(["lisinopril 20 mg, the old bottle"], { matchName }, has)).toHaveLength(1);
+  });
+
+  it("proves nothing of what the text is: a page is no more a medication list for it", () => {
+    const proven = { reading: { values: { name: "Lisinopril", strength: "10 mg" }, unsure: [] }, source: "" };
+    const missed = {
+      reading: { values: { name: "Metformin", strength: "500 mg" }, unsure: [] },
+      source: "",
+      doubt: "missed" as const,
+    };
+    expect(weighList([proven, missed])).toBe(0);
+    expect(weighList([proven, { ...missed, doubt: undefined }])).toBe(2);
   });
 });

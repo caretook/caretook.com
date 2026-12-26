@@ -1,3 +1,4 @@
+import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -36,7 +37,7 @@ const TEAM = [
   "555-555-0103",
 ].join("\n");
 
-const pasteButton = () => page.getByRole("button", { name: "Paste a list or use a PDF", exact: true });
+const pasteButton = () => page.getByRole("button", { name: "Paste or use a PDF", exact: true });
 /** A paste on the sheet: it is read at once, with no button after it. */
 const paste = pasteText;
 const sheet = () => document.querySelector<HTMLElement>("[data-scan-sheet]");
@@ -129,6 +130,13 @@ describe("Paste a list, on the website", () => {
     await pasteText("Aspirin 81 mg tablet", box);
     expect(document.querySelector("[data-scan-review]")).toBeNull();
     expect(document.querySelector("[data-scan-fields]")).toBeNull();
+    // Words with no medication in them: said in one sentence, with the hint that fits a paste, never a photo's.
+    await userEvent.fill(page.elementLocator(box), "Call the plumber on Tuesday\nBuy bread");
+    await userEvent.click(page.getByRole("button", { name: "Read it" }));
+    const saidNow = () => document.querySelector("[data-scan-said] [role=alert]")?.textContent ?? "";
+    await expect.poll(saidNow).toContain(scanText.text.medication.nothing);
+    expect(saidNow()).toContain(scanText.text.paste.hint);
+    expect(saidNow()).not.toContain(scanText.text.photoHint);
     await userEvent.fill(page.elementLocator(box), TABLE);
     await userEvent.click(page.getByRole("button", { name: "Read it" }));
     await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
