@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { homeRows, scoreHome } from "./paperScore";
 import { PAPERS } from "./papers.fixture";
+import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 
 // The first set a helper wrote without seeing the rules read 82 of its 208 points unseen; the rules were then
-// widened by kind of miss, so it is a fitted set now and is held to like the others.
+// widened by kind of miss, so it is a fitted set now and is held to like the others. So with the second, which
+// read 138 of its 228 points unseen.
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
+const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
 const scores = [
   ...PAPERS.map((paper) => scoreHome(paper, homeRows(paper, PAPER_LISTS), PAPER_LISTS)),
   ...PAPERS_HELDOUT.map((paper) => scoreHome(paper, homeRows(paper, HELDOUT_LISTS), HELDOUT_LISTS)),
+  ...PAPERS_FRESH.map((paper) => scoreHome(paper, homeRows(paper, FRESH_LISTS), FRESH_LISTS)),
 ];
 
 /**
@@ -17,7 +21,13 @@ const scores = [
  * raise it here too, or take the paper out when it has them all), and may lower none: a paper not named has
  * every point. `PAPERS_TABLE=1` prints what is wrong.
  */
-const SHORT: Record<string, number> = {};
+const SHORT: Record<string, number> = {
+  // A brand in brackets after a name the list reader takes with it; Spanish names no list spells; a reason
+  // column read into the directions.
+  FreshGridGoingHome: 28,
+  FreshResumenVisita: 16,
+  FreshTransferOrders: 31,
+};
 
 describe("a paper's medicines for home", () => {
   if (process.env.PAPERS_TABLE === "1")

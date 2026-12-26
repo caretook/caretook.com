@@ -6,10 +6,12 @@ import { dosesOf } from "./paperMedicines";
 import { givenMisses, givenRows } from "./paperScore";
 import { paperTarget } from "./paperTarget";
 import { more, paper, PAPERS, t, title, h, p } from "./papers.fixture";
+import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 import { level } from "./scanText";
 
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
+const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
 
 const rowsOf = (lines: readonly ScanLine[]) =>
   paperTarget(PAPER_LISTS)
@@ -56,6 +58,7 @@ const printedAs = (moment: string) => {
 const SETS = [
   ...PAPERS.map((one) => [one.id, one, PAPER_LISTS] as const),
   ...PAPERS_HELDOUT.map((one) => [one.id, one, HELDOUT_LISTS] as const),
+  ...PAPERS_FRESH.map((one) => [one.id, one, FRESH_LISTS] as const),
 ];
 
 /**
@@ -65,6 +68,11 @@ const OTHERWISE: Record<string, readonly string[]> = {
   // A fluid no list names was given: its row is offered for a look under the name as printed, where the
   // paper's writer wanted none.
   HeldEmergency: ["sodium chloride 0.9%"],
+  // One giving prints a day and no time: the whole row is in doubt and logs nothing, where the paper's writer
+  // wanted the others logged.
+  FreshHojaEgreso: ["Enoxaparin"],
+  // A row with how often and no moment at all is offered for a look, where the paper's writer wanted none.
+  FreshTransferOrders: ["Gabapentin"],
 };
 
 describe("medicines given during the stay", () => {

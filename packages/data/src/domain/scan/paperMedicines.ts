@@ -48,7 +48,12 @@ const FROM_TO = new RegExp(
 );
 
 const STATUS_HEAD =
-  /^(?:(?:discharge )?(?:status|action)(?: at discharge)?|estado|accion|observacion(?:es)?|what to do|que hacer|changes?|cambios?)$/;
+  /^(?:(?:discharge |order )?(?:status|action)(?: at discharge)?|estado|accion|observacion(?:es)?|what to do|que hacer|changes?|cambios?|comments?|notes?|comentarios?|notas?)$/;
+/** A column ticked for a time of day the medicine is taken at: its marks are no words of the medicine's. */
+const TICK_HEAD =
+  /^(?:morning|noon|midday|afternoon|evening|night|bedtime|a ?m|p ?m|manana|mediodia|tarde|noche|al acostarse)$/;
+/** A line of a medicine's own that tells its change in words ("What changed: dose increased from …"). */
+const CHANGED_LINE = /^(?:what(?:'s| has)? changed|qu[eé] cambi[oó]|cambio)\s*:/iu;
 /** A column of a home list that says when a dose was or is due: nothing of how the medicine is taken. */
 const WHEN_HEAD =
   /^(?:next dose(?: due)?|last (?:dose|given)(?: given)?|last time given|proxima dosis|ultima dosis)$/;
@@ -102,8 +107,30 @@ const statusOf = (text: string): PaperSaid | null => {
   const word = text.replace(/[\s(–—-]+(?:was|antes|previously|formerly)\b.*$/iu, "");
   const said = (words: string) => STATUS.find(([, pattern]) => pattern.test(foldHead(words)))?.[0] ?? null;
   // A note may follow the word ("HOLD - do not take until you see your doctor").
-  return said(word) ?? said(word.split(/\s[-–—]\s|[:(]/)[0] ?? "");
+  const first = word.split(/\s[-–—]\s|[:(]/)[0] ?? "";
+  // … or with no dash before it ("HOLD until seen by primary care", "Changed 12/07/2026").
+  const words = first.trim().split(/\s+/);
+  return said(word) ?? said(first) ?? said(words.slice(0, 2).join(" ")) ?? said(words[0] ?? "");
 };
+
+/** The dose a medicine had before, where words say it: "from 20 mg to 40 mg", "was 10 mg daily". */
+const wasIn = (text: string) => {
+  const before = /\b(?:was|previously|formerly|antes(?: tomaba)?|anteriormente|era)\b(.*)$/iu.exec(text)?.[1];
+  return FROM_TO.exec(text)?.[1] ?? (before ? strengthIn(before) : undefined);
+};
+
+/** What a line says of its medicine's state at its end, in brackets or after a colon: "… (nuevo)", "…: SUSPENDER". */
+function tailOf(text: string): { at: number; said: PaperSaid; was?: string } | null {
+  const bracket = /\s*\(([^()]*)\)\s*$/u.exec(text);
+  if (bracket) {
+    const inside = bracket[1]!;
+    const said = statusOf(inside) ?? saidBy(inside.split(/[;,]/)[0] ?? "");
+    return said ? { at: bracket.index, said, was: wasIn(inside) } : null;
+  }
+  const word = /\s*[:–—-]\s*(\p{Lu}[\p{Lu} ]{3,})\s*$/u.exec(text);
+  const said = word ? statusOf(word[1]!) : null;
+  return word && said ? { at: word.index, said } : null;
+}
 
 /** Words of stopping or holding, wherever they stand in a row's lines. */
 const STOP_WORDS =
@@ -143,6 +170,7 @@ function rowsOf(text: ScanText): { cells: ScanLine[]; places: (PagePlace | null)
  */
 function pagesOf(part: PaperPart): Page[] {
   let status: PagePlace | null = null;
+  let headed = false;
   const when: PagePlace[] = [];
   const head: ScanLine[] = [];
   const entries: { lines: ScanLine[]; beside: Beside }[] = [];
@@ -154,10 +182,13 @@ function pagesOf(part: PaperPart): Page[] {
     (Math.abs(place.left - column.left) <= 12 || (place.left < column.right && place.right > column.left));
   for (const row of rows) {
     const at = row.cells.findIndex((cell) => STATUS_HEAD.test(foldHead(cell.text)));
-    if (!status && row.cells.length > 1 && at >= 0 && row.places[at]) {
-      status = row.places[at];
+    const ticked = row.cells.filter((cell) => TICK_HEAD.test(foldHead(cell.text))).length >= 2;
+    if (!headed && row.cells.length > 1 && ((at >= 0 && row.places[at]) || ticked)) {
+      headed = true;
+      status = at >= 0 ? row.places[at]! : null;
       row.cells.forEach((cell, i) => {
-        if (WHEN_HEAD.test(foldHead(cell.text)) && row.places[i]) when.push(row.places[i]);
+        const folded = foldHead(cell.text);
+        if ((WHEN_HEAD.test(folded) || TICK_HEAD.test(folded)) && row.places[i]) when.push(row.places[i]);
         else if (i !== at) head.push(cell);
       });
       continue;
@@ -173,6 +204,13 @@ function pagesOf(part: PaperPart): Page[] {
     const places = shown.map(({ place }) => place);
     const whole = cells.map((cell) => cell.text.trim()).join(" ");
     const last = entries.at(-1);
+    if (CHANGED_LINE.test(whole)) {
+      if (last) {
+        last.beside.said ??= "change";
+        last.beside.was ??= wasIn(whole);
+      }
+      continue;
+    }
     if (WAS_LINE.test(whole) && strengthIn(whole) && last) {
       last.beside.was ??= strengthIn(whole);
       continue;
@@ -183,9 +221,14 @@ function pagesOf(part: PaperPart): Page[] {
         !!status && (under(places[i]!, status) || (i > 0 && i === cells.length - 1)) && statusOf(one.text),
     );
     const opens = cell < 0 ? LED.exec(cells[0]!.text) : null;
+    const tail = cell < 0 && !opens && cells.length === 1 ? tailOf(cells[0]!.text) : null;
     const said =
-      cell >= 0 ? statusOf(cells[cell]!.text)! : opens ? LED_SAID[opens[2]!.toUpperCase()] : undefined;
-    const kept = cells
+      cell >= 0
+        ? statusOf(cells[cell]!.text)!
+        : opens
+          ? LED_SAID[opens[2]!.toUpperCase()]
+          : (tail?.said ?? undefined);
+    const kept = (tail ? [{ ...cells[0]!, text: cells[0]!.text.slice(0, tail.at) }] : cells)
       .filter((_, i) => i !== cell)
       .map((line, i) =>
         opens && i === 0
@@ -198,6 +241,7 @@ function pagesOf(part: PaperPart): Page[] {
         return inside && strengthIn(inside) ? { line, was: strengthIn(inside) } : { line };
       });
     const was =
+      tail?.was ??
       kept.find((one) => one.was)?.was ??
       (cell >= 0 ? strengthIn(cells[cell]!.text.replace(/^[^(–—-]*/u, "")) : undefined);
     const lines = kept.map(({ line, was }) =>
@@ -213,7 +257,7 @@ function pagesOf(part: PaperPart): Page[] {
     );
     // Under a status column, or among lines that open with what to do, a row that says neither goes on from
     // the row over it.
-    if ((status || led) && cell < 0 && !opens && last) {
+    if ((status || led) && cell < 0 && !opens && !tail && last) {
       last.lines.push(...lines);
       if (was) last.beside.was ??= was;
     } else {
@@ -427,7 +471,12 @@ const GIVEN_HEADS: Heads<GivenKind> = [
 const ROUTE =
   /\b(?:iv|intravenous(?:ly)?|by mouth|oral(?:ly)?|po|subcutaneous(?:ly)?|subq|sub q|sc|sq|im|intramuscular|under the skin|into (?:a|the) (?:vein|muscle)|topical|inhaled|nebuli[sz]ed|rectal|sublingual|via oral|por (?:la )?boca|intravenos[oa]|subcutane[oa]|intramuscular|inhalad[oa])\b/iu;
 const NOT_GIVEN =
-  /\b(?:not given|not administered|refused|declined|held|hold|omitted|no administrad[oa]|rechaz\w*|omitid[oa]|no se dio|suspendid[oa])\b/;
+  /\b(?:not given|not administered|not needed|not required|refused|declined|held|hold|omitted|no administrad[oa]|no requerid[oa]|rechaz\w*|omitid[oa]|no se dio|suspendid[oa])\b/;
+/** How much of a medicine a cell says: an amount before how strong it is mixed ("0.9% 1,000 mL" is 1,000 mL). */
+const amountIn = (text: string) => {
+  const all = [...text.matchAll(new RegExp(STRENGTH, "giu"))].map(([one]) => one.replace(/\s+/g, " ").trim());
+  return all.find((one) => !one.endsWith("%")) ?? all[0];
+};
 const NEXT_START = /^(?:next dose|next due|due next|proxima dosis|siguiente dosis)\b/;
 const NEXT_DUE = /\b(?:next dose|next due|due next|proxima dosis|siguiente dosis)\b/;
 const EVERY =
@@ -456,7 +505,15 @@ const nameIn = (text: string, lists: PaperLists) => {
   for (let i = 0; i < words.length; i++)
     for (const count of [2, 1]) {
       const said = words.slice(i, i + count).join(" ");
-      const name = said.length >= 4 ? lists.matchName(said) : null;
+      // "Insulina lispro" is the list's "Insulin lispro": a word may end as another language ends it.
+      const ended = (words: string, all: boolean) =>
+        words.replace(all ? /(\p{L}{5,})[ao]\b/gu : /^(\p{L}{5,})[ao]\b/u, "$1");
+      const name =
+        said.length >= 4
+          ? (lists.matchName(said) ??
+            lists.matchName(ended(said, false)) ??
+            lists.matchName(ended(said, true)))
+          : null;
       // A generic with its brand after it ("ceftriaxone (Rocephin)") is the generic.
       const [first, second] =
         name && count === 2
@@ -467,6 +524,13 @@ const nameIn = (text: string, lists: PaperLists) => {
     }
   const [read] = medicationListTarget(lists).readRows({ lines: [{ text: text.trim() }], barcodes: [] });
   return read?.reading.values.name ?? null;
+};
+
+/** A day column's head as a date: "Sat 03/14" is 03/14, "Dec 18" stays. */
+const dayHead = (head: string) => {
+  const words = head.split(" ");
+  const numbers = words.filter((word) => /^\d+$/.test(word)).length;
+  return (numbers >= 2 && !/^\d/.test(words[0]!) ? words.slice(1) : words).join("/");
 };
 
 /** What a cell of doses adds to a record: its moments, or that one wasn't given. */
@@ -499,7 +563,7 @@ export function givenMedicines(
   const records: GivenRecord[] = [];
   const recordOf = (text: string): GivenRecord => {
     const name = nameIn(text, lists);
-    const amount = strengthIn(text);
+    const amount = amountIn(text);
     const same = records.find(
       (one) =>
         (name ? one.name === name : !one.name && one.nameRead === text.trim()) &&
@@ -519,7 +583,7 @@ export function givenMedicines(
     return made;
   };
   const describe = (record: GivenRecord, text: string) => {
-    record.amount ??= strengthIn(text);
+    record.amount ??= amountIn(text);
     record.route ??= ROUTE.exec(text)?.[0];
     record.every ??= EVERY.exec(text)?.[0];
   };
@@ -563,22 +627,32 @@ export function givenMedicines(
         if (named) describe(record, named.text);
         // A row of one giving that says it was refused or held is no dose, whatever time stands on it.
         const refused = cells.some(({ text, at }) => at?.kind !== "name" && NOT_GIVEN.test(foldHead(text)));
+        const timed: PaperMoment[] = [];
         for (const { text, at } of cells) {
           const folded = foldHead(text);
           if (!at || at.kind === "name" || at.kind === "next" || !text) continue;
           if (NOT_GIVEN.test(folded)) record.skipped = true;
           if (at.kind === "amount") {
-            record.amount ??= strengthIn(text) ?? (/^\d/.test(text) ? text : undefined);
+            // The column's own amount, over how strong the name says it is mixed.
+            if (record.amount?.endsWith("%")) record.amount = undefined;
+            record.amount ??= amountIn(text) ?? (/^\d/.test(text) ? text : undefined);
             record.route ??= ROUTE.exec(text)?.[0];
           } else if (at.kind === "route") record.route ??= text;
           else if (at.kind === "every") record.every ??= text;
           else if (at.kind === "first") record.first.push(...momentsOf(text, given));
           else if (at.kind === "last") record.last.push(...momentsOf(text, given));
-          else if (at.kind === "time") record.times.push(...(refused ? [] : momentsOf(text, given)));
+          else if (at.kind === "time") timed.push(...(refused ? [] : momentsOf(text, given)));
           else if (at.kind === "day")
-            record.times.push(...momentsOf(text, given, paperMoment(at.head.replace(/ /g, "/"), given).day));
+            record.times.push(...momentsOf(text, given, paperMoment(dayHead(at.head), given).day));
           else describe(record, text);
         }
+        // A day in one column and its time in the next are one moment.
+        timed.forEach((moment, i) => {
+          const next = timed[i + 1];
+          if (moment.day && !moment.time && next?.time && !next.day)
+            timed.splice(i, 2, { ...moment, time: next.time, ...(next.doubt && { doubt: next.doubt }) });
+        });
+        record.times.push(...timed);
         continue;
       }
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.

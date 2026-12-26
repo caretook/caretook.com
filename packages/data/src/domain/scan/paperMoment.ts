@@ -213,10 +213,10 @@ export const isWholeMoment = (text: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 
 const WHEN = "(?: date| time| date time| date and time|(?: date)? ?/ ?time)?";
 const FROM = new RegExp(
-  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:admit(?:ted)?|admission|arriv(?:ed|al)|ingreso|admision|llegada)${WHEN})$`,
+  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:admit(?:ted)?|admission|arriv(?:ed|al)|ingreso|admision|llegada)(?: to (?:the )?(?:facility|hospital|unit))?${WHEN})$`,
 );
 const TO = new RegExp(
-  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:discharged?|departed|departure|left|alta|egreso|salida)${WHEN})$`,
+  `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:discharged?|departed|departure|left|transfer(?:red)?|alta|egreso|salida|traslado)${WHEN})$`,
 );
 const VISIT =
   /(?:^| )(?:visit date|date of visit|date of service|order date|encounter date|appointment date|date|fecha|fecha de la visita|fecha de la consulta|fecha de la orden)$/;

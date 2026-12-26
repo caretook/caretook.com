@@ -202,6 +202,42 @@ const known = (text: string): Known | null => {
   return { kind: found[0], ...(found[2] && { said: found[2] }) };
 };
 
+/**
+ * What a heading nobody knows word for word is all the same, by a word it holds: the first that fits. Only for a
+ * row set off as a heading, for these words stand in ordinary lines too.
+ */
+const BY_WORD: readonly (readonly [PaperPartKind, RegExp])[] = [
+  ["allergies", /\b(?:allerg(?:y|ies)|alergias?)\b/],
+  [
+    "given",
+    new RegExp(
+      `\\b(?:${MEDS}|${MEDS_ES}|dos[ie]s)\\b.*\\b(?:administ\\w+|given|received|recibid[oa]s|dad[oa]s)\\b|\\b(?:administ\\w+|given|received)\\b.*\\b(?:${MEDS}|${MEDS_ES}|doses)\\b`,
+    ),
+  ],
+  ["homeMedicines", new RegExp(`\\b(?:${MEDS}|${MEDS_ES}|tratamiento)\\b`)],
+  ["followUp", /\b(?:follow up|appointments?|citas?|seguimiento|controles)\b/],
+  ["diagnoses", /\b(?:diagnos[ie]s|diagnosticos?|what we treated|problems|conditions|padecimientos?)\b/],
+  [
+    "visit",
+    /\b(?:discharge|going home|transfer|egreso|alta|after visit|admission|ingreso)\b.*\b(?:instructions|summary|sheet|orders|papers|packet|information|hospitalari[oa])\b|\b(?:instructions|summary|sheet|orders|hoja|resumen|informe|instrucciones|indicaciones)\b.*\b(?:discharge|going home|transfer|egreso|alta|after visit|admission|ingreso)\b/,
+  ],
+  ["careTeam", /\b(?:team|contacts?|doctors|providers|who (?:took care|cared)|medicos|equipo|contactos?)\b/],
+];
+/** A heading over what a leaflet says of medicines, not over the person's own. */
+const ABOUT =
+  /\b(?:side effects?|about|information|safety|tips|how to|storing|storage|questions|why|learn|brought|bring(?:ing)?|traid[oa]s|traer|efectos|informacion|sobre|como|consejos|preguntas)\b/;
+
+/** The kind a set-off heading's words give it, or null. */
+const byWord = (text: string): Known | null => {
+  const folded = asHeading(text.replace(/\([^)]*\)/g, " "));
+  const kind = BY_WORD.find(([, words]) => words.test(folded))?.[0];
+  if (!kind) return null;
+  if (kind !== "homeMedicines") return kind === "given" && ABOUT.test(folded) ? null : { kind };
+  if (ABOUT.test(folded)) return null;
+  const said = TAIL_SAID.find(([, words]) => words.test(folded))?.[0];
+  return said ? { kind: "medicineChanges", said } : { kind };
+};
+
 /** One row of a page, with the lines it was made of as they came. */
 type Row = { lines: ScanLine[]; text: string; page: number; tall: number };
 
@@ -312,7 +348,9 @@ export function paperParts(text: ScanText): PaperPart[] {
         lines: head.rest ? [head.rest] : [],
       });
     } else if (!label && looksLikeHeading(row, usual, capitals)) {
-      parts.push({ kind: "other", heading: row.text.trim().replace(/:$/, ""), lines: [] });
+      const heading = row.text.trim().replace(/:$/, "");
+      const { kind, said } = byWord(heading) ?? { kind: "other" as const };
+      parts.push({ kind, heading, ...(said && { said }), lines: [] });
     } else {
       if (!parts.length) parts.push({ kind: "other", heading: "", lines: [] });
       parts.at(-1)!.lines.push(...row.lines);
