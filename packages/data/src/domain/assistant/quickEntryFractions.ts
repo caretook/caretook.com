@@ -127,8 +127,8 @@ export const PART_WORD = new RegExp(
  * with a number and its unit ("half to 1 tablet").
  */
 export const isClockPart = (words: readonly string[], to: number) =>
-  /^(?:half|quarter)$/.test(words[to - 1] ?? "") &&
-  /^(?:past|after|to|til|till|before|of)$/.test(words[to] ?? "") &&
+  ((words[to - 1] === "half" && words[to] === "past") ||
+    (words[to - 1] === "quarter" && /^(?:past|after|to|til|till|before|of)$/.test(words[to] ?? ""))) &&
   (/^(?:noon|midnight)$/.test(words[to + 1] ?? "") ||
     (!!numberAt(words, to + 1) && !isUnit(words[to + 1 + numberAt(words, to + 1)!.length])));
 
@@ -168,8 +168,13 @@ export const joinedAmounts = (
   /** Whether a mark of punctuation parts the words: "metformin 1, half a banana" is two things. */
   const parted = (from: number, to: number) =>
     tokens.slice(from, to - 1).some((token) => /[,;:.!?)]$/.test(token.raw));
-  const ends = (to: number) =>
-    to >= words.length || AFTER_AMOUNT.has(words[to]!) || /[,;:.!?)]$/.test(tokens[to - 1]!.raw);
+  const ends = (to: number) => {
+    if (to >= words.length || /[,;:.!?)]$/.test(tokens[to - 1]!.raw)) return true;
+    if (words[to] !== "of" && words[to] !== "de") return AFTER_AMOUNT.has(words[to]!);
+    // "a tablet and a half of it", never "… of her lunch": that half is no dose.
+    const of = to + (WHOSE.has(words[to + 1] ?? "") ? 2 : 1);
+    return of < words.length && (isName(of) || /^(?:it|them|these|those)$/.test(words[of]!));
+  };
   const besideName = (from: number, to: number) => {
     let next = to;
     if (words[next] === "of") next++;
@@ -232,7 +237,8 @@ export const joinedAmounts = (
         continue;
       }
     }
-    const mixed = own ? null : mixedAt(words, i);
+    // "1½" and "1-1/2" are one word: no clock hour or score is written so.
+    const mixed = own && /^\d+$|^\p{L}+$/u.test(w) ? null : mixedAt(words, i);
     if (mixed && !parted(i, i + mixed.length)) {
       const to = i + mixed.length;
       const next = words[to];

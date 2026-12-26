@@ -182,6 +182,12 @@ describe("a half after a reading", () => {
     expect(doubts(line)).toEqual([{ kind: "half", heard, start, end: start + heard.length, names: [name] }]);
   });
 
+  test("one is asked about though the line has the same reading, whole, already", () => {
+    expect(doubts("Weight 172.5 this morning, weight 172 and a half tonight")).toMatchObject([
+      { kind: "half" },
+    ]);
+  });
+
   test("each is asked about in its own place", () => {
     const line = "Gave metformin at 8\nWeight 172 and a half, temp 99 and a half";
     expect(doubts(line)).toMatchObject([

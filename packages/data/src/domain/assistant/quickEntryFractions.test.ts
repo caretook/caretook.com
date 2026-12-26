@@ -88,8 +88,10 @@ test.each([
   ["gave metformin, one and a half", "one and a half tablets"],
   // The 3 is the medication's name.
   ["gave omega 3 1/2", "1/2 capsule"],
-])("a count beside the medication takes the usual dose's unit: %s", (line, amount) => {
-  expect(dose(line)).toEqual([amount, null]);
+  // What it was for is no score.
+  ["gave metformin about 1 1/2 tablets", "1 1/2 tablets", "about"],
+])("a count beside the medication takes the usual dose's unit: %s", (line, amount, note?: string) => {
+  expect(dose(line)).toEqual([amount, note ?? null]);
 });
 
 test.each([
@@ -100,6 +102,27 @@ test.each([
   "gave metformin 1,5 tablets",
   "gave metformin 0,5ml",
   // A part of one left over, however it was said.
+  "gave metformin 1 1/2 crushed",
+  // An hour and half a tablet, or eight and a half.
+  "gave metformin around 8 1/2 tablet",
+  "gave metformin by 9 1/2 tablet",
+  "gave metformin 1 1/2 mixed in applesauce",
+  "gave metformin 1 1/2 late",
+  "gave metformin 1 1/2 a quarter past 8",
+  "gave metformin 1/2 or 1 tablet",
+  "gave metformin half or 1 tablet",
+  "gave metformin 1 1/2 or 2 tablets",
+  "gave metformin 2 1/2 or 3 units",
+  "gave metformin a half to one",
+  "gave metformin between 1 and 2",
+  "gave metformin 1-2tablets",
+  "gave metformin 5-10ml",
+  "gave metformin 1/2-1 tablet",
+  "gave metformin 1 1/2-2 tablets",
+  "gave metformin 1 maybe 2 tablets",
+  "gave metformin 1 tablet and one more half",
+  "gave metformin 1 tablet and a half later",
+  "gave metformin 1 tablet and later a half",
   "gave metformin 1 whole and a half tablet",
   "gave metformin one tablet and another half",
   "gave metformin one tablet then another half tablet",
@@ -127,12 +150,35 @@ test.each([
   ["gave metformin 2 tablets pain 4/5", "2 tablets"],
   ["gave metformin 1 tablet a quarter after 8", "1 tablet"],
   ["gave metformin 1 3 times today", "1 tablet"],
+  ["gave metformin 1 tablet 1-2 hours ago", "1 tablet"],
+  ["gave 1 tablet of metformin between 8 and 9", "1 tablet"],
+  ["gave metformin 1 tablet but she ate half", "1 tablet"],
   // A clock time's quarter: the usual dose.
   ["gave metformin a quarter after 8", "2 tablets"],
 ])("an amount beside something else's number stays its own: %s", (line, amount) => {
   const [first] = read(line);
   expect(first).toMatchObject({ kind: "dose", actions: [{ amount }] });
   expect(first!.asksAmount).toBeUndefined();
+});
+
+test.each(["1½ tablets", "1 1/2 tablets", "one and a half tablets", "a tablet and a half", "2½ ml"])(
+  "what a dose was for is no score: for pain %s",
+  (amount) => {
+    expect(dose(`gave metformin for pain ${amount}`)[0]).toBe(amount);
+  },
+);
+
+test("a half asked about stays in the note the line may be instead", () => {
+  const { readings } = parseQuickEntry("gave metformin 1 tablet and another half", context).parts[0]!;
+  const note = readings.find((reading) => reading.kind === "note")!.actions[0];
+  expect(JSON.stringify(note)).toContain("another half");
+});
+
+test("a half of her lunch is no part of the dose", () => {
+  expect(read("gave metformin 1 tablet and a half of her lunch")[0]).toMatchObject({
+    kind: "dose",
+    actions: [{ amount: "1 tablet" }],
+  });
 });
 
 describe("a number that is something else's is no part of the amount", () => {
@@ -150,6 +196,8 @@ describe("a number that is something else's is no part of the amount", () => {
 
   test("a clock hour", () => {
     expect(logged("gave metformin at 8 1/2 tablet")).toEqual([[MET, "1/2 tablet", EIGHT]]);
+    for (const lead of ["at around", "at about", "at"])
+      expect(logged(`gave metformin ${lead} 8 1/2 tablet`)).toEqual([[MET, "1/2 tablet", EIGHT]]);
     expect(logged("half past 8 1/2 tablet of metformin")).toEqual([
       [MET, "1/2 tablet", "2026-11-20T04:30:00.000Z"],
     ]);
@@ -161,6 +209,8 @@ describe("a number that is something else's is no part of the amount", () => {
 
   test("a symptom's score", () => {
     expect(logged("pain 5 and a half tablet of metformin")).toEqual([5, [MET, "a half tablet", NOW]]);
+    for (const score of ["pain 6 out of 10", "pain was 6 out of 10", "pain score 6", "pain in her knee 6"])
+      expect(logged(`${score} and a half tablet of metformin`)).toEqual([6, [MET, "a half tablet", NOW]]);
     expect(logged("headache 6 and 1/2 metformin")).toEqual([6, [MET, "1/2 tablet", NOW]]);
   });
 

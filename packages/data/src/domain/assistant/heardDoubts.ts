@@ -179,8 +179,10 @@ const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read):
     const end = start + heard.length;
     const name = `${number}.5${unit}`;
     const after = valuesOf(read(text.slice(0, start) + name + text.slice(end)));
-    if (after.doses !== before.doses || after.vitals.every((vital) => before.vitals.includes(vital)))
-      return [];
+    // Counted, as two readings of one line may be the same.
+    const times = (vitals: readonly string[], vital: string) => vitals.filter((v) => v === vital).length;
+    const reads = after.vitals.some((vital) => times(after.vitals, vital) > times(before.vitals, vital));
+    if (after.doses !== before.doses || !reads) return [];
     return [{ kind: "half", heard, start, end, names: [name] }];
   });
 };
