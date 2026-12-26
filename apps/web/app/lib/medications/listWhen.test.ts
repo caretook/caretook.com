@@ -57,7 +57,7 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
     ]);
   });
 
-  it.each(["As needed:", "AS NEEDED", "As needed medications", "PRN:", "PRN medications"])(
+  it.each(["As needed:", "AS NEEDED:", "As needed medications", "PRN:", "PRN medications"])(
     "%s between medicines of two lines",
     (heading) => {
       expect(
@@ -106,7 +106,7 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
   it("a row under Weekly that says how often itself waits, as printed", () => {
     const [, row] = said(target, [
       "Lisinopril 10 mg - 1 tablet in the morning",
-      "WEEKLY",
+      "WEEKLY:",
       "Methotrexate 2.5 mg - 1 tablet daily",
     ]);
     expect(row).toMatch(/^Methotrexate \| 1 tablet daily \| (?!sure)/);
@@ -195,7 +195,7 @@ describe.each(targets)("what a heading that says when must not do, %s", (_, targ
     expect(sure(page).filter((row) => row.startsWith("Ondansetron"))).toEqual([]);
   });
 
-  it.each(["Take weekly", "Weekly", "Take as needed", "As needed"])(
+  it.each(["Take weekly", "Weekly", "Take as needed", "As needed", "AS NEEDED"])(
     "%s under a medicine of one line may be that medicine's: nothing is added, and the list waits",
     (line) => {
       const page = [
@@ -242,7 +242,7 @@ describe("the schedule proposed under such a heading", () => {
   it("weekly is never a time every day", () => {
     const [, schedule] = drafts([
       "Lisinopril 10 mg - 1 tablet daily",
-      "WEEKLY",
+      "WEEKLY:",
       "Methotrexate 2.5 mg - 6 tablets in the morning",
     ]);
     expect(schedule?.type === "times" || schedule?.type === "daily").toBe(false);

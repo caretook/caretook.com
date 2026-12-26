@@ -310,9 +310,9 @@ describe("a heading that says when its medicines are taken", () => {
       .filter(({ doubt }) => !doubt)
       .map(nameOf);
 
-  // Written so that it is surely a heading ("AS NEEDED", "As needed:", "PRN medications"), it is read into its
-  // rows (listWhen.test.ts). Bare under directions of two lines, it may be their end.
-  it.each(["As needed", "PRN", "Weekly"])(
+  // Written so that it is surely a heading ("As needed:", "PRN medications"), it is read into its rows
+  // (listWhen.test.ts). Bare under a medicine, in capitals too, it may be said of that one.
+  it.each(["As needed", "AS NEEDED", "PRN", "Weekly"])(
     "%s alone on a line between medicines of two lines holds the page, with nothing to ask",
     (heading) => {
       const page = [

@@ -2950,7 +2950,6 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     }
   }
   {
-    const capitals = (text: string) => /\p{Lu}/u.test(text) && !/\p{Ll}/u.test(text);
     for (const page of new Set(rows.map(pageOf))) {
       const here = rows.filter((row) => pageOf(row) === page);
       for (const [at, row] of here.entries()) {
@@ -2969,15 +2968,12 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           continue;
         // A day of the week over rows stays unread: which day's medicines they are is for a look.
         if (said.some((word) => WEEKDAYS.has(word.replace(/s$/, "")))) continue;
-        const over = here[at - 1];
-        // Under a medicine, "As needed" or "Weekly" may be said of that one. A heading for sure: over the
-        // page's first medicine; with a colon or a word for medicines; in capitals where the line over it is
-        // not, and more than "PRN".
+        // Under a medicine, "As needed" or "Weekly" may be said of that one, in capitals too. A heading for
+        // sure: over the page's first medicine, or with a colon or a word for medicines.
         const sure =
           !here.slice(0, at).some(opening) ||
           /:\s*$/.test(row.text) ||
-          said.some((word) => WHEN_NOUN.has(word)) ||
-          (capitals(row.text) && !!over && !capitals(over.text) && !/^\W*p\.?r\.?n\.?\W*$/i.test(row.text));
+          said.some((word) => WHEN_NOUN.has(word));
         if (!sure) continue;
         const adds = said
           .filter((word) => !WHEN_FILLER.has(word) && !WHEN_PLAIN.has(word))
