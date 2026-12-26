@@ -40,7 +40,7 @@ const WAY = "px-3";
  */
 export const STILL_PIXELS = 9_000_000;
 /** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
-export const STILL_WAIT_MS = 4000;
+export const STILL_WAIT_MS = 9000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -233,6 +233,8 @@ function Screen<Kind extends string>({
    */
   const noStill = useRef(false);
   const [shooting, setShooting] = useState(false);
+  /** The last tap gave no photo: the band says so until the next tap. */
+  const [again, setAgain] = useState(false);
   // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
   // was left, cancelled or started over (`turn`) is dropped unread.
   const inShoot = useRef(0);
@@ -256,17 +258,25 @@ function Screen<Kind extends string>({
     if (inShoot.current) return;
     scanStep("shutter");
     if (!running || noStill.current) {
-      scanStep("own-camera-opened");
+      scanStep("own-camera-asked");
       return photo.current?.click();
     }
     setShooting(true);
+    setAgain(false);
     scanStep("still-asked");
     const mine = ++turn.current;
     inShoot.current = mine;
     let waited: ReturnType<typeof setTimeout> | undefined;
+    let waitedOut = false;
     const still = await Promise.race([
-      takeStill(),
-      new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
+      takeStill(scan.kind === "device"),
+      new Promise<null>(
+        (done) =>
+          (waited = setTimeout(() => {
+            waitedOut = true;
+            done(null);
+          }, STILL_WAIT_MS)),
+      ),
     ]);
     clearTimeout(waited);
     if (inShoot.current === mine) inShoot.current = 0;
@@ -274,9 +284,17 @@ function Screen<Kind extends string>({
     setShooting(false);
     // The camera went meanwhile: nothing is read, and nothing opens over what came next.
     if (!liveNow.current) return;
+    // A still that failed or never came: the live view stays and says so. The phone's own camera never opens
+    // by itself (a picker opened long after the tap may be refused, and nothing would show: B-4037).
+    if (still === "again" || waitedOut) {
+      scanStep(waitedOut ? "still-late" : "still-failed");
+      return setAgain(true);
+    }
+    // No still on this phone at all (an older iOS or app), or one too small for a page: the phone's camera, now
+    // and at the next taps, where the tap itself opens it.
     if (!still || still.pixels < STILL_PIXELS) {
-      scanStep(still ? "still-none" : "still-late");
-      scanStep("own-camera-opened");
+      scanStep("still-none");
+      scanStep("own-camera-asked");
       noStill.current = true;
       return photo.current?.click();
     }
@@ -762,9 +780,23 @@ function Screen<Kind extends string>({
                   </p>
                 ) : (
                   <ScanBand
-                    how={between && kept[0] ? kept[0].says : scan.next ? t("another.next") : how}
-                    // A page is a photo's: nothing the live scan said of a label holds for it.
-                    cue={(scan.kind !== "page" && note.kind === "read" && note.cue) || null}
+                    how={
+                      shooting
+                        ? t("still.hold")
+                        : again
+                          ? t("display.noPhoto")
+                          : between && kept[0]
+                            ? kept[0].says
+                            : scan.next
+                              ? t("another.next")
+                              : how
+                    }
+                    // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
+                    // way, or one that didn't come, is said before anything the scan says.
+                    cue={
+                      (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) ||
+                      null
+                    }
                   />
                 )}
               </div>

@@ -86,6 +86,8 @@ export function DisplayCamera({
   const [taken, setTaken] = useState(false);
   /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
   const [noPhoto, setNoPhoto] = useState(false);
+  /** The last tap's still failed: said until one comes. */
+  const [failed, setFailed] = useState(false);
   /** Rises to ask for a camera that stopped again. */
   const [again, setAgain] = useState(0);
   /** Rises as a camera goes: a still asked of it that never comes is waited for no longer. */
@@ -131,12 +133,16 @@ export function DisplayCamera({
     scanStep("shutter");
     scanStep("still-asked");
     try {
-      const still = await takeStill();
-      scanStep(still ? "still-came" : "still-none");
+      const still = await takeStill(true);
+      scanStep(still === "again" ? "still-failed" : still ? "still-came" : "still-none");
       if (closed.current) return;
       // The camera went before it gave one (the phone locked): no fault of the next camera's.
-      if (!still && mine !== camera.current) return;
+      if ((!still || still === "again") && mine !== camera.current) return;
+      // A still that failed: the live view stays and says to try again. No still on this phone at all: its own
+      // camera from the next tap on.
+      if (still === "again") return setFailed(true);
       if (!still) return setNoPhoto(true);
+      setFailed(false);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       scanStep("cut-started");
       const cut = await cutToOutline(still.picture, view, box);
@@ -224,7 +230,7 @@ export function DisplayCamera({
                 )}
               </div>
             )}
-            {noPhoto && <p role="status">{t("display.noPhoto")}</p>}
+            {(noPhoto || failed) && <p role="status">{t("display.noPhoto")}</p>}
           </div>
           <div className="flex items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {/* The phone's own camera: the way on where the live one can't run. Its photo is handed on whole. */}

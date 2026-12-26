@@ -766,13 +766,17 @@ describe("a whole page", () => {
     await expect.element(take()).toBeEnabled();
   });
 
-  test("a camera that never answers opens the phone's camera after a wait", async () => {
+  test("a camera that never answers: the live view stays and says to try again, and nothing opens by itself (B-4037)", async () => {
     const { take } = await ready();
     capture.photoWait = new Promise(() => {});
     const opened = ownCamera();
+    const band = () => document.querySelector("[data-scan-band]")?.textContent ?? "";
     await take().click();
+    // From the tap, the band says a photo is on its way.
+    await expect.poll(band).toContain(en.text.still.hold);
+    await expect.poll(band, { timeout: STILL_WAIT_MS + 3000 }).toContain(en.text.display.noPhoto);
     expect(opened).not.toHaveBeenCalled();
-    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    expect(capture.running).toBe(true);
     await expect.element(take()).toBeEnabled();
   });
 

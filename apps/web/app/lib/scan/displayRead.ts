@@ -9,7 +9,7 @@ import type { DisplayModel } from "~/lib/native/displayPhoto";
 
 import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { uprightJpeg } from "./displayPicture";
-import { scanStep } from "./stepLog";
+import { readSteps, scanStep } from "./stepLog";
 
 // A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
 // which kind it is (asked twice, a third time when the two differ), then its numbers (listed three times), named
@@ -72,7 +72,10 @@ async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<Displ
       for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await asks("kind"));
       if (!kindAnswersAgree(said)) said.push(await asks("kind"));
       kind = displayKind(said);
-      if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
+      if (!kind || (kinds && !kinds.includes(kind))) {
+        readSteps(null, 0, 0);
+        return { kind: null, answers: [] };
+      }
     }
     const answers: (string | null)[] = [];
     for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await asks("list"));
@@ -80,7 +83,10 @@ async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<Displ
       scanStep("read-failed");
       return { failed: true };
     }
-    return { kind, answers, named: nameDisplay(kind, answers) };
+    const named = nameDisplay(kind, answers);
+    const numbers = Object.keys(named.values);
+    readSteps(kind, numbers.length, numbers.filter((name) => named.look.includes(name as never)).length);
+    return { kind, answers, named };
   } catch {
     scanStep("read-failed");
     return { failed: true };

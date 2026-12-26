@@ -70,7 +70,9 @@ type TextCapturePlugin = {
   stop(): Promise<void>;
   hold(): Promise<void>;
   resume(): Promise<void>;
-  photo(): Promise<{ data: string; width: number; height: number } | Failed>;
+  photo(options: { own: boolean }): Promise<
+    ({ data: string; width: number; height: number } & StillSaid) | ({ failed: string } & StillSaid)
+  >;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -206,38 +208,77 @@ export async function holdCapture(held: boolean): Promise<void> {
   }
 }
 
-/** How long a still may take: the phone gives up on its camera a second before (TextCapture.swift). */
-export const STILL_LIMIT_MS = 5000;
+/** How long a still may take. The phone's own stages each end sooner (TextCapture.swift), so this is the last guard. */
+export const STILL_LIMIT_MS = 8000;
+
+/**
+ * What the phone says of how a still was taken, nothing of what is in it: each stage's end (ms from the call),
+ * which camera gave it (the scanner's own, or the session of our own that stands in when that one says nothing),
+ * and of ours the lens, whether it was still focusing, and the zoom in hundredths.
+ */
+export type LensSaid = { lens?: string; focusing?: boolean; zoom?: number; focus?: number };
+export type StillSaid = {
+  times?: Record<string, number>;
+  by?: string;
+  /** Our own session's camera as it took the photo; `before`: the phone's back camera as the tap came. */
+  camera?: LensSaid;
+  before?: LensSaid;
+  /** The still's size in pixels. */
+  width?: number;
+  height?: number;
+};
+/** A still: the photo, how many pixels it holds, and what the phone said of taking it. */
+export type Still = { picture: Blob; pixels: number; said: StillSaid };
+/** Told of every still asked for, come or not (the try's step log listens; nothing else does). */
+let heard: ((said: StillSaid) => void) | null = null;
+export const onStillSaid = (listener: typeof heard) => void (heard = listener);
 
 /**
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
  * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
- * It always answers: a camera that says nothing in time gives nothing, and a still that comes later is dropped
- * (B-4037).
+ * `own`: what is in view is a device, held close as its guide asks, where the scanner's own still does not come:
+ * the phone takes it with a camera session of its own at once.
+ * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
+ * comes later is dropped), and the next may come: the live view stays and says so (B-4037).
  */
-export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
+export async function takeStill(own = false): Promise<Still | "again" | null> {
   if (!isNativeApp()) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const taken = await Promise.race([
-      loadCapture().then(({ TextCapture }) => TextCapture.photo()),
-      new Promise<Failed>((late) => (timer = setTimeout(() => late({ failed: "timeout" }), STILL_LIMIT_MS))),
+      loadCapture().then(({ TextCapture }) => TextCapture.photo({ own })),
+      new Promise<{ failed: string } & StillSaid>(
+        (late) => (timer = setTimeout(() => late({ failed: "timeout" }), STILL_LIMIT_MS)),
+      ),
     ]);
+    const said: StillSaid = {
+      times: taken.times,
+      by: taken.by,
+      camera: taken.camera,
+      before: taken.before,
+      width: taken.width,
+      height: taken.height,
+    };
+    heard?.(said);
     if ("failed" in taken) {
       // A capture the camera refused, or never answered, is told apart from "no still here" (`none`), by its kind.
-      if (taken.failed !== "none")
-        console.warn(
-          "The camera gave no still",
-          taken.failed === "timeout" ? "timeout" : failureOf(taken.failed),
-        );
-      return null;
+      if (taken.failed === "none") return null;
+      console.warn(
+        "The camera gave no still",
+        taken.failed === "timeout" ? "timeout" : failureOf(taken.failed),
+      );
+      return "again";
     }
-    if (!taken.data) return null;
+    if (!taken.data) return "again";
     const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
-    return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
+    return {
+      picture: new Blob([bytes], { type: "image/jpeg" }),
+      pixels: taken.width * taken.height,
+      said,
+    };
   } catch (error) {
-    // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
+    // A phone that has no such call (an older app) answers by throwing: no still here, as `none`.
     console.warn("The camera gave no still", errorKind(error));
     return null;
   } finally {
