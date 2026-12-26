@@ -998,13 +998,13 @@ describe("a whole list", () => {
   test("a row's type is guessed from its Rx number or its heading, said under its name, and saved so; a bare row has none", async () => {
     const device = await open();
     await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     // Omeprazole, ibuprofen and aspirin are sold both ways: their names alone say no type.
     await pasteText(
       [
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        "Rx# 4410021",
+        "Rx# 4410021 Omeprazole 20 mg capsule - take 1 capsule daily",
         "Ibuprofen 200 mg tablet - take 1 tablet daily",
         "Vitamins and supplements",
         "Aspirin 81 mg tablet - take 1 tablet daily",
@@ -1030,8 +1030,10 @@ describe("a whole list", () => {
     expect(document.querySelector('[data-scan-value="rxNumber"], [data-scan-value="heading"]')).toBeNull();
 
     for (const name of ["Omeprazole 20 mg", "Ibuprofen 200 mg", "Aspirin 81 mg"]) {
-      const tick = page.getByRole("checkbox", { name: new RegExp(`^Add ${name}`) });
-      if (!(tick.element() as HTMLInputElement).checked) await userEvent.click(tick);
+      const tick = await found(() =>
+        page.getByRole("checkbox", { name: new RegExp(`^Add ${name}`) }).query(),
+      );
+      if (!(tick as HTMLInputElement).checked) await userEvent.click(tick);
     }
     await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
     await expect

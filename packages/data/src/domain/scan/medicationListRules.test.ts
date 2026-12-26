@@ -28,8 +28,7 @@ describe("what tells a list row's type", () => {
   it("gives a row with an Rx number prescription, one under a vitamins heading supplement, and a bare row none", () => {
     expect(
       told(
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        "Rx# 4410021",
+        "Rx# 4410021 Omeprazole 20 mg capsule - take 1 capsule daily",
         "Acetaminophen 500 mg tablet - take 1 tablet daily",
         "Vitamins and supplements",
         "Aspirin 81 mg tablet - take 1 tablet daily",
@@ -38,6 +37,103 @@ describe("what tells a list row's type", () => {
       { name: "Omeprazole", rxNumber: "4410021", heading: null, type: "prescription" },
       { name: "Acetaminophen", rxNumber: null, heading: null, type: null },
       { name: "Aspirin", rxNumber: null, heading: "Vitamins and supplements", type: "supplement" },
+    ]);
+  });
+
+  it("takes no line that only mentions a type for a heading: a note under one medicine heads nothing", () => {
+    for (const note of [
+      "Prescribed by Dr. Sample",
+      "Prescribed by:",
+      "Do not take with vitamins",
+      "Avoid vitamin K supplements",
+      "For vitamin D deficiency",
+      "Supplements: none",
+    ])
+      expect(
+        told(
+          "Omeprazole 20 mg capsule",
+          "Take 1 capsule daily",
+          note,
+          "Aspirin 81 mg tablet",
+          "Take 1 tablet daily",
+          "Acetaminophen 500 mg tablet",
+          "Take 1 tablet daily",
+        ).map(({ heading, type }) => [heading, type]),
+        note,
+      ).toEqual([
+        [null, null],
+        [null, null],
+        [null, null],
+      ]);
+  });
+
+  it("ends a heading's reach at the next heading, whatever that one says: two types, a long one, a note's label", () => {
+    const under = (...next: string[]) =>
+      told(
+        "Prescriptions",
+        "Omeprazole 20 mg capsule - take 1 capsule daily",
+        ...next,
+        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+      ).map(({ type }) => type);
+    expect(under()).toEqual(["prescription", "prescription", "prescription"]);
+    expect(under("OTC and supplements")).toEqual(["prescription", null, null]);
+    expect(under("Vitamins / Over the counter")).toEqual(["prescription", null, null]);
+    expect(under("Things to ask the pharmacist:")).toEqual(["prescription", null, null]);
+    expect(under("Non-Rx")).toEqual(["prescription", "otc", "otc"]);
+    expect(under("Vitamins, herbals and other dietary supplements I take")).toEqual([
+      "prescription",
+      "supplement",
+      "supplement",
+    ]);
+    expect(
+      told("Rx Medications", "Omeprazole 20 mg capsule - take 1 capsule daily").map(({ type }) => type),
+    ).toEqual(["prescription"]);
+  });
+
+  it("takes a number on a line of its own only where the page shows whose it is", () => {
+    const numbers = (...lines: string[]) => told(...lines).map(({ name, rxNumber }) => [name, rxNumber]);
+    // A number before the first medicine: each stands over its own.
+    expect(
+      numbers(
+        "Rx# 4410020",
+        "Omeprazole 20 mg capsule - take 1 capsule daily",
+        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Rx# 4410021",
+        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+      ),
+    ).toEqual([
+      ["Omeprazole", "4410020"],
+      ["Aspirin", null],
+      ["Acetaminophen", "4410021"],
+    ]);
+    // One after the last and none before the first: each stands under its own.
+    expect(
+      numbers(
+        "Omeprazole 20 mg capsule - take 1 capsule daily",
+        "Rx# 4410020",
+        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+        "Rx# 4410021",
+      ),
+    ).toEqual([
+      ["Omeprazole", "4410020"],
+      ["Aspirin", null],
+      ["Acetaminophen", "4410021"],
+    ]);
+    // Between medicines only, it may be either one's: nobody's.
+    expect(
+      numbers(
+        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Rx# 4410021",
+        "Omeprazole 20 mg capsule - take 1 capsule daily",
+        "Rx# 4410022",
+        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+      ),
+    ).toEqual([
+      ["Aspirin", null],
+      ["Omeprazole", null],
+      ["Acetaminophen", null],
     ]);
   });
 

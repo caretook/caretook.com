@@ -1242,54 +1242,87 @@ const RX_NUMBER =
 const RX_HEAD = /^(?:rx(?: (?:number|no|num))?|prescription (?:number|no|num)|(?:numero|num|no) de receta)$/;
 /** What such a column holds for a row. */
 const RX_CELL = /^\W*(\d[\d-]{2,}\d)\W*$/;
+/**
+ * Every word a heading that sorts medicines by type may hold: the types' own, and what says no more than "the
+ * medicines follow". A line with any other word ("Prescribed by Dr. Sample", "Avoid vitamin K supplements") is
+ * a note under one medicine, and heads nothing.
+ */
+const TYPE_HEADING_WORDS = new Set(
+  (
+    "vitamin vitamins supplement supplements dietary herbal herbals nutritional mineral minerals over the " +
+    "counter otc non nonprescription prescription prescriptions prescribed rx and or other my your her his our " +
+    "their current daily regular medication medications medicine medicines meds drugs products items i take " +
+    "taking list of all vitaminas suplementos dieteticos y o medicamentos medicinas recetados recetadas " +
+    "recetas con sin receta venta libre de otros otras mis sus"
+  ).split(" "),
+);
 
 /**
- * The rows, each with what tells its type as quiet values: its prescription's number (on its own lines, or in
- * the table's column for one), and the heading it stands under where that says a type. Read last, over rows
- * already made: it changes no other value and no doubt, and nothing reads it but the draft's guess at the type.
+ * The rows, each with what tells its type as quiet values: its prescription's number, and the heading it stands
+ * under where that says a type. Read last, over rows already made: it changes no other value and no doubt, and
+ * nothing reads it but the draft's guess at the type. A wrong type is worse than none, so only what the page
+ * settles is taken:
+ * - a heading is a line made of a type heading's words only, or one the rules know for a heading; any heading,
+ *   and any line that ends in a colon, ends the reach of the one before, and only one that says one type is
+ *   carried;
+ * - a number is its row's on the medicine's own line or in the table's column for it. On a line of its own it
+ *   may be the next medicine's as much as the last's: it is taken only where the page shows which way it prints
+ *   them (a number before the first medicine: each stands over its own; one after the last and none before the
+ *   first: under).
  */
 const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] => {
   const page = pageRows(text);
-  const lineOf = (row: PageRow) => row.text.replace(/\s+/g, " ").trim();
+  const flat = (line: string) => line.replace(/\s+/g, " ").trim();
+  const lines = page.map((row) => flat(row.text));
   /** The printed line a row opens on: the first of its own that says its medicine, else its first. */
-  const opensOn = ({ source, reading: { values } }: ScanRow<ListedField>) => {
-    const lines = source.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
+  const opened = rows.map(({ source, reading: { values } }) => {
+    const own = source.split("\n").map(flat);
     const [first] = words(values.name ?? values.nameRead ?? "");
-    return lines.find((line) => !!first && words(line).some((word) => word === first)) ?? lines[0] ?? "";
-  };
-  const opened = rows.map(opensOn);
-  const starts = new Set(opened);
+    return own.find((line) => !!first && words(line).some((word) => word === first)) ?? own[0] ?? "";
+  });
+  // Where each row opens on the page. The same medicine printed twice is two lines: each row takes the first
+  // that no row before it took.
+  const taken = new Set<number>();
+  const opensAt = opened.map((line) => {
+    const fits = (at: number) =>
+      lines[at] === line ||
+      (lines[at]!.length > 3 && (lines[at]!.includes(line) || line.includes(lines[at]!)));
+    let at = lines.findIndex((_, at) => !taken.has(at) && fits(at));
+    if (at < 0) at = lines.findIndex((_, at) => fits(at));
+    if (at >= 0) taken.add(at);
+    return at;
+  });
   /** For each line of the page: the heading that says a type over it, and where the table's Rx column stands. */
   let heading: string | null = null;
   let column: PagePlace | null = null;
-  const over = page.map((row) => {
-    const said = lineOf(row);
+  const over = page.map((row, at) => {
+    const said = lines[at]!.replace(LEAD, "");
     const header = headerOf(row);
     if (header) {
-      const at = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
-      column = at < 0 ? null : row.places[at]!;
-    } else if (!starts.has(said) && words(said).length <= 6 && !strengthIn(said)) {
-      // A heading of any kind ends the reach of the one before; only one that says a type is carried.
-      const says = guessMedicationType({ heading: said.replace(LEAD, "") }) !== null;
-      if (says || headingOf(row) !== null) {
-        heading = says ? said : null;
+      const rx = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
+      column = rx < 0 ? null : row.places[rx]!;
+    } else if (!taken.has(at) && words(said).length <= 10 && !strengthIn(said)) {
+      const all = words(said);
+      const sorts = all.length > 0 && all.every((word) => TYPE_HEADING_WORDS.has(word));
+      if (sorts || headingOf(row) !== null) {
+        heading = guessMedicationType({ heading: said }) === null ? null : said;
         column = null;
-      }
+      } else if (/:\s*$/.test(said)) heading = null;
     }
     return { heading, column };
   });
-  const taken = new Set<number>();
+  // The lines that hold a number and open no row, and which way the page prints them.
+  const numbers = lines.flatMap((line, at) => {
+    const number = taken.has(at) ? undefined : RX_NUMBER.exec(line)?.[1];
+    return number ? [{ at, number }] : [];
+  });
+  const opens = [...taken].sort((a, b) => a - b);
+  const [firstOpen, lastOpen] = [opens[0] ?? -1, opens.at(-1) ?? -1];
+  const before = numbers.some(({ at }) => at < firstOpen);
+  const after = numbers.some(({ at }) => at > lastOpen);
+  const way = before ? "over" : after ? "under" : null;
   return rows.map((row, i) => {
-    const fits = (at: number) => {
-      const said = lineOf(page[at]!);
-      return (
-        said === opened[i] || (said.length > 3 && (said.includes(opened[i]!) || opened[i]!.includes(said)))
-      );
-    };
-    // The same medicine printed twice is two lines: each row takes the first that no row before it took.
-    let at = page.findIndex((_, at) => !taken.has(at) && fits(at));
-    if (at < 0) at = page.findIndex((_, at) => fits(at));
-    if (at >= 0) taken.add(at);
+    const at = opensAt[i]!;
     const here = at < 0 ? null : over[at]!;
     const cell =
       here?.column &&
@@ -1297,12 +1330,13 @@ const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRo
         const place = page[at]!.places[c]!;
         return Math.min(place.right, here.column!.right) > Math.max(place.left, here.column!.left);
       });
+    // Its own line of numbers: between it and the medicine before (over), or the one after (under).
+    const from = way === "over" ? (opens.filter((one) => one < at).at(-1) ?? -1) : at;
+    const to = way === "over" ? at : (opens.find((one) => one > at) ?? lines.length);
     const rxNumber =
       (cell ? RX_CELL.exec(cell.text)?.[1] : undefined) ??
-      row.source
-        .split("\n")
-        .map((line) => RX_NUMBER.exec(line)?.[1])
-        .find(Boolean);
+      RX_NUMBER.exec(opened[i]!)?.[1] ??
+      (at >= 0 && way ? numbers.find((one) => one.at > from && one.at < to)?.number : undefined);
     if (!rxNumber && !here?.heading) return row;
     return {
       ...row,
