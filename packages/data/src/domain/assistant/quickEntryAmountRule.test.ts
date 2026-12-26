@@ -368,6 +368,9 @@ test("a part of the dose that was lost is never more of it", () => {
 test("a half-hour is a time, and a half-tablet half a tablet", () => {
   for (const span of ["a half-hour before dinner", "a quarter-hour ago"])
     expect(doses(`gave metformin ${span}`), span).toEqual([[MET, "2 tablets"]]);
+  for (const time of ["half an hour ago", "a quarter to 8", "half past 7", "a quarter past 8"])
+    expect(["1 tablet", "asks"], time).toContain(doses(`gave metformin 1 tablet and ${time}`)[0]![1]);
+  expect(doses("gave metformin a tablet and a half an hour ago")).toEqual([[MET, "a tablet and a half"]]);
   expect(doses("gave metformin a half-tablet")[0]![1]).toMatch(/^(?:asks|half a tablet|a half.*)$/);
 });
 

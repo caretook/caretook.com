@@ -201,6 +201,15 @@ export const joinedAmounts = (
       ? !after.some((w) => LOST.test(w))
       : AFTER_AMOUNT.has(after[0]!) && !after.some((w) => LOST.test(w));
   };
+  /**
+   * Whether the part of one ending before `to` is a time's: "and half an hour ago", "and a quarter to 8". "A half
+   * an hour ago" is a half, an hour ago.
+   */
+  const isTimes = (to: number) =>
+    isClockPart(words, to) ||
+    (/^(?:half|quarter)$/.test(words[to - 1]!) &&
+      !/^(?:an?|one)$/.test(words[to - 2] ?? "") &&
+      /^an? (?:minute|hour|day|week)$/.test(words.slice(to, to + 2).join(" ")));
   const besideName = (from: number, to: number) => {
     let next = to;
     if (words[next] === "of") next++;
@@ -261,14 +270,14 @@ export const joinedAmounts = (
         /^(?:with|plus|and|gave|&|\+)$/.test(words[i - 1] ?? "") || /[,;]$/.test(tokens[i - 1]?.raw ?? "");
       const named = !joiner && words.slice(0, i).some((_, k) => isName(k));
       const others = named && words[i + length] === "of" && besideName(i + 1, i + length);
-      if (part && same && !others && ends(i + length) && !parted(i, i + length)) {
+      if (part && same && !others && !isTimes(i + length) && ends(i + length) && !parted(i, i + length)) {
         add(length, `${written(whole.value + part.value)}${unit}`);
         continue;
       }
     }
     // "1½" and "1-1/2" are one word: no clock hour or score is written so.
     const mixed = own && /^\d+$|^\p{L}+$/u.test(w) ? null : mixedAt(words, i);
-    if (mixed && !parted(i, i + mixed.length)) {
+    if (mixed && !parted(i, i + mixed.length) && !isTimes(i + mixed.length)) {
       const to = i + mixed.length;
       const next = words[to];
       // "1 1/2 500 mg tablets": the tablets' strength stands between.
