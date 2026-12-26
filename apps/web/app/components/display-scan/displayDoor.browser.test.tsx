@@ -6,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
+import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { DisplayScan } from "./DisplayScan";
 
 // A place with a camera of its own (Jot's scanner) hands its photos of devices to the same queue and check, and draws
@@ -226,6 +227,29 @@ test("a row says what was read, its x takes it out of the list and the check, an
   await button("host done").click();
   await button(/^Save/).click();
   await expect.poll(() => saved[0]?.length).toBe(2);
+});
+
+test("the place still counts its last photo while the check's Undo for it stands, so it does not close under it", async () => {
+  const WHOSE = "a group, a person";
+  // What stands round the place (Jot's sheet) hears the count, and closes the place at none.
+  const Heard = () => <output data-heard="">{useDisplaysWaiting(WHOSE)}</output>;
+  const heard = () => document.querySelector("[data-heard]")?.textContent;
+  await host(WHOSE);
+  await render(<Heard />);
+  await button("host photo").click();
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  await expect.poll(heard).toBe("1");
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  await button("Remove this photo").click();
+  await expect.element(button("Undo")).toBeVisible();
+  expect(heard()).toBe("1");
+  await button("Undo").click();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  // Taken out again and the check left: nothing waits any more.
+  await button("Remove this photo").click();
+  await button("Cancel").click();
+  await expect.poll(heard).toBe("0");
 });
 
 test("in a place's check a photo still read holds up no Save: the read ones are saved, and it stays a row", async () => {

@@ -246,8 +246,10 @@ export function DisplayScan({
   }, [live.length]);
 
   // What stands round the place hears how many wait (Jot's sheet holds its list while any does).
-  // A row the x took away counts while its Undo stands in its place.
-  const listed = items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).length;
+  // A row the x took away counts while its Undo stands in its place, and so does a card taken out in the check
+  // while the check is up with its Undo: with nothing else waiting the place would close under that Undo.
+  const undoable = (id: number) => struck.includes(id) || (view === "check" && id === removed);
+  const listed = items.filter((one) => !gone.includes(one.id) || undoable(one.id)).length;
   useEffect(() => {
     if (aside) setDisplaysWaiting(aside, listed);
   }, [aside, listed]);
