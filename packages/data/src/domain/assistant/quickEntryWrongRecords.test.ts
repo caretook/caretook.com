@@ -69,6 +69,8 @@ describe("a refusal", () => {
     "Refused metformin but took it later is that ok?",
     "Refused metformin but took it at 9 should I give another?",
     "Refused metformin but took it at 9, what do I do now?",
+    "Refused metformin but took it at 9 need another?",
+    "Refused metformin but took it at 9 any side effects?",
     "metformin, she said no then took it",
   ])("is taken back by a giving: %s", (line) => {
     expect(doses(line)).toEqual([GIVEN]);
@@ -130,8 +132,14 @@ describe("a given dose", () => {
     expect(hoursOf("gave tylenol for pain since Monday")).toEqual(["Fri 1 PM"]);
     expect(hoursOf("gave metformin on Monday")).toEqual(["Mon 1 PM"]);
     expect(best("no bm since Monday, gave lactulose").map((r) => r.kind)).toEqual(["vital", "dose"]);
+    expect(doses("gave lactulose because she hasn't really had a good bowel movement")).toHaveLength(1);
     // One that happened is a vital, whatever the dose was for.
-    for (const rest of ["had a bowel movement at 9", "had a large bm", "she had a bowel movement"])
+    for (const rest of [
+      "had a bowel movement at 9",
+      "had a large bm",
+      "no fever had bm at 9",
+      "no trouble with bowel movement",
+    ])
       expect(best(`gave lactulose for constipation ${rest}`)[0]!.kind, rest).toBe("vital");
   });
   test("of a tablet is one", () => {
@@ -141,7 +149,10 @@ describe("a given dose", () => {
     // A count said after it stands.
     for (const line of ["gave a tylenol x2", "gave a tylenol 2"])
       expect(doses(line), line).toEqual(["Tylenol given 2 tablets"]);
-    expect(doses("gave a tylenol, two")).toEqual(["Tylenol given two tablets"]);
+    expect(doses("gave a tylenol, 2 tablets")).toEqual(["Tylenol given 2 tablets"]);
+    // One told apart from it may be how many, or something else's: it asks.
+    for (const rest of ["two", "x2", "two of them", "2 total", "actually two", "8"])
+      expect(doses(`gave a tylenol, ${rest}`), rest).toEqual(["Tylenol given asks"]);
     expect(doses("gave her a lactulose")).toEqual(["Lactulose given 15 ml"]);
   });
   test("never has another's amount", () => {
@@ -162,7 +173,11 @@ test("what left the body is no drink", () => {
       best(line).map((r) => r.kind),
       line,
     ).toEqual(["note"]);
-  expect(best("juice 300 ml").map((r) => r.kind)).toEqual(["nutrition"]);
+  for (const drink of ["juice 300 ml", "blood orange juice 300 ml"])
+    expect(
+      best(drink).map((r) => r.kind),
+      drink,
+    ).toEqual(["nutrition"]);
 });
 
 describe("two medications joined by plus, with or the like", () => {
@@ -201,7 +216,8 @@ describe("two medications joined by plus, with or the like", () => {
       "metformin with dinner",
     ])
       expect(hoursOf(`gave ${first} and lasix at 8am`), first).not.toEqual(["Fri 8 AM", "Fri 8 AM"]);
-    expect(hoursOf("just gave metformin and lasix at 8am")).toEqual(["Fri 1 PM", "Fri 8 AM"]);
+    for (const line of ["just gave metformin", "currently giving metformin", "gave her lunchtime metformin"])
+      expect(hoursOf(`${line} and lasix at 6am`), line).not.toEqual(["Fri 6 AM", "Fri 6 AM"]);
   });
 
   test("are both kept when one asks its amount, each amount offered once", () => {
@@ -230,6 +246,10 @@ describe("two medications joined by plus, with or the like", () => {
   });
   test("are none when asked or planned", () => {
     expect(doses("will give tylenol with lisinopril")).toEqual([]);
+    for (const rest of ["not yet", "due at 8pm", "still due"])
+      expect(doses(`gave metformin with lisinopril ${rest}`), rest).not.toContain(
+        "Lisinopril given 1 tablet",
+      );
     expect(doses("did I give tylenol with lisinopril?")).not.toContain("Lisinopril given 1 tablet");
   });
   test("what a dose was taken with is no medication", () => {

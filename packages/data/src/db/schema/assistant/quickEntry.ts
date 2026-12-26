@@ -1486,6 +1486,12 @@ const namesClearly = (m: NameMatch<QuickEntryProvider>, tokens: readonly Token[]
   m.used.some((i) => HONORIFICS.has(tokens[i]!.w)) ||
   (m.score === 0.8 && (verb || m.used.some((i) => ["at", "to", "from"].includes(tokens[i - 1]?.w ?? ""))));
 
+/** Words between a "no" and the bowel movement it denies: "hasn't really had a good bowel movement". */
+const OF_MOVEMENT = new Set([
+  ...["had", "have", "having", "a", "an", "any", "really", "yet", "even", "single", "her", "his"],
+  ...["good", "real", "normal", "proper", "full", "decent", "regular"],
+]);
+
 /**
  * Whether all that was found is a bowel movement told as why a dose was given, not one that happened: "gave
  * lactulose because she's had no bowel movement since Monday".
@@ -1503,7 +1509,14 @@ const isDoseReason = (s: PartState, found: readonly FoundVital[]) => {
   );
   if (lead < 0) return false;
   // "for constipation had a bowel movement at 9": one that happened, whatever the dose was for.
-  const missing = s.tokens.some((t, k) => k > lead && k >= first - 3 && k <= last && isNegating(t.w));
+  // Only a "no" of the bowel movement itself: not "no fever had bm at 9", "no trouble with bowel movement".
+  const missing = s.tokens.some(
+    (t, k) =>
+      k > lead &&
+      k <= last &&
+      (isNegating(t.w) || t.w === "without") &&
+      s.tokens.slice(k + 1, first).every((o) => OF_MOVEMENT.has(o.w)),
+  );
   const between = s.tokens.slice(lead + 1, first);
   return missing || (s.tokens[lead]!.w === "for" && between.every((t) => DETERMINERS.has(t.w)));
 };
@@ -1624,7 +1637,7 @@ const nutritionLimitWarning = (amount: NutritionAmount, value: number): QuickEnt
   ];
 };
 
-/** Words for what left the body, whose amount nobody drank: "output 300 ml", "urine 200 ml". */
+/** Words for what left the body, whose amount nobody drank: "output 300 ml", "urine 200 ml"; not "blood orange juice". */
 const PASSED_OUT = new Set([
   ...["output", "urine", "pee", "voided", "void", "emesis", "vomit", "drainage", "drain", "drained"],
   ...["foley", "catheter", "ostomy", "colostomy", "ileostomy", "stool", "blood"],
@@ -1670,7 +1683,11 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   // juice") or what was drunk ("juice 200 ml", its title); not "vomited 200 ml", "gave 15 ml lactulose",
   // "drained 50 ml" or "200 ml vomit".
   const drunkAlone = (amount: NutritionAmount) => {
-    if (hasSymptomWord(tokens, s.free) || s.free.some((i) => PASSED_OUT.has(word(i)))) return null;
+    if (
+      hasSymptomWord(tokens, s.free) ||
+      (s.free.some((i) => PASSED_OUT.has(word(i))) && !s.free.some((i) => SERVED_THINGS.has(word(i))))
+    )
+      return null;
     const named = s.free.filter(
       (i) => i < amount.used[0]! && !FILLER.has(word(i)) && !ROUGH_AMOUNT_WORDS.has(word(i)),
     );
@@ -2432,8 +2449,8 @@ const NO_THING = new Set(
   ).split(" "),
 );
 
-/** What only a medication is counted in, never a drink: "2 tablets", "10 units". */
-const DOSE_COUNTS = /^(?:tablets?|tabs?|pills?|capsules?|caps?|units?|puffs?|drops?|patch(?:es)?|mg|mcg)$/;
+/** What only a medication is counted in, never a drink: "2 tablets", "10 units" ("500 mg" may be the drink's sodium). */
+const DOSE_COUNTS = /^(?:tablets?|tabs?|pills?|capsules?|caps?|units?|puffs?|drops?|patch(?:es)?)$/;
 
 /**
  * Whether the number at `i` measures what a dose was taken with, a drink or food named after it: "with 100 ml of
@@ -2457,9 +2474,16 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[], 
   const countBefore =
     (first < i - 1 && isNumberish(tokens, first)) ||
     (AMOUNT_UNITS.test(word(unit)) && isNumberish(tokens, unit - 1));
-  // "tylenol 240 ml water 2 tablets": a count of the medication itself comes later.
+  // "tylenol 240 ml water 2 tablets": a count of the medication itself comes later, and ends the line; not
+  // "water with 2 drops of lemon juice", "containing 500 mg sodium".
   const countAfter = tokens.some(
-    (_, k) => k > i + 2 && isNumberish(tokens, k) && DOSE_COUNTS.test(word(k + 1)) && !name.includes(k),
+    (_, k) =>
+      k > i + 2 &&
+      isNumberish(tokens, k) &&
+      DOSE_COUNTS.test(word(k + 1)) &&
+      !name.includes(k) &&
+      (k + 2 === tokens.length || (word(k + 2) === "of" && name.includes(k + 3))) &&
+      !/^(?:with|containing|has|had|plus|and|in)$/.test(word(k - 1)),
   );
   const sure = countBefore || countAfter;
   if (counted && first < i - 1 && of === i + 2 && !sure) return false;
@@ -3265,43 +3289,56 @@ const UNSURE_GIVING = new Set([
 const DENYING = new Set(["denied", "denies", "deny", "denying", "doubt", "doubts", "doubted", "unsure"]);
 /** Helpers that open a question before what it is about: "was it given later?", "has it been given". */
 const ASKING = new Set(["is", "was", "were", "are", "has", "have", "had", "did", "does", "do"]);
-/** Who or what a question's helper is followed by: "is that ok", "should I give". */
-const ASKED_OF = new Set([
-  "i",
-  "we",
-  "you",
-  "she",
-  "he",
-  "they",
-  "it",
-  "that",
-  "this",
-  "her",
-  "his",
-  "the",
-  "my",
+/** Words of a question about the giving itself, after it: "took it, did she?", "took it later is that right?". */
+const ASKS_GIVING = new Set([
+  ...[
+    "it",
+    "that",
+    "them",
+    "she",
+    "he",
+    "they",
+    "you",
+    "do",
+    "did",
+    "does",
+    "has",
+    "is",
+    "was",
+    "take",
+    "taken",
+  ],
+  ...[
+    "didnt",
+    "hasnt",
+    "wasnt",
+    "isnt",
+    "right",
+    "correct",
+    "true",
+    "think",
+    "know",
+    "or",
+    "not",
+    "no",
+    "yet",
+  ],
+  ...["later", "after", "all", "already", "then", "eventually", "finally", "given"],
 ]);
-/** Helpers of a question about what to do next, besides `ASKING`: "should I give another". */
-const ASKING_NEXT = new Set(["should", "shall", "can", "could", "will", "would", "may", "might"]);
 /**
- * Whether a question of its own opens past the giving, up to the "?" at `end`: "took it later is that ok?", "took it
- * at 9 should I give another?", "took it what now?"; not one asking of the giving itself ("took it, is that
- * right?", "took it, did she?").
+ * Whether the "?" at `end` asks about the giving at `j`: nothing but the giving's time and a question's small words
+ * come between. Any other word may ask something else of a dose that was given: "took it at 9 should I give
+ * another?", "took it later is that ok?", "took it at 9 any side effects?".
  */
-const asksElse = (tokens: readonly Token[], j: number, end: number) =>
-  tokens.some((t, k) => {
-    if (k <= j || k > end) return false;
-    const next = tokens[k + 1]?.w ?? "";
-    if (/^(?:what|how|why)$/.test(t.w)) return true;
-    if (/^(?:when|where|who)$/.test(t.w)) return k === end || ASKING.has(next) || ASKING_NEXT.has(next);
-    if (k >= end || !ASKED_OF.has(next)) return false;
-    if (ASKING_NEXT.has(t.w)) return true;
-    return ASKING.has(t.w) && k + 1 < end && !/^(?:right|correct|true|think|know)$/.test(tokens[k + 2]!.w);
-  });
+const asksOfGiving = (tokens: readonly Token[], j: number, end: number) => {
+  const after = tokens.slice(j + 1, end + 1).map((t) => t.w);
+  const time = findTime(after)?.used;
+  return after.every((w, k) => !!time?.has(k) || ASKS_GIVING.has(withoutApostrophe(w)));
+};
 /** Whether the giving at `j` is asked, not told: a "?" ends its clause, or a helper opens it before "it". */
 const askedGiving = (tokens: readonly Token[], from: number, j: number) => {
   const end = tokens.findIndex((t, k) => k >= j && /[.!?]$/.test(t.raw));
-  if (tokens[end]?.raw.endsWith("?") && !asksElse(tokens, j, end)) return true;
+  if (tokens[end]?.raw.endsWith("?") && asksOfGiving(tokens, j, end)) return true;
   return tokens.some(
     (t, k) =>
       k > from &&
@@ -6300,6 +6337,19 @@ const tokenStarts = (text: string, tokens: readonly Token[]) => {
   return starts;
 };
 
+/** Words saying a dose is still to come: "lisinopril due at 8pm". */
+const NOT_YET = new Set([
+  "due",
+  "yet",
+  "still",
+  "later",
+  "next",
+  "tomorrow",
+  "scheduled",
+  "pending",
+  "needs",
+  "left",
+]);
 /** Words that join two medications given as "and" does: "tylenol plus lisinopril", "tylenol con lisinopril". */
 const DOSE_JOINS = new Set(["plus", "with", "y", "con", "mas", "más"]);
 /**
@@ -6356,8 +6406,18 @@ const joinedDoses = (
     let after = right + 1;
     while (after < tokens.length && (named(after).length || small(after) || time?.has(after))) after++;
     const ends =
-      after === tokens.length || DOSE_JOINS.has(word(after)) || /^(?:and|because|due)$/.test(word(after));
-    if (verb && DOSE_VERBS[verb] !== "given" && !ends) continue;
+      after === tokens.length ||
+      DOSE_JOINS.has(word(after)) ||
+      /^(?:and|because)$/.test(word(after)) ||
+      (word(after) === "due" && word(after + 1) === "to");
+    // "gave metformin with lisinopril not yet", "… lisinopril due at 8pm": only a few words may follow the second,
+    // and none that say it wasn't given.
+    const follows =
+      /^(?:for|after|before|with|this|today|then|crushed|together|in|by|per|as|since|when)$/.test(
+        word(after),
+      ) &&
+      !tokens.slice(after).some((t) => isNegating(t.w) || NOT_YET.has(t.w) || DOSE_VERBS[t.w] !== undefined);
+    if (!ends && !(follows && (!verb || DOSE_VERBS[verb] === "given"))) continue;
     const start = Math.max(0, ...anchors.filter((a) => a < from), ...found.map((f) => f.to));
     if (!led && !found.length && !tokens.slice(start, left).some((t) => Object.hasOwn(DOSE_VERBS, t.w)))
       continue;
@@ -7080,7 +7140,7 @@ const addsToTime = (said: TimeSpec | null, more: TimeSpec) => {
  */
 const countsBeside = (tokens: readonly Token[], medicationId: string, context: QuickEntryContext) => {
   const said = countBeside(tokens, medicationId, context);
-  // "gave a tylenol, two": "a" is no count that keeps the one after it out.
+  // "gave a tylenol, 2 tablets": "a" is no count that keeps the one after it out.
   return !!said?.count && !said.onlyOne;
 };
 /** What `typedBeside` reads beside a medication's name in a dose's words, but for its time; null with no such name. */
@@ -7348,16 +7408,7 @@ const joinDoseDetail = (
   // "two whole tabs" reads as "two tabs" once it only says the amount.
   const plain = (text: string) => (restated === null ? text : text.replace(/\b(?:whole|full)\s+/i, ""));
   const tokens = tokenize(entry.text);
-  // "gave a tylenol, two": a bare number corrects "a".
-  const [bare, ...others] = tokenize(piece.text);
-  const corrects =
-    !!bare &&
-    !others.length &&
-    isCount(countValue(bare.w)) &&
-    !!countBeside(tokens, action.medicationId, context)?.onlyOne;
-  const detail = corrects
-    ? { time: null, amount: true, status: false, route: false, clause: false }
-    : doseDetailOf(plain(piece.text));
+  const detail = doseDetailOf(plain(piece.text));
   if (!detail) return null;
   const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
   const all = tokens.map((_, i) => i);
@@ -7912,10 +7963,10 @@ const withoutRestatedPart = (piece: Candidate, before: ReadCandidate | undefined
   return { ...piece, text: piece.text.slice(said[0].length), start: piece.start + said[0].length };
 };
 
-/** Words before a medication that may say when it was given, though no clock does: "just gave", "at lunch she had". */
-const MAY_SAY_WHEN = new Set([
-  ...["now", "just", "currently", "earlier", "already", "at", "after", "before", "with", "during"],
-  ...["when", "while", "once", "since", "over"],
+/** Who gave or had a dose, the only words besides its verb before one whose time may be said after the next one. */
+const DOSE_PEOPLE = new Set([
+  ...["i", "we", "she", "he", "they", "her", "his", "him", "them", "their", "my", "the"],
+  ...["mom", "mum", "dad", "wife", "husband", "patient", "pt"],
 ]);
 /** Whether the word at `i` only names a medication (`names`), its amount, whose it is or its joining. */
 const isPlainDoseWord = (tokens: readonly Token[], i: number, names: (word: string) => boolean) => {
@@ -7926,7 +7977,7 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names: (word: stri
     AMOUNT_UNITS.test(w) ||
     AMOUNT_LEADS.has(w) ||
     OWNER_LEADS.has(w) ||
-    /^(?:together|both|each|or|to|maybe)$/.test(w) ||
+    /^(?:together|both|each|or|to|maybe|few|couple)$/.test(w) ||
     STUCK.test(w)
   );
 };
@@ -7934,7 +7985,7 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names: (word: stri
 /**
  * The doses told with one before "and", "with" or "plus" and a dose whose time ends the line, given then too:
  * "gave metformin and lisinopril at 8". Not one with a time or a verb of its own, nor "then lisinopril at 8",
- * nor one with more told of it, which may say when: "gave metformin now and lisinopril at 8", "… with dinner and …".
+ * nor one with more told of it, which may say when: "gave metformin now and lisinopril at 8"; every word of the first must be one known to say no time.
  */
 const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: QuickEntryContext) => {
   const names = namesMedicationWord(context);
@@ -7958,8 +8009,12 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     const first = tokenize(before.text);
     const name = first.findIndex((t) => names(t.w));
     const told = first.some((t, i) =>
-      i < name ? MAY_SAY_WHEN.has(t.w) : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
+      i < name
+        ? DOSE_VERBS[t.w] === undefined && !DOSE_PEOPLE.has(t.w) && !isPlainDoseWord(first, i, names)
+        : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
     );
+    // "currently giving metformin and lisinopril at 8": what stands before the first may say when, too.
+    if (k > 1 && best(reads[k - 2]!.part).actions[0]?.type !== "logDose") continue;
     if (!plain || told) continue;
     const at = doseTimeOf(piece.part);
     // "and at 8 lisinopril" is lisinopril's alone.
@@ -7968,6 +8023,36 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
     before.part = retimed(before.part, new Date(at), context);
     shared.add(before);
   }
+};
+
+/** Words that may stand with a count that corrects or tells more of "a Tylenol": "actually two", "two of them". */
+const RECOUNTS = new Set([
+  ...["actually", "no", "well", "or", "maybe", "make", "that", "it", "of", "them", "total", "in", "all"],
+  ...["whole", "sorry", "i", "mean", "rather", "just", "times"],
+]);
+/** "a Tylenol" with only a count told after it, asking which was given: "gave a tylenol, x2", "… , two of them". */
+const askOneOrMore = (entry: ReadCandidate, next: ReadCandidate, context: QuickEntryContext) => {
+  const [dose] = entry.part.readings;
+  const action = dose?.actions[0];
+  if (action?.type !== "logDose" || action.status !== "given" || dose!.asksAmount) return;
+  if (best(next.part).kind !== "note") return;
+  const words = tokenize(next.text).map((t) => t.w);
+  const countOf = (w: string) => countValue(w.replace(/^[x×](?=\d)/, ""));
+  const count = words.find((w) => isCount(countOf(w)));
+  if (!count || !words.every((w) => RECOUNTS.has(w) || w === "x" || isCount(countOf(w)))) return;
+  if (!countBeside(tokenize(entry.text), action.medicationId, context)?.onlyOne) return;
+  const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
+  const more = countedAmount(count.replace(/^[x×]/, ""), countOf(count)!, usual);
+  entry.part = {
+    ...entry.part,
+    readings: [
+      ...askedAmount(dose!, next.text.trim(), usual, `“${next.text.trim()}” may be how many.`, [
+        more,
+        action.amount,
+      ]),
+      ...entry.part.readings.slice(1),
+    ],
+  };
 };
 
 /** Words that count a medication without a number: "a few tylenol", "a couple of tylenol". */
@@ -8039,6 +8124,7 @@ const readChunk = (
     saidBefore = said;
   }
   for (const [k, r] of reads.entries()) if (r.joins && k > 0) askVagueCount(reads[k - 1]!, context);
+  for (const [k, r] of reads.entries()) if (k > 0) askOneOrMore(reads[k - 1]!, r, context);
   shareTime(chunk, reads, context);
   takeBackBeside(chunk, reads, context);
   offerTakenBack(chunk, reads, context);

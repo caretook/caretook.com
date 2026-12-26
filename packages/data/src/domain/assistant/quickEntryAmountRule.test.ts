@@ -304,6 +304,9 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
   expect(amountOf("gave 1 tablet metformin 1 tbsp applesauce")).toBe("1 tablet");
   expect(amountOf("gave 15 ml lactulose 100 ml juice")).toBe("15 ml");
   expect(amountOf("gave metformin 240 ml water 1 tablet")).toBe("1 tablet");
+  // A count of something else in the drink is never the dose: it asks.
+  for (const rest of ["with 2 drops of lemon juice", "containing 500 mg sodium"])
+    expect(amountOf(`gave lactulose 15 ml water ${rest}`), rest).toBeNull();
   // Nothing says which the 10 ml is: it stays what was typed.
   expect(amountOf("gave metformin 10 ml water after")).toBe("10 ml");
   expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
