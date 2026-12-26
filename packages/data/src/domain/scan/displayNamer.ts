@@ -346,10 +346,14 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const all = named ? said : rows.filter((row) => !whole.includes(row.label));
   const picked = all.filter((row) => !row.unread);
   // An unread line among the digits of one number, or above the one number read (its head may be what was
-  // not read): nothing is named. Under one number read whole it is another number on the screen.
+  // not read): nothing is named. Under one number read whole it is another number on the screen; under one
+  // lone digit it may be the rest of a number given a digit a line, so nothing is named there either.
   const unread = all.findIndex((row) => row.unread);
   const last = picked.at(-1);
-  if (unread >= 0 && (picked.length > 1 || (last && unread < all.indexOf(last))))
+  if (
+    unread >= 0 &&
+    (picked.length > 1 || (last && (unread < all.indexOf(last) || last.digits.length === 1)))
+  )
     return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
