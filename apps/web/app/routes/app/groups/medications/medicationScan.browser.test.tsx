@@ -995,19 +995,18 @@ describe("a whole list", () => {
     expect(under(0, "directions")).toBeTruthy();
   });
 
-  test("a row's type is guessed from its Rx number or its heading, said under its name, and saved so; a bare row has none", async () => {
+  test("a row's type is guessed from its Rx number or its name, said under its name, and saved so; a bare row has none", async () => {
     const device = await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    // Omeprazole, ibuprofen and aspirin are sold both ways: their names alone say no type.
+    // Omeprazole and ibuprofen are sold both ways: their names alone say no type, as a heading says none.
     await pasteText(
       [
         "Rx# 4410021 Omeprazole 20 mg capsule - take 1 capsule daily",
         "Ibuprofen 200 mg tablet - take 1 tablet daily",
-        "Vitamins and supplements",
-        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Melatonin 3 mg tablet - take 1 tablet daily",
       ].join("\n"),
       box,
     );
@@ -1025,11 +1024,11 @@ describe("a whole list", () => {
         ]),
       );
     // Which type each says is in what is saved, below.
-    expect(underName()).toEqual({ Omeprazole: "said", Ibuprofen: "none", Aspirin: "said" });
-    // The quiet values show nowhere: no row says its number or its heading as a value.
-    expect(document.querySelector('[data-scan-value="rxNumber"], [data-scan-value="heading"]')).toBeNull();
+    expect(underName()).toEqual({ Omeprazole: "said", Ibuprofen: "none", Melatonin: "said" });
+    // The quiet values show nowhere: no row says its number as a value.
+    expect(document.querySelector('[data-scan-value="rxNumber"]')).toBeNull();
 
-    for (const name of ["Omeprazole 20 mg", "Ibuprofen 200 mg", "Aspirin 81 mg"]) {
+    for (const name of ["Omeprazole 20 mg", "Ibuprofen 200 mg", "Melatonin 3 mg"]) {
       const tick = await found(() =>
         page.getByRole("checkbox", { name: new RegExp(`^Add ${name}`) }).query(),
       );
@@ -1039,13 +1038,13 @@ describe("a whole list", () => {
     await expect
       .poll(() =>
         device.query<{ name: string; type: string | null; rx_number: string | null }>(
-          "SELECT name, type, rx_number FROM medication WHERE deleted_at IS NULL AND name IN ('Omeprazole', 'Ibuprofen', 'Aspirin') ORDER BY name",
+          "SELECT name, type, rx_number FROM medication WHERE deleted_at IS NULL AND name IN ('Omeprazole', 'Ibuprofen', 'Melatonin') ORDER BY name",
           [],
         ),
       )
       .toEqual([
-        { name: "Aspirin", type: "supplement", rx_number: null },
         { name: "Ibuprofen", type: null, rx_number: null },
+        { name: "Melatonin", type: "supplement", rx_number: null },
         { name: "Omeprazole", type: "prescription", rx_number: null },
       ]);
   });

@@ -6,7 +6,6 @@ import type { Reading, ScanRow } from "./target";
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
-import { guessMedicationType } from "./guessMedicationType";
 import {
   asDirections,
   asStrength,
@@ -42,12 +41,8 @@ export type ListedField =
   /** `reason`: what it is taken for, where the page says so beside it. */
   | Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions">
   | "reason"
-  /**
-   * What tells the row's type, shown nowhere and counted in no tick, doubt or score (`typeTold`): its
-   * prescription's number, and the heading over it where that says a type ("Vitamins and supplements").
-   */
-  | Extract<LabelField, "rxNumber">
-  | "heading";
+  /** Its prescription's number, which tells its type: shown nowhere, counted in no tick, doubt or score. */
+  | Extract<LabelField, "rxNumber">;
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -1243,13 +1238,6 @@ const RX_NUMBER = new RegExp(RX_SAID, "iu");
 /** What stands before a number that isn't one of this medicine's: "no longer Rx 4410021", "non-prescription 12345". */
 const RX_DENIED =
   /(?:(?<![\p{L}])(?:no|not|non|never|longer|was|formerly|previously|sin|nunca|antes)|n['’]t)\W*$/iu;
-/** A line that is the number and little more: "Rx# 4410021", "Número de receta: 4410021", "Rx 4410021 Refills left: 2". */
-const RX_LINE = new RegExp(
-  `^\\W*(?:(?:n[uú]mero|num\\.?|no\\.?|n[º°]\\.?)\\s+de\\s+)?${RX_SAID}` +
-    "(?:\\W*(?:(?:qty|quantity|refills?|left|remaining|last|filled|fill|date|cant|cantidad|surtid[oa]|fecha)\\b|" +
-    "\\d{1,4}(?:[/.-]\\d{1,2}[/.-]\\d{2,4})?(?!\\d)))*\\W*$",
-  "iu",
-);
 /** The number a medicine's own line says, wherever on it. */
 const rxNumberOn = (line: string) => {
   const found = RX_NUMBER.exec(line);
@@ -1261,228 +1249,57 @@ const RX_HEAD =
 /** What such a column holds for a row: the number and nothing else. A day or a count is none. */
 const RX_CELL = /^\s*(?:rx\b)?\s*#?\s*([a-z]?\d{5,9}[a-z]?(?:-\d{1,5})?|\d{4}-\d{4})\s*$/i;
 /**
- * The headings that say a type, each a whole line: a short fixed set, and no rule that reads more into a line, so
- * a heading in other words ("Vitamins and herbs") gives none. "Rx" alone isn't one: it is as often a note under
- * one medicine.
- */
-export const TYPE_HEADINGS: ReadonlySet<string> = new Set([
-  "prescriptions",
-  "my prescriptions",
-  "prescription medications",
-  "prescription medicines",
-  "prescription meds",
-  "prescription drugs",
-  "over the counter",
-  "over the counter medications",
-  "over the counter medicines",
-  "over the counter meds",
-  "otc",
-  "otc medications",
-  "otc medicines",
-  "otc meds",
-  "vitamins",
-  "supplements",
-  "dietary supplements",
-  "herbal supplements",
-  "vitamins and supplements",
-  "supplements and vitamins",
-  "recetas",
-  "medicamentos recetados",
-  "medicamentos con receta",
-  "venta libre",
-  "medicamentos de venta libre",
-  "sin receta",
-  "medicamentos sin receta",
-  "vitaminas",
-  "suplementos",
-  "vitaminas y suplementos",
-  "suplementos y vitaminas",
-]);
-/** Brackets after a heading that say nothing stands under it, or nothing still taken: "Prescriptions (none)". */
-const EMPTIED =
-  /\((?:[^()]*\W)?(?:none|n\/a|no|not|stopped|discontinued|past|old|ningun[oa]?|suspendid[oa]s?)\b/i;
-/** A line's words without its bullet and what stands in brackets after it. */
-const bareLine = (line: string) =>
-  line.replace(LEAD, "").replace(/\s*\([^()]*\)\s*:?\s*$/, (said) => (EMPTIED.test(said) ? said : ""));
-/** The heading of the set a whole line is, as the set has it: "Vitamins & Supplements:" too. */
-const typeHeading = (line: string): string | null => {
-  const said = words(bareLine(line).replace(/\s*[&+/,]\s*(?=\p{L})/gu, " and ")).join(" ");
-  return [said, said.replaceAll(" and ", " y ")].find((one) => TYPE_HEADINGS.has(one)) ?? null;
-};
-/** A line that breaks off before its next word, which the line under it then opens with. */
-const BREAKS_OFF =
-  /(?<![\p{L}])(?:with|without|from|and|or|of|any|other|the|your|all|con|sin|de|del|y|o|u|otr[oa]s?|las?|los|sus?)\s*$/iu;
-/** What a pharmacy prints between a medicine and its number: how many, the refills, who prescribed it. */
-const RX_DETAIL =
-  /^\W*(?:qty|quantity|refills?|prescriber|prescribed by|prescribing|dr\b|filled|fill date|last filled|cant(?:idad)?|surtidos?|recetado por)(?![\p{L}])/iu;
-/** A word of a type, in a line's folded words. */
-const SAYS_TYPE =
-  /\b(?:vitamin(?:a?s?)|supplements?|suplementos?|otc|over the counter|venta libre|(?:non)?prescriptions?|prescribed|rx|recetas?|recetad[oa]s?)\b/;
-/** A word of how a medicine is taken, which a heading over others has none of. */
-const TAKING =
-  /\b(?:takes?|tablets?|capsules?|pills?|daily|mouth|every|with food|as needed|tome|tomar|tabletas?|pastillas?|capsulas?|diari[oa]|diariamente|al dia|boca|cada|con comida|con alimentos|segun sea necesario)\b/;
-const DAY_OR_YEAR = /(?<!\d)(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\/(?:19|20)\d{2}|(?:19|20)\d{2})(?!\d)/;
-
-/**
- * The rows, each with what tells its type as quiet values: its prescription's number, and the heading it stands
- * under where that says a type. Read last, over rows already made: it changes no other value and no doubt, and
- * nothing reads it but the draft's guess at the type.
- * - A row is where the page prints the line of its own that says its name, or the one it opens on where the name
- *   is printed another way ("Omeprazol"). A name no list has counts only with a strength. Entries made one
- *   row are several such lines: a number on any is the row's, and headings that say two types say none.
- * - A heading says a type only as one of `TYPE_HEADINGS`, the whole line, and not as one item of a marked
- *   list ("3. Vitamins") nor the end of a sentence begun on the line before. It reaches down until another heading, a
- *   second table's top row, or a line that may open another part (`ends`): a short one with no number and no word
- *   of how a medicine is taken, one ending in a colon or a dash, one with a date, one that mentions a type. A
- *   medicine's own directions never end it, wrapped or not.
- * - A number is the medicine's whose own line or table row says it. On a line of its own it is the medicine's
- *   right under it where the page's first such line stands over every medicine, else the one's above it, with
- *   nothing between but that medicine's own lines and a pharmacy's details.
+ * The rows, each with its prescription's number as a quiet value, where its own line or its table's Rx column says
+ * one. Read last, over rows already made: it changes no other value and no doubt, and nothing reads it but the
+ * draft's guess at the type. A wrong type is worse than none, so a number on a line of its own (the next
+ * medicine's as much as the last's) and a heading that says a type ("Vitamins") tell nothing: four tries at
+ * reading how far those reach each typed some medicine wrong.
  */
 const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] => {
-  const page = pageRows(text);
   const flat = (line: string) => line.replace(/\s+/g, " ").trim();
-  const lines = page.map((row) => flat(row.text));
-  const linesOf = rows.map(({ source }) => source.split("\n").map(flat));
-  /** Which row's medicine each line of the page names. The same line printed twice is two rows', in order. */
-  const rowAt = new Map<number, number>();
-  /** The lines a second row opens on too: a number there may be either's. */
-  const shared = new Set<string>();
-  const take = (line: string, row: number) => {
-    const at = lines.findIndex((one, at) => !rowAt.has(at) && one === line);
-    if (at >= 0) rowAt.set(at, row);
-    return at >= 0;
-  };
-  const opened = rows.map(({ reading: { values } }, i) => {
-    const says = (name: string | undefined) => {
-      const [first] = words(name ?? "");
-      return first && linesOf[i]!.find((one) => words(one).some((word) => word === first));
-    };
-    const [top] = linesOf[i]!;
-    const line = values.name
-      ? (says(values.name) ??
-        says(values.nameRead) ??
-        (top && !typeHeading(top) && !startsDirections(top) ? top : undefined))
-      : linesOf[i]!.find((one) => one === says(values.nameRead) && strengthIn(one) !== null);
-    if (line && !take(line, i)) shared.add(line);
-    return line;
-  });
-  rows.forEach(({ reading: { values } }, i) => {
-    const name = words(values.name ?? "");
-    if (!name.length) return;
-    // The other entries of a row made of several.
-    linesOf[i]!.slice(linesOf[i]!.indexOf(opened[i] ?? "") + 1).forEach((line) => {
+  /**
+   * A row's own lines: the one that says its name, or the one it opens on where that is printed another way
+   * ("Omeprazol"), and those of the other entries made one row with it.
+   */
+  const own = rows.map(({ source, reading: { values } }) => {
+    const lines = source.split("\n").map(flat);
+    const has = (line: string, name: readonly string[]) => {
       const said = new Set(words(line));
-      if (!startsDirections(line) && name.every((word) => said.has(word))) take(line, i);
-    });
+      return name.length > 0 && name.every((word) => said.has(word));
+    };
+    const [listed, read] = [words(values.name ?? ""), words(values.nameRead ?? "")];
+    const named = lines.filter((line) => has(line, listed) || has(line, read));
+    const said = named.filter((line) => !startsDirections(line));
+    return new Set(said.length ? said : named.length ? named.slice(0, 1) : lines.slice(0, 1));
   });
-
-  /** The page's line is held whole by what its row read as this. */
-  const within = (line: string, value: string | undefined) =>
-    !!value && ` ${words(value).join(" ")} `.includes(` ${words(line).join(" ")} `);
-  const isOwn = (line: string, row: number | null) =>
-    row !== null && !/[:–—-]\s*$/u.test(line) && within(line, rows[row]!.reading.values.directions);
-  /** The line goes on with the sentence of the one before it: "Do not take with other / OTC meds". */
-  const goesOn = (at: number, row: number | null) => {
-    const before = lines[at - 1];
-    if (before === undefined || typeHeading(before)) return false;
-    return BREAKS_OFF.test(before) || isOwn(`${before} ${lines[at]!}`, row);
-  };
-  /** The line is one item of a list whose medicines have the same kind of mark: "3. Vitamins". */
-  const isItem = (at: number) => {
-    const next = lines.findIndex((_, one) => one > at && rowAt.has(one));
-    return LEAD.test(lines[at]!) && next >= 0 && LEAD.test(lines[next]!);
-  };
-  const ends = (line: string, row: number | null) => {
-    if (RX_LINE.test(line)) return false;
-    if (/[:–—-]\s*$/u.test(line)) return true;
-    if (isOwn(line, row) || strengthIn(line) !== null) return false;
-    const said = words(line).join(" ");
-    if (SAYS_TYPE.test(said) || DAY_OR_YEAR.test(line)) return true;
-    if (row !== null && within(line, rows[row]!.reading.values.reason)) return false;
-    const bare = bareLine(line);
-    return (
-      words(bare).length <= 5 &&
-      !/\d/.test(bare) &&
-      !TAKING.test(said) &&
-      !startsDirections(bare) &&
-      !opensVerbless(bare) &&
-      !holdsHow(bare)
-    );
-  };
-
-  /** What each row was told: its number, and the headings over its lines. */
-  const told = rows.map(() => ({ rxNumber: null as string | null, headings: new Set<string>() }));
-  let heading: string | null = null;
-  /** Where the table's Rx column stands. */
+  /** The number each table's row has in the column for it, by the row's whole line. */
+  const inColumn = new Map<string, string>();
   let column: PagePlace | null = null;
-  /** A medicine has stood under the heading: a table's top row after it opens another list. */
-  let filled = false;
-  let last: number | null = null;
-  page.forEach((row, at) => {
-    const line = lines[at]!;
-    const mine = rowAt.get(at);
-    if (mine !== undefined) {
-      [filled, last] = [true, mine];
-      const place = column;
-      const cell =
-        place &&
-        row.cells.find(
-          ({ text }, c) =>
-            RX_CELL.test(text) &&
-            Math.min(row.places[c]!.right, place.right) > Math.max(row.places[c]!.left, place.left),
-        );
-      if (!shared.has(line))
-        told[mine]!.rxNumber ??= (cell ? RX_CELL.exec(cell.text)?.[1] : undefined) ?? rxNumberOn(line);
-      if (heading) told[mine]!.headings.add(heading);
-      return;
-    }
+  for (const row of pageRows(text)) {
     if (headerOf(row)) {
       const rx = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
       column = rx < 0 ? null : row.places[rx]!;
-      if (filled) heading = null;
-      return;
+      continue;
     }
-    if (goesOn(at, last)) return;
-    const opens = isItem(at) ? null : typeHeading(line);
-    if (!opens && !ends(line, last)) return;
-    [heading, column, filled, last] = [opens, null, false, null];
-  });
-
-  // The numbers on lines of their own, once every medicine's own line has been read.
-  const alone = lines.flatMap((line, at) => (!rowAt.has(at) && RX_LINE.test(line) ? [at] : []));
-  const owned = new Set(linesOf.flat());
-  const over = lines
-    .slice(0, alone[0] ?? 0)
-    .every((line, at) => !rowAt.has(at) && !owned.has(line) && strengthIn(line) === null);
-  for (const at of alone) {
-    let to = over ? at + 1 : at - 1;
-    while (over && to < lines.length && RX_DETAIL.test(lines[to]!)) to++;
-    // Up past the medicine's own lines, never past another medicine that no row took.
-    if (!over) {
-      let above = to;
-      while (above >= 0 && !rowAt.has(above)) above--;
-      const row = rowAt.get(above) ?? null;
-      const isPart = (line: string) =>
-        isOwn(line, row) || RX_DETAIL.test(line) || (row !== null && linesOf[row]!.includes(line));
-      while (to > above && isPart(lines[to]!)) to--;
-    }
-    const row = rowAt.get(to);
-    if (row !== undefined && !shared.has(lines[to]!)) told[row]!.rxNumber ??= RX_LINE.exec(lines[at]!)![1]!;
+    const place = column;
+    const cell =
+      place &&
+      row.cells.find(
+        ({ text }, c) =>
+          RX_CELL.test(text) &&
+          Math.min(row.places[c]!.right, place.right) > Math.max(row.places[c]!.left, place.left),
+      );
+    if (cell) inColumn.set(flat(row.text), RX_CELL.exec(cell.text)![1]!);
   }
-
   return rows.map((row, i) => {
-    const { rxNumber, headings } = told[i]!;
-    const types = new Set([...headings].map((one) => guessMedicationType({ heading: one })));
-    const [said] = types.size === 1 ? headings : [];
-    if (!rxNumber && !said) return row;
-    return {
-      ...row,
-      reading: {
-        ...row.reading,
-        values: { ...row.reading.values, ...(rxNumber && { rxNumber }), ...(said && { heading: said }) },
-      },
-    };
+    // A line two medicines share says a number of either.
+    const lines = [...own[i]!].filter((line) =>
+      rows.every(({ reading }, j) => !own[j]!.has(line) || reading.values.name === row.reading.values.name),
+    );
+    const rxNumber = lines.map((line) => inColumn.get(line) ?? rxNumberOn(line)).find(Boolean);
+    return rxNumber
+      ? { ...row, reading: { ...row.reading, values: { ...row.reading.values, rxNumber } } }
+      : row;
   });
 };
 
