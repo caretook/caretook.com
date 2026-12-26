@@ -99,7 +99,7 @@ test.each([
   "gave metformin 1 whole and a half tablet",
   "gave metformin 1 tablet plus half",
   "gave metformin 2 tablets, half tablet",
-  "gave metformin 1 tablet y un cuarto mas",
+  "gave metformin 1 tablet mas un cuarto",
 ])("an amount that can't be told is asked for, never filled: %s", (line) => {
   const [first] = read(line);
   expect(first).toMatchObject({ kind: "dose", asksAmount: true, actions: [{ amount: null }] });
