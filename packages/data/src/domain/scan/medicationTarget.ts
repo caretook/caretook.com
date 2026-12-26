@@ -325,8 +325,12 @@ export function medicationTarget({
         ...(edge.length && { edge }),
         // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
         ...(isPackage({ lines }) &&
-          // Unless a pharmacy's label stands on it.
-          !(values.rxNumber ?? values.refillsLeft ?? values.pharmacyName) && {
+          // Unless a pharmacy's label stands on it: a store's own box names the shop too, in doubt.
+          !(
+            values.rxNumber ??
+            values.refillsLeft ??
+            (doubt.includes("pharmacyName") ? undefined : values.pharmacyName)
+          ) && {
             absent: ["refillsLeft", "rxNumber"] as const,
           }),
       };

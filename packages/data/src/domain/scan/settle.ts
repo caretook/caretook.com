@@ -162,7 +162,7 @@ const rivalled = (said: Record<string, number>, stands: string) =>
  * own row seen whole after a part of it, and a value more readings have said than said it (on a real bottle a
  * misread date stood clean for 18 readings, and the right one for 42 after it).
  *
- * `marks`: the fields that mark one record off from another (a medicine's name, its strength). They are never
+ * `marks`: the fields that tell one record from another (a medicine's name, its strength, its number). They are never
  * locked: a second bottle in view while the first is read must show a "?", not fill in what the first lacked.
  */
 export function fill<Key extends string>(

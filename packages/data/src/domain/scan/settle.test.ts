@@ -224,9 +224,11 @@ describe("fill", () => {
     it("still asks for a turn when it is also one of two values read clean", () => {
       // The other stood clean first, and as many readings have said it: a rival, whose own doubt no turn cures.
       const rivals = (edge: boolean) =>
-        after(
-          ...Array.from({ length: 3 }, () => said("7654321")),
-          ...Array.from({ length: 3 }, () => said("1234567", edge)),
+        filledReading(
+          [
+            ...Array.from({ length: 3 }, () => said("7654321")),
+            ...Array.from({ length: 3 }, () => said("1234567", edge)),
+          ].reduce<Filled<"rxNumber">>((state, reading) => fill(state, reading, ["rxNumber"]), {}),
         );
       expect(rivals(false)).toEqual({ values: { rxNumber: "1234567" }, unsure: [], doubt: ["rxNumber"] });
       expect(rivals(true)).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"] });
