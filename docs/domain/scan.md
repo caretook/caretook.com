@@ -18,7 +18,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 - `textCapture.ts` (`lib/native/`) is the only way to the plugin (`TextCapture.swift`; Android's `TextCapturePlugin`). It logs nothing, and a failure is a kind, never a message. The iPhone's camera and readers are Apple's; Android's are Google's, which send Google usage numbers and never the picture or words, so `ReaderNotice` comes before the first start there.
 - The camera runs behind the page, where the scan's window is: `useCapture` sets `data-camera-behind`, and `app.css` makes the page see-through and hides everything but the scan. It starts the camera only once that window has a size. It says only what changed, so a scan is read every `READ_EVERY_MS`.
-- **A turned bottle is the main use, and one item isn't one row.** An iPhone says a label as one item. So `TextCapture.swift` sends each printed row with its own place (by where its words stand), and rows are followed between moments by place and words (`withIds`).
+- **A turned bottle is the main use, and one item isn't one row.** An iPhone's scanner says the whole label as one item, its rows run together. So `TextCapture.swift` sends each printed row with its own place (by where its words stand), and rows are followed between moments by place and words (`withIds`).
 - **A label is never held level,** so each phone sends a row's box and `tilt`, and `level` turns them about the rows' own middle before rows are compared, each page of a PDF by its own lean. **Unproven on a phone:** Android's `tilt` (`placeOf`, `LabelReader.kt`).
 - **Fill first** (`FILL_FIRST`, live): `fill` (`settle.ts`) gives a field the first value read; it changes to a reading that says the same and more, that more readings have said, or that three in a row have. A value read clean three times isn't doubted by a worse look; another read clean replaces it with a "?". `readLabel` reads the careful way, and where that holds a field back gives the value whose rows a live scan saw longest (`held`), so a clean row beats a misread. Directions start from the largest print's verb and pass over print much smaller, words that aren't plain, a row read again and a time grid's word, to the stop rule or a row too far under; the prescriber after the label's short word however misread; a part fill's count; a name from a row that lost its unit, or cut or a letter off (`nearDrug`); a listed name in larger print over a brand note; a prescriber or pharmacy wrapped over two rows; a date with no name, when none is named as the fill date.
 - **The cue** (`enough.ts`, `cueStep`): turn, enough, check (a doubt left), missing (a `needed` field empty) or far (`ScanBand`). At enough or check, nothing changed for 1 s, **the scan stops** and holds its picture ("Keep scanning" reads on). Missing reads on. `ScanOutline`: how far.
@@ -35,7 +35,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, read a letter or two off, when only one listed name is that near (`nearDrug`). A salt or release printed after the strength or on the next line is part of it (`nameFrom`); when some of it can't be told, the name is unsure, and a shorter one already ticked goes. Else the name box takes what was read, the nearest names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
 - **A schedule** is proposed only when every word is plain (`scheduleFrom`), else unknown.
 - **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled no field the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Always on the phone, never a cloud.
-- Text and pictures stay in memory, till the scan ends or the app is left; back, a live camera starts again ([native](native.md)).
+- Text and pictures stay in memory, till the scan ends or the app is left.
 
 ## The quick check, and the form
 
@@ -46,7 +46,7 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 ## Lists
 
 - `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content, cut to names people type. `DrugNameLoader` asks for it once the app is idle; until then the short list serves. The Name field's suggestions come from it everywhere, the web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <its date>`.
-- `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength. **Not proven on a phone.**
+- `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength. **Not proven on a phone:** unit tests only.
 
 ## The phone's own check
 

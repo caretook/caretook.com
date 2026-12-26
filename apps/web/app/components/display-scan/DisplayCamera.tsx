@@ -142,7 +142,7 @@ export function DisplayCamera({
       onStill?.({ picture: still.picture, view: { width: view.width, height: view.height }, outline: box });
       onPhoto(cut);
     } catch {
-      setNoPhoto(true);
+      if (mine === camera.current) setNoPhoto(true);
     } finally {
       if (mine === camera.current) setTaking(false);
     }

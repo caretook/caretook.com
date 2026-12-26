@@ -197,6 +197,8 @@ describe("the camera", () => {
   test("a camera the lock ended as failed starts again too, and one that can't says so with Start over", async () => {
     await open();
     await expect.poll(() => capture.running).toBe(true);
+    const band = () => document.querySelector("[data-scan-band]");
+    expect(band()).not.toBeNull();
     capture.end("failed");
     capture.leave();
     capture.back();
@@ -207,9 +209,12 @@ describe("the camera", () => {
     capture.leave();
     capture.back();
     await expect.poll(alert).toContain("The camera stopped.");
+    // No camera, so no word of how to hold it over where its picture was: the line under says what happened.
+    expect(band()).toBeNull();
     capture.refuses = null;
     await button("Start over").click();
     await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(band).not.toBeNull();
   });
 
   test("the app switcher opened and shut leaves the scan as it was", async () => {
