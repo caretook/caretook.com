@@ -2,18 +2,20 @@ import { describe, expect, it } from "vitest";
 import { undoStays } from "./undoStays";
 
 describe("what an Undo of a medication's add says it left", () => {
-  const said = (contacts: string[], medTimes: string[]) => undoStays({ contacts, medTimes });
+  const said = (contacts: string[], medTimes: string[], tags: string[] = []) =>
+    undoStays({ contacts, medTimes, tags });
 
   it("says nothing when the save made nothing beside it", () => {
     expect(said([], [])).toBeNull();
   });
 
-  it("names the one contact, or the one med time, each its own way", () => {
+  it("names the one contact, med time or tag, each its own way", () => {
     expect(said(["Example Pharmacy"], [])).toEqual({
       key: "contact",
       values: { name: "Example Pharmacy" },
     });
     expect(said([], ["Bedtime"])).toEqual({ key: "medTime", values: { name: "Bedtime" } });
+    expect(said([], [], ["Refill"])).toEqual({ key: "tag", values: { name: "Refill" } });
   });
 
   it("names up to three, contacts first, and past three the first two and how many more", () => {

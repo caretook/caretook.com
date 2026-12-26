@@ -260,9 +260,10 @@
 /* The horizon at the foot of the start-up screen, and of the page loader
    standing in for it, sized alike so neither jumps: a fifth of the screen high,
    which clears the bar above it, and at least the screen wide. Placed so the
-   house is in view on a phone. An in-app page load has none. */
+   house is in view on a phone. It stays once that load is slow, behind the
+   frame. An in-app page load has none. */
 [data-app-loading],
-[data-page-loading-startup="steady"] {
+[data-page-loading-startup] {
   @apply horizon;
   background-position: 96% bottom;
   background-size: max(100%, 164dvh) auto;
@@ -439,8 +440,9 @@ body:has([data-page-loading-startup="steady"]) {
   /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
      and as-needed log) are laid out landscape, then turned onto an upright
      page: a landscape page sent to upright paper lost its right columns
-     (B-3854). Safari ignores this rule and prints them the paper's own way
-     round, so their tables must fit upright paper too. */
+     (B-3854). Safari reads this rule but its print ignores the size (seen in
+     18.6 and in WebKit 27.2) and keeps the paper's own way round, so their
+     tables must fit upright paper too. */
   @page weekly {
     size: landscape;
     margin: 0.5in;

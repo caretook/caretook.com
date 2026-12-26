@@ -235,6 +235,7 @@ export const scan = defineNamespace("scan", {
   undoStays: {
     contact: "{{name}} stays in Contacts.",
     medTime: "The med time “{{name}}” stays.",
+    tag: "The tag “{{name}}” stays.",
     two: "{{a}} and {{b}} stay.",
     three: "{{a}}, {{b}} and {{c}} stay.",
     more: "{{a}}, {{b}} and {{count}} more stay.",

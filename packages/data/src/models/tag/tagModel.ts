@@ -1,6 +1,7 @@
-import type { Tag } from "../../db";
+import type { Tag, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
+import { tagSchema } from "../../db/schema";
 import * as baseModel from "../base";
 
 export const schemaName = "tagSchema";
@@ -23,3 +24,7 @@ export const list = (args: QuerySelectArgs<K>) =>
 
 // Write through tagService, which derives the id and the key.
 export const { create, update, remove } = base;
+
+/** Of `ids`, those `userId` made, locked until `tx` ends (`lockMadeBy`). */
+export const lockMine = (ids: readonly string[], userId: string, tx: Tx) =>
+  baseModel.lockMadeBy(tagSchema, ids, userId, tx);
