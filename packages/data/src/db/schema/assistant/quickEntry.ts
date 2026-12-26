@@ -39,7 +39,12 @@ import {
   NUTRITION_UNITS,
   PORTION_WORDS,
 } from "../../../domain/assistant/quickEntryNutritionWords";
-import { isAmountAlone, joinedAmounts } from "../../../domain/assistant/quickEntryFractions";
+import {
+  AFTER_AMOUNT,
+  PART_WORD,
+  isAmountAlone,
+  joinedAmounts,
+} from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -2059,17 +2064,61 @@ const pageDose = (
   return { match: { item: med, score: 1, used } as NameMatch<QuickEntryMedication>, count };
 };
 
+/**
+ * A dose's readings when its amount can't be told from what was `said`: one Save waits on, and the usual dose
+ * to pick.
+ */
+const askedAmount = (dose: QuickEntryReading, said: string, usualDose: string | null | undefined) => {
+  const usual = usualDose?.trim();
+  const message = `Choose the amount: “${said}” can be read more than one way.`;
+  const withAmount = (amount: string | null) =>
+    dose.actions.map((action) => (action.type === "logDose" ? { ...action, amount } : action));
+  const asks: QuickEntryReading = {
+    ...dose,
+    actions: withAmount(null),
+    warnings: [...dose.warnings, { message, blocking: true }],
+    asksAmount: true,
+  };
+  if (!usual) return [asks];
+  return [
+    asks,
+    { ...dose, actions: withAmount(usual), confidence: dose.confidence - 0.001, amountChoice: usual },
+  ];
+};
+
 /** A number or a part of one, as an amount may be said: "2", "1-2", "1,5", "2/5", "half", "three". */
 const NUMBERISH =
   /^(?:\d+,\d{1,2}|\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?|\d\/\d|\d*[½¼¾⅓⅔⅛]|half|quarters?|thirds?|medi[ao]|one|two|three|four|five|six)$/;
 /** Words between two numbers of one amount: "1 to 2 tablets", "1 or 2". */
 const AMOUNT_JOINS = new Set(["to", "or", "and", "a", "y", "o", "-", "–"]);
+/** Small words between a part and what it is a part of: "half a glass", "half of her lunch". */
+const PART_LINKS = new Set(["a", "an", "of", "the", "her", "his", "my", "their", "de"]);
+/** Whether the part at `i` says what it is of, and that is no dose: "half a glass of water", "half an hour". */
+const isPartOfElse = (tokens: readonly Token[], i: number, name: readonly number[]) => {
+  let k = i + 1;
+  while (PART_LINKS.has(tokens[k]?.w ?? "")) k++;
+  const w = tokens[k]?.w ?? "";
+  return (
+    /^\p{L}/u.test(w) &&
+    !name.includes(k) &&
+    !AFTER_AMOUNT.has(w) &&
+    !AMOUNT_UNITS.test(w) &&
+    !DOSE_FORM_WORDS.has(w) &&
+    !Object.hasOwn(DOSE_VERBS, w)
+  );
+};
 /**
  * The words of an amount that was read only in part, else null: a number was left beside the one `used`
  * ("1 to 2 tablets"), or before a unit where none was read ("1-2 tablets"). `left` are the dose's words
- * nothing took. A strength beside a count is no part of it ("500 mg 2 tablets").
+ * nothing took, `name` the medication's. Any part of one left among them leaves the amount in doubt, however
+ * it was said. A strength beside a count is no part of it ("500 mg 2 tablets").
  */
-const unreadAmount = (tokens: readonly Token[], left: readonly number[], used: readonly number[]) => {
+const unreadAmount = (
+  tokens: readonly Token[],
+  left: readonly number[],
+  used: readonly number[],
+  name: readonly number[],
+) => {
   const word = (i: number) => tokens[i]?.w ?? "";
   const joins = (i: number) => left.includes(i) && AMOUNT_JOINS.has(word(i));
   const said = (from: number, to: number) =>
@@ -2081,6 +2130,8 @@ const unreadAmount = (tokens: readonly Token[], left: readonly number[], used: r
     // "0,5ml": a decimal comma, with its unit.
     if (!used.length && AMOUNT_UNITS.test(/^\d+,\d{1,2}([a-z]+)$/.exec(word(i))?.[1] ?? ""))
       return said(i, i);
+    if (PART_WORD.test(word(i)) && !isPartOfElse(tokens, i, name))
+      return said(Math.min(first, i), Math.max(last, i));
     if (!NUMBERISH.test(word(i))) continue;
     if (!used.length) {
       if (left.includes(i + 1) && AMOUNT_UNITS.test(word(i + 1))) return said(i, i + 1);
@@ -3162,16 +3213,12 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       s.tokens,
       rest.filter((i) => !amountUsed.includes(i) && !m.used.includes(i) && !typedUsed(rank).includes(i)),
       amountUsed.length ? amountUsed : (typed[rank]!.count?.used ?? []),
+      m.used,
     );
     if (unread) {
       const timing = futureWarning(at, s.context);
       if ((inherited ?? "given") !== "given") return [doseOf(null, confidence, timing)];
-      const usual = m.item.dose?.trim();
-      const message = `Choose the amount: “${unread}” can be read more than one way.`;
-      return [
-        { ...doseOf(null, confidence, [...timing, { message, blocking: true }]), asksAmount: true },
-        ...(usual ? [{ ...doseOf(usual, confidence - 0.001, timing), amountChoice: usual }] : []),
-      ];
+      return askedAmount(doseOf(null, confidence, timing), unread, m.item.dose);
     }
     // "lisinopril 10" at 10 mg with a usual 2 tablets: one tablet or the usual two? The caretaker says.
     if (!said && typed[rank]!.wholeAtStrength && isSeveralUnits(m.item.dose)) {
@@ -6051,6 +6098,23 @@ const joinDoseDetail = (
   const tokens = tokenize(entry.text);
   const said = findTime(tokens.map((t) => t.w))?.spec ?? null;
   const all = tokens.map((_, i) => i);
+  // "1 whole and a half tablet": a part of one said after the amount is some of it, which nothing tells.
+  const opens = tokenize(piece.text)[0]?.w ?? "";
+  if (detail.amount && PART_WORD.test(opens) && action.amount && action.status === "given") {
+    const more = unmask(chunk.slice(entry.end, piece.end));
+    const [dose, ...others] = entry.part.readings;
+    const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
+    const readings = dose!.asksAmount
+      ? entry.part.readings
+      : [...askedAmount(dose!, `${action.amount}${more}`, usual), ...others];
+    if (findAmount(tokens, all).length > 0 || countsBeside(tokens, action.medicationId, context))
+      return {
+        ...entry,
+        part: { text: `${entry.part.text}${more}`, readings },
+        text: `${entry.text}${more}`,
+        end: piece.end,
+      };
+  }
   if (
     (detail.time && !addsToTime(said, detail.time)) ||
     (detail.status && saysDose(entry.text, context)) ||

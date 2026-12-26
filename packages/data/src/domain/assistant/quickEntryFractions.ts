@@ -47,10 +47,10 @@ const JOINS = new Set(["and", "y", "&", "+"]);
 const MOST_COUNTED = 20;
 const MEASURED = /^(?:mg|mcg|g|mls?|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?)$/;
 /** Words that may follow an amount said without its unit, or after it: any other may be what the half is of. */
-const AFTER = new Set(
+export const AFTER_AMOUNT: ReadonlySet<string> = new Set(
   (
     "of de at for with by this in on to po today tonight yesterday last just now after before because given " +
-    "taken around about as and then so when while again already too per every she he they i we"
+    "taken around about as and then so when while again already too more extra mas más per every she he they i we"
   ).split(" "),
 );
 /** Words between "of" and the medication: "one and a half of her metformin". */
@@ -108,6 +108,11 @@ const mixedAt = (words: readonly string[], i: number): Run | null => {
 export const isAmountAlone = (words: readonly string[]) =>
   words.length > 0 && (mixedAt(words, 0) ?? fractionAt(words, 0))?.length === words.length;
 
+/** A part of one, said or written: "half", "1/2", "1½", "cuarto". */
+export const PART_WORD = new RegExp(
+  `^(?:half|halves|quarters?|thirds?|medi[ao]s?|cuartos?|\\d[/⁄]\\d|\\d*[${GLYPH}])$`,
+);
+
 const isUnit = (w: string | undefined) => w !== undefined && AMOUNT_UNITS.test(w);
 const fits = (value: number, unit: string) => value <= MOST_COUNTED || MEASURED.test(unit);
 /** The number as the parser reads one; a half and a quarter alone keep their word, which it reads as a part. */
@@ -129,7 +134,7 @@ export const joinedAmounts = (
   const parted = (from: number, to: number) =>
     tokens.slice(from, to - 1).some((token) => /[,;:.!?)]$/.test(token.raw));
   const ends = (to: number) =>
-    to >= words.length || AFTER.has(words[to]!) || /[,;:.!?)]$/.test(tokens[to - 1]!.raw);
+    to >= words.length || AFTER_AMOUNT.has(words[to]!) || /[,;:.!?)]$/.test(tokens[to - 1]!.raw);
   const besideName = (from: number, to: number) => {
     let next = to;
     if (words[next] === "of") next++;
@@ -157,7 +162,10 @@ export const joinedAmounts = (
       continue;
     }
     // "a tablet and a half", "2 tablets and a half", "una tableta y media".
-    const whole = /^an?$/.test(w) ? { value: 1, length: 1 } : numberAt(words, i);
+    const count = /^an?$/.test(w) ? { value: 1, length: 1 } : numberAt(words, i);
+    // "1 full tablet and a half", "one whole tablet and a half".
+    const full = count && /^(?:full|whole)$/.test(words[i + count.length] ?? "") ? 1 : 0;
+    const whole = count && { value: count.value, length: count.length + full };
     const unit = whole ? words[i + whole.length] : undefined;
     if (whole && isUnit(unit) && fits(whole.value, unit!) && JOINS.has(words[i + whole.length + 1] ?? "")) {
       const part = fractionAt(words, i + whole.length + 2);

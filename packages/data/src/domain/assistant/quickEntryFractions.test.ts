@@ -45,6 +45,7 @@ describe("an amount with a fraction, with its unit", () => {
     "two and a half tablets",
     "a tablet and a half",
     "2 tablets and a half",
+    "1 full tablet and a half",
     "half a tablet",
     "a half tablet",
     "one half tablet",
@@ -94,6 +95,11 @@ test.each([
   "gave metformin 2 or 3",
   "gave metformin 1,5 tablets",
   "gave metformin 0,5ml",
+  // A part of one left over, however it was said.
+  "gave metformin 1 whole and a half tablet",
+  "gave metformin 1 tablet plus half",
+  "gave metformin 2 tablets, half tablet",
+  "gave metformin 1 tablet y un cuarto mas",
 ])("an amount that can't be told is asked for, never filled: %s", (line) => {
   const [first] = read(line);
   expect(first).toMatchObject({ kind: "dose", asksAmount: true, actions: [{ amount: null }] });
@@ -106,6 +112,7 @@ test.each([
   ["gave metformin 1 tablet and half an hour later bp 120/80", "1 tablet"],
   ["gave metformin 1 tablet and a half cup of juice", "1 tablet"],
   ["gave metformin 1 tablet, half her lunch", "1 tablet"],
+  ["gave metformin 1 tablet with half a glass of water", "1 tablet"],
 ])("an amount beside something else's number stays its own: %s", (line, amount) => {
   const [first] = read(line);
   expect(first).toMatchObject({ kind: "dose", actions: [{ amount }] });
