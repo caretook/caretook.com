@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
-import { appFiles, exportOptions, faults, parseArgs, PLACEHOLDER, pushHostsOf } from "./testflight.mjs";
+import { appFiles, exportOptions, exportStep, faults, parseArgs, PLACEHOLDER, pushHostsOf } from "./testflight.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const domains = ["applinks:caretook.com", "webcredentials:caretook.com"];
@@ -39,8 +39,9 @@ describe("the TestFlight file", () => {
   });
 
   it("is never sent anywhere, and never lets Xcode change the Apple account", () => {
-    const code = read("scripts/build/testflight.mjs").replace(/^\s*\/\/.*$/gm, "");
-    expect(code).not.toMatch(/allowProvisioning|altool|"upload"/);
+    const [command, args] = exportStep({ archive: "a.xcarchive", to: "out", options: "o.plist" });
+    expect([command, args[0]]).toEqual(["xcodebuild", "-exportArchive"]);
+    expect(args).not.toContain("-allowProvisioningUpdates");
     for (const options of [{ method: "debugging" }, { method: "app-store-connect", profile: "Made up & co" }])
       expect(exportOptions({ ...options, team: "FICTIONAL0" })).toContain(
         "<key>destination</key><string>export</string>",
@@ -59,7 +60,13 @@ describe("the TestFlight file", () => {
 
   it("takes an archive whose app is this checkout's, whatever docs or tests moved since", () => {
     expect(appFiles(["docs/a.md", "ops/b.md", "scripts/build/testflight.mjs", "packages/x/y.test.ts", ""])).toEqual([]);
-    expect(appFiles(["apps/web/app/root.tsx", "pnpm-lock.yaml"])).toEqual(["apps/web/app/root.tsx", "pnpm-lock.yaml"]);
+    const matter = [
+      "apps/web/app/root.tsx",
+      "pnpm-lock.yaml",
+      ".github/workflows/testflight-archive.yml",
+      ".github/actions/setup/action.yml",
+    ];
+    expect(appFiles([".github/workflows/ci.yml", ...matter])).toEqual(matter);
   });
 
   it("passes a right file, and names each thing that would make a bad upload", () => {

@@ -13,13 +13,13 @@
 // It never passes -allowProvisioningUpdates, which may make certificates and profiles in the Apple account. It never
 // prints the sync address, nor who signs: xcodebuild's own words go to a log in the build folder.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { IMAGE_MODEL_XCODE, nativeEnv, SERVER_ORIGINS } from "./native.mjs";
+import { APP_BUNDLE_ID } from "../../packages/data/src/constants/push.ts";
+import { buildWebPart, IMAGE_MODEL_XCODE, nativeEnv, SERVER_ORIGINS } from "./native.mjs";
 
-const APP_ID = "com.caretook.app";
 /** The sync address GitHub's archive holds, as the real one isn't public. */
 export const PLACEHOLDER = "placeholder.invalid";
 const TEAM = /<key>teamID<\/key>\s*<string>([^<]+)</;
@@ -33,9 +33,12 @@ export function parseArgs(argv) {
   throw new Error(usage);
 }
 
+/** What GitHub makes the archive with: its workflow and the setup it uses. */
+const ARCHIVED_BY = /^\.github\/(workflows\/testflight-archive\.yml$|actions\/)/;
+const NOT_THE_APP = /^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/testflight\.mjs$/;
 /** Of the files changed since the archive's commit, those that could change the app: not docs, tests or this script. */
 export const appFiles = (changed) =>
-  changed.filter((file) => file && !/^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/testflight\.mjs$/.test(file));
+  changed.filter((file) => file && (ARCHIVED_BY.test(file) || !NOT_THE_APP.test(file)));
 
 /** The export's options, always to a file here. An App Store one is signed by hand-made parts, so Xcode makes none. */
 export function exportOptions({ method, profile, team }) {
@@ -43,7 +46,7 @@ export function exportOptions({ method, profile, team }) {
   const signing = profile
     ? text("signingStyle", "manual") +
       text("signingCertificate", "Apple Distribution") +
-      `<key>provisioningProfiles</key><dict>${text(APP_ID, profile)}</dict>`
+      `<key>provisioningProfiles</key><dict>${text(APP_BUNDLE_ID, profile)}</dict>`
     : text("signingStyle", "automatic");
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>' +
@@ -55,13 +58,19 @@ export function exportOptions({ method, profile, team }) {
   );
 }
 
+/** The export's command: no leave to change the Apple account (`-allowProvisioningUpdates`), whatever the signing. */
+export const exportStep = ({ archive, to, options }) => [
+  "xcodebuild",
+  ["-exportArchive", "-archivePath", archive, "-exportPath", to, "-exportOptionsPlist", options],
+];
+
 /** What is wrong with the finished app, from the `facts` read out of it: an empty list when nothing is. */
 export function faults({ method, info, entitlements, wanted, links, symbols, placeholders, holdsSync, holdsServer, pushHosts, verified }) {
   const store = method === "app-store-connect";
   const key = "com.apple.developer.associated-domains";
   const sorted = (list) => JSON.stringify([...(list ?? [])].sort());
   const all = [
-    [info.CFBundleIdentifier === APP_ID, `its id is ${info.CFBundleIdentifier}`],
+    [info.CFBundleIdentifier === APP_BUNDLE_ID, `its id is ${info.CFBundleIdentifier}`],
     [Number(info.DTXcode) >= IMAGE_MODEL_XCODE * 100, `it was built by Xcode ${info.DTXcode}, which can't make the device reader`],
     [/LC_LOAD_WEAK_DYLIB\s+cmdsize \d+\s+name \S*\/FoundationModels\.framework\//.test(links),
       "the phone's own model isn't linked, or older iPhones would need it to open the app"],
@@ -86,7 +95,12 @@ export const pushHostsOf = (scripts) => {
   return { production: names("production"), sandbox: names("sandbox") };
 };
 
-const read = (command, args) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
+/** What a command prints; its own reason in the error when it fails. */
+const read = (command, args) => {
+  const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (status !== 0) throw new Error(`${command} ${args[0]} failed: ${error?.message ?? stderr.trim().slice(-300)}`);
+  return stdout;
+};
 const plist = (path) => JSON.parse(read("plutil", ["-convert", "json", "-o", "-", path]));
 const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -153,9 +167,7 @@ function main() {
   if (outside.length) throw new Error(`the placeholder is outside the web part: ${outside.join(", ")}`);
 
   console.log("testflight: building the web part");
-  run("the web build", "pnpm", ["exec", "react-router", "build"], { cwd: web, env });
-  const client = join(web, "build/native/client");
-  cpSync(join(web, "native-data/barcodes.bin"), join(client, "barcodes.bin"));
+  const client = buildWebPart({ web: `${web}/`, env, run: (...step) => run("the web build", ...step) });
   // Capacitor's own files, which `cap sync` adds and the web build doesn't make, stay as the archive has them.
   for (const name of readdirSync(join(app, "public")))
     if (!/^cordova(_plugins)?\.js$/.test(name)) rmSync(join(app, "public", name), { recursive: true });
@@ -174,7 +186,7 @@ function main() {
   const options = join(out, "ExportOptions.plist");
   writeFileSync(options, exportOptions({ method, profile, team }));
   const exported = join(out, method);
-  run("the export", "xcodebuild", ["-exportArchive", "-archivePath", archive, "-exportPath", exported, "-exportOptionsPlist", options]);
+  run("the export", ...exportStep({ archive, to: exported, options }));
 
   const ipa = join(exported, readdirSync(exported).find((name) => name.endsWith(".ipa")) ?? "no.ipa");
   const opened = join(out, "opened");

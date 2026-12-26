@@ -257,6 +257,18 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
   return deployed;
 }
 
+/**
+ * Makes the app's web part in `web`/build/native/client (its path is the answer): every step of it, before
+ * `cap sync`, for the build here and for the one laid into GitHub's archive (scripts/build/testflight.mjs).
+ */
+export function buildWebPart({ web, env, run }) {
+  const client = `${web}build/native/client`;
+  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
+  copyFileSync(`${web}native-data/barcodes.bin`, `${client}/barcodes.bin`);
+  return client;
+}
+
 const run = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -282,9 +294,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
-  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
-  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
-  copyFileSync(`${web}native-data/barcodes.bin`, `${web}build/native/client/barcodes.bin`);
+  buildWebPart({ web, env, run });
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
