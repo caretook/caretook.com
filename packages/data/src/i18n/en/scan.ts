@@ -115,6 +115,7 @@ export const scan = defineNamespace("scan", {
     privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
     privacy: "Nothing is sent or saved until you save.",
     picturePdf: "This PDF is a picture. Paste the text instead.",
+    tooLong: "That's too long to read in one go. Paste it a part at a time.",
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
   },
@@ -149,6 +150,30 @@ export const scan = defineNamespace("scan", {
     pickDay: "Pick the day first",
     noName: "Needs a name",
     source: "It says:",
+    // Lines of the page that went into no row and say nothing of stopping or changing: shown word for word over
+    // the rows, with the one tap that says so. Until it, none of the page's rows is ticked.
+    aside_one: "This line on the page wasn't read:",
+    aside_other: "These lines on the page weren't read:",
+    asideNone: "Doesn't change these medications",
+    // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
+    // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
+    askAlso: "It also says:",
+    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_other:
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+    askNo: "No, tick the medications",
+    askOne: "I'll go one by one",
+    askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
+    askHeld_other: "These lines may mean a medication was stopped or changed. Tick the ones still taken.",
+    askMark: "May mean a medication was stopped or changed",
+    // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
+    heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
+    heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",
+    heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
+    heldUnread_other:
+      "These lines weren't read, and may be about any of these. Tick the ones that are right:",
+    heldOrder:
+      "It isn't clear which directions go with which medication. Check each one's directions before you tick it.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
@@ -228,6 +253,7 @@ export const scan = defineNamespace("scan", {
     otherStrength: "Another strength is here",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
+    printed: "On the page: {{text}}",
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
