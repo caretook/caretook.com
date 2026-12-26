@@ -440,8 +440,9 @@ body:has([data-page-loading-startup="steady"]) {
   /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
      and as-needed log) are laid out landscape, then turned onto an upright
      page: a landscape page sent to upright paper lost its right columns
-     (B-3854). Safari ignores this rule and prints them the paper's own way
-     round, so their tables must fit upright paper too. */
+     (B-3854). Safari reads this rule but its print ignores the size (seen in
+     18.6 and in WebKit 27.2) and keeps the paper's own way round, so their
+     tables must fit upright paper too. */
   @page weekly {
     size: landscape;
     margin: 0.5in;
