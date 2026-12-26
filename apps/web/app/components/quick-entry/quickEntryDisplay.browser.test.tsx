@@ -1,6 +1,7 @@
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 
+import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { dropDisplaysAside } from "~/lib/scan/displayQueue";
@@ -8,7 +9,7 @@ import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
-import { capture, onPhone } from "../../../test/standInCapture";
+import { capture, onPhone, textOf } from "../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
@@ -62,9 +63,9 @@ const open = async (kinds: readonly DisplayKind[]) => {
   await found(() => document.querySelector("[data-scan-screen]"));
   return device;
 };
-/** A photo with no words in it, picked on the scanner. */
-const wordless = async () => {
-  capture.still = { lines: [], barcodes: [], pages: 1, pagesRead: 1 };
+/** A photo picked on the scanner, in which the phone's reader finds these lines. */
+const photoOf = async (...lines: string[]) => {
+  capture.still = { ...textOf({ lines: lines.map((text) => ({ text })) }), pages: 1, pagesRead: 1 };
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
@@ -75,6 +76,17 @@ const wordless = async () => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** A photo with no words in it. */
+const wordless = () => photoOf();
+/** What a cuff prints round its screen, and things lying behind it. Made up. */
+const CUFF = ["SYSTOLIC mmHg", "DIASTOLIC mmHg", "PULSE /min", "START STOP", "MEMORY"];
+const BEHIND = [
+  "Kitchen calendar",
+  "Tuesday market",
+  "Remote control",
+  "Volume channel menu",
+  "Garden seeds",
+];
 const inScan = (name: string) =>
   page
     .elementLocator(document.querySelector("[data-scan-screen]")!)
@@ -174,4 +186,52 @@ test("a phone that reads no device: a photo with no words is said to have none, 
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);
   expect(document.querySelector("[data-display-photo]")).toBeNull();
+});
+
+test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
+  await open(BOTH);
+  await photoOf(...CUFF, ...BEHIND);
+  await expect.poll(() => taken("[data-scan-devices]")).toBe(1);
+  expect(phone.reads).toHaveLength(1);
+  // Nothing was kept of it as words, the camera runs on, and its picture is not held.
+  expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
+  await expect.poll(() => capture.running && !capture.held).toBe(true);
+  await expect.element(inScan("Take a photo")).toBeEnabled();
+});
+
+test("a cuff's words in view say a device at once, and 20 taps of the shutter are 20 photos with the camera live (B-4036, B-4037)", async () => {
+  await open(BOTH);
+  await expect.poll(() => capture.running).toBe(true);
+  // From the first moment the line under the picture says what a device takes.
+  await expect
+    .element(page.getByText("For a device, a list or a report, take a photo.", { exact: false }))
+    .toBeVisible();
+  capture.show({ lines: CUFF.map((text) => ({ text })) });
+  await expect.element(page.getByText("This looks like a device. Take a photo.")).toBeVisible();
+  await expect
+    .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+    .toBe("device");
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  capture.photo = canvas.toDataURL("image/jpeg").replace(/^[^,]*,/, "");
+  for (let tap = 1; tap <= 20; tap += 1) {
+    await userEvent.click(inScan("Take a photo"));
+    await expect.poll(() => taken("[data-scan-devices]")).toBe(tap);
+    expect([capture.running, capture.held]).toEqual([true, false]);
+  }
+  // Not one was read for words: each went to the device's reader as it came.
+  expect(capture.read).toEqual([]);
+  expect(phone.reads).toHaveLength(20);
+});
+
+test("a printed list that names a pressure and a pulse is a page in view, never a device by those words", async () => {
+  await open(BOTH);
+  await expect.poll(() => capture.running).toBe(true);
+  const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+  capture.show({ lines: [...list.lines, { text: "Blood pressure mmHg" }, { text: "Pulse bpm" }] });
+  await expect
+    .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+    .toBe("page");
 });

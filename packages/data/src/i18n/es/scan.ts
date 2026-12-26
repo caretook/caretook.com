@@ -22,6 +22,7 @@ export default {
     inDoubt: "leído, pero con dudas",
     stillReading: "aún leyendo",
     done: "Listo",
+    still: { hold: "No te muevas…" },
     another: {
       done: "Listo, otro más",
       next: "Guardado. Muestra el siguiente.",
@@ -58,7 +59,10 @@ export default {
       // Under the picture as it opens: what the camera is for. No kind is asked.
       forWhat: "Una etiqueta, una lista o un informe.",
       // Where devices' screens are read too.
-      forWhatDevice: "Un aparato, una etiqueta, una lista o un informe.",
+      forWhatDevice:
+        "Mantén una etiqueta a la vista. Para un aparato, una lista o un informe, toma una foto.",
+      // The scan saw a device by the words round its screen.
+      seesDevice: "Parece un aparato. Toma una foto.",
       device: "Aparato",
       // The line while an example drawing shows in the outline, naming what is drawn.
       example: {

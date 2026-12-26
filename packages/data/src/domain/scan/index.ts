@@ -99,3 +99,12 @@ export {
   nameAnswer,
   nameDisplay,
 } from "./displayNamer";
+export {
+  isDevicePhoto,
+  isDeviceWord,
+  type PhotoTaken,
+  saysDevice,
+  scanWords,
+  showsName,
+  WORDY_PHOTO,
+} from "./deviceWords";
