@@ -11,6 +11,7 @@ import type { MedicationReaders } from "./useMedicationReaders";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
+import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
@@ -132,8 +133,15 @@ export function MedicationListReview({
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {
           // The listed name stands for the word the page spells another way: that word, beside it.
-          if (key === "name")
-            return values.name && values.nameRead ? said("list.printed", { text: values.nameRead }) : null;
+          // And the type it would be saved with, a guess from what the page says: seen before it is saved.
+          if (key === "name") {
+            const { type } = draftOf(values);
+            const lines = [
+              values.name && values.nameRead ? said("list.printed", { text: values.nameRead }) : null,
+              type ? t("form.typeRead", { type: labelWords({ medicationType }, type, words) }) : null,
+            ].filter(Boolean);
+            return lines.length ? lines.join(" · ") : null;
+          }
           const schedule = key === "directions" ? draftOf(values).schedule : null;
           return schedule
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })

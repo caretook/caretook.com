@@ -6,6 +6,7 @@ import type { Reading, ScanRow } from "./target";
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
+import { guessMedicationType } from "./guessMedicationType";
 import {
   asDirections,
   asStrength,
@@ -39,7 +40,14 @@ const startsDirections = (line: string) => labelStartsDirections(line) || LIST_V
  */
 export type ListedField =
   /** `reason`: what it is taken for, where the page says so beside it. */
-  Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason";
+  | Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions">
+  | "reason"
+  /**
+   * What tells the row's type, shown nowhere and counted in no tick, doubt or score (`typeTold`): its
+   * prescription's number, and the heading over it where that says a type ("Vitamins and supplements").
+   */
+  | Extract<LabelField, "rxNumber">
+  | "heading";
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -1220,6 +1228,96 @@ export const missedRows = (
   });
 };
 
+// ---------------------------------------------------------------------------
+// What tells a row's type
+// ---------------------------------------------------------------------------
+
+/**
+ * A prescription's number beside its medicine: "RX# 4410021", "Rx 4410231", "Prescription no. 4410021". Five
+ * digits or more: a shop's own number ("RX #114") and an entry's ("Rx 2.") are none, nor is an amount.
+ */
+const RX_NUMBER =
+  /(?<![\p{L}])(?:rx|prescription|receta)\s*(?:#|no\b\.?|n[º°]\.?|num\b\.?|number|n[uú]mero)?\s*[:#]?\s*(\d{5,12})(?![\d.,/]|\s*(?:mg|mcg|g|ml|meq|units?|iu|%)(?![\p{L}]))/iu;
+/** A column's name for it. "Prescription" alone is the medicine's column. */
+const RX_HEAD = /^(?:rx(?: (?:number|no|num))?|prescription (?:number|no|num)|(?:numero|num|no) de receta)$/;
+/** What such a column holds for a row. */
+const RX_CELL = /^\W*(\d[\d-]{2,}\d)\W*$/;
+
+/**
+ * The rows, each with what tells its type as quiet values: its prescription's number (on its own lines, or in
+ * the table's column for one), and the heading it stands under where that says a type. Read last, over rows
+ * already made: it changes no other value and no doubt, and nothing reads it but the draft's guess at the type.
+ */
+const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] => {
+  const page = pageRows(text);
+  const lineOf = (row: PageRow) => row.text.replace(/\s+/g, " ").trim();
+  /** The printed line a row opens on: the first of its own that says its medicine, else its first. */
+  const opensOn = ({ source, reading: { values } }: ScanRow<ListedField>) => {
+    const lines = source.split("\n").map((line) => line.replace(/\s+/g, " ").trim());
+    const [first] = words(values.name ?? values.nameRead ?? "");
+    return lines.find((line) => !!first && words(line).some((word) => word === first)) ?? lines[0] ?? "";
+  };
+  const opened = rows.map(opensOn);
+  const starts = new Set(opened);
+  /** For each line of the page: the heading that says a type over it, and where the table's Rx column stands. */
+  let heading: string | null = null;
+  let column: PagePlace | null = null;
+  const over = page.map((row) => {
+    const said = lineOf(row);
+    const header = headerOf(row);
+    if (header) {
+      const at = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
+      column = at < 0 ? null : row.places[at]!;
+    } else if (!starts.has(said) && words(said).length <= 6 && !strengthIn(said)) {
+      // A heading of any kind ends the reach of the one before; only one that says a type is carried.
+      const says = guessMedicationType({ heading: said.replace(LEAD, "") }) !== null;
+      if (says || headingOf(row) !== null) {
+        heading = says ? said : null;
+        column = null;
+      }
+    }
+    return { heading, column };
+  });
+  const taken = new Set<number>();
+  return rows.map((row, i) => {
+    const fits = (at: number) => {
+      const said = lineOf(page[at]!);
+      return (
+        said === opened[i] || (said.length > 3 && (said.includes(opened[i]!) || opened[i]!.includes(said)))
+      );
+    };
+    // The same medicine printed twice is two lines: each row takes the first that no row before it took.
+    let at = page.findIndex((_, at) => !taken.has(at) && fits(at));
+    if (at < 0) at = page.findIndex((_, at) => fits(at));
+    if (at >= 0) taken.add(at);
+    const here = at < 0 ? null : over[at]!;
+    const cell =
+      here?.column &&
+      page[at]!.cells.find((_, c) => {
+        const place = page[at]!.places[c]!;
+        return Math.min(place.right, here.column!.right) > Math.max(place.left, here.column!.left);
+      });
+    const rxNumber =
+      (cell ? RX_CELL.exec(cell.text)?.[1] : undefined) ??
+      row.source
+        .split("\n")
+        .map((line) => RX_NUMBER.exec(line)?.[1])
+        .find(Boolean);
+    if (!rxNumber && !here?.heading) return row;
+    return {
+      ...row,
+      reading: {
+        ...row.reading,
+        values: {
+          ...row.reading.values,
+          ...(rxNumber && { rxNumber }),
+          ...(here?.heading && { heading: here.heading }),
+        },
+      },
+    };
+  });
+};
+
 /**
  * The page's rows as read, then the lines that gave none and look like a medicine (`missedRows`). Such a row has a
  * doubt of its own: nothing that ticks a page's held rows (an answer to its question) ticks it.
@@ -1282,7 +1380,7 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
           ? said(row.reading.values.name) === said(values.name)
           : said(row.reading.values.strength) === said(values.strength)),
     );
-  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))];
+  return typeTold(text, [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))]);
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */

@@ -6,6 +6,7 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
+import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
@@ -31,6 +32,9 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
   },
   { key: "reason", hint: "What it is taken for, such as blood pressure", rulesOnly: true },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
+  // What tells its type: read by the rules for the draft's guess, shown nowhere.
+  { key: "rxNumber", hint: "The prescription (Rx) number", quiet: true },
+  { key: "heading", hint: "The heading the medicine is listed under", quiet: true },
 ];
 
 /**
@@ -111,7 +115,13 @@ export function medicationListTarget({
         refillsLeft: null,
         rxNumber: null,
         lastFilledOn: null,
-        type: null,
+        // A best guess from what the page says beside the row (its Rx number, its heading) and from its name;
+        // none where nothing tells. The number itself is kept nowhere: a list's row is no fill.
+        type: guessMedicationType({
+          rxNumber: values.rxNumber,
+          heading: values.heading,
+          name: name ?? nameRead,
+        }),
         schedule: directions ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: null,
         pharmacyName: null,
