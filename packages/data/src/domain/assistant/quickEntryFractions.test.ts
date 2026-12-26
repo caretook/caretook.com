@@ -1,0 +1,127 @@
+import type { QuickEntryContext } from "../../db/schema/assistant/quickEntry";
+
+import { describe, expect, test } from "vitest";
+import { parseQuickEntry } from "../../db/schema/assistant/quickEntry";
+
+// A dose's amount with a fraction in it: always read whole, or asked about, never as its first or last part.
+// The group is made up.
+
+const MET = "11111111-1111-4111-8111-111111111111";
+const OMEGA = "22222222-2222-4222-8222-222222222222";
+const context: QuickEntryContext = {
+  now: new Date("2026-11-20T06:30:00Z"),
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+  medications: [
+    { id: MET, name: "Metformin", strength: "500 mg", dose: "2 tablets" },
+    { id: OMEGA, name: "Omega 3", strength: null, dose: "1 capsule" },
+  ],
+  providers: [],
+  passes: [],
+};
+const read = (line: string) => parseQuickEntry(line, context).parts.map((part) => part.readings[0]!);
+/** The line's one dose: its amount and note. */
+const dose = (line: string) => {
+  const readings = read(line);
+  expect(readings.map((reading) => reading.kind)).toEqual(["dose"]);
+  const action = readings[0]!.actions[0]!;
+  if (action.type !== "logDose") throw new Error("no dose");
+  return [action.amount, action.note];
+};
+
+describe("an amount with a fraction, with its unit", () => {
+  test.each([
+    "1 1/2 tablets",
+    "1½ tablets",
+    "1 ½ tablets",
+    "1-1/2 tablets",
+    "1 and a half tablets",
+    "1 and 1/2 tablets",
+    "one and a half tablets",
+    "one-and-a-half tablets",
+    "1 & 1/2 tablets",
+    "1 tablet and 1/2 tablet",
+    "2 1/2 tablets",
+    "two and a half tablets",
+    "a tablet and a half",
+    "2 tablets and a half",
+    "half a tablet",
+    "a half tablet",
+    "one half tablet",
+    "¾ tablet",
+    "1 3/4 tablets",
+    "a quarter of a tablet",
+    "three quarters of a tablet",
+    ".5 tablet",
+    "2 1/2 ml",
+    "2 and a half ml",
+    "1 1/2 puffs",
+    "1½tsp",
+    "una y media tabletas",
+    "1 y media tabletas",
+    "1 y 1/2 tabletas",
+    "una tableta y media",
+    "media tableta",
+    "2 y medio ml",
+  ])("%s is kept whole, before the medication and after it", (amount) => {
+    expect(dose(`gave metformin ${amount}`)).toEqual([amount, null]);
+    expect(dose(`gave ${amount} of metformin at 8`)).toEqual([amount, null]);
+  });
+
+  test("a measure in words is written short, and a strength between is no amount", () => {
+    expect(dose("gave metformin two and a half milliliters")).toEqual(["2.5 ml", null]);
+    expect(dose("gave metformin 1 1/2 500 mg tablets")).toEqual(["1 1/2 tablets", null]);
+  });
+});
+
+test.each([
+  ["gave metformin 1 1/2", "1 1/2 tablets"],
+  ["gave 1½ metformin", "1½ tablets"],
+  ["gave one and a half of her metformin", "one and a half tablets"],
+  ["metformin 1 and a half at 8", "1 and a half tablets"],
+  ["gave metformin a half", "half a tablet"],
+  ["gave metformin, one and a half", "one and a half tablets"],
+  // The 3 is the medication's name.
+  ["gave omega 3 1/2", "1/2 capsule"],
+])("a count beside the medication takes the usual dose's unit: %s", (line, amount) => {
+  expect(dose(line)).toEqual([amount, null]);
+});
+
+test.each([
+  "gave metformin 1 to 2 tablets",
+  "gave metformin 1/2 to 1 tablet",
+  "gave metformin 1-2 tablets",
+  "gave metformin 2 or 3",
+  "gave metformin 1,5 tablets",
+  "gave metformin 0,5ml",
+])("an amount that can't be told is asked for, never filled: %s", (line) => {
+  const [first] = read(line);
+  expect(first).toMatchObject({ kind: "dose", asksAmount: true, actions: [{ amount: null }] });
+  expect(first!.warnings.some((warning) => warning.blocking)).toBe(true);
+});
+
+test.each([
+  // A strength beside a count, another thing's half, and another line's.
+  ["gave 2 tablets metformin 500 mg", "2 tablets"],
+  ["gave metformin 1 tablet and half an hour later bp 120/80", "1 tablet"],
+  ["gave metformin 1 tablet and a half cup of juice", "1 tablet"],
+  ["gave metformin 1 tablet, half her lunch", "1 tablet"],
+])("an amount beside something else's number stays its own: %s", (line, amount) => {
+  const [first] = read(line);
+  expect(first).toMatchObject({ kind: "dose", actions: [{ amount }] });
+  expect(first!.asksAmount).toBeUndefined();
+});
+
+test("a half of another medication is that one's", () => {
+  const amounts = read("gave metformin 1 tablet and a half tablet of omega 3").map(
+    (reading) => reading.actions[0],
+  );
+  expect(amounts).toMatchObject([
+    { medicationId: MET, amount: "1 tablet" },
+    { medicationId: OMEGA, amount: "a half tablet" },
+  ]);
+});
+
+test("a reading typed with a half is read as it was", () => {
+  expect(read("weight 172 and a half").map((reading) => reading.kind)).toEqual(["vital", "note"]);
+});

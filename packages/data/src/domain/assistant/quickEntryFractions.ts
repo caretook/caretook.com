@@ -1,0 +1,213 @@
+import { AMOUNT_UNITS } from "./quickEntryDoseWords";
+import { spelledNumber } from "./quickEntryNumberWords";
+
+// A dose's amount with a fraction in it, said in several words: "1 1/2", "1½", "one and a half", "a quarter
+// of a", "a tablet and a half", and in Spanish "una y media", "una tableta y media". Read as one number, so no
+// part of it is ever taken for the whole amount. Only a dose's: a unit it is counted in stands with it, or a
+// known medication does. Any other number with a half ("172 and a half") is left as it was. Pure.
+
+/** A word as the parser reads it: as typed, and lowercase with its punctuation trimmed. */
+export type AmountWord = { raw: string; w: string };
+/** Words `from` up to `to` that are one amount, and what they read as: "1.5", "half", or with its unit "1.5tablet". */
+export type JoinedAmount = { from: number; to: number; w: string };
+
+type Run = { value: number; length: number };
+
+const GLYPHS: Partial<Record<string, number>> = {
+  "½": 1 / 2,
+  "¼": 1 / 4,
+  "¾": 3 / 4,
+  "⅓": 1 / 3,
+  "⅔": 2 / 3,
+  "⅛": 1 / 8,
+};
+const GLYPH = Object.keys(GLYPHS).join("");
+/** Fractions in words, the longest first. "a" and "one" only lead one: "a half", "one quarter". */
+const FRACTION_WORDS: [RegExp, number][] = [
+  [/^(?:three|3) quarters\b/, 3 / 4],
+  [/^tres cuartos\b/, 3 / 4],
+  [/^(?:two|2) thirds\b/, 2 / 3],
+  [/^(?:(?:an?|one|1) )?half\b/, 1 / 2],
+  [/^(?:(?:an?|one|1) )?quarter\b/, 1 / 4],
+  [/^(?:an?|one|1) third\b/, 1 / 3],
+  [/^medi[ao]\b/, 1 / 2],
+  [/^un cuarto\b/, 1 / 4],
+];
+const SPANISH_NUMBERS: Partial<Record<string, number>> = {
+  un: 1,
+  una: 1,
+  uno: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+};
+const JOINS = new Set(["and", "y", "&", "+"]);
+/** The most of a counted unit one dose holds: "172 and a half tablet" is a reading, then half a tablet. */
+const MOST_COUNTED = 20;
+const MEASURED = /^(?:mg|mcg|g|mls?|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?)$/;
+/** Words that may follow an amount said without its unit, or after it: any other may be what the half is of. */
+const AFTER = new Set(
+  (
+    "of de at for with by this in on to po today tonight yesterday last just now after before because given " +
+    "taken around about as and then so when while again already too per every she he they i we"
+  ).split(" "),
+);
+/** Words between "of" and the medication: "one and a half of her metformin". */
+const WHOSE = new Set(["the", "her", "his", "my", "their"]);
+
+const slashed = (w: string | undefined) => {
+  const m = w ? /^(\d)[/⁄](\d)$/.exec(w) : null;
+  const value = m && Number(m[2]) ? Number(m[1]) / Number(m[2]) : 0;
+  return value > 0 && value < 1 ? value : null;
+};
+
+const fractionAt = (words: readonly string[], i: number): Run | null => {
+  const w = words[i];
+  if (w === undefined) return null;
+  const sign = GLYPHS[w] ?? slashed(w);
+  if (sign) return { value: sign, length: 1 };
+  const ahead = words.slice(i, i + 2).join(" ");
+  for (const [said, value] of FRACTION_WORDS) {
+    const m = said.exec(ahead);
+    if (m) return { value, length: m[0].split(" ").length };
+  }
+  return null;
+};
+
+const numberAt = (words: readonly string[], i: number): Run | null => {
+  const w = words[i] ?? "";
+  if (/^\d{1,3}$/.test(w)) return { value: Number(w), length: 1 };
+  const spanish = SPANISH_NUMBERS[w];
+  if (spanish) return { value: spanish, length: 1 };
+  const spelled = spelledNumber(words, i);
+  return spelled && spelled.value > 0 ? spelled : null;
+};
+
+/** A whole number and its fraction: "1 1/2", "one and a half", "1½", "1-1/2"; in words only after an "and". */
+const mixedAt = (words: readonly string[], i: number): Run | null => {
+  const one = new RegExp(`^(\\d{1,3})(?:-?([${GLYPH}])|-(\\d/\\d))$`).exec(words[i] ?? "");
+  if (one) {
+    const part = GLYPHS[one[2] ?? ""] ?? slashed(one[3]);
+    return part ? { value: Number(one[1]) + part, length: 1 } : null;
+  }
+  // "one-and-a-half".
+  const hyphened = /^([a-z\d]+)-and-(?:a|one)-half$/.exec(words[i] ?? "");
+  const count = hyphened && numberAt([hyphened[1]!], 0);
+  if (count) return { value: count.value + 1 / 2, length: 1 };
+  const whole = numberAt(words, i);
+  if (!whole) return null;
+  const and = JOINS.has(words[i + whole.length] ?? "") ? 1 : 0;
+  const at = i + whole.length + and;
+  const part = fractionAt(words, at);
+  if (!part || (!and && /^\p{L}/u.test(words[at]!))) return null;
+  return { value: whole.value + part.value, length: whole.length + and + part.length };
+};
+
+/** Whether words say only such an amount, no unit with it: "1 and a half", "½". */
+export const isAmountAlone = (words: readonly string[]) =>
+  words.length > 0 && (mixedAt(words, 0) ?? fractionAt(words, 0))?.length === words.length;
+
+const isUnit = (w: string | undefined) => w !== undefined && AMOUNT_UNITS.test(w);
+const fits = (value: number, unit: string) => value <= MOST_COUNTED || MEASURED.test(unit);
+/** The number as the parser reads one; a half and a quarter alone keep their word, which it reads as a part. */
+const written = (value: number) =>
+  value === 1 / 2 ? "half" : value === 1 / 4 ? "quarter" : String(Math.round(value * 1000) / 1000);
+
+/**
+ * The amounts with a fraction among a part's words, each to be read as one. `isName`: whether the word at an
+ * index names a known medication, which a count without a unit must stand beside; `keeps`: whether the number
+ * there is the name's or the strength's own ("omega 3 1/2", "lisinopril 10 1/2").
+ */
+export const joinedAmounts = (
+  tokens: readonly AmountWord[],
+  isName: (i: number) => boolean = () => false,
+  keeps: (i: number) => boolean = () => false,
+): JoinedAmount[] => {
+  const words = tokens.map((token) => token.w);
+  /** Whether a mark of punctuation parts the words: "metformin 1, half a banana" is two things. */
+  const parted = (from: number, to: number) =>
+    tokens.slice(from, to - 1).some((token) => /[,;:.!?)]$/.test(token.raw));
+  const ends = (to: number) =>
+    to >= words.length || AFTER.has(words[to]!) || /[,;:.!?)]$/.test(tokens[to - 1]!.raw);
+  const besideName = (from: number, to: number) => {
+    let next = to;
+    if (words[next] === "of") next++;
+    if (WHOSE.has(words[next] ?? "")) next++;
+    if (next < words.length && isName(next)) return true;
+    return from > 0 && isName(from - 1) && !keeps(from) && ends(to);
+  };
+
+  const found: JoinedAmount[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const add = (length: number, w: string) => {
+      found.push({ from: i, to: i + length, w });
+      i += length - 1;
+    };
+    const w = words[i]!;
+    // "1½tsp".
+    const stuck = new RegExp(`^(\\d{0,3})([${GLYPH}])(\\p{L}+)$`, "u").exec(w);
+    if (stuck && isUnit(stuck[3])) {
+      add(1, `${Number(stuck[1]) + GLYPHS[stuck[2]!]!}${stuck[3]!}`);
+      continue;
+    }
+    // ".5 tablet".
+    if (/^\.\d+$/.test(w) && isUnit(words[i + 1])) {
+      add(1, `0${w}`);
+      continue;
+    }
+    // "a tablet and a half", "2 tablets and a half", "una tableta y media".
+    const whole = /^an?$/.test(w) ? { value: 1, length: 1 } : numberAt(words, i);
+    const unit = whole ? words[i + whole.length] : undefined;
+    if (whole && isUnit(unit) && fits(whole.value, unit!) && JOINS.has(words[i + whole.length + 1] ?? "")) {
+      const part = fractionAt(words, i + whole.length + 2);
+      // The unit may be said again: "1 tablet and 1/2 tablet".
+      const again = part && isUnit(words[i + whole.length + 2 + part.length]) ? 1 : 0;
+      const length = whole.length + 2 + (part?.length ?? 0) + again;
+      // "metformin 1 tablet and a half of lisinopril": the half is the other one's.
+      const others = i > 0 && isName(i - 1) && words[i + length] === "of" && besideName(i + 1, i + length);
+      if (part && !others && ends(i + length) && !parted(i, i + length)) {
+        add(length, `${written(whole.value + part.value)}${unit}`);
+        continue;
+      }
+    }
+    const mixed = mixedAt(words, i);
+    if (mixed && !parted(i, i + mixed.length)) {
+      const to = i + mixed.length;
+      const next = words[to];
+      // "1 1/2 500 mg tablets": the tablets' strength stands between.
+      const strength = /^\d[\d,.]*(?:mg|mcg|g)$/.test(next ?? "")
+        ? 1
+        : /^\d[\d,.]*$/.test(next ?? "") && MEASURED.test(words[to + 1] ?? "")
+          ? 2
+          : 0;
+      const counted = words[to + strength];
+      if (
+        (isUnit(counted) && fits(mixed.value, counted!)) ||
+        (mixed.value <= MOST_COUNTED && besideName(i, to))
+      ) {
+        add(mixed.length, written(mixed.value));
+        continue;
+      }
+    }
+    // A number in Spanish, which the parser has no words for: "dos tabletas".
+    if (SPANISH_NUMBERS[w] && isUnit(words[i + 1])) {
+      add(1, String(SPANISH_NUMBERS[w]));
+      continue;
+    }
+    // A part of one: "a quarter of a tablet", "one half tablet", "three quarters of a tablet", "media tableta".
+    const part = fractionAt(words, i);
+    if (!part) continue;
+    let to = i + part.length;
+    if (words[to] === "of" && /^(?:an?|one)$/.test(words[to + 1] ?? "")) to += 2;
+    else if (/^an?$/.test(words[to] ?? "")) to++;
+    const alone = i + part.length;
+    if (isUnit(words[to]) && !parted(i, to)) {
+      // "half a tablet", "1/2 tablet" and "½ tablet" are read as they are.
+      const read = /^(?:half|½|\d\/\d)$/.test(w) && (to === alone || (w === "half" && to === alone + 1));
+      if (!read) add(to - i, written(part.value));
+    } else if (!slashed(w) && !parted(i, alone) && besideName(i, alone) && w !== "half" && w !== "½")
+      add(part.length, written(part.value));
+  }
+  return found;
+};

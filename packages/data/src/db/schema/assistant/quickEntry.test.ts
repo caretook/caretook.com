@@ -837,11 +837,17 @@ describe("doses", () => {
     ])("%s records %s %s", (line, medicationId, amount) => {
       expect(action(top(line))).toMatchObject({ type: "logDose", medicationId, amount, note: null });
     });
-    test.each([
-      ["gave metformin 1,2 mg", "1,2 mg"],
-      ["gave metformin 1,000", "1,000"],
-    ])("%s isn't an amount: the usual dose, the rest a note", (line, note) => {
-      expect(action(top(line))).toMatchObject({ medicationId: MET, amount: "1 tablet", note });
+    test("a thousands number with no unit isn't an amount: the usual dose, the number a note", () => {
+      expect(action(top("gave metformin 1,000"))).toMatchObject({
+        medicationId: MET,
+        amount: "1 tablet",
+        note: "1,000",
+      });
+    });
+    test("1,2 mg is no amount that can be told, so it is asked for", () => {
+      const reading = top("gave metformin 1,2 mg");
+      expect(reading.asksAmount).toBe(true);
+      expect(action(reading)).toMatchObject({ medicationId: MET, amount: null, note: "1,2 mg" });
     });
     test.each([
       ["gave metformin two 1,000 mg tablets", "gave metformin two 1000 mg tablets"],

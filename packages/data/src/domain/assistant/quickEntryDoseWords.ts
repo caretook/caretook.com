@@ -8,11 +8,11 @@ import { spelledNumber } from "./quickEntryNumberWords";
 // only once a known medication is named in the part, and passes where its words are.
 
 /**
- * The units of a dose's amount: "2 tablets", "500 mg", "10 mils", "2 gtts", "two inhalations". The parser's
+ * The units of a dose's amount: "2 tablets", "500 mg", "10 mils", "2 gtts", "two inhalations", "2 tabletas". The parser's
  * amount reader and the wordings here read the one list.
  */
 export const AMOUNT_UNITS =
-  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|gtts?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?)$/;
+  /^(tablets?|tabs?|capsules?|caps?|pills?|mg|mcg|g|ml|mls|mils|cc|milligrams?|micrograms?|grams?|millilit(?:er|re)s?|units?|puffs?|drops?|gtts?|patch(es)?|sprays?|teaspoons?|tsp|tablespoons?|tbsp|sachets?|doses?|inhalations?|tabletas?|pastillas?|comprimidos?|c[aá]psulas?|gotas?|cucharaditas?|cucharadas?|inhalaci[oó]n|inhalaciones|mililitros?|miligramos?)$/;
 
 /**
  * Who a dose said with "had" or "got" went to, compared with the apostrophe removed: "she's had", "mom had",
@@ -92,7 +92,7 @@ const DETERMINERS = new Set([
   "that",
   "some",
 ]);
-const AMOUNT_WORDS = new Set(["half", "of", "x", "single", "whole", "full", "usual", "and"]);
+const AMOUNT_WORDS = new Set(["half", "quarter", "of", "x", "single", "whole", "full", "usual", "and"]);
 /** Words ending in 's that say who someone is, not whose: "she's", "that's". */
 const CONTRACTIONS = new Set([
   "it's",
