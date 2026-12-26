@@ -247,6 +247,14 @@ const LANGUAGES: readonly (readonly [ScanLanguage, ScanWords])[] = [
 /** The languages a scan has words for, in the order their words are joined. */
 export const SCAN_LANGUAGES: readonly ScanLanguage[] = LANGUAGES.map(([language]) => language);
 
+/**
+ * The languages a label is read by under a person's language setting. The user, 2026-12-24: "we should assume an
+ * EN user is reading EN. For now, We are U.S focused, so we should assume an ES speaker is multilingual". Never
+ * guessed from what is scanned.
+ */
+export const scanLanguagesFor = (setting: string | undefined): readonly ScanLanguage[] =>
+  setting?.toLowerCase().startsWith("es") ? ["en", "es"] : ["en"];
+
 type ListName = Exclude<keyof ScanWords, "forms">;
 const LIST_NAMES = Object.keys(en).filter((name) => name !== "forms") as ListName[];
 

@@ -2,12 +2,12 @@ import type { ScannedField } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
-import { printedDay } from "@caretook/data/domain";
+import { printedDay, scanLanguagesFor } from "@caretook/data/domain";
 import { labelWords, medications } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { useEffect, useMemo } from "react";
 import { formatDate } from "~/lib/core/format";
-import { useText } from "~/lib/i18n/useText";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
 import { medicationReaders } from "~/lib/medications/medicationReaders";
@@ -26,6 +26,8 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
   const t = useText(medications);
   const words = useWords();
   const { names } = useDrugNames();
+  // The label is read by the setting's words: English alone under English, both under Spanish.
+  const language = useLanguage();
   useEffect(() => {
     void loadDrugNames();
     // Only the apps carry the barcodes' table, and only a camera reads one.
@@ -50,6 +52,7 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
     return medicationReaders({
       names,
       passes,
+      languages: scanLanguagesFor(language),
       labelWords: {
         label: (key) => (key === "nameRead" ? labels.name : labels[key as keyof typeof labels]),
         value: (key, value) => {
@@ -60,5 +63,5 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
         },
       },
     });
-  }, [names, passes, t, words]);
+  }, [language, names, passes, t, words]);
 }
