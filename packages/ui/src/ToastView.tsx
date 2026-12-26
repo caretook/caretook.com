@@ -13,6 +13,7 @@ import {
 } from "react-aria-components";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
+import { HIT_AREA } from "./styles";
 import { useViewportInsets } from "./viewport";
 import {
   dismissToast,
@@ -39,6 +40,7 @@ import { useKitText } from "./kitWords";
  * The x stays at the top right, level with the message's first line (as tall
  * as the x: its padding); the actions share that line while they fit, else
  * wrap together under the message, and a label wider than the toast wraps.
+ * Each button takes a tap over 44px, about the toast's height (`HIT_AREA`).
  * Its actions are primary, but for a `secondAction`: a ghost button, with no
  * ring. Its fill is a softer, opaque navigation tint, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
@@ -195,7 +197,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
           <Text slot="title">{message}</Text>
         </AriaToastContent>
         {actions.length > 0 && (
-          <div className="flex max-w-full flex-wrap gap-2">
+          <div className="flex max-w-full flex-wrap gap-x-2 gap-y-3">
             {actions.map((action) => (
               <span
                 key={action.label}
@@ -205,7 +207,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
                 <Button
                   variant={action.second ? "ghost" : "primary"}
                   size="sm"
-                  className="h-auto min-h-(--size) min-w-0 shrink py-1 wrap-anywhere"
+                  className={`${HIT_AREA} h-auto min-h-(--size) min-w-0 shrink py-1 wrap-anywhere`}
                   onClick={() => runToastAction(toast, action)}
                 >
                   {action.label}
@@ -215,7 +217,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
           </div>
         )}
       </div>
-      <IconButton icon={X} label={words.dismiss} onPress={() => dismissToast(toast.key)} />
+      <IconButton icon={X} label={words.dismiss} onPress={() => dismissToast(toast.key)} hitArea />
     </AriaToast>
   );
 }

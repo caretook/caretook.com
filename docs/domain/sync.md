@@ -30,20 +30,20 @@
     - `fetchCredentials` calls `/api/auth/token`. A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
   - `pageCache.ts`: cached pages free PowerSync's locks on `pagehide`, reload on `pageshow`.
-  - `syncTurn.ts`: on phones, in Safari **one page syncs** (Web Locks). One in front asks: front keeps, hidden lets go, asleep (2 s) is robbed. The loser cuts its upload (`TurnLostError`), saves no line (`guardSyncSteps`), rejoins in front; its status is dropped (`keepOwnStatus`).
-    - **Hidden (first sync done), it saves nothing that comes in**; after 5 s, all sent, it stops: asleep mid-save it keeps the file lock (`fileLocked.ts` says so).
+  - `syncTurn.ts`: on phones, in Safari one page syncs (Web Locks). One in front asks: front keeps, hidden lets go, asleep (2 s) is robbed. The loser cuts its upload (`TurnLostError`), saves no line (`guardSyncSteps`), rejoins in front; its status is dropped (`keepOwnStatus`).
+    - **Hidden (first sync done), it saves nothing that comes in**; after 5 s, all sent, it stops: asleep mid-save it keeps the file lock (`fileLocked.ts`).
     - In front, a stream quiet 45 s reconnects; again, or a robbed lock missing: `stalled` (`syncStall.ts`), shown over Offline.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
-  - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params), `latestLiveRows`, `useSyncState(select?)`.
-  - **First sync:** `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone`.
+  - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params; rows wait out a press, `pressHold.ts`), `latestLiveRows`, `useSyncState(select?)`.
+  - First sync: `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone`.
     - A loader without its group throws `notOnDevice(db)`: 404 after it, else a 503 shown as `FirstSyncPending` (reruns).
     - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, from 30 s (ever rarer) reloads (1/5 min) or reconnects; `hung`: reloads. Staging: `FirstSyncNumbers`.
-  - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
-    - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
+  - Session: `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
+    - None, 401 or 403 is signed out: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps its owner's copy (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first (`useSignOut`, `SignOutForm`). Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
     - Another person's session, or the owner becoming them (as a frame mounts too), replaces a framed page (`leavePage`: uncleared, never kept once theirs, `/app` loaded); `open`'s owner rule decides the wipe. A stale check asks again. Uploads, tokens are only its user's (`ownCopy.ts`); a stale tab leaves it, writes nothing (`copyHold.ts`). A wipe stops the sync first, the owner `leaving:<previous>`; `clear` only closes another's file. Its last check and clear, and `open`'s owner step, hold `caretook:file` (the inner lock).
     - A 429: one retry after `X-Retry-After` (≤ 2 s); then, none cached, `/sign-in?reason=rate-limited`.
-    - Else (offline, 5xx, a 429 with a cached user) unknown: the cached user carries on 3 days from the last confirmed check (`offlineAllowed`), else `/sign-in?reason=offline` **without** wiping.
+    - Else (offline, 5xx, a 429 with a cached user) unknown: they carry on 3 days from the last confirmed check (`offlineAllowed`), else `/sign-in?reason=offline` **without** wiping.
     - **The device answers first:** confirmed within 15 min: at once (rechecked after 1 min); a load's first waits ≤ 3 s.
     - /app's `clientMiddleware` runs it per navigation (`sessionContext`).
   - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, offline `"pending"`, else dropped). `loadSettings`: cache first (`settingsPlan`), else waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears; retried on mount, `online`, tab shown; not `updatePreferences`); only a 4xx drops it.

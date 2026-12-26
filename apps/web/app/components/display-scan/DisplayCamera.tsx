@@ -85,7 +85,20 @@ export function DisplayCamera({
   const [taken, setTaken] = useState(false);
   /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
   const [noPhoto, setNoPhoto] = useState(false);
-  const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
+  /** Rises to ask for a camera that stopped again. */
+  const [again, setAgain] = useState(0);
+  /** Rises as a camera goes: a still asked of it that never comes is waited for no longer. */
+  const camera = useRef(0);
+  const { windowRef, state } = useCapture({
+    on: true,
+    again,
+    fast: true,
+    onText: () => {},
+    onEnded: () => {
+      camera.current++;
+      setTaking(false);
+    },
+  });
   const outline = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLInputElement>(null);
   /** Cancel closed the camera: a still that comes after is no one's, and is dropped. Done waits for it instead. */
@@ -113,9 +126,12 @@ export function DisplayCamera({
     setTaking(true);
     setTaken(true);
     const tapped = performance.now();
+    const mine = camera.current;
     try {
       const still = await takeStill();
       if (closed.current) return;
+      // The camera went before it gave one (the phone locked): no fault of the next camera's.
+      if (!still && mine !== camera.current) return;
       if (!still) return setNoPhoto(true);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       const cut = await cutToOutline(still.picture, view, box);
@@ -126,9 +142,9 @@ export function DisplayCamera({
       onStill?.({ picture: still.picture, view: { width: view.width, height: view.height }, outline: box });
       onPhoto(cut);
     } catch {
-      setNoPhoto(true);
+      if (mine === camera.current) setNoPhoto(true);
     } finally {
-      setTaking(false);
+      if (mine === camera.current) setTaking(false);
     }
   };
 
@@ -193,6 +209,11 @@ export function DisplayCamera({
                 {state.failed === "cameraDenied" && (
                   <Button size="sm" onClick={() => void openPhoneSettings()}>
                     {t("settings")}
+                  </Button>
+                )}
+                {!refused && (
+                  <Button size="sm" data-display-again="" onClick={() => setAgain((n) => n + 1)}>
+                    {t("camera")}
                   </Button>
                 )}
               </div>

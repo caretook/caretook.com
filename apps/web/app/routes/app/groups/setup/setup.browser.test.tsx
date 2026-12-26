@@ -524,12 +524,19 @@ describe("the step's paste button, on the web", () => {
     await expect.poll(device.location).toBe(APP_PAGE);
   });
 
-  test("on a phone, Get the app opens its store", async () => {
-    phone(ANDROID);
-    resetAppOffer();
-    await open(SETUP, "owner", { width: 390, height: 844 });
-    await expect.poll(() => getApp()?.href).toBe(PLAY_URL);
-  });
+  // At 320 the link wraps onto a line of its own.
+  test.each([320, 390])(
+    "on a phone %i wide, Get the app opens its store, its 44px tap area clear of the button above",
+    async (width) => {
+      phone(ANDROID);
+      resetAppOffer();
+      await open(SETUP, "owner", { width, height: 844 });
+      await expect.poll(() => getApp()?.href).toBe(PLAY_URL);
+      const link = getApp()!.getBoundingClientRect();
+      expect(link.height).toBeGreaterThanOrEqual(44);
+      expect(link.top).toBeGreaterThanOrEqual(pasteButton()!.getBoundingClientRect().bottom);
+    },
+  );
 
   test("with no app to offer (an iPhone, no App Store page yet), the button and the rule stand alone", async () => {
     phone(IPHONE);

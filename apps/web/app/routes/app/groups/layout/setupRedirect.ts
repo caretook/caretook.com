@@ -32,10 +32,11 @@ import { onDemo } from "~/lib/marketing/noindex";
 // unfinished step.
 //
 // Cheap for everyone else: nothing is read for anyone but an owner, nor once
-// the account has opened or dismissed the group's. Only the person who sets
-// it up, with the flow unfinished, waits for settings this device doesn't
-// know yet (`loadSettings`: a new device's first answer, at most
-// `NETWORK_ANSWER_MS`; offline it gives up at once and opens the page as
+// the account has opened or dismissed the group's (in the app, a group opened
+// only on the web and past asking is read once per page load: `pastAsking`).
+// Only the person who sets it up, with the flow unfinished, waits for settings
+// this device doesn't know yet (`loadSettings`: a new device's first answer, at
+// most `NETWORK_ANSWER_MS`; offline it gives up at once and opens the page as
 // asked). Unknown settings never redirect (`settingsKnown`: the server's copy
 // is in the cache).
 //
@@ -48,8 +49,18 @@ import { onDemo } from "~/lib/marketing/noindex";
  */
 const redirected = new Set<string>();
 
-/** Forget this page's redirects (tests, which start each one afresh). */
-export const forgetSetupRedirects = () => redirected.clear();
+/**
+ * The groups opened only on the web that the app has nothing more to ask of
+ * (setup finished, or its window over), per user: no later navigation reads
+ * their facts again.
+ */
+const pastAsking = new Set<string>();
+
+/** Forget what this page knows of each group (tests, which start each one afresh). */
+export const forgetSetupRedirects = () => {
+  redirected.clear();
+  pastAsking.clear();
+};
 
 /** Where this page load should go instead, or null to open it as asked. */
 export const setupRedirect = async ({
@@ -65,7 +76,8 @@ export const setupRedirect = async ({
   const { id: groupId, userId, role } = group;
   const key = `${userId}:${groupId}`;
   // Only an owner can be the one who sets the group up.
-  if (request.method !== "GET" || !isOwnerRole(role) || redirected.has(key)) return null;
+  if (request.method !== "GET" || !isOwnerRole(role)) return null;
+  if (redirected.has(key) || pastAsking.has(key)) return null;
   if (onSetupPage(new URL(request.url).pathname, groupId)) return null;
   const cached = cachedSettings(userId);
   const inApp = inInstalledApp();
@@ -73,9 +85,14 @@ export const setupRedirect = async ({
     return null;
 
   const { setup: facts, joinedAt } = await readSetupFacts(db, groupId, userId);
-  if (!setsUpGroup({ userId, role, facts }) || firstUnfinishedStep(facts) === null) return null;
+  const finished = firstUnfinishedStep(facts) === null;
   // Opened on the web alone: the app asks once more, only within the setup window.
-  if (setupOpened(cached.groupSetup, groupId) && !inSetupWindow(joinedAt, Date.now())) return null;
+  if (setupOpened(cached.groupSetup, groupId) && (finished || !inSetupWindow(joinedAt, Date.now()))) {
+    // Without the join date the window isn't known to be over.
+    if (finished || joinedAt) pastAsking.add(key);
+    return null;
+  }
+  if (finished || !setsUpGroup({ userId, role, facts })) return null;
   // Known settings are the cached copy (pending changes on top), read again:
   // the /app middleware's early fetch may have landed during the read above
   // (B-1010). Otherwise the loaders' path, which sends what's pending first: a

@@ -233,27 +233,35 @@ function Screen<Kind extends string>({
   const [shooting, setShooting] = useState(false);
   // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
   // was left, cancelled or started over (`turn`) is dropped unread.
-  const inShoot = useRef(false);
+  const inShoot = useRef(0);
   const turn = useRef(0);
   useEffect(() => () => void turn.current++, []);
   const liveNow = useRef(running);
-  useEffect(() => void (liveNow.current = running), [running]);
+  useEffect(() => {
+    liveNow.current = running;
+    if (running) return;
+    // The camera went (cancelled, stopped, the app left): its still is dropped, and the next camera's tap waits
+    // for nothing of it.
+    turn.current++;
+    inShoot.current = 0;
+  }, [running]);
+  if (shooting && !running) setShooting(false);
   const shoot = async () => {
     if (inShoot.current) return;
     if (!running || noStill.current) return photo.current?.click();
-    inShoot.current = true;
     setShooting(true);
     const mine = ++turn.current;
+    inShoot.current = mine;
     let waited: ReturnType<typeof setTimeout> | undefined;
     const still = await Promise.race([
       takeStill(),
       new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
     ]);
     clearTimeout(waited);
-    inShoot.current = false;
+    if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
-    // The camera went meanwhile (cancelled, stopped): nothing is read, and nothing opens over what came next.
+    // The camera went meanwhile: nothing is read, and nothing opens over what came next.
     if (!liveNow.current) return;
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
