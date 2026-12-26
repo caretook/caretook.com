@@ -11,20 +11,23 @@ export const WAIT_TIMEOUT = 5000;
 /** Between two reads of a thing waited for, ms: `waitUntil`'s and `found`'s, and the same in `vitest.config.ts`. */
 const POLL_INTERVAL = 10;
 
+/** The real clock, read as this file loads: a test that moves the page's own on ends no wait early. */
+const clock = performance.now.bind(performance);
+
 // eslint-disable-next-line caretook/no-fixed-sleep -- the harness's poll interval, between reads of the thing
 const tick = (ms = POLL_INTERVAL) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Wait until `read` returns something truthy (a throw counts as not yet), and return it. Times out after
  * `timeout` (`WAIT_TIMEOUT` unless the harness says otherwise), saying what was being waited for.
- * Deadlines use `performance.now()`, so a test that fakes `Date` can't hang it.
+ * Deadlines use the real clock (`clock`), so a test that fakes `Date` can't hang it.
  */
 export async function waitUntil<T>(
   read: () => T | null | undefined | false,
   message?: string,
   timeout = WAIT_TIMEOUT,
 ): Promise<T> {
-  const deadline = performance.now() + timeout;
+  const deadline = clock() + timeout;
   for (;;) {
     try {
       const value = read();
@@ -32,7 +35,7 @@ export async function waitUntil<T>(
     } catch {
       // Not yet.
     }
-    if (performance.now() >= deadline) {
+    if (clock() >= deadline) {
       throw new Error(
         `waitUntil: not true within ${timeout} ms${message ? `: ${message}` : ""} (${read.toString()}).`,
       );
@@ -57,7 +60,7 @@ export async function found<T extends Element>(
   options: { timeout?: number; message?: string } = {},
 ): Promise<T> {
   const { timeout = WAIT_TIMEOUT, message } = options;
-  const deadline = performance.now() + timeout;
+  const deadline = clock() + timeout;
   for (;;) {
     try {
       const el = read();
@@ -65,7 +68,7 @@ export async function found<T extends Element>(
     } catch {
       // Not there yet.
     }
-    if (performance.now() >= deadline) {
+    if (clock() >= deadline) {
       throw new Error(
         `found: no element within ${timeout} ms${message ? `: ${message}` : ""} (${read.toString()}).`,
       );
@@ -83,7 +86,7 @@ export async function stopsMoving(
   read: () => Element | null | undefined,
   timeout = WAIT_TIMEOUT,
 ): Promise<void> {
-  const deadline = performance.now() + timeout;
+  const deadline = clock() + timeout;
   let top = -1;
   let still = 0;
   for (;;) {
@@ -96,7 +99,7 @@ export async function stopsMoving(
     still = now === top ? still + 1 : 0;
     top = now;
     if (still >= 20) return;
-    if (performance.now() >= deadline)
+    if (clock() >= deadline)
       throw new Error(`stopsMoving: still moving after ${timeout} ms (${read.toString()}).`);
     await tick(20);
   }
