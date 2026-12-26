@@ -332,9 +332,8 @@ export function useScan<Kind extends string>({
       // A printed page names them too (a visit summary's "Pulse", "mmHg"): where a page's reader takes what is
       // in view it is that page, asked about below as any page is, and never a device by its words.
       const paged = () => {
-        // What is in view counts as gathered only once it is read up to this moment.
-        live.current.read(followed.target, at);
-        const most = whatIsIt(live.current.text(), readers)[0];
+        // By what is in view this moment: what was gathered counts only once read, and a read here would count twice.
+        const most = view.current ? whatIsIt(view.current, readers)[0] : undefined;
         return !!most && !isOne(most);
       };
       if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name) && !paged()) {

@@ -69,6 +69,10 @@ describe("showsName", () => {
       true,
     );
   });
+  it("holds for a listed name written with a hyphen where the label prints a space", () => {
+    const label = { ...text("SULFAMETHOXAZOLE TRIMETHOPRIM", "800 MG"), barcodes: [] };
+    expect(showsName(label, "Sulfamethoxazole-trimethoprim")).toBe(true);
+  });
   it("fails for a name nothing in the photo gives: a near one's", () => {
     expect(showsName(side(), "Lisinopril")).toBe(false);
   });

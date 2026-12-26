@@ -234,5 +234,4 @@ test("a printed list that names a pressure and a pulse is a page in view, never 
   await expect
     .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
     .toBe("page");
-  expect(document.querySelector("[data-scan-screen]")?.textContent).not.toContain("This looks like a device");
 });

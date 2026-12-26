@@ -62,9 +62,10 @@ export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
  * one's, corrected from some other word.
  */
 export function showsName(text: Pick<ScanText, "lines" | "barcodes">, name: string | undefined): boolean {
-  const first = name?.toLowerCase().split(/\s+/)[0];
+  // Cut as the words are, so a listed "Sulfamethoxazole-trimethoprim" is found in a label that prints a space.
+  const first = scanTokens(name ?? "")[0];
   if (!first || text.barcodes.length > 0) return true;
-  return text.lines.some((line) => line.text.toLowerCase().includes(first));
+  return text.lines.some((line) => scanTokens(line.text).includes(first));
 }
 
 /**
