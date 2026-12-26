@@ -125,6 +125,10 @@ function main() {
   const address = env.VITE_POWERSYNC_URL;
   if (address.includes(PLACEHOLDER)) throw new Error("VITE_POWERSYNC_URL is the placeholder");
 
+  const identity = profile ? "Apple Distribution" : "Apple Development";
+  if (!read("security", ["find-identity", "-v", "-p", "codesigning"]).includes(`"${identity}: `))
+    throw new Error(`this Mac has no ${identity} certificate (ops/native-apps.md says how the user makes it)`);
+
   const commit = readFileSync(join(from, "archive-commit.txt"), "utf8").trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("archive-commit.txt names no commit");
   if (git("status", "--porcelain")) throw new Error("this checkout has changes: the web part would not be the archive's commit");
@@ -160,7 +164,6 @@ function main() {
   // The export keeps the rights it finds in the archive's signature, so an unsigned app would lose push and links.
   console.log("testflight: signing");
   const rights = join(web, "ios/App/App/App.entitlements");
-  const identity = profile ? "Apple Distribution" : "Apple Development";
   const frameworks = join(app, "Frameworks");
   for (const name of existsSync(frameworks) ? readdirSync(frameworks) : [])
     run(`signing ${name}`, "codesign", ["-f", "-s", identity, join(frameworks, name)]);

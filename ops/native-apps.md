@@ -169,6 +169,8 @@ The reader of a device's display needs Xcode 27 (_The app's own display reader, 
 
 Step 3 needs, once, made by the user (agents make nothing in the Apple account, and the script never lets Xcode):
 
-- **The certificate:** Xcode → Settings → Accounts → the team → Manage Certificates → + → **Apple Distribution**.
-- **The profile:** developer.apple.com → Certificates, Identifiers & Profiles → Profiles → + → Distribution, **App Store Connect** → `com.caretook.app` → that certificate → a name → Download, then double-click the file.
+- **The certificate:** Xcode → Settings → Accounts (sign in again if it asks) → the team → Manage Certificates → + → **Apple Distribution**.
+- **The profile:** developer.apple.com → Certificates, Identifiers & Profiles → Profiles → + → Distribution, **App Store Connect** → `com.caretook.app` → that certificate → a name → Download, then double-click the file. Xcode's own managed profiles won't do: the export refuses them.
 - **The app's record** in App Store Connect (hand-off c, part 3), before the upload.
+
+**Tried 2026-12-26 (B-4051):** Xcode 27.2's archive, signed and exported here by Xcode 26.3 with `--debugging`, passed every check. Unproven until the first real one: the App Store signature with the production push right, Apple taking the upload, and the reader working on a tester's phone from it.
