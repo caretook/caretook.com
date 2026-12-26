@@ -123,6 +123,70 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
     ).toEqual(["Take 1 tablet every 6 hours as needed", "Take 1 tablet daily"]);
   });
 
+  // Any other part's heading ends it, known to the rules or not: under "Eye drops" or "Supplements" nothing
+  // is as needed for standing after the as-needed part.
+  it.each(["Supplements", "Vitamins", "Over the counter", "Heart", "Maintenance", "Everyday"])(
+    "a heading the rules don't know (%s) ends it: the rows under it stand as printed",
+    (heading) => {
+      const rows = said(target, [
+        "Medication List",
+        "PRN Medications",
+        "Acetaminophen 500 mg - 1 tablet every 6 hours",
+        heading,
+        "Folic acid 1 mg - 1 tablet daily",
+        "Lisinopril 10 mg - 1 tablet daily",
+      ]).map((row) => row.split(" | ")[1]);
+      expect(rows).toEqual(["1 tablet every 6 hours as needed", "1 tablet daily", "1 tablet daily"]);
+    },
+  );
+
+  it("Weekly medications, then another part: nothing under that one is weekly", () => {
+    const rows = said(target, [
+      "Weekly medications",
+      "Alendronate 70 mg - 1 tablet in the morning",
+      "Vitamins",
+      "Metformin 500 mg - take 1 tablet",
+    ]).map((row) => row.split(" | ")[1]);
+    expect(rows).toEqual(["1 tablet in the morning weekly", "take 1 tablet"]);
+  });
+
+  // A heading made of a form's words ("Eye drops", "Injections") reads as the end of the medicine over it. The
+  // rules can't tell, so nothing is added to the rows after it and each waits for a look, as printed.
+  it.each([
+    ["Eye drops", "Latanoprost 0.005% - 1 drop in each eye at bedtime", "1 drop in each eye at bedtime"],
+    ["Injections", "Enoxaparin 40 mg - inject once daily", "inject once daily"],
+    ["Inhalers", "Lisinopril 10 mg - 1 tablet daily", "1 tablet daily"],
+  ])(
+    "a heading of a form's words (%s) under the as-needed part: the rows after it wait, as printed",
+    (heading, line, directions) => {
+      const rows = said(target, [
+        "Medication List",
+        "As needed medications",
+        "Acetaminophen 500 mg - 1 tablet every 6 hours",
+        "Ondansetron 4 mg - 1 tablet every 8 hours",
+        heading,
+        line,
+        "Metformin 500 mg - 1 tablet at dinner",
+      ]);
+      expect(rows[0]).toBe("Acetaminophen | 1 tablet every 6 hours as needed | sure");
+      expect(rows.slice(2).map((row) => row.split(" | ")[1])).toEqual([directions, "1 tablet at dinner"]);
+      for (const row of rows.slice(2)) expect(row).not.toMatch(/\| sure$/);
+    },
+  );
+
+  it("directions that go on a second line under the as-needed part end nothing", () => {
+    expect(
+      said(target, [
+        "PRN MEDICATIONS",
+        "Lorazepam 0.5 mg tablet",
+        "Take 1 tablet every 6 hours",
+        "With food",
+        "Ondansetron 4 mg tablet",
+        "Take 1 tablet every 8 hours",
+      ]).at(-1),
+    ).toBe("Ondansetron | Take 1 tablet every 8 hours as needed | sure");
+  });
+
   it("a bare As needed under directions of two lines may be their end: the page waits, nothing added", () => {
     const rows = said(target, [
       "lisinopril 10 mg tablet",
