@@ -20,6 +20,8 @@ import { ScanExamples } from "./ScanExamples";
  * of its height would flatten the outline, and the cut with it, on a short phone.
  */
 const FAR = { width: 0.46, tall: 0.9 };
+/** How much room the wide cut leaves round the outline, in parts of its sides: the device's body in view. */
+export const WIDE_ROOM = 1;
 /** How long "Got it" stands in the band after a photo, in milliseconds: long enough to read, gone before the next. */
 const GOT_MS = 900;
 
@@ -59,7 +61,12 @@ export function DisplayCamera({
   examples?: readonly DisplayKind[];
   /** Under the picture: the photos taken so far, as whoever holds them draws them. */
   strip?: ReactNode;
-  onPhoto: (picture: Blob) => void;
+  /**
+   * A photo in hand: the outline's cut of the still, and `wide`, the same still with as much room round the
+   * outline again as the outline is wide, so the device's body shows (none for a photo from the phone's own
+   * camera, handed on whole).
+   */
+  onPhoto: (picture: Blob, wide?: Blob) => void;
   /** How one photo went, for a measure: the still's pixels, and the milliseconds from the tap to the photo in hand. */
   onTook?: (took: { pixels: number; ms: number }) => void;
   /**
@@ -119,12 +126,14 @@ export function DisplayCamera({
       if (!still) return setNoPhoto(true);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       const cut = await cutToOutline(still.picture, view, box);
+      // The wide cut is a help only: without it the device is told from the outline's cut, as before.
+      const wide = await cutToOutline(still.picture, view, box, WIDE_ROOM).catch(() => undefined);
       if (closed.current) return;
       setGot((now) => now + 1);
       void buzz();
       onTook?.({ pixels: still.pixels, ms: Math.round(performance.now() - tapped) });
       onStill?.({ picture: still.picture, view: { width: view.width, height: view.height }, outline: box });
-      onPhoto(cut);
+      onPhoto(cut, wide);
     } catch {
       setNoPhoto(true);
     } finally {

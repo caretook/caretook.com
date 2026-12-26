@@ -31,7 +31,9 @@ vi.mock("~/lib/native/displayPhoto", () => ({
 }));
 vi.mock("./displayPicture", () => ({
   uprightJpeg: (picture: Blob) =>
-    picture.size === 0 ? Promise.reject(new Error("no picture")) : Promise.resolve("JPEG"),
+    picture.size === 0
+      ? Promise.reject(new Error("no picture"))
+      : Promise.resolve(picture.type ? picture.type.toUpperCase() : "JPEG"),
 }));
 vi.mock("~/lib/app-shell/flags", () => ({ useFlag: (name: string) => !phone.off.includes(name) }));
 // A hook called as a function: the store's own snapshot, and its subscription started.
@@ -63,6 +65,24 @@ describe("reading a photo of a device's screen", () => {
       answers: [CUFF, CUFF, CUFF],
       named: { values: { systolic: 120, diastolic: 80, heartRate: 72 }, look: [] },
     });
+    expect(phone.log).toEqual(["hold JPEG", "kind", "kind", "list", "list", "list", "drop"]);
+  });
+
+  it("asks which device of the wide cut and the numbers of the outline's cut", async () => {
+    phone.kinds = ["scale", "scale"];
+    phone.lists = ["70.5 kg", "70.5 kg", "70.5 kg"];
+    const wide = new Blob(["the device's body in view"], { type: "wide" });
+    expect(await display.readDisplay(PHOTO, { wide })).toMatchObject({ kind: "scale" });
+    expect(phone.log).toEqual(["hold WIDE", "kind", "kind", "hold JPEG", "list", "list", "list", "drop"]);
+    // A kind already known asks nothing of the wide cut; a wide cut that can't be drawn leaves it to the picture.
+    phone.log = [];
+    phone.lists = [CUFF, CUFF, CUFF];
+    await display.readDisplay(PHOTO, { known: "cuff", wide });
+    expect(phone.log).toEqual(["hold JPEG", "list", "list", "list", "drop"]);
+    phone.log = [];
+    phone.kinds = ["cuff", "cuff"];
+    phone.lists = [CUFF, CUFF, CUFF];
+    await display.readDisplay(PHOTO, { wide: new Blob([]) });
     expect(phone.log).toEqual(["hold JPEG", "kind", "kind", "list", "list", "list", "drop"]);
   });
 
