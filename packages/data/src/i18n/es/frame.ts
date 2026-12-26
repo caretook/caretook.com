@@ -95,6 +95,10 @@ export default {
     stuck: {
       message: "Tus notas no se están cargando. Recarga para solucionarlo.",
     },
+    held: {
+      message:
+        "Hay que recargar para abrir eso, y se perdería lo que está pendiente en Jot. Guárdalo o quítalo y vuelve a intentarlo.",
+    },
     install: {
       prompt: "¿Quieres poner Caretook en tu pantalla de inicio?",
       install: "Instalar",

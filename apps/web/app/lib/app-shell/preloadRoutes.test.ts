@@ -131,7 +131,7 @@ describe("prefetchPage", () => {
   it("links each of a page's files once, whichever group or link asks; offline it asks later", () => {
     const { doc, links } = fakeDocument();
     const navigator = { onLine: false };
-    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("__reactRouterManifest", manifest);
     vi.stubGlobal("document", doc);
     vi.stubGlobal("navigator", navigator);
     const timeline = (n: number) => `/app/groups/00000000-0000-4000-8000-00000000000${n}/timeline`;
@@ -147,7 +147,7 @@ describe("prefetchPage", () => {
   it("asks again for a file that didn't load, and for what was asked offline, with the next page", () => {
     const { doc, links } = fakeDocument();
     const navigator = { onLine: false };
-    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("__reactRouterManifest", manifest);
     vi.stubGlobal("document", doc);
     vi.stubGlobal("navigator", navigator);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

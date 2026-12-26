@@ -337,6 +337,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "update.ready",
       "update.reload",
       "stuck.message",
+      "held.message",
       "error.notFoundTitle",
       "error.notFound",
       "error.back",

@@ -2,6 +2,7 @@ import { common, frame, accountSettings } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { textOf } from "~/lib/i18n/text";
+import { heldReload } from "~/lib/app-shell/unsaved";
 import { stuckDatabase } from "~/lib/sync/stuckDatabase";
 import { syncStall } from "~/lib/sync/syncStall";
 import { renderWithDevice } from "../../../../test/device";
@@ -23,6 +24,26 @@ import { apiCalls, refusal } from "../../../../test/api";
 import { fixClock } from "../../../../test/found";
 import { waitingWorker } from "~/lib/app-shell/serviceWorkerRegister";
 import type { WaitingWorker } from "~/lib/app-shell/serviceWorkerRegister";
+
+describe("held notice", () => {
+  // A tap that needs a reload, held back over a list waiting in Jot (lib/app-shell/staleChunk.ts sets the store).
+  afterEach(() => heldReload.set(null));
+
+  test("the frame says why a tap did nothing, until the next navigation", async () => {
+    await renderWithDevice({
+      route: PROBE,
+      url: `/app/groups/${TEST_GROUP.id}/timeline`,
+      frame: true,
+      fixtures: [fx.note({ text: "Slept well" })],
+    });
+    await expect.element(page.getByText("Slept well")).toBeVisible();
+    const notice = page.getByRole("alertdialog", { name: textOf(frame)("held.message") });
+    heldReload.set(1);
+    await expect.element(notice).toBeVisible();
+    heldReload.set(null);
+    await expect.element(notice).not.toBeInTheDocument();
+  });
+});
 
 describe("stuck notice", () => {
   // The stuck notice (a toast from the frame, no time limit): the local database

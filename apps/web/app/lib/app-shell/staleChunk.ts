@@ -18,9 +18,17 @@
 // inside the app; and never while a language's text is loading, which can fail
 // (offline, say) and leave the page as it was, with what's typed on it, nor while
 // a chunk the page does without is (`optionalChunks`: two-factor setup's QR code).
+//
+// Nor over something unsaved held in memory (`unsaved.ts`: a list waiting in closed
+// Jot, B-4132). Nothing can stop React Router's own reload once it has started, and
+// iPhones have no `beforeunload` prompt, so while something waits a navigation first
+// loads its page's code here. If that fails, the router never hears of it: the page
+// stays, and the frame says why (`heldReload`). Not caught: a browser Back or a
+// loader's redirect to a page whose code isn't loaded yet.
 import type { ClientInstrumentation } from "react-router";
 
 import { isTextLoading } from "../i18n/textLoading";
+import { anyUnsaved, heldReload, pageCheck } from "./unsaved";
 
 declare global {
   interface Window {
@@ -154,7 +162,12 @@ const pathOf = (url: Pick<Location, "pathname" | "search" | "hash">) =>
  * router instrumentation that tracks the pending navigation's target. On
  * native it does nothing.
  */
-export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () => Date.now()) {
+export function watchStaleChunks(
+  build: Build,
+  win: StaleChunkWindow,
+  now = () => Date.now(),
+  pageLoads = (path: string) => pageCheck.loads(path),
+) {
   const instrumentations: ClientInstrumentation[] = [];
   if (build === "native") return instrumentations;
   const env = (): ReloadEnv => {
@@ -183,6 +196,17 @@ export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () =
   else if (handedOff) win.location.replace(handedOff);
 
   let pending: string | null = null;
+  /** Counts the navigations, so one that waited for its code knows a newer one has begun. */
+  let turn = 0;
+  /** Whether a navigation to `target` may go to the router: not to missing code over something unsaved, nor once left behind. */
+  const mayGo = async (target: string, mine: number) => {
+    const from = pathOf(win.location);
+    const loads = await pageLoads(new URL(target, win.location.href).pathname).catch(() => false);
+    if (turn !== mine || pathOf(win.location) !== from) return false;
+    if (loads || !anyUnsaved()) return true;
+    heldReload.set(now());
+    return false;
+  };
   instrumentations.push({
     router(router) {
       router.instrument({
@@ -190,7 +214,17 @@ export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () =
           // History steps (`navigate(-1)`) have no target to reload to.
           const target =
             typeof to === "string" ? pathOf(new URL(to, new URL(currentUrl, win.location.href))) : null;
+          const mine = ++turn;
           pending = target;
+          heldReload.set(null);
+          // On the same path the code is here already.
+          const elsewhere =
+            target !== null && new URL(target, win.location.href).pathname !== win.location.pathname;
+          if (elsewhere && anyUnsaved() && !(await mayGo(target, mine))) {
+            if (turn === mine) pending = null;
+            // Never settles, as the router's own failed load doesn't: returning would start the navigation.
+            return new Promise<void>(() => undefined);
+          }
           try {
             await impl();
           } finally {
@@ -207,6 +241,7 @@ export function watchStaleChunks(build: Build, win: StaleChunkWindow, now = () =
   });
   win.addEventListener("vite:preloadError", (event) => {
     if (isTextLoading() || win.optionalChunks) return;
+    if (anyUnsaved()) return heldReload.set(now());
     const target = pending ?? pathOf(win.location);
     // preventDefault keeps Vite from rethrowing while the page reloads.
     if (reloadToTarget(target, env(), (url) => win.location.assign(url))) event.preventDefault();

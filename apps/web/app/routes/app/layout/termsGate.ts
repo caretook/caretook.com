@@ -1,32 +1,16 @@
 import type { Route } from "./+types/route";
-import type { RouteManifest } from "~/lib/app-shell/preloadRoutes";
 
 import { redirect } from "react-router";
 import { settingsKnown, startSettings, termsOwed } from "~/lib/app-shell/me";
-import { landingChunks } from "~/lib/app-shell/preloadRoutes";
+import { pageLoads } from "~/lib/app-shell/preloadRoutes";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { sessionContext } from "~/lib/auth/session";
 
 /**
- * Whether `/agree`'s code loads on this page: each chunk the route manifest
- * lists for it, imported (the router's own load then comes from the browser's
- * module cache). The service worker precaches every chunk, but a page it
- * doesn't control (opened before it took over, or in a browser without one)
- * fetches them, which fails offline; the router then reloads the page, and
- * offline that's the browser's error page or the gate's redirect once more.
- * True without a route manifest (none outside a build).
+ * Whether `/agree`'s code loads on this page. Offline it may not, and the router's reload is then the browser's
+ * error page or the gate's redirect once more.
  */
-const agreeLoads = async (): Promise<boolean> => {
-  const manifest = (globalThis as { __reactRouterManifest?: RouteManifest }).__reactRouterManifest;
-  if (!manifest?.routes) return true;
-  const chunks = landingChunks(manifest, [accountUrls.agree()]);
-  try {
-    await Promise.all(chunks.map((chunk) => import(/* @vite-ignore */ chunk)));
-    return true;
-  } catch {
-    return false;
-  }
-};
+const agreeLoads = () => pageLoads(accountUrls.agree());
 
 /**
  * The /app middleware after the session check: starts the settings fetch on
