@@ -221,6 +221,17 @@ describe("fill", () => {
       expect(after(said("1234567", true), said("1234567")).doubt).toBeUndefined();
     });
 
+    it("still asks for a turn when it is also one of two values read clean", () => {
+      // The other stood clean first, and as many readings have said it: a rival, whose own doubt no turn cures.
+      const rivals = (edge: boolean) =>
+        after(
+          ...Array.from({ length: 3 }, () => said("7654321")),
+          ...Array.from({ length: 3 }, () => said("1234567", edge)),
+        );
+      expect(rivals(false)).toEqual({ values: { rxNumber: "1234567" }, unsure: [], doubt: ["rxNumber"] });
+      expect(rivals(true)).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"] });
+    });
+
     it("stands clean for the weighing: three such readings make it sure, and a worse look takes neither that nor the mark", () => {
       const worse = { values: { rxNumber: "1234567" }, unsure: [], doubt: ["rxNumber" as const] };
       const state = [said("1234567", true), said("1234567", true), said("1234567", true), worse].reduce<
