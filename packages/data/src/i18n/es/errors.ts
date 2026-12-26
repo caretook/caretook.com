@@ -359,7 +359,7 @@ export default {
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         eventNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongKind:
-          "Solo los signos vitales, dosis, síntomas, notas y resultados de laboratorio se pueden vincular a un evento",
+          "Solo los signos vitales, dosis, síntomas, notas, resultados de laboratorio y papeles médicos se pueden vincular a un evento",
       },
       documentService: {
         invalid: "Revisa el documento e inténtalo de nuevo",

@@ -336,7 +336,7 @@ export const errors = defineNamespace("errors", {
       invalid: "The link to the event is invalid",
       entryNotFound: "That entry is gone. It may have been deleted.",
       eventNotFound: "That event is gone. It may have been deleted.",
-      wrongKind: "Only vitals, doses, symptoms, notes and lab results can be linked to an event",
+      wrongKind: "Only vitals, doses, symptoms, notes, lab results and paperwork can be linked to an event",
     },
     documentService: {
       invalid: "Check the document and try again",

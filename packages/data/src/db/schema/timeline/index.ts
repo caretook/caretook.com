@@ -2,6 +2,7 @@ export * from "./timelineEntry";
 export * from "./vitals";
 export * from "./nutrition";
 export * from "./labValues";
+export * from "./paperwork";
 export * from "./vitalText";
 export * from "./labValueText";
 export * from "./nutritionText";

@@ -180,7 +180,7 @@ export const TIMELINE_ERRORS = {
     statusCode: 404,
   },
   "entryEventService:wrongKind": {
-    message: "Only vitals, doses, symptoms, notes and lab results can be linked to an event",
+    message: "Only vitals, doses, symptoms, notes, lab results and paperwork can be linked to an event",
     statusCode: 400,
   },
   "entryEventService:immutable": {

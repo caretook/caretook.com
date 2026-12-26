@@ -4,6 +4,7 @@ import type { DoseDetails, MedicationChangeDetails, PassMovedDetails } from "../
 import type { ConditionChangeDetails } from "../profiles/conditionChange";
 import type { LabResultsDetails } from "./labValues";
 import type { NutritionDetails } from "./nutrition";
+import type { PaperworkDetails } from "./paperwork";
 import type { VitalDetails } from "./vitals";
 
 import { sql } from "drizzle-orm";
@@ -34,6 +35,7 @@ import { timeZoneZSchema } from "../core/timeZone";
 import { symptomTypeSchema } from "./symptomType";
 import { labResultsDetailsZSchema } from "./labValues";
 import { nutritionDetailsZSchema } from "./nutrition";
+import { paperworkDetailsZSchema } from "./paperwork";
 import { vitalDetailsZSchema } from "./vitals";
 
 export const TIMELINE_ENTRY_KINDS = [
@@ -46,6 +48,7 @@ export const TIMELINE_ENTRY_KINDS = [
   "conditionChange",
   "nutrition",
   "labResults",
+  "paperwork",
 ] as const;
 export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
 
@@ -53,7 +56,8 @@ export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
  * Kind-specific fields: a symptom's name and severity, a vital's readings,
  * a dose's medication and status, a medication change's what and why
  * (see medication.ts), a condition change's what (see conditionChange.ts),
- * a food or a drink (see nutrition.ts), a lab report's values (see labValues.ts).
+ * a food or a drink (see nutrition.ts), a lab report's values (see labValues.ts),
+ * a paper's summary (see paperwork.ts).
  */
 export type SymptomDetails = { name: string; severity?: number | null };
 export type TimelineEntryDetails =
@@ -64,7 +68,8 @@ export type TimelineEntryDetails =
   | PassMovedDetails
   | ConditionChangeDetails
   | NutritionDetails
-  | LabResultsDetails;
+  | LabResultsDetails
+  | PaperworkDetails;
 
 export const isSymptomDetails = (d: TimelineEntryDetails | null | undefined): d is SymptomDetails =>
   !!d && "name" in d;
@@ -128,7 +133,7 @@ export const timelineEntrySchema = pgTable(
     // Appointments and reminders (a future event or note; see entryTiming.ts).
     // When it ends: events only, after `occurred_at`, null when all-day.
     endsAt: timestampColumn("ends_at"),
-    // Notes, events and lab results. `occurred_at` is then the start of its day in `time_zone`.
+    // Notes, events, lab results and paperwork. `occurred_at` is then the start of its day in `time_zone`.
     allDay: boolean("all_day").notNull().default(false),
     // Where: events only.
     place: text("place"),
@@ -274,7 +279,10 @@ const notScheduled = {
   seriesDetached: z.literal(false, { error: "Only notes and events repeat" }).optional(),
 };
 
-/** Lab results: they may be all day (the day the sample was taken), nothing else an event has, and never repeat. */
+/**
+ * Lab results and paperwork: they may be all day (the day the sample was taken, the paper's
+ * date), nothing else an event has, and never repeat.
+ */
 const labResultsScheduling = { ...notScheduled, allDay: z.boolean().optional() };
 
 /** A visit of a series: notes and events. */
@@ -342,9 +350,10 @@ const noTitle = optionalText(TIMELINE_LIMITS.title).refine((v) => v == null, {
 const noText = z.null({ error: "It has no body: a dose's note is in its details" }).optional();
 
 /**
- * The content of an entry, by kind: notes, events and lab results have no
- * body (their text is their live document); an event's title is required, a
- * note's and lab results' optional, as are lab results' values. A symptom needs a name, vitals at least one reading, a dose and
+ * The content of an entry, by kind: notes, events, lab results and paperwork
+ * have no body (their text is their live document); an event's title is
+ * required, a note's, lab results' and a paper's optional, as are lab results'
+ * values and a paper's summary. A symptom needs a name, vitals at least one reading, a dose and
  * a medication change their medication. Used on create, and on update
  * against the merged row.
  */
@@ -403,6 +412,15 @@ export const timelineEntryContentZSchema = z.discriminatedUnion("kind", [
       details: labResultsDetailsZSchema.nullish(),
     })
     .superRefine(checkScheduling),
+  z
+    .object({
+      ...entryFields,
+      ...labResultsScheduling,
+      kind: z.literal("paperwork"),
+      body: noBody,
+      details: paperworkDetailsZSchema.nullish(),
+    })
+    .superRefine(checkScheduling),
 ]);
 export type TimelineEntryContent = z.infer<typeof timelineEntryContentZSchema>;
 
@@ -437,6 +455,7 @@ export const timelineEntryUpdateZSchema = z.strictObject({
       doseDetailsZSchema,
       nutritionDetailsZSchema,
       labResultsDetailsZSchema,
+      paperworkDetailsZSchema,
     ])
     .nullish(),
   // Appointment fields, also checked against the kind once merged.

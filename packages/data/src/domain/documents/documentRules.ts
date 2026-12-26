@@ -100,6 +100,7 @@ export const ENTRY_FILE_KINDS = [
   "note",
   "event",
   "labResults",
+  "paperwork",
   "symptom",
   "vital",
   "dose",
@@ -119,6 +120,15 @@ export const SHEET_FILE_KINDS = [
 /** Whether an entry of `kind` has its files in sheets over the timeline. */
 export const hasFilesSheet = (kind: string | null | undefined): kind is (typeof SHEET_FILE_KINDS)[number] =>
   SHEET_FILE_KINDS.some((k) => k === kind);
+
+/**
+ * The kinds whose timeline rows say how many files they hold: those with a files sheet, and
+ * paperwork, whose files are what it keeps (its row says so; they open on its page).
+ */
+export const ROW_FILE_KINDS = [
+  ...SHEET_FILE_KINDS,
+  "paperwork",
+] as const satisfies readonly (typeof ENTRY_FILE_KINDS)[number][];
 
 /** Every kind a stored document has: the profile's kinds, an entry's file and a file on a record's notes. */
 export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND, NOTE_FILE_KIND] as const;

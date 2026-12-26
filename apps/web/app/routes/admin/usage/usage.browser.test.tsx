@@ -78,6 +78,7 @@ const NO_ITEMS = {
   symptom: 0,
   nutrition: 0,
   labResults: 0,
+  paperwork: 0,
   todo: 0,
   medication: 0,
   provider: 0,

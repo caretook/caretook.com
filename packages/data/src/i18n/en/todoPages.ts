@@ -67,6 +67,7 @@ export const todoPages = defineNamespace("todoPages", {
       note: "Note",
       event: "Event",
       labResults: "Lab results",
+      paperwork: "Paperwork",
     },
     backTo: { timeline: "Back to timeline", todos: "Back to todos" },
     deleted: "This todo was deleted.",

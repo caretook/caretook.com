@@ -37,11 +37,13 @@ export const entrySections = defineNamespace("entrySections", {
       note: "No todos linked to this note.",
       event: "No todos linked to this event.",
       labResults: "No todos linked to these lab results.",
+      paperwork: "No todos linked to this paperwork.",
     },
     remove: {
       note: "Remove “{{title}}” from this note",
       event: "Remove “{{title}}” from this event",
       labResults: "Remove “{{title}}” from these lab results",
+      paperwork: "Remove “{{title}}” from this paperwork",
     },
     picker: {
       label: "Find a todo to link",

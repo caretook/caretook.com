@@ -8,7 +8,7 @@ import {
   SYMPTOM_SECTION,
   WHEN_SECTION,
 } from "~/lib/timeline/timelineFilterSet";
-import { TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
+import { KINDS_SHOWN_WHEN_USED, TIMELINE_KINDS } from "~/lib/timeline/timelineFilters";
 
 import {
   timelineAnyLabels,
@@ -95,27 +95,26 @@ describe("timelineFilterSections: Spanish", () => {
   });
 });
 
-describe.each(["nutrition", "labResults"] as const)(
-  "timelineFilterSections: the %s kind, shown once used",
-  (used) => {
-    const others = TIMELINE_KINDS.filter((kind) => kind !== "nutrition" && kind !== "labResults");
-    /** The Kind options with Kind's choices as `filterChoices` gives them (the always-shown kinds, plus `inUse`). */
-    const kindIds = (search: string, inUse: readonly string[]) =>
-      timelineFilterSections(data([]), readChoices(search), {
-        [KIND_SECTION]: new Set([...others, ...inUse]),
-      })
-        .find((s) => s.id === KIND_SECTION)
-        ?.options.map((o) => o.id);
+describe.each(KINDS_SHOWN_WHEN_USED)("timelineFilterSections: the %s kind, shown once used", (used) => {
+  const others = TIMELINE_KINDS.filter(
+    (kind) => !(KINDS_SHOWN_WHEN_USED as readonly string[]).includes(kind),
+  );
+  /** The Kind options with Kind's choices as `filterChoices` gives them (the always-shown kinds, plus `inUse`). */
+  const kindIds = (search: string, inUse: readonly string[]) =>
+    timelineFilterSections(data([]), readChoices(search), {
+      [KIND_SECTION]: new Set([...others, ...inUse]),
+    })
+      .find((s) => s.id === KIND_SECTION)
+      ?.options.map((o) => o.id);
 
-    it("shows its chip while the group has such an entry, and hides it without one", () => {
-      expect(kindIds("", [used])).toContain(used);
-      expect(kindIds("", [])).toEqual(others);
-    });
+  it("shows its chip while the group has such an entry, and hides it without one", () => {
+    expect(kindIds("", [used])).toContain(used);
+    expect(kindIds("", [])).toEqual(others);
+  });
 
-    it("reads ?kind= back as its chip, on, even with no entries", () => {
-      const state = readChoices(`?kind=${used}`);
-      expect(state.chosen[KIND_SECTION]).toEqual([used]);
-      expect(kindIds(`?kind=${used}`, [])).toContain(used);
-    });
-  },
-);
+  it("reads ?kind= back as its chip, on, even with no entries", () => {
+    const state = readChoices(`?kind=${used}`);
+    expect(state.chosen[KIND_SECTION]).toEqual([used]);
+    expect(kindIds(`?kind=${used}`, [])).toContain(used);
+  });
+});

@@ -74,7 +74,10 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   const listUrl = origin.url;
   const entryKind = entryKindQuery(origin.entryId ?? "", groupId);
   const [entry] = useLiveQuery<EntryKindRow>(entryKind.sql, entryKind.params, NO_ENTRY);
-  const entryWord = entry?.kind === "event" || entry?.kind === "labResults" ? entry.kind : "note";
+  const entryWord =
+    entry?.kind === "event" || entry?.kind === "labResults" || entry?.kind === "paperwork"
+      ? entry.kind
+      : "note";
   const listLabel = t(`page.back.${origin.where === "entry" ? entryWord : origin.where}`);
   const page = useTodoPage(groupId, todoId, loaderData);
   const { todo, deleted } = page;

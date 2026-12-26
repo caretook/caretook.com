@@ -19,6 +19,7 @@ import {
   isKnownReading,
   isLabResultsDetails,
   isNutritionDetails,
+  isPaperworkDetails,
   isSymptomDetails,
   isVitalDetails,
   labResultLine,
@@ -69,7 +70,7 @@ const input = z.object({
     .uuid()
     .optional()
     .describe(
-      "Only the vitals, doses, symptoms, notes and lab results linked to this event (an event's id), at any time: no default window.",
+      "Only the vitals, doses, symptoms, notes, lab results and paperwork linked to this event (an event's id), at any time: no default window.",
     ),
   cursor: z
     .string()
@@ -86,7 +87,7 @@ const input = z.object({
 
 type Author = { id: string; name: string | null };
 
-/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's or lab results' text, its tags and the events it belongs to. */
+/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's, lab results' or paper's text, its tags and the events it belongs to. */
 const toEntry = (
   entry: TimelineEntryModel,
   place: string | null,
@@ -146,7 +147,7 @@ const doseLine = (details: DoseDetails, medications: Map<string, string>) => {
   return `${name ? `${name}: ` : ""}${doseText(details)}${note}`;
 };
 
-/** A lab report's values, a vital's readings, a symptom's name and severity, or what was eaten or drunk (the last three in the member's units where they have them). */
+/** A lab report's values, a paper's summary, a vital's readings, a symptom's name and severity, or what was eaten or drunk (the last three in the member's units where they have them). */
 const measureLine = (entry: ReturnType<typeof toEntry>, units: UnitChoices | null) => {
   const { details } = entry;
   if (entry.kind === "symptom" && isSymptomDetails(details))
@@ -154,6 +155,7 @@ const measureLine = (entry: ReturnType<typeof toEntry>, units: UnitChoices | nul
   // A report's units are its own, never the member's.
   if (entry.kind === "labResults" && isLabResultsDetails(details))
     return details.results.map((result) => labResultLine(result)).join("; ");
+  if (entry.kind === "paperwork" && isPaperworkDetails(details)) return details.summary;
   // The rest read in the member's units, loaded when the page has one of these.
   if (!units) return null;
   if (entry.kind === "vital" && isVitalDetails(details))
@@ -227,14 +229,14 @@ const authorsOf = async (ctx: ToolContext) => {
 
 /**
  * The group's timeline, newest first, paged (at most 50): notes, events,
- * lab results, symptoms, vitals, nutrition, doses, medication changes and condition changes, with
- * the text of notes, events and lab results, and in `text` the lab values, readings, symptoms and
- * what was eaten or drunk. Defaults to the last 90 days.
+ * lab results, paperwork, symptoms, vitals, nutrition, doses, medication changes and condition changes, with
+ * the text of notes, events, lab results and paperwork, and in `text` the lab values, a paper's summary,
+ * readings, symptoms and what was eaten or drunk. Defaults to the last 90 days.
  */
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each, its tags and the events it belongs to. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds, author, or an event (its linked entries). At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, paperwork (a paper kept from a visit or a hospital stay, with its title and summary), symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events, lab results and paperwork, who wrote each, its tags and the events it belongs to. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds, author, or an event (its linked entries). At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,

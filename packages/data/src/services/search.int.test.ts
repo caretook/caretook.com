@@ -371,6 +371,29 @@ describe("searchService: lab results", () => {
   });
 });
 
+describe("searchService: paperwork", () => {
+  it("finds a paper by a word of its summary, on the server and in the device's index, until it is deleted", async () => {
+    const s = await setup();
+    const details = { summary: "Discharged after two nights. Furosemide starts tomorrow morning." };
+    const paper = await s.addEntry({ kind: "paperwork", title: "Discharge papers", details });
+    // The same word in another kind's details, or in no summary, is no match.
+    await s.addEntry({ kind: "paperwork", title: "Visit summary" });
+
+    const hits = (await s.search(s.viewer.ctx, "furosemide", { scopes: ["entry"] })).entries;
+    expect(hits.map((h) => [h.id, h.title])).toEqual([[paper.id, "Discharge papers"]]);
+    expect(hits[0]?.snippet).toContain("Furosemide");
+    expect((await s.search(s.outsider.ctx, "furosemide", { groupId: s.otherGroup.id })).entries).toEqual([]);
+
+    // The device's index holds the summary as text, under the title.
+    const source = { id: paper.id, groupId: paper.groupId, kind: paper.kind, title: paper.title, details };
+    expect(entrySearchDocument(source)).toMatchObject({ title: "Discharge papers", body: details.summary });
+    expect(entrySearchDocument({ ...source, kind: "note" })?.body).toBe("");
+
+    ok(await timelineEntryService.remove(s.caretaker.ctx, paper.id));
+    expect(await s.entryIds("furosemide")).toEqual([]);
+  });
+});
+
 describe("searchService: the query language", () => {
   it("stems, folds accents and case, and matches prefixes", async () => {
     const s = await setup();

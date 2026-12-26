@@ -41,6 +41,7 @@ export const entries = defineNamespace("entries", {
     conditionChange: "Show only condition changes",
     nutrition: "Show only nutrition",
     labResults: "Show only lab results",
+    paperwork: "Show only paperwork",
     author: "Show only {{name}}'s entries",
   },
   showingOnly: {
@@ -53,6 +54,7 @@ export const entries = defineNamespace("entries", {
     conditionChange: "Showing only condition changes",
     nutrition: "Showing only nutrition",
     labResults: "Showing only lab results",
+    paperwork: "Showing only paperwork",
     author: "Showing only {{name}}'s entries",
   },
   deleted: {
@@ -65,6 +67,7 @@ export const entries = defineNamespace("entries", {
     conditionChange: "Condition change deleted",
     nutrition: "Nutrition entry deleted",
     labResults: "Lab results deleted",
+    paperwork: "Paperwork deleted",
     other: "Entry deleted",
   },
   copyLink: {

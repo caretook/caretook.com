@@ -23,6 +23,7 @@ const KIND_LABELS: Record<DatabaseCountKind, string> = {
   symptom: "Symptoms",
   nutrition: "Food and drink",
   labResults: "Lab results",
+  paperwork: "Paperwork",
   todo: "Todos",
   medication: "Medications",
   provider: "Contacts",

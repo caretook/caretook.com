@@ -85,8 +85,8 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   tag("event-ben", TAG_B);
   entry("drink-ben", "nutrition", BEN, { item: "drink", volume: 240 });
 
-  // Kind offers Nutrition and Lab results only while an entry under the other sections' choices is one.
-  const KINDS = [...TIMELINE_KINDS].sort();
+  // Kind offers Nutrition, Lab results and Paperwork only while an entry under the other sections' choices is one.
+  const KINDS = [...TIMELINE_KINDS].filter((kind) => kind !== "paperwork").sort();
   const ALWAYS = KINDS.filter((kind) => kind !== "nutrition" && kind !== "labResults");
 
   const available = (s: FilterState) => {

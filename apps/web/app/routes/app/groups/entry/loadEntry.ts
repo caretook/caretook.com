@@ -80,7 +80,8 @@ export async function loadEntry(
   // The heading is for the tab's title (the page builds its own where it shows it): the words in use as it loads.
   const words = activeWords();
   if (entryId === NEW_ENTRY) {
-    if (!isLiveEntryKind(kind) || !canLog) throw notFound();
+    // A paper has a page, yet none is started as a draft here.
+    if (!isLiveEntryKind(kind) || kind === "paperwork" || !canLog) throw notFound();
     // Only a live provider in this group; anything else is dropped.
     const provider =
       kind === "event" && withProvider ? await readLiveProviderId(db, withProvider, groupId) : null;
