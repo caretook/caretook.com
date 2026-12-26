@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -134,6 +134,19 @@ test("the cuts of a sheet go to their own folder with their notes, and their ans
   expect(sendSet(phone.run, { id: "p" }, dir, "cuts")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
   phone.held[`${ON}/timeline-r3-c1.sheet.json`] = Buffer.from("{}");
   expect(fetchSet(phone.run, { id: "p" }, dir, "cuts", temp())).toEqual({ answers: 1 });
+});
+
+test("the camera guide's photos come back whole and in their cuts with what was read, and nothing is sent there", () => {
+  const dir = temp();
+  const ON = "Library/Application Support/display-try/camera-guide";
+  const kept = ["g-17-whole.jpg", "g-17-wide.jpg", "g-17-tight.jpg", "g-17.model.json"];
+  const phone = phoneWith({
+    ...Object.fromEntries(kept.map((name) => [`${ON}/${name}`, Buffer.from([7])])),
+    [`${ON}/other.jpg`]: Buffer.from([8]),
+  });
+  expect(() => sendSet(phone.run, { id: "p" }, dir, "camera-guide")).toThrow("nothing to send");
+  expect(fetchSet(phone.run, { id: "p" }, dir, "camera-guide", temp())).toEqual({ answers: 4 });
+  expect(readdirSync(setFolder(dir, "camera-guide")).sort()).toEqual([...kept].sort());
 });
 
 test("the live view's stills are fetched, and nothing is ever sent to their folder", () => {

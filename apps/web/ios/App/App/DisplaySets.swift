@@ -20,6 +20,7 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "pictures", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "picture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keep", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise)
     ]
 
@@ -104,6 +105,26 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
             do {
                 try data.write(
                     to: folder.appendingPathComponent("\(id).\(answers).json"),
+                    options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                call.resolve(["ok": true])
+            } catch {
+                call.resolve(["failed": "write"])
+            }
+        }
+    }
+
+    /// Keeps a picture the page made (`data`, a JPEG in base64) as `<id>.jpg` in its `folder`, for the Mac to
+    /// fetch: the camera guide's photos, which are taken on the phone. Answers `ok` or `failed`.
+    @objc func keepPicture(_ call: CAPPluginCall) {
+        let name = call.getString("folder") ?? ""
+        let id = call.getString("id") ?? ""
+        let data = Data(base64Encoded: call.getString("data") ?? "")
+        work.async {
+            guard let folder = DisplayTry.guarded(name) else { return call.resolve(["failed": "backup"]) }
+            guard Self.isId(id), let data, !data.isEmpty else { return call.resolve(["failed": "name"]) }
+            do {
+                try data.write(
+                    to: folder.appendingPathComponent("\(id).jpg"),
                     options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 call.resolve(["ok": true])
             } catch {

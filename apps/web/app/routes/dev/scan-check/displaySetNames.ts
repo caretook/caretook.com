@@ -103,6 +103,22 @@ export const LIVE_SET = {
   sent: false,
 } as const satisfies DisplaySet;
 
+/**
+ * The photos the label check's camera guide took (B-3472): on the phone alone, each as the whole still
+ * (`g-<time>-whole.jpg`), a wide cut that shows the device's body (`-wide`) and the outline's own cut (`-tight`),
+ * with what was asked of each and read (`g-<time>.model.json`). Fetched by the Mac, never sent to it.
+ */
+export const GUIDE_SET_NAME = "camera-guide" as const;
+export const GUIDE_SET = {
+  phone: "display-try/camera-guide",
+  mac: "camera-guide",
+  button: "Try the camera guide",
+  sent: false,
+} as const satisfies DisplaySet;
+/** What a file of the guide's answers says it is, and which asks made it. */
+export const GUIDE_ANSWERS_KIND = "caretook-camera-guide" as const;
+export const GUIDE_ANSWERS_ASKS = "guide-1" as const;
+
 /** One button reads them all, and the Mac sends and fetches them all under this one name. */
 export const TEXT_SETS_ALL = "pages" as const;
 export const TEXT_SETS_BUTTON = "Read the made-up pages as text";

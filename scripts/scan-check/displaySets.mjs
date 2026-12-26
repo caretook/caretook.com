@@ -35,6 +35,8 @@ import {
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  GUIDE_SET,
+  GUIDE_SET_NAME,
   LIVE_SET,
   LIVE_SET_NAME,
   CUT_SET,
@@ -69,16 +71,18 @@ export const SECONDS_BAR = 10;
 /** The sheets, or the cuts the Mac made of them: pictures with a note each, answers in the same files. */
 const isSheets = (set) => set === SHEET_SET_NAME || set === CUT_SET_NAME;
 const isLive = (set) => set === LIVE_SET_NAME;
+const isGuide = (set) => set === GUIDE_SET_NAME;
 /** A set with plain names and no score here: made-up pages, the sheets, or the live view's stills. */
-const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set);
+const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set) || isGuide(set);
 const known = (set) => {
   if (set === CUT_SET_NAME) return CUT_SET;
   if (isSheets(set)) return SHEET_SET;
   if (isLive(set)) return LIVE_SET;
+  if (isGuide(set)) return GUIDE_SET;
   if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
     throw new Error(
-      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, CUT_SET_NAME, LIVE_SET_NAME].join(", ")}`,
+      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, CUT_SET_NAME, LIVE_SET_NAME, GUIDE_SET_NAME].join(", ")}`,
     );
   return DISPLAY_SETS[set];
 };
@@ -87,6 +91,8 @@ const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
 const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet|\.doc)\.json$/.test(name);
 /** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
 const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
+/** What the camera guide kept of a photo: the still whole and in its two cuts, and what was read. */
+const isGuideName = (name) => /^g-[0-9]{1,15}(-(whole|wide|tight)\.jpg|\.model\.json)$/.test(name);
 /** A sheet's note: its picture's name with `.json`, never an answers file or the truth. */
 const isNoteOf = (pages) => (name) =>
   name.endsWith(".json") && pages.some((page) => page.replace(/\.(jpg|png)$/, ".json") === name);
@@ -169,11 +175,13 @@ export function fetchSet(run, phone, dir, set, temp) {
   }
   if (!listed) return { answers: null };
   let answers = 0;
-  const wanted = isLive(set)
-    ? isLiveName
-    : isText(set)
-      ? isTextName
-      : (one) => isPhotoName(one) && isModelName(one);
+  const wanted = isGuide(set)
+    ? isGuideName
+    : isLive(set)
+      ? isLiveName
+      : isText(set)
+        ? isTextName
+        : (one) => isPhotoName(one) && isModelName(one);
   for (const name of listed.filter(wanted)) {
     const file = join(temp, name);
     copyFromPhone(run, phone, `${phoneFolder(set)}/${name}`, file);

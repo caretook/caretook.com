@@ -9,6 +9,7 @@ import {
   DISPLAY_SETS,
   CUT_SET,
   CUT_TEXT_BUTTON,
+  GUIDE_SET,
   SHEET_SET,
   SHEET_TEXT_BUTTON,
   TEXT_SET_NAMES,
@@ -98,6 +99,7 @@ export async function makeSetFolders(): Promise<string | null> {
       ),
       // The made-up papers' folder (paperSummaryRead.tsx), made with the rest so the Mac can send at once.
       PAPER_FOLDER,
+      GUIDE_SET.phone,
     ]);
     return unmade ? unmadeLine(unmade) : null;
   } catch {

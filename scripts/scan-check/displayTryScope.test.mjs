@@ -32,9 +32,10 @@ describe("the display try", () => {
     expect(sets).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
     expect(sets).not.toMatch(/localizedDescription|"\\\(error\)"/);
     // One write, into a folder the phone has confirmed stays out of its backups; no method works without it.
-    expect(sets.match(/\.write\(/g)).toHaveLength(1);
-    expect(sets).toMatch(/\.write\(\s*to: folder\./);
-    expect(sets.match(/guard let folder = DisplayTry\.guarded\(name\) else/g)).toHaveLength(3);
+    // Two writes, both into the guarded folder: a picture's answers, and a photo the camera guide took.
+    expect(sets.match(/\.write\(/g)).toHaveLength(2);
+    expect(sets.match(/\.write\(\s*to: folder\./g)).toHaveLength(2);
+    expect(sets.match(/guard let folder = DisplayTry\.guarded\(name\) else/g)).toHaveLength(4);
     // The screen that asks is the label check's own: no screen of the app imports it.
     const screen = read("apps/web/app/routes/dev/scan-check/displayTryScreen.tsx");
     expect(screen).toMatch(/from "\.\/displaySetRead"/);

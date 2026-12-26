@@ -7,6 +7,7 @@ import { ScanDialog } from "~/components/scan/ScanDialog";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
 import { ScanExamples } from "./ScanExamples";
@@ -49,6 +50,7 @@ export function DisplayCamera({
   strip,
   onPhoto,
   onTook,
+  onStill,
   onDone,
   onCancel,
 }: {
@@ -60,6 +62,11 @@ export function DisplayCamera({
   onPhoto: (picture: Blob) => void;
   /** How one photo went, for a measure: the still's pixels, and the milliseconds from the tap to the photo in hand. */
   onTook?: (took: { pixels: number; ms: number }) => void;
+  /**
+   * For a measure: the whole still just before its cut is handed on, with the live view's window and the
+   * outline's place in it, so another cut of the same still can be made.
+   */
+  onStill?: (still: { picture: Blob; view: { width: number; height: number }; outline: Box }) => void;
   /** With it, Done stands beside Take a photo: the person has taken all they mean to. */
   onDone?: () => void;
   onCancel: () => void;
@@ -101,6 +108,7 @@ export function DisplayCamera({
       setGot((now) => now + 1);
       void buzz();
       onTook?.({ pixels: still.pixels, ms: Math.round(performance.now() - tapped) });
+      onStill?.({ picture: still.picture, view: { width: view.width, height: view.height }, outline: box });
       onPhoto(cut);
     } catch {
       setNoPhoto(true);

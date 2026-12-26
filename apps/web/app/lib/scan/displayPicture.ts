@@ -59,12 +59,18 @@ export function outlineInPhoto(photo: Size, view: Size, outline: Box, room = OUT
 
 /**
  * The part of the camera's photo that the outline held, upright, as a JPEG: the device large in it and little
- * else. `view` is the live view's window and `outline` its place in it. Throws when the photo can't be decoded.
+ * else. `view` is the live view's window and `outline` its place in it; `room` is how much is left round it.
+ * Throws when the photo can't be decoded.
  */
-export async function cutToOutline(photo: Blob, view: Size, outline: Box): Promise<Blob> {
+export async function cutToOutline(
+  photo: Blob,
+  view: Size,
+  outline: Box,
+  room = OUTLINE_ROOM,
+): Promise<Blob> {
   const image = await createImageBitmap(photo, { imageOrientation: "from-image" });
   try {
-    const cut = outlineInPhoto(image, view, outline);
+    const cut = outlineInPhoto(image, view, outline, room);
     const canvas = document.createElement("canvas");
     canvas.width = cut.width;
     canvas.height = cut.height;
