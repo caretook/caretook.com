@@ -260,9 +260,10 @@
 /* The horizon at the foot of the start-up screen, and of the page loader
    standing in for it, sized alike so neither jumps: a fifth of the screen high,
    which clears the bar above it, and at least the screen wide. Placed so the
-   house is in view on a phone. An in-app page load has none. */
+   house is in view on a phone. It stays once that load is slow, behind the
+   frame. An in-app page load has none. */
 [data-app-loading],
-[data-page-loading-startup="steady"] {
+[data-page-loading-startup] {
   @apply horizon;
   background-position: 96% bottom;
   background-size: max(100%, 164dvh) auto;
