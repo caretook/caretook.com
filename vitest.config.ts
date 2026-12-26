@@ -243,7 +243,9 @@ const componentsProject = (
   // The account and group pages import ORPCError for their loaders: pre-bundled
   // up front, so the first run doesn't re-optimize and reload mid-test. The
   // access code print test makes its QR code with `qrcode`, as the server does.
-  optimizeDeps: { include: ["@orpc/server", "qrcode"] },
+  // PowerSync, left unbundled (apps/web's config), and the test database (apps/web/test/databaseTemplate.ts) must share one copy
+  // of SQLite's memory files.
+  optimizeDeps: { include: ["@orpc/server", "qrcode"], exclude: ["@journeyapps/wa-sqlite"] },
   test: {
     name,
     // The browser server listens on this port (Vitest 5 reads `test.api`).

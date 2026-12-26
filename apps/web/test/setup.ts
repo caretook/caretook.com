@@ -1,5 +1,7 @@
 // First: react-dom reads what it turns off as it loads.
 import { skipOwnerStacks } from "./reactDebug";
+// Before any database opens: SQLite's code compiles once a page.
+import "./wasmModules";
 import "~/app.css";
 
 import { afterEach, beforeEach, vi } from "vitest";
