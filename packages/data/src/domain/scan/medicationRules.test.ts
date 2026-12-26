@@ -1571,6 +1571,11 @@ describe("medicationTarget's rules, filling first", () => {
         "Lisinopril LA",
         true,
       ]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "ANYTOWN LA 70112", "QTY: 30")).toEqual(["Lisinopril LA", true]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "14 MAPLE ST, ANYTOWN, LA", "QTY: 30")).toEqual([
+        "Lisinopril LA",
+        true,
+      ]);
       expect(nameOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["Lisinopril", false]);
       expect(nameOf("METOPROLOL LA 80 MG CAP", "QTY: 30")).toEqual(["Metoprolol LA", false]);
       expect(nameOf("METOPROLOL", "LA 80 MG CAPSULE", "QTY: 30")).toEqual(["Metoprolol LA", false]);
