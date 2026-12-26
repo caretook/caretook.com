@@ -89,6 +89,16 @@ describe("groupSetup", () => {
     expect(mergeGroupSetup(null, undefined)).toEqual({});
   });
 
+  it("keeps openedInApp from either side, apart from opened (B-3985)", () => {
+    const web = { [A]: { opened: true as const } };
+    const app = { [A]: { openedInApp: true as const } };
+    const both = { [A]: { opened: true, openedInApp: true } };
+    expect(mergeGroupSetup(web, app)).toEqual(both);
+    expect(mergeGroupSetup(app, web)).toEqual(both);
+    expect(mergeGroupSetup(web, web)).toEqual(web);
+    expect(userPreferencesZSchema.parse({ groupSetup: both })).toEqual({ groupSetup: both });
+  });
+
   it("holds the cap, keeping the newest groups", () => {
     const id = (n: number) => `0b6f3c1e-5d1a-4c2e-9a77-${n.toString().padStart(12, "0")}`;
     const full = Object.fromEntries(

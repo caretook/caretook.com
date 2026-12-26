@@ -6,7 +6,7 @@ import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { setsUpGroup, setupOpened } from "~/lib/app-shell/groupSetup";
+import { inInstalledApp, setsUpGroup, setupOpenedHere } from "~/lib/app-shell/groupSetup";
 import { useInstallWay } from "~/lib/app-shell/install";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
@@ -21,8 +21,9 @@ import { useText } from "~/lib/i18n/useText";
 // the setup pages of a group, for the person who sets it up (its earliest
 // member, while an owner; `lib/app-shell/groupSetup.ts`). Anyone else, or a
 // role that can't write, is sent to the Timeline. Opening it records
-// `opened` for the group on the account (offline, it's pending), so the
-// first-open redirect never comes back and leaving any way counts as Later.
+// `opened` for the group on the account, and in the installed app
+// `openedInApp` too (offline, they're pending), so the first-open redirect
+// never comes back and leaving any way counts as Later.
 // The frame: the page's heading with Later ("Skip for now") in its actions,
 // progress, the step's page, then Next, which names the step it opens. The
 // last step's Next goes to the install page when this device can install the
@@ -38,8 +39,11 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const { db } = context.get(sessionContext);
   const { setup } = await readSetupFacts(db, group.id, group.userId);
   if (!setsUpGroup({ userId: group.userId, role: group.role, facts: setup })) throw redirect(timeline);
-  if (!setupOpened(cachedSettings(group.userId).groupSetup, group.id))
-    void saveSettings(group.userId, { groupSetup: { [group.id]: { opened: true } } }).catch(() => undefined);
+  const inApp = inInstalledApp();
+  if (!setupOpenedHere(cachedSettings(group.userId).groupSetup, group.id, inApp)) {
+    const entry = { opened: true as const, ...(inApp && { openedInApp: true as const }) };
+    void saveSettings(group.userId, { groupSetup: { [group.id]: entry } }).catch(() => undefined);
+  }
   return { facts: setup };
 }
 

@@ -126,6 +126,29 @@ describe("a creator's first open", () => {
   });
 });
 
+describe("in the installed app, a group whose setup was opened on the web (B-3985)", () => {
+  const onWeb = { groupSetup: { [TEST_GROUP.id]: { opened: true } } };
+
+  test("goes to the first unfinished step once, then stays on the Timeline", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    knownSettings(onWeb);
+    const device = await open(TIMELINE, {
+      role: null,
+      fixtures: [fx.member({ userId: TEST_USER.id, role: "owner", createdAt: hoursAgo(1) })],
+    });
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
+    await expect.poll(setupPage).toBe("providers");
+
+    // This page's own guard forgotten: the stored `openedInApp` is what keeps the Timeline.
+    forgetSetupRedirects();
+    await later();
+    await expect.poll(device.location).toBe(TIMELINE);
+    await expect.element(page.getByText("Timeline page")).toBeVisible();
+    await device.settle();
+    expect(device.location()).toBe(TIMELINE);
+  });
+});
+
 describe("opens on the Timeline", () => {
   test("on the demo, for the person who'd set the group up (B-3038)", async () => {
     vi.stubEnv("APP_ENV", "demo");

@@ -47,6 +47,11 @@ export type DisplayDoor = {
   strip: ReactNode;
   count: number;
   onCheck: () => void;
+  /**
+   * The check is up. A place whose live camera runs behind the page takes its camera's screen down meanwhile:
+   * all but that screen is hidden while it runs (`data-camera-behind`), the check with it.
+   */
+  checking: boolean;
 };
 
 /** What opens the scan, drawn by the place it stands in. */
@@ -289,65 +294,69 @@ export function DisplayScan({
         ? t("display.manyReading", { count: live.length, reading })
         : t("display.manyRead", { count: live.length });
 
-  const stripOf = live.length > 0 && (
-    // The whole strip is one way on to the check, as Done is.
-    <button
-      type="button"
-      className="block w-full text-start"
-      aria-label={`${count}. ${t("display.open")}`}
-      data-display-strip=""
-      onClick={check}
-    >
-      <span className="text-muted flex items-center gap-1.5 text-xs">
-        {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
-        {count}
-      </span>
-      <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
-        {live.map((one) => {
-          const short = shortOf(one);
-          return (
-            <span
-              key={one.id}
-              className="block w-19 shrink-0 text-center text-xs"
-              data-display-photo={one.state}
-            >
-              <span className="relative block">
-                <img src={urls[one.id]} alt="" className="bg-base-200 rounded-field size-19 object-cover" />
-                {one.state === "reading" && (
-                  <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
-                    <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
+  /** The check over a place's own camera: it goes back there, by the strip's tap as by the place's Done (B-3966). */
+  const checkHosted = () => {
+    setHosted(true);
+    check();
+  };
+  const stripOf = (onOpen: () => void) =>
+    live.length > 0 && (
+      // The whole strip is one way on to the check, as Done is.
+      <button
+        type="button"
+        className="block w-full text-start"
+        aria-label={`${count}. ${t("display.open")}`}
+        data-display-strip=""
+        onClick={onOpen}
+      >
+        <span className="text-muted flex items-center gap-1.5 text-xs">
+          {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
+          {count}
+        </span>
+        <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
+          {live.map((one) => {
+            const short = shortOf(one);
+            return (
+              <span
+                key={one.id}
+                className="block w-19 shrink-0 text-center text-xs"
+                data-display-photo={one.state}
+              >
+                <span className="relative block">
+                  <img src={urls[one.id]} alt="" className="bg-base-200 rounded-field size-19 object-cover" />
+                  {one.state === "reading" && (
+                    <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
+                      <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
+                    </span>
+                  )}
+                </span>
+                {one.state === "reading" ? (
+                  <span className="text-muted">{t("display.mark")}</span>
+                ) : (
+                  // A number in doubt carries the mark before it; with no number, the mark alone.
+                  <span className="flex items-center justify-center gap-1">
+                    {(!short || (one.state === "read" && one.named.look.length > 0)) && (
+                      <DoubtMark compact quiet data-display-doubt="" />
+                    )}
+                    {short && <span className="font-semibold tabular-nums">{short}</span>}
                   </span>
                 )}
               </span>
-              {one.state === "reading" ? (
-                <span className="text-muted">{t("display.mark")}</span>
-              ) : (
-                // A number in doubt carries the mark before it; with no number, the mark alone.
-                <span className="flex items-center justify-center gap-1">
-                  {(!short || (one.state === "read" && one.named.look.length > 0)) && (
-                    <DoubtMark compact quiet data-display-doubt="" />
-                  )}
-                  {short && <span className="font-semibold tabular-nums">{short}</span>}
-                </span>
-              )}
-            </span>
-          );
-        })}
-      </span>
-    </button>
-  );
+            );
+          })}
+        </span>
+      </button>
+    );
   const door: DisplayDoor = {
     onPhoto: (picture) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
       take(picture);
     },
-    strip: stripOf,
+    strip: stripOf(checkHosted),
     count: live.length,
-    onCheck: () => {
-      setHosted(true);
-      check();
-    },
+    onCheck: checkHosted,
+    checking: view === "check",
   };
 
   return (
@@ -359,7 +368,7 @@ export function DisplayScan({
           onDone={live.length ? check : undefined}
           onPhoto={take}
           examples={kinds}
-          strip={stripOf}
+          strip={stripOf(check)}
         />
       )}
       {view === "check" && (

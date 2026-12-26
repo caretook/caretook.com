@@ -1,4 +1,4 @@
-import type { ListedField, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
+import type { ListedField, ScanLanguage, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
 
 import {
@@ -28,13 +28,16 @@ const remembered = <Answer>(look: (text: string) => Answer) => {
 /**
  * The two readers of medicines, for a scan's screen: one medicine's label, and a whole medication list. Each
  * weighs with the other in view: a text that lists two medicines is no label. `names`: the long list of
- * medicine names, as far as it has loaded. `passes`: the group's med times, for a proposed schedule.
+ * medicine names, as far as it has loaded. `passes`: the group's med times, for a proposed schedule. `languages`:
+ * the setting's, whose words alone the label is read by; the list is read by every language's.
  */
 export function medicationReaders({
   names,
   passes,
   labelWords,
+  languages,
 }: {
+  languages?: readonly ScanLanguage[];
   names: Parameters<typeof matchDrug>[1];
   passes: Parameters<typeof medicationListTarget>[0]["passes"];
   labelWords: FieldWords;
@@ -55,7 +58,7 @@ export function medicationReaders({
     nearName: remembered((text: string) => nearDrug(text, names)),
   };
   const now = () => new Date();
-  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
+  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
   const listTarget = medicationListTarget({ ...lists, passes, now });
   return {
     label: {
