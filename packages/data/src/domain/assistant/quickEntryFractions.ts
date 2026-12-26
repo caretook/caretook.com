@@ -233,7 +233,10 @@ export const joinedAmounts = (
       const same = !again || unitStem(second!) === unitStem(unit!);
       const length = whole.length + 2 + (part?.length ?? 0) + again;
       // "metformin 1 tablet and a half of lisinopril": the half is the other one's.
-      const others = i > 0 && isName(i - 1) && words[i + length] === "of" && besideName(i + 1, i + length);
+      const joiner =
+        /^(?:with|plus|and|gave|&|\+)$/.test(words[i - 1] ?? "") || /[,;]$/.test(tokens[i - 1]?.raw ?? "");
+      const named = !joiner && words.slice(0, i).some((_, k) => isName(k));
+      const others = named && words[i + length] === "of" && besideName(i + 1, i + length);
       if (part && same && !others && ends(i + length) && !parted(i, i + length)) {
         add(length, `${written(whole.value + part.value)}${unit}`);
         continue;

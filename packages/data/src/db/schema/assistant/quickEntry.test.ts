@@ -632,10 +632,11 @@ describe("doses", () => {
         expect(symptoms("tylenol 2 at 8", medications)).toEqual([]);
       });
 
-      test("gave tylenol 25 keeps the usual dose", () => {
+      test("gave tylenol 25, neither a count nor its strength, asks for the amount (B-4029)", () => {
         const r = top("gave tylenol 25", over(medications));
         expect(r.kind).toBe("dose");
-        expect(action(r)).toMatchObject({ medicationId, amount: "2 tablets" });
+        expect(action(r)).toMatchObject({ medicationId, amount: null });
+        expect(r.asksAmount).toBe(true);
       });
 
       test("tylenol 500 at the strength asks for the amount (B-662)", () => {

@@ -40,7 +40,6 @@ import {
   PORTION_WORDS,
 } from "../../../domain/assistant/quickEntryNutritionWords";
 import {
-  AFTER_AMOUNT,
   PART_WORD,
   isAmountAlone,
   isClockPart,
@@ -681,7 +680,7 @@ const isScore = (tokens: readonly Token[], i: number, isName: (k: number) => boo
   for (let k = i - 1; k >= 0; k--) {
     if (Object.hasOwn(DOSE_VERBS, word(k)) || AMOUNT_UNITS.test(word(k)) || isName(k)) return false;
     if (/^\d/.test(word(k)) && word(k + 1) !== "out" && word(k + 1) !== "of") return false;
-    if (/[,;:.!?]$/.test(tokens[k]!.raw)) return false;
+    if (/[,;.!?]$/.test(tokens[k]!.raw)) return false;
     if (!hasSymptomWord(tokens, [k]) && !VITAL_KEYWORD_WORDS.includes(word(k))) continue;
     if (SCORE_LEADS.test(word(i - 1))) return true;
     // "headache one and a half tablets": a count in words is no score, nor a small one of "tablets".
@@ -2143,9 +2142,14 @@ const pageDose = (
  * A dose's readings when its amount can't be told from what was `said`: one Save waits on, and the usual dose
  * to pick.
  */
-const askedAmount = (dose: QuickEntryReading, said: string, usualDose: string | null | undefined) => {
+const askedAmount = (
+  dose: QuickEntryReading,
+  said: string,
+  usualDose: string | null | undefined,
+  why = `“${said}” can be read more than one way.`,
+) => {
   const usual = usualDose?.trim();
-  const message = `Choose the amount: “${said}” can be read more than one way.`;
+  const message = `Choose the amount: ${why}`;
   const withAmount = (amount: string | null) =>
     dose.actions.map((action) => (action.type === "logDose" ? { ...action, amount } : action));
   const asks: QuickEntryReading = {
@@ -2168,12 +2172,7 @@ const isNumberish = (tokens: readonly Token[], i: number) =>
   !!tokens[i] && (NUMBERISH.test(tokens[i].w) || (spelledNumber([tokens[i].w], 0)?.value ?? 0) > 0);
 /** Two amounts in one word, with a unit stuck to them or not: "1-2", "1/2–1", "5-10ml". */
 const RANGE =
-  /^(?:\d+\/\d+|\d+(?:\.\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])[-–—](\d+\/\d+|\d+(?:\.\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])(\p{L}*)$/u;
-/** Words that make a range before them a time, a count of times or a measure of something else. */
-const RANGE_THINGS =
-  /^(?:hours?|hrs?|h|minutes?|mins?|days?|weeks?|months?|years?|times?|x|am|pm|a\.m|p\.m|o['’]?clock|miles?|steps?|percent|%|out|of|per|people|nights?)$/;
-const RANGE_LEADS =
-  /^(?:at|@|on|from|between|around|about|by|until|till|since|before|after|every|room|in|within|over)$/;
+  /^(?:\d+\/\d+|\d+(?:\.\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])[-–—](?:\d+\/\d+|\d+(?:\.\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])\p{L}*$/u;
 /** Words between two numbers of one amount: "1 to 2 tablets", "1 or 2", "1 maybe 2". */
 const AMOUNT_JOINS = new Set([
   ...["to", "or", "and", "a", "y", "o", "plus", "maybe", "perhaps", "possibly", "-", "–", "—"],
@@ -2187,54 +2186,101 @@ const isBetweenAmounts = (tokens: readonly Token[], i: number) =>
     tokens[i + 4]?.w ?? "",
   );
 
-/** Small words between a part and what it is a part of: "half a glass", "half of her lunch". */
-const PART_LINKS = new Set(["a", "an", "of", "the", "her", "his", "my", "their", "de"]);
-/** What a part may be of with none of those between: "half asleep", "1/2 cup of water". */
-const PART_THINGS = new Set(
-  (
-    "hour hours hr hrs minute day way glass glasses cup cups bottle can bowl plate slice sandwich banana lunch " +
-    "dinner breakfast supper meal asleep awake empty gone gallon pint quart mile miles block blocks pound pounds lb done"
-  ).split(" "),
-);
-/** What a dose is called or how often it is given: "1/2 the usual", "half a day". */
-const DOSE_NOUNS = new Set(
-  (
-    "usual normal regular standard prescribed full whole amount dose doses dosage strength serving portion day " +
-    "night week time morning evening more extra other last same next first second"
-  ).split(" "),
-);
-const PART_POINTERS = new Set(["it", "them", "these", "those", "this", "that", "one", "another", "what"]);
-/**
- * Whether the part at `i` clearly says what it is of, and that is no dose: "half a glass of water", "half an
- * hour", "a quarter after 8", "pain 4/5". Any other part leaves the dose's amount in doubt.
+/*
+ * The grammar of what else a number beside a dose may be. An amount is sure only when every number, part of one
+ * and range round it is the amount itself or is read here, whole; any other leaves the amount to be asked for.
+ * So a wording nobody thought of asks, and never fills in a part of what was said.
  */
-const isPartOfElse = (tokens: readonly Token[], i: number, name: readonly number[]) => {
+/** Small words between a number and what it is of: "half a glass", "half of her lunch". */
+const OF_LINKS = new Set([
+  "a",
+  "an",
+  "of",
+  "the",
+  "her",
+  "his",
+  "my",
+  "their",
+  "another",
+  "full",
+  "de",
+  "un",
+  "una",
+]);
+/** What a number may be of that is no dose: time, times, food, drink, distance, or a state ("half asleep"). */
+const OTHER_THINGS = new Set(
+  (
+    "second seconds minute minutes min mins hour hours hr hrs h day days night nights week weeks month months year " +
+    "years time times x o'clock oclock am pm a.m p.m a.m. p.m. hora horas minuto minutos dia dias día días vez veces " +
+    "glass glasses cup cups bottle bottles can bowl plate slice slices piece pieces bite bites sip sips spoonful " +
+    "sandwich banana apple cookie toast egg eggs lunch dinner breakfast supper meal snack milk water juice tea coffee " +
+    "applesauce pudding yogurt vaso taza comida cena desayuno almuerzo mile miles block blocks steps gallon pint quart " +
+    "pound pounds lb lbs asleep awake empty gone done percent people visitors"
+  ).split(" "),
+);
+/** Words before a clock hour: "at 8", "by 9". */
+const HOUR_LEADS = /^(?:at|@|by|until|till|since|before|after|from|around|about|a|las|past|to)$/;
+const SMALL_HOUR_LEADS = /^(?:at|@|by|until|till|since|before|after|from|las|past)$/;
+
+/** Whether the number, part or range at `i` is read whole as something other than a dose's amount. */
+const isOtherNumber = (tokens: readonly Token[], i: number, name: readonly number[]) => {
   const word = (k: number) => tokens[k]?.w ?? "";
   // "ate half", "drank about half".
   if ([1, 2].some((d) => FOOD_VERBS.has(word(i - d)) || DRINK_VERBS.has(word(i - d)))) return true;
-  // "1 1/2 a day", "1 1/2 the usual": a part right after a number is that number's.
-  if (i > 0 && (/^\d+$/.test(word(i - 1)) || RANGE.test(word(i - 1)))) return false;
-  // "1½ an hour ago", "one and a half an hour ago".
-  if (/^\d+-?[½¼¾⅓⅔⅛]/.test(word(i))) return false;
-  const and = /^(?:a|one)$/.test(word(i - 1)) ? i - 2 : i - 1;
-  if (and > 0 && word(and) === "and" && isNumberish(tokens, and - 1) && !isClockHour(tokens, and - 1))
-    return isScore(tokens, and - 1, (k) => name.includes(k));
-  const words = tokens.map((token) => token.w);
-  if (isClockPart(words, i + 1)) return true;
-  if (/^\d\/\d$/.test(word(i)) && isScore(tokens, i, (k) => name.includes(k))) return true;
+  const isNumber = (k: number) => k >= 0 && (isNumberish(tokens, k) || RANGE.test(word(k)));
+  // A number right after another is the rest of it ("1 1/2 a day"), unless that one is an hour ("at 8 half an hour …").
+  const apart = !isNumber(i - 1) || SMALL_HOUR_LEADS.test(word(i - 2));
   let k = i + 1;
-  while (PART_LINKS.has(word(k))) k++;
-  if (!/^\p{L}/u.test(word(k)) || name.includes(k) || PART_WORD.test(word(k)) || PART_POINTERS.has(word(k)))
+  while (OF_LINKS.has(word(k))) k++;
+  // "3 times" is itself after any number; "another half an hour ago" is a half, an hour ago.
+  const part = PART_WORD.test(word(i));
+  const more = part && /^(?:another|extra|other|more)$/.test(word(i - 1)) && word(k + 1) === "ago";
+  // Only a part is "half an hour": "1-2 an hour ago" is a count, an hour ago.
+  const whole = !part && /^an?$/.test(word(i + 1));
+  if ((apart || !part) && !more && !whole && OTHER_THINGS.has(word(k))) {
+    // "half a day", "1 a day": how often, never what a part is of.
+    const often = k > i + 1 && /^(?:day|night|week|time)$/.test(word(k));
+    if (!often) return true;
+  }
+  if (
+    isClockPart(
+      tokens.map((token) => token.w),
+      i + 1,
+    ) &&
+    apart &&
+    !more
+  )
+    return true;
+  if (PART_WORD.test(word(i)) && !/^\d\/\d$/.test(word(i))) return false;
+  // "pain 4/5", "pain 6 out of 10", "for pain 4/5".
+  if (/^\d+\/\d+$/.test(word(i))) {
+    const lead = [1, 2, 3].find((d) => !SCORE_LINKS.test(word(i - d)));
+    if (lead !== undefined && i - lead >= 0 && hasSymptomWord(tokens, [i - lead])) return true;
     return false;
-  if ([k, k + 1].some((at) => AMOUNT_UNITS.test(word(at)) || DOSE_FORM_WORDS.has(word(at)))) return false;
-  if (k > i + 1 && [k, k + 1].some((at) => DOSE_NOUNS.has(word(at)))) return false;
-  return k > i + 1 || PART_THINGS.has(word(k));
+  }
+  if (isRating(tokens, i)) return true;
+  const named = (at: number) => name.includes(at);
+  if (isScore(tokens, i, named)) return true;
+  const before = word(i - 1);
+  // "between 8 and 9": when, once the hours can't be a count.
+  if (before === "between" || (before === "and" && word(i - 3) === "between")) {
+    const opens = before === "between" ? i : i - 2;
+    return !isBetweenAmounts(tokens, opens - 1) || Number(word(opens)) > MOST_COUNT_LIKE;
+  }
+  if (!HOUR_LEADS.test(before) || AMOUNT_UNITS.test(word(i + 1)) || isNumber(i + 1)) return false;
+  const hour = Number(
+    /^(\d{1,2})(?::\d\d)?(?:[-–—]\d{1,2})?$/.exec(word(i))?.[1] ?? spelledNumber([word(i)], 0)?.value,
+  );
+  if (!(hour >= 1 && hour <= 12)) return false;
+  return SMALL_HOUR_LEADS.test(before) || hour > MOST_COUNT_LIKE;
 };
+/** Words between a symptom and its rating. */
+const SCORE_LINKS = /^(?:is|was|a|an|of|at|level|score|about|now|=)$/;
+
 /**
- * The words of an amount that was read only in part, else null: a number was left beside the one `used`
- * ("1 to 2 tablets"), or before a unit where none was read ("1-2 tablets"). `left` are the dose's words
- * nothing took, `name` the medication's. Any part of one left among them leaves the amount in doubt, however
- * it was said. A strength beside a count is no part of it ("500 mg 2 tablets").
+ * The words that leave a dose's amount in doubt, else null: a number, a part of one or a range beside the
+ * amount `used` that `isOtherNumber` doesn't read. `left` are the dose's words nothing took, `name` the
+ * medication's. A strength beside a count is no part of it ("500 mg 2 tablets").
  */
 const unreadAmount = (
   tokens: readonly Token[],
@@ -2243,59 +2289,88 @@ const unreadAmount = (
   name: readonly number[],
 ) => {
   const word = (i: number) => tokens[i]?.w ?? "";
-  const joins = (i: number) => left.includes(i) && AMOUNT_JOINS.has(word(i));
   const said = (from: number, to: number) =>
     rawOf(tokens.slice(from, to + 1), [...tokens.slice(from, to + 1).keys()]);
   const [first, last] = [Math.min(...used), Math.max(...used)];
+  const counts = (at: readonly number[]) =>
+    at.some((i) => DOSE_FORM_WORDS.has(word(i)) || STUCK_FORM.test(word(i)));
   for (const i of left) {
-    // An amount with a fraction in it that nothing took ("one and a half of Mom's metformin").
-    if (tokens[i]!.joined && !used.length) return said(i, i);
-    // "0,5ml": a decimal comma, with its unit.
-    if (!used.length && AMOUNT_UNITS.test(/^\d+,\d{1,2}([a-z]+)$/.exec(word(i))?.[1] ?? ""))
-      return said(i, i);
     // "plus another half an hour ago": the time took the half.
-    if (word(i) === "another" && PART_WORD.test(word(i + 1)))
+    if (word(i) === "another" && PART_WORD.test(word(i + 1)) && !left.includes(i + 1))
       return said(Math.min(first, i), Math.max(last, i + 1));
-    // After an amount, "between 8 and 9" is when it was given.
+    const number =
+      isNumberish(tokens, i) ||
+      PART_WORD.test(word(i)) ||
+      RANGE.test(word(i)) ||
+      !!tokens[i]!.joined ||
+      STUCK.test(word(i));
+    // "insulin between 8 and 10": hours or units, with no amount said to tell by.
+    const between = !used.length && word(i - 1) === "between" && isBetweenAmounts(tokens, i - 1);
+    if (!number || (!between && isOtherNumber(tokens, i, name))) continue;
+    // Words of a longer number, or a small word that is no number here: "one of the nurses", "the second one".
     if (
-      word(i) === "between" &&
-      isBetweenAmounts(tokens, i) &&
-      (!used.length || AMOUNT_UNITS.test(word(i + 4)))
+      /^(?:one|una?|uno)$/.test(word(i)) &&
+      used.length &&
+      !AMOUNT_JOINS.has(word(i + 1)) &&
+      !AMOUNT_JOINS.has(word(i - 1))
     )
-      return said(i, Math.max(last, i + 3));
-    const range = RANGE.exec(word(i));
-    if (range) {
-      const next = word(i + 1);
-      // Not "1 tablet 1-2 hours ago", but "1 1/2-2 crushed".
-      const beside = i + 1 === first || (i - 1 === last && /[/½¼¾⅓⅔⅛]/.test(word(i)));
-      // "1-2 metformin", "1-2 crushed": a count, unless the words beside it make it something else's.
-      const bare =
-        !used.length &&
-        !(Number(/^\d+(?:\.\d+)?$/.exec(range[1]!)?.[0] ?? 0) > MAX_COUNT) &&
-        !RANGE_THINGS.test(next) &&
-        !RANGE_LEADS.test(word(i - 1));
-      if (range[2] ? AMOUNT_UNITS.test(range[2]) : AMOUNT_UNITS.test(next) || beside || bare)
-        if (!isScore(tokens, i, (k) => name.includes(k))) return said(Math.min(first, i), Math.max(last, i));
       continue;
-    }
-    if (PART_WORD.test(word(i))) {
-      if (isPartOfElse(tokens, i, name)) continue;
-      return said(Math.min(first, i), Math.max(last, i));
-    }
-    if (!isNumberish(tokens, i)) continue;
-    if (!used.length) {
-      if (left.includes(i + 1) && AMOUNT_UNITS.test(word(i + 1))) return said(i, i + 1);
-      continue;
-    }
-    let k = i + 1;
-    while (k < first && joins(k)) k++;
-    if (k === first && (k > i + 1 || !(Number(word(i)) > MAX_COUNT))) return said(i, last);
-    k = i - 1;
-    while (k > last && joins(k)) k--;
-    if (k === last && k < i - 1) return said(first, i);
+    // "2 tablets metformin 500 mg", "500 mg 2 tablets": a count and its strength.
+    const own = [i, i + 1].filter((k) => k === i || AMOUNT_UNITS.test(word(k)));
+    const measure = (at: readonly number[]) => at.some((k) => /^(?:\d[\d,.]*)?(?:mg|mcg|g)$/.test(word(k)));
+    if (used.length && ((measure(own) && counts(used)) || (counts(own) && measure(used)))) continue;
+    return said(Math.min(first, i), Math.max(last, own.at(-1)!));
   }
   return null;
 };
+/**
+ * Another medication named in a dose's part beside the one read (`m`), as said, else null: not in a clause of its
+ * own ("gave metformin after her tylenol").
+ */
+const otherMedication = (s: PartState, m: NameMatch<QuickEntryMedication>, name: number) => {
+  for (const [i, token] of s.tokens.entries()) {
+    if (
+      m.used.includes(i) ||
+      hasSymptomWord(s.tokens, [i]) ||
+      (matchMedication(m.item, s.tokens, [i])?.score ?? 0) > 0
+    )
+      continue;
+    if (!s.context.medications.some((med) => (matchMedication(med, s.tokens, [i])?.score ?? 0) >= 0.85))
+      continue;
+    let k = i - 1;
+    while (
+      k >= 0 &&
+      k !== name &&
+      !OTHER_CLAUSE.has(s.tokens[k]!.w) &&
+      !Object.hasOwn(DOSE_VERBS, s.tokens[k]!.w)
+    )
+      k--;
+    if (!OTHER_CLAUSE.has(s.tokens[k]?.w ?? "")) return token.raw.replace(/[,.;:!?]+$/, "");
+  }
+  return null;
+};
+/** Words that open a clause another medication may be told of in, with no dose of it now. */
+const OTHER_CLAUSE = new Set([
+  ...[
+    "after",
+    "before",
+    "because",
+    "since",
+    "when",
+    "while",
+    "until",
+    "till",
+    "if",
+    "instead",
+    "not",
+    "no",
+    "without",
+  ],
+  ...["than", "for", "from", "but", "as", "like", "due", "replaces", "replacing", "between"],
+]);
+/** An amount and its unit in one word: "5ml", "0,5ml". */
+const STUCK = /^\d[\d.,/]*(?:mg|mcg|g|ml|tablets?|tabs?|units?|puffs?|drops?|capsules?|caps?|pills?)$/;
+const STUCK_FORM = /^\d[\d.,/]*(?:tablets?|tabs?|capsules?|caps?|pills?)$/;
 
 /** A dose in an opening clause: below the note reading, one tap away. */
 const CLAUSE_DOSE = 0.3;
@@ -3370,6 +3445,15 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
       if ((inherited ?? "given") !== "given") return [doseOf(null, confidence, timing)];
       return askedAmount(doseOf(null, confidence, timing), unread, m.item.dose);
     }
+    // "tylenol 1 tablet plus advil": a medication named and not logged, and the amount may be either's.
+    const other = (inherited ?? "given") === "given" && otherMedication(s, m, name);
+    if (other)
+      return askedAmount(
+        doseOf(null, confidence, futureWarning(at, s.context)),
+        other,
+        m.item.dose,
+        `“${other}” is named here too, and this logs only ${m.item.name}.`,
+      );
     // "lisinopril 10" at 10 mg with a usual 2 tablets: one tablet or the usual two? The caretaker says.
     if (!said && typed[rank]!.wholeAtStrength && isSeveralUnits(m.item.dose)) {
       // A dose that wasn't given has no amount to choose, and none to guess.
@@ -4589,13 +4673,21 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
   const amounts: { from: number; to: number }[] = amountsIn(words, medications);
   // "between 1 and 2 tablets": one amount, though none that can be told.
   const isName = (i: number) =>
-    i < words.length && medications.some((med) => matchMedication(med, words, [i]));
+    i >= 0 && i < words.length && medications.some((med) => matchMedication(med, words, [i]));
   for (const [i, { w }] of words.entries()) {
     // "gave tylenol one and a half crushed": one amount still, whatever comes after it.
     const lead = i > 0 && (isName(i - 1) || Object.hasOwn(DOSE_VERBS, words[i - 1]!.w));
     const said = words.slice(i, i + 4).map((word) => word.w);
-    if (lead && isNumberish(words, i) && /^\S+ and (?:(?:a|one) half|1\/2|½)\b/.test(said.join(" ") + " "))
-      amounts.push({ from: i, to: i + 4 });
+    const length = /^(?:a|one) half$/.test(said.slice(2).join(" "))
+      ? 4
+      : /^(?:1\/2|½|half)$/.test(said[2] ?? "")
+        ? 3
+        : 0;
+    // "metformin 2 and a half tablet of lisinopril": the half is the other one's.
+    const next = i + length + (AMOUNT_UNITS.test(words[i + length]?.w ?? "") ? 1 : 0);
+    const others = isName(i - 1) && isName(next + (words[next]?.w === "of" ? 1 : 0));
+    if (lead && length && said[1] === "and" && isNumberish(words, i) && !others)
+      amounts.push({ from: i, to: i + length });
     if (w !== "between" || words[i + 2]?.w !== "and") continue;
     const beside = i > 0 && medications.some((med) => matchMedication(med, words, [i - 1]));
     if (
@@ -6233,20 +6325,6 @@ const restatedCount = (text: string) => {
 
 /** Words that make a part of one said after a dose more of it: "and another half", "plus half". */
 const MORE_WORDS = new Set(["another", "other", "extra", "more", "plus", "whole", "full"]);
-/** The other words a piece may open with before a part of a dose: "then later a half", "and she took a half". */
-const PART_LEADS = new Set(
-  (
-    "a an the one two and then later also maybe perhaps about around at after afterwards again now plus with " +
-    "i we she he they her him them gave given give took taken take had got"
-  ).split(" "),
-);
-/** Words that may follow a part of a dose, where any other says what it is a part of ("1/2 done"). */
-const PART_FOLLOWS = new Set(
-  (
-    "at for later about around after before this that when while in on because since with to by once as again now " +
-    "then tonight today yesterday and but so if twice between"
-  ).split(" "),
-);
 /**
  * The dose before a piece with a part of one in it ("one tablet and another half", "1 tablet at 8 and a
  * half tablet at 9"), its amount asked for: how much was given is no longer sure. None where the piece is a log
@@ -6263,34 +6341,17 @@ const askLeftPart = (
   const action = dose?.actions[0];
   if (action?.type !== "logDose" || action.status !== "given") return null;
   const tokens = tokenize(piece.text);
-  const parts = tokens.flatMap((token, i) =>
-    PART_WORD.test(token.w) || (token.joined && !/^\d+(?:\.0)?$/.test(token.w)) ? [i] : [],
-  );
-  const isMore = (i: number) => {
-    const lead = tokens.slice(0, i).map((token) => token.w);
-    // "another half an hour ago" is a half, an hour ago.
-    const ago = tokens.slice(i + 1, i + 4).map((token) => token.w);
-    const apart =
-      /^an? \p{L}+ (?:ago|later)$/u.test(ago.join(" ")) && lead.some((w) => MORE_WORDS.has(w) || w === "a");
-    if (!apart && isPartOfElse(tokens, i, [])) return false;
-    if (lead.some((w) => FOOD_VERBS.has(w) || DRINK_VERBS.has(w))) return false;
-    let k = i + 1;
-    while (PART_LINKS.has(tokens[k]?.w ?? "")) k++;
-    const next = tokens[k]?.w ?? "";
-    if (AMOUNT_UNITS.test(next) || lead.some((w) => MORE_WORDS.has(w))) return true;
-    const opens = lead.every((w) => PART_LEADS.has(w) || /^\d/.test(w));
-    const ends = !next || /[,;:.!?]$/.test(tokens[i]!.raw);
-    if (!opens) return false;
-    // "later a half crushed", "later a half the usual way", but not "a half gallon of milk".
-    const how = k > i + 1 || (lead.at(-1) === "a" && tokens[k + 1]?.w !== "of");
-    return (
-      ends ||
-      how ||
-      /^\d/.test(next) ||
-      [PART_FOLLOWS, AFTER_AMOUNT, PART_POINTERS, MORE_WORDS].some((set) => set.has(next))
-    );
-  };
-  if (!parts.some(isMore) || mentionsMedication({ chunk: piece.text }, context)) return null;
+  // A piece of its own kind ("n: half a tablet fell") says what it is.
+  if (kindCue(piece.text) || mentionsMedication({ chunk: piece.text }, context)) return null;
+  const words = tokens.map((token) => token.w);
+  if (words.some((w) => FOOD_VERBS.has(w) || DRINK_VERBS.has(w))) return null;
+  const unread = tokens.some((token, i) => {
+    const part = PART_WORD.test(token.w) || !!token.joined || RANGE.test(token.w);
+    const amount = isNumberish(tokens, i) && AMOUNT_UNITS.test(words[i + 1] ?? "");
+    const more = isNumberish(tokens, i) && MORE_WORDS.has(words[i + 1] ?? "") && i === tokens.length - 2;
+    return (part || amount || more) && !isOtherNumber(tokens, i, []);
+  });
+  if (!unread) return null;
   if (!["note", "symptom"].includes(best(parsePart(piece.text, context, null).part).kind)) return null;
   const before = tokenize(entry.text, context.medications);
   const all = before.map((_, i) => i);

@@ -937,10 +937,10 @@ describe("a dose's amount, time and status past a comma", () => {
     ],
     // A detail the dose already said is a note of its own.
     ["Metformin given at 6am, 7:10 AM", [[MET, "given", "1 tablet", null, sixAm], ["note"]]],
-    // A count the dose already said is its amount; another one is a note.
-    ["gave 2 metformin, 3 tablets", [[MET, "given", "2 tablets", null, now], ["note"]]],
+    // Two counts: which one was given is asked (B-4029).
+    ["gave 2 metformin, 3 tablets", [[MET, "given", null, null, now]]],
     // A count before the name is one even when it equals the saved strength.
-    ["gave 10 lisinopril, 3 tablets", [[LIS, "given", "10 tablets", null, now], ["note"]]],
+    ["gave 10 lisinopril, 3 tablets", [[LIS, "given", null, null, now]]],
     // A number after the name at its strength is no count: the amount joins.
     ["gave lisinopril 10, 3 tablets", [[LIS, "given", "3 tablets", null, now]]],
     // A clock time joins the day the dose was given on.

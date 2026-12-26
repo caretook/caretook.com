@@ -104,6 +104,12 @@ test.each([
   "gave metformin 0,5ml",
   // A part of one left over, however it was said.
   "gave metformin 1 1/2 crushed",
+  "gave metformin about 1-2",
+  "gave metformin between 8 and 10",
+  "gave metformin 1-2 an hour ago",
+  "gave metformin 1 tablet and half crushed",
+  "gave metformin 1 tablet, nurse gave half at 9",
+  "gave metformin 1 tablet at 8 and at bedtime half",
   "gave metformin 1 1/2 a day",
   "gave metformin one and a half crushed",
   "gave metformin 1 and a half a day",
@@ -168,6 +174,10 @@ test.each([
   ["gave metformin 2 tablets pain 4/5", "2 tablets"],
   ["gave metformin 1 tablet a quarter after 8", "1 tablet"],
   ["gave metformin 1 3 times today", "1 tablet"],
+  ["gave metformin 2 tablets for pain 4/5", "2 tablets"],
+  ["gave metformin 1 tablet at 8 half an hour before dinner", "1 tablet"],
+  ["gave metformin 1 tablet with another half glass of water", "1 tablet"],
+  ["gave metformin 1 tablet, n: half a tablet fell on the floor", "1 tablet"],
   ["gave metformin 1 tablet and walked 1/2 mile", "1 tablet"],
   ["gave metformin 1 tablet, 1/2 done with laundry", "1 tablet"],
   ["gave metformin between 8 and 9 tonight", "2 tablets"],
@@ -269,4 +279,44 @@ test("a half of another medication is that one's", () => {
 
 test("a reading typed with a half is read as it was", () => {
   expect(read("weight 172 and a half").map((reading) => reading.kind)).toEqual(["vital", "note"]);
+});
+
+describe("a second medication beside a dose", () => {
+  const both = {
+    ...context,
+    medications: [
+      ...context.medications,
+      { ...context.medications[0]!, id: "LIS2", name: "Lisinopril", dose: "1 tablet" },
+    ],
+  };
+  const amounts = (line: string) =>
+    parseQuickEntry(line, both).parts.flatMap((part) =>
+      part.readings[0]!.actions.map((action) =>
+        action.type === "logDose" ? [action.medicationId, action.amount] : null,
+      ),
+    );
+
+  test.each([
+    "gave metformin 1 1/2 tablets plus lisinopril",
+    "gave metformin 1 tablet with 2 lisinopril",
+    "gave metformin plus lisinopril",
+    "gave 1 metformin y 2 lisinopril",
+    // Saved on another medication before: which one it was for is asked.
+    "gave metformin after her lisinopril",
+  ])("asks, saying which is not logged: %s", (line) => {
+    const { readings } = parseQuickEntry(line, both).parts[0]!;
+    expect(readings[0]).toMatchObject({ kind: "dose", asksAmount: true, actions: [{ amount: null }] });
+    expect(readings[0]!.warnings.some((warning) => warning.blocking)).toBe(true);
+  });
+
+  test("each keeps its own amount", () => {
+    expect(amounts("gave metformin 1 and 1/2 and lisinopril 1 tablet")).toEqual([
+      [context.medications[0]!.id, "1 and 1/2 tablets"],
+      ["LIS2", "1 tablet"],
+    ]);
+    expect(amounts("gave metformin 2 and a half tablet of lisinopril")).toEqual([
+      [context.medications[0]!.id, "2 tablets"],
+      ["LIS2", "a half tablet"],
+    ]);
+  });
 });
