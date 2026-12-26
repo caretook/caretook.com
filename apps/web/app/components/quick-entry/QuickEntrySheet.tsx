@@ -21,6 +21,7 @@ import {
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
 import { addUnsaved } from "~/lib/app-shell/unsaved";
+import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { QuickEntryOpening } from "./QuickEntryOpening";
@@ -136,7 +137,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const [was, setWas] = useState(shown);
   // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
   // with no outside to tap, a slip can't close it in the middle of ten scans.
-  const holds = waits.length > 0;
+  const devices = useDisplaysWaiting(displaysKey(group.id, group.userId));
+  const holds = waits.length > 0 || devices > 0;
   const [full, setFull] = useState(false);
   // Whether the box has been shown with the line, in this opening: only then is the line the box's to keep or lose.
   const [taken, setTaken] = useState(false);
@@ -151,7 +153,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       setTaken(false);
     }
   } else if (shown && holds && !full) setFull(true);
-  // A box that comes while the sheet is already fading out took nothing: nobody saw the line in it.
+  // One that comes while Jot is open takes it then, but not while the sheet fades out: nobody saw the line in it.
   useLayoutEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- only the DOM knows that the sheet is fading out
     if (shown && boxed && !field.current?.closest("[data-closing]")) setTaken(true);

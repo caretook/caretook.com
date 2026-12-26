@@ -11,8 +11,16 @@ import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import type { DisplayKind } from "@caretook/data/domain";
+import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
+import type { ScanKept } from "~/components/scan/ScanScreen";
+
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { PhotoLead, ScanRow, ScanRowGone } from "~/components/scan/ScanRow";
+import { onDemo } from "~/lib/marketing/noindex";
+import { QuickEntryNote } from "./QuickEntryNote";
 import { leaveDisplaysFor } from "~/lib/scan/displayQueue";
+import { displaysKey } from "~/lib/scan/displaysWaiting";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
@@ -41,6 +49,10 @@ import { isOne } from "~/lib/scan/scanFound";
 import { useDisplayKinds } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
+  canKeepPdf,
+  removeScan,
+  scansNow,
+  tickPdf,
   endScan,
   keepRows,
   keepScan,
@@ -63,7 +75,7 @@ import { labReader } from "~/lib/timeline/labScan";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { ReadAsMenu } from "~/components/scan/ReadAsMenu";
-import { lineIcon, QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
+import { lineDoubt, lineIcon, QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
@@ -79,9 +91,13 @@ type Checking = { id: number } & (
   | { kind: "medicationList"; listed: ListedMedications }
   | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
   | { kind: "labResults"; listed: ListedLabs; timeZone: string; today: string }
+  /** Words no reader takes: the note's small step (`QuickEntryNote`). */
+  | { kind: "note" }
 );
-/** Several checked in a row ("Check 3"): which lines, and which one is up. */
-type Walk = { ids: readonly number[]; at: number };
+/** One step of a walk: every device reading together, or one line. */
+type Step = "devices" | number;
+/** Several checked in a row ("Check all"): the steps, and which one is up. */
+type Walk = { steps: readonly Step[]; at: number };
 
 /**
  * Jot's lines: everything pasted, picked or scanned into it, the newest right under the box, each until it is
@@ -92,23 +108,51 @@ type Walk = { ids: readonly number[]; at: number };
  * details" on a label opens the Add medication form in Jot's place, and Jot is back when that closes. Loaded only
  * once Jot holds something.
  */
-export default function QuickEntryLines({
-  lines: oldestFirst,
-  onBack,
-  onClose,
-}: {
+type Props = {
   lines: readonly WaitingScan[];
   /** A check closed, or a note was added: the focus goes to the next scan's button. */
   onBack: () => void;
   /** Closes Jot, where a note was all it held: a pasted note is a paste and one tap. */
   onClose?: () => void;
-}) {
+};
+
+/**
+ * Devices' screens are read by their own reader (`DisplayScan`), which holds their photos and their one check:
+ * it stands round the lines, which draw its photos as rows among their own.
+ */
+export default function QuickEntryLines(props: Props) {
+  const group = useGroup();
+  // The devices whose screens this phone reads: none, and the scanner knows no device.
+  const displayKinds = useDisplayKinds();
+  const camera = props.lines.find((one) => !one.given && !one.found && !one.refused);
+  return (
+    <DisplayScan
+      kinds={displayKinds}
+      save={(readings) => addScannedVitals(getSync(), group.id, readings)}
+      aside={displaysKey(group.id, group.userId)}
+      // Rows of Jot's list, they wait as its other rows do while Jot is closed.
+      stays
+      // From a row in Jot's list no camera is up: "Take another" opens the scanner (B-3991).
+      onAnother={() => void (camera ?? startScan(group.id, group.userId))}
+    >
+      {(_open, door) => <Lines {...props} door={door} displayKinds={displayKinds} />}
+    </DisplayScan>
+  );
+}
+
+function Lines({
+  lines: oldestFirst,
+  onBack,
+  onClose,
+  door,
+  displayKinds,
+}: Props & { door: DisplayDoor; displayKinds: readonly DisplayKind[] }) {
   const t = useText(scan);
   const c = useText(common);
   const group = useGroup();
   const { userId } = group;
   /** Whose the devices' photos are, where they wait while Jot is away at a form. */
-  const devicesOf = `${group.id} ${userId}`;
+  const devicesOf = displaysKey(group.id, userId);
   const navigate = useNavigate();
   const location = useLocation();
   const headingId = useId();
@@ -143,13 +187,33 @@ export default function QuickEntryLines({
     ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.kind.${as}`) }));
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
-  // The devices whose screens this phone reads: none, and the scanner knows no device.
-  const displayKinds = useDisplayKinds();
   const lines = [...oldestFirst].reverse();
   const camera = lines.find((one) => !one.given && !one.found && !one.refused);
   const shown = lines.filter((one) => one !== camera);
-  const checkable = shown.filter((one) => toCheck(one));
+  /** A line with something to open: its check, or for words no reader takes the note's step. */
+  const opens = (one: WaitingScan) =>
+    !!one.found && !one.added && !one.removed && !one.refused && (!!toCheck(one) || !one.saved);
   const newest = shown[0];
+  /**
+   * The one list (B-4059): every line and every device's photo, the newest on top, whatever its kind.
+   */
+  const listed: { at: number; line?: WaitingScan; device?: DisplayRow }[] = [
+    ...shown.map((line) => ({ at: line.at ?? 0, line })),
+    ...door.rows.map((device) => ({ at: device.at, device })),
+  ].sort((a, b) => b.at - a.at);
+  /**
+   * What "Check all" walks: all the devices' readings first, as one step, then each line that opens, from the
+   * top of the list (the newest) down. As the lines stand this moment: a handler may have just kept one.
+   */
+  const stepsNow = (): Step[] => [
+    ...(door.count > 0 ? (["devices"] as const) : []),
+    ...scansNow()
+      .filter((one) => one.groupId === group.id && one.userId === userId && opens(one))
+      .reverse()
+      .map((one) => one.id),
+  ];
+  /** How many rows wait: a device's photo is a row as a line is. */
+  const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
   const [walk, setWalk] = useState<Walk | null>(null);
@@ -269,7 +333,7 @@ export default function QuickEntryLines({
   const addNote = (line: WaitingScan) =>
     void work(line.id, async () => {
       // The only thing in Jot: saved, there is nothing to come back to, so it closes as a typed line's Save does.
-      const last = !!onClose && lines.length === 1;
+      const last = !!onClose && lines.length === 1 && door.rows.length === 0;
       const { words: text } = noteWords(line.found?.text ?? "");
       const actions = plainParts(text, new Date()).flatMap((part) => part.readings[0]!.actions);
       const saved = await runActions(getSync(), group.id, actions);
@@ -295,13 +359,20 @@ export default function QuickEntryLines({
       }
       markAdded(line.id, action);
       setSaid(action.label);
-      onBack();
+      // From its step: on to the walk's next, or back to Jot.
+      next();
     });
 
   /** Opens a line's check, its rows weighed against what the group has at this moment. */
   const check = (line: WaitingScan, on: Walk | null) => {
     const match = toCheck(line);
-    if (!match) return setWalk(null);
+    if (!match) {
+      // Words no reader takes have a step all the same: to read them, read them another way, or add them.
+      // A saved note read again is no step of a walk, yet its row opens the same step, to read it another way.
+      if (!line.found || line.added || line.removed || line.refused) return setWalk(null);
+      setChecking({ id: line.id, kind: "note" });
+      return setWalk(on);
+    }
     const pages = line.found?.pages;
     return work(line.id, async () => {
       const contacts = async () =>
@@ -361,20 +432,41 @@ export default function QuickEntryLines({
     queueMicrotask(open);
     return onAskedCheck(open);
   }, [ready]);
-  /** This one is saved or skipped: the walk's next opens, or Jot is back. */
-  const next = () => {
-    const at = walk ? walk.at + 1 : 0;
-    const line = walk && lines.find((one) => one.id === walk.ids[at]);
-    if (!line) return leave();
+  /** Opens a walk's step: the devices' one check, or a line's; past the last, Jot is back. */
+  const go = (on: Walk): void => {
+    const step = on.steps[on.at];
+    const rest = on.at + 1 < on.steps.length;
+    const onward = (): void => go({ ...on, at: on.at + 1 });
     setChecking(null);
-    void check(line, { ...walk, at });
+    if (step === undefined) return leave();
+    if (step === "devices") {
+      setWalk(on);
+      return door.onCheck({
+        step: on.steps.length > 1 ? { at: on.at + 1, of: on.steps.length } : undefined,
+        onNext: onward,
+        onSkip: rest ? onward : undefined,
+        onCancel: leave,
+      });
+    }
+    // As it stands now: a step before it may have changed it, or taken it away.
+    const line = scansNow().find((one) => one.id === step);
+    if (!line || !opens(line)) return onward();
+    void check(line, on);
+  };
+  /** This one is saved or skipped: the walk's next opens, or Jot is back. */
+  const next = () => (walk ? go({ ...walk, at: walk.at + 1 }) : leave());
+  /** Everything that waits, walked from the first: the scanner's Done, and "Check all". */
+  const checkAll = () => {
+    const steps = stepsNow();
+    if (steps.length) go({ steps, at: 0 });
+    else onBack();
   };
 
   /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
   const readOver = async (line: WaitingScan, as: ReadAs) => {
     setChecking(null);
     const read = await readAs(line, as);
-    if (read && toCheck(read)) return void check(read, walk);
+    if (read && opens(read)) return void check(read, walk);
     leave();
   };
 
@@ -401,16 +493,16 @@ export default function QuickEntryLines({
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {
     key: `${checking.id}-${checking.kind}`,
-    step: walk ? { at: walk.at + 1, of: walk.ids.length } : undefined,
+    step: walk && walk.steps.length > 1 ? { at: walk.at + 1, of: walk.steps.length } : undefined,
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
-      keepRows(checking.id, checking.kind, rows, day),
+      checking.kind !== "note" && keepRows(checking.id, checking.kind, rows, day),
     shown: (action: { id: string; label: string }) => {
       offered.current = null;
       markAdded(checking.id, action);
       setSaid(action.label);
     },
     onSaved: next,
-    onSkip: walk && walk.at + 1 < walk.ids.length ? next : undefined,
+    onSkip: walk && walk.at + 1 < walk.steps.length ? next : undefined,
     onCancel: (worked?: boolean) => {
       // A list of what a note names, asked for and not wanted: the note's line offers it again. One whose
       // rows were ticked or typed in is the person's work: its line waits as it was left.
@@ -430,126 +522,146 @@ export default function QuickEntryLines({
   };
   /** The rows this kind's check was left with: kept by its own kind, so they are that kind's. */
   const kept = <Key extends string>() =>
-    checking ? (inCheck?.kept?.[checking.kind] as readonly ReviewRow<Key>[] | undefined) : undefined;
+    checking && checking.kind !== "note"
+      ? (inCheck?.kept?.[checking.kind] as readonly ReviewRow<Key>[] | undefined)
+      : undefined;
+
+  /** A line as the scanner's list draws it: the same row, the same tap, the same x. */
+  const keptOf = (one: WaitingScan): ScanKept => ({
+    id: one.id,
+    icon: lineIcon(one.as),
+    name: words(one).title,
+    under: words(one).under,
+    says: t(`another.kept.${one.as}`),
+    doubt: lineDoubt(one),
+    busy: busy.includes(one.id),
+    onOpen: () => void check(one, null),
+    remove: { label: t("jot.remove", { name: words(one).title }), onPress: () => removeScan(one.id, true) },
+    ...(one.removed && {
+      gone: { said: t("jot.removed", { name: words(one).title }), onUndo: () => removeScan(one.id, false) },
+    }),
+  });
+  const deviceLead = (row: DisplayRow) => <PhotoLead url={row.url} reading={row.reading} />;
+  const deviceKept = (row: DisplayRow): ScanKept => ({
+    id: `device-${row.id}`,
+    icon: deviceLead(row),
+    name: row.name,
+    under: row.under,
+    says: t("kind.example.device"),
+    doubt: row.doubt,
+    onOpen: () => door.onCheck(),
+    remove: { label: t("jot.remove", { name: row.name }), onPress: row.onRemove },
+    ...(row.gone && { gone: row.gone }),
+  });
 
   return (
     <div className="space-y-2">
-      {checkable.length > 1 && (
+      {waits > 1 && (
         <div className="flex items-center justify-between gap-2 pt-1">
           <p id={headingId} className="text-sm font-semibold">
-            {t("jot.waiting", { count: checkable.length })}
+            {t("jot.waiting", { count: waits })}
           </p>
-          <Button
-            variant="primary"
-            busy={busy.length > 0}
-            data-quick-check-all=""
-            onClick={() => void check(checkable[0]!, { ids: checkable.map((one) => one.id), at: 0 })}
-          >
-            {t("jot.checkAll", { count: checkable.length })}
+          <Button variant="primary" busy={busy.length > 0} data-quick-check-all="" onClick={checkAll}>
+            {t("jot.checkAll")}
           </Button>
         </div>
       )}
       {/*
-        Devices' screens are read by their own reader, which outlives the scanner: photos taken there wait in its
-        strip, in the scanner while it is up and here once it has closed, until their one check saves them.
+        A check opened from the scanner, a line's or the devices', takes its place; closed, the scanner is
+        back. Beside a running camera the check would not be seen: the page is hidden but for the scanner.
       */}
-      <DisplayScan
-        kinds={displayKinds}
-        save={(readings) => addScannedVitals(getSync(), group.id, readings)}
-        aside={devicesOf}
-        // From the strip in Jot's lines no camera is up: "Take another" opens the scanner (B-3991).
-        onAnother={() => void (camera ?? startScan(group.id, userId))}
-      >
-        {(_open, door) => (
-          <>
-            {!camera && door.count > 0 && <div data-quick-devices="">{door.strip}</div>}
-            {/*
-              A check opened from the scanner, a line's or the devices', takes its place; closed, the scanner is
-              back. Beside a running camera the check would not be seen: the page is hidden but for the scanner.
-            */}
-            {camera && !checking && !door.checking && passRows !== NOT_YET && (
-              <ScanScreen
-                // One screen for the scans made one after another: the camera stays on between them.
-                key="camera"
-                readers={all}
-                takesWords
-                pastes={false}
-                words={{
-                  title: t("jot.title"),
-                  sheet: t("jot.sheet"),
-                  how: t("jot.how"),
-                  nothing: t("jot.nothing"),
-                  loading: t("medication.loading"),
-                }}
-                loading={loading}
-                device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
-                another={{
-                  // Jot's own waiting lines, made compact: the same words, the same icon, one tap to the same check.
-                  kept: shown
-                    .filter((one) => one.found && !one.added && !one.removed)
-                    .map((one) => ({
-                      id: one.id,
-                      icon: lineIcon(one.as, "sm"),
-                      name: words(one).title,
-                      under: words(one).under,
-                      says: t(`another.kept.${one.as}`),
-                      onOpen: () => void check(one, null),
-                    })),
-                  onAll: () => {
-                    endScan(camera.id);
-                    onBack();
-                  },
-                  readAs: newest?.found && (
-                    <ReadAsMenu
-                      as={newest.as}
-                      ways={waysOf(newest)}
-                      disabled={busy.includes(newest.id)}
-                      onChange={(as) => void readAs(newest, as as ReadAs)}
-                    />
-                  ),
-                  onRetake: () => newest && endScan(newest.id),
-                  onDone: (found) => {
-                    // The next one's line first: the camera's screen never finds itself without one.
-                    startScan(group.id, userId);
-                    keepScan(camera.id, found);
-                  },
-                }}
-                onDone={(found) => {
-                  keepScan(camera.id, found);
-                  onBack();
-                }}
-                onCancel={() => {
-                  // The devices' photos go with it, behind a toast whose Undo opens the scanner on them again
-                  // (B-3989).
-                  door.onCancel(() => void startScan(group.id, userId));
-                  endScan(camera.id);
-                  onBack();
-                }}
+      {camera && !checking && !door.checking && passRows !== NOT_YET && (
+        <ScanScreen
+          // One screen for the scans made one after another: the camera stays on between them.
+          key="camera"
+          readers={all}
+          takesWords
+          pastes={false}
+          words={{
+            title: t("jot.title"),
+            sheet: t("jot.sheet"),
+            how: t("jot.how"),
+            nothing: t("jot.nothing"),
+            loading: t("medication.loading"),
+          }}
+          loading={loading}
+          device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
+          another={{
+            // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
+            kept: listed.flatMap(({ line, device }) =>
+              device ? [deviceKept(device)] : line && line.found && !line.added ? [keptOf(line)] : [],
+            ),
+            // Done: the scanner closes on one walk through everything that waits (the devices' readings first).
+            onAll: () => {
+              endScan(camera.id);
+              checkAll();
+            },
+            readAs: newest?.found && (
+              <ReadAsMenu
+                as={newest.as}
+                ways={waysOf(newest)}
+                disabled={busy.includes(newest.id)}
+                onChange={(as) => void readAs(newest, as as ReadAs)}
               />
-            )}
-          </>
-        )}
-      </DisplayScan>
-      {shown.length > 0 && (
-        <ul className="space-y-2" aria-label={t("jot.lines")} data-quick-lines="">
-          {shown.map((line) => (
-            <QuickEntryLine
-              key={line.id}
-              line={line}
-              ways={waysOf(line)}
-              busy={busy.includes(line.id)}
-              primary={checkable.length < 2}
-              failed={failed?.id === line.id ? failed.why : undefined}
-              onReadAs={(as) => void readAs(line, as)}
-              onCheck={() => void check(line, null)}
-              onAddNote={() => addNote(line)}
-              onReadNote={() =>
-                startScan(group.id, userId, { text: line.found?.text ?? "" }, { saved: true })
-              }
-              named={namedLine(line) ? 0 : (namedIn(line)?.count ?? 0)}
-              onList={() => checkNamed(line)}
-            />
-          ))}
+            ),
+            onRetake: () => newest && endScan(newest.id),
+            onDone: (found) => {
+              // The next one's line first: the camera's screen never finds itself without one.
+              startScan(group.id, userId);
+              keepScan(camera.id, found);
+            },
+          }}
+          onDone={(found) => {
+            keepScan(camera.id, found);
+            // With what is in hand kept, everything that waits is walked, this one among it.
+            checkAll();
+          }}
+          onCancel={() => {
+            // What was kept stays, a device's photo as any other row: each has its own x, with Undo.
+            endScan(camera.id);
+            onBack();
+          }}
+        />
+      )}
+      {listed.length > 0 && (
+        <ul
+          className="border-base-300 divide-base-300 bg-base-100 rounded-box divide-y overflow-hidden border"
+          aria-label={t("jot.lines")}
+          data-quick-lines=""
+        >
+          {listed.map(({ line, device }) =>
+            device ? (
+              <li key={`device-${device.id}`} data-quick-line="device" data-quick-device={device.id}>
+                {device.gone ? (
+                  <ScanRowGone said={device.gone.said} onUndo={device.gone.onUndo} />
+                ) : (
+                  <ScanRow
+                    lead={deviceLead(device)}
+                    name={device.name}
+                    under={device.under}
+                    doubt={device.doubt}
+                    onOpen={() => door.onCheck()}
+                    remove={{ label: t("jot.remove", { name: device.name }), onPress: device.onRemove }}
+                  />
+                )}
+              </li>
+            ) : (
+              line && (
+                <QuickEntryLine
+                  key={line.id}
+                  line={line}
+                  busy={busy.includes(line.id)}
+                  failed={
+                    failed && failed.id === line.id && checking?.id !== line.id ? failed.why : undefined
+                  }
+                  onOpen={() => void check(line, null)}
+                  onReadNote={() =>
+                    startScan(group.id, userId, { text: line.found?.text ?? "" }, { saved: true })
+                  }
+                />
+              )
+            ),
+          )}
         </ul>
       )}
       <p role="status" className="sr-only" data-quick-lines-said="">
@@ -563,6 +675,26 @@ export default function QuickEntryLines({
             onCancel={() => asksNotice.forEach((one) => endScan(one.id))}
           />
         </ScanDialog>
+      )}
+      {review && checking.kind === "note" && (
+        <QuickEntryNote
+          key={review.key}
+          line={inCheck}
+          ways={waysOf(inCheck)}
+          busy={busy.includes(inCheck.id)}
+          failed={failed?.id === inCheck.id ? failed.why : undefined}
+          step={review.step}
+          named={namedLine(inCheck) ? 0 : (namedIn(inCheck)?.count ?? 0)}
+          onReadAs={(as) => void readOver(inCheck, as)}
+          onAdd={() => addNote(inCheck)}
+          onList={() => {
+            setChecking(null);
+            setWalk(null);
+            checkNamed(inCheck);
+          }}
+          onSkip={review.onSkip}
+          onCancel={leave}
+        />
       )}
       {review && checking.kind === "medicationLabel" && (
         <MedicationLabelCheck
@@ -593,6 +725,22 @@ export default function QuickEntryLines({
           key={review.key}
           kept={kept()}
           keptDay={inCheck.keptDay?.labResults}
+          // The report's own PDF may be kept with what it makes: asked here, with the report in view.
+          extra={
+            canKeepPdf(inCheck) &&
+            !onDemo() && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={!!inCheck.keepPdf}
+                  data-quick-keep-pdf=""
+                  onChange={(e) => tickPdf(inCheck.id, e.target.checked)}
+                />
+                <span>{t("jot.keepPdf")}</span>
+              </label>
+            )
+          }
           listed={checking.listed}
           today={checking.today}
           save={(plan, left) =>
