@@ -1,6 +1,6 @@
 import type { DisplayField, DisplayKind, DisplayUnit } from "@caretook/data/domain";
 
-import { DISPLAY_ASKS, displayKind, kindAnswersAgree, nameDisplay } from "@caretook/data/domain";
+import { DISPLAY_ASKS, displayKind, nameDisplay, thirdListOwed } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import type { FlagName } from "~/lib/app-shell/flags";
 
@@ -11,13 +11,14 @@ import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native
 import { uprightJpeg } from "./displayPicture";
 
 // A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
-// which kind it is (asked twice, a third time when the two differ), then its numbers (listed three times), named
-// by the rules (displayNamer.ts in the data package), which offer a number only when all three lists agree.
+// which kind it is (asked once, and not at all where the place or the words round the screen say), then its
+// numbers (listed twice, a third time where the rules ask for it: `thirdListOwed`), named by the rules
+// (displayNamer.ts in the data package), which offer a number only when every list agrees.
 // The picture is held by the phone only for the asks, and let go in every ending. Nothing here is kept, sent or
 // logged, and nothing is saved: a reading goes to a check, beside its photo, first.
 
-/** How many times the numbers are listed: every one must agree. */
-export const LIST_ASKS = DISPLAY_ASKS.list;
+/** How many times the numbers are listed at most: every list must agree. */
+export const LIST_ASKS = DISPLAY_ASKS.most;
 
 /** What the rules made of the answers: `look` are the fields left for the person; `unit` a temperature's. */
 export type DisplayNamed = {
@@ -36,12 +37,16 @@ export type DisplayRead =
   | { kind: null; answers: [] }
   | { failed: true };
 
-export type ReadOptions = { known?: DisplayKind; kinds?: readonly DisplayKind[] };
+/**
+ * `known`: the place or the person says which device, and nothing asks. `seen`: the words round its screen
+ * named it (a cuff's SYSTOLIC), so the kind is asked only if nothing of that kind is then named.
+ */
+export type ReadOptions = { known?: DisplayKind; seen?: DisplayKind | null; kinds?: readonly DisplayKind[] };
 
 /** The phone holds one picture: reads take their turn. */
 let turn: Promise<unknown> = Promise.resolve();
 
-async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<DisplayRead> {
+async function read(picture: Blob, { known, seen, kinds }: ReadOptions): Promise<DisplayRead> {
   let base64: string;
   try {
     base64 = await uprightJpeg(picture);
@@ -50,18 +55,35 @@ async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<Displ
   }
   try {
     if (!(await holdPicture(base64))) return { failed: true };
-    let kind = known ?? null;
-    if (!kind) {
+    /** The model's own word for the kind, of those read here. */
+    const askKind = async () => {
       const said: (string | null)[] = [];
       for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) said.push(await askPicture("kind"));
-      if (!kindAnswersAgree(said)) said.push(await askPicture("kind"));
-      kind = displayKind(said);
-      if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
-    }
+      const kind = displayKind(said);
+      return kind && (!kinds || kinds.includes(kind)) ? kind : null;
+    };
+    const byWords = !known && seen && (!kinds || kinds.includes(seen)) ? seen : null;
+    let kind = known ?? byWords ?? (await askKind());
+    if (!kind) return { kind: null, answers: [] };
     const answers: (string | null)[] = [];
-    for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await askPicture("list"));
+    for (let ask = 0; ask < DISPLAY_ASKS.list; ask += 1) answers.push(await askPicture("list"));
+    const third = async (as: DisplayKind) => {
+      if (answers.length < LIST_ASKS && thirdListOwed(as, answers)) answers.push(await askPicture("list"));
+    };
+    await third(kind);
     if (answers.every((answer) => answer === null)) return { failed: true };
-    return { kind, answers, named: nameDisplay(kind, answers) };
+    let named = nameDisplay(kind, answers);
+    // The words named a kind none of whose numbers the lists then give: the model is asked after all, and the
+    // same lists named as what it says. Where it can't say, the words' kind stands, its numbers left to type.
+    if (byWords && !Object.keys(named.values).length) {
+      const said = await askKind();
+      if (said && said !== kind) {
+        kind = said;
+        await third(kind);
+        named = nameDisplay(kind, answers);
+      }
+    }
+    return { kind, answers, named };
   } catch {
     return { failed: true };
   } finally {

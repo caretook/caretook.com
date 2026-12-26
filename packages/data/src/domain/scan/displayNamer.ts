@@ -398,25 +398,43 @@ const KG_PER_LB = 0.45359237;
 const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
 
 /**
- * How often a photo is asked each question: the kind twice (once more when those differ), the list three times
- * (the card's promise: a number is offered only when all three lists name it the same).
+ * How often a photo is asked each question: the kind once, the list twice, and a third time (`most`) only
+ * where `thirdListOwed` says so. On the kept sets (2026-12-26, 77 photos) the second kind answer never differed
+ * from the first, and a third list that followed two naming the same changed no cuff's, oximeter's or
+ * thermometer's reading for the worse; a scale's did, so a scale keeps three.
  * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
-export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
+export const DISPLAY_ASKS = { kind: 1, list: 2, most: 3 } as const;
+/** What a set's read keeps of each photo, more than the app asks, so a change to the asks is scored on kept answers. */
+export const DISPLAY_ASKS_KEPT = { kind: 2, list: 3 } as const;
+
+/**
+ * Whether the numbers are listed a third time, after two: always for a scale; else only when the two, each by
+ * itself, name different values or units (one that failed names nothing, so it differs from one that named).
+ */
+export function thirdListOwed(kind: DisplayKind, answers: readonly (string | null)[]): boolean {
+  if (kind === "scale") return true;
+  const [first, second] = answers.slice(0, 2).map((answer) => nameDisplay(kind, [answer]));
+  if (!first || !second) return true;
+  const fields = DISPLAY_FIELDS[kind];
+  return first.unit !== second.unit || fields.some((name) => first.values[name] !== second.values[name]);
+}
 
 /** Whether the kind's answers all say the same, so no further ask is made. */
 export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>
   new Set(answers.map((answer) => answer?.trim().toLowerCase())).size <= 1;
 
 /**
- * Which kind the model's kind answers say: a kind at least two answers name, as long as no answer names another
- * of the kinds; else `null`. An ask that failed is `null` and names nothing.
+ * Which kind the model's kind answers say: a kind at least two answers name (the one answer, where only one was
+ * asked), as long as no answer names another of the kinds; else `null`. An ask that failed is `null` and names
+ * nothing.
  */
 export function displayKind(answers: readonly (string | null)[]): DisplayKind | null {
   const said = answers.map((answer) => answer?.trim().toLowerCase());
   const named = KINDS.filter((kind) => said.includes(kind));
   const [kind] = named;
-  return named.length === 1 && kind && said.filter((one) => one === kind).length >= 2 ? kind : null;
+  const needed = Math.min(2, said.length);
+  return named.length === 1 && kind && said.filter((one) => one === kind).length >= needed ? kind : null;
 }
 
 /**

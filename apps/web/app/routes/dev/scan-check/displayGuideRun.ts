@@ -2,7 +2,14 @@ import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 import type { SetRun } from "./displaySetRun";
 
-import { DISPLAY_ASKS, displayKind, kindAnswersAgree, nameDisplay } from "@caretook/data/domain";
+import {
+  DISPLAY_ASKS,
+  DISPLAY_ASKS_KEPT,
+  displayKind,
+  kindAnswersAgree,
+  nameDisplay,
+  thirdListOwed,
+} from "@caretook/data/domain";
 import { GUIDE_ANSWERS_ASKS, GUIDE_ANSWERS_KIND } from "./displaySetNames";
 
 // The label check's camera guide, as a measure of two cuts from one still (B-3472): which device it is is asked
@@ -37,10 +44,10 @@ export type GuideAnswers = {
 
 const texts = (runs: SetRun[]) => runs.map((one) => ("text" in one ? one.text : null));
 
-/** The kind asks as the app makes them: twice, and once more when those two differ. */
+/** The kind asks as a set's read keeps them: twice, and once more when those two differ. */
 async function kindRuns(run: () => Promise<SetRun>): Promise<SetRun[]> {
   const runs: SetRun[] = [];
-  for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) runs.push(await run());
+  for (let ask = 0; ask < DISPLAY_ASKS_KEPT.kind; ask += 1) runs.push(await run());
   if (!kindAnswersAgree(texts(runs))) runs.push(await run());
   return runs;
 }
@@ -80,7 +87,8 @@ export async function readGuide(
   } finally {
     await asker.drop();
   }
-  const named = displayKind(texts(cuts.wide ? wideKindRuns : tightKindRuns));
+  // The app's own asks of the ones kept: the first kind answer, two lists and a third only where owed.
+  const named = displayKind(texts(cuts.wide ? wideKindRuns : tightKindRuns).slice(0, DISPLAY_ASKS.kind));
   const readAs = named && kinds.includes(named) ? named : null;
   const said: GuideAnswers = {
     kind: GUIDE_ANSWERS_KIND,
@@ -90,7 +98,13 @@ export async function readGuide(
     listRuns,
     readAs,
   };
-  const answers = texts(listRuns).slice(0, DISPLAY_ASKS.list);
+  const lists = texts(listRuns);
+  const answers = lists.slice(
+    0,
+    readAs && !thirdListOwed(readAs, lists.slice(0, DISPLAY_ASKS.list))
+      ? DISPLAY_ASKS.list
+      : DISPLAY_ASKS.most,
+  );
   if (!held || !answers.length || answers.every((one) => one === null))
     return { said, read: { failed: true } };
   if (!readAs) return { said, read: { kind: null, answers: [] } };

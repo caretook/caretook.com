@@ -85,7 +85,8 @@ export type ScanAnother<Kind extends string> = {
  * seam to it. A photo nothing here places, or any photo once the person said "Device", goes to `onPhoto`.
  */
 export type ScanDevice = {
-  onPhoto: (picture: Blob) => void;
+  /** `seen`: the device its own words named, where they did: its reader then need not ask which it is. */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
   /** How many photos wait for their check. The place lists them among what it holds (`ScanAnother.kept`). */
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */

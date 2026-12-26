@@ -33,12 +33,16 @@ vi.mock("@powersync/capacitor", async () => ({
 const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
   reads: [] as ((said: DisplayRead) => void)[],
+  seen: [] as unknown[],
 }));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayKinds: () => phone.kinds,
   useDisplayMissing: () => null,
-  readDisplay: () => new Promise<DisplayRead>((answer) => phone.reads.push(answer)),
+  readDisplay: (_picture: Blob, options?: { seen?: unknown }) => {
+    phone.seen.push(options?.seen);
+    return new Promise<DisplayRead>((answer) => phone.reads.push(answer));
+  },
 }));
 
 const BOTH: readonly DisplayKind[] = ["cuff", "oximeter"];
@@ -110,6 +114,7 @@ beforeEach(() => {
   dropWaitingScans();
   dropDisplaysAside();
   phone.reads = [];
+  phone.seen = [];
 });
 
 test("a device's photo on Jot's scanner is a row there and, the scanner closed, in Jot's list; its tap opens the check and one Save saves it", async () => {
@@ -248,6 +253,8 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
   expect(phone.reads).toHaveLength(20);
+  // The words in view named a cuff: the reader is told, and need not ask the model which device it is.
+  expect(new Set(phone.seen)).toEqual(new Set(["cuff"]));
 });
 
 test("a printed list that names a pressure and a pulse is a page in view, never a device by those words", async () => {

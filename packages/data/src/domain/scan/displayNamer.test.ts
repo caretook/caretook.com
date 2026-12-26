@@ -7,6 +7,7 @@ import {
   type DisplayField,
   displayKind,
   kindAnswersAgree,
+  thirdListOwed,
   displayReadings,
   nameAnswer,
   nameDisplay,
@@ -204,10 +205,26 @@ describe("the kind", () => {
     expect(displayKind(["cuff", null, "cuff"])).toBe("cuff");
   });
 
+  it("takes the one answer where only one was asked", () => {
+    expect(displayKind(["cuff"])).toBe("cuff");
+    expect(displayKind([" Scale\n"])).toBe("scale");
+    expect(displayKind(["other"])).toBeNull();
+    expect(displayKind([null])).toBeNull();
+  });
+
+  it("owes a third list only when the first two name different things, and always for a scale", () => {
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n72"])).toBe(false);
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n77"])).toBe(true);
+    expect(thirdListOwed("cuff", ["120\n80\n72", null])).toBe(true);
+    expect(thirdListOwed("thermometer", ["98.6 F", "98.6 F"])).toBe(false);
+    expect(thirdListOwed("thermometer", ["98.6", "36.6"])).toBe(true);
+    expect(thirdListOwed("oximeter", ["97\n64", "97\n64"])).toBe(false);
+    expect(thirdListOwed("scale", ["70.5 kg", "70.5 kg"])).toBe(true);
+  });
+
   it("takes none when they differ, or name another thing", () => {
     expect(displayKind(["cuff", "oximeter"])).toBeNull();
     expect(displayKind(["cuff", "oximeter", "cuff"])).toBeNull();
-    expect(displayKind(["cuff"])).toBeNull();
     expect(displayKind(["cuff", null])).toBeNull();
     expect(displayKind(["glucose meter", "glucose meter"])).toBeNull();
     expect(displayKind(["other", "other"])).toBeNull();

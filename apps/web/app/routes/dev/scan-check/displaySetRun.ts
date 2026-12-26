@@ -1,4 +1,4 @@
-import { DISPLAY_ASKS, kindAnswersAgree } from "@caretook/data/domain";
+import { DISPLAY_ASKS_KEPT, kindAnswersAgree } from "@caretook/data/domain";
 import {
   DISPLAY_ANSWERS_ASKS,
   DISPLAY_ANSWERS_KIND,
@@ -123,8 +123,8 @@ export async function readSet(
           done.unread += 1;
           continue;
         }
-        for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) kindRuns.push(await run("kind"));
-        // As the app does: once more when those differ, so the scorer has the answer the app would have had.
+        for (let ask = 0; ask < DISPLAY_ASKS_KEPT.kind; ask += 1) kindRuns.push(await run("kind"));
+        // Once more when those differ: kept, so a change to the app's asks can be scored without a new read.
         if (!kindAnswersAgree(kindRuns.map((one) => ("text" in one ? one.text : null))))
           kindRuns.push(await run("kind"));
         for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
