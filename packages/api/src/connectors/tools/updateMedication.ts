@@ -13,7 +13,7 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
-  medicationTypeZSchema,
+  MEDICATION_TYPES,
   newError,
   normalizeSchedule,
   scheduleText,
@@ -55,9 +55,11 @@ const input = z.object({
   dose: text(MEDICATION_LIMITS.dose, 'The usual dose each time: "2 tablets".'),
   directions: text(MEDICATION_LIMITS.directions, 'How to take it: "With food".'),
   reason: text(MEDICATION_LIMITS.reason, 'What it\'s for: "Blood pressure".'),
-  type: medicationTypeZSchema
+  type: z
+    .enum(MEDICATION_TYPES)
+    .nullable()
     .optional()
-    .describe("prescription, otc (over the counter), supplement or other."),
+    .describe("prescription, otc (over the counter), supplement or other; null clears it."),
   startedOn: day("The day it was started"),
   prescriberId: z
     .uuid()

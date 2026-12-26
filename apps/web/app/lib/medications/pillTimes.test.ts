@@ -1,8 +1,9 @@
 import type { PassLike } from "@caretook/data/schema";
 
+import { medications } from "@caretook/data/i18n";
 import { expect, it } from "vitest";
-
-import { pillChoice, pillSlots } from "./pillTimes";
+import spanish from "../../../../../packages/data/src/i18n/es/medications";
+import { PILL_NAMES, PILLS, pillChoice, pillSlots } from "./pillTimes";
 
 const LABELS = { morning: "Morning", noon: "Noon", evening: "Evening", bedtime: "Bedtime" };
 const pass = (id: string, name: string, time: string, more: Partial<PassLike> = {}): PassLike => ({
@@ -70,4 +71,9 @@ it("shows a schedule as times of day only when they say all of it", () => {
       GROUP,
     ),
   ).toBeNull();
+});
+
+it("knows each time of day by its name in every language's catalog", () => {
+  for (const pill of PILLS)
+    expect(PILL_NAMES[pill]).toEqual([medications.text.pills[pill], spanish.text.pills[pill]]);
 });

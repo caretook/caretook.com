@@ -42,7 +42,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const { input, added, slotRows, conditionIds } = medicationFromForm(form);
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
-  const result = await createMedication(db, group.id, input, added, { requireType: true });
+  const result = await createMedication(db, group.id, input, added);
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   await saveHeldTags(db, group.id, "medication", [result.id], form);

@@ -9,7 +9,7 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
-  medicationTypeZSchema,
+  MEDICATION_TYPES,
   newError,
   newItemPreview,
   normalizeSchedule,
@@ -50,9 +50,12 @@ const input = z.object({
     .min(1)
     .max(MEDICATION_LIMITS.name)
     .describe('The medication\'s name, as on the label: "Lisinopril", "Vitamin D3".'),
-  type: medicationTypeZSchema.describe(
-    "Required: prescription, otc (over the counter), supplement or other. Ask the member when it isn't clear.",
-  ),
+  type: z
+    .enum(MEDICATION_TYPES)
+    .optional()
+    .describe(
+      "prescription, otc (over the counter), supplement or other. Leave it out when it isn't clear: a medication needs no type.",
+    ),
   strength: text(MEDICATION_LIMITS.strength, 'The strength: "10 mg", "500 mg/5 mL".'),
   form: z.enum(MEDICATION_FORMS).optional().describe("Its form."),
   dose: text(MEDICATION_LIMITS.dose, 'The usual dose each time: "1 tablet", "5 mL".'),

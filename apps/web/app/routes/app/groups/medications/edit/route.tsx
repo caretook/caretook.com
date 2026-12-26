@@ -108,9 +108,7 @@ export async function clientAction({
   if (badConditions) return badConditions;
   // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
   const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
-  const result = await updateMedication(db, params.medicationId, input, added, {
-    requireType: true,
-  });
+  const result = await updateMedication(db, params.medicationId, input, added);
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
   const before = row && toMedication(row);

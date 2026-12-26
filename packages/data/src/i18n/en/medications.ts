@@ -113,6 +113,16 @@ export const medications = defineNamespace("medications", {
       none: "No pharmacies match",
     },
   },
+  // When it's taken, as times of day to tap: each is a med time's name too (`pillTimes.ts` holds them in every language).
+  pills: {
+    title: "When it's taken",
+    morning: "Morning",
+    noon: "Noon",
+    evening: "Evening",
+    bedtime: "Bedtime",
+    asNeeded: "As needed",
+    help: "Pick any that fit. Exact times can be set later.",
+  },
   schedule: {
     title: "Schedule",
     scheduled: "At set times",

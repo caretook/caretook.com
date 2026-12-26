@@ -111,6 +111,15 @@ export default {
         none: "Ninguna farmacia coincide",
       },
     },
+    pills: {
+      title: "Cuándo se toma",
+      morning: "Mañana",
+      noon: "Mediodía",
+      evening: "Noche",
+      bedtime: "Al acostarse",
+      asNeeded: "Según se necesite",
+      help: "Elige las que correspondan. Las horas exactas se pueden fijar después.",
+    },
     schedule: {
       title: "Horario",
       scheduled: "A horas fijas",
