@@ -50,10 +50,11 @@ test("a plain amount is read, whatever else the line tells", () => {
   expect(wrong).toEqual([]);
 });
 
-test("an amount with a half is read whole or asked for", () => {
-  const wrong = [...around, "a day", "the usual", "slowly", "and a nap", "room 4", "to be safe"].flatMap(
-    (rest) =>
-      ["1 1/2", "1½", "1-1/2", "one and a half", "1 and 1/2"].flatMap((amount) =>
+test.each(["1 1/2", "1½", "1-1/2", "one and a half", "1 and 1/2"])(
+  "an amount with a half is read whole or asked for: %s",
+  (amount) => {
+    const wrong = [...around, "a day", "the usual", "slowly", "and a nap", "room 4", "to be safe"].flatMap(
+      (rest) =>
         [
           `gave metformin ${amount} tablets ${rest}`,
           `gave ${amount} tablets of metformin ${rest}`,
@@ -65,10 +66,10 @@ test("an amount with a half is read whole or asked for", () => {
             more.length > 0 || dose?.[0] !== MET || ![`${amount} tablets`, "asks"].includes(dose[1] ?? "")
           );
         }),
-      ),
-  );
-  expect(wrong).toEqual([]);
-});
+    );
+    expect(wrong).toEqual([]);
+  },
+);
 
 test("a range, or a half given besides, is asked for", () => {
   const ranges = [
@@ -258,6 +259,10 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
   for (const drink of [
     "and 240 ml water",
     ", 30 ml water",
+    "with 100 ml orange juice",
+    "and 100 ml cold water",
+    "with 200 ml ginger ale",
+    "then 60 ml flush",
     "30 ml water flush",
     "1 tbsp applesauce",
     "and 45 g lunch",
@@ -266,6 +271,16 @@ test("a liquid's measure is the dose, but for what it was taken with", () => {
     expect(amountOf(`gave lactulose 20 ml ${drink}`), drink).toBe("20 ml");
   }
   expect(amountOf("gave metformin with about 100 ml water")).toBe("2 tablets");
+  expect(amountOf("gave lactulose with 240 ml water")).toBe("15 ml");
+  for (const rest of [
+    "pm 5 ml spilled",
+    "bottle has 100 ml left",
+    "pm with 100 ml water",
+    "dinner with 240 ml of water",
+  ])
+    expect(["20 ml", null], rest).toContain(amountOf(`gave lactulose 20 ml ${rest}`));
+  // Nothing says which the 10 ml is: it stays what was typed.
+  expect(amountOf("gave metformin 10 ml water after")).toBe("10 ml");
   expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
 });
 
@@ -282,6 +297,19 @@ test("a reading said before its label is kept when a small number in words follo
     ...["220 glucose forty five carbs", "150 weight one hundred fifty two last week"],
   ])
     expect(vitals(line), line).toHaveLength(1);
+});
+
+test("two readings in a row each keep their own number, whatever number in words follows", () => {
+  const values = (line: string) =>
+    parseQuickEntry(line, context).parts.flatMap(({ readings: [top] }) =>
+      top!.actions.flatMap((action) =>
+        action.type === "logVital" ? action.readings.map((r) => ("value" in r ? r.value : null)) : [],
+      ),
+    );
+  expect(values("72 pulse 98 oxygen seventy percent")).toEqual([72, 98]);
+  expect(values("220 glucose 72 pulse ninety eight oxygen")).toEqual([220, 72]);
+  expect(values("98 oxygen 72 pulse sixty earlier")).toEqual([98, 72]);
+  expect(values("this morning 220 glucose forty five carbs")).toEqual([220]);
 });
 
 test("a later piece about doses to come, stock, meals or hours leaves a sure amount alone", () => {

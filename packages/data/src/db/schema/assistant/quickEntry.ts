@@ -1047,15 +1047,14 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     const least = o.type === "respiratoryRate" ? MIN_BREATHS : MIN_READING;
     const likely = spoken && spoken.value >= least;
     const before = readValueBefore(o.type, tokens, start, free, units);
-    // "98.6 temp seventy two pulse", "16 respirations nine pm": a likely reading standing on its own is this label's.
-    const lead = before ? (tokens[Math.min(...before.used) - 1]?.w ?? "") : "";
+    // "98.6 temp seventy two pulse", "16 respirations nine pm": a number that is a likely reading is this label's.
     const own =
       before &&
       "value" in before.reading &&
       (before.reading.value ?? 0) >= least &&
-      (!/^\p{L}/u.test(lead) || AMOUNT_UNITS.test(lead) || FILLER.has(lead)) &&
-      !toReading({ type: o.type, ...before, used: before.used }).warnings.some((w) => w.blocking);
-    if (likely && !own && !o.blank && !SPAN_OF_TIME.test(tokens[next + spoken.length]?.w ?? "")) continue;
+      !toReading({ type: o.type, ...before }).warnings.some((w) => w.blocking);
+    if (likely && before && !own && !o.blank && !SPAN_OF_TIME.test(tokens[next + spoken.length]?.w ?? ""))
+      continue;
     if (before) {
       add(labelled(o.type, o.label, before));
       continue;
@@ -2344,9 +2343,12 @@ const OTHER_THINGS = new Set(
 );
 /** A measure that is a drink's or a food's too, once one is named after it: "with 100 ml of water". */
 const SERVED = /^(?:ml|mls|cc|tsp|tbsp|teaspoons?|tablespoons?|cucharadas?|cucharaditas?|g|grams?)$/;
-/** What such a measure is of, with nothing else to say so. */
+/** What such a measure is of that is drunk or eaten: "with 100 ml cold water", "and 45 g carbs". */
 const SERVED_THINGS = new Set(
-  "water milk juice tea coffee soup applesauce pudding yogurt soda broth ensure honey".split(" "),
+  (
+    "water milk juice tea coffee soup applesauce pudding yogurt soda broth ensure honey ale cola smoothie shake " +
+    "gatorade pedialyte lemonade formula flush fluid fluids carb carbs agua leche jugo"
+  ).split(" "),
 );
 /** Words for the dose itself: "with a 30 ml dose". */
 const DOSE_WORDS = /^(?:doses?|dosage|tablets?|tabs?|pills?|capsules?|caps?)$/;
@@ -2374,15 +2376,11 @@ const NO_THING = new Set(
 );
 
 /**
- * Whether the number at `i` measures what a dose was taken with: "with 100 ml of water", "2 tbsp applesauce".
- * `counted`: the dose's own amount is said besides; `liquid`: it comes in such a measure itself.
+ * Whether the number at `i` measures what a dose was taken with, a drink or food named after it: "with 100 ml of
+ * orange juice", "in 2 tbsp applesauce", or with no such word where the dose's own amount is said besides
+ * (`counted`): "2 tablets and 240 ml water". Else it may be the dose ("10 ml, water after").
  */
-const isServed = (
-  tokens: readonly Token[],
-  i: number,
-  name: readonly number[],
-  { counted, liquid }: { counted: boolean; liquid: boolean },
-) => {
+const isServed = (tokens: readonly Token[], i: number, name: readonly number[], counted: boolean) => {
   const word = (k: number) => tokens[k]?.w ?? "";
   if (!SERVED.test(word(i + 1))) return false;
   const of = /^(?:of|de)$/.test(word(i + 2)) ? i + 3 : i + 2;
@@ -2391,16 +2389,21 @@ const isServed = (
   // "30 ml milk of magnesia": the medication's own name, not milk.
   if (name.includes(of) && (!OTHER_THINGS.has(word(of)) || [1, 2].some((d) => name.includes(of + d))))
     return false;
-  // "240 ml of water", "2 tablets and 240 ml water"; "lactulose 20 ml juice" may be the dose, in juice.
-  if (SERVED_THINGS.has(word(of))) return of > i + 2 || counted || !liquid;
-  // "10 units and 45 g lunch"; "lactulose 20 ml lunch" is the dose, at lunch.
-  if (OTHER_THINGS.has(word(of)) && counted) return true;
-  // "with 100 ml ginger ale", never "with 20 ml po", "in 10 ml suspension".
-  const thing =
-    /^\p{L}/u.test(word(of)) &&
-    ![NO_THING, DOSE_FORM_WORDS, ROUTE_WORDS, EVERYDAY_NAMES].some((list) => list.has(word(of))) &&
-    !DOSE_WORDS.test(word(of));
-  return thing && !liquid && TAKEN_WITH.test(word(i - 1));
+  const plain = (k: number) =>
+    /^\p{L}/u.test(word(k)) && !NO_THING.has(word(k)) && !AMOUNT_UNITS.test(word(k));
+  // "cold water", "ginger ale": the drink one word on.
+  const drink = SERVED_THINGS.has(word(of)) || (plain(of) && SERVED_THINGS.has(word(of + 1)));
+  let lead = i - 1;
+  while (lead > i - 3 && /^(?:about|around|only|just|some|roughly|a)$/.test(word(lead))) lead--;
+  const taken = TAKEN_WITH.test(word(lead));
+  if (drink) return counted || taken || of > i + 2;
+  // "and 45 g lunch"; "20 ml lunch" may be a dose at lunch.
+  if (counted && /^g|^gram/.test(word(i + 1)) && MEAL_WORDS.has(word(of))) return true;
+  // "with 100 ml Fanta", never "with 20 ml po", "in 10 ml suspension", "with 20 ml mixed in juice".
+  const form = [DOSE_FORM_WORDS, ROUTE_WORDS, EVERYDAY_NAMES, OTHER_THINGS].some((list) =>
+    list.has(word(of)),
+  );
+  return counted && taken && plain(of) && !form && !DOSE_WORDS.test(word(of));
 };
 
 /** A span of time's unit: "5 or 10 minutes ago". */
@@ -2565,8 +2568,11 @@ const isOtherInDigits = (
     const often = k > i + 1 && /^(?:day|night|week|time)$/.test(word(k));
     if (!often) return true;
   }
-  if (apart && isServed(tokens, i, name, { counted: beside.length > name.length, liquid: false }))
-    return true;
+  if (apart && isServed(tokens, i, name, beside.length > name.length)) return true;
+  // "bottle has 100 ml left", not "2 drops left eye".
+  if (apart && beside.length > name.length && AMOUNT_UNITS.test(word(i + 1)) && !beside.includes(i + 1)) {
+    if (/^(?:left|remaining)$/.test(word(i + 2)) && (!word(i + 3) || NO_THING.has(word(i + 3)))) return true;
+  }
   if (
     isClockPart(
       tokens.map((token) => token.w),
@@ -3711,18 +3717,11 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   }
   const rest = s.free.filter((i) => !verbUsed.includes(i));
   // "with 240 ml of water": the water's measure is no dose.
-  const measures = rest.filter(
-    (i) => isNumberish(s.tokens, i) && AMOUNT_UNITS.test(s.tokens[i + 1]?.w ?? ""),
+  // "2 tylenol 240 ml water", "15 ml and 200 ml water": the dose's own amount is another number's.
+  const amounts = rest.filter(
+    (i) => isNumberish(s.tokens, i) && (AMOUNT_UNITS.test(s.tokens[i + 1]?.w ?? "") || nameWords.has(i + 1)),
   );
-  const liquid = matchMedications(s.context, s.tokens, [...nameWords]).some((m) =>
-    (m.item.dose ?? "")
-      .toLowerCase()
-      .split(/(?<=\d)(?=[a-z])|\s+/)
-      .some((w) => SERVED.test(w)),
-  );
-  const served = measures.filter((i) =>
-    isServed(s.tokens, i, [...nameWords], { counted: measures.length > 1, liquid }),
-  );
+  const served = amounts.filter((i) => isServed(s.tokens, i, [...nameWords], amounts.length > 1));
   const few = givenOf(s.tokens, rest, nameWords);
   const amountUsed = few
     ? [few.at, ...few.unit]
@@ -6798,7 +6797,7 @@ const restatedCount = (text: string) => {
 const MORE_WORDS = new Set(["another", "other", "extra", "more", "plus", "whole", "full"]);
 /** Words of a piece about doses to come, allowed or in stock, not one given: "can have 2 more at 8", "2 more left". */
 const NOT_GIVEN_NOW = new Set(
-  "will can may could should gonna going shall need needs remaining refill refills pharmacy next dropped spilled bottle picked".split(
+  "will can may could should gonna going shall need needs remaining refill refills pharmacy next dropped spilled bottle picked ordered".split(
     " ",
   ),
 );
@@ -6893,7 +6892,7 @@ const askLeftPart = (
         PUT_RIGHT.test(next) ||
         /^(?:was|were)$/.test(next));
     // "gave insulin 10 units and 45 g lunch".
-    if (isServed(tokens, i, [], { counted: true, liquid: false })) return false;
+    if (isServed(tokens, i, [], true)) return false;
     return (part || amount || extra || put) && !isOtherNumber(tokens, i, []);
   });
   if (!unread) return null;
