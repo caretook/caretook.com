@@ -29,7 +29,8 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
-import { jotMode, plainParts } from "~/lib/assistant/jotMode";
+import { jotMode } from "~/lib/assistant/jotMode";
+import { plainParts } from "~/lib/assistant/plainNote";
 import {
   buildCards,
   canSaveCards,
@@ -65,6 +66,9 @@ import { jotAbandoned, jotSaved } from "./jotUsage";
 /** Where quick entry's Undo is shown (`PassUndoStatus`'s `place`): in the box, under what was saved. */
 export const QUICK_ENTRY_UNDO = "quickEntry";
 
+/** A line begun before the box was there, and when it went from empty to typed (null: nothing typed). */
+export type QuickEntryStart = { text: string; startedAt: number | null };
+
 /** How long the cards wait after typing stops before they're announced. */
 const ANNOUNCE_DELAY_MS = 800;
 
@@ -86,6 +90,7 @@ export function useQuickEntry({
   reads,
   field,
   stay = false,
+  start,
   onSaved,
 }: {
   groupId: string;
@@ -96,6 +101,8 @@ export function useQuickEntry({
   field: RefObject<HTMLTextAreaElement | null>;
   /** Jot is used for more than this line (things wait under its box): Save opens no entry's page over them. */
   stay?: boolean;
+  /** What was typed before the box was there (`QuickEntrySheet`): its first line. */
+  start?: QuickEntryStart;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
 }) {
@@ -108,7 +115,7 @@ export function useQuickEntry({
   const words = useWords();
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
   const plain = jotMode(useLanguage()) === "plain";
-  const [text, setTextState] = useState("");
+  const [text, setTextState] = useState(start?.text ?? "");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
@@ -119,9 +126,9 @@ export function useQuickEntry({
   // The line's usage: when it last went from empty to typed (null while empty), and whether it was
   // handed on (an editor opened) rather than left. One object for the box's life, so its unmount reads the last.
   const typing = useRef<{ startedAt: number | null; handedOn: boolean; plain: boolean }>({
-    startedAt: null,
+    startedAt: start?.startedAt ?? null,
     handedOn: false,
-    plain: false,
+    plain: start ? plain : false,
   });
 
   const timeZone = group.recipient?.timeZone ?? deviceZone();
