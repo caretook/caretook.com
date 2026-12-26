@@ -373,7 +373,8 @@ async function fillGroup(page, tag) {
 
 async function sendGroup(page) {
   await page.locator('[data-new-group-form] button[type="submit"]').click();
-  await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
+  // On the web a new group's setup opens on the page that offers the app.
+  await page.waitForURL((url) => /\/setup\/app$/.test(url.pathname), { timeout: 20_000 });
 }
 
 const deleteGroups = (tag) =>
