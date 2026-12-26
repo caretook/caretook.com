@@ -1,6 +1,7 @@
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 
+import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { dropDisplaysAside } from "~/lib/scan/displayQueue";
@@ -223,4 +224,15 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
   expect(phone.reads).toHaveLength(20);
+});
+
+test("a printed list that names a pressure and a pulse is a page in view, never a device by those words", async () => {
+  await open(BOTH);
+  await expect.poll(() => capture.running).toBe(true);
+  const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+  capture.show({ lines: [...list.lines, { text: "Blood pressure mmHg" }, { text: "Pulse bpm" }] });
+  await expect
+    .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+    .toBe("page");
+  expect(document.querySelector("[data-scan-screen]")?.textContent).not.toContain("This looks like a device");
 });

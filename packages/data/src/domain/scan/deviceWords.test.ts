@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDevicePhoto, isDeviceWord, saysDevice, WORDY_PHOTO } from "./deviceWords";
+import { isDevicePhoto, isDeviceWord, saysDevice, showsName, WORDY_PHOTO } from "./deviceWords";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
 
 // Every word here is what a device or a label prints; every number is made up.
@@ -55,6 +55,29 @@ describe("isDevicePhoto", () => {
     expect(isDevicePhoto(front, "maybeLabel", true)).toBe(false);
     expect(isDevicePhoto(front, "maybeLabel", false)).toBe(true);
     expect(isDevicePhoto(front, "label", false)).toBe(false);
+  });
+});
+
+describe("showsName", () => {
+  const side = (...codes: string[]) => ({
+    ...text("TABLETS", "24 COUNT"),
+    barcodes: codes.map((value) => ({ value, kind: "upc" })),
+  });
+  it("holds for a name the photo prints, a listed name by its first word, and for no name at all", () => {
+    expect(showsName(side(), undefined)).toBe(true);
+    expect(showsName({ ...text("METOPROLOL SUCC ER", "25 MG"), barcodes: [] }, "Metoprolol succinate")).toBe(
+      true,
+    );
+  });
+  it("fails for a name nothing in the photo gives: a near one's", () => {
+    expect(showsName(side(), "Lisinopril")).toBe(false);
+  });
+  it("holds for a box's side that prints no name beside its barcode: the code named it", () => {
+    expect(showsName(side("000000000000"), "Lisinopril")).toBe(true);
+    // So such a photo, which only may be a label, stays the label reader's.
+    expect(
+      isDevicePhoto(side("000000000000"), "maybeLabel", showsName(side("000000000000"), "Lisinopril")),
+    ).toBe(false);
   });
 });
 

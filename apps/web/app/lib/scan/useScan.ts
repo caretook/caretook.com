@@ -12,6 +12,7 @@ import {
   saysDevice,
   scanLinesText,
   scanWords,
+  showsName,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -328,13 +329,26 @@ export function useScan<Kind extends string>({
     // view without them for a while: an empty or blurred view is the same device, moved.
     if (sorts && takesPicture && !kind?.byHand) {
       const seen = !!view.current && saysDevice(view.current);
-      if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name)) {
+      // A printed page names them too (a visit summary's "Pulse", "mmHg"): where a page's reader takes what is
+      // in view it is that page, asked about below as any page is, and never a device by its words.
+      const paged = () => {
+        // What is in view counts as gathered only once it is read up to this moment.
+        live.current.read(followed.target, at);
+        const most = whatIsIt(live.current.text(), readers)[0];
+        return !!most && !isOne(most);
+      };
+      if (seen && kind?.is !== "device" && !(kind?.is === "label" && reading.values.name) && !paged()) {
         deviceGone.current = null;
         clean();
         setKind({ is: "device", byHand: false });
         return setLines((now) => (now.length ? [] : now));
       }
       if (kind?.is === "device") {
+        // Taken for a device before a page's reader could say (what it reads with was on its way): a page now.
+        if (!(ticks.current++ % WEIGH_EVERY) && paged()) {
+          deviceGone.current = null;
+          return setKind(null);
+        }
         const others = !seen && !!view.current && scanWords(view.current).length >= FEW_WORDS;
         deviceGone.current = others ? (deviceGone.current ?? at) : null;
         if (deviceGone.current === null || at - deviceGone.current < CLEAR_MS)
@@ -501,10 +515,7 @@ export function useScan<Kind extends string>({
           : draft.maybe
             ? "maybeLabel"
             : "label";
-      const printed = scanLinesText(text).toLowerCase();
-      // A listed name is written out as listed ("succinate" for a label's SUCC): its first word is what shows.
-      const first = draft?.name?.toLowerCase().split(/\s+/)[0];
-      if (isDevicePhoto(text, taken, !first || printed.includes(first))) return toDevice();
+      if (isDevicePhoto(text, taken, showsName(text, draft?.name))) return toDevice();
     }
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept

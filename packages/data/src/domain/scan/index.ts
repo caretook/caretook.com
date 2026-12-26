@@ -105,5 +105,6 @@ export {
   type PhotoTaken,
   saysDevice,
   scanWords,
+  showsName,
   WORDY_PHOTO,
 } from "./deviceWords";

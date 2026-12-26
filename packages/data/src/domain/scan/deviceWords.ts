@@ -56,6 +56,18 @@ export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
 /**
+ * Whether a photo shows where a medicine's name read in it came from: printed in its words (a listed name is
+ * written out as listed, "succinate" for a label's SUCC, so its first word is what shows), or given by a
+ * product's barcode, which names a box that prints no name on that side. A name with neither was a near
+ * one's, corrected from some other word.
+ */
+export function showsName(text: Pick<ScanText, "lines" | "barcodes">, name: string | undefined): boolean {
+  const first = name?.toLowerCase().split(/\s+/)[0];
+  if (!first || text.barcodes.length > 0) return true;
+  return text.lines.some((line) => line.text.toLowerCase().includes(first));
+}
+
+/**
  * Whether a photo is a device's, to be read by the device reader and not for its words. A page's rows and a
  * label that is surely one are never a device. Device words say one. What only may be a label is none on a
  * name alone that the photo doesn't even print (`named`: whether it does): the name was a near one's. And a
