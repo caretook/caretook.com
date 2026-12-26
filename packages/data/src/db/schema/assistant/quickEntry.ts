@@ -745,7 +745,32 @@ const joinAmounts = (tokens: Token[], medications: readonly QuickEntryMedication
     read.push(...tokens.slice(at, from), { raw: raw.join(" "), w, joined: true });
     at = to;
   }
-  return [...read, ...tokens.slice(at)];
+  return joinBetween([...read, ...tokens.slice(at)], medications);
+};
+
+/**
+ * "between 10 and 12 units" beside a medication, read as the one range it is ("10-12"), so it asks for its amount
+ * wherever it stands. Only with its unit: "between 8 and 10" may be when.
+ */
+const joinBetween = (tokens: Token[], medications: readonly QuickEntryMedication[]): Token[] => {
+  const words = tokens.map((token) => token.w);
+  const numberAt = (i: number) => {
+    const w = words[i] ?? "";
+    if (w === "half") return { said: "1/2", length: 1 };
+    if (/^\d+(?:\.\d+)?$/.test(w) || /^(?:\d\/\d|\d*[½¼¾⅓⅔⅛])$/.test(w)) return { said: w, length: 1 };
+    const spelled = spelledNumber(words, i);
+    return spelled && { said: String(spelled.value), length: spelled.length };
+  };
+  const at = words.indexOf("between");
+  const from = at < 0 ? null : numberAt(at + 1);
+  const and = at + 1 + (from?.length ?? 0);
+  const to = from && words[and] === "and" ? numberAt(and + 1) : null;
+  if (!from || !to || !AMOUNT_UNITS.test(words[and + 1 + to.length] ?? "")) return tokens;
+  if (!tokens.some((_, i) => medications.some((med) => matchMedication(med, tokens, [i])))) return tokens;
+  const end = and + 1 + to.length;
+  const raw = tokens.slice(at, end).map((token) => token.raw);
+  const range: Token = { raw: raw.join(" "), w: `${from.said}-${to.said}`, joined: true };
+  return [...tokens.slice(0, at), range, ...tokens.slice(end)];
 };
 
 const tokenize = (text: string, medications: readonly QuickEntryMedication[] = []): Token[] => {
@@ -2221,7 +2246,10 @@ const rangeAmounts = (
   free: readonly number[],
   dose: string | null | undefined,
 ): string[] => {
-  const amountOf = (count: string, unit: string | undefined) => {
+  const amountOf = (typed: string, unit: string | undefined) => {
+    // "ten units" is "10 units", as the usual dose writes it; a small count stays as said.
+    const spelled = countValue(typed) === null ? spelledNumber([typed], 0) : null;
+    const count = spelled ? String(spelled.value) : typed;
     const value = countValue(count);
     if (!unit) return isCount(value) ? countedAmount(count, value, dose) : null;
     const counted = COUNTED_UNITS.get(unit);
@@ -2230,7 +2258,9 @@ const rangeAmounts = (
   for (const i of free) {
     const { w } = tokens[i]!;
     const stuck = RANGE.test(w) ? /^([^-–—]+)[-–—](.*?)(\p{L}*)$/u.exec(w) : null;
-    const joined = /^(?:to|or|maybe|perhaps|possibly|o|-|–|—)$/.test(tokens[i + 1]?.w ?? "");
+    const joined =
+      /^(?:to|or|maybe|perhaps|possibly|o|-|–|—)$/.test(tokens[i + 1]?.w ?? "") ||
+      (tokens[i - 1]?.w === "between" && tokens[i + 1]?.w === "and");
     if (!stuck && !(isNumberish(tokens, i) && joined && isNumberish(tokens, i + 2))) continue;
     if (isOtherNumber(tokens, i, [])) continue;
     const [from, to] = stuck ? [stuck[1]!, stuck[2]!] : [w, tokens[i + 2]!.w];
@@ -2501,6 +2531,8 @@ const isOtherInDigits = (
   const before = word(i - 1);
   if (before === "between" || (before === "and" && word(i - 3) === "between")) {
     const opens = before === "between" ? i : i - 2;
+    // "between 10 and 12 units": with its unit it is an amount, however many.
+    if (AMOUNT_UNITS.test(word(opens + 3))) return false;
     return !isBetweenAmounts(tokens, opens - 1) || Number(word(opens)) > MOST_COUNT_LIKE;
   }
   if (isHourAt(tokens, i)) return true;
@@ -3610,9 +3642,16 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         s.tokens,
         rest.filter((i) => !served.includes(i) && !served.includes(i - 1)),
       );
+  // "10-12 units of insulin": the range and its unit are the dose's amount, though it must be asked for.
+  const range = rest.filter(
+    (i) =>
+      (RANGE.test(s.tokens[i]!.w) && AMOUNT_UNITS.test(s.tokens[i + 1]?.w ?? "")) ||
+      (AMOUNT_UNITS.test(s.tokens[i]!.w) && RANGE.test(s.tokens[i - 1]?.w ?? "")),
+  );
   const nameIdx = rest.filter(
     (i) =>
       !amountUsed.includes(i) &&
+      !range.includes(i) &&
       !few?.of.includes(i) &&
       !DOSE_FILLER.has(s.tokens[i]!.w) &&
       !otherPhrase.includes(i),
@@ -3775,7 +3814,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     if (unread) {
       const timing = futureWarning(at, s.context);
       if ((inherited ?? "given") !== "given") return [doseOf(null, confidence, timing)];
-      const range = rangeAmounts(
+      const ends = rangeAmounts(
         s.tokens,
         rest.filter((i) => !m.used.includes(i)),
         m.item.dose,
@@ -3785,7 +3824,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
         unread,
         m.item.dose,
         undefined,
-        range.length ? range : [countWithPart(s.tokens, typed[rank]!.count?.used ?? [], m.item.dose) ?? said],
+        ends.length ? ends : [countWithPart(s.tokens, typed[rank]!.count?.used ?? [], m.item.dose) ?? said],
       );
     }
     // "tylenol 1 tablet plus advil": a medication named and not logged, and the amount may be either's.
@@ -6728,9 +6767,14 @@ const askLeftPart = (
     dose!.asksAmount ||
     findAmount(before, all).length > 0 ||
     countsBeside(before, action.medicationId, context);
-  if (!said && !more) return null;
-  const rest = unmask(chunk.slice(entry.end, piece.end));
+  // "gave her insulin, between 10 and 12 units": the piece is its amount, and can't be told.
   const usual = context.medications.find((m) => m.id === action.medicationId)?.dose;
+  const inPiece = tokenize(piece.text, context.medications);
+  const ends = said
+    ? []
+    : rangeAmounts(joinBetween(inPiece, context.medications), [...inPiece.keys()], usual);
+  if (!said && !more && !ends.length) return null;
+  const rest = unmask(chunk.slice(entry.end, piece.end));
   // What was eaten or drunk stays a log of its own.
   const own = kind === "nutrition";
   // What the piece tells stays with the dose, whichever amount is picked.
@@ -6749,6 +6793,7 @@ const askLeftPart = (
   const doses = dose!.asksAmount
     ? entry.part.readings.filter((r) => r.kind === "dose").map(noted)
     : askedAmount(noted(dose!), `${action.amount ?? ""}${rest}`.trim(), usual, undefined, [
+        ...ends,
         said ? action.amount : null,
       ]);
   if (own) {

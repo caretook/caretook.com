@@ -188,3 +188,28 @@ test("a dose that asks offers the amounts the line said first, then the usual on
   expect(chips("gave metformin one and a half slowly")).toEqual(["one and a half tablets", "2 tablets"]);
   expect(chips("gave metformin 850")).toEqual(["2 tablets"]);
 });
+
+test("a range between two amounts asks with both ends, however large and wherever it stands", () => {
+  const insulin = { id: "0190a0a0-0000-7000-8000-000000000003", name: "Insulin glargine", dose: "10 units" };
+  const withInsulin = {
+    ...context,
+    medications: [...context.medications, { ...insulin, strength: "100 units/ml" }],
+  };
+  const lines = ["between 10 and 12 units", "between ten and twelve units", "10-12 units"].flatMap(
+    (range) => [
+      ...[`gave insulin ${range}`, `gave ${range} of insulin`, `she had ${range} of insulin at 8`],
+      ...[`${range} of insulin`, `insulin ${range}`, `I gave her insulin, ${range}`],
+      ...[`${range} of insulin given, she was dizzy`, `her sugar was high so I gave ${range} of insulin`],
+    ],
+  );
+  for (const line of lines) {
+    const part = parseQuickEntry(line, withInsulin).parts.find((p) => p.readings[0]!.kind === "dose");
+    expect(part?.readings[0]!.asksAmount, line).toBe(true);
+    expect(
+      part!.readings.flatMap((r) => r.amountChoice ?? []),
+      line,
+    ).toEqual(["10 units", "12 units"]);
+  }
+  // Two hours with no unit are when.
+  expect(doses("gave metformin between 8 and 9")).toEqual([[MET, "2 tablets"]]);
+});
