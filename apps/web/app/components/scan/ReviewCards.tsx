@@ -162,7 +162,7 @@ export function CardItem<Key extends string>({
               data-scan-card-picture={wide ? "wide" : ""}
             />
             {/* The sign that it enlarges stands under the picture, never over it: a digit may be anywhere. */}
-            <span className={`text-muted flex pt-1 ${wide ? "justify-end" : "justify-center"}`}>
+            <span className="text-muted flex justify-end pt-1">
               <Maximize2 aria-hidden="true" className="size-4" data-scan-card-enlarge-sign="" />
             </span>
           </button>
