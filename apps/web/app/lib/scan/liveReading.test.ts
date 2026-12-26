@@ -441,7 +441,7 @@ describe("a second bottle in view while the first is read", () => {
   });
 
   it("takes a brand and a warning on the bottle's own back, or its directions in Spanish, for no second one", () => {
-    for (const row of ["TAKE WITH FOOD OR MILK", "SWALLOW WHOLE DO NOT CRUSH", "TOME 1 TABLETA POR LA BOCA"])
+    for (const row of ["TAKE WITH FOOD OR MILK", "TAKE WITH 8 OUNCES OF WATER", "TOME 1 TABLETA POR LA BOCA"])
       expect(asked([FRONT, 8], [["ZESTRIL", row, ...BACK], 15], [FRONT, 8])).toEqual([]);
     expect(asked([FRONT, 8], [["METFORMIN", "TAKE 2 TABLETS AT BEDTIME", ...BACK], 5])).toEqual(TAKEN);
   });

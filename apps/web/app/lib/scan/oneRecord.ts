@@ -23,12 +23,14 @@ const shared = (a: string, b: string) => {
   const [short, long] = x!.length <= y!.length ? [x!, y!] : [y!, x!];
   return short.filter((word) => long.includes(word)).length / Math.max(1, short.length);
 };
+/** A number right before what is taken: a warning's own ("8 ounces of water", "4 hours apart") is no dose. */
+const DOSE = /\d+(?=\s*(?:tab|cap|puff|drop|spray|patch|unit|ml\b|c[aá]ps|pastil|gota))/gi;
 /**
  * Whether two directions are of two medicines: other words, and each says an amount the other doesn't. A warning on
  * the bottle's own back says none, and the same directions in Spanish say the same one.
  */
 const otherDose = (a: string, b: string) => {
-  const amounts = (text: string): string[] => text.match(/\d+/g) ?? [];
+  const amounts = (text: string): string[] => text.match(DOSE) ?? [];
   const [x, y] = [amounts(a), amounts(b)];
   return x.length > 0 && y.length > 0 && !x.some((n) => y.includes(n)) && shared(a, b) < SAME_DIRECTIONS;
 };
