@@ -34,10 +34,13 @@ export type ReviewRow<Key extends string = string> = {
 export type ReviewRules<Key extends string> = {
   /** The field no row is saved without. */
   name: Key;
-  /** `page`: every row as it stands with this one, for a kind whose answer hangs on the others (a report's dates). */
+  /**
+   * `page`: every row as it stands with this one, for a kind whose answer hangs on the others (a report's dates).
+   * Left out where the page's one day is taken back (`takeBackAll`): only a new entry asks for it.
+   */
   isHere: (
     values: Partial<Record<Key, string>>,
-    page: readonly Pick<ReviewRow<Key>, "values" | "unsure">[],
+    page?: readonly Pick<ReviewRow<Key>, "values" | "unsure">[],
   ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;

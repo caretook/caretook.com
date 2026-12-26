@@ -108,7 +108,7 @@ export function LabReportReview({
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
-    isHere: (values, rows) => (isHere(values, rows) ? "here" : false),
+    isHere: (values, rows = []) => (isHere(values, rows) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
     // Nor is a date that reads two ways: its question is answered over its rows.
