@@ -3,7 +3,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 
-const NAMES = drugNames(["Lisinopril"]);
+const NAMES = drugNames(["Lisinopril", "Zestril"]);
 // The careful way, as each reading here is (`liveReading(…, false)`).
 const target = medicationTarget({
   fillFirst: false,
@@ -312,6 +312,23 @@ describe("a second bottle in view while the first is read", () => {
     const { values, doubt } = held([FRONT, 8], [["LISINOPRIL 20 MG TABLET", "REFILLS: 5", "RX# 9988776"], 3]);
     expect(values).toMatchObject({ strength: "10 mg", refillsLeft: "5", rxNumber: "9988776" });
     expect(doubt).toContain("strength");
+  });
+
+  it("keeps the doubt however long the second is held, and through the first come back", () => {
+    const second: [string[], number] = [["LISINOPRIL 20 MG TABLET", "REFILLS: 5", "RX# 9988776"], 40];
+    expect(held([FRONT, 8], second).doubt).toContain("strength");
+    // What the second filled is still in the record.
+    expect(held([FRONT, 8], second, [FRONT, 40]).doubt).toContain("strength");
+  });
+
+  it("drops it when the first value is read again and nothing was filled meanwhile: a misreading", () => {
+    const { doubt } = held([FRONT, 8], [["LISINOPRIL 70 MG TABLET"], 4], [FRONT, 8]);
+    expect(doubt ?? []).not.toContain("strength");
+  });
+
+  it("is no second bottle that a small note names the brand", () => {
+    const { doubt } = held([FRONT, 8], [["ZESTRIL", "RX# 7741203", "REFILLS: 5", "QTY: 30"], 8]);
+    expect(doubt ?? []).not.toContain("name");
   });
 
   it("tells one medicine's two bottles by their numbers", () => {
