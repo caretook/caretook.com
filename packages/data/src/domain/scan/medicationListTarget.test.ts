@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { missedRows } from "./medicationListRules";
 import { medicationListTarget, weighList } from "./medicationListTarget";
-import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
+import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed, TYPED_LIST } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
 
 const NAMES = drugNames(PAGE_DRUGS);
@@ -639,13 +639,6 @@ describe("medicationListTarget", () => {
 });
 
 describe("a line that gave no row and looks like a medicine", () => {
-  const ROWS = [
-    "Medications",
-    "Lisinopril 10 mg tablet",
-    "Take 1 tablet daily",
-    "Metformin 500 mg tablet",
-    "Take 1 tablet twice daily",
-  ];
   const names = (lines: readonly string[]) =>
     rowsOf(typed(...lines)).map(({ reading, doubt, source }) =>
       `${reading.values.name ?? "-"} ${doubt === "missed" ? `(missed: ${source})` : ""}`.trim(),
@@ -653,22 +646,22 @@ describe("a line that gave no row and looks like a medicine", () => {
   const matchName = (text: string) => matchDrug(text, NAMES);
 
   it("is offered after the read rows, with the listed name it says, and its line as its source", () => {
-    expect(names([...ROWS, "also gabapentin"])).toEqual([
-      "Lisinopril",
-      "Metformin",
+    expect(names([...TYPED_LIST, "also gabapentin"])).toEqual([
+      "Aspirin",
+      "Atorvastatin",
       "Gabapentin (missed: also gabapentin)",
     ]);
     // The read rows are what they are without it, in their order.
     const read = (lines: readonly string[]) =>
       asRead(typed(...lines)).filter(({ doubt }) => doubt !== "missed");
-    expect(read([...ROWS, "also gabapentin"]).map(({ values }) => values)).toEqual(
-      read(ROWS).map(({ values }) => values),
+    expect(read([...TYPED_LIST, "also gabapentin"]).map(({ values }) => values)).toEqual(
+      read(TYPED_LIST).map(({ values }) => values),
     );
   });
 
   it("is none for a note that names no medicine and says no strength, a heading, or a line under allergies", () => {
     for (const extra of [["Ask about the little white ones"], ["Page 1 of 2"], ["Allergies", "Penicillin"]])
-      expect(names([...ROWS, ...extra]), extra.join(" / ")).toEqual(["Lisinopril", "Metformin"]);
+      expect(names([...TYPED_LIST, ...extra]), extra.join(" / ")).toEqual(["Aspirin", "Atorvastatin"]);
   });
 
   it("holds a strength with no name, for the person to name; and is none for a name a row already has", () => {
