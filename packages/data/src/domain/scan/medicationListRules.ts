@@ -1200,7 +1200,10 @@ export type ListLists = LabelLists & {
  * written large, none of a sentence, of a state or of how a medicine is taken.
  */
 const nameShaped = (text: string) => {
-  const name = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
+  const parts = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "").split(/\s+/);
+  // Its form is no part of the name: "Zentrafol XQ cap 20 mg".
+  while (parts.length > 1 && formOf(parts.at(-1)!)) parts.pop();
+  const name = parts.join(" ");
   const said = words(name);
   return /^\p{Lu}/u.test(name) &&
     /\p{L}{4}/u.test(name) &&
@@ -1208,7 +1211,7 @@ const nameShaped = (text: string) => {
     ![SENTENCE, POINTS, TELLS].some((kind) => kind.test(name)) &&
     !saysChange(name) &&
     !holdsHow(name) &&
-    !said.some((word) => CALENDAR.has(word) || TITLES.has(word))
+    !said.some((word) => CALENDAR.has(word) || TITLES.has(word) || ROUTE_WORDS.has(word))
     ? name
     : null;
 };
@@ -2201,7 +2204,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             loose = true;
             looseText.push(text);
           }
-          const another = lone && kept.some((one) => hasDirections(one.text)) ? strengthIn(text) : null;
+          // Where the line over it ends open ("… daily with"), it is their next line, whatever it points at.
+          const another =
+            lone && !!over && !WANTS_NEXT.test(over.text) && kept.some((one) => hasDirections(one.text))
+              ? strengthIn(text)
+              : null;
           if (another && another !== "open" && strengthOfAnother(text, another.at)) {
             loose = true;
             looseText.push(text);

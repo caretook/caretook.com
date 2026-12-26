@@ -23,4 +23,4 @@ const HANDLED_ES = "triturar|masticar|partir|romper|abrir|cortar";
  */
 export const HANDLING_CAUTION =
   `(?:do not|don['’]?t|never)\\s+(?:${HANDLED_EN})(?:\\s+or\\s+(?:${HANDLED_EN}))?|` +
-  `(?:no|nunca)\\s+(?:${HANDLED_ES})(?:\\s+(?:o|ni)\\s+(?:${HANDLED_ES}))?|swallow whole|tragar? enter[ao]s?`;
+  `no\\s+(?:${HANDLED_ES})(?:\\s+(?:o|ni)\\s+(?:${HANDLED_ES}))?|swallow whole|tragar? enter[ao]s?`;
