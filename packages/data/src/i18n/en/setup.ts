@@ -34,7 +34,12 @@ export const setup = defineNamespace("setup", {
   },
   // The steps' forms and what has been added.
   add: { provider: "Add a contact", medication: "Add a medication", period: "Add a care period" },
-  added: { title: "Added", providers: "Added contacts", medications: "Added medications" },
+  added: {
+    title: "Added",
+    providers: "Added contacts",
+    medications: "Added medications",
+    more: "and {{count}} more",
+  },
   welcome: {
     title: "Welcome to {{name}}'s care group",
     invite: "Invite someone",

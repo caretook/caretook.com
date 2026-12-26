@@ -44,6 +44,7 @@ export default {
       title: "Agregados",
       providers: "Contactos agregados",
       medications: "Medicamentos agregados",
+      more: "y {{count}} más",
     },
     welcome: {
       title: "Te damos la bienvenida al grupo de cuidado de {{name}}",
