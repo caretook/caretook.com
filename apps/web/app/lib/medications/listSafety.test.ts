@@ -743,9 +743,8 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(rest);
   });
 
-  // A name over the next page's rows is who printed it or whose it is, as on the first: it holds no row.
   it.each(["Sam Example", "Maple Street Clinic"])(
-    "ticks the next page under a name (%s) where the page before ended in its allergies",
+    "holds the next page under a title nobody knows (%s) though the page before ended in its allergies",
     (title) => {
       const rows = target.readRows({
         lines: [
@@ -760,7 +759,8 @@ describe("a hold that a later pass must not lose", () => {
         barcodes: [],
       });
       expect(rows.length).toBe(6);
-      expect(rows.filter((row) => row.doubt)).toEqual([]);
+      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
+      expect(rows.filter((row) => !row.doubt)).toEqual([]);
     },
   );
 
@@ -778,18 +778,6 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.length).toBe(5);
     expect(rows.filter((row) => !row.doubt)).toEqual([]);
     expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Patient: Sam Example");
-    // The same patient on each page, as a printout repeats it, is one list.
-    const same = target.readRows({
-      lines: [
-        ...["Patient: Pat Sample DOB 02/03/1948", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({
-          text,
-          page: 0,
-        })),
-        ...["Patient: SAMPLE, PAT", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
-      ],
-      barcodes: [],
-    });
-    expect(same.filter((row) => row.doubt)).toEqual([]);
   });
 
   it("ticks a list whose pages each end in a foot and a number to call", () => {
@@ -912,17 +900,14 @@ describe("a hold that a later pass must not lose", () => {
       FEET.flatMap((foot) =>
         TOPS.filter(
           (top) =>
-            // (A part that lists no medicines, opened over the second page's rows, takes them for its own.)
-            top.length < 3 &&
+            top[0] !== "Zorvex Clinic" &&
             top[0] !== "Allergies: Penicillin" &&
+            // Lines under a heading new to the pages may be what was cut off: held, for a look.
             top[0] !== "Allergies" &&
             top[0] !== "Appointments" &&
             // With no foot, a date or a line of columns' names straight under a medicine is taken for its own
             // line, and held: so it was before the cut was known.
-            (foot.length > 0 ||
-              (top[0] !== "Date: 12/20/2026" &&
-                top[0] !== "Name  Strength  Directions" &&
-                top[0] !== "Zorvex Clinic")),
+            (foot.length > 0 || (top[0] !== "Date: 12/20/2026" && top[0] !== "Name  Strength  Directions")),
         ).map((top) => [[...foot, "||", ...top].join(" / "), foot, top] as const),
       ),
     )("ticks a whole list over %s", (_, foot, top) => {
@@ -941,6 +926,25 @@ describe("a hold that a later pass must not lose", () => {
         ]),
       );
     });
+
+    it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
+      "holds another person's list on the next page after a page that ends in %s",
+      (...end) => {
+        const rows = target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), ...end, "Page 1 of 1"].map((text) => ({
+              text,
+              page: 0,
+            })),
+            ...["Sam Example", "Current Medications", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+        expect(rows.length).toBe(5);
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
+      },
+    );
 
     // Directions that end wanting more lost their end, whatever the next line was read as: a heading's word
     // ("appointment"), a foot's ("follow-up on 1/5/2027"), a column's name ("days").
@@ -1162,8 +1166,8 @@ describe("a hold that a later pass must not lose", () => {
 });
 
 describe("a line over a page's first medicine that names a place or a person", () => {
-  // Who printed the page, whose list it is, what the page is called: such a line says nothing of the rows under
-  // it, and holds none of them.
+  // No shape proves a name: "Cedar Hollow Hospital" over the rows may be who printed the sheet, or where he had
+  // them; "Patient: Sam Sample" is shaped as "Patient: Cannot Tolerate" is. Each holds the page for a look.
   it.each([
     "BRIARWOOD PHARMACY",
     "Cedar Hollow Hospital - Discharge Medications",
@@ -1183,30 +1187,6 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication Profile for: Pat Sample",
     "Larkspur Neurology Associates",
     "Patient: T. Sample",
-    "MEDICATION LIST - SAFE HARBOR",
-    "Sam Sample - Medication list",
-    "Medications for Sam Sample",
-    "Profile: Sam Sample",
-    "Medication record - Sam Sample",
-    "Medication Reconciliation - Pat Sample - 10/30/2026",
-    "Uncle Sam - medicines",
-    "After Visit Summary",
-    "Example Internal Medicine - After Visit Summary",
-    "12 Sample Lane, Faketown",
-    "Medication List for: Sam A. Sample Printed 12/09/2026",
-    "WEEKLY PILL ORGANIZER - June Sample",
-    "Sample's Creek Family Clinic",
-    "Mercy Hospital",
-    "Weekly pill organizer - Sam Sample",
-    "New Hope Pharmacy",
-    "Example Clinic  Printed 12/20/2026 10:42 AM",
-  ])("keeps the ticks under the line %j", (line) => {
-    expect(sure(line, ...THREE)).toHaveLength(3);
-  });
-
-  // It holds them where it speaks of them: what became of them, that they are not to be taken, an older list,
-  // an occasion, a place they were given at, a time. A closed list of words, which no name is told from.
-  it.each([
     "PATIENT CANNOT TOLERATE",
     "MEDICATIONS PATIENT CANNOT TOLERATE",
     "Medications Patient Cannot Have",
@@ -1215,51 +1195,17 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Meds for: Lunch Time",
     "MEDS FOR A MIGRAINE",
     "MEDICATIONS FOR A FLARE",
+    "Dialysis Center Medications",
+    "Medications - Dialysis Center",
+    "Infusion Center Medications",
     "Outside Hospital Medications",
     "Historical Pharmacy List",
+    "Mercy Hospital Medications",
     "Preop Clinic Medications",
     "Breakfast Group",
     "Name: Earlier Version",
     "Resident Comfort Kit",
     "Resident Emergency Kit",
-    // By its shape: a word that is no name's, no shop's and no title's may say anything of the rows.
-    "Archived medications",
-    "Used up",
-    "CAUSED A RASH",
-    "Neighbor’s medications",
-    "Late husband’s pills",
-    "Medications (ex-husband)",
-    "With food",
-    "Every six hours",
-    "Maximum 2 tablets daily",
-    "Father John's Medicine",
-    "Grandpa Sam's meds (updated Dec 1)",
-    "Neighbor's Clinic Medications",
-    "Mercy Hospital Home Medications",
-    "Archived Medications - Sam Sample",
-    "Medication History for Sam Sample",
-    "Outdated List - Sam Sample",
-    "Example Pharmacy - Wrong List",
-    "Example Health Portal | Medication History",
-    "Pet Medications - Rex Sample",
-    "Roommate Medications - Pat Sample",
-    "Neighbor Medications for Pat Sample",
-    "Proposed Medications for Sam Sample",
-    "Ineffective Medications - Sam Sample",
-    "Wrong Outdated List",
-    "Family Pet Medications",
-    "Wrong Pharmacy Copy",
-    "12 Recalled Lane medications",
-    "Archived Medicine",
-    "Unverified Draft Medication List",
-    "Unverified Draft",
-    "Dr. Tobias Colon Cleanse",
-    // A place that gives medicines itself: its list may be of what was only given there.
-    "Mercy Hospital Medications",
-    "Dialysis Center Medications",
-    "Medications - Dialysis Center",
-    "Infusion Center Medications",
-    "Surgery Center Medications",
   ])("ticks nothing under the line %j", (line) => {
     expect(sure(line, ...THREE)).toEqual([]);
   });
@@ -1293,13 +1239,14 @@ describe("a line over a page's first medicine that names a place or a person", (
     },
   );
 
-  // A word that may say what became of the medicines, where they were given or when they are taken holds the
-  // list, beside a name too.
+  // A name is told by its place alone, so a word that may say what became of the medicines is never one, and
+  // a word in no name's place holds as any unknown word does.
   it.each([
     "RETURN PHARMACY",
     "Returned Pharmacy",
     "DISCARD CLINIC",
     "Pharmacy Returns",
+    "Surgery Center Medications",
     "Emergency Only Medications",
     "Spare Medications",
     "Hospice Comfort Medications",
@@ -1330,6 +1277,8 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication List - Throw Away",
     "Medication List - Morning Only",
     "Medication List - Hospital Stay",
+    "MEDICATION LIST - SAFE HARBOR",
+    "Sam Sample - Medication list",
     "Medications for Returned Bottles",
     "MARIGOLD EXAMPLE PHARMACY - Weekly blister pack",
     "Sunday Pharmacy",
@@ -1360,9 +1309,15 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medications for Emergency Use",
     "Medications for Comfort Care",
     // Two words written large after a title or "for" may be a name, or what the list is: no shape tells.
+    "Medications for Sam Sample",
+    "Profile: Sam Sample",
+    "Medication record - Sam Sample",
+    "Medication Reconciliation - Pat Sample - 10/30/2026",
     "Re: Earlier Version",
     "Patient: Comfort Care",
     // A family's word with a name may be a medicine's ("Father John's Medicine").
+    "Uncle Sam - medicines",
+    "Grandpa Sam's meds (updated Dec 1)",
     // An hour over the rows says when they are taken.
     "9:00 PM meds",
     "Meds at 9:00 PM",
@@ -1388,13 +1343,19 @@ describe("a line over a page's first medicine that names a place or a person", (
     expect(sure(...KEPT, "BRIARWOOD PHARMACY", ...GONE)).toEqual([]);
   });
 
-  // A medicine no list has, named as a place or a person might be and with its time after it, is never lost as
-  // a letterhead: it is a row, or its line holds the page.
+  // A medicine no list has, named as a place or a person might be, is never lost as a letterhead: it is a row,
+  // or its line holds the page.
   it.each([
     "Bone Health at 8:00 AM",
     "Joint Health at 8:00 AM",
     "Prostate Health 8:00 AM",
     "Father John's Medicine 9:00 PM",
+    "Bone Health",
+    "Eye Health",
+    "Refresh Eye Care",
+    "Father John's Medicine",
+    "Dr. Tobias Colon Cleanse",
+    "Dr. Teal's Epsom",
   ])("loses no %j over the first medicine", (line) => {
     const rows = rowsOf("Mom's medications", line, ...THREE);
     // Its own row, in doubt; or a line that holds every row.
@@ -1410,6 +1371,70 @@ describe("a line over a page's first medicine that names a place or a person", (
     expect(sure("Aspirin Clinic 555-0156", ...THREE)).not.toHaveLength(3);
     const rows = rowsOf("Example Health 500 mg", ...THREE);
     expect(rows).toHaveLength(4);
+  });
+  // A name can't be told from a word ("Sam Sample", "Pet Rex"; "Corner Pharmacy", "Pet Clinic"), so a line over
+  // the list with a word nobody knows holds it: one tap on the list's question. What three reviews of a rule that
+  // tried to tell them found, each a title that says the medicines are past, wrong, proposed or someone else's.
+  it.each([
+    "Archived medications",
+    "Pills we got rid of",
+    "Medications we threw out",
+    "Outdated list",
+    "Medication history",
+    "Wrong list",
+    "Used up",
+    "Done with",
+    "Ineffective medications",
+    "Caused a rash",
+    "Neighbor’s medications",
+    "Roommate medications",
+    "Late husband’s pills",
+    "Medications (ex-husband)",
+    "Pet medications",
+    "Proposed medications",
+    "With food",
+    "Every six hours",
+    "Maximum 2 tablets daily",
+    "Archived Medications - Sam Sample",
+    "Medication History for Sam Sample",
+    "Outdated List - Sam Sample",
+    "Example Pharmacy - Wrong List",
+    "Example Health Portal | Medication History",
+    "Pet Medications - Rex Sample",
+    "Roommate Medications - Pat Sample",
+    "Neighbor Medications for Pat Sample",
+    "Proposed Medications for Sam Sample",
+    "Ineffective Medications - Sam Sample",
+    "Wrong Outdated List",
+    "Family Pet Medications",
+    "Patient Medication History",
+    "Member Medication History",
+    "Patient History",
+    "Profile: Archived Medications",
+    "Patient Archived Medications",
+    "Name: Proposed Medications",
+    "Resident Proposed Medications",
+    "Patient Proposed Regimen",
+    "Medication list for Proposed Plan",
+    "Medications for Roommate Pat Sample",
+    "Medications for Neighbor Pat",
+    "Medications for Pet Rex",
+    "Patient Pet Medications",
+    "Patient Roommate Medications",
+    "For Roommate",
+    "Grandma Archived Medications",
+    "Mom Pet Medications",
+    "Mr. Proposed Medications",
+    "Dr. Archived",
+    "Pet Rex",
+    "Roommate Pat",
+    "Ineffective Treatments",
+    "Pet Clinic",
+    "Archived Pharmacy",
+    "Unverified Draft",
+    "Wrong Pharmacy Copy",
+  ])("ticks nothing under the title %j, with a name beside it or none", (line) => {
+    expect(sure(line, ...THREE)).toEqual([]);
   });
 });
 
