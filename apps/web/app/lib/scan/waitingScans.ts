@@ -24,6 +24,8 @@ type KeptRows = readonly ReviewRow<string>[];
 /** One line of Jot's. With neither `given` nor `found` its camera screen is still up. */
 export type WaitingScan = {
   id: number;
+  /** When it was given or scanned: where it stands among the other scans, a device's photos too. */
+  at?: number;
   groupId: string;
   userId: string;
   /** Pasted or picked, and not read yet. */
@@ -72,7 +74,16 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
   const id = next++;
   set([
     ...scans,
-    { id, groupId, userId, found: null, as: "note", ...(given && { given }), ...(saved && { saved }) },
+    {
+      id,
+      at: Date.now(),
+      groupId,
+      userId,
+      found: null,
+      as: "note",
+      ...(given && { given }),
+      ...(saved && { saved }),
+    },
   ]);
   return id;
 }
@@ -83,7 +94,10 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
  */
 export function startNamed(groupId: string, userId: string, found: ScanFound<ScanKind>, of: number) {
   const id = next++;
-  set([...scans, { id, groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of }]);
+  set([
+    ...scans,
+    { id, at: Date.now(), groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of },
+  ]);
   return id;
 }
 
@@ -94,6 +108,8 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
     const file = given && "file" in given && given.file instanceof File ? given.file : found.file;
     return {
       ...one,
+      // A camera's line was made before anything was scanned: it is scanned now.
+      ...(!given && { at: Date.now() }),
       found,
       as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
       ...(file && isPdf(found) && { pdf: file }),

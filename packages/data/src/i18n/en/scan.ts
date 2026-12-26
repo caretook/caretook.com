@@ -358,7 +358,7 @@ export const scan = defineNamespace("scan", {
     stillNote: "Your note stays as it is.",
     cut: "Longer than one note: its last lines will be left out.",
     check: "Check",
-    checkAll: "Check {{count}}",
+    checkAll: "Check all",
     waiting: "{{count}} to check",
     // The way it is read, and the others to pick from.
     readAs: "Read as",
@@ -396,6 +396,8 @@ export const scan = defineNamespace("scan", {
     open: "Check the photos taken",
     // Under a small picture in the strip, and the strip's one line.
     mark: "Reading",
+    // A device's photo as a row among the other scans: its name while there is none, and its line.
+    row: { reading: "Reading…", photo: "Photo", pulse: "pulse {{value}}", taken: "Photo · {{time}}" },
     oneReading: "1 taken · reading it",
     oneRead: "1 taken · read",
     manyReading: "{{count}} taken · reading {{reading}}",

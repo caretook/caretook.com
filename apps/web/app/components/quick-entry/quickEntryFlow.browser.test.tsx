@@ -29,7 +29,7 @@ vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
 
-// One sitting, end to end, on a phone: scans one after another, the lines that wait, "Check 2", Done and Undo,
+// One sitting, end to end, on a phone: scans one after another, the lines that wait, "Check all", Done and Undo,
 // from Jot and from a door. Each step's own rules are its own file's tests (quickEntryScan, quickEntryLabs,
 // medicationScan); this one says they hold together. Every label and report is made up.
 
@@ -62,6 +62,32 @@ const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]"
 const lines = () => all().map((one) => one.dataset.quickLine);
 const inLine = (name: string, at = 0) =>
   page.elementLocator(all()[at]!).getByRole("button", { name, exact: true });
+/** A line's step is up: its check, or a note's. */
+const step = () => document.querySelector<HTMLElement>("[data-scan-review], [data-quick-note]");
+/**
+ * Opens a line's check by its row, the one way to it. The scanner's Done opens it by itself (one walk through
+ * what waits): then there is nothing to tap.
+ */
+const check = async (at = 0) => {
+  const what = await found(
+    () => step() ?? all()[at]?.querySelector<HTMLButtonElement>("[data-scan-item-open]:enabled"),
+  );
+  if (what.matches("[data-scan-item-open]")) await userEvent.click(page.elementLocator(what));
+  await found(step);
+};
+/** Everything that waits, walked: by "Check all", or already up after the scanner's Done. */
+const checkAll = async () => {
+  const what = await found(() => step() ?? document.querySelector<HTMLElement>("[data-quick-check-all]"));
+  if (what.matches("[data-quick-check-all]")) await userEvent.click(page.elementLocator(what));
+  await found(step);
+};
+/** Leaves the step that is up by its Cancel: back in Jot's list. */
+const cancelStep = async () => {
+  await userEvent.click(page.elementLocator(await found(step)).getByRole("button", { name: "Cancel" }));
+  await expect.poll(step).toBeNull();
+};
+const inStep = async (name: string | RegExp) =>
+  page.elementLocator(await found(step)).getByRole("button", { name, exact: typeof name === "string" });
 const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
 const inReview = async (name: string | RegExp) =>
   page.elementLocator(await found(review)).getByRole("button", { name, exact: typeof name === "string" });
@@ -123,7 +149,7 @@ const keepPdf = () =>
 
 // On a phone Jot's box has no file button of its own: a PDF is picked on the scan's screen (B-3723).
 describe("a PDF picked on the scan's screen", () => {
-  test("offers to keep the PDF on its line, unticked, as one picked on the website does; a photo offers none", async () => {
+  test("offers to keep the PDF in its check, unticked, as one picked on the website does; a photo offers none", async () => {
     await open();
     await userEvent.click(jotButton());
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
@@ -133,7 +159,9 @@ describe("a PDF picked on the scan's screen", () => {
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["labResults"]);
     expect(capture.read).toContain("pdf");
+    // The offer is in its check, which the scanner's Done opened.
     expect((await found(keepPdf)).checked).toBe(false);
+    await cancelStep();
 
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
     await expect.poll(() => capture.running).toBe(true);
@@ -141,12 +169,17 @@ describe("a PDF picked on the scan's screen", () => {
     await found(() => document.querySelector("[data-scan-taken]"));
     await userEvent.click(inScan("Done"));
     await expect.poll(() => lines().length).toBe(2);
-    expect(document.querySelectorAll("[data-quick-keep-pdf]").length).toBe(1);
+    // The photo's check, the newest, offers none; the PDF's, next in the walk, does.
+    await expect.poll(() => review()?.textContent).toContain("1 of 2");
+    expect(keepPdf()).toBeNull();
+    await userEvent.click(await inStep("Skip"));
+    await expect.poll(() => review()?.textContent).toContain("2 of 2");
+    expect(await found(keepPdf)).not.toBeNull();
   });
 });
 
 describe("one sitting, from the scan to its Undo", () => {
-  test("from Jot: a bottle, then a lab report with no date; Check 2 asks its day, takes a changed one, and each Undo puts its line back", async () => {
+  test("from Jot: a bottle, then a lab report with no date; Check all asks its day, takes a changed one, and each Undo puts its line back", async () => {
     const device = await open();
     const medicines = () =>
       device.query("SELECT id FROM medication WHERE name = 'Lisinopril' AND deleted_at IS NULL", []);
@@ -174,7 +207,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect((await labs()).length).toBe(before.labs);
 
     // The walk, newest first: the report has no day, so nothing ticks and Add waits.
-    await userEvent.click(sheet().getByRole("button", { name: "Check 2", exact: true }));
+    await checkAll();
     await expect.poll(() => review()?.textContent).toContain("1 of 2");
     await expect.poll(ticks).toEqual(["unticked", "unticked"]);
     expect(postedDay("scan-day") ?? "").toBe("");
@@ -200,7 +233,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect((await labs()).length).toBe(before.labs);
     expect((await medicines()).length).toBe(before.medicines + 1);
     // Checked again, it is as it was added: its rows ticked, on the day that was picked (B-3685).
-    await userEvent.click(inLine("Check", 0));
+    await check();
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-05");
     expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
@@ -216,7 +249,7 @@ describe("one sitting, from the scan to its Undo", () => {
     await expect.poll(lines).toEqual(["medicationLabel"]);
   });
 
-  test("from the new medication form: two bottles wait in Jot over it; Check 2 adds both, an Undo keeps the form, which shows the way back to what waits", async () => {
+  test("from the new medication form: two bottles wait in Jot over it; Check all adds both, an Undo keeps the form, which shows the way back to what waits", async () => {
     const device = await open({ url: `${LIST}/new` });
     const named = async (name: string) =>
       (await device.query("SELECT id FROM medication WHERE name LIKE ? AND deleted_at IS NULL", [`${name}%`]))
@@ -236,7 +269,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect(document.querySelector("[data-scan-more]")).toBeNull();
     expect(FORM()).not.toBeNull();
 
-    await userEvent.click(sheet().getByRole("button", { name: "Check 2", exact: true }));
+    await checkAll();
     await expect.poll(() => review()?.textContent).toContain("1 of 2");
     await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(() => review()?.textContent).toContain("2 of 2");
@@ -259,7 +292,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect(door.getAttribute("aria-label")).toBe("Jot, 1 waiting");
     await userEvent.click(door);
     await expect.poll(lines).toEqual(["medicationLabel"]);
-    await userEvent.click(inLine("Check", 0));
+    await check();
     await userEvent.click(await inReview(ADD_ONE));
     await expect.poll(lines).toEqual(["added"]);
     expect(await named("Metformin")).toBe(before.metformin + 1);

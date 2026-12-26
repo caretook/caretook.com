@@ -3,6 +3,7 @@ import type { DisplayNamed, DisplayRead, ReadOptions } from "./displayRead";
 
 import { onForget } from "~/lib/auth/onForget";
 import { namedAs, readDisplay } from "./displayRead";
+import { setDisplaysWaiting } from "./displaysWaiting";
 
 // The photos of devices' screens a person takes one after another, while the camera stays open: each is "got" at
 // once and read behind the camera, in turn (the phone holds one picture at a time), so three devices are three
@@ -166,6 +167,7 @@ export const endDisplaysAside = (queue: DisplayQueue) => {
 /** Whatever is set aside goes. */
 export const dropDisplaysAside = () => {
   if (aside) letGo(aside.kept);
+  if (aside) setDisplaysWaiting(aside.key, 0);
   aside = null;
   away = null;
 };

@@ -330,6 +330,7 @@ export function ScanReview<Key extends string>({
   onSkip,
   onCancel,
   readAs,
+  extra,
 }: {
   found: readonly ScanRow<Key>[];
   fields: readonly ReviewField<Key>[];
@@ -369,6 +370,8 @@ export function ScanReview<Key extends string>({
   onCancel: (worked?: boolean) => void;
   /** The other ways to read this page, under the title: this review is left as it stands, and the caller opens that one. */
   readAs?: ReadAsChoice;
+  /** The caller's own choice about the page as a whole, under "Read as" (a lab report's "Keep the PDF"). */
+  extra?: ReactNode;
 }) {
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
@@ -476,9 +479,11 @@ export function ScanReview<Key extends string>({
   const out = useRef(false);
   const titleId = useId();
   // One record is chosen by being there: its button adds it, once it has its name.
+  /** A card still read that Save leaves behind (`cards.behind`): it is not saved, and holds nothing up. */
+  const left = (row: ReviewRow<Key>) => !!cards?.behind && cards.state(row) === "reading";
   const chosenOf = (now: readonly ReviewRow<Key>[]) =>
     cards
-      ? now.filter((row) => !cards.gone(row))
+      ? now.filter((row) => !cards.gone(row) && !left(row))
       : one
         ? now.filter((row) => canTick(row, rules))
         : tickedRows(now);
@@ -486,7 +491,9 @@ export function ScanReview<Key extends string>({
   const cardsWait =
     !!cards &&
     (blocked.length > 0 ||
-      rows.some((row) => !cards.gone(row) && (cards.state(row) !== "read" || !cards.ready(row.values))));
+      rows.some(
+        (row) => !cards.gone(row) && !left(row) && (cards.state(row) !== "read" || !cards.ready(row.values)),
+      ));
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
   /** A row that asks nothing of itself: its heading asks for it, once. */
@@ -790,6 +797,7 @@ export function ScanReview<Key extends string>({
               }}
             />
           )}
+          {extra}
           {day && (
             <div data-scan-day={picked}>
               <InlineCalendars>

@@ -5,6 +5,7 @@ import type { ReviewCards } from "~/components/scan/ReviewCards";
 import type { ReviewField, ReviewSaved } from "~/components/scan/ScanReview";
 import type { CheckKey, CheckValues } from "~/lib/scan/displayCheck";
 import type { KeptDisplays, QueuedDisplay } from "~/lib/scan/displayQueue";
+import { setDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { common, labelWords, scan as scanText, timelineForms } from "@caretook/data/i18n";
@@ -14,6 +15,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { ScanReview } from "~/components/scan/ScanReview";
 import { DoubtMark } from "~/components/scan/ScannedMark";
 import { toast } from "~/components/ui";
+import { RECENT_UNDO_TOAST_MS } from "~/lib/app-shell/recentActions";
 import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
 import { useText } from "~/lib/i18n/useText";
@@ -37,8 +39,6 @@ import {
   displayQueue,
   displaysAside,
   displaysAway,
-  displaysSetAside,
-  dropDisplaysAside,
   endDisplaysAside,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
@@ -49,23 +49,48 @@ export type ScannedReading = { readings: VitalReading[]; at: number };
 
 const RULES: ReviewRules<CheckKey> = { name: "kind", isHere: () => false, same: () => "" };
 
+/** A device's photo as the place's list draws it: one row among the other scans (`ScanRow`). */
+export type DisplayRow = {
+  id: number;
+  /** When it was taken: where it stands among the place's other scans. */
+  at: number;
+  /** Its picture, to draw small. */
+  url: string | undefined;
+  reading: boolean;
+  /** What it is ("Blood pressure"), or that it is still read. */
+  name: string;
+  /** What was read ("128/82 · pulse 64"), or the photo's time while there is nothing to say yet. */
+  under: string;
+  /** Its check has something to look at: a number in doubt or missing, or no device told. */
+  doubt: boolean;
+  onRemove: () => void;
+  /** The x took it away: its Undo stands in its place for a while. */
+  gone?: { said: string; onUndo: () => void };
+};
+/** The devices' check as one step of a place's walk through everything scanned. */
+export type DisplayWalk = {
+  step?: { at: number; of: number };
+  /** Saved, or nothing was left in it to save: the walk's next step. */
+  onNext: () => void;
+  onSkip?: () => void;
+  /** Cancel, or Take another: the walk ends, the photos still rows. */
+  onCancel: () => void;
+};
+
 /** The way in for a place with a camera of its own: see `DisplayScan`. */
 export type DisplayDoor = {
   onPhoto: (picture: Blob) => void;
-  strip: ReactNode;
+  /** Its photos, oldest first, those just taken away among them (`gone`). */
+  rows: readonly DisplayRow[];
+  /** How many wait for their check. */
   count: number;
-  onCheck: () => void;
+  /** Opens their one check; inside a walk, as its step. */
+  onCheck: (walk?: DisplayWalk) => void;
   /**
    * The check is up. A place whose live camera runs behind the page takes its camera's screen down meanwhile:
    * all but that screen is hidden while it runs (`data-camera-behind`), the check with it.
    */
   checking: boolean;
-  /**
-   * The place's own Cancel: its photos of devices are dropped behind the usual toast, whose Undo brings them
-   * back and then calls `back` (the place opens its camera again). They wait in memory meanwhile, though the
-   * place close (with `aside`).
-   */
-  onCancel: (back: () => void) => void;
 };
 
 /** What opens the scan, drawn by the place it stands in. */
@@ -90,16 +115,15 @@ const Opener = ({
  * door opens the same camera, and any device among `kinds` is read.
  *
  * A place with a camera of its own (Jot's scanner) takes `door` instead of opening this one: its photos of
- * devices come in by `door.onPhoto`, it shows `door.strip` while `door.count` is over none, and `door.onCheck`
- * opens the same check over it. There, Take another and Cancel go back to that camera with the photos kept
- * (no toast: one would lie under the scanner), and Save empties the strip.
+ * devices come in by `door.onPhoto`, it draws `door.rows` among its other scans (one list, B-4059), and
+ * `door.onCheck` opens the same check over it. There, Take another and Cancel go back to the place with the
+ * photos kept (no toast: one would lie under the scanner), Save takes the saved ones out of the list, and a
+ * photo still read at Save is left behind as a row: it never holds up the others.
  */
 /** What a person had done with the photos set aside: those taken out, and the check's rows as typed. */
 type Left = {
   gone: readonly number[];
   kept: readonly ReviewRow<CheckKey>[] | null;
-  /** The place's Cancel dropped them: they are taken up again only once its toast's Undo was tapped. */
-  dropped?: { undone: boolean };
 };
 
 export function DisplayScan({
@@ -107,6 +131,7 @@ export function DisplayScan({
   save,
   onSaved,
   aside,
+  stays,
   onAnother,
   children,
 }: {
@@ -122,6 +147,11 @@ export function DisplayScan({
    * any other way they go, as everywhere.
    */
   aside?: string;
+  /**
+   * With `aside`: the photos wait as rows of the place's own list (Jot's), so they are set aside however the
+   * place closes, as the list's other rows wait, in memory, until the person is back.
+   */
+  stays?: boolean;
   /** "Take another" in a check opened over the place's camera: the place opens that camera if it is down. */
   onAnother?: () => void;
   children: (open: () => void, door: DisplayDoor) => ReactNode;
@@ -131,13 +161,9 @@ export function DisplayScan({
   const formWords = useText(timelineForms);
   const words = useWords();
   /** What this place set aside when it last closed for a while: gone on with. */
-  const [held] = useState(() => {
-    const kept = aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined;
-    // Photos a Cancel dropped are gone once the place is opened again with no Undo.
-    if (!kept?.left.dropped || kept.left.dropped.undone) return kept;
-    dropDisplaysAside();
-    return undefined;
-  });
+  const [held] = useState(() =>
+    aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined,
+  );
   const queue = useMemo(() => held?.queue ?? displayQueue({ kinds }), [kinds, held]);
   const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
   const [view, setView] = useState<"camera" | "check" | null>(null);
@@ -148,6 +174,12 @@ export function DisplayScan({
     Object.fromEntries(held?.urls ?? []),
   );
   const [gone, setGone] = useState<readonly number[]>(held?.left.gone ?? []);
+  /** Photos the list's x took away, while their Undo stands in the list. */
+  const [struck, setStruck] = useState<readonly number[]>([]);
+  /** The walk the hosted check is a step of, while it is up. */
+  const [walk, setWalk] = useState<DisplayWalk | null>(null);
+  /** The photos the Save under way writes. */
+  const saving = useRef<readonly number[]>([]);
   /** The photo taken out last, while the check that says so with its Undo stays open. */
   const [removed, setRemoved] = useState<number | null>(null);
   /** The check's rows as the person left them for one more photo. */
@@ -157,9 +189,7 @@ export function DisplayScan({
   const made = useRef<Map<number, string> | null>(null);
   const drawn = () => (made.current ??= new Map(held?.urls));
   /** The photos Cancel left, until its toast goes: `undone` once its Undo brought them back. */
-  const dropped = useRef<{ undone: boolean; hosted?: true } | null>(null);
-  /** The place's Cancel dropped its photos: none shows while its toast is up. */
-  const [hidden, setHidden] = useState(false);
+  const dropped = useRef<{ undone: boolean } | null>(null);
   const strip = useRef<HTMLSpanElement>(null);
 
   const clear = () => {
@@ -170,27 +200,21 @@ export function DisplayScan({
   };
   const forget = () => {
     clear();
-    setHidden(false);
     setUrls({});
     setGone([]);
+    setStruck([]);
     setRemoved(null);
     setKept(null);
   };
   // Leaving the place lets every photo go, unless it leaves only for a while: then they are set aside.
-  const live = hidden ? [] : items.filter((one) => !gone.includes(one.id));
+  const live = items.filter((one) => !gone.includes(one.id));
   const leaving = useEffectEvent(() => {
     const drop = dropped.current && !dropped.current.undone ? dropped.current : null;
-    // Photos the place's Cancel dropped wait for its toast, whose Undo may yet bring them back.
-    if (aside && drop?.hosted) {
-      return setDisplaysAside(aside, {
-        queue,
-        urls: drawn(),
-        left: { gone, kept, dropped: drop } satisfies Left,
-      });
-    }
     // Photos this camera's own Cancel dropped are on their way out already: they are not kept.
-    if (!aside || !displaysAway(aside) || !live.length || drop) {
+    const away = !!aside && displaysAway(aside);
+    if (!aside || !(away || stays) || !live.length || drop) {
       clear();
+      if (aside) setDisplaysWaiting(aside, 0);
       return endDisplaysAside(queue);
     }
     // With them goes what the person did so far: the photos taken out, and the numbers typed in the check
@@ -216,6 +240,13 @@ export function DisplayScan({
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
   }, [live.length]);
 
+  // What stands round the place hears how many wait (Jot's sheet holds its list while any does).
+  // A row the x took away counts while its Undo stands in its place.
+  const listed = items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).length;
+  useEffect(() => {
+    if (aside) setDisplaysWaiting(aside, listed);
+  }, [aside, listed]);
+
   const found = useMemo(() => items.map(checkRow), [items]);
   const photoOf = (row: ReviewRow<CheckKey>): QueuedDisplay | undefined => items[row.id];
 
@@ -239,8 +270,11 @@ export function DisplayScan({
   /** Cancel leaves at once, asking nothing: the photos wait behind a toast whose Undo opens the check again. */
   const leave = () => {
     setView(null);
-    // Over a place's own camera the photos stay in its strip: nothing is dropped, so nothing is to undo.
-    if (hosted) return;
+    // Over a place's own camera the photos stay in its list: nothing is dropped, so nothing is to undo.
+    if (hosted) {
+      setWalk(null);
+      return walk?.onCancel();
+    }
     if (!live.length) return forget();
     const mine = { undone: false };
     dropped.current = mine;
@@ -254,37 +288,6 @@ export function DisplayScan({
       },
       onClose: () => {
         if (dropped.current === mine && !mine.undone) forget();
-      },
-    });
-  };
-
-  /** The place's Cancel (`door.onCancel`): as `leave`, but its Undo goes back to the place's camera. */
-  const cancelHosted = (back: () => void) => {
-    if (dropped.current || !live.length) return;
-    const mine = { undone: false, hosted: true as const };
-    /** These photos still wait for this toast: here, or set aside by this place since it closed. */
-    const waits = () =>
-      here.current
-        ? dropped.current === mine
-        : (displaysSetAside() as KeptDisplays<Left> | undefined)?.left.dropped === mine;
-    dropped.current = mine;
-    setHidden(true);
-    setView(null);
-    toast({
-      message: t("display.dropped", { count: live.length }),
-      undo: () => {
-        // An older toast's Undo, its photos gone since (a new scan, a later Cancel), brings nothing back.
-        if (mine.undone || !waits()) return;
-        mine.undone = true;
-        if (dropped.current === mine) dropped.current = null;
-        setHidden(false);
-        back();
-      },
-      onClose: () => {
-        if (mine.undone || !waits()) return;
-        // Still here, they go as any dropped photos do; set aside by a place since closed, from there.
-        if (here.current) forget();
-        else dropDisplaysAside();
       },
     });
   };
@@ -396,10 +399,15 @@ export function DisplayScan({
       label: t("display.another"),
       onPress: () => {
         setView(hosted ? null : "camera");
-        // Over a place's camera, the place sees to it that its camera is up for the next photo.
-        if (hosted) onAnother?.();
+        if (!hosted) return;
+        // Over a place's camera, the place sees to it that its camera is up for the next photo; a walk ends.
+        setWalk(null);
+        walk?.onCancel();
+        onAnother?.();
       },
     },
+    // Over a place's list a photo still read stays a row there: Save takes the others and waits for none.
+    behind: hosted,
     aside: kit("time.today"),
     reading: t("display.readingNumbers"),
   };
@@ -412,10 +420,47 @@ export function DisplayScan({
         ? t("display.manyReading", { count: live.length, reading })
         : t("display.manyRead", { count: live.length });
 
-  /** The check over a place's own camera: it goes back there, by the strip's tap as by the place's Done (B-3966). */
-  const checkHosted = () => {
+  /** The check over a place's own camera: it goes back there, by a row's tap as by the place's Done (B-3966). */
+  const checkHosted = (step?: DisplayWalk) => {
     setHosted(true);
+    setWalk(step ?? null);
     check();
+  };
+  /** The list's x: the photo is out at once, and its Undo stands in its place for as long as any Undo. */
+  const strike = (id: number) => {
+    setGone((now) => [...now, id]);
+    setStruck((now) => [...now, id]);
+    setTimeout(() => setStruck((now) => now.filter((one) => one !== id)), RECENT_UNDO_TOAST_MS);
+  };
+  const rowOf = (one: QueuedDisplay): DisplayRow => {
+    const time = formatTime(new Date(one.takenAt).toISOString(), words.language);
+    const kind = one.state === "reading" ? undefined : one.kind;
+    const short = shortOf(one);
+    const pulse = one.state === "read" ? one.named.values.heartRate : undefined;
+    const title = kind
+      ? name(kind)
+      : t(one.state === "reading" ? "display.row.reading" : "display.row.photo");
+    return {
+      id: one.id,
+      at: one.takenAt,
+      url: urls[one.id],
+      reading: one.state === "reading",
+      name: title,
+      under: short
+        ? [short, ...(pulse === undefined ? [] : [t("display.row.pulse", { value: pulse })])].join(" · ")
+        : t("display.row.taken", { time }),
+      doubt: one.state === "missed" || (one.state === "read" && (!short || one.named.look.length > 0)),
+      onRemove: () => strike(one.id),
+      ...(struck.includes(one.id) && {
+        gone: {
+          said: t("jot.removed", { name: title }),
+          onUndo: () => {
+            setGone((now) => now.filter((id) => id !== one.id));
+            setStruck((now) => now.filter((id) => id !== one.id));
+          },
+        },
+      }),
+    };
   };
   const stripOf = (onOpen: () => void) =>
     live.length > 0 && (
@@ -471,11 +516,10 @@ export function DisplayScan({
       if (dropped.current) forget();
       take(picture);
     },
-    strip: stripOf(checkHosted),
+    rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
     count: live.length,
     onCheck: checkHosted,
     checking: view === "check",
-    onCancel: cancelHosted,
   };
 
   return (
@@ -507,18 +551,33 @@ export function DisplayScan({
           cards={cards}
           kept={kept ?? undefined}
           keep={(rows) => setKept(rows)}
-          save={(rows) =>
-            save(
+          step={walk?.step}
+          onSkip={
+            walk?.onSkip &&
+            (() => {
+              setView(null);
+              setWalk(null);
+              walk.onSkip?.();
+            })
+          }
+          save={(rows) => {
+            saving.current = rows.flatMap((row) => photoOf(row)?.id ?? []);
+            return save(
               rows.map((row) => ({
                 readings: checkReadings(row.values),
                 at: photoOf(row)?.takenAt ?? Date.now(),
               })),
-            )
-          }
+            );
+          }}
           onSaved={(saved) => {
             setView(null);
-            forget();
+            const wrote = saving.current;
+            // A photo still read when the others were saved stays, a row in the place's list.
+            if (hosted && live.some((one) => !wrote.includes(one.id))) setGone((now) => [...now, ...wrote]);
+            else forget();
             onSaved?.(saved);
+            setWalk(null);
+            walk?.onNext();
           }}
           onCancel={leave}
         />

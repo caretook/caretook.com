@@ -2,7 +2,7 @@ import type { ReviewField, ReviewWords } from "./ScanReview";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { Trash2 } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -43,6 +43,11 @@ export type ReviewCards<Key extends string> = {
    * it, out of reach). The caller says when it has gone.
    */
   removed?: { said: string; undo: string; onUndo: () => void } | null;
+  /**
+   * A card still read when Save is tapped is left behind: Save takes the others and waits for none. Where the
+   * caller keeps such a photo after (a row in its list); elsewhere Save waits until every card is read.
+   */
+  behind?: boolean;
   /** Beside Cancel: back for one more photo, the check left as it stands. */
   another: { label: string; onPress: () => void };
   /** At the title's right: the day. */
@@ -50,7 +55,7 @@ export type ReviewCards<Key extends string> = {
   reading: string;
 };
 
-/** One card: its name and time, a bin, its photo, and its values as lines to tap. */
+/** One card: its name and time, the x that takes it out, its photo, and its values as lines to tap. */
 export function CardItem<Key extends string>({
   row,
   fields,
@@ -108,7 +113,8 @@ export function CardItem<Key extends string>({
         <Button
           variant="ghost"
           size="sm"
-          icon={Trash2}
+          // The list's own x: one way to take a scan away, wherever it shows.
+          icon={X}
           className="size-11"
           label={cards.remove.label(row)}
           disabled={disabled}

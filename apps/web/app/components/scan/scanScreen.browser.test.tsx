@@ -912,24 +912,27 @@ describe("where devices are read too", () => {
     const Place = () => {
       const [count, setCount] = useState(0);
       return (
-        <ScanScreen
-          readers={[labelReader()]}
-          words={{
-            title: "Scan it",
-            sheet: "Add it from text",
-            how: "Hold it still.",
-            nothing: "Nothing here.",
-          }}
-          device={{
-            kinds: ["cuff", "scale"],
-            onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
-            strip: <p data-test-strip="">{count} taken</p>,
-            count,
-            onCheck,
-          }}
-          onDone={onDone}
-          onCancel={() => {}}
-        />
+        <>
+          {/* The place lists its devices' photos itself: here, only how many. */}
+          <p data-test-strip="">{count} taken</p>
+          <ScanScreen
+            readers={[labelReader()]}
+            words={{
+              title: "Scan it",
+              sheet: "Add it from text",
+              how: "Hold it still.",
+              nothing: "Nothing here.",
+            }}
+            device={{
+              kinds: ["cuff", "scale"],
+              onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
+              count,
+              onCheck,
+            }}
+            onDone={onDone}
+            onCancel={() => {}}
+          />
+        </>
       );
     };
     await render(<Place />);

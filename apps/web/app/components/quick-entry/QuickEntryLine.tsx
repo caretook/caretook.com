@@ -1,7 +1,6 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { ReadAsChoice } from "~/components/scan";
 import type { ScanMatch } from "~/lib/scan/scanFound";
 import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
@@ -9,7 +8,8 @@ import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { Contact, PillBottle, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { givenAs, ReadAsMenu, ScanStatus } from "~/components/scan";
+import { givenAs, ScanStatus } from "~/components/scan";
+import { ScanRow } from "~/components/scan/ScanRow";
 import { Button, IconButton, IconChip, Message } from "~/components/ui";
 import {
   RECENT_UNDO_TOAST_MS,
@@ -22,10 +22,8 @@ import { noteWords } from "~/lib/assistant/jotMode";
 import { formatDate } from "~/lib/core/format";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
-import { onDemo } from "~/lib/marketing/noindex";
 import { readAnything } from "~/lib/medications/scanFill";
-import { pagesSaid } from "~/lib/scan/scanFound";
-import { canKeepPdf, endScan, markAdded, removeScan, tickPdf } from "~/lib/scan/waitingScans";
+import { endScan, markAdded, removeScan } from "~/lib/scan/waitingScans";
 import { isMaybeLabs } from "~/lib/timeline/labScan";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 
@@ -121,40 +119,40 @@ export function useLineWords() {
   );
 }
 
+/** Whether a line's check has something in doubt: a row's value marked, or a line that only may be its kind. */
+const inDoubt = (line: WaitingScan, reading: ScanMatch | null) =>
+  !!reading &&
+  (isMaybe(line, reading) ||
+    (reading.rows === "many" && reading.found.some((row) => !!row.doubt || row.reading.unsure.length > 0)));
+
+/** Whether a waiting line's check has something in doubt: its row's one "?". */
+export const lineDoubt = (line: WaitingScan) => inDoubt(line, toCheck(line));
+
 /**
- * One line of Jot's: something pasted, picked or scanned, under the box until it is saved or removed. It names
- * what it was taken for, with every other way to read it a tap away ("Read as"), its action at the right, and X.
- * Saved, it says so with its Undo, which brings it back as it was checked; removed, it says that, for about 20 s.
- * These are the line's own words, not toasts, which a modal sheet keeps out of reach.
+ * One line of Jot's: something pasted, picked or scanned, under the box until it is saved or removed. It is the
+ * one row every scan is (`ScanRow`, B-4059): what it was taken for, what was read, a "?" where its check has a
+ * doubt, and the x. A tap opens its check, or for words no reader takes its small step (`QuickEntryNote`); the
+ * other ways to read it are there, in the check's head. Saved, it says so with its Undo, which brings it back as
+ * it was checked; removed, it says that, for about 20 s. These are the line's own words, not toasts, which a
+ * modal sheet keeps out of reach.
  */
 export function QuickEntryLine({
   line,
-  ways,
   busy,
-  primary,
+  fresh,
   failed,
-  onReadAs,
-  onCheck,
-  onAddNote,
+  onOpen,
   onReadNote,
-  named = 0,
-  onList,
 }: {
   line: WaitingScan;
-  /** What it can be read as. */
-  ways: ReadAsChoice["ways"];
   busy: boolean;
-  /** Its action is the main one: not where one button checks them all. */
-  primary: boolean;
+  /** The newest, in the scanner's list: tinted. */
+  fresh?: boolean;
   failed?: string;
-  onReadAs: (as: ReadAs) => void;
-  onCheck: () => void;
-  onAddNote: () => void;
+  /** Opens its check, or a note's step. */
+  onOpen: () => void;
   /** A note it added, read for something else in it. */
   onReadNote: () => void;
-  /** How many listed medicines a note names, when two or more: it offers them as a list, each a question. */
-  named?: number;
-  onList?: () => void;
 }) {
   const t = useText(scan);
   const c = useText(common);
@@ -173,7 +171,7 @@ export function QuickEntryLine({
     if (before === state || state === "added") return;
     placed.current = state === "removed";
     box.current
-      ?.querySelector<HTMLElement>(state === "removed" ? "[data-quick-undo]" : "[data-quick-line-go]")
+      ?.querySelector<HTMLElement>(state === "removed" ? "[data-quick-undo]" : "[data-scan-item-open]")
       ?.focus();
     placed.current = false;
   }, [state]);
@@ -211,7 +209,7 @@ export function QuickEntryLine({
     return (
       <li ref={box} data-quick-line={state}>
         <p
-          className="rounded-box bg-info/10 flex min-h-11 items-center justify-between gap-3 px-3 py-1.5 text-sm"
+          className="bg-info/10 flex min-h-14 items-center justify-between gap-3 px-3 py-1.5 text-sm"
           onFocus={() => setHeld(!placed.current)}
           onBlur={() => setHeld(false)}
         >
@@ -253,89 +251,44 @@ export function QuickEntryLine({
   const note = line.as === "note";
   const pages = line.found?.pages;
   const more: ReactNode[] = [
-    pages && pagesSaid(pages, t),
+    pages && t("firstPages", { read: pages.read, pages: pages.pages }),
     note && line.found && noteWords(line.found.text).cut && t("jot.cut"),
   ].filter(Boolean);
+  const remove = {
+    label: line.found ? t("jot.remove", { name: title }) : t("jot.removeThis"),
+    onPress: () => (line.refused ? endScan(line.id) : removeScan(line.id, true)),
+  };
   return (
     <li
       ref={box}
-      className="rounded-box bg-base-100 border-base-300 border p-3"
       data-quick-line={line.refused ? "refused" : line.found ? line.as : "reading"}
       data-quick-maybe={reading && isMaybe(line, reading) ? "" : undefined}
       aria-labelledby={id}
     >
-      <div className="flex items-start gap-2">
-        {lineIcon(line.as)}
-        <div className="min-w-0 flex-1">
-          {line.refused ? (
-            <div id={id}>
-              <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />
-            </div>
-          ) : (
-            <>
-              <p id={id} className="font-medium break-words" data-quick-title="">
-                {keepUnits(title)}
-              </p>
-              <p className="text-muted text-sm break-words" data-quick-under="">
-                {under}
-                {more.map((one, i) => (
-                  <span key={i} className="block">
-                    {one}
-                  </span>
-                ))}
-              </p>
-            </>
-          )}
+      {line.refused ? (
+        // No words came of it: today's words in the row's shape, with only the x. Nothing was read, so no "?".
+        <div className="flex min-h-14 items-center gap-3 ps-2 pe-1">
+          {lineIcon(line.as)}
+          <div id={id} className="min-w-0 flex-1 py-1.5">
+            <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />
+          </div>
+          <IconButton label={remove.label} icon={X} onPress={remove.onPress} />
         </div>
-        <IconButton
-          label={line.found ? t("jot.remove", { name: title }) : t("jot.removeThis")}
-          icon={X}
-          onPress={() => (line.refused ? endScan(line.id) : removeScan(line.id, true))}
-        />
-      </div>
-      {canKeepPdf(line) && !onDemo() && (
-        <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="checkbox checkbox-sm"
-            checked={!!line.keepPdf}
-            disabled={busy}
-            data-quick-keep-pdf=""
-            onChange={(e) => tickPdf(line.id, e.target.checked)}
+      ) : (
+        <span id={id} className="block">
+          <ScanRow
+            lead={lineIcon(line.as)}
+            name={title}
+            under={under}
+            more={more}
+            doubt={lineDoubt(line)}
+            fresh={fresh}
+            busy={busy}
+            // Its check; or, with nothing to check, its small step: the words, and the other ways to read them.
+            onOpen={line.found ? onOpen : undefined}
+            remove={remove}
           />
-          <span>{t("jot.keepPdf")}</span>
-        </label>
-      )}
-      {line.found && note && !line.saved && named >= 2 && (
-        <div className="mt-2 flex items-center justify-between gap-2" data-quick-named="">
-          <p className="text-muted text-sm">{t("jot.named", { count: named })}</p>
-          <Button size="sm" className="shrink-0" disabled={busy} data-quick-offer="" onClick={onList}>
-            {t("jot.checkNamed")}
-          </Button>
-        </div>
-      )}
-      {line.found && (
-        <div
-          className={`mt-2 flex items-center gap-2 ${line.of === undefined ? "justify-between" : "justify-end"}`}
-        >
-          {/* The medicines a note names were asked for as that: no other way to read them is offered. */}
-          {line.of === undefined && (
-            <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
-          )}
-          {(reading || !line.saved) && (
-            <Button
-              // Nothing of that kind found, or it may be no lab report: one way out of two, not the thing to do.
-              variant={primary && (note || (reading && !isMaybe(line, reading))) ? "primary" : undefined}
-              size="sm"
-              className="shrink-0"
-              busy={busy}
-              data-quick-line-go=""
-              onClick={reading ? onCheck : onAddNote}
-            >
-              {t(reading ? "jot.check" : note ? "jot.addNote" : "jot.addAsNote")}
-            </Button>
-          )}
-        </div>
+        </span>
       )}
       <Message tone="error">{failed}</Message>
     </li>
