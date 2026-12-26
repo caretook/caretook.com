@@ -255,11 +255,20 @@ describe("a contact's lines", () => {
       return [phone2, phone2Label, row!.doubt];
     };
     // The practice's own kind, and the contact form's words in either language: surely theirs.
-    for (const label of ["Clinic", "Mostrador", "Noche", "Weekends", "Billing office"])
+    for (const label of ["Clinic", "Mostrador", "Noche", "Weekends", "24 hours"])
       for (const line of [`${label}: 555-555-0101`, `${label} 555-555-0101`])
         expect(second(line)).toEqual(["555-555-0101", label, undefined]);
     // A word nobody listed, or another kind of place's: kept, and the row waits.
-    for (const label of ["Pager", "Home", "Voicemail", "Pharmacy refill", "Robin"])
+    for (const label of [
+      "Pager",
+      "Home",
+      "Voicemail",
+      "Hospital",
+      "Crisis line",
+      "Billing office",
+      "Pharmacy refill",
+      "Robin",
+    ])
       for (const line of [`${label}: 555-555-0101`, `${label} 555-555-0101`])
         expect(second(line)).toEqual(["555-555-0101", label, "unsure"]);
   });
@@ -279,6 +288,129 @@ describe("a contact's lines", () => {
       expect(row?.reading.values, line).not.toHaveProperty("phone2");
       expect(row?.doubt, line).toBeUndefined();
     }
+  });
+
+  it("knows a fax by its word whatever marks and words stand with it, and is never sure of one it can't place", () => {
+    const top = ["Dev Okafor, NP", "Cardiology"];
+    for (const lines of [
+      ["Phone 555-555-0142", "Fax - 555-555-0199"],
+      ["Phone 555-555-0142", "Fax line 555-555-0199"],
+      ["Phone 555-555-0142", "Fax núm. 555-555-0199"],
+      ["Phone 555-555-0142", "555-555-0199, fax"],
+      ["Phone 555-555-0142", "555-555-0199 (office fax)"],
+      ["Phone 555-555-0142", "Office Fax", "555-555-0199"],
+      ["Fax (main) 555-555-0199", "555-555-0142"],
+      ["Fax | 555-555-0199", "Phone | 555-555-0142"],
+      ["T | 555-555-0142 | F | 555-555-0199"],
+      ["[T] 555-555-0142 [F] 555-555-0199"],
+      ["Tel 555-555-0142/Fax 555-555-0199"],
+      ["Phone & Fax 555-555-0142"],
+      ["O", "555-555-0142", "F", "555-555-0199"],
+    ]) {
+      const [row] = rowsOf(typed(...top, ...lines));
+      expect(row?.reading.values, lines.join(" / ")).toMatchObject({ phone: "555-555-0142" });
+      expect(JSON.stringify(row?.reading.values), lines.join(" / ")).not.toContain("0199");
+      expect(row?.doubt, lines.join(" / ")).toBeUndefined();
+    }
+    expect(rowsOf(typed(...top, "Office 555-555-0142 Fax same"))[0]).toMatchObject({
+      reading: { values: { phone: "555-555-0142" } },
+      doubt: "unsure",
+    });
+    const [under] = rowsOf(typed(...top, "Phone / Fax", "555-555-0142 / 555-555-0199"));
+    expect(under?.reading.values).toMatchObject({ phone: "555-555-0142" });
+    expect(under?.reading.values).not.toHaveProperty("phone2");
+    // Labels side by side, over their numbers or under them.
+    const numbers = (line: number) => [at(0, line, "555-555-0142"), at(300, line, "555-555-0199")];
+    const labels = (line: number) => [at(0, line, "Office"), at(300, line, "Fax")];
+    for (const lines of [
+      [...labels(3), ...numbers(4)],
+      [...numbers(3), ...labels(4)],
+    ]) {
+      const [row] = rowsOf([at(0, 0, top[0]!), at(0, 1, top[1]!), ...lines]);
+      expect(row?.reading.values).toMatchObject({ phone: "555-555-0142", phoneLabel: "Office" });
+      expect(row?.reading.values).not.toHaveProperty("phone2");
+    }
+    // A table's column of faxes, whatever its heading says before it.
+    const cells = (line: number, ...said: string[]) => said.map((text, i) => at(i * 300, line, text));
+    expect(
+      rowsOf([
+        ...cells(0, "Name", "Specialty", "Contact Phone", "Office Fax"),
+        ...cells(1, "Mira Lark, MD", "Cardiology", "555-555-0142", "555-555-0198"),
+        ...cells(2, "Dev Okafor, NP", "Neurology", "555-555-0143", "555-555-0199"),
+      ]).map(({ reading: { values }, doubt }) => [values.phone, values.phone2, doubt]),
+    ).toEqual([
+      ["555-555-0142", undefined, undefined],
+      ["555-555-0143", undefined, undefined],
+    ]);
+  });
+
+  it("never swallows a second person, nor is sure of a number or a name that may be another's", () => {
+    const top = ["Mira Lark, MD", "Cardiology"];
+    expect(
+      rowsOf(typed(...top, "555-555-0142", "Rosa de Leon, MD", "555-555-0144")).map(({ reading }) => [
+        reading.values.name,
+        reading.values.phone,
+      ]),
+    ).toEqual([
+      ["Mira Lark, MD", "555-555-0142"],
+      ["Rosa de Leon, MD", "555-555-0144"],
+    ]);
+    expect(rowsOf(typed("Ana de la Cruz, MD", "Cardiology", "555-555-0142"))).toMatchObject([
+      { reading: { values: { name: "Ana de la Cruz, MD", phone: "555-555-0142" } } },
+    ]);
+    for (const said of ["Robin", "Transport", "Billing Department", "Robin, her sister", "Meals on wheels"])
+      expect(
+        rowsOf(typed(...top, "Maple Clinic", "555-555-0142", said, "555-555-0143"))[0]?.doubt,
+        said,
+      ).toBe("unsure");
+    for (const said of ["Insurance phone", "Robin's cell", "Transport office"])
+      expect(rowsOf(typed(...top, "555-555-0142", `${said}: 555-555-0143`))[0]?.doubt, said).toBe("unsure");
+    expect(rowsOf(typed(...top, "Crisis line 555-555-0143", "Office: 555-555-0142"))[0]).toMatchObject({
+      reading: { values: { phone: "555-555-0142" } },
+      doubt: "unsure",
+    });
+  });
+
+  it("is never sure that a slogan in capitals, or somebody and their job, is the practice", () => {
+    const rest = ["Dev Okafor, NP", "Cardiology"];
+    for (const said of [
+      ["Your Health Comes First"],
+      ["Compassionate Heart Care"],
+      ["Caring For Your Family"],
+      ["QUALITY DENTAL CARE FOR ALL"],
+      ["Admitting Privileges at Faketown Hospital"],
+      ["Robin Example", "Practice Manager"],
+    ])
+      for (const lines of [
+        [...said, ...rest, "555-555-0142"],
+        [...rest, ...said, "555-555-0142"],
+      ]) {
+        const [row] = rowsOf(typed(...lines));
+        const { placeName } = row!.reading.values;
+        expect(!placeName || row!.reading.unsure.includes("placeName"), lines.join(" / ")).toBe(true);
+      }
+  });
+
+  it("reads a card's line that says several things between marks as those things", () => {
+    const [row] = rowsOf(
+      typed(
+        "Dev Okafor, NP",
+        "Cardiology | Maple Heart Associates",
+        "12 Placeholder Rd • Faketown, EX 00001 • T 555-555-0142 • F 555-555-0199",
+        "maple.example",
+      ),
+    );
+    expect(row).toMatchObject({
+      reading: {
+        values: {
+          specialty: "Cardiology",
+          placeName: "Maple Heart Associates",
+          address: "12 Placeholder Rd\nFaketown, EX 00001",
+          phone: "555-555-0142",
+        },
+      },
+    });
+    expect(row?.doubt).toBeUndefined();
   });
 
   it("lets no instruction pass for a slogan, on a card or on a page of several", () => {

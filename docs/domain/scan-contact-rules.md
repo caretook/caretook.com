@@ -11,3 +11,5 @@ Judged by score: `cards.fixture.ts` (`cards.test.ts`) and `CONTACT_PAGES`; no ch
 - **A practice printed over its one person** is that person's place and one row; over several people, or with a phone or address of its own, it is a row.
 - **The review** names a number's label in its caption ("Phone (Office)"); it is changed on the contact afterwards.
 - **Letters after a name** (`CREDENTIAL`, mostly from public lists): after one it knows, any other capitals are letters too.
+- **A fax** is told by its word whatever marks or usual words stand with it (`FAX_BEFORE`, `FAX_AFTER`, `PHONE_AND_FAX`); where one stands beside a number and can't be placed (`maybeFax`), the row waits. Labels side by side over or under numbers side by side are joined first (`captioned`).
+- **Never sure:** a practice in words said to the reader (`isSpoken`), somebody and their job, a line nobody took under the name, a number under unknown words.

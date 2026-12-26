@@ -46,17 +46,32 @@ const set = (list: string) => new Set(list.split(" "));
 const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)\b\.?\s*#?\s*(\d{1,6}))?`;
 /** A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. */
 const USUAL_PHONE = new RegExp(
-  String.raw`(?<![\d/.-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}(?![\d/])` + EXTENSION,
+  String.raw`(?<![\d/.-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}(?!\d|\/\d)` +
+    EXTENSION,
   "gi",
 );
 /** Any run of digit groups: read as a phone only where a label or a column says that is what it is. */
 const ANY_PHONE = new RegExp(String.raw`(?<![\d/])\+?\(?\d[\d().\s-]{5,20}\d(?![\d/])` + EXTENSION, "gi");
-/** The words before a number that make it a fax. */
-const FAX_BEFORE =
-  /(?:^|[^\p{L}])(?:e-?fax|fax|fx|facsimile|telefax|f)\s*(?:no|num|number|#)?\s*[.:#)]*\s*$/iu;
-/** The same said after it: "555-0199 (fax)". */
-const FAX_AFTER = /^\s*[([-]?\s*(?:e-?fax|fax|fx|facsimile|telefax)\b/i;
-const FAX_BRACKETED = /^\s*[([]\s*(?:(?:e-?fax|fax|fx|facsimile|telefax)\b[^)\]]*|f\.?\s*)[)\]]/i;
+const FAX = String.raw`(?:e-?fax|fax|fx|facsimile|telefax)`;
+/** Words a fax's own word stands with: "Fax line", "Fax (main)", "Office fax". */
+const FAX_WITH = String.raw`(?:no|num|n[uú]m|number|n[uú]mero|line|office|main|direct|toll|free)`;
+/** The words before a number that make it a fax, whatever marks stand between. */
+const FAX_BEFORE = new RegExp(
+  String.raw`(?:^|[^\p{L}])(?:${FAX}(?:[^\p{L}\d]|${FAX_WITH}(?!\p{L}))*|f[^\p{L}\d]*)$`,
+  "iu",
+);
+/** The same said after it: "555-0199 (fax)", "555-0199, office fax". */
+const FAX_AFTER = new RegExp(String.raw`^[^\p{L}\d]*(?:${FAX_WITH}\s+)?${FAX}(?!\p{L})`, "iu");
+const FAX_BRACKETED = new RegExp(
+  String.raw`^\s*[([]\s*(?:(?:${FAX_WITH}\s+)?${FAX}(?!\p{L})[^)\]]*|f\.?\s*)[)\]]`,
+  "iu",
+);
+const FAX_SAID = new RegExp(String.raw`(?<!\p{L})${FAX}(?!\p{L})`, "iu");
+/** One label for both: "Phone & Fax", "Tel/Fax". Its one number is a phone, and of two the second is the fax. */
+const PHONE_AND_FAX = new RegExp(
+  String.raw`(?<!\p{L})(?:tel|telephone|phone|ph|tel[eé]fono|t|p)\.?\s*(?:&|\/|\+|,|and|y)\s*(?:${FAX}|f)[^\p{L}\d]*$`,
+  "iu",
+);
 /** The letter alone, where the words come after the numbers: "555-0100 P  555-0199 F". */
 const FAX_LETTER = /^\s*-?\s*f\b/i;
 /** Words in brackets right before a number: "(O) 555-0100 (F) 555-0199". */
@@ -65,7 +80,10 @@ const BRACKETS_FIRST = /[([]\s*\p{L}[^)\]]*[)\]]\s*$/u;
 const SAYS_PHONE =
   /(?<![\p{L}])(?:tel|telephone|phone|ph|office|main|direct|cell|cel|celular|mobile|tel[eé]fono)\s*(?:no|num|number|#)?\s*[.:#)]*\s*$/iu;
 /** The word alone on its line: the number under it is the fax. */
-const FAX_ALONE = /^\W*(?:e-?fax|fax|fx|facsimile|telefax)(?:\s*(?:no|num|number|#))?\W*$/i;
+const FAX_ALONE = new RegExp(
+  String.raw`^\W*(?:(?:${FAX_WITH}\s+)?${FAX}(?:\s*(?:${FAX_WITH}|#))?|f)\W*$`,
+  "iu",
+);
 /** The words a phone number stands among, that say nothing else. */
 const PHONE_WORDS = set(
   "phone ph tel telephone office main direct mobile cell cellular fax fx efax e facsimile telefax f p t o m c w h call " +
@@ -78,7 +96,15 @@ const ONLY_PHONE = set(
   "phone ph tel telephone p t number num no call line or and y telefono numero fax fx efax e facsimile telefax f",
 );
 
-type Phone = { number: string; fax: boolean; at: number; end: number; label?: string };
+type Phone = {
+  number: string;
+  fax: boolean;
+  /** A fax's word stands beside it, and whose it is can't be told: it may be the fax. */
+  maybeFax?: true;
+  at: number;
+  end: number;
+  label?: string;
+};
 
 /**
  * What the phone words at the end (else the start) of a text call its number, as printed: "Cell", "After hours",
@@ -102,7 +128,7 @@ const BRACKETED = /^\s*[([]([^)\]]*)[)\]]/;
  */
 function phonesIn(text: string, labelled = false, over = ""): Phone[] {
   const found = (pattern: RegExp) =>
-    [...text.matchAll(pattern)].flatMap((match): Omit<Phone, "fax">[] => {
+    [...text.matchAll(pattern)].flatMap((match): Omit<Phone, "fax" | "maybeFax">[] => {
       const extension = match[1];
       const digits = (extension ? match[0].slice(0, match[0].search(/[,;]?\s*(?:x|ext)/i)) : match[0]).trim();
       const count = digits.replace(/\D/g, "").length;
@@ -119,18 +145,23 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
   const wordAfterEach =
     wordsAfter && !/[:：]/.test(text) && words(text.slice(last.end)).every((word) => PHONE_WORDS.has(word));
   const bracketsFirst = !!all[0] && BRACKETS_FIRST.test(text.slice(0, all[0].at));
-  return all.map((phone, i) => {
+  const first = all[0] ? `${over} ${text.slice(0, all[0].at)}` : "";
+  const both = PHONE_AND_FAX.test(first);
+  const read = all.map((phone, i): Phone => {
     const lead = text.slice(i ? all[i - 1]!.end : 0, phone.at);
     const tail = text.slice(phone.end, all[i + 1]?.at);
     // Between two numbers the word is one's only: the first's in brackets ("… (fax) …"), else the second's,
     // where it leads up to it ("Tel: … Fax: …").
     const bracketed = (said: string) => !bracketsFirst && FAX_BRACKETED.test(said);
     const before = FAX_BEFORE.test(lead) && !(i > 0 && (bracketed(lead) || wordAfterEach));
+    if (both && i < 2) return { ...phone, fax: i === 1 };
+    const over0 = i === 0 && FAX_BEFORE.test(first);
     const after =
       bracketed(tail) ||
       (wordAfterEach && (FAX_LETTER.test(tail) || FAX_AFTER.test(tail))) ||
       (!all[i + 1] && FAX_LETTER.test(tail) && onlyPhoneWords(tail)) ||
-      (FAX_AFTER.test(tail) && !(all[i + 1] && FAX_BEFORE.test(tail)));
+      // ("Office 555-0100 fax same": two words for one number, so it is told by neither.)
+      (FAX_AFTER.test(tail) && !SAYS_PHONE.test(lead) && !(all[i + 1] && FAX_BEFORE.test(tail)));
     const inBrackets = bracketsFirst ? undefined : BRACKETED.exec(tail)?.[1];
     // Words in brackets right after the number before are that one's.
     const own = i ? (bracketsFirst ? lead : lead.replace(BRACKETED, "")) : `${over} ${lead}`;
@@ -139,7 +170,14 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
       (inBrackets !== undefined || wordsAfter || !all[i + 1]
         ? phoneWordsOf(inBrackets ?? tail, "start")
         : undefined);
-    return { ...phone, fax: before || after, ...(label && { label }) };
+    return { ...phone, fax: before || over0 || after, ...(label && { label }) };
+  });
+  return read.map((phone, i) => {
+    const lead = i ? text.slice(all[i - 1]!.end, phone.at) : first;
+    const unplaced =
+      (FAX_SAID.test(lead) && !read[i - 1]?.fax) ||
+      (FAX_SAID.test(text.slice(phone.end, all[i + 1]?.at)) && !read[i + 1]?.fax);
+    return !phone.fax && !both && unplaced ? { ...phone, maybeFax: true } : phone;
   });
 }
 
@@ -298,9 +336,9 @@ const HEADS: readonly [Column, RegExp][] = [
   ],
   [
     "phone",
-    /^(?:phone|telephone|tel|phone number|office phone|contact number|number|phone no|telefono|numero)$/,
+    /^(?:phone|telephone|tel|phone number|(?:office|contact|work|main|cell|direct) phone|contact number|number|phone no|telefono|numero)$/,
   ],
-  ["fax", /^(?:fax|fax number|fax no)$/],
+  ["fax", /(?:^|\s)(?:fax|facsimile|telefax)(?:\s|$)/],
   ["address", /^(?:address|office address|direccion|domicilio)$/],
   [
     "place",
@@ -346,7 +384,9 @@ const SPECIALTIES = [...SPECIALTY_WORDS, ...ROLE_WORDS, ...SPECIALTY_WORDS_ES].m
   phrase.split(" "),
 );
 /** Every word of a specialty or a role, for telling one from a name. */
-const SPECIALTY_PARTS = new Set(SPECIALTIES.flat());
+const SPECIALTY_PARTS = new Set(
+  SPECIALTIES.flat().filter((word) => !/^(?:de|del|la|las|los|y|of|and|the)$/.test(word)),
+);
 const SPECIALTY_LEAD = /^(?:department|dept|division|section|servicio|departamento)\s+(?:of|de)\s+/;
 
 /** A specialty or a role: a few words with a known one among them, and nothing a sentence has. */
@@ -695,6 +735,24 @@ function startOf(text: string, beside = false): Start | null {
  */
 function practiceOf(run: readonly string[]): { name: string; unsure: boolean } | null {
   const lines = run.map((line) => line.trim().replace(/[\s,;:–—-]+$/, ""));
+  // "Robin Example / Practice Manager": somebody and their job.
+  if (lines.some(endsInJob)) return null;
+  const said = practiceIn(lines);
+  return said && { ...said, unsure: said.unsure || isSpoken(said.name) };
+}
+const endsInJob = (line: string) => JOB_ENDING.has(words(line).at(-1) ?? "");
+/** Words said to the reader, in capitals or not: a slogan's ("Your Partner In Health"), hardly a practice's name. */
+const isSpoken = (line: string) => {
+  const said = words(line);
+  return (
+    said.some((word) => SPOKEN.has(word)) ||
+    (!isPlaceWord(said[0] ?? "") && said.some((word) => /^(?:for|at|in|para|en)$/.test(word))) ||
+    // "Compassionate Heart Care": what is given, by nobody's name.
+    (/^(?:care|health)$/.test(said.at(-1) ?? "") && !placeOf(line))
+  );
+};
+const SPOKEN = set("your you our we us my where that when comes first su sus nuestro nuestra nuestros usted");
+function practiceIn(lines: readonly string[]): { name: string; unsure: boolean } | null {
   const at = lines.findIndex((line) => placeOf(line));
   if (at >= 0) return { name: lines.slice(0, at + 1).join(" "), unsure: at > 0 };
   if (!lines.length || lines.length > 3) return null;
@@ -705,6 +763,20 @@ function practiceOf(run: readonly string[]): { name: string; unsure: boolean } |
   const field =
     words(name).some((word) => SPECIALTY_PARTS.has(word)) && !WORKER_ENDING.test(words(name).at(-1)!);
   return { name, unsure: lines.length > 1 || !field };
+}
+/** A card's line that says several things between marks: "12 Oak St • T 555-0100", "Cardiology | Lark Clinic". */
+function partsOf(line: string): string[] {
+  const parts = line
+    .split(/\s*[•|·]\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const apart = parts.some(
+    (part) =>
+      phonesIn(part).length > 0 ||
+      UNREAD.test(fold(part)) ||
+      (placeOf(part) && isPlaceWord(words(part).at(-1)!)),
+  );
+  return parts.length > 1 && apart ? parts : [line];
 }
 /** Capital words with no number: a card's name for its practice, a title, or another's name. */
 const isNameLine = (text: string) =>
@@ -723,14 +795,14 @@ const dialled = (phone: string) => digitsOf(phone).replace(/^1(?=\d{10})/, "");
 const PHARMACIST =
   /(?<!\p{L})(?:pharm\.?d|r\.?ph|bcps|pharmacist|pharmacy technician|farmaceutic[oa])(?!\p{L})/u;
 /** A number under words that don't say it is this person's: another place's, by the place's kind, or unknown ones. */
-type Guess = { place?: ContactKind };
+type Guess = { place?: ContactKind; said?: string };
 /** More rows than a business card has are a page. */
 const CARD_ROWS = 20;
 /** Nothing but digits as a phone number has them. */
 const DIGITS_ALONE = /^[\d\s().+x-]+$/i;
 
 export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
-  const rows = pageRows(text, (line) => (startOf(line) ? "contact" : false));
+  const rows = captioned(pageRows(text, (line) => (startOf(line) ? "contact" : false)));
   const found = contactsIn(rows);
   // A card in two columns, its name in the right one beside the logo: no row opens at it. Read a column at a time.
   const isPerson = (line: string) => {
@@ -742,6 +814,35 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   return none && names.length === 1 && rows.length <= CARD_ROWS && !rows.some(headerOf)
     ? contactsIn(byColumn(rows))
     : found;
+}
+
+/** Numbers side by side with their labels side by side over them, or under: each read with its own. */
+function captioned(rows: readonly PageRow[]): PageRow[] {
+  const numbers = (row?: PageRow) =>
+    !!row &&
+    row.cells.length > 1 &&
+    row.cells.every(({ text }) => DIGITS_ALONE.test(text) && phonesIn(text).length === 1);
+  const labels = (row?: PageRow) =>
+    !!row &&
+    row.cells.length > 1 &&
+    row.cells.every(({ text }) => onlyPhoneWords(text) || isFormLabel(words(text).join(" ")));
+  const joined: PageRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const [row, next] = [rows[i]!, rows[i + 1]];
+    const over = labels(row) && numbers(next);
+    if (!next || row.cells.length !== next.cells.length || !(over || (numbers(row) && labels(next)))) {
+      joined.push(row);
+      continue;
+    }
+    const [said, dialled] = over ? [row, next] : [next, row];
+    const cells = dialled.cells.map((cell, k) => ({
+      ...cell,
+      text: `${said.cells[k]!.text.replace(/[\s:：]+$/, "")}: ${cell.text}`,
+    }));
+    joined.push({ ...dialled, cells, text: cells.map(({ text }) => text).join(" ") });
+    i++;
+  }
+  return joined;
 }
 
 /** Each cell a row of its own, the left column's first. */
@@ -925,10 +1026,17 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const loose: { said: string; step: number }[] = [];
     /** The row under this one is a town's or a suite's. */
     let overTown = false;
+    /** The row under this one is a number and nothing else. */
+    let overNumber = false;
 
     /** Only the numbers put `phone2` in doubt, so that a card's can be let go of once it is known for one. */
-    const phone = ({ number, label }: Pick<Phone, "number" | "label">, at: number, guess?: Guess) => {
+    const phone = (
+      { number, label, maybeFax }: Pick<Phone, "number" | "label" | "maybeFax">,
+      at: number,
+      guess?: Guess,
+    ) => {
       if (closed) return;
+      if (maybeFax) unsure = true;
       if (card) {
         if (!stranger || !numbers.length) numbers.push({ top: printedAt, number, label, guess });
         if (reachedAt < 0) reachedAt = at;
@@ -967,15 +1075,18 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       // A card's number is its one person's, whatever stands before it: the words are its label, as printed. It is
       // a guess where they are none we know ("Robin"), or a kind of place's that may be another than theirs.
       const known =
-        own || isFormLabel(said) || /\b(?:line|office|desk|hours|phone|number|cell|mobile)$/.test(said);
-      const guess = own ? undefined : named ? { place: named } : known ? undefined : {};
+        own ||
+        isFormLabel(said) ||
+        words(label).every((word) => PHONE_WORDS.has(word) || /^(?:\d+|hour)$/.test(word));
+      const guess =
+        own && !(named && card) ? undefined : named ? { place: named, said } : known ? undefined : {};
       // A label that only says whose number it is calls it nothing.
       const says = PERSON_LABEL.test(said) || onlyPhoneWords(label) || (!card && !!named);
       const called = says || PHONE_LABEL.test(said) ? undefined : label.trim();
       for (const found of numbers) {
         if (found.fax || FAX_LABEL.test(said)) continue;
-        if (card) phone({ number: found.number, label: called ?? found.label }, at, guess);
-        else if (own) phone({ number: found.number, label: found.label ?? called }, at);
+        if (card) phone({ ...found, label: called ?? found.label }, at, guess);
+        else if (own) phone({ ...found, label: found.label ?? called }, at);
         else if (!closed) {
           unsure = true;
           if (FILL_FIRST && !named) stray ??= found.number;
@@ -1095,7 +1206,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       const underFax = faxNext;
       faxNext = !column && FAX_ALONE.test(line);
       if (faxNext || (underFax && !column && DIGITS_ALONE.test(line))) return;
-      const overIt = DIGITS_ALONE.test(line) ? labelNext : "";
+      const overIt = /\p{L}/u.test(line) ? "" : labelNext;
       labelNext = "";
       step++;
       const wasOpen = addressOpen;
@@ -1191,12 +1302,15 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       /** A card's line right over this one that nobody took: the first line of the same name. */
       const before = loose.at(-1)?.step === step - 1;
       if (place) {
+        if (card && (isSpoken(line) || endsInJob(line)) && isNameLine(line))
+          return void loose.push({ said: line, step });
         if (before) return void loose.push({ said: line, step });
         return worksAt(place.name);
       }
       const slogan = !phones.length && isSlogan(line);
       // On a page of several, running words may be how to reach someone: a doubt, whatever they say.
-      const passes = slogan && !!card;
+      // Nor is one over a further number with no label of its own: it may say whose that is ("Meals on wheels").
+      const passes = slogan && !!card && !(numbers.length > 0 && overNumber);
       const named = isSpecialty(line);
       if (named && !(slogan && !isPlainSpecialty(line))) {
         const over = saidAt === step - 1 && values.specialty;
@@ -1221,6 +1335,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const down = card ? [...entry] : [...entry].sort((a, b) => a.place.top - b.place.top);
     const takeRow = (row: PageRow, at: number, next?: PageRow) => {
       printedAt = row.place.top;
+      overNumber = !!next && numberAlone(next);
       overTown = !!next?.cells.some(({ text }) => isCity(text) || isUnit(text));
       /** A label with nothing after it: the cell beside it is what it labels, read as one line. */
       let label = "";
@@ -1230,7 +1345,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         const said = `${label}${line.text}`;
         label =
           !column && !label && row.cells[i + 1] && labelOf(line.text)?.rest === "" ? `${line.text} ` : "";
-        if (!label) take(said, at, column, labelOver.get(row));
+        if (label) return;
+        for (const part of card ? partsOf(said) : [said]) take(part, at, column, labelOver.get(row));
       });
     };
     down.forEach((row, at) => takeRow(row, at, down[at + 1]));
@@ -1276,12 +1392,13 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         values.specialty = title[0];
         unsureOf.add("specialty");
       }
-      if (practice && !values.placeName) {
+      const placed = !!values.placeName;
+      if (practice && !placed) {
         values.placeName = practice.name;
         if (practice.unsure) unsureOf.add("placeName");
       } else if (practice && !practice.unsure && fold(practice.name) !== fold(values.placeName ?? ""))
         unsureOf.add("placeName");
-      if (under.some((run) => run !== title && run !== practice?.run)) unsure = true;
+      if (under.some((run) => run !== title && (placed || run !== practice?.run))) unsure = true;
 
       const printed = numbers
         .sort((a, b) => a.top - b.top)
@@ -1289,8 +1406,16 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           ({ number }, i, all) => all.findIndex((one) => dialled(one.number) === dialled(number)) === i,
         );
       // The place they work at is theirs, and so is its number.
+      const theirPlace: string = values.placeName ?? "";
+      const itsWords: readonly string[] = words(theirPlace);
       const isGuess = ({ guess }: (typeof numbers)[number]) =>
-        !!guess && (!guess.place || guess.place !== kindNamed(values.placeName ?? ""));
+        !!guess &&
+        (!guess.place ||
+          guess.place !== kindNamed(theirPlace) ||
+          // "Hospital:" or "Imaging:" is another's, unless theirs is called so; "Clinic:" is any practice's.
+          (guess.place === "practice" &&
+            !isFormLabel(guess.said ?? "") &&
+            !words(guess.said ?? "").every((word) => itsWords.includes(word))));
       // A number that is surely theirs comes first; a pharmacy's or a lab's is never their own one phone.
       const one =
         printed.find((found) => !isGuess(found)) ??
