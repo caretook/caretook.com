@@ -314,7 +314,9 @@ describe("the cue to turn it on", () => {
     // up on first scan here").
     await expect.poll(later).toBe("missing");
     // By its name, as the row under it says it.
-    expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toBe("Turn it to read: Count");
+    expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toBe(
+      "Turn it to read: Count",
+    );
     expect(capture.held).toBe(false);
     expect(document.querySelector("[data-scan-resting]")).toBeNull();
     expect(document.querySelector("[data-scan-on]")).toBeNull();
