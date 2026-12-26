@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
-import { ScanScreen } from "./ScanScreen";
+import { ScanScreen, STILL_WAIT_MS } from "./ScanScreen";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
@@ -773,8 +773,8 @@ describe("a whole page", () => {
     const band = () => document.querySelector("[data-scan-band]")?.textContent ?? "";
     await take().click();
     // From the tap, the band says a photo is on its way.
-    await expect.poll(band).toContain(en.text.still.hold);
-    await expect.poll(band, { timeout: STILL_WAIT_MS + 3000 }).toContain(en.text.display.noPhoto);
+    await expect.poll(band).toContain(scanText.text.still.hold);
+    await expect.poll(band, { timeout: STILL_WAIT_MS + 3000 }).toContain(scanText.text.display.noPhoto);
     expect(opened).not.toHaveBeenCalled();
     expect(capture.running).toBe(true);
     await expect.element(take()).toBeEnabled();
