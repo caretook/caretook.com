@@ -512,11 +512,14 @@ function Screen<Kind extends string>({
           files={
             scan.pdfOnly
               ? { accept: "application/pdf", pdfOnly: true }
-              : canCapture
-                ? { accept: FILE_ACCEPT, pdfOnly: false }
-                : null
+              : { accept: FILE_ACCEPT, pdfOnly: false }
           }
-          privacy={t(scan.pdfOnly ? "paste.privacyBrowser" : "paste.privacy")}
+          // An old phone's app reads a PDF too, and is no browser.
+          privacy={t(
+            scan.pdfOnly && import.meta.env.BUILD_TARGET !== "native"
+              ? "paste.privacyBrowser"
+              : "paste.privacy",
+          )}
           busy={busy}
           // At rest the area says that reading starts by itself.
           status={

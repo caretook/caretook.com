@@ -9,6 +9,7 @@ import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { claimReload } from "../app-shell/staleChunk";
 import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY, followReconnects } from "./firstSyncRecovery";
+import { followPresses, isPressing } from "./pressHold";
 import { clearRemembered } from "./remembered";
 import { advanceStartup, resetStartup } from "./startup";
 import { isTurnLost, syncStall } from "./syncStall";
@@ -360,6 +361,9 @@ export const firstSyncFinished = (): boolean => !!ready && isFirstSyncDone(ready
 // Back to the timeline answered over three frames and rendered it three times
 // first (0.75-0.95 s on a laptop, past 5 s at a 4x CPU throttle, as on a loaded
 // CI runner; held, 0.5 s and 1.9 s). Loader data is on screen meanwhile.
+//
+// While a finger is down it waits too (`isPressing`), or rows that move under
+// it lose the tap (B-3319).
 let waiting: (() => void)[] | null = null;
 let waitingSince = 0;
 /** Watches whose first result hasn't come in yet, each by its `key` (cleared at sign-out). */
@@ -377,6 +381,7 @@ const scheduleFlush = () => {
   setTimeout(run, FRAMELESS_FLUSH_MS);
 };
 const flushResults = () => {
+  if (isPressing()) return scheduleFlush();
   if (owedFirst.size > 0 && performance.now() - waitingSince < FIRST_RESULTS_HOLD_MS) return scheduleFlush();
   round += 1;
   const due = waiting;
@@ -464,6 +469,7 @@ const logQueryFailure = (db: SyncDb, signal: AbortSignal, error: unknown) => {
 };
 
 const openWatch = (db: SyncDb, key: string): SharedWatch => {
+  followPresses();
   const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
   const { signal } = shared.controller;
   const [watchSql, watchParams] = JSON.parse(key) as [string, unknown[]];
