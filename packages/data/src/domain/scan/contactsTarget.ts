@@ -33,7 +33,7 @@ export const isPlaceContact = (kind: ContactKind) => kind !== "clinician" && kin
 export const weighContacts = (rows: readonly ScanRow<ContactField>[]) =>
   rows.filter(
     ({ reading: { values } }) =>
-      values.name && (values.phone || values.address || values.specialty || values.placeName),
+      values.name && (values.phone || values.email || values.address || values.specialty || values.placeName),
   ).length;
 
 /**

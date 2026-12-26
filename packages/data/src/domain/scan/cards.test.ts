@@ -61,26 +61,31 @@ describe("the care team rules on made-up business cards", () => {
 });
 
 /**
- * What each held-out card gives: written before the second phone, the email, the title and the slogan were read,
- * by someone who had read no rule. 17 of 40 points before those rules and 17 after; labels, second phones and
- * emails right, 13 of 32 before and 17 after. A floor for later changes: no rule is made for one of these cards.
+ * What each held-out card gives, its five fields' points and how many of its labels, second phone and email are
+ * right: written before those were read, by someone who had read no rule. 17 of 40 points before the rules for
+ * them and 17 after; the rest, 13 of 32 before and 18 after. A floor for later changes: no rule is made for one
+ * of these cards.
  */
-const HELDOUT: Record<string, number> = {
-  heldoutFamilyDoctor: 4,
-  heldoutCardiologyPhoto: 2,
-  heldoutPharmacist: -1,
-  heldoutSocialWorker: 4,
-  heldoutPhysicalTherapist: 2,
-  heldoutNursePhoto: 0,
-  heldoutSpanish: 4,
-  heldoutSleepClinic: 2,
+const HELDOUT: Record<string, readonly [points: number, more: number]> = {
+  heldoutFamilyDoctor: [4, 4],
+  heldoutCardiologyPhoto: [2, 0],
+  heldoutPharmacist: [-1, 0],
+  heldoutSocialWorker: [4, 4],
+  heldoutPhysicalTherapist: [2, 4],
+  heldoutNursePhoto: [0, 1],
+  heldoutSpanish: [4, 1],
+  heldoutSleepClinic: [2, 4],
 };
 
 describe("the same rules on cards nobody fitted them to", () => {
   it.each(HELDOUT_CARDS.map((card) => [card.id, card] as const))(
     "reads card %s no worse than before",
     (_, card) => {
-      expect(score(card).points).toBeGreaterThanOrEqual(HELDOUT[card.id] ?? FIELDS.length);
+      const { points, person } = score(card);
+      const more = MORE.filter((key) => fold(person?.reading.values[key]) === fold(card.right[key])).length;
+      const [leastPoints, leastMore] = HELDOUT[card.id]!;
+      expect(points).toBeGreaterThanOrEqual(leastPoints);
+      expect(more).toBeGreaterThanOrEqual(leastMore);
     },
   );
 });

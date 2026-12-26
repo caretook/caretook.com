@@ -174,10 +174,60 @@ describe("a contact's lines", () => {
   });
 
   it("gives no second number or email that follows somebody else's name", () => {
-    for (const theirs of [["Robin Example", "555-555-0150"], ["Robin Example 555-555-0150"]])
+    for (const theirs of [
+      ["Robin Example", "555-555-0150"],
+      ["Robin Example 555-555-0150"],
+      ["Daughter: Robin", "555-555-0150"],
+    ])
       expect(one("Dr. Lark", "555-555-0100", ...theirs, "robin@page.example")).toEqual([
         { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: "unsure" },
       ]);
+  });
+
+  it("keeps a card's email and second number under a title no list has, the row in doubt", () => {
+    expect(
+      one("Dr. Lark", "Wellness Outreach Lead", "555-555-0100", "Cell 555-555-0105", "lark@maple.example"),
+    ).toMatchObject([{ values: { phone2: "555-555-0105", email: "lark@maple.example" }, doubt: "unsure" }]);
+  });
+
+  it("keeps the words a number stands beside as its label, wherever they stand", () => {
+    const labels = (...lines: string[]) => {
+      const { doubt, values } = one("Dr. Lark", "Cardiology", ...lines)[0]!;
+      return [values.phoneLabel, values.phone2Label, values.specialty, doubt];
+    };
+    for (const second of [
+      ["Nurse line: 555-555-0105"],
+      ["Nurse line 555-555-0105"],
+      ["Reception: 555-555-0105"],
+      ["Front desk", "555-555-0105"],
+    ])
+      expect(labels("Office: 555-555-0100", ...second)).toEqual([
+        "Office",
+        second[0]!.replace(/:?( 555.*)?$/, ""),
+        "Cardiology",
+        null,
+      ]);
+    expect(labels("555-555-0100 office 555-555-0105 (mobile)").slice(0, 2)).toEqual(["office", "mobile"]);
+    expect(labels("555-555-0100 (office) 555-555-0105 (mobile)").slice(0, 2)).toEqual(["office", "mobile"]);
+    // A pharmacy's own kind before its number is no label of it.
+    expect(one("Lark Family Pharmacy", "Pharmacy: 555-555-0100")[0]?.values).not.toHaveProperty("phoneLabel");
+    for (const fax of ["Fx 555-555-0199", "Efax: 555-555-0199", "555-555-0199 e-fax"])
+      expect(one("Dr. Lark", "555-555-0100", fax)[0]).toEqual({
+        values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" },
+        doubt: null,
+      });
+  });
+
+  it("takes a table's rows for contacts of their own, however few: a third number leaves its row in doubt", () => {
+    const rows = rowsOf([
+      at(0, 0, "Name"),
+      at(300, 0, "Phone"),
+      at(0, 1, "Dr. Mira Lark"),
+      at(300, 1, "555-555-0100, 555-555-0105, 555-555-0106"),
+      at(0, 2, "Maple Example Pharmacy"),
+      at(300, 2, "555-555-0111"),
+    ]);
+    expect(rows.map(({ doubt }) => doubt)).toEqual(["unsure", undefined]);
   });
 
   it("fills an email, and no website and no address in a sentence", () => {
@@ -191,9 +241,23 @@ describe("a contact's lines", () => {
 
   it("takes plain running words for a slogan, but not a note, and not capital words", () => {
     const doubt = (line: string) => one("Dr. Lark", "Cardiology", line, "555-555-0100")[0]?.doubt;
-    for (const line of ["Caring for every beat", "Your heart, our focus", "Cardiology for every family"])
+    for (const line of [
+      "Caring for every beat",
+      "Your heart, our focus",
+      "Cardiology for every family",
+      "Quality cardiology close to home",
+    ])
       expect(one("Dr. Lark", "Cardiology", line, "555-555-0100")).toMatchObject([
         { values: { specialty: "Cardiology" }, doubt: null },
+      ]);
+    // A slogan that names the only specialty isn't taken for it, and a specialty in small letters still is.
+    expect(one("Dr. Lark", "Trusted family medicine", "555-555-0100")[0]).toEqual({
+      values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" },
+      doubt: "unsure",
+    });
+    for (const line of ["Family medicine", "Breast oncology", "Memory care nurse"])
+      expect(one("Dr. Lark", line, "555-555-0100")).toMatchObject([
+        { values: { specialty: line }, doubt: null },
       ]);
     for (const line of ["No longer her doctor", "Moved to another town", "Robin Example", "Room 12 upstairs"])
       expect(doubt(line)).toBe("unsure");
@@ -393,8 +457,9 @@ describe("weighContacts", () => {
     ]);
   });
 
-  it("weighs a name alone as nothing", () => {
+  it("weighs a name alone as nothing, and one with an email as a contact", () => {
     expect(weighContacts(rowsOf(typed("Dr. Lark")))).toBe(0);
+    expect(weighContacts(rowsOf(typed("Dr. Lark", "lark@maple.example")))).toBe(1);
   });
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "weighs label %s as less than a label's own reading would",
