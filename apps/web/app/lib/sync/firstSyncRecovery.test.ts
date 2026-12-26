@@ -18,7 +18,7 @@ const actions = ({ connected = true, hung = false, mayReload = true } = {}) => (
   downloaded: vi.fn((): number | null => 980),
   reconnect: vi.fn(),
   mayReload: vi.fn(() => mayReload),
-  reloadIn: () => 0,
+  reloadIn: (): number | null => null,
   reload: vi.fn(),
 });
 
@@ -51,8 +51,11 @@ describe("recoverFirstSync", () => {
     expect(offline.mayReload).not.toHaveBeenCalled();
   });
 
-  it("waits longer each time, so a slow line has time to arrive, but never past the reload guard", () => {
-    const a = actions({ mayReload: false });
+  it.each([
+    ["can't be read", null],
+    ["takes no writes, so none of the guard is left", 0],
+  ])("waits longer each time, never past the reload guard, where storage %s", (_, reloadIn) => {
+    const a = { ...actions({ mayReload: false }), reloadIn: () => reloadIn };
     const at: number[] = [];
     a.reconnect.mockImplementation(() => void at.push(Date.now()));
     recoverFirstSync(a);
@@ -83,6 +86,22 @@ describe("recoverFirstSync", () => {
     vi.advanceTimersByTime(FIRST_SYNC_RELOAD_GUARD_MS - 1);
     expect(a.reload).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
+    expect(a.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no reconnect just before the guard ends: under way, it would put the reload off", () => {
+    const allowedAt = Date.now() + FIRST_SYNC_RELOAD_AFTER_MS + 2_000;
+    let connected = true;
+    const a = {
+      ...actions(),
+      connected: () => connected,
+      mayReload: () => Date.now() >= allowedAt,
+      reloadIn: () => allowedAt - Date.now(),
+    };
+    recoverFirstSync(a);
+    vi.advanceTimersByTime(FIRST_SYNC_RECONNECT_AFTER_MS);
+    a.reconnect.mockImplementation(() => void (connected = false));
+    vi.advanceTimersByTime(allowedAt - Date.now());
     expect(a.reload).toHaveBeenCalledTimes(1);
   });
 

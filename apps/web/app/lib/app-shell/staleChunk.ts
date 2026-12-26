@@ -51,20 +51,25 @@ export type ReloadEnv = {
   now: number;
 };
 
+/** How much of the guard is left since the last reload marked under `key`. Throws where storage can't be read. */
+const guardLeft = (storage: Store, now: number, key: string, guardMs: number) => {
+  const last = Number(storage.getItem(key));
+  return Number.isFinite(last) && last > 0 ? Math.max(0, guardMs - (now - last)) : 0;
+};
+
 /**
- * How long until the guard would allow a reload marked under `key`: 0 when it would now, and where storage can't
- * be used (it never will).
+ * How long until the guard would allow a reload marked under `key` (0: it would now); null where storage can't be
+ * read, so `claimReload` never allows one.
  */
 export function reloadAllowedIn(
   { storage, now }: Pick<ReloadEnv, "storage" | "now">,
   key: string,
   guardMs: number,
-): number {
+): number | null {
   try {
-    const last = Number(storage?.getItem(key));
-    return Number.isFinite(last) && last > 0 ? Math.max(0, guardMs - (now - last)) : 0;
+    return storage && guardLeft(storage, now, key, guardMs);
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -82,7 +87,7 @@ export function claimReload(
 ): boolean {
   if ((build === "native" && !onNative) || !storage) return false;
   try {
-    if (reloadAllowedIn({ storage, now }, key, guardMs) > 0) return false;
+    if (guardLeft(storage, now, key, guardMs) > 0) return false;
     storage.setItem(key, String(now));
     return true;
   } catch {

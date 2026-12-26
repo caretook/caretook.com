@@ -27,7 +27,7 @@ const actions = () => ({
   downloaded: () => null,
   reconnect: vi.fn(),
   mayReload: () => true,
-  reloadIn: () => 0,
+  reloadIn: () => null,
   reload: vi.fn(),
 });
 const mark = () => document.querySelector("main svg")!.getBoundingClientRect();
