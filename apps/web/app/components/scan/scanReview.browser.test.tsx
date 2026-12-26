@@ -274,6 +274,8 @@ describe("the review of a scanned page", () => {
     const states = () =>
       [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
     const all = await found(() => document.querySelector<HTMLElement>("[data-scan-tick-all]"));
+    // No page without such lines has their heading.
+    expect(document.querySelector('[data-scan-part="missed"]')).toBeNull();
     // At the foot of the rows it takes, over the rows in doubt; and not the primary.
     const list = [...(all.closest("ul")?.children ?? [])];
     expect(list.findIndex((one) => one.contains(all))).toBe(names.length);
@@ -325,6 +327,43 @@ describe("the review of a scanned page", () => {
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
       .toEqual(["Hotel", ...names.slice(3)]);
+  });
+
+  test("lines that gave no row stand under the rows as rows of their own: unticked, uncounted, out of Tick all, added by a tap", async () => {
+    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo"];
+    const page7 = [
+      ...names.map((name) => row(name, "small")),
+      row("Lima", "small", { doubt: "missed" }),
+      row(null, "large", { doubt: "missed" }),
+    ];
+    const left = tickRows(
+      reviewRows(page7, RULES),
+      names.map((_, id) => id),
+      false,
+    );
+    const { save } = await open(undefined, page7, false, left);
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    const own = () =>
+      [...part.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
+    expect(own()).toEqual(["unticked", "unticked"]);
+    // They ask nothing: no badge, no "?", no count, though one has no name.
+    expect(part.querySelector("[data-scan-badge], [data-doubt-mark]")).toBeNull();
+    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
+    expect(part.querySelector<HTMLInputElement>('input[type="checkbox"]:disabled')).not.toBeNull();
+    // Each shows the line it came from.
+    expect(part.querySelectorAll("[data-scan-source]")).toHaveLength(2);
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+      ),
+    );
+    expect(own()).toEqual(["unticked", "unticked"]);
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Lima, small" }));
+    await expect.poll(own).toEqual(["ticked", "unticked"]);
+    await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
+      .toEqual([...names, "Lima"]);
   });
 
   test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {
@@ -489,7 +528,7 @@ describe("the review of a scanned page", () => {
     ]);
     // The "?" stands where the value would be; the row has no badge of its own to guess from.
     expect(marks()[1]).toEqual(["unticked"]);
-    expect(rows()[1]?.querySelector("[data-scan-add='size'] svg.text-warning")).not.toBeNull();
+    expect(rows()[1]?.querySelector("[data-scan-add='size'] [data-doubt-mark]")).not.toBeNull();
     // Done on the row above it under "look closer" is not needed: a tap opens it on the value in doubt.
     await inRow(1).getByRole("button", { name: "Edit Name, Golf" }).click();
     await userEvent.keyboard("{Escape}");
@@ -642,7 +681,7 @@ describe("a day for the whole page", () => {
     });
     await found(() => document.querySelector("[data-scan-pick-day]"));
     expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
-    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(() => document.querySelector("[data-scan-pick-day]")).toBeNull();
     // The rows it is said for carry it: a save sees the day in each.
@@ -738,7 +777,7 @@ describe("a heading in doubt, asked once over its rows", () => {
     await expect.poll(heads).toEqual([["03/04read, but not sure", "open"]]);
     expect(ticks()).toEqual(["unticked", "unticked"]);
     // One thing to check, whatever the rows; no "Tick all" for a day nobody said; no mark on a row.
-    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
     expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
     expect(marks()).toEqual([["unticked"], ["unticked"]]);
     // A tick before the answer ticks nothing, and says what to do first.
@@ -751,7 +790,7 @@ describe("a heading in doubt, asked once over its rows", () => {
     expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("0 wait for their day");
     expect(heads()).toEqual([["On 2026-03-04", "settled"]]);
     expect(pressed()).toEqual(["2026-03-04"]);
-    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
     expect(rows()[0]?.textContent).not.toContain("Pick the day first");
     // The answers stay: the other one changes every row's day.
     await pick("2026-04-03");
@@ -798,12 +837,12 @@ describe("a heading in doubt, asked once over its rows", () => {
     expect(document.querySelector("[data-scan-tag]")).toBeNull();
     expect(ticks()).toEqual(["ticked", "unticked", "unticked", "unticked"]);
     // The heading once, and the row with a doubt of its own.
-    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("2");
+    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("2");
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector('[data-scan-tick-all="on"]'))),
     );
     await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "unticked"]);
-    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
@@ -836,13 +875,19 @@ describe("the quick check of one record", () => {
     here: () => "Here already",
     doubt: "Compare it with the made-up thing",
   };
-  const openOne = async (values: Partial<Record<Wide, string>>, long: readonly Wide[] = []) => {
+  const openOne = async (
+    values: Partial<Record<Wide, string>>,
+    long: readonly Wide[] = [],
+    unsure: readonly Wide[] = [],
+    more?: ReviewOne<Wide>["more"],
+    update?: ReviewOne<Wide>["update"],
+  ) => {
     const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
     save.mockResolvedValue({ ok: true });
     const screen = await render(
       <ScanReview<Wide>
-        one={ONE}
-        found={[{ reading: { values, unsure: [] }, source: "A made-up thing as printed" }]}
+        one={{ ...ONE, more, update }}
+        found={[{ reading: { values, unsure }, source: "A made-up thing as printed" }]}
         fields={[
           { key: "name", label: "Name" },
           { key: "size", label: "Size", long: long.includes("size") },
@@ -861,6 +906,80 @@ describe("the quick check of one record", () => {
     );
     return { save, screen };
   };
+
+  test("a value read in doubt carries the one mark beside it and is counted at the foot, until it is looked at", async () => {
+    await openOne({ name: "Golf", size: "small", note: "kept dry" }, [], ["size"]);
+    const count = () =>
+      document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look") ?? null;
+    const marked = () =>
+      [...document.querySelectorAll("[data-scan-row-field]")]
+        .filter((one) => one.querySelector('[data-doubt-mark="compact"]'))
+        .map((one) => one.getAttribute("data-scan-row-field"));
+    await expect.poll(marked).toEqual(["size"]);
+    expect(count()).toBe("1");
+    // Opened and closed with Done: the person looked, and nothing is left to count.
+    await userEvent.click(page.getByRole("button", { name: /^Edit Size/ }));
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    await expect.poll(count).toBeNull();
+    expect(marked()).toEqual([]);
+  });
+
+  test("the way on to the full form stands at the end of the fields: the foot is Cancel and the one primary", async () => {
+    const onPress = vi.fn<(row: ReviewRow<Wide>) => void>();
+    await openOne({ name: "Golf", size: "small" }, [], [], { label: "More of it", onPress });
+    const more = await found(() => document.querySelector<HTMLElement>("[data-scan-more]"));
+    const foot = saveButton()?.parentElement;
+    expect(foot?.contains(more)).toBe(false);
+    expect([...(foot?.querySelectorAll("button") ?? [])]).toHaveLength(2);
+    await userEvent.click(page.elementLocator(more));
+    expect(onPress.mock.calls[0]?.[0].values).toEqual({ name: "Golf", size: "small" });
+  });
+
+  test("a record the group has is updated by the primary, a doubted change keeps its mark, and adding a second stays", async () => {
+    const write = vi.fn<() => Promise<ReviewSaved>>();
+    write.mockResolvedValue({ ok: true });
+    const { save } = await openOne(
+      { name: "Golf", size: "large" },
+      [],
+      ["size"],
+      undefined,
+      ({ values }) => ({
+        note: "Golf is here already",
+        // Worked out from the row as it stands: nothing to change once it says what is there.
+        changes:
+          values.size === "small"
+            ? []
+            : [{ key: "size", label: "Size", text: "small → large", heard: "Size: was small, now large" }],
+        label: "Update it",
+        addNew: "Add a second",
+        save: write,
+      }),
+    );
+    const change = await found(() => document.querySelector('[data-scan-change="size"]'));
+    expect(change.querySelector("[data-doubt-mark]")).not.toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    await expect.poll(() => write.mock.calls).toHaveLength(1);
+    expect(save).not.toHaveBeenCalled();
+    await userEvent.click(page.getByRole("button", { name: "Add a second" }));
+    await expect.poll(() => save.mock.calls).toHaveLength(1);
+  });
+
+  test("with nothing new for the record the group has, the one thing to do is add a second", async () => {
+    const { save } = await openOne({ name: "Golf", size: "small" }, [], [], undefined, () => ({
+      note: "Golf is here already, with nothing new",
+      changes: [],
+      label: "Update it",
+      addNew: "Add a second",
+      save: () => Promise.resolve({ ok: true }),
+    }));
+    await found(() => document.querySelector('[data-scan-refill="0"]'));
+    expect(page.getByRole("button", { name: "Update it" }).elements()).toHaveLength(0);
+    expect(document.querySelector("[data-scan-add-new]")).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Add a second" }));
+    await expect.poll(() => save.mock.calls).toHaveLength(1);
+  });
 
   // The check opens whole, every value a box: a tap on another box lands in it, and the one left keeps its words.
   test("a tap on another box lands there, and the box left keeps what was typed", async () => {

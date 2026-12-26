@@ -134,7 +134,7 @@ export default function QuickEntryLines({
   ];
   /** The ways a line can be read, in words. A saved note's is a note already. */
   const waysOf = (line: WaitingScan) =>
-    ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.as.${as}`) }));
+    ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.kind.${as}`) }));
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
   const lines = [...oldestFirst].reverse();

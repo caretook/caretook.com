@@ -183,7 +183,7 @@ describe("a lab report in Jot", () => {
     await expect.poll(() => lines()[0]).not.toBe("reading");
     expect(lines()).not.toEqual(["labResults"]);
     await userEvent.click(inLine(/^Read as/));
-    expect(await kindsOffered()).not.toContain("Lab results");
+    expect(await kindsOffered()).not.toContain("Lab report");
   });
 });
 
@@ -205,7 +205,7 @@ describe("Read as", () => {
     await expect.poll(lines).toEqual(["note"]);
     // The results are still a tap away: nothing is pasted again.
     await userEvent.click(inLine(/^Read as/));
-    await pickKind("Lab results");
+    await pickKind("Lab report");
     await expect.poll(lines).toEqual(["labResults"]);
   });
 
@@ -224,7 +224,7 @@ describe("Read as", () => {
     await expect.poll(() => lines()[0]).not.toBe("reading");
     await userEvent.click(inLine(/^Read as/));
     const kinds = await kindsOffered();
-    expect(kinds).toContain("Lab results");
+    expect(kinds).toContain("Lab report");
     expect(kinds).not.toContain("Note");
     expect(await entries("note")).toEqual(notes);
   });

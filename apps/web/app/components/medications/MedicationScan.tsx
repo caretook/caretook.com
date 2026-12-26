@@ -64,7 +64,7 @@ export default function MedicationScan({
   const [label, setLabel] = useState<{
     found: ScanFound<MedicinesKind>;
     scanned: ScannedMedication;
-    current: { name: string; strength: string | null }[];
+    current: ListedMedications["current"];
   } | null>(null);
   /**
    * A check left by "Read as" with the person's work in it: its rows, by the reading they are of, for the same
@@ -120,7 +120,7 @@ export default function MedicationScan({
     let leaving = false;
     return {
       as,
-      ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.as.${kind}`) })),
+      ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.kind.${kind}`) })),
       onLeave: (rows: readonly unknown[]) => {
         leaving = true;
         setLeft((now) => ({ found, rows: { ...(now?.found === found ? now.rows : {}), [as]: rows } }));
