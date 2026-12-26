@@ -915,6 +915,11 @@ const saysHour = (line: string) => {
       /(?<![\d/.,-])(?:1\d|2[0-3])[0-5]\d(?![\d/.,-])/.test(bare.replace(/\b20[1-3]\d\b/g, " ")))
   );
 };
+/** A place that gives medicines itself: its list may be of what was only given there. */
+const CARE_PLACE =
+  /(?<![\p{L}])(?:hospital\p{L}*|dialysis|di[aá]lisis|infusi[oó]n|surgery|surgical|cirug[ií]a|ward)(?![\p{L}])/iu;
+/** The list to go home with. */
+const GOES_HOME = /(?<![\p{L}])(?:discharge|home|alta|casa)(?![\p{L}])/iu;
 /**
  * Whether a line that stands over a page's first medicine says something of the medicines under it: a state or
  * a change, a row it points at, when they are taken, or one of the words above. A line that says none of it
@@ -936,6 +941,8 @@ const saysOver = (line: string) => {
     A_WEEKDAY.test(said) ||
     said.search(IF_NEEDED) >= 0 ||
     saysHour(said) ||
+    // "Mercy Hospital Medications": what was given there. "… Discharge Medications" is the list to go home with.
+    (CARE_PLACE.test(said) && MEDICINES.test(said) && !GOES_HOME.test(said)) ||
     // How often, a half of the day or a way in ("nana AM/PM", "all of these PO"); "daily" alone says nothing a
     // row lacks.
     (said.match(OFTEN_ALL) ?? []).some((often) => !WHEN_PLAIN.has(often.toLowerCase())) ||

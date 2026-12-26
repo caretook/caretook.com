@@ -1180,11 +1180,6 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Medication Profile for: Pat Sample",
     "Larkspur Neurology Associates",
     "Patient: T. Sample",
-    "Dialysis Center Medications",
-    "Medications - Dialysis Center",
-    "Infusion Center Medications",
-    "Mercy Hospital Medications",
-    "Surgery Center Medications",
     "MEDICATION LIST - SAFE HARBOR",
     "Sam Sample - Medication list",
     "Medications for Sam Sample",
@@ -1194,6 +1189,8 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Uncle Sam - medicines",
     "Grandpa Sam's meds (updated Dec 1)",
     "After Visit Summary",
+    "Mercy Hospital Home Medications",
+    "Mercy Hospital",
     "Weekly pill organizer - Sam Sample",
     "New Hope Pharmacy",
     "Example Clinic  Printed 12/20/2026 10:42 AM",
@@ -1219,6 +1216,12 @@ describe("a line over a page's first medicine that names a place or a person", (
     "Name: Earlier Version",
     "Resident Comfort Kit",
     "Resident Emergency Kit",
+    // A place that gives medicines itself: its list may be of what was only given there.
+    "Mercy Hospital Medications",
+    "Dialysis Center Medications",
+    "Medications - Dialysis Center",
+    "Infusion Center Medications",
+    "Surgery Center Medications",
   ])("ticks nothing under the line %j", (line) => {
     expect(sure(line, ...THREE)).toEqual([]);
   });
