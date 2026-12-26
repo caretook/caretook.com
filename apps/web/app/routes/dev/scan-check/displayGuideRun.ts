@@ -132,3 +132,14 @@ export function sharpness(grey: Uint8Array | Uint8ClampedArray, width: number, h
   const mean = sum / count;
   return Math.round((squares / count - mean * mean) * 10) / 10;
 }
+
+// The phone holds one picture at a time. One turn for the whole app, not one a screen: a guide left and opened
+// again waits for the reads the last one started, so no photo is kept with another's answers (B-3967).
+let turn: Promise<unknown> = Promise.resolve();
+
+/** Runs a read once every read asked before it has ended, whichever screen asked; one that fails holds up none. */
+export function inTurn<Result>(read: () => Promise<Result>): Promise<Result> {
+  const mine = turn.then(read);
+  turn = mine.catch(() => undefined);
+  return mine;
+}
