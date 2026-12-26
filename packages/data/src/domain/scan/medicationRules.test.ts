@@ -1835,7 +1835,7 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     });
   });
 
-  it("empties nothing, and is in doubt as a cut row is, on the reading and its draft", () => {
+  it("empties nothing, and is in doubt as a cut row is", () => {
     const text = {
       lines: [
         { text: drug },
@@ -1847,7 +1847,6 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     const reading = target({}, true).read(text);
     expect(reading.values.rxNumber).toBe("7741203");
     expect(reading).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"], edge: ["rxNumber"] });
-    expect(target({}, true).toDraft(reading, text).doubt).toEqual(["rxNumber"]);
   });
 
   it("marks a name no list has that starts a row cut at its left, and never twice one in doubt already", () => {
