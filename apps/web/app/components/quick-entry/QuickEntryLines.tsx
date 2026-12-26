@@ -12,6 +12,7 @@ import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
@@ -106,6 +107,8 @@ export default function QuickEntryLines({
   const c = useText(common);
   const group = useGroup();
   const { userId } = group;
+  /** Whose the devices' photos are, where they wait while Jot is away at a form. */
+  const devicesOf = `${group.id} ${userId}`;
   const navigate = useNavigate();
   const location = useLocation();
   const headingId = useId();
@@ -380,6 +383,8 @@ export default function QuickEntryLines({
     // A form's scanner that asked for this check isn't come back to: the full form is where this goes.
     endAskedCheck()?.gone();
     leaveForForm();
+    // The devices' photos still to check wait too, for Jot to come back from the form (B-3986).
+    leaveDisplaysFor(devicesOf);
     closeQuickEntry();
     const form = appUrls.newMedication(group.id, "list");
     // Over that very form, already open: its entry is taken, not a second one pushed, or leaving the form would
@@ -448,7 +453,11 @@ export default function QuickEntryLines({
         Devices' screens are read by their own reader, which outlives the scanner: photos taken there wait in its
         strip, in the scanner while it is up and here once it has closed, until their one check saves them.
       */}
-      <DisplayScan kinds={displayKinds} save={(readings) => addScannedVitals(getSync(), group.id, readings)}>
+      <DisplayScan
+        kinds={displayKinds}
+        save={(readings) => addScannedVitals(getSync(), group.id, readings)}
+        aside={devicesOf}
+      >
         {(_open, door) => (
           <>
             {!camera && door.count > 0 && <div data-quick-devices="">{door.strip}</div>}

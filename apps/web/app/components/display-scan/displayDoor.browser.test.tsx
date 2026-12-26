@@ -5,6 +5,7 @@ import type { ScannedReading } from "./DisplayScan";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { DisplayScan } from "./DisplayScan";
 
 // A place with a camera of its own (Jot's scanner) hands its photos of devices to the same queue, strip and
@@ -27,11 +28,12 @@ const cuff = (values: Record<string, number>): DisplayRead => ({
 const button = (name: string | RegExp) => page.getByRole("button", { name });
 const strip = () => document.querySelectorAll("[data-host-strip] [data-display-photo]").length;
 
-const host = async () => {
+const host = async (aside?: string) => {
   const saved: (readonly ScannedReading[])[] = [];
-  await render(
+  const screen = await render(
     <DisplayScan
       kinds={KINDS}
+      {...(aside && { aside })}
       save={(readings) => {
         saved.push(readings);
         return Promise.resolve({ ok: true });
@@ -51,13 +53,14 @@ const host = async () => {
       )}
     </DisplayScan>,
   );
-  return saved;
+  return Object.assign(saved, { close: () => screen.unmount() });
 };
 
 const tapStrip = () => page.getByRole("button", { name: /Check the photos taken$/ }).click();
 
 beforeEach(() => {
   phone.reads = [];
+  dropDisplaysAside();
 });
 
 test("a place's own camera fills the same strip and check: no second camera, the photos kept on the way back, one Save", async () => {
@@ -89,4 +92,53 @@ test("a place's own camera fills the same strip and check: no second camera, the
   await expect.poll(() => saved.length).toBe(1);
   expect(saved[0]).toHaveLength(2);
   await expect.poll(strip).toBe(0);
+});
+
+test("a place that closes for a while has its photos again when it is back, and none once it closes for good (B-3986)", async () => {
+  const WHOSE = "a group, a person";
+  const first = await host(WHOSE);
+  await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  // Away, as Jot is at a medicine's full form: one photo read, one still being read.
+  leaveDisplaysFor(WHOSE);
+  await first.close();
+  phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
+
+  const back = await host(WHOSE);
+  await expect.poll(strip).toBe(2);
+  // Somebody else's place takes up none of them.
+  await back.close();
+  const other = await host("the same group, someone else");
+  await expect.poll(() => document.querySelector("[data-host-count]")?.textContent).toBe("0");
+  await other.close();
+
+  // And with that they are gone: the first person's place, back again, has none.
+  await host(WHOSE);
+  await expect.poll(() => document.querySelector("[data-host-count]")?.textContent).toBe("0");
+});
+
+test("photos set aside are saved once the place is back, and a plain close keeps none", async () => {
+  const WHOSE = "a group, a person";
+  const first = await host(WHOSE);
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  leaveDisplaysFor(WHOSE);
+  await first.close();
+  phone.reads[0]?.(cuff({ systolic: 118, diastolic: 76 }));
+
+  const back = await host(WHOSE);
+  await expect.poll(strip).toBe(1);
+  await button("host done").click();
+  await button(/^Save/).click();
+  await expect.poll(() => back.length).toBe(1);
+  expect(back[0]).toHaveLength(1);
+  await expect.poll(strip).toBe(0);
+  // One more photo, and the place closed with no word that it is coming back: gone.
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  await back.close();
+  await host(WHOSE);
+  await expect.poll(() => document.querySelector("[data-host-count]")?.textContent).toBe("0");
 });
