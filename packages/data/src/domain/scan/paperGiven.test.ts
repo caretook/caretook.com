@@ -6,12 +6,14 @@ import { dosesOf } from "./paperMedicines";
 import { givenMisses, givenRows } from "./paperScore";
 import { paperTarget } from "./paperTarget";
 import { more, paper, PAPERS, t, title, h, p } from "./papers.fixture";
+import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 import { level } from "./scanText";
 
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
 const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
+const THIRD_LISTS = paperListsOf(THIRD_DRUGS);
 
 const rowsOf = (lines: readonly ScanLine[]) =>
   paperTarget(PAPER_LISTS)
@@ -59,6 +61,7 @@ const SETS = [
   ...PAPERS.map((one) => [one.id, one, PAPER_LISTS] as const),
   ...PAPERS_HELDOUT.map((one) => [one.id, one, HELDOUT_LISTS] as const),
   ...PAPERS_FRESH.map((one) => [one.id, one, FRESH_LISTS] as const),
+  ...PAPERS_THIRD.map((one) => [one.id, one, THIRD_LISTS] as const),
 ];
 
 /**
@@ -73,6 +76,13 @@ const OTHERWISE: Record<string, readonly string[]> = {
   FreshHojaEgreso: ["Enoxaparin"],
   // A row with how often and no moment at all is offered for a look, where the paper's writer wanted none.
   FreshTransferOrders: ["Gabapentin"],
+  // The third set, as it read unseen: 16 of its 33 rows right. What it logs is still only what is printed.
+  ThirdEmergencyHives: ["Diphenhydramine", "Methylprednisolone", "Famotidine"],
+  ThirdClinicAfterVisit: ["Cyanocobalamin"],
+  ThirdRehabDischarge: ["Melatonin"],
+  ThirdUrgentCareSpanish: ["Ketorolac"],
+  ThirdSurgeryCenter: ["Acetaminophen", "Celecoxib", "Cefazolin", "Ondansetron", "Fentanyl"],
+  ThirdInformeAlta: ["Ceftriaxone", "Azithromycin", "Acetaminophen", "Enoxaparin", "Bisoprolol", "Albuterol"],
 };
 
 describe("medicines given during the stay", () => {

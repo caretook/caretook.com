@@ -179,7 +179,10 @@ type Known = { kind: PaperPartKind; said?: PaperSaid };
 const TAIL =
   / (?:as of|sent to|for (?:this|your)|from (?:this|your)|during|while|at (?:this|your)|on \d|durante|en (?:el|la|su)) .*$/;
 const TAIL_SAID: readonly (readonly [PaperSaid, RegExp])[] = [
-  ["stop", /\b(?:stop|do not take|discontinue|hold|deje|suspenda|no tome)\b/],
+  [
+    "stop",
+    /\b(?:stop(?:ped|ping)?|do not take|don t take|not to take|no longer|discontinu\w*|hold|held|on hold|avoid|quit|removed?|dej[ea]r?|suspend\w*|no tom[ea]r?|ya no|descontinu\w*|retirad[oa]s?|evit[ea]r?)\b/,
+  ],
   ["continue", /\b(?:keep taking|continue|siga|continue tomando)\b/],
   ["change", /\b(?:change|new dose|cambie|dosis nueva)\b/],
   ["new", /\b(?:start|begin|new|empiece|comience|nuev[oa]s?)\b/],
@@ -196,8 +199,15 @@ const known = (text: string): Known | null => {
   const found = KNOWN.find(([, pattern]) => pattern.test(folded));
   if (!found) return null;
   const tail = foldHead(after.join(" "));
+  // A heading over medicines that says anywhere to stop them is one of stopping, whatever else it says.
   const told =
-    found[0] === "homeMedicines" && tail ? TAIL_SAID.find(([, words]) => words.test(tail))?.[0] : undefined;
+    found[0] !== "homeMedicines"
+      ? undefined
+      : TAIL_SAID[0]![1].test(folded)
+        ? ("stop" as const)
+        : tail
+          ? TAIL_SAID.find(([, words]) => words.test(tail))?.[0]
+          : undefined;
   if (told) return { kind: "medicineChanges", said: told };
   return { kind: found[0], ...(found[2] && { said: found[2] }) };
 };

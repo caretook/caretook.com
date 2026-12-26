@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { homeRows, scoreHome } from "./paperScore";
 import { PAPERS } from "./papers.fixture";
+import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 
@@ -10,10 +11,14 @@ import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 // read 138 of its 228 points unseen.
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
 const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
+// The third was read after both widenings and is held as it read then: its numbers say how papers nobody
+// fitted the rules to fare.
+const THIRD_LISTS = paperListsOf(THIRD_DRUGS);
 const scores = [
   ...PAPERS.map((paper) => scoreHome(paper, homeRows(paper, PAPER_LISTS), PAPER_LISTS)),
   ...PAPERS_HELDOUT.map((paper) => scoreHome(paper, homeRows(paper, HELDOUT_LISTS), HELDOUT_LISTS)),
   ...PAPERS_FRESH.map((paper) => scoreHome(paper, homeRows(paper, FRESH_LISTS), FRESH_LISTS)),
+  ...PAPERS_THIRD.map((paper) => scoreHome(paper, homeRows(paper, THIRD_LISTS), THIRD_LISTS)),
 ];
 
 /**
@@ -27,6 +32,15 @@ const SHORT: Record<string, number> = {
   FreshGridGoingHome: 28,
   FreshResumenVisita: 16,
   FreshTransferOrders: 31,
+  // The third set, as it read unseen (168 of its 264 points, and one stopped medicine read as sure, under a
+  // heading of stopping nobody knew: any heading over medicines that says to stop them is one now).
+  ThirdHospitalPacket: 8,
+  ThirdEmergencyHives: 0,
+  ThirdClinicAfterVisit: 22,
+  ThirdRehabDischarge: 41,
+  ThirdSurgeryCenter: 18,
+  ThirdCardiologyVisit: 34,
+  ThirdInformeAlta: 26,
 };
 
 describe("a paper's medicines for home", () => {
