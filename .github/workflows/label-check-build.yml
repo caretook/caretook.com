@@ -20,6 +20,7 @@ on:
   push:
     branches:
       - prd/scan-displays
+      - try/scan-displays-dev
 
 permissions:
   contents: read
