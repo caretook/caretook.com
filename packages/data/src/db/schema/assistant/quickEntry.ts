@@ -1044,8 +1044,15 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
       tokens.map((token) => token.w),
       next,
     );
-    const least = o.type === "respiratoryRate" ? MIN_BREATHS : MIN_READING;
-    const likely = spoken && spoken.value >= least;
+    const least =
+      o.type === "respiratoryRate"
+        ? MIN_BREATHS
+        : o.type === "bloodGlucose" && units.glucose !== "mg/dL"
+          ? MIN_MMOL
+          : MIN_READING;
+    // "5 glucose forty five grams carbs": the number after it is counted in grams, and no reading.
+    const counted = spoken && AMOUNT_UNITS.test(tokens[next + spoken.length]?.w ?? "");
+    const likely = spoken && spoken.value >= least && !counted;
     const before = readValueBefore(o.type, tokens, start, free, units);
     // "98.6 temp seventy two pulse", "16 respirations nine pm": a number that is a likely reading is this label's.
     const own =
@@ -1093,6 +1100,8 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
  */
 const MIN_READING = 30;
 const MIN_BREATHS = 8;
+/** The least a sugar reading in mmol/L is. */
+const MIN_MMOL = 2;
 
 /** Numbers whose unit says which vital they are, and bare blood pressures, with no keyword. */
 const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units: UnitChoices) => {
@@ -6953,10 +6962,14 @@ const askLeftPart = (
         };
   const doses = dose!.asksAmount
     ? entry.part.readings.filter((r) => r.kind === "dose").map(noted)
-    : askedAmount(noted(dose!), `${action.amount ?? ""}${rest}`.trim(), usual, undefined, [
-        ...ends,
-        said ? action.amount : null,
-      ]);
+    : // Each medication the dose may be of asks its own: "metoprolol", where the group has two.
+      entry.part.readings.flatMap((r) => {
+        const own = r.actions[0];
+        if (r.kind !== "dose" || own?.type !== "logDose") return [];
+        const dose = context.medications.find((m) => m.id === own.medicationId)?.dose;
+        const amounts = [...ends, said ? own.amount : null];
+        return askedAmount(noted(r), `${own.amount ?? ""}${rest}`.trim(), dose, undefined, amounts);
+      });
   if (own) {
     const others = entry.part.readings.filter((r) => r.kind !== "dose");
     return { entry: { ...entry, part: { ...entry.part, readings: [...doses, ...others] } }, own };

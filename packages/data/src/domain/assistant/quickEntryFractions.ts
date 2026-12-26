@@ -23,16 +23,19 @@ const GLYPHS: Partial<Record<string, number>> = {
   "⅛": 1 / 8,
 };
 const GLYPH = Object.keys(GLYPHS).join("");
+/** Words that end where a token does ("a half-hour" is a time), or before a unit joined to them ("a half-tablet"). */
+const said = (words: string) =>
+  new RegExp(String.raw`^${words}(?:(?!\S)|(?=-(?:tab(?:let)?|pill|cap(?:sule)?|dose)s?(?!\S)))`);
 /** Fractions in words, the longest first. "a" and "one" only lead one: "a half", "one quarter". */
 const FRACTION_WORDS: [RegExp, number][] = [
-  [/^(?:three|3) quarters\b/, 3 / 4],
-  [/^tres cuartos\b/, 3 / 4],
-  [/^(?:two|2) thirds\b/, 2 / 3],
-  [/^(?:(?:an?|one|1) )?half\b/, 1 / 2],
-  [/^(?:(?:an?|one|1) )?quarter\b/, 1 / 4],
-  [/^(?:an?|one|1) third\b/, 1 / 3],
-  [/^medi[ao]\b/, 1 / 2],
-  [/^un cuarto\b/, 1 / 4],
+  [said(String.raw`(?:three|3) quarters`), 3 / 4],
+  [said(String.raw`tres cuartos`), 3 / 4],
+  [said(String.raw`(?:two|2) thirds`), 2 / 3],
+  [said(String.raw`(?:(?:an?|one|1) )?half`), 1 / 2],
+  [said(String.raw`(?:(?:an?|one|1) )?quarter`), 1 / 4],
+  [said(String.raw`(?:an?|one|1) third`), 1 / 3],
+  [said(String.raw`medi[ao]`), 1 / 2],
+  [said(String.raw`un cuarto`), 1 / 4],
 ];
 const SPANISH_NUMBERS: Partial<Record<string, number>> = {
   un: 1,
@@ -79,11 +82,10 @@ const fractionAt = (words: readonly string[], i: number): Run | null => {
   return null;
 };
 
+const STUCK_PART = new RegExp(`^(?:(\\d{1,3})?([${GLYPH}])|(?:(\\d{1,3})-)?(\\d[/⁄]\\d))(\\p{L}+)$`, "u");
 /** A fraction stuck to its unit, with its whole number or not: "1½tsp", "1/2tablets", "1-1/2tabs". */
 const stuckPart = (w: string | undefined) => {
-  const m = new RegExp(`^(?:(\\d{1,3})?([${GLYPH}])|(?:(\\d{1,3})-)?(\\d[/⁄]\\d))(\\p{L}+)$`, "u").exec(
-    w ?? "",
-  );
+  const m = STUCK_PART.exec(w ?? "");
   const part = m && (GLYPHS[m[2] ?? ""] ?? slashed(m[4]));
   return part && isUnit(m[5]) ? { value: Number(m[1] ?? m[3] ?? 0) + part, unit: m[5]! } : null;
 };
@@ -97,9 +99,10 @@ const numberAt = (words: readonly string[], i: number): Run | null => {
   return spelled && spelled.value > 0 ? spelled : null;
 };
 
+const MIXED = new RegExp(`^(\\d{1,3})(?:-?([${GLYPH}])|-(\\d/\\d))$`);
 /** A whole number and its fraction: "1 1/2", "one and a half", "1½", "1-1/2"; in words only after an "and". */
 export const mixedAt = (words: readonly string[], i: number): Run | null => {
-  const one = new RegExp(`^(\\d{1,3})(?:-?([${GLYPH}])|-(\\d/\\d))$`).exec(words[i] ?? "");
+  const one = MIXED.exec(words[i] ?? "");
   if (one) {
     const part = GLYPHS[one[2] ?? ""] ?? slashed(one[3]);
     return part ? { value: Number(one[1]) + part, length: 1 } : null;
@@ -113,7 +116,9 @@ export const mixedAt = (words: readonly string[], i: number): Run | null => {
   const and = JOINS.has(words[i + whole.length] ?? "") ? 1 : 0;
   const at = i + whole.length + and;
   const part = fractionAt(words, at);
-  if (!part || (!and && /^\p{L}/u.test(words[at]!))) return null;
+  // "1 and a half-tablets": its unit is in the word, and stays as typed.
+  if (!part || /^half-/.test(words[at + part.length - 1]!) || (!and && /^\p{L}/u.test(words[at]!)))
+    return null;
   return { value: whole.value + part.value, length: whole.length + and + part.length };
 };
 

@@ -364,3 +364,32 @@ test("a part of the dose that was lost is never more of it", () => {
     expect(["1 tablet", "asks"], lost).toContain(doses(`gave metformin 1 tablet and ${lost}`)[0]![1]);
   expect(doses("gave metformin a tablet and a half of it")).toEqual([[MET, "a tablet and a half"]]);
 });
+
+test("a half-hour is a time, and a half-tablet half a tablet", () => {
+  for (const span of ["a half-hour before dinner", "a quarter-hour ago"])
+    expect(doses(`gave metformin ${span}`), span).toEqual([[MET, "2 tablets"]]);
+  expect(doses("gave metformin a half-tablet")[0]![1]).toMatch(/^(?:asks|half a tablet|a half.*)$/);
+});
+
+test("a sugar in mmol/L before its label is kept, whatever is counted after it", () => {
+  const mmol = { ...context, units: { ...context.units, glucose: "mmol/L" as const } };
+  const read = (line: string) => parseQuickEntry(line, mmol).parts[0]!.readings[0]!.kind;
+  expect(read("5 glucose forty five grams carbs")).toBe("vital");
+});
+
+test("each medication a dose may be of asks for its own amount", () => {
+  const two = ["Metoprolol tartrate", "Metoprolol succinate"].map((name) => ({
+    id: name,
+    name,
+    strength: null,
+    dose: "1 tablet",
+  }));
+  const [part] = parseQuickEntry("gave metoprolol 1 tablet and another half", {
+    ...context,
+    medications: two,
+  }).parts;
+  const asking = part!.readings.filter((r) => r.asksAmount).flatMap((r) => r.actions);
+  expect(asking.map((a) => a.type === "logDose" && a.medicationId).sort()).toEqual(
+    two.map((m) => m.id).sort(),
+  );
+});
