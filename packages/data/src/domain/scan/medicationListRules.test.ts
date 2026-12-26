@@ -38,7 +38,7 @@ describe("what tells a list row's type", () => {
     ).toEqual([
       { name: "Omeprazole", rxNumber: "4410021", heading: null, type: "prescription" },
       { name: "Acetaminophen", rxNumber: null, heading: null, type: null },
-      { name: "Aspirin", rxNumber: null, heading: "Vitamins and supplements", type: "supplement" },
+      { name: "Aspirin", rxNumber: null, heading: "vitamins and supplements", type: "supplement" },
     ]);
   });
 
@@ -126,49 +126,115 @@ describe("what tells a list row's type", () => {
       ]);
   });
 
-  it("takes a number on a line of its own only where the page shows whose it is", () => {
-    const numbers = (...lines: string[]) => told(...lines).map(({ name, rxNumber }) => [name, rxNumber]);
-    // A number before the first medicine: each stands over its own.
+  it("gives a number on a line of its own to nobody: it may be the next medicine's as much as the last's", () => {
+    const O = "Omeprazole 20 mg capsule - take 1 capsule daily";
+    const A = "Aspirin 81 mg tablet - take 1 tablet daily";
+    const T = "Acetaminophen 500 mg tablet - take 1 tablet daily";
+    for (const lines of [
+      ["Rx# 4410020", O, A, "Rx# 4410021", T],
+      [O, "Rx# 4410020", A, T, "Rx# 4410021"],
+      [A, "Rx# 4410021", O, "Rx# 4410022", T],
+      // A shop's line, a number to call, a number said in passing.
+      ["Corner Drug Pharmacy Rx #10114", O, A],
+      [O, A, "Refill questions: Rx 8005550100"],
+      ["Aspirin 81 mg tablet - OTC, no longer Rx 4410021", O],
+      ["Aspirin 81 mg - non-prescription 12345", O],
+    ])
+      expect(
+        told(...lines).map(({ rxNumber, type }) => [rxNumber, type]),
+        lines.join(" / "),
+      ).toEqual(lines.filter((line) => /mg/.test(line)).map(() => [null, null]));
+  });
+
+  it("ends a heading at any line that is no medicine's own: a section's words, a stray row, a second table", () => {
+    const O = "Omeprazole 20 mg capsule - take 1 capsule daily";
+    const A = "Aspirin 81 mg tablet - take 1 tablet daily";
+    const T = "Acetaminophen 500 mg tablet - take 1 tablet daily";
+    const after = (...lines: string[]) =>
+      told(...lines)
+        .filter(({ name }) => name === "Aspirin" || name === "Acetaminophen")
+        .map(({ type }) => type);
+    for (const line of [
+      "Take over the counter as needed:",
+      "Tomar sin receta:",
+      "Take these vitamins daily:",
+      "Give only if needed -",
+      "Bought myself (2 items)",
+      "3 things from the health food store",
+      "Discontinued 2026",
+      "Dr. Sample 12/01/2026",
+    ])
+      expect(
+        after(
+          "Prescriptions",
+          "Omeprazole 20 mg capsule",
+          "Take 1 capsule daily",
+          line,
+          "Aspirin 81 mg tablet",
+          "Acetaminophen 500 mg tablet",
+        ),
+        line,
+      ).toEqual([null, null]);
+    for (const line of [
+      "2. Things I buy myself",
+      "Stopped in 2026",
+      "Dad's list 12/2026",
+      "Corner Drug 555-0100",
+    ])
+      expect(after("Prescriptions", O, line, A, T), line).toEqual([null, null]);
+    // A line that names another medicine is not that medicine's row.
     expect(
-      numbers(
-        "Rx# 4410020",
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        "Aspirin 81 mg tablet - take 1 tablet daily",
-        "Rx# 4410021",
-        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+      told(
+        "Prescriptions",
+        "Omeprazole 20 mg - do not take with Aspirin 81 mg",
+        "Other",
+        "Aspirin 81 mg",
+      ).map(({ name, type }) => [name, type]),
+    ).not.toContainEqual(["Aspirin", "prescription"]);
+    // Nor is a short line of the page the row whose line holds its word.
+    expect(
+      after(
+        "Prescriptions",
+        "Morning",
+        "Omeprazole 20 mg capsule",
+        "Over the counter",
+        "Vitamins",
+        A.replace("daily", "every Morning"),
       ),
+    ).not.toContain("otc");
+    // What stands in brackets after a heading says nothing of the type.
+    expect(after("Prescriptions (OTC listed below)", A, T)).toEqual(["prescription", "prescription"]);
+    // A table's top row under medicines already listed opens another list.
+    expect(
+      after(
+        "Supplements",
+        O,
+        "Medication\tStrength\tDirections",
+        "Aspirin\t81 mg\tTake 1 tablet daily",
+        "Acetaminophen\t500 mg\tTake 1 tablet daily",
+      ),
+    ).toEqual([null, null]);
+    // Its own table stands under it.
+    expect(
+      after(
+        "Supplements",
+        "Medication\tStrength\tDirections",
+        "Aspirin\t81 mg\tTake 1 tablet daily",
+        "Acetaminophen\t500 mg\tTake 1 tablet daily",
+      ),
+    ).toEqual(["supplement", "supplement"]);
+  });
+
+  it("takes a table's Rx cell only as a number alone: no day, no count, no cell of another column", () => {
+    const cells = (...lines: string[]) => told(...lines).map(({ rxNumber, type }) => [rxNumber, type]);
+    expect(
+      cells("Medication\tRx #\tFilled", "Omeprazole 20 mg\t4410021\t2026-12-01", "Aspirin 81 mg\t2026-12-01"),
     ).toEqual([
-      ["Omeprazole", "4410020"],
-      ["Aspirin", null],
-      ["Acetaminophen", "4410021"],
+      ["4410021", "prescription"],
+      [null, null],
     ]);
-    // One after the last and none before the first: each stands under its own.
-    expect(
-      numbers(
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        "Rx# 4410020",
-        "Aspirin 81 mg tablet - take 1 tablet daily",
-        "Acetaminophen 500 mg tablet - take 1 tablet daily",
-        "Rx# 4410021",
-      ),
-    ).toEqual([
-      ["Omeprazole", "4410020"],
-      ["Aspirin", null],
-      ["Acetaminophen", "4410021"],
-    ]);
-    // Between medicines only, it may be either one's: nobody's.
-    expect(
-      numbers(
-        "Aspirin 81 mg tablet - take 1 tablet daily",
-        "Rx# 4410021",
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        "Rx# 4410022",
-        "Acetaminophen 500 mg tablet - take 1 tablet daily",
-      ),
-    ).toEqual([
-      ["Aspirin", null],
-      ["Omeprazole", null],
-      ["Acetaminophen", null],
+    expect(cells("Medication\tDirections\tRx", "Omeprazole 20 mg\tTake 1 daily\t1000")).toEqual([
+      [null, null],
     ]);
   });
 
