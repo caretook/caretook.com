@@ -157,7 +157,11 @@ const mayTag = async (db: SyncDb, groupId: string, target: TagTarget, createdBy:
  * freed by a rename is used again under a new id, and a color no group tag on
  * the device has (`pickTagColor`), written locally so the server keeps it.
  */
-export const createTag = async (db: SyncDb, groupId: string, name: string): Promise<CreateResult> => {
+export const createTag = async (
+  db: SyncDb,
+  groupId: string,
+  name: string,
+): Promise<{ ok: true; id: string; made: boolean } | Refusal> => {
   const parsed = tagNameZSchema.safeParse(name);
   if (!parsed.success)
     return {
@@ -173,7 +177,7 @@ export const createTag = async (db: SyncDb, groupId: string, name: string): Prom
   });
   const key = tagKey(parsed.data);
   const same = known.find((t) => t.name_key === key);
-  if (same) return { ok: true, id: same.id };
+  if (same) return { ok: true, id: same.id, made: false };
 
   const id = nextTagId(groupId, key, new Set(known.map((t) => t.id)));
   if (!id) return refuse("This group has too many tags with that name.");
@@ -189,7 +193,7 @@ export const createTag = async (db: SyncDb, groupId: string, name: string): Prom
     createdBy: db.userId,
     updatedBy: db.userId,
   });
-  return { ok: true, id };
+  return { ok: true, id, made: true };
 };
 
 /** The row a link inserts (also for writers that tag inside their own transaction). */
@@ -254,13 +258,17 @@ export const tagRecord = async (
   return { ok: true };
 };
 
+/** The tags put on the records, and those of them the write itself made. */
+export type TagsPutOn = { tagIds: string[]; newTagIds: string[] };
+
 /**
  * Put the tags a form held (`HeldTag`) on the records it has just made: each
  * new name becomes a tag, or the one the group has under it (`createTag`); a
  * stored tag that's gone is skipped. `canTagRecord` is asked of each record,
  * before any name is added. A refused name doesn't stop the rest: they're put
  * on, and the answer is that refusal, `some` saying whether any tag went on.
- * `tagIds`: the tags now on the records, as written (for an Undo of the add).
+ * `tagIds`: the tags now on the records, as written, and `newTagIds` those of them that were new names (for an
+ * Undo of the add).
  * All the links are one transaction, after the
  * records, so uploads arrive in order. No tags held: no write.
  */
@@ -270,8 +278,8 @@ export const tagNewRecords = async (
   target: TagTarget,
   recordIds: readonly string[],
   held: readonly HeldTag[],
-): Promise<{ ok: true; tagIds: string[] } | (Refusal & { some?: boolean; tagIds?: string[] })> => {
-  if (!held.length || !recordIds.length) return { ok: true, tagIds: [] };
+): Promise<({ ok: true } & TagsPutOn) | (Refusal & { some?: boolean } & Partial<TagsPutOn>)> => {
+  if (!held.length || !recordIds.length) return { ok: true, tagIds: [], newTagIds: [] };
   const role = (await groupFor(db, groupId))?.role;
   const records = await readRows<DeviceRow<typeof timelineEntries, "id" | "created_by">>(db, {
     sql: `SELECT id, created_by FROM ${TARGET_TABLES[target]}
@@ -283,6 +291,7 @@ export const tagNewRecords = async (
     return forbidden as Refusal;
 
   const tagIds = new Set<string>();
+  const fresh = new Set<string>();
   let refused: Refusal | null = null;
   for (const tag of held) {
     if ("id" in tag) {
@@ -290,8 +299,12 @@ export const tagNewRecords = async (
       continue;
     }
     const made = await createTag(db, groupId, tag.name);
-    if (made.ok) tagIds.add(made.id);
-    else refused ??= made;
+    if (!made.ok) {
+      refused ??= made;
+      continue;
+    }
+    tagIds.add(made.id);
+    if (made.made) fresh.add(made.id);
   }
   const live = await readRows<DeviceRow<typeof tags, "id">>(db, {
     sql: "SELECT id FROM tag WHERE group_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
@@ -313,7 +326,8 @@ export const tagNewRecords = async (
       await tx.insert(recordTags).values(links);
     });
   const on = live.map((tag) => tag.id);
-  return refused ? { ...refused, some: rows.length > 0, tagIds: on } : { ok: true, tagIds: on };
+  const put: TagsPutOn = { tagIds: on, newTagIds: on.filter((id) => fresh.has(id)) };
+  return refused ? { ...refused, some: rows.length > 0, ...put } : { ok: true, ...put };
 };
 
 /** Take a tag off a record (the same rule; a hard delete, so it uploads as a DELETE). Untagging what isn't tagged is fine. */

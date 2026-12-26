@@ -628,18 +628,30 @@ export const STARTED_MOVE_METADATA = "medication:startedMove";
  */
 export const MEDICATION_UNDO_ADD_METADATA = "medication:undoAdd";
 
-/** The tags and conditions one save put on the medication it added: the add's own, which its Undo takes back with it. */
-export type MedicationAddLinks = { tagIds: readonly string[]; conditionIds: readonly string[] };
+/**
+ * The tags and conditions one save put on the medication it added: the add's own, which its Undo takes back with
+ * it. `newTagIds`: those of the tags the save itself made, which go too unless something else has used them.
+ */
+export type MedicationAddLinks = {
+  tagIds: readonly string[];
+  conditionIds: readonly string[];
+  newTagIds?: readonly string[];
+};
 
 const addLinksZSchema = z.strictObject({
   tagIds: z.array(z.uuid()).max(100),
   conditionIds: z.array(z.uuid()).max(100),
+  newTagIds: z.array(z.uuid()).max(100).optional(),
 });
 
 /** The flag on the delete of a medication whose add also put `links` on it; the bare flag when it put none. */
 export const medicationUndoAddMetadata = (links?: MedicationAddLinks | null) =>
   links && links.tagIds.length + links.conditionIds.length > 0
-    ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({ tagIds: links.tagIds, conditionIds: links.conditionIds })}`
+    ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({
+        tagIds: links.tagIds,
+        conditionIds: links.conditionIds,
+        ...(links.newTagIds?.length && { newTagIds: links.newTagIds }),
+      })}`
     : MEDICATION_UNDO_ADD_METADATA;
 
 /** What an undo-add flag says. `unread`: it named links that couldn't be read, so it names none (the caller logs it). */

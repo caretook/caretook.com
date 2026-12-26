@@ -21,6 +21,7 @@ import {
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   PASS_REWRITE_METADATA,
+  PASS_UNDO_ADD_METADATA,
   recordTagService,
   providerPlaceService,
   providerService,
@@ -470,6 +471,8 @@ const medication = softDelete({
 // one's own delete restores it with the name the device kept, and puts back
 // the schedules its delete rewrote from the op's metadata
 // (`parseKeptSchedules`; malformed is ignored, and the pass still comes back).
+// An Undo of adding one with a medication leaves one used since, which the
+// device may not have synced: nothing is written, and sync brings it back there.
 const PASS_CONTENT: ColumnMap = { ...each("name time", text), timing: json, sort_order: int };
 
 const medicationPass = softDelete({
@@ -480,6 +483,12 @@ const medicationPass = softDelete({
   content: PASS_CONTENT,
   patch: async (ctx, op, { remove, update }) => {
     const data = op.data ?? {};
+    if (data.deleted_at && op.metadata === PASS_UNDO_ADD_METADATA)
+      return withTransaction(async (tx) => {
+        const used = await medicationPassService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+        if (isError(used)) return used;
+        return used ? applied : remove({ ...ctx, tx }, op.id);
+      }, ctx);
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(PASS_CONTENT, data);
     if ("deleted_at" in data)

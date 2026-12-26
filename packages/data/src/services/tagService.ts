@@ -15,7 +15,7 @@ import {
   tagRow,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, tagModel } from "../models";
+import { careGroupMemberModel, recordTagModel, tagModel } from "../models";
 import { isSystemUser, rejectError } from "../permissions";
 import { invalid } from "./invalid";
 
@@ -191,3 +191,40 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (!isError(res) || res.code !== "baseModel:remove:nothingRemoved") return res;
     return refusedOrGone(ctx, tx, id);
   }, ctx);
+
+/**
+ * Undo of adding a record with tag names new to the group: of `ids`, the tags
+ * the actor made go again, unless one was renamed or recolored, or is on any
+ * record, since. Theirs to take back whatever their role: nothing else has
+ * had it, and deleting any other tag is still an owner's (`remove`). Run once
+ * the record's own links are gone. Their rows are locked, so a new link to
+ * one waits.
+ */
+export const takeBackNew = async (
+  ctx: ServiceContext & { tx: Tx },
+  groupId: string,
+  ids: readonly string[],
+) => {
+  if (!ids.length) return { ids: [] };
+  if (!ctx.authUser) return rejectError(null);
+  const mine = await tagModel.lockMine(ids, ctx.authUser.id, ctx.tx);
+  if (isError(mine)) return mine;
+  if (!mine.length) return { ids: [] };
+  const found = await tagModel.list({
+    ...system(ctx.tx),
+    filter: { groupId: { type: "eq", value: groupId }, id: { type: "inArray", value: mine } },
+  });
+  if (isError(found)) return found;
+  const links = await recordTagModel.list({
+    ...system(ctx.tx),
+    filter: { tagId: { type: "inArray", value: mine } },
+  });
+  if (isError(links)) return links;
+  const used = new Set(links.data.map((link) => link.tagId));
+  const free = found.data.filter((tag) => tag.updatedAt === tag.createdAt && !used.has(tag.id));
+  if (!free.length) return { ids: [] };
+  return tagModel.remove({
+    ...system(ctx.tx),
+    filter: { id: { type: "inArray", value: free.map((tag) => tag.id) } },
+  });
+};

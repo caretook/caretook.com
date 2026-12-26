@@ -13,6 +13,7 @@ import {
   medicationUndoAddMetadata,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
+  PASS_UNDO_ADD_METADATA,
   providerService,
   recipientConditionService,
   recordTagModel,
@@ -23,6 +24,7 @@ import {
   tagService,
   timelineEntryService,
   toChangeTime,
+  todoService,
   withTransaction,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
@@ -842,6 +844,39 @@ describe("sync.upload: an Undo of adding medications", () => {
   });
 });
 
+// The med time a medication's save made goes with its Undo, unless the group has used it since.
+describe("sync.upload: an Undo of adding a med time with a medication", () => {
+  it.each(["nothing", "a new time", "another medication in it"])("after %s", async (since) => {
+    const owner = await createUser("owner");
+    const other = await createUser("other");
+    const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+    const own = clientFor(owner.ctx.authUser);
+    const id = randomUUID();
+    const pass = { group_id: group.id, recipient_id: recipient.id, name: "Teatime", time: "16:00" };
+    expect(
+      await outcomes(own, [{ op: "PUT", table: "medication_pass", id, data: { ...pass, sort_order: 9 } }]),
+    ).toEqual(["applied"]);
+    if (since === "a new time") ok(await medicationPassService.update(other.ctx, id, { time: "16:30" }));
+    if (since === "another medication in it")
+      ok(
+        await medicationService.create(other.ctx, {
+          groupId: group.id,
+          name: "Metformin",
+          schedule: { type: "scheduled", slots: [{ passId: id }] },
+        }),
+      );
+    const undo = {
+      op: "PATCH" as const,
+      table: "medication_pass",
+      id,
+      data: { name: "", deleted_at: EDITED_AT, updated_at: EDITED_AT },
+      metadata: PASS_UNDO_ADD_METADATA,
+    };
+    expect(await outcomes(own, [undo])).toEqual(["applied"]);
+    expect(!!ok(await medicationPassService.getById(owner.ctx, id))).toBe(since !== "nothing");
+  });
+});
+
 // "More details" saves one medication with its tags and conditions, which upload after it: the Undo names them.
 describe("sync.upload: an Undo of adding a medication with its own tags and conditions", () => {
   const added = async () => {
@@ -894,8 +929,13 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
       entry: !!ok(await timelineEntryService.getById(owner.ctx, started.id)),
     });
     const named = medicationUndoAddMetadata({ tagIds: [tagId], conditionIds: [condition.id] });
-    return { owner, other, own, id, tag, undo, links, lives, named };
+    return {
+      ...{ owner, other, own, id, tag, undo, links, lives, named },
+      ...{ groupId: group.id, tagId, conditionId: condition.id },
+    };
   };
+  const tagOf = async (by: Awaited<ReturnType<typeof createUser>>, groupId: string) =>
+    ok(await tagService.create(by.ctx, { groupId, name: "Theirs", color: null }))!.id;
 
   it("takes them back with the medication and its entry, and a second Undo changes nothing", async () => {
     const { own, undo, links, lives, named } = await added();
@@ -958,6 +998,29 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
     });
     expect(waits).toBe(true);
   });
+
+  // A tag name typed in the form is a new tag of the group's: the flag names it, and it goes when nothing else has it.
+  it.each(["nothing", "another record's use", "a new color", "another member's tag"])(
+    "takes back the tag the save made, after %s",
+    async (since) => {
+      const { owner, other, own, undo, links, lives, groupId, tagId, conditionId } = await added();
+      const newTagId = since === "another member's tag" ? await tagOf(other, groupId) : tagId;
+      if (since === "another record's use") {
+        const todo = ok(await todoService.create(owner.ctx, { groupId, title: "Refill" }))!;
+        ok(await recordTagService.link(owner.ctx, { groupId, tagId, todoId: todo.id }));
+      }
+      if (since === "a new color") ok(await tagService.recolor(other.ctx, tagId, null));
+      const flag = medicationUndoAddMetadata({
+        tagIds: [tagId],
+        conditionIds: [conditionId],
+        newTagIds: [newTagId],
+      });
+      expect(await outcomes(own, undo(flag))).toEqual(["applied", "applied"]);
+      expect(await lives()).toEqual({ medication: false, entry: false });
+      expect(await links()).toEqual({ tags: 0, conditions: 0 });
+      expect(!!ok(await tagService.getById(owner.ctx, newTagId))).toBe(since !== "nothing");
+    },
+  );
 
   it("keeps it, and logs it, when the flag's links can't be read", async () => {
     const { own, id, undo, links, lives } = await added();

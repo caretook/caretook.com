@@ -1,12 +1,24 @@
 import type { MedicationRow } from "./medications.sync";
 
-import { medicationConditionId, medicationUndoAddMetadata, recordTagId } from "@caretook/data/schema";
+import {
+  medicationConditionId,
+  medicationUndoAddMetadata,
+  PASS_UNDO_ADD_METADATA,
+  recordTagId,
+} from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
-import { createMedications, medicationsQuery, removeMedications, toMedications } from "./medications.sync";
+import { takeBackBeside } from "./takeBackBeside.sync";
+import {
+  createMedication,
+  createMedications,
+  medicationsQuery,
+  removeMedications,
+  toMedications,
+} from "./medications.sync";
 import { listedMedicationInput } from "./scannedMedications";
 
 // A scanned list's write on the test device: every medication or none, in one
@@ -226,5 +238,49 @@ describe("removeMedications", () => {
     expect(
       flags.every((row) => (JSON.parse(row.data) as { metadata?: string }).metadata === "medication:undoAdd"),
     ).toBe(true);
+  });
+});
+
+describe("takeBackBeside", () => {
+  const TEATIME = "0f7e5a52-3b1f-4c57-9a55-6d1f0c9b7e21";
+  const saved = async () => {
+    const { db } = await device();
+    const result = await createMedication(
+      db,
+      GROUP,
+      { name: "Zentrafol", schedule: { type: "scheduled", slots: [{ passId: TEATIME }] } },
+      { pharmacy: "Example Pharmacy", passes: [{ id: TEATIME, name: "Teatime", time: "16:00" }] },
+    );
+    if (!result.ok) throw new Error(result.error);
+    const undo = async () => {
+      const entries = result.entry ? [result.entry] : [];
+      expect(await removeMedications(db, GROUP, { medications: [result.id], entries })).toEqual({ ok: true });
+      await db.powersync.execute("DELETE FROM ps_crud");
+      return takeBackBeside(db, GROUP, result.made!);
+    };
+    return { db, undo };
+  };
+
+  test("takes back the contact and the med time a save made, each flagged for the server to judge again", async () => {
+    const { db, undo } = await saved();
+    expect(await undo()).toEqual({ contacts: [], medTimes: [] });
+    const ops = (await db.powersync.getAll<{ data: string }>("SELECT data FROM ps_crud ORDER BY id")).map(
+      (row) => JSON.parse(row.data) as { type: string; metadata?: string },
+    );
+    expect(ops.map((op) => [op.type, op.metadata])).toEqual([
+      ["provider", "provider:undoAddMany"],
+      ["medication_pass", PASS_UNDO_ADD_METADATA],
+    ]);
+  });
+
+  test("leaves and names those another medication has used since", async () => {
+    const { db, undo } = await saved();
+    await db.powersync.execute(
+      `INSERT INTO medication (id, group_id, name, schedule, pharmacy_id)
+       SELECT 'since', ?, 'Metformin', ?, id FROM provider WHERE name = 'Example Pharmacy'`,
+      [GROUP, JSON.stringify({ type: "scheduled", slots: [{ passId: TEATIME }] })],
+    );
+    expect(await undo()).toEqual({ contacts: ["Example Pharmacy"], medTimes: ["Teatime"] });
+    expect(await db.powersync.getAll("SELECT id FROM ps_crud")).toEqual([]);
   });
 });

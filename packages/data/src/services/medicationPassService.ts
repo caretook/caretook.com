@@ -39,7 +39,13 @@ import {
   changeTimes,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careRecipientModel, medicationModel, medicationPassModel, timelineEntryModel } from "../models";
+import {
+  careRecipientModel,
+  connectorImportUseModel,
+  medicationModel,
+  medicationPassModel,
+  timelineEntryModel,
+} from "../models";
 import { timeInZone } from "../domain/core/zonedDay";
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
@@ -325,6 +331,27 @@ export const remove = (ctx: ServiceContext, id: string) =>
     }
     return res;
   }, ctx);
+
+/**
+ * Whether the live pass `id` was changed, or a live medication's schedule has
+ * a slot in it, since it was made: an Undo of making it then leaves it. Its
+ * row is locked until `ctx.tx` ends. One gone, or the actor can't see: false.
+ */
+export const isUsedSinceAdded = async (ctx: ServiceContext & { tx: Tx }, id: string) => {
+  const pass = await medicationPassModel.getById(id, ctx);
+  if (isError(pass)) return pass;
+  if (!pass) return false;
+  const uses = await connectorImportUseModel.useOf(
+    pass.groupId,
+    "medTime",
+    [pass.id],
+    [pass.createdAt],
+    ctx.tx,
+  );
+  if (isError(uses)) return uses;
+  const use = uses.get(pass.id);
+  return use === "changed" || use === "neededBy";
+};
 
 /**
  * Put back one medication's schedule as a pass's delete found it (`kept`,
