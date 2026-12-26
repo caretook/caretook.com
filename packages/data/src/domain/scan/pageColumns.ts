@@ -5,7 +5,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 // and no neighbour's.
 
 /** The headings a table may have: a kind, and what names it once the cell is folded (`foldHead`). */
-export type Heads<Kind extends string> = readonly (readonly [Kind, RegExp])[];
+export type Heads<Kind extends string> = readonly (readonly [Kind, Pick<RegExp, "test">])[];
 
 /** One column of a table. `kind`: what its heading names, or nothing for a heading nobody knows. */
 export type PageColumn<Kind extends string> = { place: PagePlace; kind: Kind | undefined; head: string };

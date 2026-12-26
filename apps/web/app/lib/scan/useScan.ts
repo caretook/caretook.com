@@ -1,7 +1,7 @@
 import type { Cued, PhotoTaken, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
-import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
+import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
@@ -28,7 +28,11 @@ const LIVE_FAST = false;
 /** Every so many readings, the camera's text is weighed for what it is. */
 const WEIGH_EVERY = 3;
 
-type FileNote = StillRefusal | { kind: "nothing" } | { kind: "pages"; read: number; pages: number };
+type FileNote =
+  | StillRefusal
+  /** `pages`: what of the file wasn't read, which may be where it is. */
+  | { kind: "nothing"; pages?: PagesRead }
+  | ({ kind: "pages" } & PagesRead);
 /** What the screen says: how far it is, or what went wrong. */
 export type ScanNote =
   | FileNote
@@ -516,7 +520,7 @@ export function useScan<Kind extends string>({
             : "label";
       if (isDevicePhoto(text, taken, showsName(text, draft?.name))) return toDevice();
     }
-    if (!most && !takesWords) return setFileNote({ kind: "nothing" });
+    if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;

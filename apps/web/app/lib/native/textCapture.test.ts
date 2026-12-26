@@ -12,6 +12,7 @@ const plugin = vi.hoisted(() => ({
   photo: vi.fn((): Promise<{ data: string; width: number; height: number } | { failed: string }> =>
     Promise.resolve({ failed: "none" }),
   ),
+  readPdf: vi.fn((_asked: object): Promise<object> => Promise.resolve({ failed: "unreadable" })),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -24,6 +25,7 @@ vi.mock("@capacitor/core", () => ({
       stop: plugin.stop,
       sortText: plugin.sortText,
       photo: plugin.photo,
+      readPdf: plugin.readPdf,
       addListener: (event: string, fn: (data: unknown) => void) => {
         const set = plugin.listeners.get(event) ?? new Set();
         plugin.listeners.set(event, set.add(fn));
@@ -186,6 +188,22 @@ describe("text capture", () => {
     expect(onText).not.toHaveBeenCalled();
     expect(onEnded).not.toHaveBeenCalled();
     expect(listening()).toBe(0);
+  });
+
+  it("tells the phone which of a PDF's pages are pictures, and says that pages were drawn", async () => {
+    // Node has no reader of a file's bytes.
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result = "data:,eA==";
+        onload = () => undefined;
+        readAsDataURL = () => this.onload();
+      },
+    );
+    const seen = { lines: [], barcodes: [], pages: 2, pagesRead: 2, drawn: true };
+    plugin.readPdf.mockResolvedValueOnce(seen);
+    expect(await capture.readPdf(new Blob(["x"]), false, [1])).toEqual({ text: seen });
+    expect(plugin.readPdf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pictures: [1] }));
   });
 
   it("gives up on a model that never answers", async () => {

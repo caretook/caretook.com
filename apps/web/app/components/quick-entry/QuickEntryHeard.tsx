@@ -64,7 +64,7 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
             ? t("heard.didYouSay", { name: first })
             : t("heard.didYouSayOneOf", { heard: doubt.heard });
         return (
-          <div key={`${doubt.start}:${doubt.heard}`} className="space-y-1.5" data-quick-doubt="otherMedicine">
+          <div key={`${doubt.start}:${doubt.heard}`} className="space-y-1.5" data-quick-doubt={doubt.kind}>
             <p className="text-muted">{label}</p>
             {first && (
               <ChipGroup
@@ -75,11 +75,16 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
                     label: doubt.names.length === 1 ? t("heard.yes", { name }) : name,
                     onPress: () => mic.useName(doubt, name),
                   })),
-                  {
-                    id: "keep",
-                    label: t("heard.keep", { heard: doubt.heard }),
-                    onPress: () => mic.keep(doubt),
-                  },
+                  // A half kept as heard would be saved without it, so there is no Keep for one.
+                  ...(doubt.kind === "half"
+                    ? []
+                    : [
+                        {
+                          id: "keep",
+                          label: t("heard.keep", { heard: doubt.heard }),
+                          onPress: () => mic.keep(doubt),
+                        },
+                      ]),
                 ]}
               />
             )}

@@ -297,6 +297,33 @@ describe("buildCards", () => {
     expect(second!.kindChoices.map((c) => c.label)).toEqual(["Make it a symptom", "Make it an event"]);
   });
 
+  test("a line that may be a dose with its amount in doubt offers a dose once, and its amounts only then", () => {
+    const dose = (amount: string | null, more: Partial<QuickEntryReading>): QuickEntryReading => ({
+      kind: "dose",
+      label: "Dose",
+      actions: [
+        { type: "logDose", medicationId: "m1", status: "given", amount, note: null, occurredAt: at },
+      ] as never,
+      confidence: 0.5,
+      warnings: [],
+      ...more,
+    });
+    const part: QuickEntryPart = {
+      text: "ask about 1 or 2 met",
+      readings: [
+        note("ask about 1 or 2 met"),
+        dose(null, { asksAmount: true }),
+        dose("1 tablet", { amountChoice: "1 tablet" }),
+        dose("2 tablets", { amountChoice: "2 tablets" }),
+      ],
+    };
+    const [asNote] = buildCards([part], none, titleOf);
+    expect(asNote!.kindChoices.map((c) => [c.index, c.label])).toEqual([[1, "Make it a dose"]]);
+    expect(asNote!.alternatives).toEqual([]);
+    const [asDose] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 1]]) }, titleOf);
+    expect(asDose!.alternatives.map((c) => c.label)).toEqual(["1 tablet", "2 tablets"]);
+  });
+
   test("a chosen reading, removed parts, and a choice past the readings", () => {
     const cards = buildCards(
       parts,
