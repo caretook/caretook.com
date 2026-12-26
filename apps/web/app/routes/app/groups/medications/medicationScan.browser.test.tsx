@@ -645,11 +645,11 @@ describe("Scan label", () => {
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     let turn = 0;
-    await expect
-      .poll(() => (capture.show({ lines: lines(turn++ % 2 ? "30" : "90") }), turn > 14 && read()), {
-        interval: 20,
-      })
-      .toBeGreaterThanOrEqual(7);
+    clock.eachRead((at) => {
+      turn = at;
+      capture.show({ lines: lines(at % 2 ? "30" : "90") });
+    });
+    await expect.poll(() => turn > 14 && read()).toBeGreaterThanOrEqual(7);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     await toForm();

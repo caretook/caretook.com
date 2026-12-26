@@ -13,6 +13,8 @@ const SOONER = 5;
  * deadlines keep the real clock (`packages/ui/test/found.ts`).
  *
  * `passes(ms)` waits that long by the scan's clock, reads and all: for a test that nothing happens meanwhile.
+ * `eachRead(show)` puts something in view before every read, told which it is (0, 1, 2…): what changes from read to
+ * read by a timer of the test's own can fall in step with the reads, and one of its faces is then never read.
  */
 export const scanClock = () => {
   /* eslint-disable @typescript-eslint/unbound-method -- called with their owners, and put back as they were */
@@ -20,6 +22,8 @@ export const scanClock = () => {
   const every = window.setInterval;
   /* eslint-enable @typescript-eslint/unbound-method */
   let ahead = 0;
+  let reads = 0;
+  let before: ((read: number) => void) | null = null;
   performance.now = () => now.call(performance) + ahead;
   const sooner = READ_EVERY_MS / SOONER;
   window.setInterval = ((run: () => void, ms?: number, ...args: unknown[]) =>
@@ -28,6 +32,7 @@ export const scanClock = () => {
           window,
           () => {
             ahead += READ_EVERY_MS - sooner;
+            before?.(reads++);
             run();
           },
           sooner,
@@ -38,6 +43,10 @@ export const scanClock = () => {
     window.setInterval = every;
   });
   return {
+    eachRead: (show: (read: number) => void) => {
+      reads = 0;
+      before = show;
+    },
     passes: (ms: number) => {
       const until = performance.now() + ms;
       return waitUntil(() => performance.now() >= until, `${ms} ms of the scan's clock`);
