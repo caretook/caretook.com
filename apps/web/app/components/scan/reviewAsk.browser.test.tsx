@@ -122,7 +122,8 @@ test("one by one ticks nothing, and a tick given by hand stays through a change 
   await tap('data-scan-list-answer="one"');
   await expect.poll(said).toBe("one");
   expect(ticks()).toEqual(["unticked", "unticked"]);
-  expect(toCheck()).toBeUndefined();
+  // Each row its page holds is a look of its own now, as on any held page.
+  expect(toCheck()).toBe("2");
 
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await expect.poll(ticks).toEqual(["unticked", "ticked"]);

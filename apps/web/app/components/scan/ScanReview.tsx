@@ -1019,7 +1019,10 @@ export function ScanReview<Key extends string>({
                   data-scan-part-title={left === undefined ? "unticked" : "ticked"}
                 >
                   {left === undefined
-                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    ? // Until the question is answered most of them only wait for it: no "look closer" yet.
+                      t(askAnswer ? "review.unticked" : "review.untickedPlain", {
+                        count: unticked.filter((row) => !row.ticked).length,
+                      })
                     : t("review.ticked", { count: unticked.filter((row) => row.ticked).length })}
                 </h3>
               )}

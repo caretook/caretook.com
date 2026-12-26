@@ -1230,32 +1230,40 @@ export const missedRows = (
  * doubt of its own: nothing that ticks a page's held rows (an answer to its question) ticks it.
  */
 export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] => {
-  const page = medicationPage(text, lists, today);
-  const read = page.rows.map((row) =>
+  const first = medicationPage(text, lists, today);
+  // The list's one question (`ask`) and a row to add are one asking, never two: a line of the question that
+  // names a medicine no row has is offered as that row and asked about nowhere else. The other rows are read as
+  // though it weren't on the page: none waits on it, and the one right over it neither doubts nor carries it.
+  const has = new Set(first.rows.map(({ reading }) => scanTokens(reading.values.name ?? "").join(" ")));
+  const offered = new Set(
+    missedRows(
+      [...new Set(first.rows.flatMap(({ why }) => (why?.kind === "ask" ? why.lines : [])))],
+      lists,
+      first.rows,
+    )
+      .filter(({ reading: { values } }) => values.name && !has.has(scanTokens(values.name).join(" ")))
+      .map(({ source }) => source),
+  );
+  const without = offered.size
+    ? medicationPage(
+        { ...text, lines: text.lines.filter((line) => !offered.has(line.text.trim())) },
+        lists,
+        today,
+      )
+    : first;
+  // Only where the page's medicines stay the ones they were: else the line is asked about as before, no row.
+  const same =
+    without.rows.length === first.rows.length &&
+    without.rows.every(({ reading }, at) => reading.values.name === first.rows[at]!.reading.values.name);
+  const page = same ? without : first;
+  if (!same) offered.clear();
+  const rows = page.rows.map((row) =>
     // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
     // From typed text it is as printed.
     text.seen && !row.doubt && !row.reading.values.name && row.reading.values.nameRead
       ? { ...row, reading: named(row.reading, ["name"]), doubt: "unsure" as const, byField: true as const }
       : row,
   );
-  // The list's one question (`ask`) and a row to add are one asking, never two: a line of the question that
-  // names a medicine no row has is offered as that row, and is no line of the question any more. A row that
-  // waited on such lines alone is as sure as it read; one with a doubt of its own keeps it.
-  const has = new Set(read.map(({ reading }) => scanTokens(reading.values.name ?? "").join(" ")));
-  const offered = new Set(
-    missedRows([...new Set(read.flatMap(({ why }) => (why?.kind === "ask" ? why.lines : [])))], lists, read)
-      .filter(({ reading: { values } }) => values.name && !has.has(scanTokens(values.name).join(" ")))
-      .map(({ source }) => source),
-  );
-  const rows = read.map((row): ScanRow<ListedField> => {
-    if (row.why?.kind !== "ask" || !row.why.lines.some((line) => offered.has(line))) return row;
-    const lines = row.why.lines.filter((line) => !offered.has(line));
-    if (lines.length) return { ...row, why: { ...row.why, lines } };
-    const { why, doubt, ...free } = row;
-    // What else held the page stays: the order of its directions.
-    if (why.order) return { ...row, why: { kind: "order", lines: [], order: true } };
-    return doubt === "page" ? free : { ...free, ...(doubt && { doubt }) };
-  });
   // What no row took: the lines that tell of a medicine, and those that left their page with no sure row.
   const untaken = new Set([
     ...page.unread,

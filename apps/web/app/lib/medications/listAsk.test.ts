@@ -365,14 +365,18 @@ describe("a line that is offered as a row to add is not asked about as well", ()
     const page = [...DASHED, "also gabapentin"];
     expect(offered(page)).toEqual(["Gabapentin"]);
     expect(question(page)).toBeNull();
-    // The rows that waited on that line alone are as sure as they read; the one right over it keeps its doubt.
-    expect(read(asking, page).map(({ doubt }) => doubt ?? null)).toEqual([null, null, "unsure", "missed"]);
+    // The line is asked at its own row only: the rows read as though it weren't on the page, the one right over
+    // it too, which doesn't carry it.
+    const rows = read(asking, page);
+    expect(rows.map(({ doubt }) => doubt ?? null)).toEqual([null, null, null, "missed"]);
+    expect(rows[2]!.source).not.toContain("gabapentin");
   });
 
   it("asks only about the lines it does not offer", () => {
     const page = [...DASHED, "also gabapentin", "Printed by the front desk"];
     expect(offered(page)).toEqual(["Gabapentin"]);
     expect(question(page)).toEqual(["Printed by the front desk"]);
+    // The line that stays is right under the last medicine now: that row waits for a look, as under any such line.
     expect(byNo(page)).toEqual(["Lisinopril", "Metformin"]);
   });
 

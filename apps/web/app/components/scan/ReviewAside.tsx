@@ -164,7 +164,6 @@ export function ReviewAsk({
   if (!lines.length) return null;
   const chip = (mine: "no" | "one", label: string) => (
     <Button
-      size="sm"
       pressed={answer === mine}
       disabled={disabled}
       data-scan-list-answer={mine}
