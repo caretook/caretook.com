@@ -1731,6 +1731,87 @@ it("directions open on every verb a label gives: to mix, sprinkle, swallow or ru
 });
 
 // The bottle scan marked right values unsure (B-3721, with B-3572 and B-3576): what reads whole is sure.
+describe("medicationTarget's rules, filling first: a value read off the edge of view", () => {
+  const drug = "LISINOPRIL 10 MG TABLET";
+  const off = (...lines: ScanLine[]) =>
+    target({}, true).read({
+      lines: [{ text: drug }, { text: "TAKE 1 TABLET DAILY" }, ...lines],
+      barcodes: [],
+    }).edge ?? [];
+
+  it("marks a number, a count and a shop's name that end a row cut at its right, whatever the field", () => {
+    expect(off({ text: "RX 7741203", edge: "right" })).toEqual(["rxNumber"]);
+    expect(off({ text: "REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "QTY: 30", edge: "both" })).toEqual(["quantity"]);
+    expect(off({ text: "ANYTOWN PHARMACY NOR", edge: "right" })).toEqual(["pharmacyName"]);
+    // However the row spells the unit: the number at the cut end may be the end of a longer one.
+    for (const unit of ["mcg", "µg"])
+      expect(
+        target({}, true).read({
+          lines: [
+            { text: "LEVOTHYROXINE" },
+            { text: `5 ${unit} TABLET`, edge: "left" },
+            { text: "TAKE 1 TABLET DAILY" },
+          ],
+          barcodes: [],
+        }).edge,
+        unit,
+      ).toEqual(["strength"]);
+    // The row's other end was cut: its number stands at the end that wasn't.
+    expect(off({ text: "RX 7741203", edge: "left" })).toEqual([]);
+  });
+
+  it("marks none in the middle of a cut row, and none that another row says whole", () => {
+    expect(off({ text: "RX 7741203 QTY: 30", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "RX 7741203", edge: "right" }, { text: "RX 7741203 QTY: 30" })).toEqual([]);
+  });
+
+  it("marks no value whose word at the cut end is one a label's rows end or start with whole", () => {
+    // A listed name, a unit and "pharmacy" are no pieces of longer words: an edge cuts a word into none of them.
+    const cut = target({}, true).read({
+      lines: [
+        { text: drug, edge: "left" },
+        { text: "TAKE 1 TABLET DAILY" },
+        { text: "ANYTOWN PHARMACY", edge: "right" },
+        { text: "LISINOPRIL 10 MG", edge: "right" },
+      ],
+      barcodes: [],
+    });
+    expect(cut.edge).toBeUndefined();
+    expect(cut.values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+      pharmacyName: "ANYTOWN PHARMACY",
+    });
+  });
+
+  it("empties nothing, and is in doubt as a cut row is, on the reading and its draft", () => {
+    const text = {
+      lines: [
+        { text: drug },
+        { text: "TAKE 1 TABLET DAILY" },
+        { text: "RX 7741203", edge: "right" as const },
+      ],
+      barcodes: [],
+    };
+    const reading = target({}, true).read(text);
+    expect(reading.values.rxNumber).toBe("7741203");
+    expect(reading).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"], edge: ["rxNumber"] });
+    expect(target({}, true).toDraft(reading, text).doubt).toEqual(["rxNumber"]);
+  });
+
+  it("marks a name no list has that starts a row cut at its left, and never twice one in doubt already", () => {
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const unlisted = read({ text: "XAMPLOL 10 MG TABLET", edge: "left" }, { text: "TAKE 1 TABLET DAILY" });
+    expect(unlisted.values.nameRead).toBe("XAMPLOL");
+    expect(unlisted).toMatchObject({ doubt: ["nameRead"], cut: ["nameRead"], edge: ["nameRead"] });
+    // A name a letter off is in doubt by its own rule: the edge adds nothing, and names nothing as its alone.
+    const near = read({ text: "ISINOPRIL 10 MG TABLET", edge: "left" }, { text: "TAKE 1 TABLET DAILY" });
+    expect(near.doubt).toEqual(["name"]);
+    expect(near.edge).toBeUndefined();
+  });
+});
+
 describe("medicationTarget's rules, filling first: what reads whole is not asked about", () => {
   const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
   const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];

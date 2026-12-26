@@ -174,6 +174,63 @@ describe("fill", () => {
     });
   });
 
+  describe("a value another one rivals", () => {
+    const counts = (...values: string[]) =>
+      filledReading(
+        values.reduce<Filled<"quantity">>(
+          (state, value) => fill(state, { values: { quantity: value }, unsure: [] }),
+          {},
+        ),
+      );
+
+    it("is in doubt, and no turn is asked for, once as many readings said another value as said it", () => {
+      const torn = counts("30", "60", "30", "60", "30", "60");
+      expect(torn.values.quantity).toBe("30");
+      expect(torn.doubt).toEqual(["quantity"]);
+      expect(torn.cut).toBeUndefined();
+      // A misreading or two among many says nothing.
+      expect(counts("30", "60", "30", "60", "30", "30", "30").doubt).toBeUndefined();
+    });
+
+    it("is cleared by holding on: the standing value's readings outgrow the other's", () => {
+      expect(counts("30", "60", "30", "60", "30", "60", "30").doubt).toBeUndefined();
+    });
+
+    it("is not a part that grew into it, however long the part was read", () => {
+      const grown = reads(
+        ...Array.from({ length: 6 }, () => "TAKE 1 TABLET"),
+        "TAKE 1 TABLET BY MOUTH DAILY",
+      );
+      expect(grown).toEqual({ values: { directions: "TAKE 1 TABLET BY MOUTH DAILY" }, unsure: [] });
+      expect(counts("4", "4", "4", "4", "45").doubt).toBeUndefined();
+    });
+  });
+
+  describe("a value read off the edge of view", () => {
+    const said = (value: string, edge = false) => ({
+      values: { rxNumber: value },
+      unsure: [],
+      // As a target says it: in doubt, of a cut row, and the edge's alone.
+      ...(edge && { doubt: ["rxNumber" as const], cut: ["rxNumber" as const], edge: ["rxNumber" as const] }),
+    });
+    const after = (...readings: ReturnType<typeof said>[]) =>
+      filledReading(readings.reduce<Filled<"rxNumber">>((state, reading) => fill(state, reading), {}));
+
+    it("is in doubt and asks for a turn, until a reading says it away from the edge", () => {
+      expect(after(said("1234567", true))).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"] });
+      expect(after(said("1234567", true), said("1234567")).doubt).toBeUndefined();
+    });
+
+    it("stands clean for the weighing: three such readings make it sure, and a worse look takes neither that nor the mark", () => {
+      const worse = { values: { rxNumber: "1234567" }, unsure: [], doubt: ["rxNumber" as const] };
+      const state = [said("1234567", true), said("1234567", true), said("1234567", true), worse].reduce<
+        Filled<"rxNumber">
+      >((filled, reading) => fill(filled, reading), {});
+      expect(state.rxNumber).toMatchObject({ sure: true, edge: true });
+      expect(filledReading(state)).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"] });
+    });
+  });
+
   describe("a value that stood clean", () => {
     const said = (value: string, doubt = false) => ({
       values: { directions: value },

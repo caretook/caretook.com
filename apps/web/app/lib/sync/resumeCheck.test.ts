@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_WITHIN_MS, RELOAD_GUARD_MS, watchResume, type ResumePage } from "./resumeCheck";
+import {
+  ANSWER_WITHIN_MS,
+  CODE_GUARD_MS,
+  RELOAD_GUARD_MS,
+  watchResume,
+  type ResumePage,
+} from "./resumeCheck";
 import { stuckDatabase } from "./stuckDatabase";
 
 /** A page whose visibility the test flips, firing `visibilitychange`. */
@@ -53,6 +59,7 @@ describe("watchResume", () => {
       build: "web",
       reload,
       busy: () => false,
+      codeMissing: () => false,
       ...options,
     });
     const resume = () => {
@@ -71,6 +78,21 @@ describe("watchResume", () => {
     expect(read).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
     expect(stuckDatabase.get()).toBeNull();
+  });
+
+  it("reloads a page waiting for missing code as it comes back, not over what's typed, once in a long while", async () => {
+    let typed = true;
+    const { read, reload, resume } = start({ codeMissing: () => true, busy: () => typed });
+    read.mockResolvedValue(null);
+    resume();
+    expect(reload).not.toHaveBeenCalled();
+    typed = false;
+    resume();
+    resume();
+    expect(reload).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(CODE_GUARD_MS);
+    resume();
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it("reloads once when nothing answers in time", async () => {

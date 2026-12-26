@@ -5,9 +5,7 @@ export {
   type CueState,
   cueFor,
   cueStep,
-  CHECK_AFTER_MS,
-  ENOUGH_AFTER_MS,
-  ENOUGH_STEADY_MS,
+  FAR_AFTER_MS,
   hasEnough,
   needsTurn,
   NOT_CUED,
@@ -57,6 +55,7 @@ export {
   scanLinesText,
   type ScanText,
   scanTokens,
+  withEdges,
 } from "./scanText";
 export {
   fill,

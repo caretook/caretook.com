@@ -5,6 +5,7 @@ import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
+import { unitMisfits, unitTest } from "./labUnits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -2422,12 +2423,45 @@ const STRAY_LABEL =
 const LOOSE_PROOF = 2;
 
 /**
+ * Whether a line is one short run of marks with four upright strokes together, as a rule read for letters is:
+ * "1111", "MEllll". Never a number with its decimal mark ("1.1111"), nor a line of several words: one printed up a page's margin may say how its dates are
+ * written, or hold its day.
+ */
+const strokes = (text: string) =>
+  /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text) && !/^[<>≤≥]?\d+[.,]\d+$/.test(text.trim());
+
+/**
+ * The lines that lie as their page does. One the reader says stands on end, a quarter turn from the rest of
+ * its page, and a run of strokes, is no part of any row: a photo's rule or a table's edge read as a run of
+ * letters. Left in, it would stand across the rows it runs past and tie them together.
+ */
+export function lying(lines: ScanText["lines"]): ScanText["lines"] {
+  const leans = new Map<number, number[]>();
+  for (const { tilt, page = 0 } of lines)
+    if (tilt !== undefined) leans.set(page, [...(leans.get(page) ?? []), tilt]);
+  const lean = new Map(
+    [...leans].map(([page, all]) => [page, all.sort((a, b) => a - b)[Math.floor(all.length / 2)]!] as const),
+  );
+  // Only a run of strokes: a value or a word a reader gives a wrong lean is still the page's own.
+  const kept = lines.filter(
+    ({ tilt, page = 0, text }) =>
+      tilt === undefined ||
+      (leans.get(page)?.length ?? 0) < 3 ||
+      // Within a sixth of a turn of upright, either way up: a lean is an angle, and comes round.
+      Math.abs(Math.cos(tilt - lean.get(page)!)) > 0.5 ||
+      !strokes(text),
+  );
+  return kept.length === lines.length ? lines : kept;
+}
+
+/**
  * A lab report's values, a row each, in the page's order: every line that holds a value beside a test's name,
  * with the printed line it came from. A row whose cells don't line up, that has no name, or that holds words no
  * column takes is `unsure`, never left out. Each row carries the report's day when the page names one that
  * reads one way.
  */
-export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
+export function readLabReport(scanned: ScanText): ScanRow<LabKey>[] {
+  const text = { ...scanned, lines: lying(scanned.lines) };
   // Weighed for the whole file, whatever language run a page falls in: a date that can't be U.S., and a page
   // that says its dates are written the day first.
   const notUs =
@@ -3906,6 +3940,27 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const dayOffer = offerOn(pageOf(row.at));
       if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
     }
+  }
+  // A unit that can't be its test's shows a value read beside the wrong test: that row is for a look, and where
+  // two rows of a page do it, the whole page's rows may stand a row off.
+  const misfits = found.filter(
+    ({ reading: { values } }) => !!values.name && !!values.unit && unitMisfits(values.name, values.unit),
+  );
+  for (const row of misfits) if (row.doubt !== "past") doubt(row, "unit");
+  // Two tests, not one test's two values, and none an earlier result's. The page's rows are then in doubt
+  // whole, not by a field: saying the day settles none of them.
+  for (const page of new Set(misfits.map((row) => pageOf(row.at)))) {
+    const tests = new Set(
+      misfits.flatMap((row) =>
+        pageOf(row.at) === page && row.doubt !== "past" ? [unitTest(row.reading.values.name ?? "")] : [],
+      ),
+    );
+    if (tests.size < 2) continue;
+    for (const row of found)
+      if (pageOf(row.at) === page && row.doubt !== "past") {
+        row.doubt = "unsure";
+        delete row.byField;
+      }
   }
   return found
     .filter((row) => !row.table || !logs.has(row.table))

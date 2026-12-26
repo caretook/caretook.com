@@ -5,6 +5,7 @@ import {
   sniffType,
   type DocumentMime,
 } from "@caretook/data/domain";
+import { phoneJpeg } from "../native/photoFile";
 
 // The envelope itself (`seal`, `open`, the key wrapping, base64url) is one copy in the data package.
 export {
@@ -40,7 +41,7 @@ export type PreparedFile = {
   preview: Uint8Array<ArrayBuffer> | null;
 };
 
-/** Why a file can't be added: a type we don't take, a HEIC this browser can't read, or over the size limit. */
+/** Why a file can't be added: a type we don't take, a HEIC neither the page nor the phone can read, or over the size limit. */
 export type FileRefusal = "notAllowedType" | "heicUnsupported" | "tooLarge";
 
 const fitWithin = (width: number, height: number, max: number) => {
@@ -68,6 +69,20 @@ const toJpeg = (image: ImageBitmap, max: number) => {
   return fromBase64Url(url.slice(JPEG_DATA_URL.length));
 };
 
+/** The photo decoded: a HEIC the page can't read (Android's web view reads none) by the phone. Null: neither can. */
+const decoded = async (photo: Uint8Array<ArrayBuffer>, type: string) => {
+  try {
+    return await createImageBitmap(new Blob([photo], { type }));
+  } catch {
+    const jpeg = type === "image/heic" ? await phoneJpeg(photo, PHOTO_MAX_SIDE) : null;
+    if (!jpeg) return null;
+    return createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })).catch((error: unknown) => {
+      console.error("The phone's JPEG of a photo couldn't be read", error);
+      return null;
+    });
+  }
+};
+
 /**
  * The file ready to encrypt: a PDF as it is with no preview; a photo (HEIC
  * included) redrawn as a JPEG at most 2000 px, which drops its metadata, with
@@ -81,12 +96,8 @@ export const prepareFile = async (file: Blob): Promise<PreparedFile | { refusal:
   if (type === "application/pdf") {
     prepared = { mime: type, bytes: original, preview: null };
   } else {
-    let image: ImageBitmap;
-    try {
-      image = await createImageBitmap(new Blob([original], { type }));
-    } catch {
-      return { refusal: type === "image/heic" ? "heicUnsupported" : "notAllowedType" };
-    }
+    const image = await decoded(original, type);
+    if (!image) return { refusal: type === "image/heic" ? "heicUnsupported" : "notAllowedType" };
     try {
       prepared = {
         mime: "image/jpeg",

@@ -40,18 +40,28 @@ test("without its chunk the page goes on, and a part mounted again asks again", 
   await expect.element(page.getByText("The part")).toBeVisible();
 });
 
-test("a needed part whose chunk failed is asked for again as the device comes online", async () => {
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+test("a needed part is asked for three times, then the page waits for a reload; coming online asks again", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     let fails = true;
     const load = vi.fn(() => (fails ? Promise.reject(new Error("no chunk")) : Promise.resolve(Part)));
     await render(<LayoutChunk needed on load={load} props={{ name: "The part" }} />);
-    await expect.poll(() => warn.mock.calls.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(window.reloadOnReturn).toBeFalsy();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(window.reloadOnReturn).toBe(true);
     fails = false;
     window.dispatchEvent(new Event("online"));
-    await expect.element(page.getByText("The part")).toBeVisible();
-    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(window.reloadOnReturn).toBe(false);
   } finally {
-    warn.mockRestore();
+    vi.useRealTimers();
+    logged.mockRestore();
   }
+  await expect.element(page.getByText("The part")).toBeVisible();
 });
