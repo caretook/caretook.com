@@ -1119,6 +1119,7 @@ export function ScanStatus({
     return <Message tone="error">{docs(`documents.refused.${note.refusal}`)}</Message>;
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
+  if (note.kind === "tooLong") return <Message tone="error">{t("paste.tooLong")}</Message>;
   const hint = given === "photo" ? ` ${t("photoHint")}` : given === "pasted" ? ` ${t("paste.hint")}` : "";
   if (note.kind === "unreadable") return <Message tone="error">{t("unreadable")}</Message>;
   if (note.kind === "noWords")

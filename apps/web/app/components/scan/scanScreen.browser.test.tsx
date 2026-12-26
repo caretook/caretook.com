@@ -649,6 +649,45 @@ describe("a photo or a PDF", () => {
       .poll(() => words.onDone.mock.calls)
       .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
+  // A fault in a reader's rules is no reason to leave the screen at "reading" for good.
+  test("a file whose reading fails says so, and hands nothing over", async () => {
+    const failing: ScreenReader<"label" | "rows"> = {
+      kind: "rows",
+      target: {
+        ...ROWS,
+        readRows: () => {
+          throw new Error("a made-up fault in the rules");
+        },
+      },
+      weigh: () => 10,
+    };
+    const { onDone } = await open("ios", TARGET, [failing]);
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    pick(pdf());
+    // Something is said, whatever its words: without it the screen would stay at "reading".
+    await expect.poll(alert).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+  test("Done on a file's record says so when another reading of it fails, and hands nothing over", async () => {
+    const failing: ScreenReader<"label" | "rows"> = {
+      kind: "rows",
+      target: {
+        ...ROWS,
+        readRows: () => {
+          throw new Error("a made-up fault in the rules");
+        },
+      },
+      // Weighed under the label, so the label's record shows first and Done reads every match.
+      weigh: () => 1,
+    };
+    const { onDone } = await open("ios", TARGET, [labelReader(), failing]);
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    await button("Done").click();
+    await expect.poll(alert).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
 });
 
 describe("a whole page", () => {

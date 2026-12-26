@@ -12,17 +12,25 @@ const SALTS = new Set(
     "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
     "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
-    "sod sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
+    "sod sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
+    // Of two words ("Dabigatran etexilate mesylate"), and "Clopidogrel bisulfate".
+    "etexilate bisulfate hyclate cl"
   ).split(" "),
 );
 /** Releases and the like: how the medicine comes out, part of which medicine it is. */
 const RELEASES = new Set("cd cr dr ec er hfa ir la odt sa sr xl xr xt".split(" "));
+/** What a pen or an inhaler is called, after the medicine's name: no part of which medicine it is. */
+export const DEVICES = new Set(
+  "solostar kwikpen flexpen flextouch penfill ellipta respimat handihaler diskus pressair inhub flexhaler twisthaler".split(
+    " ",
+  ),
+);
 const RELEASE_PHRASES = [
   ["extended", "release"],
   ["delayed", "release"],
   ["immediate", "release"],
 ];
-const SPELLED: Record<string, string> = { hcl: "HCl", hbr: "HBr" };
+const SPELLED: Record<string, string> = { hcl: "HCl", hbr: "HBr", cl: "chloride" };
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -31,6 +39,8 @@ export type DrugNames = {
   byFirst: ReadonlyMap<string, readonly { words: readonly string[]; name: string }[]>;
   /** Each name folded, with the entry a pick fills in. */
   all: readonly { folded: string; name: string }[];
+  /** Each name folded, with the first name of its entry: a brand's generic, a generic's own. */
+  generic: ReadonlyMap<string, string>;
 };
 
 /** The names ready to match. An entry may hold brands ("Acetaminophen (Tylenol, Panadol)"): each is a name. */
@@ -38,13 +48,21 @@ export function drugNames(entries: readonly string[]): DrugNames {
   const byFirst = new Map<string, { words: string[]; name: string }[]>();
   const all: { folded: string; name: string }[] = [];
   const seen = new Set<string>();
+  const genericOf = new Map<string, string>();
+  /** A combination by its parts in order of the alphabet, as the first entry that has it writes it. */
+  const combined = new Map<string, string>();
   for (const entry of entries) {
-    const [generic = "", brands] = entry.split(/\s*[()]/);
-    for (const name of [generic, ...(brands?.split(/,\s*/) ?? [])]) {
+    const [first = "", brands] = entry.split(/\s*[()]/);
+    // "Acetaminophen-hydrocodone" after "Hydrocodone-acetaminophen": one medicine, under the name it had first.
+    const key = first.includes("-") ? foldSearchText(first).split("-").sort().join("-") : "";
+    const generic = key ? (combined.get(key) ?? first) : first;
+    if (key && !combined.has(key)) combined.set(key, first);
+    for (const name of [first, ...(brands?.split(/,\s*/) ?? [])]) {
       const parts = words(name);
       const folded = parts.join(" ");
       if (!folded || seen.has(folded)) continue;
       seen.add(folded);
+      genericOf.set(folded, generic);
       all.push({ folded, name });
       const first = byFirst.get(parts[0]!);
       if (first) first.push({ words: parts, name });
@@ -52,8 +70,94 @@ export function drugNames(entries: readonly string[]): DrugNames {
     }
   }
   for (const names of byFirst.values()) names.sort((a, b) => b.words.length - a.words.length);
-  return { byFirst, all };
+  return { byFirst, all, generic: genericOf };
 }
+
+/** A salt's or a release's word as Spanish writes it, and "LP" (liberación prolongada). */
+const MORE_SUFFIXES = new Set(
+  (
+    "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato " +
+    "fosfato citrato acetato lp " +
+    // Rarer salts and esters, to "is it one medicine" only: a label's cut word is never taken for one of them.
+    "axetil cilexetil mofetil disoproxil hemifumarate dimesylate tromethamine meglumine pivoxil proxetil"
+  ).split(" "),
+);
+/** How it is released, written out: a release's words to "is it one medicine", in English and Spanish. */
+const SPELLED_RELEASES = new Set(
+  (
+    "extended release,delayed release,immediate release,sustained release,modified release,controlled release," +
+    "prolonged release,slow release,timed release,long acting,short acting,enteric coated," +
+    "de liberacion prolongada,de liberacion retardada,de liberacion extendida,de liberacion controlada," +
+    "de liberacion sostenida,de liberacion lenta,de liberacion inmediata,liberacion prolongada," +
+    "liberacion retardada,liberacion extendida,de accion prolongada,con cubierta enterica"
+  ).split(","),
+);
+const lettersOf = (word: string) => foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
+const isReleaseWord = (word: string) => RELEASES.has(lettersOf(word)) || lettersOf(word) === "lp";
+const isSaltWord = (word: string) => SALTS.has(lettersOf(word)) || MORE_SUFFIXES.has(lettersOf(word));
+/** A name without the words at its end that say which salt it is or how it is released. */
+function withoutSuffixes(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // A medicine that is itself a salt or an element keeps its salt's words, and loses only its release's.
+  const salts = parts.length > 0 && !isSaltWord(parts[0]!);
+  let end = parts.length;
+  for (let cut = true; cut && end > 1;) {
+    cut = false;
+    if (isReleaseWord(parts[end - 1]!) || (salts && isSaltWord(parts[end - 1]!))) {
+      end--;
+      cut = true;
+      continue;
+    }
+    // "extended release", "delayed-release", "de liberación prolongada": written out.
+    for (const count of [4, 3, 2, 1]) {
+      if (end - count < 1) continue;
+      const said = foldSearchText(parts.slice(end - count, end).join(" "))
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+      if (!SPELLED_RELEASES.has(said)) continue;
+      end -= count;
+      cut = true;
+      break;
+    }
+  }
+  return parts.slice(0, end).join(" ");
+}
+/**
+ * A name as "is it one medicine" compares it: the first name of its list entry (a brand's generic), without
+ * the words after its first that say which salt it is or how it is released ("Sertraline HCl", "Diltiazem ER",
+ * "Alendronate sodium", "Omeprazole delayed-release"; "Lopressor" is "Metoprolol tartrate" is "metoprolol").
+ * A medicine that is itself a salt or an element ("Potassium chloride", "Calcium carbonate", "Sodium
+ * bicarbonate") keeps its salt, and a combination written as one word ("lisinopril-HCTZ") is never its part.
+ * The name shown keeps them.
+ */
+export function medicineKey(name: string, genericOf: (name: string) => string | null): string {
+  const whole = oneKey(name, genericOf);
+  // A combination is its parts, whatever their order and however joined ("Telmisartan-hydrochlorothiazide",
+  // "hydrochlorothiazide / telmisartan", "Micardis HCT"): each part's own key, in order of the alphabet.
+  const parts = whole.split(JOINED).filter(Boolean);
+  if (parts.length < 2) return whole;
+  return [...new Set(parts.map((part) => oneKey(part, genericOf)))].sort().join("-");
+}
+/** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
+const JOINED = /\s*[-/]\s*/;
+/** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */
+function oneKey(name: string, genericOf: (name: string) => string | null): string {
+  let now = name.trim();
+  // A brand's generic may itself carry a salt, and the name under it may be a listed one's ("Nascobal" is
+  // "Vitamin B12" is "Cyanocobalamin"): followed until nothing changes, never round a loop.
+  const seen = new Set<string>();
+  for (;;) {
+    const cut = withoutSuffixes(genericOf(now) ?? now);
+    const folded = foldSearchText(cut);
+    if (folded === foldSearchText(now) || seen.has(folded)) return folded;
+    seen.add(folded);
+    now = cut;
+  }
+}
+
+/** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */
+export const genericOfDrug = (name: string, names: DrugNames): string | null =>
+  names.generic.get(words(name).join(" ")) ?? null;
 
 /** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
 export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));
@@ -89,7 +193,10 @@ export function matchDrug(text: string, names: DrugNames): string | null {
       listed++;
     } else if (listed && phrase) [shown, used] = [phrase.join("-"), phrase.length];
     else if (listed && RELEASES.has(said[i]!)) shown = said[i]!.toUpperCase();
-    else return null;
+    else if (listed && DEVICES.has(said[i]!)) {
+      i++;
+      continue;
+    } else return null;
     const mark = i === 0 ? "" : (marks[i - 1 + lead] ?? " ").trim();
     out.push(i === 0 ? shown : (/^[-/]$/.test(mark) ? mark : " ") + shown);
     i += used;

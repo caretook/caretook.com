@@ -2,7 +2,11 @@ import type { MedicationSchedule } from "../../db/schema/medications/medication"
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
 import { USUAL_TIMES } from "../medications/usualTimes";
+import { HANDLING_CAUTION } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
+
+/** A caution about handling, anywhere in directions already in small letters. */
+const CAUTION_SAID = new RegExp(`(?<![\\p{L}\\d])(?:${HANDLING_CAUTION})(?![\\p{L}\\d])`, "gu");
 
 /** A group's med time, as far as a proposal needs it. */
 export type SchedulePass = { id: string; time: string; timing: PassTiming; deletedAt?: string | null };
@@ -140,6 +144,13 @@ export function scheduleFrom(
   passes: readonly SchedulePass[],
   now: Date,
 ): MedicationSchedule | null {
+  // "1-3 times daily", "2 to 3 times a day": how often is the person's to choose, and no time is proposed.
+  if (
+    /(?:\d|\b(?:one|two|three|una|dos|tres))\s*(?:[-–—]|to|or|a|o)\s*(?:\d+|two|three|four|dos|tres|cuatro)\s*(?:times|x\b|veces)/i.test(
+      directions,
+    )
+  )
+    return null;
   const text = directions
     .toLowerCase()
     // "every 8 (eight) hours", "2 (two) times a day": only a number said again, never another word ("(PRN)").
@@ -147,6 +158,8 @@ export function scheduleFrom(
     // One word on many labels, and a phrase that limits nothing.
     .replace(/\bevery(day|night|morning|evening)\b/g, "every $1")
     .replace(/\bwith or without (?:food|meals)\b/g, " ")
+    // How a tablet is handled limits no time: "do not crush or chew", "never crush", "no triturar".
+    .replace(CAUTION_SAID, " ")
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
