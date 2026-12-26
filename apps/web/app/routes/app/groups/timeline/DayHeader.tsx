@@ -79,7 +79,9 @@ export function DayHeader({
               <DayPeriod groupId={groupId} dayKey={dayKey} periods={periods} at={newestAt} easy={easy} />
             )
           )}
-          {canWrite && !easy && <QuickAddMenu groupId={groupId} dayKey={dayKey} label={label} />}
+          {canWrite && !easy && (
+            <QuickAddMenu groupId={groupId} dayKey={dayKey} label={label} today={today} />
+          )}
         </div>
       </div>
       {summary}

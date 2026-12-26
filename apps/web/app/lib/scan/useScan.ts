@@ -5,6 +5,7 @@ import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
+  forgetScanText,
   NOT_CUED,
   pastedText,
   readOn,
@@ -16,7 +17,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
 import { errorKind } from "./barcode";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
-import { forOne, hasText, pagesOf, readingsOf, readWebPdf, stillFrom } from "./readStill";
+import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
@@ -388,11 +389,14 @@ export function useScan<Kind extends string>({
     setStopped("left");
   });
   useEffect(() => {
-    const hidden = () => document.visibilityState === "hidden" && leave();
+    // Leaving the app: the answers kept by scanned text go at once, whatever the scan does next.
+    const hidden = () => document.visibilityState === "hidden" && (forgetScanText(), leave());
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, []);
   useEffect(() => () => void turn.current++, []);
+  // The scan's screen is gone: so is every text it read, wherever an answer was kept by it.
+  useEffect(() => forgetScanText, []);
 
   /**
    * Hands a scan over. `again`: to the place that takes one after another, and the next starts here with the camera
@@ -627,8 +631,8 @@ export function useScan<Kind extends string>({
     live: phase === "live",
     /** Whether there is a camera to go back to. */
     hasCamera: !!followed,
-    /** Where nothing can scan, a PDF's own text can still be read: on the website, not in an old phone's app. */
-    pdfOnly: !canCapture && !!readWebPdf,
+    /** Where nothing can scan, a PDF's own text can still be read: on the website, and in an old phone's app. */
+    pdfOnly: !canCapture,
     busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
     /** The reader whose fields show, with what it read. */

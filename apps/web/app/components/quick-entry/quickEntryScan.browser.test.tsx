@@ -16,6 +16,7 @@ import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
+import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
@@ -144,7 +145,10 @@ const fieldSays = (label: string) =>
 /** Everything the browser keeps beyond memory, and the page's history state. */
 const kept = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]);
 
-beforeEach(() => capture.reset());
+beforeEach(() => {
+  capture.reset();
+  scanClock();
+});
 afterEach(() => {
   clearUndo();
   closeQuickEntry();

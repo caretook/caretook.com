@@ -10,6 +10,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { allergy } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
+import { scanClock } from "../../../../../test/scanClock";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { markAdded, dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
@@ -90,7 +91,11 @@ const scheduleIs = () => FORM()?.querySelector<HTMLInputElement>('[name="schedul
 const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
   device.query<Record<string, unknown>>("SELECT * FROM medication WHERE name = ?", [name]);
 
-beforeEach(() => capture.reset());
+let clock: ReturnType<typeof scanClock>;
+beforeEach(() => {
+  capture.reset();
+  clock = scanClock();
+});
 
 // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
 describe("one scan after another, where the frame offers Jot", () => {
@@ -207,8 +212,7 @@ describe("one scan after another, where the frame offers Jot", () => {
     await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
     await userEvent.click(inScan("Done, scan another"));
     // Long enough for a scan still reading to say it has enough.
-    // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: the scan's own clock is time itself
-    await new Promise((resolve) => setTimeout(resolve, 3500));
+    await clock.passes(3500);
     answer();
     await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
     expect(capture.held).toBe(false);
@@ -270,8 +274,8 @@ describe("one scan after another, where the frame offers Jot", () => {
     await keepFirst();
     // Two short rows: a lone row would look cut by the edge of view, and its number is then not taken.
     capture.show({ lines: [{ text: "Rx# 6104427" }, { text: "QTY: 30" }] });
-    // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: longer than an emptied view takes to count
-    await new Promise((resolve) => setTimeout(resolve, 2200));
+    // Longer than an emptied view takes to count.
+    await clock.passes(2200);
     capture.show(label("A"));
     for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
     expect(read()).toBe(0);
@@ -282,8 +286,8 @@ describe("one scan after another, where the frame offers Jot", () => {
     await keepFirst();
     // Its number turned away, it is nobody's yet; then the next bottle, with no gap between.
     capture.show(bottle({ without: ["Rx#"] }));
-    // eslint-disable-next-line caretook/no-fixed-sleep -- nothing shows while it is nobody's: a few reads go by
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    // Nothing shows while it is nobody's: a few reads go by.
+    await clock.passes(700);
     const next = {
       lines: [
         { text: "MAPLE EXAMPLE PHARMACY" },

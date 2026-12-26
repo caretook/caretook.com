@@ -1,4 +1,4 @@
-import type { ListedField, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
+import type { ListedField, ScanLanguage, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
 
 import {
@@ -8,14 +8,15 @@ import {
   genericOfDrug,
   nearDrug,
   nearestDrugs,
+  scanMemo,
   weighLabel,
   weighList,
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
 
-/** `look` with its answers kept by text, up to a few thousand: then it starts over. */
+/** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
 const remembered = <Answer>(look: (text: string) => Answer) => {
-  const kept = new Map<string, Answer>();
+  const kept = scanMemo<Answer>();
   return (text: string): Answer => {
     if (kept.has(text)) return kept.get(text)!;
     if (kept.size >= 4000) kept.clear();
@@ -28,14 +29,17 @@ const remembered = <Answer>(look: (text: string) => Answer) => {
 /**
  * The two readers of medicines, for a scan's screen: one medicine's label, and a whole medication list. Each
  * weighs with the other in view: a text that lists two medicines is no label. `names`: the long list of
- * medicine names, as far as it has loaded. `passes`: the group's med times, for a proposed schedule.
+ * medicine names, as far as it has loaded. `passes`: the group's med times, for a proposed schedule. `languages`:
+ * the setting's, whose words alone the label is read by; the list is read by every language's.
  */
 export function medicationReaders({
   names,
   passes,
   labelWords,
   ask,
+  languages,
 }: {
+  languages?: readonly ScanLanguage[];
   names: Parameters<typeof matchDrug>[1];
   passes: Parameters<typeof medicationListTarget>[0]["passes"];
   labelWords: FieldWords;
@@ -59,7 +63,7 @@ export function medicationReaders({
   };
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
-  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
+  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
   const listTarget = medicationListTarget({
     ...lists,
     genericOf,

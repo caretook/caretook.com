@@ -7,13 +7,19 @@ import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native
 import {
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  CUT_SET,
+  CUT_TEXT_BUTTON,
+  GUIDE_SET,
   SHEET_SET,
   SHEET_TEXT_BUTTON,
   TEXT_SET_NAMES,
   TEXT_SETS,
+  DOCUMENT_BUTTON,
+  NO_DOCUMENT_READER,
   TEXT_SETS_BUTTON,
 } from "./displaySetNames";
 import { isNativeApp } from "~/lib/native/platform";
+import { PAPER_FOLDER } from "./paperSummaryNames";
 import { doneLine, makeFolders, readSet, readSheetSet, readTextSet, unmadeLine } from "./displaySetRun";
 
 // A measure, in the label check alone: the app's own reader (the plugin every build has, asked as the app asks
@@ -27,8 +33,20 @@ type StillPlugin = {
   readPicture(options: { data: string; fast: boolean }): Promise<Record<string, unknown>>;
 };
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+/** Apple's reader of documents, in this build alone (ios/App/App/DocumentRead.swift). */
+type DocumentPlugin = {
+  here(): Promise<{ here: boolean }>;
+  read(options: { picture: string }): Promise<Record<string, unknown>>;
+};
+type HintPlugin = { ask(options: { what: string; kind: string }): Promise<Record<string, unknown>> };
 let plugin:
-  | Promise<{ DisplaySets: DisplaySetsPlugin; TextCapture: StillPlugin; SheetRead: Pick<SheetAsker, "ask"> }>
+  | Promise<{
+      DisplaySets: DisplaySetsPlugin;
+      TextCapture: StillPlugin;
+      SheetRead: Pick<SheetAsker, "ask">;
+      DisplayPhoto: HintPlugin;
+      DocumentRead: DocumentPlugin;
+    }>
   | undefined;
 const load = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
@@ -37,7 +55,20 @@ const load = () =>
     // answer is wanted as the phone gives it, before the app levels its lines.
     TextCapture: registerPlugin<StillPlugin>("TextCapture"),
     SheetRead: registerPlugin<Pick<SheetAsker, "ask">>("SheetRead"),
+    // The app's photo plugin, by its name: only this build knows the two asks that tell more.
+    DisplayPhoto: registerPlugin<HintPlugin>("DisplayPhoto"),
+    DocumentRead: registerPlugin<DocumentPlugin>("DocumentRead"),
   })));
+
+/** One ask with more told (B-3472), of the picture the app's reader holds: its text, or null for any failure. */
+async function askHinted(what: "kind" | "list", device: string): Promise<string | null> {
+  try {
+    const said = await (await load()).DisplayPhoto.ask({ what: `${what}Hint`, kind: device });
+    return typeof said.text === "string" ? said.text : null;
+  } catch {
+    return null;
+  }
+}
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 function base64Of(bytes: Uint8Array) {
@@ -62,10 +93,14 @@ const readFull = async (base64: string) =>
 export async function makeSetFolders(): Promise<string | null> {
   if (!isNativeApp()) return null;
   try {
-    const unmade = await makeFolders(
-      (await load()).DisplaySets,
-      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET].map((set) => set.phone),
-    );
+    const unmade = await makeFolders((await load()).DisplaySets, [
+      ...[...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET, CUT_SET].map(
+        (set) => set.phone,
+      ),
+      // The made-up papers' folder (paperSummaryRead.tsx), made with the rest so the Mac can send at once.
+      PAPER_FOLDER,
+      GUIDE_SET.phone,
+    ]);
     return unmade ? unmadeLine(unmade) : null;
   } catch {
     // A build without the plugin: the buttons say so.
@@ -114,8 +149,11 @@ export function DisplaySetRead() {
     };
   }, []);
 
-  /** `folder`: a display set's; null for every set of made-up pages; `sheets` for the sheets, by the model or as text. */
-  async function read(folder: string | null, sheets?: "model" | "text") {
+  /**
+   * `folder`: a display set's; null for every set of made-up pages; with `sheets`, the sheets' folder or the
+   * cuts', read by the model or as text.
+   */
+  async function read(folder: string | null, sheets?: "model" | "text" | "doc") {
     if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
     reading.current = true;
     setBusy(true);
@@ -124,19 +162,29 @@ export function DisplaySetRead() {
       const now = () => performance.now() / 1000;
       const hooks = { say: setSaid, left: () => left.current };
       let done: SetDone | undefined;
-      if (sheets === "model") {
+      if (sheets === "model" && folder) {
         const here = await displayModel();
         if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
         const { DisplaySets, SheetRead } = await load();
         done = await readSheetSet(
           DisplaySets,
           { ask: (options) => SheetRead.ask(options), now },
-          SHEET_SET.phone,
+          folder,
           hooks,
+        );
+      } else if (sheets === "doc" && folder) {
+        const { DisplaySets, DocumentRead } = await load();
+        if (!(await DocumentRead.here()).here) return setSaid(NO_DOCUMENT_READER);
+        done = await readTextSet(
+          DisplaySets,
+          { read: (picture) => DocumentRead.read({ picture }), now },
+          folder,
+          hooks,
+          "doc",
         );
       } else if (folder === null || sheets === "text") {
         // Every set of pages (or the sheets), one after another, their counts added up.
-        const folders = sheets ? [SHEET_SET.phone] : TEXT_SET_NAMES.map((set) => TEXT_SETS[set].phone);
+        const folders = folder ? [folder] : TEXT_SET_NAMES.map((set) => TEXT_SETS[set].phone);
         const turns = folders.flatMap((phone) => [
           { phone, way: "text" as const, read: readStill },
           { phone, way: "full.text" as const, read: readFull },
@@ -156,7 +204,7 @@ export function DisplaySetRead() {
         if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
         done = await readSet(
           (await load()).DisplaySets,
-          { hold: holdPicture, ask: askPicture, drop: dropPicture, now },
+          { hold: holdPicture, ask: askPicture, hint: askHinted, drop: dropPicture, now },
           folder,
           hooks,
         );
@@ -185,6 +233,9 @@ export function DisplaySetRead() {
         <Button disabled={busy} onClick={() => void read(null)}>
           {TEXT_SETS_BUTTON}
         </Button>
+        <Button disabled={busy} onClick={() => void read(TEXT_SETS["typical-labs"].phone, "doc")}>
+          {DOCUMENT_BUTTON}
+        </Button>
       </div>
       <h2 className="text-sm font-semibold">Read printed sheets filled in by hand</h2>
       <div className="flex flex-wrap gap-2">
@@ -193,6 +244,12 @@ export function DisplaySetRead() {
         </Button>
         <Button disabled={busy} onClick={() => void read(SHEET_SET.phone, "text")}>
           {SHEET_TEXT_BUTTON}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(CUT_SET.phone, "model")}>
+          {CUT_SET.button}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(CUT_SET.phone, "text")}>
+          {CUT_TEXT_BUTTON}
         </Button>
       </div>
       {said && <p role="status">{said}</p>}

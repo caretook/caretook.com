@@ -68,7 +68,7 @@ describe("reading a set with the app's own reader", () => {
     expect(log.slice(0, 7)).toEqual([`hold picture ${A}`, "kind", "kind", "list", "list", "list", "drop"]);
     expect(kept.get(A)).toEqual({
       kind: "caretook-display-model",
-      asks: "display-photo-1",
+      asks: "display-photo-2",
       device: "cuff",
       kindRuns: [
         { text: "cuff", seconds: 1 },
@@ -78,6 +78,27 @@ describe("reading a set with the app's own reader", () => {
     });
     // The screen is kept on for the read, and let sleep after.
     expect(awake).toEqual([true, false]);
+  });
+
+  it("asks the same picture with more told, twice each, the list told the note's device", async () => {
+    const { plugin, kept } = phone([A]);
+    const { asker } = reader();
+    const hints: string[] = [];
+    await readSet(
+      plugin,
+      {
+        ...asker,
+        hint: (what, device) => Promise.resolve((hints.push(`${what} ${device}`), `hinted ${what}`)),
+      },
+      "display-try/picture-sets/unseen",
+      hooks,
+    );
+    expect(hints).toEqual(["kind cuff", "kind cuff", "list cuff", "list cuff"]);
+    expect(kept.get(A)).toMatchObject({
+      listRuns: { length: 3 },
+      kindHintRuns: [{ text: "hinted kind" }, { text: "hinted kind" }],
+      listHintRuns: [{ text: "hinted list" }, { text: "hinted list" }],
+    });
   });
 
   it("keeps nothing for a picture no ask answered or that couldn't be opened: it waits for the next read", async () => {
@@ -162,6 +183,9 @@ describe("reading a set of made-up pages with the still reader", () => {
     expect(awake).toEqual([true, false]);
     await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "full.text");
     expect(asked.slice(3)).toEqual(["full.text", "full.text", "full.text"]);
+    // The reader of documents goes the same way, its answers under a name of their own.
+    await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "doc");
+    expect(asked.slice(6)).toEqual(["doc", "doc", "doc"]);
   });
 });
 
@@ -240,6 +264,34 @@ describe("reading the sheets with the phone's model", () => {
     expect(said.strips[1]?.question).toContain("strip 2 of 3");
     expect(said.strips.every((strip) => strip.runs.length === 3)).toBe(true);
     expect(asked).toEqual(["sheet", "sheet"]);
+  });
+
+  it("asks a cut the Mac made whole, by its note's own question, and never in strips", async () => {
+    const { plugin, kept } = phone(["cut-one"]);
+    const questions: (string | undefined)[] = [];
+    const done = await readSheetSet(
+      {
+        ...plugin,
+        picture: () =>
+          Promise.resolve({
+            data: "picture",
+            device: "",
+            note: { sheet: "cut", whole: true, ask: "What is here?" },
+          }),
+      },
+      {
+        ask: ({ question, top }) => {
+          questions.push(top === undefined ? question : undefined);
+          return Promise.resolve({ text: "made-up word", width: 9, height: 3 });
+        },
+        now: () => 0,
+      },
+      "folder",
+      hooks,
+    );
+    expect(done).toMatchObject({ pictures: 1, read: 1, failures: 0 });
+    expect(questions).toEqual(["What is here?", "What is here?", "What is here?"]);
+    expect((kept.get("cut-one") as SheetAnswers).strips).toEqual([]);
   });
 
   it("keeps nothing and asks no strip when the model is away", async () => {

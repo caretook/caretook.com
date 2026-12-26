@@ -129,8 +129,8 @@ export const unlinked = (values: Checked, providers: readonly PickableProvider[]
 /**
  * What the checked row is saved as. Its prescriber and pharmacy are linked when the group has the one contact
  * of that name and kind; a name it has none for is left to the full form, which adds contacts. The schedule is
- * the one its directions plainly say, else unknown; the type is the one the label says, else none, as a scanned
- * list's: none is claimed.
+ * the one its directions plainly say, else unknown; the type is the one the label says, else prescription, which
+ * the full form starts the same label on: the two ways save it alike (B-3654).
  */
 export const checkedInput = (
   checked: ScannedMedication,
@@ -140,7 +140,7 @@ export const checkedInput = (
   strength: checked.strength,
   form: checked.form,
   directions: checked.directions,
-  type: checked.type,
+  type: checked.type ?? "prescription",
   schedule: checked.schedule ?? { type: "unknown" },
   quantity: checked.quantity,
   refillsLeft: checked.refillsLeft,

@@ -1,5 +1,6 @@
 import type { ScannedField, ScannedProduct } from "./medicationTarget";
 import type { ScanBarcode, ScanLine } from "./scanText";
+import type { ScanLanguage } from "./words";
 
 import { describe, expect, it } from "vitest";
 import { DIRECTIONS_WORDS } from "./directionsWords";
@@ -9,6 +10,7 @@ import { asForm, directionsInDoubt } from "./medicationRules";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 import { cutParts, scanTokens } from "./scanText";
+import { scanLanguagesFor } from "./words";
 
 const NAMES = drugNames([
   "Amlodipine (Norvasc)",
@@ -27,9 +29,14 @@ const NAMES = drugNames([
   "Sertraline (Zoloft)",
 ]);
 
-const target = (products: Record<string, ScannedProduct> = {}, fillFirst = false) =>
+const target = (
+  products: Record<string, ScannedProduct> = {},
+  fillFirst = false,
+  languages?: readonly ScanLanguage[],
+) =>
   medicationTarget({
     fillFirst,
+    languages,
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
     nearName: (text) => nearDrug(text, NAMES),
@@ -1553,6 +1560,27 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("LISINOPRIL", "LA 27 G", "QTY: 30")[1]).toBe(true);
       expect(strengthOf("EXAMPLOL LA 27 MG", "QTY: 30")).toEqual(["27 mg", false]);
+      // And the name that took those letters for its release is asked about with it (B-3575); a release on the
+      // name's own row, or before a strength its form follows, is the medicine's.
+      const nameOf = (...texts: string[]) => {
+        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        return [values.name, doubt?.includes("name") ?? false];
+      };
+      expect(nameOf("LISINOPRIL", "LA 27 G", "QTY: 30")).toEqual(["Lisinopril LA", true]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "TOME 1 TABLETA POR LA BOCA CADA DIA")).toEqual([
+        "Lisinopril LA",
+        true,
+      ]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "ANYTOWN LA 70112", "QTY: 30")).toEqual(["Lisinopril LA", true]);
+      expect(nameOf("LISINOPRIL", "LA 27 G", "14 MAPLE ST, ANYTOWN, LA", "QTY: 30")).toEqual([
+        "Lisinopril LA",
+        true,
+      ]);
+      expect(nameOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["Lisinopril", false]);
+      expect(nameOf("METOPROLOL LA 80 MG CAP", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("METOPROLOL", "LA 80 MG CAPSULE", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("METOPROLOL LA", "80 MG CAPSULE", "QTY: 30")).toEqual(["Metoprolol LA", false]);
+      expect(nameOf("LISINOPRIL", "ER 25 MG", "QTY: 30")).toEqual(["Lisinopril ER", false]);
       // The town after the number, a medicine no list knows, and no medicine's row at all.
       expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
@@ -2209,5 +2237,69 @@ describe("the form a label's words say, each beside its neighbours", () => {
     expect(filled("LISINOPRIL 0.5 %", "OPHTHALMIC SOLUTION (EYE DROPS)", "QTY: 5 ML").values.form).toBe(
       "drops",
     );
+  });
+});
+
+// The user, 2026-12-24: "we should assume an EN user is reading EN. For now, We are U.S focused, so we should
+// assume an ES speaker is multilingual". A label is read by the words of the person's language setting.
+describe("the words a label is read by are the setting's", () => {
+  const readIn = (
+    languages: readonly ScanLanguage[] | undefined,
+    lines: readonly ScanLine[],
+    fillFirst = false,
+  ) => target({}, fillFirst, languages).read({ lines: [...lines], barcodes: [] });
+  const SPANISH = SCAN_LABELS.filter(({ lines }) =>
+    lines.some(({ text }) => /\b(?:tome|tomar|cantidad|receta|fecha|resurtidos?|aplique|cada)\b/i.test(text)),
+  );
+
+  it("the setting chooses them: English alone, or English and Spanish", () => {
+    expect(scanLanguagesFor("en")).toEqual(["en"]);
+    expect(scanLanguagesFor(undefined)).toEqual(["en"]);
+    expect(scanLanguagesFor("es")).toEqual(["en", "es"]);
+    expect(scanLanguagesFor("es-MX")).toEqual(["en", "es"]);
+  });
+
+  it("an English label reads the same under both settings, the careful way and fill first", () => {
+    const english = SCAN_LABELS.filter((label) => !SPANISH.includes(label));
+    expect(english.length).toBeGreaterThan(10);
+    for (const { id, lines } of english)
+      for (const fillFirst of [false, true]) {
+        const both = readIn(["es", "en"], lines, fillFirst);
+        expect(readIn(["en"], lines, fillFirst), id).toEqual(both);
+        // And as it read before the setting chose.
+        expect(readIn(undefined, lines, fillFirst), id).toEqual(both);
+      }
+  });
+
+  it("a Spanish label reads under a Spanish setting as it did", () => {
+    expect(SPANISH.length).toBeGreaterThan(0);
+    for (const { id, lines } of SPANISH)
+      for (const fillFirst of [false, true])
+        expect(readIn(["es", "en"], lines, fillFirst), id).toEqual(readIn(undefined, lines, fillFirst));
+  });
+
+  it("under an English setting a Spanish word is an unknown word: no directions open on it, no refill, no quantity", () => {
+    const spanish = linesOf(
+      "EXAMPLOL 5 MG",
+      "TOME 1 TABLETA POR LA BOCA DOS VECES AL DIA",
+      "CANTIDAD: 30",
+      "RESURTIDOS: 2",
+    );
+    for (const fillFirst of [false, true]) {
+      const asSpanish = readIn(["es", "en"], spanish, fillFirst).values;
+      expect(asSpanish.directions).toBe("TOME 1 TABLETA POR LA BOCA DOS VECES AL DIA");
+      expect(asSpanish.quantity).toBe("30");
+      expect(asSpanish.refillsLeft).toBe("2");
+      const asEnglish = readIn(["en"], spanish, fillFirst).values;
+      expect(asEnglish.strength).toBe("5 mg");
+      expect(asEnglish.directions).toBeUndefined();
+      expect(asEnglish.quantity).toBeUndefined();
+      expect(asEnglish.refillsLeft).toBeUndefined();
+      // A held dose in Spanish is no directions either.
+      expect(
+        readIn(["en"], linesOf("EXAMPLOL 5 MG", "NO TOME SI EL PULSO ES MENOR DE 60"), fillFirst).values
+          .directions,
+      ).toBeUndefined();
+    }
   });
 });

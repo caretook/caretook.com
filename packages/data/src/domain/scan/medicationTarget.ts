@@ -4,27 +4,13 @@ import type {
   MedicationType,
 } from "../../db/schema/medications/medication";
 import type { SchedulePass } from "./directionsSchedule";
-import type { LabelField, LabelLists } from "./medicationRules";
+import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
 import type { ScanBarcode, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
+import type { ScanLanguage } from "./words";
 
 import { scheduleFrom } from "./directionsSchedule";
-import {
-  asDirections,
-  asForm,
-  asPharmacy,
-  asRxNumber,
-  asStrength,
-  knowsLabelWord,
-  labelLines,
-  printedDay,
-  readLabel,
-  saysForm,
-  saysDirections,
-  saysPrescriber,
-  saysRefills,
-  saysStrength,
-} from "./medicationRules";
+import { labelRules } from "./medicationRules";
 import { FILL_FIRST, scanTokens } from "./scanText";
 
 export type ScannedField = LabelField | "type";
@@ -117,6 +103,19 @@ export const weighLabel = (
 const asCount = (value: string) => (/^\d{1,4}$/.test(value) ? String(Number(value)) : null);
 
 const fieldsFor = (
+  {
+    asDirections,
+    asForm,
+    asPharmacy,
+    asRxNumber,
+    asStrength,
+    printedDay,
+    saysDirections,
+    saysForm,
+    saysPrescriber,
+    saysRefills,
+    saysStrength,
+  }: LabelRules,
   matchName: LabelLists["matchName"],
   today: () => string,
 ): readonly ScanField<ScannedField>[] => [
@@ -196,7 +195,13 @@ export function medicationTarget({
   passes,
   now,
   fillFirst = FILL_FIRST,
+  languages,
 }: LabelLists & {
+  /**
+   * The languages whose words the label is read by: the person's setting's (`scanLanguagesFor`). With none, every
+   * language's.
+   */
+  languages?: readonly ScanLanguage[];
   /** The one product a barcode names, or null: for none, or more than one. */
   lookUpBarcode: (barcode: ScanBarcode) => ScannedProduct | null;
   /** The group's med times, for the proposed schedule. */
@@ -210,8 +215,10 @@ export function medicationTarget({
     const at = now();
     return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   };
+  const rules = labelRules(languages);
+  const { knowsLabelWord, labelLines, printedDay, readLabel } = rules;
   return {
-    fields: fieldsFor(matchName, today),
+    fields: fieldsFor(rules, matchName, today),
     rows: "one",
     knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {

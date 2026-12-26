@@ -1,0 +1,228 @@
+import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR } from "./paperSummaryNames";
+
+// The phone's own model over made-up papers (B-3474, a measure in the label check alone): each paper's text is
+// handed over by the check's plugin (ios/App/App/PaperSummary.swift), asked every question the Mac sent, and the
+// answers are written beside the paper, whole, for the Mac to fetch. A paper too long for the model is read in
+// parts, and its answers say so. This page learns counts and seconds only, and shows nothing the model said.
+
+type Failed = { failed: string };
+/** One question: its name, what the model is told, and (for parts) how their answers are made one. */
+export type PaperAsk = { name: string; instruction: string; join?: string };
+export type PaperAsks = { mark: string; partChars?: number; asks: PaperAsk[] };
+export type PaperSummaryPlugin = {
+  papers(options: {
+    folder: string;
+  }): Promise<{ papers: string[]; kept: Record<string, string>; asks?: unknown } | Failed>;
+  paper(options: { folder: string; id: string }): Promise<{ text: string } | Failed>;
+  ask(options: { instruction: string; request: string }): Promise<{ text: string } | Failed>;
+  keep(options: { folder: string; id: string; said: PaperAnswers }): Promise<{ ok: true } | Failed>;
+};
+
+/** One ask of the model: what it said, or the kind of its refusal, and how long it took. */
+export type PaperRun = ({ text: string } | { failed: string }) & { seconds: number };
+export type PaperAnswer = {
+  /** The answer to keep: the model's own for a paper read whole, the parts' made one otherwise. */
+  text: string | null;
+  /** Every ask made for it, in turn: one for a paper read whole; each part's, then the joining ask's, if any. */
+  runs: PaperRun[];
+  seconds: number;
+};
+export type PaperAnswers = {
+  kind: typeof PAPER_ANSWERS_KIND;
+  asks: string;
+  chars: number;
+  /** 1 when the paper went to the model whole; more when it was too long and was read in as many parts. */
+  parts: number;
+  answers: Record<string, PaperAnswer>;
+};
+
+export type PapersDone =
+  | Failed
+  | {
+      papers: number;
+      skipped: number;
+      read: number;
+      /** Papers read in parts. */
+      inParts: number;
+      /** Asks the model refused or left without an answer. */
+      failures: number;
+      /** Papers that couldn't be opened, or whose every ask failed: they wait for the next read. */
+      unread: number;
+      unwritten: number;
+      seconds: number;
+      stopped: boolean;
+    };
+
+/** The questions' file, as the Mac sent it: null for anything else. */
+export function paperAsks(sent: unknown): PaperAsks | null {
+  if (!sent || typeof sent !== "object") return null;
+  const { mark, partChars, asks } = sent as Record<string, unknown>;
+  if (typeof mark !== "string" || !mark || !Array.isArray(asks) || !asks.length) return null;
+  const list: PaperAsk[] = [];
+  for (const one of asks as unknown[]) {
+    if (!one || typeof one !== "object") return null;
+    const { name, instruction, join } = one as Record<string, unknown>;
+    if (typeof name !== "string" || !/^[a-z-]{1,32}$/.test(name)) return null;
+    if (typeof instruction !== "string" || !instruction) return null;
+    if (join !== undefined && typeof join !== "string") return null;
+    list.push({ name, instruction, ...(join ? { join } : {}) });
+  }
+  return {
+    mark,
+    asks: list,
+    ...(typeof partChars === "number" && partChars >= PAPER_PART_FLOOR ? { partChars } : {}),
+  };
+}
+
+/**
+ * A text in parts of at most `size` characters, cut between paragraphs where it can, between lines where a
+ * paragraph is too long, and inside a line only when the line is. Nothing is dropped: the parts joined are the
+ * text.
+ */
+export function partsOf(text: string, size: number): string[] {
+  if (text.length <= size) return [text];
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > size) {
+    const window = rest.slice(0, size);
+    const paragraph = window.lastIndexOf("\n\n");
+    const line = window.lastIndexOf("\n");
+    const cut = paragraph > size / 2 ? paragraph + 2 : line > size / 2 ? line + 1 : size;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+type Asker = Pick<PaperSummaryPlugin, "ask"> & { now(): number };
+
+/** One ask, timed; a call that throws is a failure of its own kind. */
+async function run(asker: Asker, instruction: string, request: string): Promise<PaperRun> {
+  const from = asker.now();
+  const said = await asker.ask({ instruction, request }).catch((): Failed => ({ failed: "failed" }));
+  return { ...said, seconds: asker.now() - from };
+}
+
+/**
+ * One question of one paper, given in `parts`: asked of each part, and the parts' answers made one by the
+ * question's `join` ask, or set one under another when it has none. A part the model didn't answer leaves the
+ * whole without an answer, since a summary of some of a paper would pass for one of all of it.
+ */
+async function answer(asker: Asker, ask: PaperAsk, parts: string[]): Promise<PaperAnswer> {
+  const runs: PaperRun[] = [];
+  for (const [index, part] of parts.entries()) {
+    const lead = parts.length > 1 ? `Part ${index + 1} of ${parts.length} of the paper:\n\n` : "";
+    runs.push(await run(asker, ask.instruction, lead + part));
+  }
+  const texts = runs.map((one) => ("text" in one ? one.text : null));
+  let text: string | null = texts.every((one) => one !== null) ? texts.join("\n") : null;
+  if (text !== null && parts.length > 1 && ask.join) {
+    const joined = await run(asker, ask.join, texts.map((one, at) => `Part ${at + 1}:\n${one}`).join("\n\n"));
+    runs.push(joined);
+    text = "text" in joined ? joined.text : null;
+  }
+  return { text, runs, seconds: runs.reduce((sum, one) => sum + one.seconds, 0) };
+}
+
+/**
+ * Every question of one paper. It goes whole when it is short enough; when the model says a text was too long,
+ * the paper is cut smaller and every question is asked again, down to the floor.
+ */
+export async function summarize(
+  asker: Asker,
+  asks: PaperAsks,
+  text: string,
+): Promise<Pick<PaperAnswers, "parts" | "answers">> {
+  let size = asks.partChars ?? PAPER_PART_CHARS;
+  for (;;) {
+    const parts = partsOf(text, size);
+    const answers: Record<string, PaperAnswer> = {};
+    const smaller = Math.max(PAPER_PART_FLOOR, Math.floor(Math.min(size, text.length) / 2));
+    // At the floor nothing is cut smaller: a question too long there is that question's failure, and the
+    // others are still asked.
+    const cuts = smaller < Math.min(size, text.length);
+    let again = false;
+    for (const ask of asks.asks) {
+      const one = await answer(asker, ask, parts);
+      answers[ask.name] = one;
+      if ((again = cuts && one.runs.some((each) => "failed" in each && each.failed === "tooLong"))) break;
+    }
+    if (!again) return { parts: parts.length, answers };
+    size = smaller;
+  }
+}
+
+/** Reads every paper of `folder` that has no answers under the questions' mark yet. */
+export async function summarizePapers(
+  plugin: PaperSummaryPlugin,
+  folder: string,
+  hooks: { say(line: string): void; left(): boolean; now(): number },
+): Promise<PapersDone> {
+  const first = await plugin.papers({ folder });
+  if ("failed" in first) return first;
+  const asks = paperAsks(first.asks);
+  if (!first.papers.length) return { failed: "none" };
+  if (!asks) return { failed: "asks" };
+  const waiting = first.papers.filter((id) => first.kept[id] !== asks.mark);
+  const skipped = first.papers.length - waiting.length;
+  const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
+  const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
+  let stopped = false;
+  for (const [index, id] of waiting.entries()) {
+    if ((stopped = hooks.left())) break;
+    hooks.say(`Paper ${skipped + index + 1} of ${first.papers.length}`);
+    const paper = await plugin.paper({ folder, id });
+    if ("failed" in paper) {
+      // The folder gone: the same for every paper after.
+      if (paper.failed !== "paper") return paper;
+      done.unread += 1;
+      continue;
+    }
+    const began = hooks.now();
+    const said = await summarize(asker, asks, paper.text);
+    const all = Object.values(said.answers);
+    const failures = all.flatMap((one) => one.runs).filter((one) => "failed" in one).length;
+    done.seconds += hooks.now() - began;
+    // Nothing answered at all (the model away, the app behind another): asked again next time.
+    if (
+      all.every((one) => one.text === null) &&
+      all.every((one) => one.runs.every((each) => "failed" in each))
+    ) {
+      done.unread += 1;
+      continue;
+    }
+    const kept = await plugin.keep({
+      folder,
+      id,
+      said: { kind: PAPER_ANSWERS_KIND, asks: asks.mark, chars: paper.text.length, ...said },
+    });
+    done.read += 1;
+    done.inParts += said.parts > 1 ? 1 : 0;
+    done.failures += failures;
+    done.unwritten += "ok" in kept ? 0 : 1;
+  }
+  return { papers: first.papers.length, skipped, ...done, stopped };
+}
+
+const FAILED: Record<string, string> = {
+  backup: "Stopped: the phone couldn't confirm the papers' folder stays out of its backups.",
+  none: "No papers on the phone yet: send them from the Mac, then tap again.",
+  asks: "The papers are here but their questions aren't, or can't be read: send them again from the Mac.",
+};
+
+/** What a finished read says: counts and seconds only. */
+export function papersLine(done: PapersDone): string {
+  if ("failed" in done) return FAILED[done.failed] ?? `Stopped (${done.failed}).`;
+  const waits = done.papers - done.skipped - done.read;
+  return (
+    (done.stopped ? "Stopped" : "Done") +
+    ` in ${Math.round(done.seconds)} s: ${done.read} of ${done.papers} papers summarized now` +
+    (done.skipped ? `, ${done.skipped} answered before` : "") +
+    (done.inParts ? `, ${done.inParts} read in parts (too long whole)` : "") +
+    `, ${done.failures} asks without an answer` +
+    (waits ? `, ${waits} still to read` : "") +
+    (done.unwritten ? `, ${done.unwritten} not written` : "") +
+    ". Fetch them from the Mac."
+  );
+}

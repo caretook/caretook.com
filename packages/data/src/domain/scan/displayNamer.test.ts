@@ -160,10 +160,23 @@ describe("the three answers together", () => {
       values: { systolic: 120, diastolic: 80 },
       look: ["heartRate"],
     });
-    expect(nameDisplay("oximeter", ["97\n64", "97\n64", "97\n64"])).toEqual({
-      values: { spo2: 97, heartRate: 64 },
+    expect(nameDisplay("oximeter", ["97\n45", "97\n45", "97\n45"])).toEqual({
+      values: { spo2: 97, heartRate: 45 },
       look: [],
     });
+  });
+
+  it("marks an oximeter's two numbers to look at when each could be the other and no word tells them apart", () => {
+    const both = ["spo2", "heartRate"];
+    expect(nameAnswer("oximeter", "97\n64").unsure).toEqual(both);
+    expect(nameDisplay("oximeter", ["97\n64", "97\n64", "97\n64"])).toEqual({
+      values: { spo2: 97, heartRate: 64 },
+      look: both,
+    });
+    // A pulse over 100 or under 50 is no oxygen level; a printed word or a heart sign says which is which.
+    expect(nameAnswer("oximeter", "97\n104").unsure).toBeUndefined();
+    expect(nameAnswer("oximeter", "64 bpm\n97 %").unsure).toBeUndefined();
+    expect(nameAnswer("oximeter", "97\n64 ♥")).toEqual({ values: { spo2: 97, heartRate: 64 }, several: [] });
   });
 
   it("leaves every field to look at when an ask failed or came back empty", () => {
@@ -231,16 +244,18 @@ describe("the readings to save", () => {
 });
 
 describe("a thermometer", () => {
-  it("names a temperature with its point, and its unit by the range it lies in", () => {
+  it("names a temperature with its point, and its unit by the range it lies in, never as sure", () => {
     expect(nameAnswer("thermometer", "98.6")).toEqual({
       values: { temperature: 98.6 },
       several: [],
       unit: "F",
+      unsure: ["temperature"],
     });
     expect(nameAnswer("thermometer", "36.8")).toEqual({
       values: { temperature: 36.8 },
       several: [],
       unit: "C",
+      unsure: ["temperature"],
     });
     expect(nameAnswer("thermometer", "36,8 °C").unit).toBe("C");
     expect(nameAnswer("thermometer", "08:15\n101.4 °F\nM 12").values).toEqual({ temperature: 101.4 });
@@ -266,10 +281,10 @@ describe("a thermometer", () => {
       look: ["temperature"],
       unit: "C",
     });
-    // A point placed in the one place that fits is sure.
+    // A point placed in the one place that fits is marked as every temperature is.
     expect(nameDisplay("thermometer", ["973", "973", "973"])).toEqual({
       values: { temperature: 97.3 },
-      look: [],
+      look: ["temperature"],
       unit: "F",
     });
     // Two of three is no value, with a decimal or without.
@@ -283,10 +298,25 @@ describe("a thermometer", () => {
     expect(nameAnswer("thermometer", "36.8 °F").values).toEqual({});
   });
 
-  it("offers it only when the three answers agree", () => {
+  it("drops a digit the model said twice, when only one number comes of it", () => {
+    // One digit too many for a temperature, one of them twice in a row.
+    expect(nameAnswer("thermometer", "9811").values).toEqual({ temperature: 98.1 });
+    expect(nameAnswer("thermometer", "98.11").values).toEqual({ temperature: 98.1 });
+    expect(nameAnswer("thermometer", "3\n6\n6\n4").values).toEqual({ temperature: 36.4 });
+    expect(nameAnswer("thermometer", "10133").values).toEqual({ temperature: 101.3 });
+    // Two digits each said twice make two numbers; no digit twice makes none: left to the person.
+    expect(nameAnswer("thermometer", "9966").values).toEqual({});
+    expect(nameAnswer("thermometer", "9812").values).toEqual({});
+    expect(nameAnswer("thermometer", "98.12").values).toEqual({});
+    // A number that is a temperature as it stands is never cut.
+    expect(nameAnswer("thermometer", "99.6").values).toEqual({ temperature: 99.6 });
+    expect(nameAnswer("thermometer", "1004").values).toEqual({ temperature: 100.4 });
+  });
+
+  it("offers it, marked, only when the three answers agree", () => {
     expect(nameDisplay("thermometer", ["98.6", "98.6 °F", "986"])).toEqual({
       values: { temperature: 98.6 },
-      look: [],
+      look: ["temperature"],
       unit: "F",
     });
     expect(nameDisplay("thermometer", ["98.6", "98.8", "98.6"])).toEqual({

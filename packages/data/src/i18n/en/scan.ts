@@ -385,6 +385,51 @@ export const scan = defineNamespace("scan", {
     removed: "{{name}} removed",
     failed: "Couldn't open this just now. Check your connection and try again.",
   },
+  // A device's screen, aimed by an outline over the camera.
+  display: {
+    title: "Scan a reading",
+    // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
+    // lcd seemed to work well").
+    far: "Fill the outline with the device's screen",
+    got: "Got it",
+    notRead: "Not read",
+    better: "Closer and straight on reads better.",
+    which: "Which reading?",
+    noPhoto: "Couldn't take the photo. Try again.",
+    // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+    denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
+    restricted: "This phone doesn't allow the camera.",
+    stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
+    check: "Done",
+    open: "Check the photos taken",
+    // Under a small picture in the strip, and the strip's one line.
+    mark: "Reading",
+    oneReading: "1 taken · reading it",
+    oneRead: "1 taken · read",
+    manyReading: "{{count}} taken · reading {{reading}}",
+    manyRead: "{{count}} taken · all read",
+    // The check: a card a photo.
+    readings_one: "{{count}} reading",
+    readings_other: "{{count}} readings",
+    readingNumbers: "Reading the numbers…",
+    another: "Take another",
+    save: "Save",
+    photoAlt: "The photo you took",
+    unit: "Unit",
+    remove: "Remove this photo",
+    removed: "Photo removed",
+    dropped_one: "{{count}} photo dropped",
+    dropped_other: "{{count}} photos dropped",
+    saved_one: "{{count}} reading saved",
+    saved_other: "{{count}} readings saved",
+    why: {
+      needed: "Not read. Type it from the photo.",
+      optional: "Not read. Type it, or leave it out.",
+      look: "Check it against the photo.",
+      unit: "Pounds or kilograms?",
+    },
+  },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
     nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",

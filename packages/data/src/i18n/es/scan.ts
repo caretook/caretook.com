@@ -394,6 +394,53 @@ export default {
       removed: "{{name}}: se quitó",
       failed: "No se pudo abrir en este momento. Revisa tu conexión e inténtalo de nuevo.",
     },
+    // A device's screen, aimed by an outline over the camera.
+    display: {
+      title: "Escanear una lectura",
+      // The camera that stays open for one device after another.
+      far: "Llena el contorno con la pantalla del aparato",
+      got: "Listo",
+      notRead: "No se leyó",
+      better: "Más cerca y de frente se lee mejor.",
+      which: "¿Qué lectura?",
+      noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
+      // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+      denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
+      restricted: "Este teléfono no permite usar la cámara.",
+      stopped: "La cámara se detuvo. Tomar foto abre la cámara de tu teléfono.",
+      // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
+      check: "Revisar",
+      open: "Revisar las fotos tomadas",
+      // Under a small picture in the strip, and the strip's one line.
+      mark: "Leyendo",
+      oneReading: "1 tomada · leyéndola",
+      oneRead: "1 tomada · leída",
+      manyReading: "{{count}} tomadas · leyendo {{reading}}",
+      manyRead: "{{count}} tomadas · todas leídas",
+      // The check: a card a photo.
+      readings_one: "{{count}} lectura",
+      readings_many: "{{count}} lecturas",
+      readings_other: "{{count}} lecturas",
+      readingNumbers: "Leyendo los números…",
+      another: "Tomar otra",
+      save: "Guardar",
+      photoAlt: "La foto que tomaste",
+      unit: "Unidad",
+      remove: "Quitar esta foto",
+      removed: "Foto quitada",
+      dropped_one: "{{count}} foto descartada",
+      dropped_many: "{{count}} fotos descartadas",
+      dropped_other: "{{count}} fotos descartadas",
+      saved_one: "{{count}} lectura guardada",
+      saved_many: "{{count}} lecturas guardadas",
+      saved_other: "{{count}} lecturas guardadas",
+      why: {
+        needed: "No se leyó. Escríbelo viendo la foto.",
+        optional: "No se leyó. Escríbelo o déjalo vacío.",
+        look: "Compáralo con la foto.",
+        unit: "¿Libras o kilogramos?",
+      },
+    },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
       nameReadOnly: "Se leyó “{{text}}”. Escribe el nombre si no es correcto.",
