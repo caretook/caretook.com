@@ -58,27 +58,6 @@ export function ScanOutline({
       className="pointer-events-none relative min-h-0 w-full grow overflow-hidden [container-type:size]"
     >
       <div
-        data-scan-ahead={ahead ? "" : undefined}
-        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white transition-opacity duration-500 ${SIZES.page} ${ahead ? "opacity-100" : "opacity-0"}`}
-      >
-        {DOTTED.map((corner) => (
-          <span
-            key={corner}
-            className={`absolute size-7 border-dashed border-white opacity-80 drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
-          />
-        ))}
-        {/* The sheet: a page with its rows, every line the same (no word, no value). */}
-        <div className="absolute inset-3 flex flex-col justify-evenly rounded-sm border-2 border-current/70 px-[12%] py-[8%]">
-          {[70, 100, 100, 100, 100, 100, 60].map((width, at) => (
-            <span
-              key={at}
-              className="h-0 border-t-[1.6px] border-current/50"
-              style={{ width: `${width}%` }}
-            />
-          ))}
-        </div>
-      </div>
-      <div
         data-scan-outline={size}
         // The list's own drawing in the turn is the one above (it keeps its turn: only unseen).
         className={`[&_[data-scan-example=list]]:invisible @container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
@@ -91,6 +70,28 @@ export function ScanOutline({
         ))}
         {/* What is drawn inside it (the example drawings), in the outline's own size. */}
         {children}
+      </div>
+      {/* Over the dimmed outside, so its rows show there at their own strength. */}
+      <div
+        data-scan-ahead={ahead ? "" : undefined}
+        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white transition-opacity duration-500 ${SIZES.page} ${ahead ? "opacity-100" : "opacity-0"}`}
+      >
+        {DOTTED.map((corner) => (
+          <span
+            key={corner}
+            className={`absolute size-7 border-dashed border-white opacity-80 drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+          />
+        ))}
+        {/* The sheet: a page with its rows, every line the same (no word, no value). */}
+        <div className="absolute inset-3 flex flex-col justify-evenly rounded-sm border-2 border-current/70 px-[9%] py-[8%]">
+          {[70, 100, 100, 100, 100, 100, 60].map((width, at) => (
+            <span
+              key={at}
+              className="h-0 border-t-[1.6px] border-current/70"
+              style={{ width: `${width}%` }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
