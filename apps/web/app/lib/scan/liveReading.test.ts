@@ -431,3 +431,57 @@ describe("a second bottle in view while the first is read", () => {
     expect(asked([FRONT, 8], [["ZESTRIL", ...BACK], 30])).toEqual([]);
   });
 });
+
+describe("a value the views by themselves bear out", () => {
+  const filling = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+  /** The rows in view at each reading, each with its place down the label. */
+  const read = (...views: [text: string, row: number][][]) => {
+    const reading = liveReading(filling.knowsWord);
+    views.forEach((rows, i) => {
+      const lines = rows.map(([text, row]) => ({
+        id: `${row}-${text}`,
+        text,
+        box: { x: 10, y: 30 * row, width: 10 * text.length, height: 20 },
+      }));
+      reading.see({ lines, barcodes: [] }, i * READ_EVERY_MS);
+      reading.read(filling, (i + 1) * READ_EVERY_MS);
+    });
+    return reading.final();
+  };
+  const times = <T>(n: number, one: T) => Array.from({ length: n }, () => one);
+  const NAME: [string, number] = ["LISINOPRIL 10 MG TABLET", 0];
+  const TAKE: [string, number] = ["TAKE 1 TABLET BY MOUTH", 1];
+  const DAILY: [string, number] = ["TWICE DAILY", 2];
+
+  it("asks about directions put together from two views, and not once one view has them whole", () => {
+    const apart = [
+      ...times(5, [NAME, TAKE]),
+      ...times(5, [TAKE]),
+      ...times(5, [DAILY, ["QTY: 30", 3] as [string, number]]),
+    ];
+    const joined = read(...apart);
+    expect(joined.values.directions).toBe("TAKE 1 TABLET BY MOUTH TWICE DAILY");
+    expect(joined.doubt).toContain("directions");
+    expect(read(...apart, [NAME, TAKE, DAILY]).doubt ?? []).not.toContain("directions");
+  });
+
+  it("asks about a pharmacy most views read otherwise, and one a single view read", () => {
+    // The rows about the shop's say it reaches no edge of view: a wider one, and three that start where it does.
+    const shop = (name: string): [string, number][] => [
+      NAME,
+      ["TAKE 1 TABLET BY MOUTH TWICE DAILY", 1],
+      ["QTY: 30", 2],
+      [name, 3],
+    ];
+    const [right, misread] = [shop("MAPLE EXAMPLE PHARMACY"), shop("MAPLE SAMPLE PHARMACY")];
+    expect(read(...times(4, right)).doubt ?? []).not.toContain("pharmacyName");
+    expect(read(right).doubt).toContain("pharmacyName");
+    expect(read(...times(3, right), misread, right).doubt ?? []).not.toContain("pharmacyName");
+  });
+});

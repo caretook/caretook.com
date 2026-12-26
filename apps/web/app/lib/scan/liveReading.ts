@@ -5,6 +5,7 @@ import type {
   Numbered,
   Reading,
   ScanBarcode,
+  ScanField,
   ScanLine,
   ScanTarget,
   ScanText,
@@ -23,6 +24,7 @@ import {
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
+  scanTokens,
   settle,
   settledReading,
   withIds,
@@ -78,6 +80,31 @@ export function liveReading<Key extends string>(
     return alone.reading;
   };
   const record = oneRecord<Key>();
+  /** By a field with `views`: how many views read each value by themselves. */
+  const byView: Partial<Record<Key, Record<string, number>>> = {};
+  const wordsOf = (value: string) => scanTokens(value).join(" ");
+  const countViews = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
+    for (const { key, views: needs } of fields) {
+      if (!needs || values[key] === undefined) continue;
+      const said = (byView[key] ??= {});
+      const value = wordsOf(values[key]);
+      said[value] = (said[value] ?? 0) + 1;
+    }
+  };
+  /** The filled fields, with a "?" on what too few views read (`ScanField.views`) and on what may be another record's. */
+  const asked = (fields: readonly ScanField<Key>[]): Reading<Key> => {
+    const reading = record.ask(filledReading(filled));
+    const few = fields.flatMap(({ key, views: needs }) => {
+      const value = reading.values[key];
+      if (!needs || value === undefined) return [];
+      const said = byView[key] ?? {};
+      const times = said[wordsOf(value)] ?? 0;
+      const all = Object.values(said).reduce((sum, n) => sum + n, 0);
+      return (needs === "once" ? times >= 1 : times >= 2 && times * 2 >= all) ? [] : [key];
+    });
+    return few.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...few])] } : reading;
+  };
+  let lookedFor: readonly ScanField<Key>[] = [];
   /** The rows a field's value was read off the edge of view from. */
   const cutRows: Partial<Record<Key, ReadonlySet<string>>> = {};
   /**
@@ -179,13 +206,16 @@ export function liveReading<Key extends string>(
         clearOfEdge(all.lines, read);
         const inViewNow = views.at(-1) ?? [];
         record.follow(fields, inViewNow, filledReading(filled), at, () => readAlone(target, inViewNow));
-        const reading = record.ask(filledReading(filled));
+        if (inViewNow.length && fields.some(({ views: needs }) => needs))
+          countViews(fields, readAlone(target, inViewNow));
+        lookedFor = fields;
+        const reading = asked(fields);
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? record.ask(filledReading(filled)) : finalReading(settled)),
+    final: () => (fillFirst ? asked(lookedFor) : finalReading(settled)),
     text,
   };
 }

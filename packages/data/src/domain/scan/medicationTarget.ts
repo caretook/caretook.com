@@ -142,6 +142,7 @@ const fieldsFor = (
   { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
   {
     key: "directions",
+    views: "once",
     hint: "The full directions for taking or using it, word for word, and nothing after them",
     accept: asDirections,
     prove: saysDirections(matchName),
@@ -161,8 +162,13 @@ const fieldsFor = (
     hint: "The date it was filled, as printed",
     accept: (value) => ((printedDay(value) ?? "9") <= today() ? value : null),
   },
-  { key: "prescriberName", hint: "The name of the doctor who prescribed it", prove: saysPrescriber },
-  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy },
+  {
+    key: "prescriberName",
+    hint: "The name of the doctor who prescribed it",
+    prove: saysPrescriber,
+    views: "mostly",
+  },
+  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy, views: "mostly" },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
   { key: "type", hint: "Prescription or over the counter", quiet: true },
 ];
