@@ -337,7 +337,7 @@ describe("the medications step's short form", () => {
     await expect.poll(() => types().length).toBeGreaterThan(0);
     expect(types().some((radio) => radio.checked)).toBe(false);
     for (const hook of ['[name="dose"]', "[data-conditions-picker]", '[data-provider-picker="prescriber"]'])
-      await expect.poll(() => medForm()?.querySelector(hook), hook).not.toBeNull();
+      await expect.poll(() => medForm()?.querySelector(hook), { message: hook }).not.toBeNull();
     // A pharmacy is asked for only where a scan read one.
     expect(medForm()?.querySelector('[data-provider-picker="pharmacy"]')).toBeNull();
     await userEvent.click(page.getByRole("radio", { name: "Prescription", exact: true }));
