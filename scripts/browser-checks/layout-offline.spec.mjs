@@ -23,7 +23,7 @@
 // installed app's cold start in airplane mode has only the worker's cache)
 // still opens the app: the shell, the route chunks, and the files PowerSync's
 // database worker loads (its own chunks and SQLite's WASM) all come from the
-// worker's cache. Without them the database couldn't open and the page stayed
+// worker's cache, Jot's box too. Without them the database couldn't open and the page stayed
 // empty. There, / and /sign-in (never cached) get the worker's offline page,
 // with its link to /app (B-788).
 import { assetsSettled, DEV_FAMILY, expect, psql, signIn, signOut, test, waitFor } from "./fixtures.mjs";
@@ -315,6 +315,15 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
       await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
       await expect(page.locator("main h1")).toContainText("Contacts", { timeout: 30_000 });
       await expect(page.locator("main a[href*='/contacts/']").first()).toBeVisible({ timeout: 30_000 });
+    });
+    // Jot's box is a chunk the page loads after itself: never opened on this device, it comes from the worker's cache.
+    await test.step("offline: Jot opens for the first time, and reads a line", async () => {
+      await page.getByRole("button", { name: "Jot", exact: true }).first().click();
+      const jot = page.getByRole("dialog", { name: "Jot" });
+      await jot.getByRole("textbox", { name: "What happened?" }).fill("bp 120/80");
+      await expect(jot.locator('[data-quick-card="vital"]')).toBeVisible({ timeout: 10_000 });
+      await page.keyboard.press("Escape");
+      await expect(jot).toHaveCount(0);
     });
     await test.step("offline: the list's old address opens it at the new one", async () => {
       await page.goto(timeline.replace(/\/timeline$/, "/providers?tab=places"));
