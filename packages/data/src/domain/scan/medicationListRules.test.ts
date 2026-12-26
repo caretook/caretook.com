@@ -64,6 +64,11 @@ describe("what tells a list row's type", () => {
       "Omeprazole 20 mg capsule - venta libre, reemplaza receta 4410021",
       "Omeprazole 20 mg capsule - Corner Drug Rx 10114",
       "Omeprazole 20 mg capsule - call Rx 5550100",
+      "Omeprazole 20 mg capsule - Corner Drug Rx 5550100",
+      "Omeprazole 20 mg capsule - expired Rx# 4410021",
+      "Omeprazole 20 mg capsule - no longer need Rx# 4410021",
+      "Omeprazole 20 mg capsule Rx# 4410021 - no prescription needed",
+      "Omeprazole 20 mg - tomar 1 al día con warfarina receta 4410021",
       "Omeprazole 20 mg capsule - take 1 capsule daily with warfarin Rx# 4410021",
       "Rx 1. Omeprazole 20 mg capsule - take 1 capsule daily",
     ])
@@ -103,6 +108,14 @@ describe("what tells a list row's type", () => {
         "Omeprazole 40 mg\tTake 1 daily\t4410021",
         "Omeprazole 20 mg\tTake 1 daily\tOTC",
       ],
+      [
+        "Morning",
+        "Omeprazole DR 40 mg capsule Rx# 4410021",
+        "Evening",
+        "Omeprazole DR 60 mg capsule Rx# 4410022",
+        "As needed",
+        "Omeprazole 20 mg tablet",
+      ],
     ]) {
       const target20 = target
         .readRows({ lines: typed(...lines), barcodes: [] })
@@ -112,6 +125,19 @@ describe("what tells a list row's type", () => {
         lines.join(" / "),
       ).toEqual([null]);
     }
+  });
+
+  it("gives each strength of a medicine the number on its own line", () => {
+    expect(
+      told(
+        "Morning",
+        "Omeprazole 20 mg capsule Rx# 4410021",
+        "Bedtime",
+        "Omeprazole 40 mg capsule Rx# 4410022",
+      )
+        .filter(({ name }) => name === "Omeprazole")
+        .map(({ rxNumber }) => rxNumber),
+    ).toEqual(["4410021", "4410022"]);
   });
 
   it("reads a table's Rx column for each row, and only a number alone: no day, no count, no other column's cell", () => {
@@ -137,6 +163,18 @@ describe("what tells a list row's type", () => {
         cells("Medication\tRx #", `Omeprazole 20 mg\t${cell}`).map(([, type]) => type),
         cell,
       ).toEqual(["prescription"]);
+    // A blank cell is no lost one, and a line between tables ends the column.
+    expect(
+      cells(
+        "Medication\tDirections\tReason\tRx #\tNotes",
+        "Omeprazole 20 mg\tTake 1 capsule daily\t\t4410021\t",
+        "OTC",
+        "Aspirin 81 mg\tTake 1 tablet daily\t\t30045010\t",
+      ),
+    ).toEqual([
+      ["4410021", "prescription"],
+      [null, null],
+    ]);
     // A pasted row that lost its empty cell: the phone after it is no number of its.
     expect(
       cells("Medication\tDirections\tRx #\tPharmacy phone", "Aspirin 81 mg\tTake 1 tablet daily\t5550100"),

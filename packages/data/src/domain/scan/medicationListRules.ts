@@ -1238,10 +1238,10 @@ const RX_NUMBER = new RegExp(
 );
 /** What stands before a number that isn't one of this medicine's now: "no longer Rx 4410021", "call Rx 5550100". */
 const RX_DENIED =
-  /(?:(?<![\p{L}])(?:no|not|non|never|longer|was|old|prior|former|formerly|previous|previously|replaces|replaced|replacing|instead of|call|phone|sin|nunca|antes|anterior|reemplaza|en lugar de|llame)|n['’]t)\W*$/iu;
+  /(?:(?<![\p{L}])(?:no|not|non|never|longer|no longer \p{L}+|was|was on|used to be|expired|old|prior|former|formerly|previous|previously|replaces|replaced|replacing|instead of|call|phone|sin|nunca|antes|antes con|anterior|vencida|reemplaza|en lugar de|llame)|n['’]t)\W*$/iu;
 /** A line that says its medicine is bought without a prescription, whatever number stands on it. */
 const SAYS_OTC =
-  /\b(?:otc|over the counter|non ?prescription|without a prescription|venta libre|sin receta)\b/;
+  /\b(?:otc|over the counter|non ?prescription|(?:no|without a) prescription|o t c|venta libre|sin receta)\b/;
 /** A column's name for it. "Prescription" alone is the medicine's column. */
 const RX_HEAD =
   /^(?:rx(?: (?:number|no|num|nbr))?|prescription (?:number|no|num|nbr)|(?:numero|num|no) de receta)$/;
@@ -1263,49 +1263,63 @@ const typeTold = (
   /**
    * A row's own lines: the one that says its name, or the one it opens on where that is printed another way
    * ("Omeprazol"), and those of the other entries made one row with it. Where two rows are one medicine each
-   * holds the other's lines too, after its own ("ibuprofen 800 mg" by prescription, "200 mg" without): only the
-   * line it opens on is surely its.
+   * holds the other's lines too ("ibuprofen 800 mg" by prescription, "200 mg" without): only a line that says
+   * its own strength is its, and of two rows of one name only the first such.
    */
   const own = rows.map(({ source, reading: { values } }, i) => {
     const lines = source.split("\n").map(flat);
-    if (values.name && rows.some(({ reading }, j) => j !== i && reading.values.name === values.name))
-      return new Set(lines.slice(0, 1));
+    const amount = /\d+(?:[.,]\d+)*/.exec(values.strength ?? "")?.[0];
+    const saysMine = (line: string) =>
+      !amount || (line.match(/\d+(?:[.,]\d+)*/g) ?? []).some((one) => one === amount);
     const has = (line: string, name: readonly string[]) => {
       const said = new Set(words(line));
       return name.length > 0 && name.every((word) => said.has(word));
     };
     const [listed, read] = [words(values.name ?? ""), words(values.nameRead ?? "")];
-    const named = lines.filter((line) => has(line, listed) || has(line, read));
-    const said = named.filter((line) => !startsDirections(line));
+    const isNamed = (line: string) => has(line, listed) || has(line, read);
+    if (values.name && rows.some(({ reading }, j) => j !== i && reading.values.name === values.name))
+      return new Set(lines.filter((line) => (amount ? saysMine(line) : isNamed(line))).slice(0, 1));
+    const named = lines.filter(isNamed);
+    const said = named.filter(
+      (line) => !startsDirections(line) && (strengthIn(line) === null || saysMine(line)),
+    );
     return new Set(said.length ? said : named.length ? named.slice(0, 1) : lines.slice(0, 1));
   });
   /** The number each table's row has in the column for it, by the row's whole line. */
   const inColumn = new Map<string, string>();
   const sources = new Set(rows.flatMap(({ source }) => source.split("\n").map(flat)));
   let column: PagePlace | null = null;
+  /** A pasted line's tabs, its empty cells' too: the row's cells leave those out. */
+  const tabs = new Map(text.lines.map((line) => [flat(line.text), line.text.split("\t").length]));
   let width = 0;
   for (const row of pageRows(text)) {
     if (headerOf(row)) {
-      width = row.cells.length;
+      width = tabs.get(flat(row.text)) ?? 0;
       const rx = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
       column = rx < 0 ? null : row.places[rx]!;
       continue;
     }
     // A line between tables ends the column.
-    if (row.cells.length === 1 && !sources.has(flat(row.text))) column = null;
+    const line = flat(row.text);
+    const boxed = row.cells.every(({ box }) => box);
+    if (row.cells.length === 1 && (!boxed || !sources.has(line) || SAYS_OTC.test(words(line).join(" "))))
+      column = null;
     const place = column;
     // A pasted row short of a cell has the ones after it in the wrong columns.
     const cell =
       place &&
-      (row.cells.length >= width || row.cells.every(({ box }) => box)) &&
+      (boxed || (tabs.get(line) ?? 0) >= width) &&
       row.cells.find(
         ({ text }, c) =>
           RX_CELL.test(text) &&
           Math.min(row.places[c]!.right, place.right) > Math.max(row.places[c]!.left, place.left),
       );
-    if (cell) inColumn.set(flat(row.text), RX_CELL.exec(cell.text)![1]!);
+    if (cell) inColumn.set(line, RX_CELL.exec(cell.text)![1]!);
   }
-  /** The number a medicine's own line says, wherever on it, unless another medicine is named just before it. */
+  /**
+   * The number a medicine's own line says, wherever on it, unless another medicine is named before it or the word
+   * right before it is none of a medicine's line ("Corner Drug Rx 4410021", "con omeprazol receta 4410021").
+   */
   const numberOn = (
     line: string,
     { name, nameRead, strength }: ScanRow<ListedField>["reading"]["values"],
@@ -1316,6 +1330,9 @@ const typeTold = (
     if (RX_DENIED.test(before)) return null;
     const mine = new Set(words(`${name ?? ""} ${nameRead ?? ""}`));
     const generic = name && (genericOf(name) ?? name);
+    const last = /(\p{L}+)\s*$/u.exec(before)?.[1];
+    if (last && words(before).length > 1 && !mine.has(words(last)[0]!) && !formOf(last) && !isPlain(last))
+      return null;
     const amount = /\d+/.exec(strength ?? "")?.[0];
     const after = amount ? before.slice(before.indexOf(amount) + 1) : before;
     const another = words(after).some((word) => {
