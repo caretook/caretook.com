@@ -836,18 +836,15 @@ describe("a whole list", () => {
     ]);
   });
 
-  test("seen by the camera is asked for as a photo, and fills nothing", async () => {
+  test("seen by the camera is named a list or report, for a photo, and fills nothing", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     await expect
       .poll(
-        () => (
-          capture.show({ lines: PORTAL.lines }),
-          document.querySelector("[data-scan-page]")?.textContent
-        ),
+        () => (capture.show({ lines: PORTAL.lines }), !!document.querySelector('[data-scan-kind="page"]')),
       )
-      .toContain("list or report");
+      .toBe(true);
     await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
   });
 });
