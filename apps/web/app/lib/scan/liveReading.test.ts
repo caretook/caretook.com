@@ -307,3 +307,67 @@ describe("a package that says it is sold over the counter", () => {
     expect(absent("RX# 7741203")).toBeUndefined();
   });
 });
+
+describe("what a view reads whole, over a longer look at less of it", () => {
+  const filling = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+  type Placed = readonly [text: string, x?: number, width?: number];
+  /** Views in turn, each row followed by its place in the list; the reading after each. */
+  const readings = (...views: Placed[][]) => {
+    const reading = liveReading(filling.knowsWord);
+    return views.map((rows, i) => {
+      const lines = rows.map(([text, x = 10, width = 10 * text.length], k) => ({
+        id: `r${k}`,
+        text,
+        box: { x, y: 30 * k, width, height: 20 },
+      }));
+      reading.see({ lines, barcodes: [] }, i * READ_EVERY_MS);
+      return reading.read(filling, (i + 1) * READ_EVERY_MS);
+    });
+  };
+  const times = <T>(n: number, one: T) => Array.from({ length: n }, () => one);
+  const PLAIN: Placed[] = [["LISINOPRIL"], ["10 MG TABLET"], ["TAKE 1 TABLET BY MOUTH DAILY"]];
+  const WHOLE: Placed[] = [["LISINOPRIL"], ["ER 10 MG"], ["TAKE 1 TABLET BY MOUTH DAILY"]];
+
+  it("keeps a release the row lost for longer than it showed it, sure once two views said it", () => {
+    const last = readings(...times(8, PLAIN), ...times(2, WHOLE), ...times(8, PLAIN)).at(-1)!;
+    expect(last.values.name).toBe("Lisinopril ER");
+    expect(last.doubt ?? []).not.toContain("name");
+  });
+
+  it("asks about one a single view said", () => {
+    const last = readings(...times(8, PLAIN), WHOLE, ...times(8, PLAIN)).at(-1)!;
+    expect(last.values.name).toBe("Lisinopril ER");
+    expect(last.doubt).toContain("name");
+  });
+
+  it("takes a doctor's title for no release", () => {
+    const last = readings(...times(8, PLAIN), ...times(8, [...PLAIN, ["DR. A. PLACEHOLDER"] as const])).at(
+      -1,
+    )!;
+    expect(last.values.name).toBe("Lisinopril");
+  });
+
+  it("ends the doubt of a strength cut at the edge once its row stands clear of it, its unit out of view", () => {
+    const atEdge: Placed[] = [
+      ["LISINOPRIL 10", 10, 300],
+      ["MG TABLET", 10, 90],
+      // A second row that ends there: with one alone, a number over its unit is a wrapped row's.
+      ["RX 7741203", 10, 300],
+    ];
+    // The same row, a wider one under it now, and its unit gone.
+    const clear: Placed[] = [
+      ["LISINOPRIL 10", 10, 130],
+      ["TAKE 1 TABLET DAILY", 10, 300],
+    ];
+    const [first, ...rest] = readings(...times(3, atEdge), ...times(3, clear));
+    expect(first!.doubt).toContain("strength");
+    expect(rest.at(-1)!.values.strength).toBe("10 mg");
+    expect(rest.at(-1)!.doubt ?? []).not.toContain("strength");
+  });
+});

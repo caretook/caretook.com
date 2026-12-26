@@ -5,6 +5,7 @@ import type {
   Numbered,
   Reading,
   ScanBarcode,
+  ScanLine,
   ScanTarget,
   ScanText,
   Settled,
@@ -45,6 +46,8 @@ export type LiveReading<Key extends string> = {
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
 export const READ_EVERY_MS = 200;
+/** Views that must have read a kept word ("ER") for it to stand with no "?". */
+const KEPT_AFTER = 2;
 
 /**
  * A new scan. `knowsWord`: the target's, to tell where rows start from where the edge of view cut them.
@@ -59,6 +62,86 @@ export function liveReading<Key extends string>(
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
   let filled: Filled<Key> = {};
+  /** What came into view since the last read; what is in view still, when nothing did. */
+  let views: (readonly ScanLine[])[] = [];
+  let seenSince = false;
+  /** By a field that `keeps` words: each value with them that a view read whole by itself, and in how many views. */
+  const kept: Partial<Record<Key, Record<string, number>>> = {};
+  /** By such a word: the views it stood in. */
+  const inViews: Record<string, number> = {};
+  /** The last view read by itself: its rows, and what they said with no doubt. */
+  let alone: { rows: string; values: Reading<Key>["values"] } | null = null;
+  /** The rows a field's value was read off the edge of view from. */
+  const cutRows: Partial<Record<Key, ReadonlySet<string>>> = {};
+  /**
+   * The reading with the words a longer look at a cut row lost: a bottle's "ER" was read whole in six views, and
+   * the row without it, seen longer, won. Read in one view alone, or beside another such value, it is in doubt.
+   */
+  const withKept = (target: LiveTarget<Key>, read: Reading<Key>): Reading<Key> => {
+    let whole = read;
+    for (const { key, keeps } of target.fields ?? []) {
+      if (!keeps) continue;
+      const seen = (kept[key] ??= {});
+      const stands = read.values[key];
+      for (const lines of views)
+        for (const word of new Set(lines.flatMap(({ text: row }) => keeps.words(row))))
+          inViews[word] = (inViews[word] ?? 0) + 1;
+      // A value with such a word already loses none, and is asked about where one view alone said it. A barcode's
+      // stands in no view, and is sure.
+      const has = stands === undefined ? [] : keeps.words(stands);
+      if (has.length) {
+        if (has.some((word) => inViews[word]! < KEPT_AFTER))
+          whole = { ...whole, doubt: [...new Set([...(whole.doubt ?? []), key])] };
+        continue;
+      }
+      for (const lines of views) {
+        if (!lines.some(({ text: row }) => keeps.words(row).length)) continue;
+        // A label held still says the same rows view after view: read once, counted each time.
+        const rows = lines.map(({ text: row, edge }) => `${edge ?? ""} ${row}`).join("\n");
+        if (rows !== alone?.rows) {
+          const { values, doubt } = target.read({ lines, barcodes: [] });
+          alone = {
+            rows,
+            values: doubt?.length
+              ? (Object.fromEntries(
+                  Object.entries(values).filter(([said]) => !doubt.includes(said as Key)),
+                ) as typeof values)
+              : values,
+          };
+        }
+        const value = alone.values[key];
+        if (value !== undefined) seen[value] = (seen[value] ?? 0) + 1;
+      }
+      const more = Object.entries(seen)
+        .filter(([value]) => stands !== undefined && keeps.more(stands, value))
+        .sort(([, a], [, b]) => b - a);
+      if (!more.length) continue;
+      const [value, times] = more[0]!;
+      const asked = more.length > 1 || times < KEPT_AFTER;
+      const doubt = [...new Set([...(whole.doubt ?? []), ...(asked ? [key] : [])])];
+      whole = { ...whole, values: { ...whole.values, [key]: value }, ...(doubt.length && { doubt }) };
+    }
+    return whole;
+  };
+  /**
+   * Ends the doubt on a value read off the edge of view once the same row stands clear of it, though the rest of
+   * the value (its unit, on the row under it) has left the view and no reading says it again.
+   */
+  const clearOfEdge = (lines: readonly ScanLine[], read: Reading<Key>) => {
+    for (const key of Object.keys(filled) as Key[]) {
+      const field = filled[key]!;
+      if (read.edge?.includes(key)) {
+        const number = /\d[\d.,]*/.exec(field.value)?.[0];
+        const rows = lines.filter(
+          ({ edge, text: row }) => edge && number && row.split(/\s+/).includes(number),
+        );
+        cutRows[key] = new Set([...(cutRows[key] ?? []), ...rows.map(({ text: row }) => row)]);
+      } else if (field.edge && lines.some(({ edge, text: row }) => !edge && cutRows[key]?.has(row))) {
+        const { edge: _, ...whole } = field;
+        filled = { ...filled, [key]: whole };
+      }
+    }
+  };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -72,6 +155,10 @@ export function liveReading<Key extends string>(
       // The cut ends are told when filling first too: there they hold nothing back, and only mark a row's `edge`.
       numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
+      if (fillFirst) {
+        views = seenSince ? [...views, numbered.lines] : [numbered.lines];
+        seenSince = true;
+      }
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
     read(target, at) {
@@ -86,11 +173,15 @@ export function liveReading<Key extends string>(
         }
         gathered = { ...gathered, tracks: held, at };
       }
-      const read = target.read(text());
+      const all = text();
+      const read = fillFirst ? withKept(target, target.read(all)) : target.read(all);
+      views = views.slice(-1);
+      seenSince = false;
       if (fillFirst) {
         const fields = target.fields ?? [];
         const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
         filled = fill(filled, read, marks);
+        clearOfEdge(all.lines, read);
         const reading = filledReading(filled);
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }

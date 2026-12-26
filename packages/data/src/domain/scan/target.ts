@@ -24,6 +24,16 @@ export type ScanField<Key extends string = string> = {
   wanted?: true;
   /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
   tells?: true;
+  /**
+   * Words of the value that make it another one, and that a row cut short loses ("ER"). A view that reads the whole
+   * value with them is believed over a longer look without: see `liveReading`.
+   */
+  keeps?: {
+    /** The words of a row, or of a value, that may be such: a view with none isn't read by itself. */
+    words(text: string): readonly string[];
+    /** Whether `said` is `stands` and such words more, nothing else. */
+    more(stands: string, said: string): boolean;
+  };
   /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
   marks?: true;
 };

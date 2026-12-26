@@ -3,6 +3,7 @@ import type {
   MedicationSchedule,
   MedicationType,
 } from "../../db/schema/medications/medication";
+import { addsRelease, releasesIn } from "./drugMatch";
 import type { SchedulePass } from "./directionsSchedule";
 import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
 import type { ScanBarcode, ScanText } from "./scanText";
@@ -126,6 +127,7 @@ const fieldsFor = (
     unsureShows: "nameRead",
     needed: true,
     marks: true,
+    keeps: { words: releasesIn, more: addsRelease },
     // A model would name the known part of a longer name, or a medicine a warning names.
     rulesOnly: true,
   },
