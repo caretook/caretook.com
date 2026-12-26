@@ -45,6 +45,8 @@ export const capture = {
   photosGiven: 0,
   /** What the still waits for before it comes (a slow bridge, a camera that never answers), or null. */
   photoWait: null as Promise<void> | null,
+  /** What a picture's reading waits for, or null. */
+  readWait: null as Promise<void> | null,
   reset: () => {
     listeners.clear();
     Object.assign(capture, {
@@ -60,6 +62,7 @@ export const capture = {
       photos: 0,
       photosGiven: 0,
       photoWait: null,
+      readWait: null,
     });
     Object.assign(capture, {
       windows: [],
@@ -74,8 +77,26 @@ export const capture = {
     capture.running && tell("text", textOf(label, ...barcodes)),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
-    capture.running = false;
+    capture.running = capture.held = false;
     tell("ended", { why });
+  },
+  /**
+   * The app is left (locked, a call, another app), and the phone takes the camera. `lost`: the page was asleep
+   * before it could be told.
+   */
+  leave: ({ lost = false } = {}) => {
+    const had = capture.running;
+    capture.running = capture.held = false;
+    if (lost) return;
+    if (had) tell("ended", { why: "left" });
+    tell("pause", null);
+  },
+  /** In use again with nothing left: the app switcher opened and shut. */
+  active: () => tell("appStateChange", { isActive: true }),
+  /** The app is in front again, then in use, as an iPhone says it. */
+  back: () => {
+    tell("resume", null);
+    capture.active();
   },
 };
 
@@ -112,7 +133,12 @@ const PLUGIN = {
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
   stop: () => Promise.resolve(void (capture.running = false)),
   hold: () => Promise.resolve(void (capture.held = true)),
-  resume: () => Promise.resolve(void (capture.held = false)),
+  resume: () => {
+    capture.held = false;
+    // As the phone: with no camera there is nothing to run on, and it says so.
+    if (!capture.running) tell("ended", { why: "failed" });
+    return Promise.resolve();
+  },
   photo: async () => {
     capture.photos++;
     await capture.photoWait;
@@ -123,9 +149,10 @@ const PLUGIN = {
   },
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
   buzz: () => Promise.resolve(void capture.buzzes++),
-  readPicture: () => {
+  readPicture: async () => {
     capture.read.push("picture");
-    return Promise.resolve(capture.still);
+    await capture.readWait;
+    return capture.still;
   },
   readPdf: () => {
     capture.read.push("pdf");
@@ -209,6 +236,9 @@ const DICTATION = {
   },
   addListener: PLUGIN.addListener,
 };
+
+/** The app's own plugin, in `@capacitor/app`'s place: `capture.leave` and `back` speak through it. */
+export const App = { addListener: PLUGIN.addListener };
 
 /** As Capacitor's proxy does, each answers any property, `then` too: a promise resolved to it hangs. */
 export const registerPlugin = (name?: string) =>
