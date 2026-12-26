@@ -3,7 +3,7 @@ import type { DisplayRead } from "~/lib/scan/displayRead";
 import type { ScannedReading } from "./DisplayScan";
 
 import { beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { DisplayScan } from "./DisplayScan";
@@ -123,17 +123,34 @@ test("photos set aside are saved once the place is back, and a plain close keeps
   const WHOSE = "a group, a person";
   const first = await host(WHOSE);
   await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  // The first one's low number was not read: its box waits for the person.
+  phone.reads[0]?.({
+    kind: "cuff",
+    answers: ["a", "a"],
+    named: { values: { systolic: 118 }, look: ["diastolic"] },
+  });
+  phone.reads[1]?.(cuff({ systolic: 121, diastolic: 79 }));
+  // In the check that number is typed and the other photo taken out; then "Take another", and away.
+  await button("host done").click();
+  await userEvent.fill(page.getByRole("textbox").first(), "77");
+  await button(/^Remove/)
+    .nth(1)
+    .click();
+  await button("Take another").click();
   await expect.poll(strip).toBe(1);
   leaveDisplaysFor(WHOSE);
   await first.close();
-  phone.reads[0]?.(cuff({ systolic: 118, diastolic: 76 }));
 
+  // Back, the photo taken out stays out and the number typed is the one saved.
   const back = await host(WHOSE);
   await expect.poll(strip).toBe(1);
   await button("host done").click();
   await button(/^Save/).click();
   await expect.poll(() => back.length).toBe(1);
   expect(back[0]).toHaveLength(1);
+  expect(JSON.stringify(back[0])).toContain("77");
   await expect.poll(strip).toBe(0);
   // One more photo, and the place closed with no word that it is coming back: gone.
   await button("host photo").click();

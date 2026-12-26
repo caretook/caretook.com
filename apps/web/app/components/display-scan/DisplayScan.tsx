@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { ReviewCards } from "~/components/scan/ReviewCards";
 import type { ReviewField, ReviewSaved } from "~/components/scan/ScanReview";
 import type { CheckKey, CheckValues } from "~/lib/scan/displayCheck";
-import type { QueuedDisplay } from "~/lib/scan/displayQueue";
+import type { KeptDisplays, QueuedDisplay } from "~/lib/scan/displayQueue";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { common, labelWords, scan as scanText, timelineForms } from "@caretook/data/i18n";
@@ -86,6 +86,9 @@ const Opener = ({
  * opens the same check over it. There, Take another and Cancel go back to that camera with the photos kept
  * (no toast: one would lie under the scanner), and Save empties the strip.
  */
+/** What a person had done with the photos set aside: those taken out, and the check's rows as typed. */
+type Left = { gone: readonly number[]; kept: readonly ReviewRow<CheckKey>[] | null };
+
 export function DisplayScan({
   kinds,
   save,
@@ -111,7 +114,9 @@ export function DisplayScan({
   const formWords = useText(timelineForms);
   const words = useWords();
   /** What this place set aside when it last closed for a while: gone on with. */
-  const [held] = useState(() => (aside ? displaysAside(aside) : undefined));
+  const [held] = useState(() =>
+    aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined,
+  );
   const queue = useMemo(() => held?.queue ?? displayQueue({ kinds }), [kinds, held]);
   const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
   const [view, setView] = useState<"camera" | "check" | null>(null);
@@ -121,11 +126,11 @@ export function DisplayScan({
   const [urls, setUrls] = useState<Readonly<Record<number, string>>>(() =>
     Object.fromEntries(held?.urls ?? []),
   );
-  const [gone, setGone] = useState<readonly number[]>([]);
+  const [gone, setGone] = useState<readonly number[]>(held?.left.gone ?? []);
   /** The photo taken out last, while the check that says so with its Undo stays open. */
   const [removed, setRemoved] = useState<number | null>(null);
   /** The check's rows as the person left them for one more photo. */
-  const [kept, setKept] = useState<readonly ReviewRow<CheckKey>[] | null>(null);
+  const [kept, setKept] = useState<readonly ReviewRow<CheckKey>[] | null>(held?.left.kept ?? null);
   /** Opened anew each time, so it takes the rows kept. */
   const [look, setLook] = useState(0);
   const made = useRef<Map<number, string> | null>(null);
@@ -147,8 +152,7 @@ export function DisplayScan({
     setRemoved(null);
     setKept(null);
   };
-  // Leaving the place lets every photo go, unless it leaves only for a while: then those still to check are
-  // set aside, the ones the person took out gone for good.
+  // Leaving the place lets every photo go, unless it leaves only for a while: then they are set aside.
   const live = items.filter((one) => !gone.includes(one.id));
   const leaving = useEffectEvent(() => {
     // Photos a Cancel dropped are on their way out already: they are not kept.
@@ -157,13 +161,9 @@ export function DisplayScan({
       clear();
       return endDisplaysAside(queue);
     }
-    for (const id of gone) {
-      queue.remove(id);
-      const url = drawn().get(id);
-      if (url) URL.revokeObjectURL(url);
-      drawn().delete(id);
-    }
-    setDisplaysAside(aside, { queue, urls: drawn() });
+    // With them goes what the person did so far: the photos taken out, and the numbers typed in the check
+    // before "Take another" (a row is its photo's place in the queue, so no photo leaves it here).
+    setDisplaysAside(aside, { queue, urls: drawn(), left: { gone, kept } satisfies Left });
   });
   const here = useRef(false);
   useEffect(() => {

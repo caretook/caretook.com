@@ -114,8 +114,15 @@ export function displayQueue({
   };
 }
 
-/** A place's photos with the pictures drawn of them (object URLs, by photo id). */
-export type KeptDisplays = { queue: DisplayQueue; urls: ReadonlyMap<number, string> };
+/**
+ * A place's photos with the pictures drawn of them (object URLs, by photo id), and `left`: what the person had
+ * done with them so far (the place's own to read: the photos taken out, the numbers typed in the check).
+ */
+export type KeptDisplays<Left = unknown> = {
+  queue: DisplayQueue;
+  urls: ReadonlyMap<number, string>;
+  left: Left;
+};
 
 // A place that leaves for a while and comes back (Jot, closing for a medicine's full form) sets its photos
 // aside here, still in memory and nowhere else, under a key that says whose they are (the group and the person):
