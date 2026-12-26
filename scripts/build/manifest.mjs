@@ -142,7 +142,7 @@ export const OFFLINE_PAGE = "/offline.html";
 export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
 
 /**
- * The website's PDF reader with its package, a chunk named after its module (apps/web/app/lib/scan/webPdf.ts):
+ * The PDF reader with its package (the apps ship it; the website fetches it), a chunk named after its module (apps/web/app/lib/scan/webPdf.ts):
  * most of a megabyte that few people ever ask for, so it is out of the precache list, and the worker keeps it on
  * first use. Its own worker is an `.mjs`, which the list never took.
  */
