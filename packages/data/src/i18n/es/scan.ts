@@ -22,6 +22,7 @@ export default {
     inDoubt: "leído, pero con dudas",
     stillReading: "aún leyendo",
     done: "Listo",
+    still: { hold: "No te muevas…" },
     another: {
       done: "Listo, otro más",
       next: "Guardado. Muestra el siguiente.",

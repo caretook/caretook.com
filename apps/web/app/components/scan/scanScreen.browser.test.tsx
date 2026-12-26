@@ -766,14 +766,29 @@ describe("a whole page", () => {
     await expect.element(take()).toBeEnabled();
   });
 
-  test("a camera that never answers opens the phone's camera after a wait", async () => {
-    const { take } = await ready();
-    capture.photoWait = new Promise(() => {});
+  test("a still that fails: the live view stays and says to try again, nothing opens by itself, and the next tap is a photo (B-4037)", async () => {
+    const { drafts, take } = await ready();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     const opened = ownCamera();
+    const band = () => document.querySelector("[data-scan-band]")?.textContent ?? "";
+    // From the tap, the band says a photo is on its way.
+    let come: () => void = () => undefined;
+    capture.photoWait = new Promise((resolve) => (come = resolve));
+    capture.photoFails = true;
     await take().click();
+    await expect.poll(band).toContain(scanText.text.still.hold);
+    come();
+    await expect.poll(band).toContain(scanText.text.display.noPhoto);
     expect(opened).not.toHaveBeenCalled();
-    await expect.poll(() => opened.mock.calls.length).toBe(1);
-    await expect.element(take()).toBeEnabled();
+    expect(capture.running).toBe(true);
+    // The next tap asks the camera again, and its photo is read.
+    capture.photoWait = null;
+    capture.photoFails = false;
+    await take().click();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(2);
+    expect(opened).not.toHaveBeenCalled();
   });
 
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
