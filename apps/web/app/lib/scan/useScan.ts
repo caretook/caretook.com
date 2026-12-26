@@ -3,7 +3,15 @@ import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
-import { cueStep, NOT_CUED, readOn, scanLinesText, scanTokens, whatIsIt } from "@caretook/data/domain";
+import {
+  cueStep,
+  forgetScanText,
+  NOT_CUED,
+  readOn,
+  scanLinesText,
+  scanTokens,
+  whatIsIt,
+} from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
@@ -379,6 +387,8 @@ export function useScan<Kind extends string>({
     return () => document.removeEventListener("visibilitychange", hidden);
   }, []);
   useEffect(() => () => void turn.current++, []);
+  // The scan's screen is gone: so is every text it read, wherever an answer was kept by it.
+  useEffect(() => forgetScanText, []);
 
   /**
    * Hands a scan over. `again`: to the place that takes one after another, and the next starts here with the camera
