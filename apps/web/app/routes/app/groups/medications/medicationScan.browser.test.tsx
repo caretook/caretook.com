@@ -630,6 +630,58 @@ describe("Scan label", () => {
     expect(document.querySelector("[data-scan-look]")).toBeNull();
   });
 
+  test("doubts on other tabs: the Check line names each, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
+    await open();
+    // A shop no row calls a pharmacy, and a number read two ways as often: both in doubt.
+    const lines = (rx: string) =>
+      label("A")
+        .lines.filter((line) => !line.text.includes("Sample Lane"))
+        .map((line) => ({
+          ...line,
+          text: line.text
+            .replace("MAPLE EXAMPLE PHARMACY", "MAPLE EXAMPLE DRUG")
+            .replace("QTY: 30", `QTY: ${rx}`),
+        }));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    let turn = 0;
+    await expect
+      .poll(() => (capture.show({ lines: lines(turn++ % 2 ? "30" : "90") }), turn > 14 && read()), {
+        interval: 20,
+      })
+      .toBeGreaterThanOrEqual(7);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
+    await toForm();
+    const looks = () =>
+      [...document.querySelectorAll("[data-scan-look-field]")].map((one) =>
+        one.getAttribute("data-scan-look-field"),
+      );
+    expect(looks()).toEqual(["pharmacy", "quantity"]);
+    expect(formTabMarker("Essentials")).toBe("check");
+    expect(formTabMarker("Refills")).toBe("check");
+    // The picker carries the same mark as a typed field.
+    const picker = await found(() => FORM()?.querySelector<HTMLElement>('[data-provider-picker="pharmacy"]'));
+    expect(picker.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("doubt");
+    expect(picker.closest("[data-scanned]")?.querySelector('[data-doubt-mark="words"]')).not.toBeNull();
+    // Taking the scanned shop off answers its doubt: no native input says so, the picker does.
+    await userEvent.click(
+      page.elementLocator(await found(() => picker.querySelector<HTMLElement>("li[data-chip] button"))),
+    );
+    await expect.poll(looks).toEqual(["quantity"]);
+    expect(formTabMarker("Essentials")).not.toBe("check");
+    // The last one: its button opens its tab at the field, and the line and the tab's mark go once it is changed.
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-look-field="quantity"]')),
+      ),
+    );
+    await expect.poll(() => document.activeElement).toBe(field("quantity"));
+    await userEvent.fill(page.elementLocator(await found(() => field("quantity"))), "60");
+    await expect.poll(() => formTabMarker("Refills")).toBe("content");
+    expect(document.querySelector("[data-scan-look]")).toBeNull();
+  });
+
   test("a name read right that no list holds is kept as read, and Save takes it", async () => {
     const device = await open();
     const lines = label("A").lines.map((line) => ({

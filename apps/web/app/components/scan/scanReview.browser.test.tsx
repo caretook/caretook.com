@@ -370,6 +370,19 @@ describe("the review of a scanned page", () => {
       .toEqual([...names, "Lima"]);
   });
 
+  test("rows their page holds unticked are counted at the foot, each till it is ticked; one unticked by hand is not", async () => {
+    const held = ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "page" }));
+    await open(undefined, held);
+    const count = () => document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look");
+    await expect.poll(count).toBe("3");
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
+    await expect.poll(count).toBe("2");
+    // The person's own untick is their answer: it asks for no look again.
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
+    expect(count()).toBe("2");
+  });
+
   test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {
     const four = ["Golf", "Hotel", "India", "Juliett"].map((name) => row(name, "small"));
     await open(undefined, four, false, tickRows(reviewRows(four, RULES), [0, 1, 2, 3], false));

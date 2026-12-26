@@ -1,7 +1,7 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { ProviderFit, ProviderNoun } from "~/lib/providers/providerPicker";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { providerParts } from "@caretook/data/i18n";
 import { ChipList, Message } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
@@ -65,6 +65,14 @@ export function ProviderPickerField({
         : { kind: "none" },
   );
   const [text, setText] = useState("");
+  // A pick or a removal changes the field as typing does: the form hears it as an input (its "edited", a
+  // scanned value's mark), which the hidden inputs alone never say.
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else root.current?.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [choice]);
   const options = useMemo(
     () => pickerOptions(providers, fits, text, {}, words),
     [providers, fits, text, words],
@@ -79,7 +87,7 @@ export function ProviderPickerField({
         : t(`picker.${noun}.chosen`);
 
   return (
-    <div className="fieldset" data-provider-picker={pickerId}>
+    <div ref={root} className="fieldset" data-provider-picker={pickerId}>
       <span id={labelId} className="fieldset-legend">
         {legend}
       </span>

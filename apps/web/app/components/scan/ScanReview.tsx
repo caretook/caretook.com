@@ -487,11 +487,15 @@ export function ScanReview<Key extends string>({
   /** A row that asks nothing of itself: its heading asks for it, once. */
   const headed = (row: ReviewRow<Key>) =>
     !!by && !!groupOf(row.id) && row.unsure.length > 0 && row.unsure.every((key) => key === by);
+  /** A row its page holds unticked (a list that speaks of state): a look each, till ticked or unticked by hand. */
+  const heldByPage = (row: ReviewRow<Key>) =>
+    row.doubt === "page" && !row.ticked && !row.unticked && !row.here && !row.twice;
   // What still needs a look, a thing each: a row with a doubt of its own, and a heading in doubt once for all
   // the rows that only wait for it; of one record, each value with a "?".
   const needLook = one
     ? valuesToLook(rows[0], fields)
-    : rows.filter((row) => asksLook(row, rules) && !headed(row) && !isMissed(row)).length +
+    : rows.filter((row) => (asksLook(row, rules) || heldByPage(row)) && !headed(row) && !isMissed(row))
+        .length +
       dated.filter((group) =>
         rows.some((row) => group.ids.includes(row.id) && asksLook(row, rules) && headed(row)),
       ).length;

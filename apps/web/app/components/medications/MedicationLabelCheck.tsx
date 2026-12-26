@@ -156,6 +156,7 @@ export function MedicationLabelCheck({
                 before: refill.before,
                 after: refill.patch,
                 write: (prior) => updateMedication(db, refill.id, prior),
+                quiet: !!shown,
               });
               if (action) shown?.(action);
               return { ok: true };
