@@ -12,6 +12,11 @@
     "build:native": "pnpm --filter @caretook/web build:native",
     "native:ios": "node scripts/build/native.mjs ios",
     "native:android": "node scripts/build/native.mjs android",
+    "scan:accept": "SCAN_REPLAY_ACCEPT=1 vitest run --project web:unit apps/web/app/routes/dev/scan-check/replayFixtures.test.ts",
+    "scan:install": "node scripts/scan-check/installCheck.mjs",
+    "scan:pull": "node scripts/scan-check/pullRecordings.mjs",
+    "scan:replay": "node scripts/scan-check/replayLocal.mjs",
+    "scan:sheet": "node scripts/scan-check/makeLabels.mjs --sheet",
     "typecheck": "pnpm -r --no-bail --no-sort typecheck",
     "typegen": "pnpm --filter @caretook/web typegen",
     "lint": "pnpm typegen && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192\" eslint .",
@@ -59,7 +64,12 @@
     "datastore:stop:test": "docker compose -f docker-compose.test.yml down",
     "datastore:reset:test": "NODE_ENV=test pnpm datastore:clear && NODE_ENV=test pnpm datastore:migrate",
     "deploy:smoke": "node scripts/deploy/smoke.mjs",
-    "docs:budget": "node scripts/project/doc-budget.mjs warn"
+    "docs:budget": "node scripts/project/doc-budget.mjs warn",
+    "scan:model-try": "node scripts/scan-check/pullModelTry.mjs",
+    "scan:display-try": "node scripts/scan-check/pullDisplayTry.mjs",
+    "scan:read-displays": "node scripts/scan-check/readDisplays.mjs",
+    "scan:display-sets": "node scripts/scan-check/displaySets.mjs",
+    "scan:paper-summaries": "node scripts/scan-check/paperSummaries.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

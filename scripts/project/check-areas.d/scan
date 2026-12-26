@@ -1,0 +1,10 @@
+# Scanning a label (docs/domain/scan.md): unit-tested rules, component-tested screens.
+packages/data/src/domain/scan/   -
+apps/web/app/lib/scan/           -
+scripts/scan-check/              -
+scripts/data/                    -
+apps/web/native-data/            -
+apps/web/app/components/scan/    -
+apps/web/app/components/display-scan/ -
+# The website's PDF reader starts a worker of its own, under the CSP: the ui check opens a PDF on the built site.
+apps/web/app/lib/scan/webPdf.ts  ui

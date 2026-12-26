@@ -140,8 +140,31 @@ afterEach(() => {
 });
 
 describe("on the timeline", () => {
-  test("a dose's kind icon is Show only doses, and filters; ?kind=dose lists only doses, each named by its medication and strength (text: the row's tap opens its sheet): Given, Skipped, Refused; Medication changes lists only changes (Started, a strength change, stops with their reason)", async () => {
-    const device = await open();
+  test("switching to doses from a view without them never calls one just Medication; a dose's kind icon is Show only doses, and filters; ?kind=dose lists only doses, each named by its medication and strength (text: the row's tap opens its sheet): Given, Skipped, Refused; Medication changes lists only changes (Started, a strength change, stops with their reason)", async () => {
+    const device = await open({ query: "?kind=note", empty: true });
+    await device.settle();
+    const nameless: string[] = [];
+    const seen = new MutationObserver(() =>
+      document.querySelectorAll("[data-medication-entry]").forEach((el) => {
+        const text = plain(el) ?? "";
+        if (text.startsWith("Medication:") && !el.querySelector("[data-name-awaited]")) nameless.push(text);
+      }),
+    );
+    onTestFinished(() => seen.disconnect());
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await openFilters();
+    await userEvent.click(chip("Doses"));
+    await expect.poll(texts).toContain("Lisinopril 10 mg: Given 1 tablet");
+    expect(nameless).toEqual([]);
+    seen.disconnect();
+    // Every kind off again, for the icon to filter from.
+    await userEvent.click(chip("Doses"));
+    await userEvent.click(chip("Notes"));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
+    await closeFilters();
+    await expect
+      .poll(() => rows().some((li) => li.querySelector(".sr-only")?.textContent === "Dose: "))
+      .toBe(true);
     const dose = rows().find((li) => li.querySelector(".sr-only")?.textContent === "Dose: ")!;
     const icon = dose.querySelector<HTMLAnchorElement>('a[aria-label="Show only doses"]')!;
     await userEvent.click(icon);
@@ -201,26 +224,32 @@ describe("on the timeline", () => {
     expect(texts()).toEqual([expect.stringMatching(/^Medication: Given/)]);
   });
 
-  test("switching to doses from a view without them never calls one just Medication", async () => {
-    const device = await open({ query: "?kind=note", empty: true });
-    await device.settle();
-    const nameless: string[] = [];
-    const seen = new MutationObserver(() =>
-      document.querySelectorAll("[data-medication-entry]").forEach((el) => {
-        const text = plain(el) ?? "";
-        if (text.startsWith("Medication:") && !el.querySelector("[data-name-awaited]")) nameless.push(text);
-      }),
-    );
-    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
-    onTestFinished(() => seen.disconnect());
-    await openFilters();
-    await userEvent.click(chip("Doses"));
-    await expect.poll(texts).toContain("Lisinopril 10 mg: Given 1 tablet");
-    expect(nameless).toEqual([]);
-  });
+  test("a pass's retime is one line naming no medication; a schedule edit's row names the pass and the amount; a narrow row never parts a number from its unit; a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays", async () => {
+    const device = await open({
+      query: "?kind=medicationChange",
+      fixtures: [doseWorld(), MORNING, EVENING],
+    });
+    expect((await updatePass(device.db, MORNING.id, { time: "08:30" })).ok).toBe(true);
+    const metoprolol = fx.medication({
+      name: "Metoprolol",
+      strength: null,
+      dose: "25 mg",
+      schedule: {
+        type: "scheduled",
+        slots: [{ passId: MORNING.id, amount: "50 mg" }, { passId: EVENING.id }],
+      },
+    });
+    await device.sync(metoprolol);
+    const edited = await updateMedication(device.db, metoprolol.id, {
+      schedule: { type: "scheduled", slots: [{ passId: MORNING.id, amount: "75 mg" }] },
+    });
+    expect(edited.ok).toBe(true);
+    // The change's row and its medication's name come from two live queries: wait for both.
+    await expect.poll(texts).toContain("Metoprolol: Removed from Evening; Morning amount 50 mg → 75 mg");
+    await expect
+      .poll(() => [...document.querySelectorAll("main [data-pass-moved]")].map((el) => el.textContent))
+      .toEqual([`Morning moved ${clockText("08:00", activeWords())} → ${clockText("08:30", activeWords())}`]);
 
-  test("a narrow row never parts a number from its unit; a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays", async () => {
-    const device = await open({ query: "?kind=medicationChange" });
     const heading = () =>
       rowWith("Changed strength 5 mg → 10 mg")?.querySelector<HTMLElement>("[data-medication-entry]");
     await expect.poll(heading).toBeTruthy();
@@ -268,35 +297,10 @@ describe("on the timeline", () => {
     expect(med?.deleted_at).toBeNull();
   });
 
-  test("a pass's retime is one line naming no medication; a schedule edit's row names the pass and the amount", async () => {
-    const device = await open({
-      query: "?kind=medicationChange",
-      fixtures: [doseWorld(), MORNING, EVENING],
-    });
-    expect((await updatePass(device.db, MORNING.id, { time: "08:30" })).ok).toBe(true);
-    const metoprolol = fx.medication({
-      name: "Metoprolol",
-      strength: null,
-      dose: "25 mg",
-      schedule: {
-        type: "scheduled",
-        slots: [{ passId: MORNING.id, amount: "50 mg" }, { passId: EVENING.id }],
-      },
-    });
-    await device.sync(metoprolol);
-    const edited = await updateMedication(device.db, metoprolol.id, {
-      schedule: { type: "scheduled", slots: [{ passId: MORNING.id, amount: "75 mg" }] },
-    });
-    expect(edited.ok).toBe(true);
-    // The change's row and its medication's name come from two live queries: wait for both.
-    await expect.poll(texts).toContain("Metoprolol: Removed from Evening; Morning amount 50 mg → 75 mg");
-    await expect
-      .poll(() => [...document.querySelectorAll("main [data-pass-moved]")].map((el) => el.textContent))
-      .toEqual([`Morning moved ${clockText("08:00", activeWords())} → ${clockText("08:30", activeWords())}`]);
-  });
-
   test("a viewer sees doses with no + button, no row that opens a sheet and a ⋯ of Copy link alone; /new/dose is the timeline, filters kept", async () => {
-    const device = await open({ role: "viewer", query: "?kind=dose" });
+    const device = await open({ role: "viewer", url: `${TIMELINE_URL}/new/dose?kind=dose` });
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
+    expect(SHEET()).toBeNull();
     expect(rows().length).toBeGreaterThan(0);
     expect(document.querySelector('main header button[aria-label="Add to timeline"]')).toBeNull();
     await expect.poll(() => document.querySelector("main ol a[data-medication]")).toBeTruthy();
@@ -306,22 +310,25 @@ describe("on the timeline", () => {
     await userEvent.click(await found(() => document.querySelector('main ol button[aria-label^="Actions"]')));
     await expect.poll(menuItems).toEqual(["Copy link"]);
     await userEvent.keyboard("{Escape}");
-    await device.screen.unmount();
-    const sheet = await open({ role: "viewer", url: `${TIMELINE_URL}/new/dose?kind=dose` });
-    await expect.poll(() => sheet.location()).toBe(`${TIMELINE_URL}?kind=dose`);
-    expect(SHEET()).toBeNull();
   });
 });
 
-test("a dose shows its medication's own icon, type and all; a removed medication's dose the kind's (B-2510)", async () => {
-  const typed = fx.medication({ name: "Melatonin", strength: "3 mg", type: "supplement" });
+test("a dose shows its medication's own icon, type and all; a removed medication's dose the kind's (B-2510), and reads Removed medication, greyed and not a link, on the timeline and on the dose's sheet; its change reads Removed medication changed, one greyed line", async () => {
+  // Scrubbed as a delete leaves it: no name or strength, its change's summary gone.
   const gone = fx.medication({ name: "", strength: null, dose: null, deletedAt: at(daysAgo(0, 7)) });
-  const dose = (medicationId: string, amount: string) =>
-    fx.dose({ medicationId, amount, occurredAt: at(daysAgo(1, 9)) });
-  await open({
-    query: "?kind=dose",
-    fixtures: [doseWorld(), typed, gone, dose(typed.id, "1 gummy"), dose(gone.id, "1 capsule")],
+  const goneDose = fx.dose({
+    medicationId: gone.id,
+    amount: "1 tablet",
+    occurredAt: at(new Date(Date.now() - 600_000)),
   });
+  const goneChange = fx.medicationChange({
+    medicationId: gone.id,
+    occurredAt: at(new Date(Date.now() - 1_200_000)),
+    details: JSON.stringify({ medicationId: gone.id, change: "changed" }),
+  });
+  const typed = fx.medication({ name: "Melatonin", strength: "3 mg", type: "supplement" });
+  const typedDose = fx.dose({ medicationId: typed.id, amount: "1 gummy", occurredAt: at(daysAgo(1, 9)) });
+  await open({ fixtures: [doseWorld(), typed, typedDose, gone, goneDose, goneChange] });
   await expect
     .poll(() =>
       rowWith("Given 1 gummy")
@@ -329,45 +336,26 @@ test("a dose shows its medication's own icon, type and all; a removed medication
         ?.getAttribute("data-medication-type"),
     )
     .toBe("supplement");
-  expect(rowWith("Given 1 capsule")).toBeTruthy();
-  expect(rowWith("Given 1 capsule")?.querySelector("[data-dose-icon]")).toBeNull();
-});
-
-describe("a deleted medication", () => {
-  // Scrubbed as a delete leaves it: no name or strength, its change's summary gone.
-  const GONE = fx.medication({ name: "", strength: null, dose: null, deletedAt: at(daysAgo(0, 7)) });
-  const GONE_DOSE = fx.dose({
-    medicationId: GONE.id,
-    amount: "1 tablet",
-    occurredAt: at(new Date(Date.now() - 600_000)),
-  });
-  const GONE_CHANGE = fx.medicationChange({
-    medicationId: GONE.id,
-    occurredAt: at(new Date(Date.now() - 1_200_000)),
-    details: JSON.stringify({ medicationId: GONE.id, change: "changed" }),
-  });
-  const withGone = () => [doseWorld(), GONE, GONE_DOSE, GONE_CHANGE];
+  await expect.poll(texts).toContain(`${medications.text.card.removed}: Given 1 tablet`);
+  await expect.poll(texts).toContain(`${medications.text.card.removed} changed`);
   const heading = (text: string) => rowWith(text)?.querySelector<HTMLElement>("[data-medication-entry]");
+  const line = heading(`${medications.text.card.removed} changed`)!;
+  expect(line.hasAttribute("data-removed")).toBe(true);
+  expect(line.classList.contains("text-faint")).toBe(true);
+  expect(line.querySelector("a")).toBeNull();
+  const named = heading(`${medications.text.card.removed}: Given 1 tablet`)!;
+  expect(named.querySelector("[data-medication], a")).toBeNull();
+  expect(named.querySelector(".text-faint")?.textContent).toBe(medications.text.card.removed);
+  expect(
+    rowWith(`${medications.text.card.removed}: Given 1 tablet`)?.querySelector("[data-dose-icon]"),
+  ).toBeNull();
 
-  test("its dose reads Removed medication, greyed and not a link, on the timeline and on the dose's sheet; its change reads Removed medication changed, one greyed line", async () => {
-    await open({ fixtures: withGone() });
-    await expect.poll(texts).toContain(`${medications.text.card.removed}: Given 1 tablet`);
-    await expect.poll(texts).toContain(`${medications.text.card.removed} changed`);
-    const line = heading(`${medications.text.card.removed} changed`)!;
-    expect(line.hasAttribute("data-removed")).toBe(true);
-    expect(line.classList.contains("text-faint")).toBe(true);
-    expect(line.querySelector("a")).toBeNull();
-    const named = heading(`${medications.text.card.removed}: Given 1 tablet`)!;
-    expect(named.querySelector("[data-medication], a")).toBeNull();
-    expect(named.querySelector(".text-faint")?.textContent).toBe(medications.text.card.removed);
-
-    await tapAt(() =>
-      rowWith(`${medications.text.card.removed}: Given 1 tablet`)?.querySelector('a[aria-label^="Edit "]'),
-    );
-    await expect
-      .poll(() => plain(SHEET()?.querySelector("[data-dose-medication]")))
-      .toBe(medications.text.card.removed);
-  });
+  await tapAt(() =>
+    rowWith(`${medications.text.card.removed}: Given 1 tablet`)?.querySelector('a[aria-label^="Edit "]'),
+  );
+  await expect
+    .poll(() => plain(SHEET()?.querySelector("[data-dose-medication]")))
+    .toBe(medications.text.card.removed);
 });
 
 describe("the Dose sheet", () => {
@@ -567,24 +555,6 @@ describe("a new dose's tags", () => {
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await expect.poll(async () => (await doses(device)).length).toBe(0);
   });
-
-  test("go on a new medication's dose, not on the medication", async () => {
-    const device = await open({
-      url: `${TIMELINE_URL}/new/dose`,
-      empty: true,
-      fixtures: [RECIPIENT, URGENT],
-    });
-    await userEvent.fill(
-      await found(() => SHEET()?.querySelector<HTMLInputElement>('input[name="name"]')),
-      "Ibuprofen",
-    );
-    await holdTags({ picked: ["Urgent"] });
-    await userEvent.click(SUBMIT());
-    await expect.poll(SHEET).toBeNull();
-    const [dose] = await doses(device);
-    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${dose!.id}: Urgent`]);
-    expect(await device.query("SELECT id FROM record_tag WHERE medication_id IS NOT NULL")).toEqual([]);
-  });
 });
 
 describe("the Dose sheet's + New medication", () => {
@@ -617,7 +587,7 @@ describe("the Dose sheet's + New medication", () => {
     { id: "ibuprofen", substance: "Ibuprofen", reaction: null, severity: "severe" },
   ])!;
 
-  test("is the last choice; it shows the name, the dose and the type (Prescription); the amount follows the dose until typed; switching to a medication and back leaves the amount empty, with the dose field, not the discarded dose; an empty name is refused on its field, and nothing is written", async () => {
+  test("is the last choice; it shows the name, the dose and the type (Prescription); the amount follows the dose until typed; switching to a medication and back leaves the amount empty, with the dose field, not the discarded dose; an empty name is refused on its field, and nothing is written; then Log dose adds the medication (as needed, current) with its Started entry and the dose, in that order, queued; no dose warning asks first", async () => {
     const device = await open({ query: "?kind=dose" });
     await openDoseSheet();
     const choices = [...SHEET()!.querySelectorAll('input[name="medicationId"]')];
@@ -654,33 +624,11 @@ describe("the Dose sheet's + New medication", () => {
     await userEvent.fill(AMOUNT(), "1 tablet");
     await userEvent.fill(await found(NEW_DOSE), "3 tablets");
     expect(AMOUNT().value).toBe("1 tablet");
-  });
 
-  test("a picked name matching an allergy warns, without blocking, and the pick fills the name only", async () => {
-    await open({
-      query: "?kind=dose",
-      fixtures: [doseWorld(), allergy({ substance: "Ibuprofen", severity: "severe" })],
-    });
-    await pickNew();
-    await userEvent.click(await found(NAME));
-    expect(document.querySelector('[role="listbox"]')).toBeNull();
-    await userEvent.keyboard("ibu");
-    const option = page.getByRole("option", { name: "Ibuprofen (Advil, Motrin)", exact: true });
-    await expect.element(option).toBeVisible();
-    expect(SHEET()?.textContent).not.toContain(IBUPROFEN_WARNING);
-    await userEvent.click(option);
-    await expect.poll(() => NAME()?.value).toBe("Ibuprofen (Advil, Motrin)");
-    await expect.poll(() => SHEET()!.textContent).toContain(IBUPROFEN_WARNING);
-    expect(NAME()?.getAttribute("aria-invalid")).not.toBe("true");
-    expect(NEW_DOSE()?.value).toBe("");
-    expect(AMOUNT().value).toBe("");
-  });
-
-  test("Log dose adds the medication (as needed, current) with its Started entry and the dose, in that order, queued; no dose warning asks first", async () => {
-    const device = await open({ query: "?kind=dose" });
-    await pickNew();
+    // Named, then Log dose.
     await userEvent.fill(await found(NAME), "Ibuprofen");
     await userEvent.fill(await found(NEW_DOSE), "2 tablets");
+    await userEvent.fill(AMOUNT(), "2 tablets");
     await userEvent.click(await found(() => radio("type", "Over the counter")));
     await userEvent.fill(NOTE(), "For a headache");
     await userEvent.click(SUBMIT());
@@ -701,6 +649,26 @@ describe("the Dose sheet's + New medication", () => {
     expect(queued.slice(-3)).toEqual([medication!.id, changeId, logged[0]!.id]);
 
     await expect.poll(() => rowWith("Ibuprofen: Given 2 tablets")).toBeTruthy();
+  });
+
+  test("a picked name matching an allergy warns, without blocking, and the pick fills the name only", async () => {
+    await open({
+      query: "?kind=dose",
+      fixtures: [doseWorld(), allergy({ substance: "Ibuprofen", severity: "severe" })],
+    });
+    await pickNew();
+    await userEvent.click(await found(NAME));
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    await userEvent.keyboard("ibu");
+    const option = page.getByRole("option", { name: "Ibuprofen (Advil, Motrin)", exact: true });
+    await expect.element(option).toBeVisible();
+    expect(SHEET()?.textContent).not.toContain(IBUPROFEN_WARNING);
+    await userEvent.click(option);
+    await expect.poll(() => NAME()?.value).toBe("Ibuprofen (Advil, Motrin)");
+    await expect.poll(() => SHEET()!.textContent).toContain(IBUPROFEN_WARNING);
+    expect(NAME()?.getAttribute("aria-invalid")).not.toBe("true");
+    expect(NEW_DOSE()?.value).toBe("");
+    expect(AMOUNT().value).toBe("");
   });
 
   test("the notice reads Added <name> once the sheet closes; Add details opens its edit sheet, over the list it's now on", async () => {
@@ -727,10 +695,10 @@ describe("the Dose sheet's + New medication", () => {
     expect([...document.querySelectorAll("main [data-medication-name]")].map(plain)).toContain("Ibuprofen");
   });
 
-  test("with no medications, the sheet opens on the new medication's fields and logs the first dose", async () => {
+  test("with no medications, the sheet opens on the new medication's fields and logs the first dose; a new dose's tags go on it, not on the medication", async () => {
     const device = await open({
       url: `${TIMELINE_URL}/new/dose`,
-      fixtures: [RECIPIENT, MORNING, EVENING],
+      fixtures: [RECIPIENT, MORNING, EVENING, tag("Urgent")],
       empty: true,
     });
     await expect.poll(() => SHEET()?.querySelector<HTMLInputElement>('input[name="name"]')).toBeTruthy();
@@ -742,10 +710,14 @@ describe("the Dose sheet's + New medication", () => {
       .toBe(NEW);
     await expect.poll(() => SHEET()?.querySelector("[data-no-medications]")).toBeTruthy();
     await userEvent.fill(await found(NAME), "Ibuprofen");
+    await holdTags({ picked: ["Urgent"] });
     await userEvent.click(SUBMIT());
     await expect.poll(SHEET).toBeNull();
     const [medication] = await added(device);
     expect((await doses(device)).map((d) => d.medicationId)).toEqual([medication!.id]);
+    const [dose] = await doses(device);
+    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${dose!.id}: Urgent`]);
+    expect(await device.query("SELECT id FROM record_tag WHERE medication_id IS NOT NULL")).toEqual([]);
     await expect.poll(() => TOAST()?.textContent).toContain("Added Ibuprofen");
   });
 });

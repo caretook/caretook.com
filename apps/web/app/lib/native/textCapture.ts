@@ -1,0 +1,316 @@
+// Reading printed text with the phone (ios/App/App/TextCapture.swift, and
+// Android's TextCapturePlugin): the live camera, a photo or a PDF in, lines of
+// text and barcodes out (and a seam for a phone's own model to sort them). It knows
+// nothing of what is read for. Screens call this, never the plugin.
+//
+// Nothing here logs what was read: an answer can be a label's text. A failure is its kind.
+
+import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/domain";
+
+import { level } from "@caretook/data/domain";
+
+import { errorKind } from "../scan/barcode";
+import { isNativeApp } from "./platform";
+
+/** Why a capture didn't start, or ended by itself. */
+export type CaptureFailure =
+  | "cameraDenied"
+  | "cameraRestricted"
+  | "unsupported"
+  /** The app went to the background. */
+  | "left"
+  /** Stopped before it had started. */
+  | "stopped"
+  | "failed";
+
+/** A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. */
+export type StillText = ScanText & { pages: number; pagesRead: number };
+
+/**
+ * Which reader read, for a recording's header: the phone's system and model, the reading's level, and the camera's
+ * window in points with how many pixels a point is. Nothing of what was read. An older app's gives none.
+ */
+export type CaptureReader = {
+  system?: string;
+  phone?: string;
+  level?: "fast" | "accurate";
+  frame?: { width: number; height: number };
+  scale?: number;
+  /** The languages the reader was asked to read, as the phone names them ("en-US"). */
+  languages?: string[];
+};
+
+/** A language the phone's reader can be asked for. */
+export type ReadLanguage = "en" | "es";
+/**
+ * The languages a scan reads in, by the person's language setting and nothing else: English alone for English;
+ * for Spanish, English and Spanish (most labels, lists and reports here are in English). Never guessed from
+ * what is scanned.
+ */
+export const languagesFor = (setting: string | undefined): ReadLanguage[] =>
+  setting?.toLowerCase().startsWith("es") ? ["en", "es"] : ["en"];
+/** `languagesFor` the language on screen (`<html lang>`, which in the app is the setting's). */
+const asked = () => languagesFor(globalThis.document?.documentElement.lang);
+
+/** What a phone's model is asked for. */
+export type SortField = { key: string; hint: string };
+export type Sorted = { values: Record<string, string> } | { failed: string };
+
+type Failed = { failed: string };
+type Seen = { lines: ScanLine[]; barcodes: ScanBarcode[] };
+type Handle = { remove(): Promise<void> };
+type TextCapturePlugin = {
+  available(): Promise<{ camera: boolean; model: boolean } & CaptureReader>;
+  start(options: {
+    window: ScanBox;
+    fast: boolean;
+    languages: ReadLanguage[];
+  }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
+  place(options: { window: ScanBox }): Promise<void>;
+  stop(): Promise<void>;
+  hold(): Promise<void>;
+  resume(): Promise<void>;
+  photo(): Promise<{ data: string; width: number; height: number } | Failed>;
+  readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
+  readPdf(options: {
+    data: string;
+    fast: boolean;
+    languages: ReadLanguage[];
+  }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
+  openSettings(): Promise<void>;
+  buzz(): Promise<void>;
+  sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
+  addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
+  addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
+};
+
+/** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+let plugin: Promise<{ TextCapture: TextCapturePlugin }> | undefined;
+const loadCapture = () =>
+  (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    TextCapture: registerPlugin<TextCapturePlugin>("TextCapture"),
+  })));
+
+const FAILURES: readonly string[] = [
+  "cameraDenied",
+  "cameraRestricted",
+  "unsupported",
+  "left",
+  "stopped",
+] satisfies CaptureFailure[];
+const failureOf = (why: string): CaptureFailure =>
+  FAILURES.includes(why) ? (why as CaptureFailure) : "failed";
+
+/**
+ * What this phone can do: read live with its camera, and sort text with a model
+ * of its own. Neither on the web, or on a phone too old for its reader.
+ */
+export async function captureAbility(): Promise<{ camera: boolean; model: boolean } & CaptureReader> {
+  if (!isNativeApp()) return { camera: false, model: false };
+  try {
+    return await (await loadCapture()).TextCapture.available();
+  } catch {
+    // An app from before the reader was in it.
+    return { camera: false, model: false };
+  }
+}
+
+/** Can this phone scan? */
+export const canCapture = async () => (await captureAbility()).camera;
+
+/** Rises with each start and stop, so a start still on its way knows it is over. */
+let turn = 0;
+let listeners: Handle[] = [];
+
+const dropListeners = () => {
+  for (const handle of listeners.splice(0)) void handle.remove();
+};
+
+/**
+ * Start the live camera behind the page, in `window` (the page's points; the
+ * page must be see-through there). Answers once it runs, or with why not.
+ * `onText`: everything in view, at most ten times a second. `onEnded`: it
+ * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
+ */
+export async function startCapture({
+  window,
+  fast = false,
+  onText,
+  onEnded,
+}: {
+  window: ScanBox;
+  /** The quicker, rougher reading. */
+  fast?: boolean;
+  onText: (text: ScanText) => void;
+  onEnded: (why: CaptureFailure) => void;
+}): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
+  if (!isNativeApp()) return { failed: "unsupported" };
+  const mine = ++turn;
+  const live = () => mine === turn;
+  try {
+    const { TextCapture } = await loadCapture();
+    const added = await Promise.all([
+      TextCapture.addListener("text", (seen) => live() && onText(seen)),
+      TextCapture.addListener("ended", ({ why }) => {
+        if (!live()) return;
+        turn++;
+        dropListeners();
+        onEnded(failureOf(why));
+      }),
+    ]);
+    if (!live()) {
+      for (const handle of added) void handle.remove();
+      return { failed: "stopped" };
+    }
+    dropListeners();
+    listeners = added;
+    const answer = await TextCapture.start({ window, fast, languages: asked() });
+    if (!live()) return { failed: "stopped" };
+    if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
+    turn++;
+    dropListeners();
+    return { failed: failureOf(answer.failed) };
+  } catch {
+    if (live()) dropListeners();
+    return { failed: live() ? "failed" : "stopped" };
+  }
+}
+
+/** This app's page in the phone's settings, where a refused camera is turned on. */
+export async function openPhoneSettings(): Promise<void> {
+  if (isNativeApp()) await (await loadCapture()).TextCapture.openSettings();
+}
+
+/** One short buzz in the hand. Nothing on a phone, or in an app, that has none. */
+export async function buzz(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await (await loadCapture()).TextCapture.buzz();
+  } catch (error) {
+    // An app from before it could, say. The screen says the same as the buzz.
+    console.warn("The phone didn't buzz", errorKind(error));
+  }
+}
+
+/**
+ * Hold the camera's picture still, reading nothing, or let it run again. An app from before it could does
+ * neither: the page stops listening all the same.
+ */
+export async function holdCapture(held: boolean): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    const { TextCapture } = await loadCapture();
+    await (held ? TextCapture.hold() : TextCapture.resume());
+  } catch (error) {
+    console.warn("The camera's picture wasn't held", errorKind(error));
+  }
+}
+
+/**
+ * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
+ * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
+ * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
+ */
+export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const taken = await (await loadCapture()).TextCapture.photo();
+    if ("failed" in taken) {
+      // A capture the camera refused is told apart from "no still here" (`none`), by its kind alone.
+      if (taken.failed !== "none") console.warn("The camera gave no still", failureOf(taken.failed));
+      return null;
+    }
+    if (!taken.data) return null;
+    const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
+    return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
+  } catch (error) {
+    // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
+    console.warn("The camera gave no still", errorKind(error));
+    return null;
+  }
+}
+
+/** Keep the camera where the page shows it, as the screen turns or resizes. */
+export async function placeCapture(window: ScanBox): Promise<void> {
+  if (isNativeApp()) await (await loadCapture()).TextCapture.place({ window });
+}
+
+/** Stop the camera; what it saw is dropped. Safe at any time, a start still on its way included. */
+export async function stopCapture(): Promise<void> {
+  turn++;
+  dropListeners();
+  if (isNativeApp()) await (await loadCapture()).TextCapture.stop();
+}
+
+const base64Of = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).replace(/^[^,]*,/, ""));
+    reader.onerror = () => reject(new Error("unreadable"));
+    reader.readAsDataURL(blob);
+  });
+
+type ReadStill = { text: StillText } | { failed: true };
+
+/** A picture's lines as the phone's reader gives them, not yet turned level; null when it can't be read. */
+export async function readPictureLines(data: string, fast = false): Promise<Seen | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const { TextCapture } = await loadCapture();
+    const read = await TextCapture.readPicture({ data, fast, languages: asked() });
+    return "failed" in read ? null : read;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A photo's text, read on the phone; nothing is kept. `again`: given the first reading's lines, it may answer
+ * with the page's lines read another way (its small print in bands, `pageStrips.ts`), which then stand.
+ */
+export async function readPicture(
+  file: Blob,
+  fast = false,
+  again?: (first: readonly ScanLine[]) => Promise<ScanLine[] | null>,
+): Promise<ReadStill> {
+  const read = await readPictureLines(await base64Of(file).catch(() => ""), fast);
+  if (!read) return { failed: true };
+  const lines =
+    (await again?.(read.lines).catch((error: unknown) => {
+      console.warn("A photo's second reading failed", errorKind(error));
+      return null;
+    })) ?? read.lines;
+  return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
+}
+
+/** A PDF's text, its first pages only, read on the phone; nothing is kept. */
+export async function readPdf(file: Blob, fast = false): Promise<ReadStill> {
+  if (!isNativeApp()) return { failed: true };
+  try {
+    const { TextCapture } = await loadCapture();
+    const read = await TextCapture.readPdf({ data: await base64Of(file), fast, languages: asked() });
+    return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
+  } catch {
+    return { failed: true };
+  }
+}
+
+/** How long the phone's model may take. */
+export const SORT_LIMIT_MS = 4000;
+
+/** The phone's own model's answer for each field, or why there is none. Nothing leaves the phone. */
+export async function sortText(fields: readonly SortField[], text: string): Promise<Sorted> {
+  if (!isNativeApp()) return { failed: "unavailable" };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Sorted>((resolve) => {
+    timer = setTimeout(() => resolve({ failed: "timeout" }), SORT_LIMIT_MS);
+  });
+  const asked = loadCapture().then(({ TextCapture }) => TextCapture.sortText({ fields: [...fields], text }));
+  try {
+    return await Promise.race([asked, late]);
+  } catch {
+    return { failed: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

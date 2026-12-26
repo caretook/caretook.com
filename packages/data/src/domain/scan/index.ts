@@ -1,0 +1,100 @@
+// Reading printed text into a draft: what a scan looks for (a target), the lines
+// it gathers and how sure it is. Pure: no camera, no list, no screen.
+export {
+  type Cued,
+  type CueState,
+  cueFor,
+  cueStep,
+  FAR_AFTER_MS,
+  hasEnough,
+  needsTurn,
+  NOT_CUED,
+  readOn,
+  type ScanCue,
+  STOP_AGAIN_AFTER_MS,
+  TURN_AFTER_MS,
+  TURN_SHOWS_MS,
+  turnHelps,
+} from "./enough";
+export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+export {
+  forgetScanText,
+  type Gathered,
+  gatheredLines,
+  gatherLines,
+  NOTHING_GATHERED,
+  NOTHING_NUMBERED,
+  type Numbered,
+  type SeenLine,
+  rowsApart,
+  scanMemo,
+  withIds,
+} from "./gatherLines";
+export { type ListedField } from "./medicationListRules";
+export { medicationListTarget, weighList } from "./medicationListTarget";
+export {
+  medicationTarget,
+  type ScannedField,
+  type ScannedMedication,
+  type ScannedProduct,
+  weighLabel,
+} from "./medicationTarget";
+export { type PageRow, pageRows } from "./pageRows";
+export { PASTED_MAX, pastedText } from "./pastedText";
+export { directionsInDoubt, printedDay } from "./medicationRules";
+export { fieldsToAsk, keepRead } from "./provenance";
+export { type ScanLanguage, scanLanguagesFor } from "./words";
+export {
+  type CutEnds,
+  cutEnds,
+  cutParts,
+  FILL_FIRST,
+  type KnowsWord,
+  level,
+  type ScanBarcode,
+  type ScanBox,
+  type ScanCandidate,
+  type ScanLine,
+  scanLinesText,
+  type ScanText,
+  scanTokens,
+  withEdges,
+} from "./scanText";
+export {
+  fill,
+  type Filled,
+  filledReading,
+  finalReading,
+  settle,
+  type Settled,
+  settledReading,
+} from "./settle";
+export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
+export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
+export {
+  contactsTarget,
+  isContactKind,
+  isPlaceContact,
+  type ScannedContact,
+  weighContacts,
+} from "./contactsTarget";
+export { joinStrips, type ScanStrip } from "./joinStrips";
+export { labDay, labDaySaid, type LabKey, readLabReport } from "./labRules";
+export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
+export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";
+export {
+  DISPLAY_FIELDS,
+  DISPLAY_RANGES,
+  DISPLAY_TEMPERATURES,
+  DISPLAY_WEIGHTS,
+  type DisplayField,
+  type DisplayKind,
+  type DisplayUnit,
+  DISPLAY_ASKS,
+  displayKind,
+  kindAnswersAgree,
+  displayReadings,
+  nameAnswer,
+  nameDisplay,
+} from "./displayNamer";

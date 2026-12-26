@@ -1,0 +1,854 @@
+import type { DeviceOptions } from "../../../../../test/device";
+import type { FixtureLabel } from "@caretook/data/scan-labels";
+
+import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { renderWithDevice } from "../../../../../test/device";
+import { allergy } from "../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../test/found";
+import { pasteText } from "../../../../../test/pasteText";
+import { scanClock } from "../../../../../test/scanClock";
+import { capture, onPhone } from "../../../../../test/standInCapture";
+import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { markAdded, dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
+import {
+  dialogButton,
+  field,
+  FORM,
+  formTabMarker,
+  LIST,
+  MEDICATION_ROUTES,
+  pickerChip,
+  pickerInput,
+  SHEET,
+  showFormTab,
+  submit,
+  world,
+} from "./medicationWorld";
+
+vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => ({
+  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
+}));
+vi.mock("capacitor-secure-storage-plugin", () => ({
+  SecureStoragePlugin: {
+    get: () => Promise.reject(new Error("Item with given key does not exist")),
+    keys: () => Promise.resolve({ value: [] }),
+  },
+}));
+// The phone's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+
+// Scan label on Add medication: a made-up label in front of a stand-in camera
+// fills the form, marked, and nothing is written until Save. What each label
+// says is the rules' own test's (packages/data/src/domain/scan).
+
+const label = (id: string) => SCAN_LABELS.find((one) => one.id === id)!;
+/** A label with these lines more. */
+const withLines = (id: string, ...lines: string[]): Pick<FixtureLabel, "lines"> => ({
+  lines: [...label(id).lines, ...lines.map((text) => ({ text, size: "body" as const }))],
+});
+const open = async (options: Partial<DeviceOptions> = {}) => {
+  onPhone();
+  const device = await renderWithDevice({
+    route: MEDICATION_ROUTES,
+    url: `${LIST}/new`,
+    role: "caretaker",
+    fixtures: [world()],
+    ...options,
+  });
+  return device;
+};
+const scanButton = () => page.getByRole("button", { name: "Scan", exact: true });
+const read = () => document.querySelectorAll('[data-scan-field="read"]').length;
+/** Scans what the camera is shown until `fields` have ticked, then Done. */
+const scan = async (fields: number, ...shown: Parameters<typeof capture.show>) => {
+  await userEvent.click(scanButton());
+  await expect.poll(() => capture.running).toBe(true);
+  // A barcode's table may still be on its way: what's in view is said again, as the camera does.
+  await expect.poll(() => (capture.show(...shown), read())).toBe(fields);
+  await userEvent.click(page.getByRole("button", { name: "Done" }));
+  await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
+  await toForm();
+};
+/** A label scanned into an empty form stops at its quick check: "More details" is the way on to the form. */
+const toForm = async () => {
+  const more = document.querySelector<HTMLElement>("[data-scan-more]");
+  if (!more) return;
+  await userEvent.click(more);
+  await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
+};
+const marked = () =>
+  [...(FORM()?.querySelectorAll<HTMLElement>("[data-scanned]") ?? [])].map(
+    (one) => one.querySelector<HTMLElement>("[name]")?.getAttribute("name") ?? "?",
+  );
+const scheduleIs = () => FORM()?.querySelector<HTMLInputElement>('[name="scheduleType"]:checked')?.value;
+const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
+  device.query<Record<string, unknown>>("SELECT * FROM medication WHERE name = ?", [name]);
+
+let clock: ReturnType<typeof scanClock>;
+beforeEach(() => {
+  capture.reset();
+  clock = scanClock();
+});
+
+// The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
+describe("one scan after another, where the frame offers Jot", () => {
+  const inScan = (name: string) =>
+    page
+      .elementLocator(document.querySelector("[data-scan-screen]")!)
+      .getByRole("button", { name, exact: true });
+  const waiting = () => scansNow().filter((one) => one.found);
+  const offered = () => {
+    onTestFinished(offerQuickEntry(true));
+    onTestFinished(dropWaitingScans);
+    onTestFinished(closeQuickEntry);
+  };
+  /** Two bottles scanned from the Add medication form, and Done. */
+  const scanTwo = async () => {
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    await expect.poll(() => (capture.show(label("B")), read())).toBeGreaterThan(5);
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+  };
+
+  test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await expect.element(inScan("Done, scan another")).toBeEnabled();
+    await userEvent.click(inScan("Done"));
+    await found(() => document.querySelector("[data-scan-more]"));
+    expect(waiting()).toEqual([]);
+    expect(quickEntryIsOpen()).toBe(false);
+  });
+
+  test("two bottles wait in Jot, which opens over the form; once they are added there and Jot is closed, the untouched form closes", async () => {
+    offered();
+    const device = await open();
+    await scanTwo();
+    // No check of the form's own: both are Jot's lines, and the form is where it was, under Jot.
+    expect(document.querySelector("[data-scan-more]")).toBeNull();
+    expect(waiting().map((one) => one.as)).toEqual(["medicationLabel", "medicationLabel"]);
+    expect(quickEntryIsOpen()).toBe(true);
+    expect(FORM()).not.toBeNull();
+    // Added in Jot, as its "Check 2" does, and Jot closed.
+    for (const one of waiting()) markAdded(one.id, { id: `made-up-${one.id}`, label: "Added" });
+    closeQuickEntry();
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+  });
+
+  /** Jot's sheet, closed, has gone from over the form. */
+  const jotGone = () => waitUntil(() => !!FORM() && !FORM()!.closest("[inert]"), "Jot's sheet to go");
+
+  test("the form stays while its scans still wait", async () => {
+    offered();
+    await open();
+    await scanTwo();
+    closeQuickEntry();
+    await jotGone();
+    expect(waiting().length).toBe(2);
+  });
+
+  test("a form with the person's own words in it stays after its scans are added", async () => {
+    offered();
+    await open();
+    await userEvent.fill(await found(() => field("name")), "Made-up medicine");
+    await userEvent.keyboard("{Escape}");
+    await scanTwo();
+    for (const one of waiting()) markAdded(one.id, { id: `made-up-${one.id}`, label: "Added" });
+    closeQuickEntry();
+    await jotGone();
+    expect(field("name")?.value).toBe("Made-up medicine");
+  });
+
+  // The user, on the phone, 2026-12-25, from this door: "it jammed up after 5 readings and wouldn't scan
+  // anymore" (B-3834).
+  /** Label A's bottle with these changes: another medicine or number, rows turned out of view. */
+  const bottle = ({ drug, rx, without = [] }: { drug?: string; rx?: string; without?: string[] }) => ({
+    lines: label("A")
+      .lines.map((line) =>
+        drug && line.text.startsWith("LISINOPRIL")
+          ? { ...line, text: drug }
+          : rx && line.text.startsWith("Rx#")
+            ? { ...line, text: `Rx# ${rx}` }
+            : line,
+      )
+      .filter((line) => !without.some((start) => line.text.startsWith(start))),
+  });
+  const fieldSays = (name: string) =>
+    [...document.querySelectorAll("[data-scan-field]")].find((one) => one.textContent.startsWith(name))
+      ?.textContent ?? "";
+  /** Label A's bottle scanned from the form and kept, the camera on for the next. */
+  const keepFirst = async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+  };
+
+  test("a scan that says to stop while it is being handed over leaves the camera running for the next", async () => {
+    offered();
+    await open();
+    // The phone's answer to the hand-over's one question comes when the test says.
+    let answer = () => {};
+    capture.sort = () => new Promise((resolve) => (answer = () => resolve({ failed: "unavailable" })));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    // Long enough for a scan still reading to say it has enough.
+    await clock.passes(3500);
+    answer();
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    expect(capture.held).toBe(false);
+    await expect
+      .poll(() => (capture.show(bottle({ drug: "METFORMIN 500 MG TABLET", rx: "6104555" })), read()))
+      .toBe(9);
+  });
+
+  test("ten bottles in a row are ten scans", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    for (let nth = 1; nth <= 10; nth++) {
+      const next = bottle({
+        drug: nth % 2 ? "LISINOPRIL 10 MG TABLET" : "METFORMIN 500 MG TABLET",
+        rx: `61044${10 + nth}`,
+      });
+      await expect.poll(() => (capture.show(next), read())).toBe(9);
+      expect(fieldSays("Rx number")).toContain(`61044${10 + nth}`);
+      await userEvent.click(inScan("Done, scan another"));
+      await expect.poll(() => waiting().length).toBe(nth);
+      expect(capture.held).toBe(false);
+    }
+  });
+
+  test("a view emptied between two bottles lets the next one in, though the camera says so once", async () => {
+    await keepFirst();
+    capture.show();
+    // Gone: the way on for a bottle taken for the last one is no longer offered.
+    await found(() => document.querySelector("[data-scan-it]"));
+    await waitUntil(() => !document.querySelector("[data-scan-it]"), "the last bottle to count as gone");
+    // The same medicine and strength, its number turned away: nothing on it says it is another bottle.
+    capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+  });
+
+  test("the next bottle of the same medicine and strength is read after a moment, its number not in view yet", async () => {
+    await keepFirst();
+    capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+    expect(document.querySelector("[data-scan-it]")).toBeNull();
+    await expect
+      .poll(() => (capture.show(bottle({ rx: "6104555" })), fieldSays("Rx number")))
+      .toContain("6104555");
+    expect(fieldSays("Name")).toContain("Lisinopril");
+  });
+
+  test("the last bottle read again after that moment is wiped once its number says so, and the screen says it is kept", async () => {
+    await keepFirst();
+    capture.show(bottle({ without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+    capture.show(label("A"));
+    await expect.poll(read).toBe(0);
+    await found(() => document.querySelector("[data-scan-it]"));
+  });
+
+  test("the last bottle's number alone in view is still the last bottle, however long: it is not read again", async () => {
+    await keepFirst();
+    // Two short rows: a lone row would look cut by the edge of view, and its number is then not taken.
+    capture.show({ lines: [{ text: "Rx# 6104427" }, { text: "QTY: 30" }] });
+    // Longer than an emptied view takes to count.
+    await clock.passes(2200);
+    capture.show(label("A"));
+    for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
+    expect(read()).toBe(0);
+    expect(document.querySelector("[data-scan-it]")).not.toBeNull();
+  });
+
+  test("the last bottle, still in view a moment, lends the next one nothing", async () => {
+    await keepFirst();
+    // Its number turned away, it is nobody's yet; then the next bottle, with no gap between.
+    capture.show(bottle({ without: ["Rx#"] }));
+    // Nothing shows while it is nobody's: a few reads go by.
+    await clock.passes(700);
+    const next = {
+      lines: [
+        { text: "MAPLE EXAMPLE PHARMACY" },
+        { text: "Rx# 6104555" },
+        { text: "METFORMIN 500 MG TABLET" },
+        { text: "QTY: 60" },
+      ],
+    };
+    await expect.poll(() => (capture.show(next), fieldSays("Name"))).toContain("Metformin");
+    await expect.poll(() => fieldSays("Rx number")).toContain("6104555");
+    // Nothing of the last one's: its directions and its strength were never this bottle's.
+    expect(fieldSays("Directions")).not.toContain("TAKE");
+    expect(fieldSays("Strength")).toContain("500 mg");
+    expect(document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length).toBe(
+      0,
+    );
+  });
+});
+
+describe("Scan label", () => {
+  /** Scans label A into an empty form: its quick check is up. */
+  const check = async () => {
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await found(() => document.querySelector("[data-scan-more]"));
+  };
+  const value = (key: string) => document.querySelector<HTMLElement>(`[data-scan-value="${key}"]`);
+  /** A button of the check: the sheet under it has an Add medication and a Cancel of its own. */
+  const inCheck = (name: string) =>
+    page
+      .elementLocator(document.querySelector("[data-scan-review]")!)
+      .getByRole("button", { name, exact: true });
+  /** What the check added: the group already has one Lisinopril. */
+  const added = async (
+    device: Awaited<ReturnType<typeof open>>,
+    before: readonly Record<string, unknown>[],
+  ) =>
+    (await saved(device, "Lisinopril")).filter(
+      (one) => !one.deleted_at && !before.some((old) => old.id === one.id),
+    );
+
+  test("a label scanned into an empty form is checked on one screen and added from it, with its Undo", async () => {
+    const device = await open();
+    const before = await saved(device, "Lisinopril");
+    await check();
+
+    await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("Compare with the label, then add.");
+    // One record: nothing to tick, and no headings where nothing is asked.
+    expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
+    expect(document.querySelector("[data-scan-section]")).toBeNull();
+    // The group has it: said over the name, before anything is added twice.
+    expect(document.querySelector("[data-scan-here-line]")?.getAttribute("data-scan-here-line")).toBe("here");
+    expect(document.querySelector('[data-scan-badge="here"]')).toBeNull();
+    expect(value("name")?.textContent).toBe("Lisinopril");
+    expect(value("strength")?.textContent).toContain("10 mg");
+    expect(value("directions")?.textContent).toContain("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
+    expect(value("refillsLeft")?.textContent).toContain("2");
+    // The schedule its directions propose is said under them.
+    expect(document.querySelector("[data-scan-under]")?.textContent).toContain("Schedule:");
+    // The rest is folded under one line.
+    const also = document.querySelector("[data-scan-also]")!;
+    expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Form, /);
+    expect((also as HTMLDetailsElement).open).toBe(false);
+    // None of the label's printed lines are shown: they hold the patient's name.
+    expect(document.querySelector("[data-scan-source]")).toBeNull();
+    expect(await added(device, before)).toEqual([]);
+
+    // A value is fixed with a tap, where it stands.
+    await userEvent.click(await found(() => value("strength")));
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>('[data-scan-row-field="strength"] input'),
+    );
+    // Only the row the value in hand was read from shows, never the patient's; it follows the box in hand.
+    const printed = () => document.querySelector("[data-scan-source]")?.textContent ?? "";
+    await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
+    expect(printed()).not.toContain("SAMPLEWOOD");
+    expect(printed()).not.toContain("TAKE 1 TABLET");
+    const directions = document.querySelector<HTMLElement>('[data-scan-box="directions"]')!;
+    directions.focus();
+    await expect.poll(printed).toContain("ONCE DAILY IN THE MORNING");
+    expect(printed()).not.toContain("LISINOPRIL");
+    // Its row is two lines where the strength's was one: the taller line takes the focus from nobody.
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(directions);
+    expect(printed()).toContain("ONCE DAILY IN THE MORNING");
+    box.focus();
+    await userEvent.fill(box, "20 mg");
+    await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
+    await userEvent.click(inCheck("Add medication"));
+    await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
+
+    const [row] = await added(device, before);
+    expect(row).toMatchObject({
+      strength: "20 mg",
+      form: "tablet",
+      directions: "TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING",
+      refills_left: 2,
+      last_filled_on: "2026-12-04",
+    });
+    // The one action, with its Undo, which takes it back.
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => added(device, before)).toEqual([]);
+  });
+
+  test("a scanned medicine the recipient is allergic to is warned of over its check, until its name says another", async () => {
+    await open({ fixtures: [world(), allergy({ substance: "Lisinopril", severity: "severe" })] });
+    await check();
+    const warning = () => document.querySelector("[data-scan-warning]")?.textContent;
+    await expect.poll(warning).toContain("Lisinopril (severe)");
+    await userEvent.click(await found(() => value("name")));
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>("[data-scan-review] [data-scan-row] input[maxlength]"),
+    );
+    await userEvent.fill(box, "Metformin");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(warning).toBe("");
+    // It warns and blocks nothing.
+    await expect.element(inCheck("Add medication")).toBeEnabled();
+  });
+
+  test("a label that says no refills are left shows the nought, and saves it", async () => {
+    const device = await open();
+    const before = await saved(device, "Lisinopril");
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace(/REFILLS?:? *2/i, "REFILLS: 0"),
+    }));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show({ lines }), read())).toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await found(() => document.querySelector("[data-scan-more]"));
+    expect(value("refillsLeft")?.textContent).toBe("Refills left0");
+    await userEvent.click(inCheck("Add medication"));
+    await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
+    expect((await added(device, before))[0]).toMatchObject({ refills_left: 0 });
+  });
+
+  test("a contact picked by tap alone is the person's: the label fills the form around it, with no check", async () => {
+    await open();
+    await userEvent.click(await found(() => pickerInput("prescriber")));
+    await userEvent.click(await found(() => page.getByRole("option", { name: /Mira Lark/ }).query()));
+    await expect.poll(() => pickerChip("prescriber")).toContain("Dr. Mira Lark");
+
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    expect(document.querySelector("[data-scan-more]")).toBeNull();
+    expect(pickerChip("prescriber")).toContain("Dr. Mira Lark");
+  });
+
+  test("Cancel on the check adds nothing and leaves the form as it was", async () => {
+    const device = await open();
+    const before = await saved(device, "Lisinopril");
+    await check();
+    await userEvent.click(inCheck("Cancel"));
+    await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
+    expect(field("name")?.value).toBe("");
+    expect(await added(device, before)).toEqual([]);
+  });
+
+  test("fills and marks the fields, writes nothing until Save, and keeps what was typed", async () => {
+    const device = await open();
+    await userEvent.fill(await found(() => field("strength")), "10 mg daily");
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await scan(10, withLines("A", "DR. MIRA LARK"));
+
+    expect(field("name")?.value).toBe("Lisinopril");
+    expect(field("strength")?.value).toBe("10 mg daily");
+    expect(field("dose")?.value).toBe("1 tablet");
+    expect(field("form")?.value).toBe("tablet");
+    expect(field("directions")?.value).toBe("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
+    expect(field("refillsLeft")?.value).toBe("2");
+    expect(field("lastFilledOn")?.value).toBe("2026-12-04");
+    expect(scheduleIs()).toBe("scheduled");
+    expect(FORM()?.querySelector('[data-scanned="proposed"]')?.textContent).toContain("Proposed: check it");
+    expect(marked()).toContain("name");
+    expect(marked()).not.toContain("strength");
+    expect(formTabMarker("Details")).toBe("content");
+    expect(formTabMarker("Refills")).toBe("content");
+    // The contact there is, and a new one that isn't written yet.
+    expect(pickerChip("prescriber")).toContain("Dr. Mira Lark");
+    expect(pickerChip("pharmacy")).toContain("Maple Example Pharmacy");
+    const pharmacies = () =>
+      device.query("SELECT id FROM provider WHERE name = 'Maple Example Pharmacy'", []);
+    expect(await pharmacies()).toHaveLength(0);
+    expect(await saved(device, "Lisinopril")).toHaveLength(1);
+
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "Lisinopril")).length).toBe(2);
+    expect(await pharmacies()).toHaveLength(1);
+  });
+
+  // Three letters off: too far for one listed name to be clearly it (one or two would be, `nearDrug`).
+  test("a name on no list fills as read with the nearest to pick, and saves as it stands; other words leave the schedule unknown", async () => {
+    const device = await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text
+        .replace("LISINOPRIL", "HYDRXCHLXRXTHIAZIDE")
+        .replace("10 MG TABLET", "10 MG")
+        .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
+    }));
+    // With no listed name, no row is known to be the medicine's: a strength with no form after it is filled, in
+    // doubt (with one it is the medicine's, B-3721).
+    await scan(7, { lines });
+    expect(field("strength")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("doubt");
+    expect(field("name")?.value).toBe("HYDRXCHLXRXTHIAZIDE");
+    expect(marked()).toContain("name");
+    const offered = () => FORM()?.querySelector("[data-name-read]");
+    expect(offered()?.textContent).toContain("Hydrochlorothiazide");
+    expect(scheduleIs()).toBe("unknown");
+    // One tap takes a pick, and the picks go.
+    await userEvent.click(page.getByRole("button", { name: "Hydrochlorothiazide", exact: true }));
+    expect(field("name")?.value).toBe("Hydrochlorothiazide");
+    await expect.poll(offered).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "Hydrochlorothiazide")).length).toBe(1);
+  });
+
+  // The user, 2026-12-24: "We should flag when we aren't certain not show a green check."
+  // While the camera runs they are still being read: the "?" comes when the scan stops (part 41).
+  test("directions read from rows cut at their start fill as read, still being read in the scan, with a ? in the check and on the form", async () => {
+    await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("TAKE 1 TABLET BY MOUTH", "AKE 1 TABLET BY MOUTH"),
+    }));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')))
+      .not.toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
+    // The check asks of it first, at the value itself.
+    expect(document.querySelector('[data-scan-doubt="directions"]')?.textContent).toBe("Not sure: check it");
+    // What was read clearly stands first; what to check has its own section under it.
+    const sections = [...document.querySelectorAll("[data-scan-section]")].map((one) => one.textContent);
+    expect(sections).toEqual(["Looks right? (8)", "Check these (1)"]);
+    const check = document.querySelector('[data-scan-section="check"]')!;
+    const directions = document.querySelector('[data-scan-value="directions"]')!;
+    expect(check.compareDocumentPosition(directions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await toForm();
+    expect(field("directions")?.value).toBe("AKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
+    const mark = field("directions")?.closest("[data-scanned]");
+    expect(mark?.getAttribute("data-scanned")).toBe("doubt");
+    expect(mark?.textContent).toContain("Not sure: check it");
+    // The name was read whole: no doubt, and the mark every scanned field carries, which calls nothing confirmed.
+    const name = field("name")?.closest("[data-scanned]");
+    expect(name?.getAttribute("data-scanned")).toBe("scanned");
+    expect(name?.textContent).toContain("Scanned: check it");
+    expect(name?.textContent).not.toContain("Not sure");
+    const line = document.querySelector("[data-scan-filled]");
+    expect(line?.textContent).toContain("Filled from your scan: compare with the label.");
+    expect(line?.querySelector(".sr-only")?.textContent).toMatch(/^Filled \d+ fields from your scan/);
+    // The tab that holds the doubt says so, until the person has changed that field.
+    expect(formTabMarker("Details")).toBe("check");
+    expect(formTabMarker("Refills")).toBe("content");
+    expect(formTabMarker("Essentials")).toBeNull();
+    await showFormTab("Details");
+    await userEvent.fill(
+      page.elementLocator(await found(() => field("directions"))),
+      "Take 1 tablet by mouth once daily",
+    );
+    await expect.poll(() => formTabMarker("Details")).toBe("content");
+  });
+
+  test("a name read right that no list holds is kept as read, and Save takes it", async () => {
+    const device = await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("LISINOPRIL", "QWERTYZOL"),
+    }));
+    await scan(8, { lines });
+    expect(field("name")?.value).toBe("QWERTYZOL");
+    expect(FORM()?.querySelector("[data-name-read]")).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "QWERTYZOL")).length).toBe(1);
+  });
+
+  test("a supplement named by a salt's word fills as read; a salt's word alone leaves the box empty and is shown", async () => {
+    await open();
+    const named = (name: string) =>
+      label("A").lines.map((line) => ({ ...line, text: line.text.replace("LISINOPRIL", name) }));
+    await scan(8, { lines: named("MAGNESIUM") });
+    expect(field("name")?.value).toBe("MAGNESIUM");
+    await scan(8, { lines: named("HCL") });
+    expect(field("name")?.value).toBe("");
+    expect(FORM()?.querySelector("[data-name-read]")?.textContent).toContain("HCL");
+  });
+
+  test("a time added by its button stays when the label is scanned again", async () => {
+    await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("ONCE DAILY IN THE MORNING", "TWICE DAILY"),
+    }));
+    await scan(9, { lines });
+    // The button sends no input event: the tap itself is the person's change to the schedule.
+    await userEvent.click(page.getByRole("button", { name: "Add a time" }));
+    const added = page.getByRole("button", { name: "Remove time 1" });
+    await expect.element(added).toBeInTheDocument();
+    await scan(9, { lines });
+    await expect.element(added).toBeInTheDocument();
+  });
+
+  test("a box's barcode fills the name, strength, form and type", async () => {
+    await open();
+    const table = new Blob(["# made up\n55555444\tExampril ER\t25 mg\ttablet\totc\n"]);
+    const real = window.fetch.bind(window);
+    vi.spyOn(window, "fetch").mockImplementation((input, init) =>
+      input === "/barcodes.bin"
+        ? Promise.resolve(new Response(table.stream().pipeThrough(new CompressionStream("gzip"))))
+        : real(input, init),
+    );
+    onTestFinished(() => void vi.restoreAllMocks());
+    await scan(3, undefined, { kind: "ean13", value: "0355555444015" });
+    expect(field("name")?.value).toBe("Exampril ER");
+    expect(field("strength")?.value).toBe("25 mg");
+    expect(field("form")?.value).toBe("tablet");
+    expect(FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value).toBe("otc");
+  });
+
+  test("a second label takes the first one's place, but not a correction", async () => {
+    await open();
+    await scan(10, withLines("A", "DR. MIRA LARK"));
+    await userEvent.fill(await found(() => field("name")), "Lisinopril (mine)");
+    await userEvent.keyboard("{Tab}");
+    await scan(10, label("B"));
+    expect(field("name")?.value).toBe("Lisinopril (mine)");
+    expect(field("strength")?.value).toBe("500 mg");
+    expect(field("rxNumber")?.value).toBe(label("B").fields.rxNumber);
+  });
+
+  test("a type the person chose stays through a second scan", async () => {
+    await open();
+    await scan(10, withLines("A", "DR. MIRA LARK"));
+    await userEvent.click(page.getByRole("radio", { name: "Supplement" }));
+    await scan(10, label("B"));
+    expect(document.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("supplement");
+  });
+
+  test("closing asks, even long after Done", async () => {
+    // The form fills over a second after the tap, as when the phone's model takes its time.
+    capture.sort = async () => {
+      const asked = performance.now();
+      await expect.poll(() => performance.now() - asked).toBeGreaterThan(1200);
+      return { failed: "timeout" };
+    };
+    const device = await open();
+    await scan(9, label("A"));
+    expect(capture.asked).toHaveLength(1);
+    await showFormTab("Refills");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await found(() => dialogButton("Discard"), { message: "Discard changes?" }));
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+  });
+
+  test("shows its button while either scan is switched on, and none with both off", async () => {
+    onTestFinished(clearFlagOverrides);
+    await open();
+    await expect.element(scanButton()).toBeVisible();
+    setFlagOverride("listScan", false);
+    await expect.element(scanButton()).toBeVisible();
+    setFlagOverride("labelScan", false);
+    await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
+    setFlagOverride("listScan", true);
+    await expect.element(scanButton()).toBeVisible();
+  });
+
+  test("a phone too old for it gets the paste button in its place", async () => {
+    capture.can = false;
+    await open();
+    await expect.element(page.getByRole("button", { name: "Paste a list", exact: true })).toBeVisible();
+    expect(scanButton().query()).toBeNull();
+  });
+});
+
+// A whole list, from a photo: the rows are checked, saved together and taken back together.
+const TABLE = MEDICATION_PAGES.find((one) => one.id === "TablePasted")!;
+/** A portal's list, a line under a line, as a camera sees it. */
+const PORTAL = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+const pickPhoto = async () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const files = new DataTransfer();
+  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const reviewRows = () =>
+  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
+    row.getAttribute("data-scan-row"),
+    ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
+  ]);
+const live = (device: Awaited<ReturnType<typeof open>>) =>
+  device.query<{ name: string; status: string }>(
+    "SELECT name, status FROM medication WHERE deleted_at IS NULL AND name IN ('Aspirin', 'Warfarin') ORDER BY name",
+    [],
+  );
+
+describe("a whole list", () => {
+  test("is checked row by row, saved together, and taken back by one Undo", async () => {
+    const device = await open({ fixtures: [world(), allergy({ substance: "Aspirin" })] });
+    const entries = () => device.query("SELECT id FROM timeline_entry WHERE deleted_at IS NULL", []);
+    const before = (await entries()).length;
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
+    // Aspirin has no directions where the others have them, so it opens unticked.
+    await expect.poll(reviewRows).toEqual([
+      ["unticked", "here"],
+      // Its doubt is named: the mark stands where the directions would, so no "Check this row".
+      ["unticked"],
+      ["unticked", "stopped"],
+    ]);
+    expect(await live(device)).toEqual([]);
+    // The one row that matches an allergy on file says so.
+    await expect
+      .poll(
+        () => [...document.querySelectorAll("[data-scan-warning]")].filter((one) => one.textContent).length,
+      )
+      .toBe(1);
+
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(() => live(device))
+      .toEqual([
+        { name: "Aspirin", status: "current" },
+        { name: "Warfarin", status: "discontinued" },
+      ]);
+    // Nothing of the person's was in the form, so the sheet has gone to the list.
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
+    expect(toast.textContent).toContain("2 medications added");
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => live(device)).toEqual([]);
+    expect((await entries()).length).toBe(before);
+  });
+
+  // m405 (b): "Read as" opened the other check from the page again, and what the person had done here was gone.
+  test("Read as another way and back keeps what was ticked and typed here", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(3);
+    const readAs = async (kind: string) => {
+      const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+      await userEvent.click(page.elementLocator(review).getByRole("button", { name: /^Read as/ }));
+      await userEvent.click(
+        await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query()),
+      );
+    };
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
+    await expect.poll(() => reviewRows()[1]?.[0]).toBe("ticked");
+    await readAs("Medicine label");
+    await expect.poll(() => reviewRows().length).toBe(1);
+    await readAs("Medications");
+    await expect.poll(() => reviewRows().length).toBe(3);
+    // What opens ticked stands first.
+    expect(reviewRows().map(([ticked]) => ticked)).toEqual(["ticked", "unticked", "unticked"]);
+    // Left now, there is something to lose: Cancel asks.
+    const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(review).getByRole("button", { name: "Cancel", exact: true }));
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+  });
+
+  test("Read as another way, with rows ticked here: Cancel there asks, for they would go with it", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(3);
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
+    await expect.poll(() => reviewRows()[1]?.[0]).toBe("ticked");
+    const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
+    );
+    await expect.poll(() => reviewRows().length).toBe(1);
+    await userEvent.click(
+      page.elementLocator(await review()).getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+  });
+
+  test("Read as a label from a typed-in form, with rows ticked: the label's check opens, the form isn't filled over them", async () => {
+    await open();
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
+    const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
+    );
+    await expect.poll(() => reviewRows().length).toBe(1);
+    expect(document.querySelector("[data-scan-review]")).not.toBeNull();
+  });
+
+  test("leaves a form the person has typed in open", async () => {
+    const device = await open();
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
+    await expect.poll(async () => (await live(device)).length).toBe(1);
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
+    expect(field("dose")?.value).toBe("1 tablet");
+    expect(field("name")?.value).toBe("");
+  });
+
+  test("can be pasted on the phone too: the camera stops, and the same rows come", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    await expect.poll(() => capture.running).toBe(false);
+    // The phone's own Paste on the sheet's one line: read at once.
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
+    await expect.poll(reviewRows).toEqual([
+      ["unticked", "here"],
+      // Its doubt is named: the mark stands where the directions would, so no "Check this row".
+      ["unticked"],
+      ["unticked", "stopped"],
+    ]);
+  });
+
+  test("seen by the camera is named a list or report, for a photo, and fills nothing", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(
+        () => (capture.show({ lines: PORTAL.lines }), !!document.querySelector('[data-scan-kind="page"]')),
+      )
+      .toBe(true);
+    await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
+  });
+});

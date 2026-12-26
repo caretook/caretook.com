@@ -153,7 +153,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   });
 
   return (
-    <Page className="print:p-0">
+    <Page width="frame" className="print:p-0">
       <BackLink
         to={live.back.to}
         label={live.back.label}
@@ -170,6 +170,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
       <div className="space-y-4 print:hidden">
         <EntryPageHeader
           live={live}
+          text={printed.text}
           groupId={groupId}
           heading={heading}
           title={title}

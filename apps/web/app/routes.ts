@@ -12,6 +12,7 @@ import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
 import { profileRoutes } from "./routes/app/groups/profile/routes";
 import { providerRoutes } from "./routes/app/groups/providers/routes";
+import { reminderRoutes } from "./routes/app/groups/reminders/routes";
 import { searchRoutes } from "./routes/app/groups/search/routes";
 import { setupRoutes } from "./routes/app/groups/setup/routes";
 import { groupSettingsRoutes } from "./routes/app/groups/settings/routes";
@@ -56,6 +57,7 @@ const appRoutes = [
         ...jotRoutes,
         ...welcomeRoutes,
         ...labResultRoutes,
+        ...reminderRoutes,
       ]),
       ...newGroupRoutes,
     ]),
@@ -104,13 +106,20 @@ const webRoutes = [
 // Native-only: the bundled app has no marketing site, so "/" goes straight to /app.
 const nativeRoutes = [index("routes/native-index.tsx")];
 
+// A check build (scripts/build/native.mjs --label-check) opens on the scan's own check; no other build has it.
+const checkRoutes = [index("routes/dev/scan-check/route.tsx")];
+
 // The web-only routes sit in a pathless layout whose middleware adds the
 // security headers to resource routes (routes/web/route.ts; documents get them
 // in entry.server.tsx).
-export const composeRoutes = (native: boolean) =>
+export const composeRoutes = (native: boolean, labelCheck = false) =>
   [
-    ...(native ? nativeRoutes : [layout("routes/web/route.ts", { id: "web" }, webRoutes)]),
+    ...(native
+      ? labelCheck
+        ? checkRoutes
+        : nativeRoutes
+      : [layout("routes/web/route.ts", { id: "web" }, webRoutes)]),
     ...appRoutes,
   ] satisfies RouteConfig;
 
-export default composeRoutes(isNative);
+export default composeRoutes(isNative, process.env.LABEL_CHECK === "1");

@@ -3,7 +3,15 @@ import type { ProviderType } from "../providers/provider";
 
 import { MEDICATION_LIMITS } from "../medications/medication";
 import { isPracticeType, PROVIDER_LIMITS } from "../providers/provider";
-import { trimEndChars } from "../../../domain/core/trimChars";
+import {
+  capitalize,
+  joinRaw,
+  LEADING,
+  medicationParts,
+  type Word,
+  wordsIn,
+} from "../../../domain/medications/medicationWords";
+import { SPECIALTY_WORDS } from "../../../domain/providers/specialtyWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { openingNewItem, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { quickEntryKind } from "../../../i18n/en/labels/assistant";
@@ -45,30 +53,6 @@ export type NewItemDraft = NewMedicationDraft | NewProviderDraft;
 /** A practice or pharmacy a new clinician can be "at". */
 type Practice = { id: string; name: string; type: ProviderType };
 
-type Word = { raw: string; lower: string; w: string };
-
-/** The punctuation dropped from a word's end. */
-const CLOSING = `)"'”’].,!?:;`;
-
-const wordsIn = (text: string): Word[] =>
-  text
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((raw) => ({
-      raw,
-      lower: trimEndChars(raw.toLowerCase().replace(/^[("'“‘[]+/, ""), CLOSING),
-      w: vocabularyWord(raw),
-    }));
-
-const LEADING = new Set(["a", "an", "the"]);
-
-const joinRaw = (words: readonly Word[]) =>
-  words
-    .map((w) => w.raw)
-    .join(" ")
-    .replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, "");
-
-const capitalize = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 /** "dr kim" → "Dr Kim"; a name typed with capitals stays as typed. */
 const titleCase = (text: string) =>
   text === text.toLowerCase()
@@ -82,89 +66,12 @@ const orNull = (text: string, max: number) => (text ? clip(text, max) : null);
 // Medications
 // ---------------------------------------------------------------------------
 
-const UNITS = "mg|mcg|µg|ug|g|gm|ml|mls|units?|iu|meq|%";
-/** A unit, maybe per volume: "mg", "units/ml", "mg/5ml". */
-const UNIT = `(?:${UNITS})(?:/\\d*(?:ml|l))?`;
-const STRENGTH_UNIT = new RegExp(`^${UNIT}$`);
-const JOINED_STRENGTH = new RegExp(`^(\\d+(?:\\.\\d+)?)(${UNIT})$`);
-const NUMBER = /^\d+(?:\.\d+)?$/;
-
-const UNIT_TEXT: Record<string, string> = {
-  ml: "mL",
-  mls: "mL",
-  l: "L",
-  ug: "mcg",
-  µg: "mcg",
-  gm: "g",
-  unit: "units",
-  iu: "IU",
-  meq: "mEq",
-};
-/** "10" "mg" → "10 mg"; "100" "units/ml" → "100 units/mL". */
-const strengthText = (n: string, unit: string) => {
-  const text = unit
-    .split("/")
-    .map((u) => u.replace(/^(\d*)([a-zµ]+)$/, (_, k: string, b: string) => k + (UNIT_TEXT[b] ?? b)))
-    .join("/");
-  return text === "%" ? `${n}%` : `${n} ${text}`;
-};
-
-/** Words that say a medication's form, as the form's select has them. */
-const FORM_WORDS: Record<string, MedicationForm> = {
-  tablet: "tablet",
-  tablets: "tablet",
-  tab: "tablet",
-  tabs: "tablet",
-  pill: "tablet",
-  pills: "tablet",
-  capsule: "capsule",
-  capsules: "capsule",
-  cap: "capsule",
-  caps: "capsule",
-  liquid: "liquid",
-  solution: "liquid",
-  syrup: "liquid",
-  suspension: "liquid",
-  injection: "injection",
-  injections: "injection",
-  injectable: "injection",
-  shot: "injection",
-  shots: "injection",
-  patch: "patch",
-  patches: "patch",
-  inhaler: "inhaler",
-  inhalers: "inhaler",
-  drops: "drops",
-  cream: "cream",
-  ointment: "cream",
-  gel: "cream",
-};
-
 /** "lisinopril 10 mg tablet once daily": its name, strength, form, and the rest as directions. */
 const readMedication = (words: readonly Word[]): NewMedicationDraft => {
-  const taken = new Set<number>();
-  let strength: string | null = null;
-  let form: MedicationForm | null = null;
-  words.forEach((word, i) => {
-    if (taken.has(i)) return;
-    const joined = JOINED_STRENGTH.exec(word.lower);
-    if (!strength && joined) {
-      strength = strengthText(joined[1]!, joined[2]!);
-      taken.add(i);
-    } else if (!strength && NUMBER.test(word.lower) && STRENGTH_UNIT.test(words[i + 1]?.lower ?? "")) {
-      strength = strengthText(word.lower, words[i + 1]!.lower);
-      taken.add(i).add(i + 1);
-    } else if (!form && FORM_WORDS[word.lower] && i > 0) {
-      form = FORM_WORDS[word.lower]!;
-      taken.add(i);
-    }
-  });
-  const first = Math.min(words.length, ...taken);
-  const name = joinRaw(words.slice(0, first).filter((w, i) => i > 0 || !LEADING.has(w.w)));
-  const rest = joinRaw(words.filter((_, i) => i > first && !taken.has(i)));
+  const { name, strength, form, rest } = medicationParts(words);
   return {
     kind: "medication",
-    name: clip(capitalize(name), MEDICATION_LIMITS.name),
+    name: clip(name, MEDICATION_LIMITS.name),
     strength,
     form,
     directions: orNull(rest, MEDICATION_LIMITS.directions),
@@ -176,74 +83,7 @@ const readMedication = (words: readonly Word[]): NewMedicationDraft => {
 // ---------------------------------------------------------------------------
 
 /** Specialties typed after a name ("Dr Kim cardiology"), one or two words. */
-const SPECIALTIES = [
-  "allergy",
-  "allergist",
-  "audiology",
-  "audiologist",
-  "cardiology",
-  "cardiologist",
-  "dentist",
-  "dental",
-  "dermatology",
-  "dermatologist",
-  "endocrinology",
-  "endocrinologist",
-  "ent",
-  "family medicine",
-  "family practice",
-  "gastroenterology",
-  "gastroenterologist",
-  "geriatrics",
-  "geriatrician",
-  "gi",
-  "gynecology",
-  "gynecologist",
-  "hematology",
-  "hematologist",
-  "home health",
-  "hospice",
-  "internal medicine",
-  "nephrology",
-  "nephrologist",
-  "neurology",
-  "neurologist",
-  "nutritionist",
-  "dietitian",
-  "obgyn",
-  "occupational therapy",
-  "occupational therapist",
-  "oncology",
-  "oncologist",
-  "ophthalmology",
-  "ophthalmologist",
-  "optometrist",
-  "orthopedics",
-  "orthopedic",
-  "pediatrics",
-  "pediatrician",
-  "physical therapy",
-  "physical therapist",
-  "podiatry",
-  "podiatrist",
-  "primary care",
-  "psychiatry",
-  "psychiatrist",
-  "psychology",
-  "psychologist",
-  "pulmonology",
-  "pulmonologist",
-  "radiology",
-  "rheumatology",
-  "rheumatologist",
-  "speech therapy",
-  "speech therapist",
-  "surgeon",
-  "surgery",
-  "therapist",
-  "urology",
-  "urologist",
-].map((phrase) => phrase.split(" "));
+const SPECIALTIES = SPECIALTY_WORDS.map((phrase) => phrase.split(" "));
 
 /** Words in a name that make it a place, not a person. */
 const PRACTICE_WORDS = new Set([

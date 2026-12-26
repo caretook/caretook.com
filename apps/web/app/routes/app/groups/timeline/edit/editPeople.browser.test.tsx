@@ -138,7 +138,7 @@ const openPicker = async () => {
 };
 
 describe("a dose", () => {
-  test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
+  test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add and remove; Add closes the role choice or picker it opened, and says whether one is open; people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
     const device = await openWatched(DOSE, roles.gave);
     await shows({ gave: [you] });
     // Titled rows, and Add a person says so.
@@ -161,6 +161,44 @@ describe("a dose", () => {
     await shows({ gave: [you], with: ["Aunt May"] });
     await removePerson("Aunt May", "with");
     await shows({ gave: [you] });
+
+    // The sheet's own Add and Change.
+    const button = await found(ADD);
+    expect(expanded()).toBe("false");
+    await userEvent.click(button);
+    await found(ROLES);
+    expect(expanded()).toBe("true");
+    await userEvent.click(button);
+    await expect.poll(ROLES).toBeNull();
+    expect(expanded()).toBe("false");
+    await openPicker();
+    expect(expanded()).toBe("true");
+    await userEvent.click(button);
+    await device.settle();
+    expect([PICKER(), ROLES()]).toEqual([null, null]);
+    expect(expanded()).toBe("false");
+    expect(document.activeElement).toBe(ADD());
+    await change("sam", "Sam Okafor");
+    await shows({ gave: ["Sam Okafor"] });
+    await userEvent.click(await found(CHANGE));
+    await focused();
+    // A name typed and not picked is no change either.
+    await userEvent.keyboard("Uncle");
+    await expect.element(page.getByRole("option", { name: typed("Uncle"), exact: true })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=listbox]")).toBeNull();
+    expect(SHEET()).not.toBeNull();
+    if (PICKER()) await userEvent.keyboard("{Escape}");
+    await expect.poll(PICKER).toBeNull();
+    await expect.poll(() => document.activeElement === CHANGE()).toBe(true);
+    expect(DISCARD()).toBeNull();
+    await device.settle();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    // The sheet is still here, and the next Escape is its own.
+    expect(SHEET()).not.toBeNull();
+    expect(SHEET()?.dataset.closing).toBeUndefined();
+    await userEvent.keyboard("{Escape}");
+    await closedUnasked();
   });
 
   test("refused: no Gave, until another device marks it given, and what is typed stays", async () => {
@@ -215,8 +253,8 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
 });
 
 describe("rows", () => {
-  test("with no Gave, the People row says None until someone is on, and Escape goes back to Add", async () => {
-    await open(DOSE, { fixtures: [doseAs("refused")] });
+  test("with no Gave, the People row says None until someone is on, and Escape goes back to Add; an open picker keeps its text as the dose gains its Gave", async () => {
+    const device = await open(DOSE, { fixtures: [doseAs("refused")] });
     await found(ADD);
     // A refused dose: titled rows, and Add a person says so.
     await expect.poll(rows).toEqual([`${people.title} +`]);
@@ -234,18 +272,7 @@ describe("rows", () => {
     if (PICKER()) await userEvent.keyboard("{Escape}");
     await expect.poll(PICKER).toBeNull();
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
-  });
-});
 
-describe("Add a person's row", () => {
-  test("an entry with people never shows an empty People row while it loads", async () => {
-    await openWatched(FOOD, roles.with, [entryMember(FOOD.id, "with", { name: "Aunt May" })]);
-  });
-
-  test("an open picker keeps its text as the dose gains its Gave", async () => {
-    const device = await open(DOSE, {
-      fixtures: [doseAs("refused"), entryMember(DOSE.id, "with", { name: "Aunt May" })],
-    });
     await openPicker();
     await userEvent.keyboard("Uncle");
     const field = document.activeElement as HTMLInputElement;
@@ -264,61 +291,15 @@ describe("Add a person's row", () => {
   });
 });
 
+describe("Add a person's row", () => {
+  test("an entry with people never shows an empty People row while it loads", async () => {
+    await openWatched(FOOD, roles.with, [entryMember(FOOD.id, "with", { name: "Aunt May" })]);
+  });
+});
+
 describe("the sheet's own changes", () => {
-  test("Add closes the role choice or picker it opened, and says whether one is open; people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
-    const device = await open(DOSE);
-    const button = await found(ADD);
-    expect(expanded()).toBe("false");
-    await userEvent.click(button);
-    await found(ROLES);
-    expect(expanded()).toBe("true");
-    await userEvent.click(button);
-    await expect.poll(ROLES).toBeNull();
-    expect(expanded()).toBe("false");
-    await openPicker();
-    expect(expanded()).toBe("true");
-    await userEvent.click(button);
-    await device.settle();
-    expect([PICKER(), ROLES()]).toEqual([null, null]);
-    expect(expanded()).toBe("false");
-    expect(document.activeElement).toBe(ADD());
-    await change("sam", "Sam Okafor");
-    await shows({ gave: ["Sam Okafor"] });
-    await userEvent.click(await found(CHANGE));
-    await focused();
-    // A name typed and not picked is no change either.
-    await userEvent.keyboard("Uncle");
-    await expect.element(page.getByRole("option", { name: typed("Uncle"), exact: true })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[role=listbox]")).toBeNull();
-    expect(SHEET()).not.toBeNull();
-    if (PICKER()) await userEvent.keyboard("{Escape}");
-    await expect.poll(PICKER).toBeNull();
-    await expect.poll(() => document.activeElement === CHANGE()).toBe(true);
-    expect(DISCARD()).toBeNull();
-    await device.settle();
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    // The sheet is still here, and the next Escape is its own.
-    expect(SHEET()).not.toBeNull();
-    expect(SHEET()?.dataset.closing).toBeUndefined();
-    await userEvent.keyboard("{Escape}");
-    await closedUnasked();
-  });
-
-  test("what is typed survives a person change, waits for Save and still asks", async () => {
-    const device = await open(DOSE);
-    await shows({ gave: [you] });
-    await userEvent.fill(await found(NOTE), "With applesauce");
-    await change("sam", "Sam Okafor");
-    await shows({ gave: ["Sam Okafor"] });
-    expect(NOTE()?.value).toBe("With applesauce");
-    expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
-    await closeSheet();
-    await found(DISCARD);
-  });
-
-  test("taking off a blank name asks in its own dialog, and the sheet stays", async () => {
-    await open(DOSE, { fixtures: [entryMember(DOSE.id, "gave", { name: "" })] });
+  test("taking off a blank name asks in its own dialog, and the sheet stays; what is typed survives that and a person change, waits for Save and still asks", async () => {
+    const device = await open(DOSE, { fixtures: [entryMember(DOSE.id, "gave", { name: "" })] });
     await shows({ gave: [person.someone] });
     await userEvent.fill(await found(NOTE), "With applesauce");
     await userEvent.click(await found(RESET));
@@ -326,6 +307,10 @@ describe("the sheet's own changes", () => {
     await userEvent.click(page.getByRole("button", { name: remove.confirm, exact: true }));
     await shows({ gave: [you] });
     expect(NOTE()?.value).toBe("With applesauce");
+    await change("sam", "Sam Okafor");
+    await shows({ gave: ["Sam Okafor"] });
+    expect(NOTE()?.value).toBe("With applesauce");
+    expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
     // Its confirm isn't the form's Cancel: leaving still asks.
     await closeSheet();
     await found(DISCARD);

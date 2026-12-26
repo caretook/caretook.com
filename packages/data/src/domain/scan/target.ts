@@ -1,0 +1,112 @@
+import type { KnowsWord, ScanText } from "./scanText";
+
+/** One thing a target looks for. */
+export type ScanField<Key extends string = string> = {
+  key: Key;
+  /** What it is, for a phone's model: English, whatever the screen's language. */
+  hint: string;
+  /** A model's answer as a reading has it, or null for one that can't be this field's. */
+  accept?: (value: string) => string | null;
+  /** Whether the text read holds the value; left out, its own words must be there (`isInText`). */
+  prove?: (value: string, text: string) => boolean;
+  /** Read for the draft, not shown or asked of a model. */
+  quiet?: true;
+  /** Shown, but never asked of a model: only the rules can tell it well enough. */
+  rulesOnly?: true;
+  /** The quiet field to show, unticked, while this one isn't sure. */
+  unsureShows?: Key;
+  /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
+  needed?: true;
+  /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
+  tells?: true;
+  /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
+  marks?: true;
+};
+
+/**
+ * Each field's value, or nothing. `unsure`: the fields not settled. A label's has no value (seen with more than
+ * one); a page row's may have one, the value its row's doubt is about (`ScanRow.byField`).
+ */
+export type Reading<Key extends string = string> = {
+  values: Partial<Record<Key, string>>;
+  unsure: readonly Key[];
+  /**
+   * The fields filled as read that may not be right: each has a value, shown with a "?" and never as sure. Set at
+   * every reading, a live view's too.
+   */
+  doubt?: readonly Key[];
+  /**
+   * Those of `doubt`, never another, whose doubt is a row cut at its start or end: turning the label cures it.
+   * The rest (a garbled word, a step missing) are the person's to correct.
+   */
+  cut?: readonly Key[];
+  /**
+   * Those of `doubt` that are a guess (a shop no row calls a pharmacy): one never takes the place of a value that
+   * stands with no doubt on it.
+   */
+  guessed?: readonly Key[];
+  /**
+   * Those of `doubt` and `cut` that are there only because the value was read off the edge of view: more of it
+   * may stand beyond, and a turn shows it. A still's reading shows them as any doubt. A live scan weighs its
+   * readings as if they had none (which value stands never depends on the edge) and carries the mark beside.
+   */
+  edge?: readonly Key[];
+  /** The fields a phone's model filled, held to less than what the rules read. */
+  found?: readonly Key[];
+};
+
+/**
+ * What a scan looks for, as data: the camera, the screen and the checks know no
+ * target. What reading it needs beyond the text (lists, the time) is given when
+ * the target is made. This one answers with one draft: a label.
+ */
+export type ScanTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "one";
+  read(text: ScanText): Reading<Key>;
+  /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
+  knowsWord?: KnowsWord;
+  /** `text`: what the reading was read from, where the draft says which printed row each value came from. */
+  toDraft(reading: Reading<Key>, text?: ScanText): Draft;
+};
+
+/**
+ * One of a page's entries. `source`: the printed lines it came from, as printed. `doubt`: why it can't be taken
+ * as read though each value may be right: the page says it is `stopped`, or what belongs to it is `unsure`
+ * (words nothing took, lines that ran together, a name with nothing beside it), or its `page` speaks of state
+ * somewhere (a medicine stopped, held or changed) in a way that may be meant of any row: such a row is as sure
+ * as it reads, and still not taken unseen.
+ */
+export type ScanRow<Key extends string = string> = {
+  reading: Reading<Key>;
+  source: string;
+  /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
+  doubt?: "stopped" | "unsure" | "page" | "past";
+  /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
+  byField?: true;
+  /**
+   * One record's printed row(s) by value, where its `source` is never shown whole: only the row the value in
+   * hand was read from is. A value with none has no row to show.
+   */
+  from?: Partial<Record<Key, string>>;
+  /**
+   * With `page`, why its page has no sure row, to say once over such rows, with the printed lines that did it:
+   * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
+   * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
+   * to show).
+   */
+  why?: { kind: "state" | "unread" | "order"; lines: readonly string[] };
+};
+
+/** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
+export type ScanListTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "many";
+  readRows(text: ScanText): readonly ScanRow<Key>[];
+  /**
+   * What a text that lists nothing still names, a row each and each a question (never ticked unseen): for a
+   * place that offers this reading of a text no reader took. None when it names too little to offer.
+   */
+  readMentions?(text: ScanText): readonly ScanRow<Key>[];
+  toDraft(reading: Reading<Key>): Draft;
+};

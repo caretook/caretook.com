@@ -6,7 +6,7 @@ import { Pencil } from "lucide-react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
 import { ProviderTypeIcon } from "~/components/providers";
-import { Button, Section } from "~/components/ui";
+import { Button, Section, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -68,7 +68,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
         <Facts data-provider-details="">
           {relationship && (
             <Fact label={parts(`form.specialty.${provider.type}`)} wide data-detail="relationship">
-              <span className="font-medium">{relationship}</span>
+              <span className={`block font-medium ${TEXT_CAP}`}>{relationship}</span>
             </Fact>
           )}
           {place && (
@@ -95,7 +95,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
           )}
           {hours && (
             <Fact label={parts("form.hours")} wide data-detail="hours">
-              <span className="font-medium">{hours}</span>
+              <span className={`block font-medium ${TEXT_CAP}`}>{hours}</span>
             </Fact>
           )}
         </Facts>

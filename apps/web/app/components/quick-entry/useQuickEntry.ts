@@ -1,4 +1,10 @@
-import type { BatchDose, QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
+import type {
+  BatchDose,
+  QuickEntryContext,
+  QuickEntryReading,
+  UnitChoices,
+  DuePass,
+} from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -79,6 +85,7 @@ export function useQuickEntry({
   units,
   reads,
   field,
+  stay = false,
   onSaved,
 }: {
   groupId: string;
@@ -87,6 +94,8 @@ export function useQuickEntry({
   reads: QuickEntryReads;
   /** The box's field: what a save that opens nothing gives focus back to. */
   field: RefObject<HTMLTextAreaElement | null>;
+  /** Jot is used for more than this line (things wait under its box): Save opens no entry's page over them. */
+  stay?: boolean;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
 }) {
@@ -119,29 +128,30 @@ export function useQuickEntry({
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
-  const parts = useMemo(() => {
+  // The reading and what it was read against, kept together for whoever asks more of the same line.
+  const { parts, context, read } = useMemo(() => {
     const now = new Date();
-    if (plain) return partsForRole(plainParts(text, now), group.canWrite);
+    if (plain)
+      return { parts: partsForRole(plainParts(text, now), group.canWrite), context: null, read: null };
     // A typed time's med time counts what Save writes then, so its card refuses what Save would.
     const openAt = (passId: string, at: Date) => {
       const pass = passes.find((p) => p.id === passId);
       return pass && dueAt ? passOpenAt(pass, at, dueAt, now) : undefined;
     };
-    return partsForRole(
-      parseQuickEntry(text, {
-        now,
-        timeZone,
-        units,
-        medications,
-        providers,
-        passes,
-        openAt,
-        members,
-        symptoms,
-        page,
-      }).parts,
-      group.canWrite,
-    );
+    const context: QuickEntryContext = {
+      now,
+      timeZone,
+      units,
+      medications,
+      providers,
+      passes,
+      openAt,
+      members,
+      symptoms,
+      page,
+    };
+    const read = (line: string) => partsForRole(parseQuickEntry(line, context).parts, group.canWrite);
+    return { parts: read(text), context, read };
   }, [
     plain,
     text,
@@ -245,8 +255,9 @@ export function useQuickEntry({
   const setText = useCallback(
     (value: string) => {
       const line = typing.current;
-      if (!value.trim()) line.startedAt = null;
-      else line.startedAt ??= Date.now();
+      if (!value.trim()) {
+        line.startedAt = null;
+      } else line.startedAt ??= Date.now();
       line.handedOn = false;
       line.plain = plain;
       setTextState(value);
@@ -384,7 +395,7 @@ export function useQuickEntry({
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
     // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
-    const stays = staysPut(cards, hasOwnNote);
+    const stays = stay || staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
     const landing = !stays && opensEntryPage(cards);
     if (landing) beginLanding(field.current);
@@ -507,6 +518,10 @@ export function useQuickEntry({
     plain,
     text,
     setText,
+    parts,
+    context,
+    /** The reading of one line by itself, as the box's own text is read. */
+    read,
     cards,
     command,
     preview,

@@ -1,6 +1,6 @@
 # Caretook: Project Context
 
-The **core**: rules every session needs, and pointers to role and area docs. ✅ built · 🟡 proposed · ❓ open.
+The **core**: every session's rules, and pointers to other docs. ✅ built · 🟡 proposed · ❓ open.
 
 ## Working rules
 
@@ -25,12 +25,13 @@ Codex, on PRs into `dev`: review code, not docs prose. Codex and slices check th
 
 ## Product and stack
 
-Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
+**The goal:** securely and privately make a caregiver's life easier than it was before Caretook. Tracking always takes some work, so keep any toil we add as small as possible, and make sure what they get back is worth it.
 
-- ✅ **TypeScript 5.9**, types inferred end to end (no codegen). **pnpm 12.21.0** workspaces on **Node 24**. pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
-- ✅ **ESLint 10** (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), **Prettier 3** (width 110), **Vitest 5** projects ([loop](docs/agents/loop.md#tests)).
-- ✅ **React Router 8.5.1** (framework mode), Vite 8, **Tailwind v4 + daisyUI 5**, **React Aria Components** only where HTML falls short and only in `ui/`, `lucide-react`; native elements first (`<dialog>` for confirms); **Drizzle 0.45**, Zod 4, **oRPC 1.16.2**, **Better Auth 1.7.25**, **PowerSync** web 2.7.2, **Yjs 13.6.33**, **Tiptap 3.34.0**, **rrule 2.8.1**, **i18next 27.2.10**, **react-i18next 18.0.3**, **ical-generator 11.1.4**, **@googleapis/calendar 20.2.0**, **google-auth-library 11.3.4** (last three server only).
-- ✅ Playwright, print CSS, Capacitor 9. 🟡 The Vercel AI SDK.
+Mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
+
+- TypeScript 5, types inferred end to end (no codegen). pnpm 12 workspaces on Node 24. pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
+- ESLint 10 (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), Prettier 3 (width 110), Vitest 5 projects ([loop](docs/agents/loop.md#tests)).
+- React Router (framework mode), Vite 8, Tailwind v4 + daisyUI 5, React Aria Components only where HTML falls short and only in `ui/`, lucide-react; native elements first (`<dialog>` for confirms); Drizzle, Zod 4, oRPC, Better Auth, PowerSync, Yjs, Tiptap, rrule, i18next, ical-generator, @googleapis/calendar, google-auth-library (last three server only). Playwright, print CSS, Capacitor 9. 🟡 Vercel AI SDK.
 
 ## Architecture
 
@@ -52,6 +53,6 @@ From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm 
 A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox, hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (human guide). [layout](docs/layout.md): where code lives.
-- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md) (public pages), [docs-site](docs/domain/docs-site.md) (help site).
-- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [lab-results](docs/domain/lab-results.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP), [booklet](docs/domain/booklet.md) (print), [documents](docs/domain/documents.md).
-- **Platform:** [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [native](docs/domain/native.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (`/admin`, audit), [apps](docs/domain/apps.md) (OIDC sign-in for our apps), [security-headers](docs/domain/security-headers.md) (CSP), [usage-analytics](docs/domain/usage-analytics.md), [i18n](docs/domain/i18n.md) (languages, catalogs), [ops](ops/runbook.md) (deploys, secrets).
+- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md) (public pages), [docs-site](docs/domain/docs-site.md).
+- **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [scan](docs/domain/scan.md), [lab-results](docs/domain/lab-results.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (Jot, its microphone), [connectors](docs/domain/connectors.md) (MCP), [booklet](docs/domain/booklet.md) (print), [documents](docs/domain/documents.md).
+- **Platform:** [platform](docs/domain/platform.md) (imports), [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [native](docs/domain/native.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (`/admin`, audit), [apps](docs/domain/apps.md) (OIDC), [security-headers](docs/domain/security-headers.md), [usage-analytics](docs/domain/usage-analytics.md), [i18n](docs/domain/i18n.md) (catalogs), [ops](ops/runbook.md) (deploys, secrets).

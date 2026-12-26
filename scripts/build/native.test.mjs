@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNumber, DEV_PORT, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS } from "./native.mjs";
+import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS, swiftConditions, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -19,6 +19,40 @@ describe("native build", () => {
     expect(() => parseArgs(["web"])).toThrow("usage");
     expect(() => parseArgs(["ios", "--server", "prod"])).toThrow("--server prod");
     expect(() => parseArgs(["ios", "--server"])).toThrow("--server");
+  });
+
+  it("puts the label check in no build that doesn't ask for it, and never in a release", () => {
+    const stray = { LABEL_CHECK: "1" };
+    expect(nativeEnv(parseArgs(["ios"]), stray)).not.toHaveProperty("LABEL_CHECK");
+    expect(nativeEnv(parseArgs(["ios", "--label-check"]), {})).toMatchObject({ LABEL_CHECK: "1" });
+    expect(() => parseArgs(["ios", "--label-check", "--release", "--server", "staging"])).toThrow("never a release");
+    // An app of its own: the person's Caretook stays.
+    for (const platform of ["ios", "android"])
+      expect(labelCheckStep(platform, "/web/")[1].join(" ")).toContain(LABEL_CHECK_ID);
+  });
+
+  it("compiles the phone's model reading a picture by Xcode's version alone, in a release too", () => {
+    const says = (stdout, status = 0) => xcodeMajor(() => ({ status, stdout }));
+    expect(says("Xcode 27.2\nBuild version 18C5\n")).toBe(27);
+    expect(says("Xcode 26.3\nBuild version 17C5\n")).toBe(26);
+    // No Xcode here, or an answer that names none: as an old one.
+    expect(says("", 1)).toBe(0);
+    expect(says("xcode-select: error")).toBe(0);
+    expect(xcodeMajor(() => ({ status: null }))).toBe(0);
+
+    const conditions = (args) => args.filter((arg) => arg.startsWith("APP_SWIFT_CONDITIONS="));
+    const release = (xcode) =>
+      releaseSteps({ platform: "ios", number: 1, web: "/web/", env: {}, xcode }).map(([, args]) => conditions(args));
+    expect(release(27)).toEqual([["APP_SWIFT_CONDITIONS=IMAGE_MODEL"], []]);
+    expect(release(26)).toEqual([[], []]);
+    expect(conditions(labelCheckStep("ios", "/web/", { xcode: 27 })[1])).toEqual([
+      "APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL",
+    ]);
+    // The label check alone never sets it, and never reaches a release.
+    expect(conditions(labelCheckStep("ios", "/web/", { xcode: 26 })[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
+    expect(conditions(labelCheckStep("ios", "/web/")[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
+    expect(swiftConditions({ xcode: 99 })).toBe("IMAGE_MODEL");
+    expect(swiftConditions({})).toBe("");
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {

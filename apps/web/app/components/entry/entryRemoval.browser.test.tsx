@@ -70,7 +70,7 @@ const writtenText = async (device: Device, id: string) => {
 afterEach(() => clearRecentActions());
 
 describe("the timeline's ⋯ Delete", () => {
-  test("a note goes at once with the toast's Undo; Undo brings it back with its words and notes text", async () => {
+  test("a note goes at once with the toast's Undo; Undo brings it back with its words and notes text; an Undo refused (no longer allowed) says so in a toast, and the entry stays deleted", async () => {
     const device = await openTimeline({ role: "caretaker", fixtures: [SAM, NOTE, OTHER] });
     await waitUntil(() => rows().length === 2, "two rows");
     await openRowMenu("Walked to the tomatoes.");
@@ -98,6 +98,18 @@ describe("the timeline's ⋯ Delete", () => {
     const update = queued.findIndex((w) => w.type === "note_update" && w.data?.document_id === NOTE.id);
     expect(update).toBeGreaterThan(restore);
     await expect.poll(() => TOAST(NOTE.id)).toBeNull();
+
+    // An Undo refused (no longer allowed) says so in a toast, and the entry stays deleted.
+    await openRowMenu("Walked to the tomatoes.");
+    await deleteFromMenu();
+    await found(() => TOAST(NOTE.id));
+    await device.db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [
+      TEST_USER.id,
+    ]);
+    await device.settle();
+    await undo(NOTE.id);
+    await expect.poll(() => TOAST(NOTE.id)?.textContent ?? "").toContain(forbidden.ok ? "" : forbidden.error);
+    expect((await stored(device, NOTE.id))?.deleted_at).not.toBeNull();
   });
 
   test("deleting an event a visit was rescheduled to clears the link; Undo puts it back", async () => {
@@ -141,21 +153,6 @@ describe("the timeline's ⋯ Delete", () => {
     await undo(mine.id);
     await expect.poll(() => !!rowWith("Dizzy")).toBe(true);
     expect((await stored(device, mine.id))?.deleted_at).toBeNull();
-  });
-
-  test("an Undo refused (no longer allowed) says so in a toast, and the entry stays deleted", async () => {
-    const device = await openTimeline({ role: "caretaker", fixtures: [SAM, NOTE, OTHER] });
-    await waitUntil(() => rows().length === 2, "two rows");
-    await openRowMenu("Walked to the tomatoes.");
-    await deleteFromMenu();
-    await found(() => TOAST(NOTE.id));
-    await device.db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [
-      TEST_USER.id,
-    ]);
-    await device.settle();
-    await undo(NOTE.id);
-    await expect.poll(() => TOAST(NOTE.id)?.textContent ?? "").toContain(forbidden.ok ? "" : forbidden.error);
-    expect((await stored(device, NOTE.id))?.deleted_at).not.toBeNull();
   });
 
   test("a viewer sees no Delete", async () => {

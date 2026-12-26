@@ -34,6 +34,7 @@ describe("filter marks", () => {
   const IVO = fx.user({ id: IVO_ID, name: "Ivo Marsh" });
   const URGENT = tag("Urgent", { color: "coral" });
   const KNEE = tag("Knee", { color: "moss" });
+  const PLAIN = tag("Plain");
   const WALK = fx.note({ occurredAt: hoursAgo(1), createdBy: ROSA_ID, text: "Rosa's walk note" });
   const LUNCH = fx.note({ occurredAt: hoursAgo(2), createdBy: IVO_ID, text: "Ivo's lunch note" });
   const FIXTURES = [
@@ -43,10 +44,12 @@ describe("filter marks", () => {
     fx.member({ userId: IVO_ID }),
     URGENT,
     KNEE,
+    PLAIN,
     WALK,
     LUNCH,
     recordTag(URGENT.id, WALK.id),
     recordTag(KNEE.id, WALK.id),
+    recordTag(PLAIN.id, WALK.id),
   ];
 
   /** A section's chip in the sheet, by its section id and label. */
@@ -109,6 +112,14 @@ describe("filter marks", () => {
       const knee = chipIn("tag", "Knee");
       expect(isOff(knee)).toBe(true);
       expect(knee?.querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch).toBe("moss");
+
+      // A tag with no colour: its empty ring follows the chip's text colour, which turns over when it is on (B-3783).
+      const ring = () =>
+        getComputedStyle(chipIn("tag", "Plain")!.querySelector("[data-tag-swatch]")!).borderTopColor;
+      const off = ring();
+      await userEvent.click(await found(() => chipIn("tag", "Plain")));
+      await waitUntil(() => isOn(chipIn("tag", "Plain")), "Plain on");
+      await expect.poll(ring).not.toBe(off);
     });
   });
 });
@@ -184,7 +195,7 @@ describe("filter chips", () => {
       await expect.poll(chipIds).toEqual(["author", `tag:${URGENT.id}`]);
     });
 
-    test("the result line counts what the timeline lists; Clear all takes every choice off, and Undo puts them back", async () => {
+    test("the result line counts what the timeline lists; Clear all takes every choice off, and Undo puts them back; a kind icon tap replaces Kind and keeps the tag, and Undo restores both kinds", async () => {
       const query = `?kind=note&kind=symptom&tag=${URGENT.id}`;
       const device = await open(query);
       await waitUntil(() => rows().length === 2, "the two tagged entries");
@@ -199,13 +210,9 @@ describe("filter chips", () => {
       await undo();
       await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}${query}`);
       await waitUntil(() => rows().length === 2, "the filtered rows again");
-    });
 
-    test("a kind icon tap replaces Kind and keeps the tag; Undo restores both kinds", async () => {
-      const query = `?kind=note&kind=symptom&tag=${URGENT.id}`;
-      const device = await open(query);
-      await waitUntil(() => rows().length === 2, "the two tagged entries");
-
+      // A kind icon tap replaces Kind and keeps the tag.
+      clearToasts();
       await userEvent.click(await found(() => rowOf("Symptom") && iconOf(rowOf("Symptom")!)));
       await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&tag=${URGENT.id}`);
       await expect.poll(() => !!rowOf("Note")).toBe(false);

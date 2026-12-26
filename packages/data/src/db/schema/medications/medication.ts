@@ -42,6 +42,9 @@ export const MEDICATION_FORMS = [
   "inhaler",
   "drops",
   "cream",
+  "ointment",
+  "spray",
+  "powder",
   "other",
 ] as const;
 export type MedicationForm = (typeof MEDICATION_FORMS)[number];
@@ -614,6 +617,54 @@ export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] a
  * moves it on the server (`medicationService.update`), so the upload drops it.
  */
 export const STARTED_MOVE_METADATA = "medication:startedMove";
+
+/**
+ * The upload's flag on an Undo of adding several medications at once (the
+ * device's `_metadata` on each delete, and on the delete of each one's
+ * "started" entry): a medication someone has changed or used since it was
+ * added stays, with its entry. The device can't know: it may not have synced
+ * that yet. The medication's own delete takes its entry on the server, so
+ * the upload drops the entry's.
+ */
+export const MEDICATION_UNDO_ADD_METADATA = "medication:undoAdd";
+
+/** The tags and conditions one save put on the medication it added: the add's own, which its Undo takes back with it. */
+export type MedicationAddLinks = { tagIds: readonly string[]; conditionIds: readonly string[] };
+
+const addLinksZSchema = z.strictObject({
+  tagIds: z.array(z.uuid()).max(100),
+  conditionIds: z.array(z.uuid()).max(100),
+});
+
+/** The flag on the delete of a medication whose add also put `links` on it; the bare flag when it put none. */
+export const medicationUndoAddMetadata = (links?: MedicationAddLinks | null) =>
+  links && links.tagIds.length + links.conditionIds.length > 0
+    ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({ tagIds: links.tagIds, conditionIds: links.conditionIds })}`
+    : MEDICATION_UNDO_ADD_METADATA;
+
+/** What an undo-add flag says. `unread`: it named links that couldn't be read, so it names none (the caller logs it). */
+export type UndoAdd = MedicationAddLinks & { unread: boolean };
+
+/**
+ * Reads an upload's undo-add flag: null when `metadata` isn't one, else the
+ * links it names as the add's own (`medicationUndoAddMetadata`). The bare
+ * flag names none, and so does one that can't be read (`unread`): a link then
+ * counts as work since the add, and keeps the medication.
+ */
+export const undoAddOf = (metadata: string | null | undefined): UndoAdd | null => {
+  const none = { tagIds: [], conditionIds: [] };
+  if (metadata === MEDICATION_UNDO_ADD_METADATA) return { ...none, unread: false };
+  const named = `${MEDICATION_UNDO_ADD_METADATA}:`;
+  if (!metadata?.startsWith(named)) return null;
+  let said: unknown = null;
+  try {
+    said = JSON.parse(metadata.slice(named.length));
+  } catch {
+    // Not JSON: unread, as a wrong shape is.
+  }
+  const parsed = addLinksZSchema.safeParse(said);
+  return parsed.success ? { ...parsed.data, unread: false } : { ...none, unread: true };
+};
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 
 export const MEDICATION_STOP_STATUSES = [

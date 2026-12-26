@@ -23,7 +23,7 @@ import { useSetupNudges } from "./useSetupNudges";
 // `getGroup` from the loaders (see lib/app-shell/group.tsx for why not the middleware).
 //
 // A member with an easy role (Easy helper, Easy viewer) is sent to the
-// timeline from every other group route but their notes' and events' pages
+// timeline from every group route closed to them, or to their own page for it
 // (`lib/assistant/easyModeLock.ts`): by the middleware on each navigation, and
 // by `EasyRoleRedirect` when the role arrives by sync while they're on one.
 //
@@ -77,7 +77,7 @@ export default function GroupLayout({ loaderData }: Route.ComponentProps) {
   );
 }
 
-/** An easy role that arrives (by sync) while you're on a page it closes: go to the timeline. */
+/** An easy role that arrives (by sync) while you're on a page it closes: go where the rule sends you. */
 function EasyRoleRedirect() {
   const { id, easyRole } = useGroup();
   const { pathname } = useLocation();

@@ -327,7 +327,12 @@ export const runKeptFiles = (db: SyncDb, userId: string): KeptFilesRun => {
   };
 };
 
-/** Run `runKeptFiles` for `userId` on the open database while the caller is mounted (the /app layout). */
+/**
+ * Run `runKeptFiles` for `userId` on the open database while the caller is mounted (the /app frame's
+ * `KeptFilesRunner`). Its code can arrive during a sign-out, the database already closed: then nothing runs.
+ */
 export const useKeptFilesRunner = (userId: string) => {
-  useEffect(() => runKeptFiles(getSync(), userId).stop, [userId]);
+  useEffect(() => {
+    if (syncUserId() === userId) return runKeptFiles(getSync(), userId).stop;
+  }, [userId]);
 };

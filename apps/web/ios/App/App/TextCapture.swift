@@ -1,0 +1,650 @@
+import AVFoundation
+import Capacitor
+import PDFKit
+import UIKit
+import Vision
+import VisionKit
+
+/// Reads printed text for the page (app/lib/native/textCapture.ts): Apple's live scanner, a photo, a PDF. It
+/// knows nothing of what is read for. It never logs, and a failure answers its kind only: a message could hold
+/// what was read.
+@objc(TextCapture)
+class TextCapture: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "TextCapture"
+    let jsName = "TextCapture"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "available", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "place", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "photo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise)
+    ]
+
+    @MainActor weak var host: CaptureHostController? {
+        didSet { host?.onLeft = { [weak self] in self?.ended("left") } }
+    }
+
+    /// Rises with each start and stop, so a start still waiting for the permission knows it is over.
+    @MainActor private var turn = 0
+    @MainActor private lazy var gate = SendGate(every: 0.1) { [weak self] in self?.send() }
+    @MainActor private var current: [RecognizedItem] = []
+    /// The scanner on show, to hold still and to let run again.
+    @MainActor private weak var scanner: DataScannerViewController?
+    /// Each item's printed rows, kept while it says the same.
+    @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
+
+    @objc func available(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            var answer = Self.phone()
+            answer["camera"] = DataScannerViewController.isSupported
+            answer["model"] = false
+            call.resolve(answer)
+        }
+    }
+
+    // MARK: The live scanner
+
+    /// Answers `ok` once the camera runs, or `failed` with the kind.
+    @objc func start(_ call: CAPPluginCall) {
+        let window = Self.window(of: call)
+        let quality: DataScannerViewController.QualityLevel = call.getBool("fast") == true ? .fast : .accurate
+        let asked = Self.asked(by: call)
+        Task { @MainActor in
+            self.turn += 1
+            let mine = self.turn
+            self.forget()
+            guard DataScannerViewController.isSupported, let host = self.host else {
+                return call.resolve(["failed": "unsupported"])
+            }
+            // Before anything is waited for: a `place` that comes meanwhile is the newer word, and stays.
+            host.place(in: window)
+            guard await AVCaptureDevice.requestAccess(for: .video) else {
+                let restricted = AVCaptureDevice.authorizationStatus(for: .video) == .restricted
+                return call.resolve(["failed": restricted ? "cameraRestricted" : "cameraDenied"])
+            }
+            guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
+
+            let languages = Self.languages(asked, DataScannerViewController.supportedTextRecognitionLanguages)
+            let scanner = DataScannerViewController(
+                recognizedDataTypes: [
+                    .text(languages: languages),
+                    .barcode(symbologies: Array(Self.barcodes.keys))
+                ],
+                qualityLevel: quality,
+                recognizesMultipleItems: true,
+                isHighFrameRateTrackingEnabled: true,
+                isPinchToZoomEnabled: false,
+                isGuidanceEnabled: false,
+                isHighlightingEnabled: false
+            )
+            scanner.delegate = self
+            self.scanner = scanner
+            host.show(scanner)
+            do {
+                try scanner.startScanning()
+            } catch {
+                // A view only just added may not be ready: once more, a moment later.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
+                do {
+                    try scanner.startScanning()
+                } catch {
+                    host.removeScanner()
+                    return call.resolve(["failed": Self.kind(of: error)])
+                }
+            }
+            // For a recording's header: nothing of what is read.
+            var reader = Self.phone()
+            reader["level"] = quality == .fast ? "fast" : "accurate"
+            reader["frame"] = ["width": scanner.view.bounds.width, "height": scanner.view.bounds.height]
+            reader["scale"] = scanner.view.window?.screen.scale ?? UIScreen.main.scale
+            reader["languages"] = languages
+            call.resolve(["ok": true, "reader": reader])
+        }
+    }
+
+    /// Moves the camera to where the page shows it.
+    @objc func place(_ call: CAPPluginCall) {
+        let window = Self.window(of: call)
+        Task { @MainActor in
+            self.host?.place(in: window)
+            call.resolve()
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let page = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(page) }
+            call.resolve()
+        }
+    }
+
+    /// One short buzz, for a person whose eyes are on the bottle.
+    @objc func buzz(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            // The double tap of "done": a single light one was missed in a hand that is turning a bottle.
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            call.resolve()
+        }
+    }
+
+    /// The scan said to stop: the scanner reads no more, and its picture stands still. Not proven on a phone.
+    @objc func hold(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.gate.drop()
+            self.scanner?.stopScanning()
+            call.resolve()
+        }
+    }
+
+    /// On with a scan that was held.
+    @objc func resume(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            // A scanner that won't start again reads nothing: the page is told, as Android's is, and never waits
+            // on a picture that stands still (B-3672).
+            // What was in view before the hold is no part of what comes: it starts as a scan does, and says at
+            // once that nothing is in view yet, so the page is never left waiting on a change.
+            self.forget()
+            // A scanner already gone can't start: that is told as a failure too, not left unsaid.
+            guard let scanner = self.scanner else {
+                self.ended("failed")
+                return call.resolve()
+            }
+            do {
+                try scanner.startScanning()
+                self.send()
+            } catch {
+                self.host?.removeScanner()
+                self.ended("failed")
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.turn += 1
+            self.forget()
+            self.host?.removeScanner()
+            call.resolve()
+        }
+    }
+
+    /// One still from the live scanner's own camera, as a JPEG (base64) with its size in pixels as it stands
+    /// upright: the page draws over the live view, so a photo taken here is aimed by what the page shows. In
+    /// memory only, handed to the page and dropped. `failed`: `none` when no scanner runs or the iOS is before 17,
+    /// `failed` when the camera refused the capture: a kind, never the error's words.
+    @objc func photo(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let taken: UIImage?
+            do { taken = try await self.liveStill() } catch { return call.resolve(["failed": "failed"]) }
+            guard let photo = taken, let data = photo.jpegData(compressionQuality: 0.9) else {
+                return call.resolve(["failed": "none"])
+            }
+            call.resolve([
+                "data": data.base64EncodedString(),
+                "width": Int((photo.size.width * photo.scale).rounded()),
+                "height": Int((photo.size.height * photo.scale).rounded())
+            ])
+        }
+    }
+
+    /// The live scanner's still, or nil when none runs or the iOS is before 17; a capture that fails throws.
+    @MainActor func liveStill() async throws -> UIImage? {
+        guard #available(iOS 17, *), let scanner else { return nil }
+        return try await scanner.capturePhoto()
+    }
+
+    /// The same, a failed capture as nil too.
+    @MainActor func livePhoto() async -> UIImage? {
+        try? await liveStill()
+    }
+
+    /// The scan ended by itself: the app left, or the camera went away.
+    @MainActor private func ended(_ why: String) {
+        turn += 1
+        forget()
+        notifyListeners("ended", data: ["why": why])
+    }
+
+    @MainActor private func forget() {
+        gate.drop()
+        current = []
+        rowsRead = [:]
+    }
+
+    /// Everything in view, at most ten times a second, the last change always sent.
+    @MainActor private func changed(_ items: [RecognizedItem]) {
+        current = items
+        gate.changed()
+    }
+
+    @MainActor private func send() {
+        guard let scanner = host?.scanner, let page = host?.web.webView else { return }
+        var lines: [[String: Any]] = []
+        var barcodes: [[String: Any]] = []
+        for item in current {
+            switch item {
+            case .text(let text):
+                let corners = [
+                    item.bounds.topLeft, item.bounds.topRight, item.bounds.bottomRight, item.bounds.bottomLeft
+                ].map { page.convert($0, from: scanner.view) }
+                let rows = rows(of: text)
+                let weighed = text.observation.topCandidates(Self.weighed)
+                for (i, row) in Self.scored(rows ?? [Row(text: text.transcript)], by: weighed).enumerated() {
+                    var line = row.place(in: corners)
+                    line["id"] = "\(item.id.uuidString)/\(i)"
+                    #if DEBUG
+                    // For the label check: how many rows the item held, -1 when their places aren't known.
+                    line["split"] = rows.map { $0.count - 1 } ?? -1
+                    #endif
+                    lines.append(line)
+                }
+            case .barcode(let code):
+                guard let value = code.payloadStringValue else { continue }
+                barcodes.append(["value": value, "kind": Self.barcodes[code.observation.symbology] ?? "other"])
+            @unknown default:
+                continue
+            }
+        }
+        notifyListeners("text", data: ["lines": lines, "barcodes": barcodes])
+    }
+
+    /// A printed row, and where it stands in its item, in parts of the item's width and height.
+    private struct Row {
+        var text: String
+        var left: CGFloat = 0, right: CGFloat = 1, top: CGFloat = 0, bottom: CGFloat = 1
+        /// How sure the reader was, 0 to 1, and the readings it weighed after this one (`scored`).
+        var confidence: Double?
+        var others: [[String: Any]] = []
+
+        /// Its middle, its own width and height, and its lean, in the item whose `corners` go clockwise from the
+        /// top left. The page turns the label level: an upright box round a leaning row would reach its neighbors.
+        func place(in corners: [CGPoint]) -> [String: Any] {
+            let origin = corners[0]
+            let across = CGVector(dx: corners[1].x - origin.x, dy: corners[1].y - origin.y)
+            let down = CGVector(dx: corners[3].x - origin.x, dy: corners[3].y - origin.y)
+            let u: CGFloat = (left + right) / 2
+            let v: CGFloat = (top + bottom) / 2
+            let x: CGFloat = origin.x + u * across.dx + v * down.dx
+            let y: CGFloat = origin.y + u * across.dy + v * down.dy
+            let width: CGFloat = hypot(across.dx, across.dy) * (right - left)
+            let height: CGFloat = hypot(down.dx, down.dy) * (bottom - top)
+            let box = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
+            var line: [String: Any] = [
+                "text": text, "box": TextCapture.box(box), "tilt": Double(atan2(across.dy, across.dx))
+            ]
+            if let confidence { line["confidence"] = confidence }
+            if !others.isEmpty { line["others"] = others }
+            return line
+        }
+    }
+
+    /// How many readings of an item are asked for: the one given, and the two the reader weighed after it.
+    private static let weighed = 3
+
+    /// The rows with how sure the reader was of them, and its second and third readings: kept for a recording to
+    /// be scored by later, and read by no rule. The reader weighs an item whole, so each row carries its item's
+    /// confidence; another reading is parted over the rows by their word counts when it has as many words, and
+    /// otherwise stands whole on the first row, marked `item`. Asked for each time an item is sent, not kept with
+    /// its rows: the reader may grow surer of words it already said.
+    private static func scored(_ rows: [Row], by read: [VNRecognizedText]) -> [Row] {
+        guard let first = read.first, !rows.isEmpty else { return rows }
+        var rows = rows
+        let counts = rows.map { $0.text.split(whereSeparator: \.isWhitespace).count }
+        for i in rows.indices { rows[i].confidence = Double(first.confidence) }
+        for other in read.dropFirst() {
+            let words = other.string.split(whereSeparator: \.isWhitespace)
+            if rows.count == 1 {
+                rows[0].others.append(["text": other.string, "confidence": Double(other.confidence)])
+            } else if words.count == counts.reduce(0, +) {
+                var from = 0
+                for (i, count) in counts.enumerated() {
+                    let text = words[from..<from + count].joined(separator: " ")
+                    rows[i].others.append(["text": text, "confidence": Double(other.confidence)])
+                    from += count
+                }
+            } else {
+                rows[0].others.append(["text": other.string, "confidence": Double(other.confidence), "item": true])
+            }
+        }
+        return rows
+    }
+
+    @MainActor private func rows(of item: RecognizedItem.Text) -> [Row]? {
+        if let read = rowsRead[item.id], read.said == item.transcript { return read.rows }
+        let rows = Self.rows(of: item.transcript, in: item.observation)
+        rowsRead[item.id] = (item.transcript, rows)
+        return rows
+    }
+
+    /// The scanner says a whole label as one item, its rows run together with spaces: directions would swallow the
+    /// medicine's name under them, and a turned bottle would swap one side's rows for the other's. A word that
+    /// stands lower than the one before it, and starts further left than its middle, begins a row. Measured along
+    /// the text, so a tilted label is no different. Nil when the words' places aren't known.
+    private static func rows(of said: String, in seen: VNRecognizedTextObservation) -> [Row]? {
+        guard let read = seen.topCandidates(1).first, read.string == said else { return nil }
+        let across = CGVector(dx: seen.topRight.x - seen.topLeft.x, dy: seen.topRight.y - seen.topLeft.y)
+        let down = CGVector(dx: seen.bottomLeft.x - seen.topLeft.x, dy: seen.bottomLeft.y - seen.topLeft.y)
+        /// How far along a side of the item a point is, in parts of that side.
+        func along(_ side: CGVector, _ point: CGPoint) -> CGFloat {
+            let length = max(side.dx * side.dx + side.dy * side.dy, .ulpOfOne)
+            return ((point.x - seen.topLeft.x) * side.dx + (point.y - seen.topLeft.y) * side.dy) / length
+        }
+        var rows: [Row] = []
+        var last: (middle: CGFloat, top: CGFloat, bottom: CGFloat)?
+        for word in said.split(whereSeparator: \.isWhitespace) {
+            guard let box = try? read.boundingBox(for: word.startIndex..<word.endIndex) else { return nil }
+            let left = along(across, box.topLeft), right = along(across, box.topRight)
+            let top = along(down, box.topLeft), bottom = along(down, box.bottomLeft)
+            let lower = last.map { left < $0.middle && top - $0.top > ($0.bottom - $0.top) / 2 } ?? true
+            if lower || said[..<word.startIndex].last == "\n" {
+                rows.append(Row(text: String(word), left: left, right: right, top: top, bottom: bottom))
+            } else {
+                let row = rows[rows.count - 1]
+                rows[rows.count - 1] = Row(
+                    text: row.text + " " + word, left: min(row.left, left), right: max(row.right, right),
+                    top: min(row.top, top), bottom: max(row.bottom, bottom))
+            }
+            last = ((left + right) / 2, top, bottom)
+        }
+        return rows.isEmpty ? nil : rows
+    }
+
+    // MARK: A photo, a PDF
+
+    /// A photo's lines, top to bottom, and its barcodes, read in memory and dropped.
+    @objc func readPicture(_ call: CAPPluginCall) {
+        let level = Self.level(of: call)
+        let asked = Self.asked(by: call)
+        guard let data = Data(base64Encoded: call.getString("data") ?? ""),
+            let photo = UIImage(data: data), let image = photo.cgImage
+        else { return call.resolve(["failed": "unreadable"]) }
+        let way = CGImagePropertyOrientation(photo.imageOrientation)
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                call.resolve(try Self.read(image, way, level, asked, below: 0).answer)
+            } catch {
+                call.resolve(["failed": "unreadable"])
+            }
+        }
+    }
+
+    /// A long PDF isn't a label: its first pages only.
+    private static let pageLimit = 20
+    /// A drawn page's longer side, in pixels: small print stays readable.
+    private static let pageSize: CGFloat = 2600
+
+    /// A PDF's lines: its own text when it has any, else its pages drawn and read.
+    @objc func readPdf(_ call: CAPPluginCall) {
+        let level = Self.level(of: call)
+        let asked = Self.asked(by: call)
+        guard let data = Data(base64Encoded: call.getString("data") ?? ""),
+            let document = PDFDocument(data: data), !document.isLocked
+        else { return call.resolve(["failed": "unreadable"]) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pages = (0..<min(document.pageCount, Self.pageLimit)).compactMap(document.page(at:))
+            var all = Page()
+            do {
+                for (index, page) in pages.enumerated() {
+                    var one = Self.ownText(of: page, below: all.bottom)
+                    if one.lines.isEmpty {
+                        guard let image = Self.draw(page) else { continue }
+                        one = try Self.read(image, .up, level, asked, below: all.bottom)
+                    }
+                    // Each page leans its own way: the page turns them level one by one.
+                    one.lines = one.lines.map { $0.merging(["page": index]) { _, new in new } }
+                    all.add(one)
+                }
+            } catch {
+                return call.resolve(["failed": "unreadable"])
+            }
+            var answer = all.answer
+            answer["pages"] = document.pageCount
+            answer["pagesRead"] = pages.count
+            call.resolve(answer)
+        }
+    }
+
+    /// What one page gives. `bottom`: where the next page's lines start, so a line keeps its place.
+    private struct Page {
+        var lines: [[String: Any]] = []
+        var barcodes: [[String: Any]] = []
+        var bottom: CGFloat = 0
+
+        mutating func add(_ page: Page) {
+            lines += page.lines
+            barcodes += page.barcodes
+            bottom = page.bottom
+        }
+
+        var answer: [String: Any] { ["lines": lines, "barcodes": barcodes] }
+    }
+
+    private static func ownText(of page: PDFPage, below top: CGFloat) -> Page {
+        let bounds = page.bounds(for: .cropBox)
+        var read = Page(bottom: top + bounds.height)
+        for line in page.selection(for: bounds)?.selectionsByLine() ?? [] {
+            guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                continue
+            }
+            // A table's row comes as one line: its cells are told apart by where their letters stand. Where
+            // that gives other words than the line's own, the line stays whole.
+            var parts = cells(of: line, on: page)
+            let bare = { (said: String) in said.filter { !$0.isWhitespace } }
+            if bare(parts.map(\.text).joined()) != bare(text) { parts = [(text, line.bounds(for: page))] }
+            for (said, at) in parts {
+                // A PDF counts up from its foot.
+                let box = CGRect(
+                    x: at.minX - bounds.minX, y: top + bounds.maxY - at.maxY, width: at.width, height: at.height)
+                read.lines.append(["text": said, "box": Self.box(box)])
+            }
+        }
+        return read
+    }
+
+    /// Letters further apart than this, in the height of a letter's own box, are two cells. The website's
+    /// reader (webPdf.ts) parts a line at 1.5 of its own letters' width (`CELL_GAP`), or at 0.8 of its type's
+    /// size where it can't tell a letter's width (`CELL_GAP_TALL`); a letter's box here stands about a fifth
+    /// taller than the type, so this is near that second gap.
+    private static let cellGap: CGFloat = 0.65
+
+    /// A line's cells, each with its place on the page: its words, parted at every wide gap.
+    private static func cells(of line: PDFSelection, on page: PDFPage) -> [(text: String, at: CGRect)] {
+        guard let whole = page.string as NSString? else { return [] }
+        let tall = max(line.bounds(for: page).height, 1)
+        var found: [(text: String, at: CGRect)] = []
+        var text = ""
+        var box = CGRect.null
+        var last = CGRect.null
+        func close() {
+            let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !said.isEmpty, !box.isNull { found.append((said, box)) }
+            text = ""
+            box = .null
+        }
+        for index in 0..<line.numberOfTextRanges(on: page) {
+            let range = line.range(at: index, on: page)
+            guard range.location != NSNotFound, NSMaxRange(range) <= whole.length else { return [] }
+            for at in range.location..<NSMaxRange(range) {
+                let letter = whole.substring(with: NSRange(location: at, length: 1))
+                if letter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if !text.isEmpty { text += " " }
+                    continue
+                }
+                // The page's string counts line ends that `characterBounds(at:)` doesn't: a selection of the
+                // one letter is placed by the string's own count.
+                guard let one = page.selection(for: NSRange(location: at, length: 1)) else { continue }
+                let place = one.bounds(for: page)
+                if place.isEmpty { continue }
+                if !last.isNull, place.minX - last.maxX > cellGap * last.height || place.minX < last.minX - tall {
+                    close()
+                }
+                text += letter
+                box = box.union(place)
+                last = place
+            }
+        }
+        close()
+        return found
+    }
+
+    private static func draw(_ page: PDFPage) -> CGImage? {
+        let bounds = page.bounds(for: .cropBox)
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let scale = pageSize / max(bounds.width, bounds.height)
+        let turned = page.rotation % 180 != 0
+        let size = CGSize(
+            width: (turned ? bounds.height : bounds.width) * scale,
+            height: (turned ? bounds.width : bounds.height) * scale)
+        return page.thumbnail(of: size, for: .cropBox).cgImage
+    }
+
+    private static func read(
+        _ image: CGImage,
+        _ way: CGImagePropertyOrientation,
+        _ level: VNRequestTextRecognitionLevel,
+        _ asked: [String],
+        below top: CGFloat
+    ) throws -> Page {
+        let text = VNRecognizeTextRequest()
+        text.recognitionLevel = level
+        text.recognitionLanguages = languages(asked, (try? text.supportedRecognitionLanguages()) ?? [])
+        // A label's words are names and numbers: a "corrected" one is a wrong one.
+        text.usesLanguageCorrection = false
+        let codes = VNDetectBarcodesRequest()
+        codes.symbologies = Array(barcodes.keys)
+        let picture = VNImageRequestHandler(cgImage: image, orientation: way)
+        try picture.perform([text])
+        // Apart: a phone that can't look for barcodes (a simulator can't) still reads the words.
+        do {
+            try picture.perform([codes])
+        } catch {
+            // Said, never what was read: without it a box's barcode would fill nothing with no trace.
+            NSLog("TextCapture: barcodes couldn't be looked for: %@", String(describing: type(of: error)))
+        }
+
+        let upright = [.up, .down, .upMirrored, .downMirrored].contains(way)
+        let width = CGFloat(upright ? image.width : image.height)
+        let height = CGFloat(upright ? image.height : image.width)
+        var read = Page(bottom: top + height)
+        var found: [(middle: CGFloat, line: [String: Any])] = []
+        for line in text.results ?? [] {
+            let weighed = line.topCandidates(Self.weighed)
+            guard let said = weighed.first?.string else { continue }
+            // Vision counts up from the picture's foot, in parts of it.
+            let corners = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map {
+                CGPoint(x: $0.x * width, y: top + (1 - $0.y) * height)
+            }
+            let row = scored([Row(text: said)], by: weighed)[0]
+            found.append(((corners[0].y + corners[2].y) / 2, row.place(in: corners)))
+        }
+        read.lines = found.sorted { $0.middle < $1.middle }.map(\.line)
+        for code in codes.results ?? [] {
+            guard let value = code.payloadStringValue else { continue }
+            read.barcodes.append(["value": value, "kind": barcodes[code.symbology] ?? "other"])
+        }
+        return read
+    }
+
+    /// Apple's own model refused or blocked most labels, so none is asked (docs/domain/scan.md).
+    @objc func sortText(_ call: CAPPluginCall) {
+        call.resolve(["failed": "unavailable"])
+    }
+
+    // MARK: Shared
+
+    /// A medicine box's codes, and what the page calls each. A UPC-A comes as an EAN-13 with a 0 before it.
+    private static let barcodes: [VNBarcodeSymbology: String] = [
+        .ean13: "ean13", .ean8: "ean8", .upce: "upce", .dataMatrix: "dataMatrix", .code128: "code128",
+        .gs1DataBar: "gs1DataBar", .gs1DataBarLimited: "gs1DataBar", .gs1DataBarExpanded: "gs1DataBar"
+    ]
+
+    /// Which phone this is and its system, for a recording's header: "iPhone17,1", "27.1".
+    @MainActor private static func phone() -> [String: Any] {
+        var names = utsname()
+        uname(&names)
+        let model = withUnsafeBytes(of: &names.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return ["system": UIDevice.current.systemVersion, "phone": model]
+    }
+
+    /// The languages the page asks for ("en", "es"), which it takes from the person's language setting: English
+    /// alone, or English and Spanish. Nothing here guesses a language; a call that names none reads English.
+    private static func asked(by call: CAPPluginCall) -> [String] {
+        (call.getArray("languages") as? [String]) ?? ["en"]
+    }
+
+    /// Those languages as the phone names them, in the order asked: U.S. English, and Spanish where the phone
+    /// reads it.
+    private static func languages(_ asked: [String], _ offered: [String]) -> [String] {
+        let named = asked.compactMap { want in want == "en" ? "en-US" : offered.first { $0.hasPrefix(want) } }
+        return named.isEmpty ? ["en-US"] : named
+    }
+
+    private static func level(of call: CAPPluginCall) -> VNRequestTextRecognitionLevel {
+        call.getBool("fast") == true ? .fast : .accurate
+    }
+
+    private static func window(of call: CAPPluginCall) -> CGRect {
+        let window = call.getObject("window") ?? [:]
+        func side(_ name: String) -> CGFloat { CGFloat((window[name] as? NSNumber)?.doubleValue ?? 0) }
+        return CGRect(x: side("x"), y: side("y"), width: side("width"), height: side("height"))
+    }
+
+    private static func box(_ at: CGRect) -> [String: Any] {
+        ["x": at.minX, "y": at.minY, "width": at.width, "height": at.height]
+    }
+
+    private static func kind(of error: Error) -> String {
+        switch error as? DataScannerViewController.ScanningUnavailable {
+        case .unsupported: return "unsupported"
+        case .cameraRestricted: return "cameraRestricted"
+        default: return "failed"
+        }
+    }
+}
+
+extension TextCapture: DataScannerViewControllerDelegate {
+    func dataScanner(_ scanner: DataScannerViewController, didAdd _: [RecognizedItem], allItems: [RecognizedItem]) {
+        changed(allItems)
+    }
+
+    func dataScanner(_ scanner: DataScannerViewController, didUpdate _: [RecognizedItem], allItems: [RecognizedItem]) {
+        changed(allItems)
+    }
+
+    func dataScanner(_ scanner: DataScannerViewController, didRemove _: [RecognizedItem], allItems: [RecognizedItem]) {
+        changed(allItems)
+    }
+
+    func dataScanner(
+        _ scanner: DataScannerViewController,
+        becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable
+    ) {
+        host?.removeScanner()
+        ended(Self.kind(of: error))
+    }
+}
+
+private extension CGImagePropertyOrientation {
+    init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .upMirrored: self = .upMirrored
+        case .downMirrored: self = .downMirrored
+        case .leftMirrored: self = .leftMirrored
+        case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
+        }
+    }
+}

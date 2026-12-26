@@ -46,6 +46,7 @@ import todoPages from "./todoPages";
 import groupSettings from "./groupSettings";
 import setup from "./setup";
 import connections from "./connections";
+import scan from "./scan";
 import groupPages from "./groupPages";
 import accountSettings from "./accountSettings";
 import visitPrepSheet from "./visitPrepSheet";
@@ -103,6 +104,7 @@ export default [
   groupSettings,
   setup,
   connections,
+  scan,
   groupPages,
   accountSettings,
   visitPrepSheet,

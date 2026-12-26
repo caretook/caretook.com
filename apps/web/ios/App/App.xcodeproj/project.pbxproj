@@ -19,6 +19,20 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		C47A00012F00000000000004 /* PasskeySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000005 /* PasskeySession.swift */; };
+		C47A00012F00000000000006 /* TextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000007 /* TextCapture.swift */; };
+		C47A00012F00000000000026 /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000027 /* Dictation.swift */; };
+		C47A00012F00000000000032 /* DisplayPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000033 /* DisplayPhoto.swift */; };
+		C47A00012F00000000000030 /* SendGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000031 /* SendGate.swift */; };
+		C47A00012F0000000000000A /* ModelPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000B /* ModelPicker.swift */; };
+		C47A00012F0000000000001C /* DisplayTry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001D /* DisplayTry.swift */; };
+		C47A00012F00000000000034 /* DisplaySets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000035 /* DisplaySets.swift */; };
+		C47A00012F00000000000036 /* SheetRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000037 /* SheetRead.swift */; };
+		C47A00012F0000000000003A /* DocumentRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000003B /* DocumentRead.swift */; };
+		C47A00012F0000000000003C /* PaperSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000003D /* PaperSummary.swift */; };
+		C47A00012F00000000000038 /* LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000039 /* LivePhoto.swift */; };
+		C47A00012F0000000000001E /* DisplayArms.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001F /* DisplayArms.swift */; };
+		C47A00012F00000000000008 /* CaptureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000009 /* CaptureHost.swift */; };
+		C47A00012F0000000000000C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000D /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +50,21 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000005 /* PasskeySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeySession.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000007 /* TextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCapture.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000027 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000033 /* DisplayPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPhoto.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000031 /* SendGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendGate.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000000B /* ModelPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPicker.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000001D /* DisplayTry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTry.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000035 /* DisplaySets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySets.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000037 /* SheetRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetRead.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000003B /* DocumentRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentRead.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000003D /* PaperSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperSummary.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000039 /* LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhoto.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000001F /* DisplayArms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayArms.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000009 /* CaptureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureHost.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000000E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C47A00012F0000000000000F /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,9 +104,23 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				C47A00012F00000000000005 /* PasskeySession.swift */,
+				C47A00012F00000000000009 /* CaptureHost.swift */,
+				C47A00012F00000000000007 /* TextCapture.swift */,
+				C47A00012F00000000000027 /* Dictation.swift */,
+				C47A00012F00000000000033 /* DisplayPhoto.swift */,
+				C47A00012F00000000000031 /* SendGate.swift */,
+				C47A00012F0000000000000B /* ModelPicker.swift */,
+				C47A00012F0000000000001D /* DisplayTry.swift */,
+				C47A00012F00000000000035 /* DisplaySets.swift */,
+				C47A00012F00000000000037 /* SheetRead.swift */,
+				C47A00012F0000000000003B /* DocumentRead.swift */,
+				C47A00012F0000000000003D /* PaperSummary.swift */,
+				C47A00012F00000000000039 /* LivePhoto.swift */,
+				C47A00012F0000000000001F /* DisplayArms.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				C47A00012F0000000000000D /* InfoPlist.strings */,
 				C47A00012F00000000000003 /* App.entitlements */,
 				C47A00012F00000000000002 /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
@@ -132,6 +175,7 @@
 			knownRegions = (
 				en,
 				Base,
+				es,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -152,6 +196,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				C47A00012F0000000000000C /* InfoPlist.strings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -172,6 +217,19 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				C47A00012F00000000000004 /* PasskeySession.swift in Sources */,
+				C47A00012F00000000000008 /* CaptureHost.swift in Sources */,
+				C47A00012F00000000000006 /* TextCapture.swift in Sources */,
+				C47A00012F00000000000026 /* Dictation.swift in Sources */,
+				C47A00012F00000000000032 /* DisplayPhoto.swift in Sources */,
+				C47A00012F00000000000030 /* SendGate.swift in Sources */,
+				C47A00012F0000000000000A /* ModelPicker.swift in Sources */,
+				C47A00012F0000000000001C /* DisplayTry.swift in Sources */,
+				C47A00012F00000000000034 /* DisplaySets.swift in Sources */,
+				C47A00012F00000000000036 /* SheetRead.swift in Sources */,
+				C47A00012F0000000000003A /* DocumentRead.swift in Sources */,
+				C47A00012F0000000000003C /* PaperSummary.swift in Sources */,
+				C47A00012F00000000000038 /* LivePhoto.swift in Sources */,
+				C47A00012F0000000000001E /* DisplayArms.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -184,6 +242,15 @@
 				504EC3111FED79650016851F /* Base */,
 			);
 			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		C47A00012F0000000000000D /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C47A00012F0000000000000E /* en */,
+				C47A00012F0000000000000F /* es */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -241,7 +308,7 @@
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(APP_SWIFT_CONDITIONS)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
@@ -301,7 +368,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				APP_DISPLAY_NAME = Caretook;
+				APP_ENTITLEMENTS = App/App.entitlements;
+				APP_ID = com.caretook.app;
+				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 63XJD4LJD3;
 				CURRENT_PROJECT_VERSION = 1;
@@ -313,9 +383,9 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
-				PRODUCT_BUNDLE_IDENTIFIER = com.caretook.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(APP_SWIFT_CONDITIONS)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -325,7 +395,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				APP_DISPLAY_NAME = Caretook;
+				APP_ENTITLEMENTS = App/App.entitlements;
+				APP_ID = com.caretook.app;
+				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 63XJD4LJD3;
 				CURRENT_PROJECT_VERSION = 1;
@@ -336,9 +409,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.caretook.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(APP_SWIFT_CONDITIONS)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

@@ -1,0 +1,115 @@
+import type { ScanKind } from "@caretook/data/domain";
+import type { ScanFound } from "./scanFound";
+
+import { afterEach, expect, it } from "vitest";
+import { renderHook } from "vitest-browser-react";
+import { forgetUserData } from "~/lib/auth/forgetUserData";
+import {
+  dropWaitingScans,
+  endScan,
+  endSitting,
+  growScan,
+  keepScan,
+  leaveForForm,
+  markAdded,
+  removeScan,
+  scansNow,
+  startScan,
+  useWaitingScans,
+} from "./waitingScans";
+
+const FOUND = { text: "EXAMPLOL 5 MG", readings: [] } as unknown as ScanFound<ScanKind>;
+
+afterEach(dropWaitingScans);
+
+const ids = (hook: { result: { current: readonly { id: number }[] } }) =>
+  hook.result.current.map((one) => one.id);
+
+it("holds each group's scans apart, the oldest first, until each ends", async () => {
+  const ours = await renderHook(() => useWaitingScans("ours", "ana"));
+  const theirs = await renderHook(() => useWaitingScans("theirs", "ana"));
+  const [first, second, other] = [
+    startScan("ours", "ana"),
+    startScan("ours", "ana"),
+    startScan("theirs", "ana"),
+  ];
+  keepScan(second, FOUND);
+  await expect
+    .poll(() => ours.result.current)
+    .toEqual([
+      { id: first, groupId: "ours", userId: "ana", found: null, as: "note" },
+      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note" },
+    ]);
+  expect(ids(theirs)).toEqual([other]);
+  // A box that comes back is given what waited: the scans outlive whoever showed them.
+  await ours.unmount();
+  const again = await renderHook(() => useWaitingScans("ours", "ana"));
+  expect(ids(again)).toEqual([first, second]);
+  endScan(second);
+  await expect.poll(() => ids(again)).toEqual([first]);
+});
+
+it("shows nobody another person's scans, and drops them when someone else's Jot is up", async () => {
+  const kept = startScan("ours", "ana");
+  keepScan(kept, FOUND);
+  const other = await renderHook(() => useWaitingScans("ours", "ben"));
+  expect(ids(other)).toEqual([]);
+  await other.unmount();
+  // Dropped, not only hidden: the first person back sees none either.
+  const back = await renderHook(() => useWaitingScans("ours", "ana"));
+  expect(ids(back)).toEqual([]);
+});
+
+it("keeps what waits as Jot closes, unread pastes too, and drops what is over", async () => {
+  const hook = await renderHook(() => useWaitingScans("ours", "ana"));
+  const [camera, pasted, read, saved, removed] = [
+    startScan("ours", "ana"),
+    startScan("ours", "ana", { text: "EXAMPLOL 5 MG" }),
+    startScan("ours", "ana"),
+    startScan("ours", "ana"),
+    startScan("ours", "ana"),
+  ];
+  for (const id of [read, saved, removed]) keepScan(id, FOUND);
+  markAdded(saved, { id: "action", label: "Examplol added" });
+  removeScan(removed, true);
+  await expect.poll(() => ids(hook)).toEqual([camera, pasted, read, saved, removed]);
+  // Off to a label's full form and back: what was added is still said.
+  leaveForForm();
+  endSitting();
+  await expect.poll(() => ids(hook)).toEqual([pasted, read, saved]);
+  endSitting();
+  await expect.poll(() => ids(hook)).toEqual([pasted, read]);
+});
+
+it("is emptied at sign-out, by the forget list: the same person back finds Jot empty", async () => {
+  const hook = await renderHook(() => useWaitingScans("ours", "ana"));
+  keepScan(startScan("ours", "ana"), FOUND);
+  await expect.poll(() => ids(hook)).toHaveLength(1);
+  void forgetUserData();
+  await expect.poll(() => ids(hook)).toEqual([]);
+  await hook.unmount();
+  const back = await renderHook(() => useWaitingScans("ours", "ana"));
+  expect(ids(back)).toEqual([]);
+});
+
+it("grows a line by another page: rows of a kind join, and a kind only the later page reads as is kept", () => {
+  const page = (text: string, ...readings: { kind: string; rows: string; found: unknown }[]) =>
+    ({ text, readings }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: ["sodium"] }));
+  growScan(
+    id,
+    page(
+      "Potassium 4.1",
+      { kind: "labResults", rows: "many", found: ["potassium"] },
+      { kind: "medications", rows: "many", found: ["examplol"] },
+    ),
+  );
+  expect(scansNow().find((one) => one.id === id)?.found).toEqual({
+    text: "Sodium 140\nPotassium 4.1",
+    readings: [
+      { kind: "labResults", rows: "many", found: ["sodium", "potassium"] },
+      { kind: "medications", rows: "many", found: ["examplol"] },
+    ],
+  });
+});

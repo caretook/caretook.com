@@ -42,6 +42,16 @@ export function ciEnv(
     CARETOOK_UNIT_WORKERS: "3",
     // Off: CI never defines the scratch test projects (vitest.config.ts).
     VITEST_SCRATCH: "0",
+    // Off: CI replays no scan recording kept on someone's Mac (only `pnpm scan:replay` names their folder), and
+    // never rewrites the committed ones' baseline (docs/domain/scan-recordings.md).
+    SCAN_RECORDINGS_DIR: "",
+    SCAN_REPLAY_ACCEPT: "0",
+    // Off: the scan corpus prints its score table only when asked (corpus.test.ts).
+    CORPUS_TABLE: "0",
+    // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
+    LAB_TABLE: "0",
+    // A file the swap test writes its counts to; none in CI.
+    LAB_SWAP: "",
     UV_THREADPOOL_SIZE: "8",
     APP_URL: "http://localhost:5173",
     BETTER_AUTH_URL: "http://localhost:5173",
@@ -58,6 +68,8 @@ export const BUILD_UNSET = {
   DEMO_BUILD: "vite.config.ts defines it, from APP_ENV",
   BUILD_SUPPORT_LINK: "vite.config.ts defines it, from SUPPORT_PAYMENT_LINK",
   BUILD_TARGET: "set by `build:native` itself",
+  LABEL_CHECK: "set by `native.mjs --label-check` itself, for the label scan's own check",
+  VITE_SCAN_BUILD: "only a trial build of the label scan says which commit it is",
   GITHUB_SHA: "GitHub sets it itself",
   VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
   VERCEL: "Vercel's preset is for the deploy; CI keeps the plain build",

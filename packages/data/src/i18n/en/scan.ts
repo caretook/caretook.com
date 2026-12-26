@@ -1,0 +1,412 @@
+import { defineNamespace } from "../namespace";
+
+// Scanning printed text with the phone: the camera's screen, the mark on what it filled, and what each scan
+// is for (`label`: a medicine label; `medication`, `contacts`, `jot`: a place's readers). The Android notice is the privacy page's promise in short: change them together.
+export const scan = defineNamespace("scan", {
+  starting: "Starting the camera…",
+  looking: "Looking for words…",
+  read_one: "{{count}} field read",
+  read_other: "{{count}} fields read",
+  readingFile: "Reading the file…",
+  sorting: "Filling in the form…",
+  // Said once in a live scan while a field the form most needs is still empty, and when none is.
+  turnMore: "Turn it a little more",
+  enough: "Enough read. Tap Done.",
+  notAll: "Not all read yet. Turn it slowly.",
+  // The picture shows no words: held too close, a phone's camera can't focus.
+  farther: "Back a little",
+  // Every needed value is read and one still has a "?": turning more has not helped.
+  checkDoubt: "Read all it can. Tap Done, then check the ?",
+  notReadYet: "not read yet",
+  isRead: "read",
+  inDoubt: "read, but not sure",
+  stillReading: "still reading",
+  done: "Done",
+  // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
+  // how many wait.
+  another: {
+    done: "Done, scan another",
+    next: "Kept. Show the next one.",
+    scanIt: "Scan this one",
+    taken: "Read. Tap Done to check it.",
+    retake: "Take it again",
+    how: "A label: flat is best. A list or report: take a photo.",
+    more_one: "and {{count}} more",
+    more_other: "and {{count}} more",
+    scanned_one: "{{count}} scanned",
+    scanned_other: "{{count}} scanned",
+    kept: {
+      medicationLabel: "Label kept. Show the next one.",
+      medicationList: "List kept. Show the next one.",
+      labResults: "Lab report kept. Show the next one.",
+      contacts: "Contacts kept. Show the next one.",
+      note: "Note kept. Show the next one.",
+    },
+  },
+  startOver: "Start over",
+  cancel: "Cancel",
+  file: "Photo or PDF",
+  photo: "Take a photo",
+  // Over the live camera when it sees a whole page, with `photo` as the way on.
+  // The camera's switch, and what its box says before anything is read.
+  kind: {
+    name: "What it is",
+    label: "Label",
+    page: "List or report",
+    // The one line over the small outline, whatever is shown; and the line once a page is seen.
+    show: "Hold it back to fit the outline",
+    flat: "Fill the outline, then take a photo",
+    // Under the picture as it opens: what the camera is for. No kind is asked.
+    forWhat: "A label, a list or report.",
+    // Where devices' screens are read too.
+    forWhatDevice: "A device, a label, a list or report.",
+    device: "Device",
+    // The line while an example drawing shows in the outline, naming what is drawn.
+    example: {
+      device: "A device: fill the outline with its screen",
+      bottle: "A bottle or label: fit it inside the outline",
+      list: "A list or report: fill the picture",
+    },
+    // Beside the kind's name: shows the kinds to pick from.
+    change: "Change",
+  },
+  page: {
+    keep: "Keep scanning",
+  },
+  camera: "Use the camera",
+  firstPages: "Read the first {{read}} of {{pages}} pages.",
+  noWords: "No words found in that file. Try a sharper photo.",
+  unreadable: "Couldn't read that file. Try another.",
+  denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
+  restricted: "This phone doesn't allow the camera. You can use a photo or PDF.",
+  failed: "The camera stopped. Start over, or use a photo or PDF.",
+  left: "The scan stopped when you left the app. Start over when you're ready.",
+  settings: "Open settings",
+  photoHint: "Try a sharper photo.",
+  // Text pasted in place of a scan: the only way in where the phone or the browser can't scan.
+  paste: {
+    button: "Paste a list",
+    buttonPdf: "Paste a list or use a PDF",
+    open: "Paste text",
+    // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
+    dropPdf: "Paste it, or drop a PDF here",
+    orPdf: "Paste it, or choose a PDF",
+    orFile: "Paste it, or choose a file",
+    only: "Paste it here",
+    starts: "Reading starts by itself.",
+    choose: "Choose a file",
+    choosePdf: "Choose a PDF",
+    here: "Paste here",
+    read: "Read it",
+    // Where the words go: the privacy page's promise in short, word for word.
+    privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
+    privacy: "Nothing is sent or saved until you save.",
+    picturePdf: "This PDF is a picture. Paste the text instead.",
+    noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
+    hint: "Check that you copied all of it.",
+  },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  // The form after a label's scan, once: no field is called confirmed.
+  filled: {
+    line: "Filled from your scan: compare with the label.",
+    heard_one: "Filled {{count}} field from your scan: compare with the label.",
+    heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+  },
+  notice: {
+    title: "Your phone reads the page.",
+    body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",
+    start: "Start scanning",
+    privacy: "Privacy",
+  },
+  // The list of what a scanned page held, checked before anything is saved.
+  review: {
+    found_one: "{{count}} found. Compare it with the original, then tick it to add it.",
+    found_other: "{{count}} found. Compare each with the original, then tick what to add.",
+    save: "Add",
+    here: "Already here",
+    twice: "Listed twice",
+    stopped: "Stopped",
+    check: "Check this",
+    // The two sections of a review, each with its count: what was read clearly, then what has a question.
+    looksRight: "Looks right? ({{n}})",
+    checkThese: "Check these ({{n}})",
+    addDetail: "Add a detail",
+    pickDay: "Pick the day first",
+    toCheck_one: "{{count}} to check",
+    toCheck_other: "{{count}} to check",
+    noName: "Needs a name",
+    source: "It says:",
+    // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
+    tick: "Add {{name}}",
+    editValue: "Edit {{label}}, {{value}}",
+    addField: "Add {{label}}",
+    // In the place of a value the page didn't give; and an open row's way back to how it opened.
+    add: "Add",
+    putBack: "Put back",
+    // Under a box whose value was read but not surely, where the row's kind has no words of its own for it.
+    unsureValue: "Not read surely. Compare it with the original.",
+    checkRow: "Check this row",
+    checked: "Checked",
+    inDoubt: "read, but not sure",
+    fix: "Fix it",
+    done: "Done",
+    // The review's two parts, each with how many it holds.
+    ticked: "Ticked to add ({{count}})",
+    unticked: "Not ticked: look closer ({{count}})",
+    // Under the last row: it ticks every row with nothing against it, and says how many it leaves for a look.
+    tickAll: "Tick all {{n}}",
+    untickAll: "Untick all",
+    needLook_one: "{{count}} needs a look",
+    needLook_other: "{{count}} need a look",
+    unnamed: "No name read",
+    // One of several checks walked in a row: which one, in its title, and the way on without adding.
+    step: "{{at}} of {{of}}",
+    skip: "Skip",
+    leaveTitle: "Leave without saving?",
+    leaveMessage: "Nothing from this scan will be added.",
+    leave: "Leave",
+    stay: "Keep checking",
+    refused: "Couldn't save, so nothing was added. Try again.",
+  },
+  // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
+  check: {
+    title: "Check this medication",
+    line: "Compare with the label, then add.",
+    here: "{{name}} is already in your medications. Adding it makes a second one.",
+    hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
+    add: "Add medication",
+    more: "More details",
+    also: "Also read: {{fields}}",
+    doubt: "Not read surely. Compare it with the label.",
+    from: "From the label:",
+    noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
+  },
+  // A medicine's label or a whole medication list, from Add medication.
+  medication: {
+    button: "Scan",
+    title: "Scan a label or a list",
+    sheet: "Add from a list or a label",
+    // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
+    how: "Hold it back to fit the outline. You don't need to read it.",
+    // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
+    howStill: "Take a photo of a medication list, or pick one you have.",
+    nothing: "Nothing here looks like a medication.",
+    loading: "Getting the medicine names…",
+  },
+  list: {
+    title: "Medications found",
+    add_one: "Add {{count}} medication",
+    add_other: "Add {{count}} medications",
+    otherStrength: "Another strength is here",
+    asStopped: "It says this was stopped, so it is added as stopped.",
+    schedule: "Schedule: {{schedule}}",
+    addedOne: "{{name}} added",
+    added_one: "{{count}} medication added",
+    added_other: "{{count}} medications added",
+  },
+  // A page of contacts, from Add contact.
+  contact: {
+    button: "Scan",
+    title: "Scan contacts",
+    sheet: "Add from a photo of contacts",
+    how: "Take a photo of a care team list, a staff list, a discharge sheet or a card, or pick one you have.",
+    nothing: "Nothing here looks like a contact.",
+  },
+  // An Undo of a scan's add that left some of it.
+  undoKept: "Some were changed or used since, so they stay.",
+  // After an Undo of a medication's add: a contact or med time the same save made, which stays.
+  undoStays: {
+    contact: "{{name}} stays in Contacts.",
+    medTime: "The med time “{{name}}” stays.",
+    two: "{{a}} and {{b}} stay.",
+    three: "{{a}}, {{b}} and {{c}} stay.",
+    more: "{{a}}, {{b}} and {{count}} more stay.",
+  },
+  contacts: {
+    title: "Contacts found",
+    add_one: "Add {{count}} contact",
+    add_other: "Add {{count}} contacts",
+    added_one: "{{count}} contact added",
+    added_other: "{{count}} contacts added",
+  },
+  // A lab report, from a Lab results entry: its values are checked row by row, then saved to the entry.
+  labs: {
+    button: "Scan report",
+    paste: "Paste a report",
+    title: "Scan a lab report",
+    sheet: "Add from a lab report",
+    how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
+    nothing: "Nothing here looks like a lab result.",
+    found: "Results found",
+    // The line under the review's title: which day the results go under.
+    leadDay_one: "{{day}} · {{count}} result. Tap a value to fix it.",
+    leadDay_other: "{{day}} · {{count}} results. Tap a value to fix it.",
+    leadEntryDay_one: "{{count}} result: it goes on this entry's day, {{day}}.",
+    leadEntryDay_other: "{{count}} results: these go on this entry's day, {{day}}.",
+    leadNoDay_one: "No date found: this goes on this entry's day, {{day}}.",
+    leadNoDay_other: "No date found: these go on this entry's day, {{day}}.",
+    leadDates_one: "{{count}} result on {{dates}} dates: one entry per date.",
+    leadDates_other: "{{count}} results on {{dates}} dates: one entry per date.",
+    // From Jot, where no entry is open: a new one is made.
+    leadNew_one: "New Lab results entry · {{day}} · {{count}} result",
+    leadNew_other: "New Lab results entry · {{day}} · {{count}} results",
+    leadPast: "From a list of past results: look them over, then tick what you want to add.",
+    leadHere_one: "This result is already here.",
+    leadHere_other: "All {{count}} results are already here.",
+    noDay: "No date",
+    count_one: "{{count}} result",
+    count_other: "{{count}} results",
+    ask: "Read as “{{value}}”. Is that right?",
+    askLikely: "Read as “{{value}}”. Is it {{likely}}?",
+    askRead: "Read as “{{value}}”.",
+    leadPickDay_one: "It doesn't say clearly when the sample was taken. Pick the day this result is from.",
+    leadPickDay_other:
+      "It doesn't say clearly when the sample was taken. Pick the day these results are from.",
+    leadUndated_one: "{{count}} more has no date: pick its day.",
+    leadUndated_other: "{{count}} more have no date: pick their day.",
+    dayLabel: "Day of these results",
+    askSameDay: "Taken the same day as the dated results?",
+    // The one date printed that doesn't say it is the day of taking ("Visit date: 04/11/2026"), quoted and
+    // offered for the results.
+    askSaidDay: "It says “{{value}}”. Taken that day?",
+    checking: "Checking which results are already here…",
+    unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
+    askWhich: "Read as “{{value}}”. Which number is it?",
+    // A date whose day and month could be either way round, asked once over its results.
+    askDay: "Read as “{{value}}”. Which day is it?",
+    twoWays: "Pick which number this is first.",
+    noDayYet: "This result's day isn't known yet, so it can't be added.",
+    yes: "Yes, {{value}}",
+    here_one: "{{count}} is already here",
+    here_other: "{{count}} are already here",
+    save_one: "Add {{count}} result",
+    save_other: "Add {{count}} results",
+    notAdded_one: "{{count}} not added",
+    notAdded_other: "{{count}} not added",
+    added_one: "{{count}} result added",
+    added_other: "{{count}} results added",
+    addedAcross_one: "{{values}} results added, in {{count}} report",
+    addedAcross_other: "{{values}} results added, in {{count}} reports",
+    keptSome:
+      "Couldn't save everything, and some results may have been added. Check the timeline before you try again.",
+    tooMany: "One entry holds at most 100 results. Untick some, then scan again into another entry.",
+  },
+  // Jot's lines: whatever was pasted, picked or scanned is a line under its box, read the likeliest way.
+  jot: {
+    title: "Scan",
+    sheet: "Add from a label, a list or a report",
+    how: "A medicine label, a medication list or a care team list. A label: flat is best. A list: take a photo.",
+    nothing: "No words found there.",
+    lines: "What you added to Jot",
+    reading: "Reading…",
+    kind: {
+      medicationLabel: "Medicine label",
+      medicationList: "Medication list",
+      contacts: "Contacts",
+      labResults: "Lab report",
+      note: "Note",
+    },
+    // Lab results may be read in it, too few for sure.
+    maybeLabs: "Maybe a lab report",
+    // A medicine is named, with too little else to say it is a label.
+    maybeLabel: "Maybe a medicine label",
+    // A note that names medicines the list knows: beside the way to read it as a list.
+    named_one: "Names {{count}} medication",
+    named_other: "Names {{count}} medications",
+    checkNamed: "Check them",
+    dates_one: "{{count}} date",
+    dates_other: "{{count}} dates",
+    medications_one: "{{count}} medication",
+    medications_other: "{{count}} medications",
+    contacts_one: "{{count}} contact",
+    contacts_other: "{{count}} contacts",
+    // How much text a line holds, and its first words: 14 lines · “Visit summary Aug 11”.
+    words_one: "{{count}} line · “{{first}}”",
+    words_other: "{{count}} lines · “{{first}}”",
+    // Read as this and nothing of it was there.
+    none: {
+      medicationLabel: "No medicine label found in this",
+      medicationList: "No medications found in this",
+      contacts: "No contacts found in this",
+      labResults: "No lab results found in this",
+    },
+    still: "It is still here as text.",
+    stillNote: "Your note stays as it is.",
+    cut: "Longer than one note: its last lines will be left out.",
+    check: "Check",
+    checkAll: "Check {{count}}",
+    waiting: "{{count}} to check",
+    // The way it is read, and the others to pick from.
+    readAs: "Read as",
+    as: {
+      medicationLabel: "Medicine label",
+      medicationList: "Medications",
+      contacts: "Contacts",
+      labResults: "Lab results",
+      note: "Note",
+    },
+    // On a note just added: read its words for something else.
+    readNoteAs: "Read as…",
+    // The PDF a line was read from, kept only when ticked.
+    keepPdf: "Keep the PDF",
+    pdfKept: "PDF kept in Files",
+    pdfNotKept: "The PDF couldn't be kept",
+    addNote: "Add note",
+    addAsNote: "Add as a note",
+    noteAdded: "Note added",
+    remove: "Remove {{name}}",
+    removeThis: "Remove",
+    removed: "{{name}} removed",
+    failed: "Couldn't open this just now. Check your connection and try again.",
+  },
+  // A device's screen, aimed by an outline over the camera.
+  display: {
+    title: "Scan a reading",
+    // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
+    // lcd seemed to work well").
+    far: "Fill the outline with the device's screen",
+    got: "Got it",
+    notRead: "Not read",
+    better: "Closer and straight on reads better.",
+    which: "Which reading?",
+    noPhoto: "Couldn't take the photo. Try again.",
+    // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+    denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
+    restricted: "This phone doesn't allow the camera.",
+    stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
+    check: "Done",
+    open: "Check the photos taken",
+    // Under a small picture in the strip, and the strip's one line.
+    mark: "Reading",
+    oneReading: "1 taken · reading it",
+    oneRead: "1 taken · read",
+    manyReading: "{{count}} taken · reading {{reading}}",
+    manyRead: "{{count}} taken · all read",
+    // The check: a card a photo.
+    readings_one: "{{count}} reading",
+    readings_other: "{{count}} readings",
+    readingNumbers: "Reading the numbers…",
+    another: "Take another",
+    save: "Save",
+    photoAlt: "The photo you took",
+    unit: "Unit",
+    remove: "Remove this photo",
+    removed: "Photo removed",
+    dropped_one: "{{count}} photo dropped",
+    dropped_other: "{{count}} photos dropped",
+    saved_one: "{{count}} reading saved",
+    saved_other: "{{count}} readings saved",
+    why: {
+      needed: "Not read. Type it from the photo.",
+      optional: "Not read. Type it, or leave it out.",
+      look: "Check it against the photo.",
+      unit: "Pounds or kilograms?",
+    },
+  },
+  label: {
+    nameRead: "Read as “{{text}}”. Is it one of these?",
+    nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",
+    picks: "Nearest medicine names",
+  },
+});

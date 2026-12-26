@@ -106,6 +106,8 @@
   --quiet-outlined: light-dark(var(--color-base-100), var(--color-quiet-dark));
   --quiet-border: light-dark(var(--color-base-300), oklch(50% 0.025 270));
   --hue-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
+  --toggle-on: light-dark(var(--color-neutral), oklch(88% 0.015 270));
+  --toggle-on-content: light-dark(var(--color-neutral-content), oklch(22% 0.02 270));
 }
 /* The same, following `primary`; the plain colours above are the fallback. The
    `@supports` is written here because Tailwind's own falls back to a mix's
@@ -135,12 +137,24 @@
     );
   }
 }
+/* Where free text stops on a wide screen, about 75 characters: `TEXT_CAP`
+   (styles.ts) and the notes' lines read it, each in its own font's `ch`. */
+:root {
+  --text-cap: 75ch;
+}
 /* daisyUI draws a button with no colour of its own (rest, hover, press, edge)
    from `base-200`, so that button takes the quiet fill as its `base-200`. */
 .btn:where(
   :not(.btn-ghost, .btn-outline, .btn-soft, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-warning)
 ) {
   --color-base-200: var(--color-quiet-btn);
+}
+/* A toggle that is on and the current chip (`TOGGLE_ON`): daisyUI's `neutral`
+   is near-black in both themes, which on a dark page or card barely shows, so
+   in dark they turn over to a near-white fill with dark text (B-3738). */
+.btn-neutral {
+  --color-neutral: var(--toggle-on);
+  --color-neutral-content: var(--toggle-on-content);
 }
 /* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
@@ -717,5 +731,11 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   [data-sheet]:is([data-exiting], [data-closing]) {
     transition-duration: var(--motion-exit);
     pointer-events: none;
+  }
+  /* A full sheet's panel has no motion of its own. Without this the duration above would animate everything on
+     it (`transition-property` starts as `all`): a toast that comes as it closes changes its bottom padding
+     twice, the first change's transition is cancelled, and React Aria waits for it for good: the sheet stayed. */
+  [data-placement="full"] > [data-sheet="panel"] {
+    transition-property: none;
   }
 }

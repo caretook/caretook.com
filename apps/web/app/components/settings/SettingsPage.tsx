@@ -13,7 +13,8 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * One subpage: its heading, then `offlineNotice` while the page loaded
- * without a connection (it loads again once the connection is back). `id`
+ * without a connection. It loads again once the connection is back, as does
+ * an `offline` page that gives no notice (its cards say it themselves). `id`
  * names the page as a whole (`data-section`) when it is one part rather than
  * several cards.
  * A `tabbed` page is one of `SettingsTabs`' tabs, which draw the heading: the
@@ -23,6 +24,7 @@ export function SettingsPage({
   id,
   title,
   offlineNotice,
+  offline = !!offlineNotice,
   tabbed = false,
   children,
 }: {
@@ -30,10 +32,11 @@ export function SettingsPage({
   title: string;
   tabbed?: boolean;
   offlineNotice?: string;
+  offline?: boolean;
   children: ReactNode;
 }) {
   const heading = useId();
-  useRevalidateWhenOnline(!!offlineNotice);
+  useRevalidateWhenOnline(offline);
   return (
     <section
       aria-label={tabbed ? title : undefined}

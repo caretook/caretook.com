@@ -9,10 +9,18 @@ import {
   PREVIEW_MAX_SIDE,
   seal,
   sniffType,
+  toBase64Url,
   unwrapFileKey,
   wrapFileKey,
   type PreparedFile,
 } from "./documentFile";
+
+const toJpeg = vi.hoisted(() => vi.fn<(asked: { photo: string; maxSide: number }) => Promise<object>>());
+// As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () =>
+    new Proxy({}, { get: (_, name) => (name === "toJpeg" ? toJpeg : () => new Promise(() => undefined)) }),
+}));
 
 // The device's file module in real Chromium: its canvas and Web Crypto. Every
 // image is drawn here; the PDF is a few bytes written by hand.
@@ -20,7 +28,7 @@ import {
 const DOC = "0b9c6a52-5d2e-4f43-9a51-1f0c3e7d2a10";
 const OTHER_DOC = "7f3e1c0a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
 
-const drawn = async (width: number, height: number, type: string) => {
+const drawn = (width: number, height: number, type: string) => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -30,9 +38,10 @@ const drawn = async (width: number, height: number, type: string) => {
   context.fillRect(0, 0, width, height);
   context.fillStyle = "#a37";
   context.fillRect(0, 0, width / 2, height / 2);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type));
-  if (!blob) throw new Error(`Could not draw a ${type}`);
-  return blob;
+  // Encoded at once: toBlob waits for the tab's idle time, a second for each drawing.
+  const url = canvas.toDataURL(type);
+  if (!url.startsWith(`data:${type};base64,`)) throw new Error(`Could not draw a ${type}`);
+  return new Blob([Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0))], { type });
 };
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
@@ -54,9 +63,9 @@ const prepared = (result: PreparedFile | { refusal: string }) => {
 
 describe("sniffType", () => {
   test("names each allowed type and HEIC by the first bytes, and refuses anything else", async () => {
-    expect(sniffType(await bytesOf(await drawn(4, 4, "image/jpeg")))).toBe("image/jpeg");
-    expect(sniffType(await bytesOf(await drawn(4, 4, "image/png")))).toBe("image/png");
-    expect(sniffType(await bytesOf(await drawn(4, 4, "image/webp")))).toBe("image/webp");
+    expect(sniffType(await bytesOf(drawn(4, 4, "image/jpeg")))).toBe("image/jpeg");
+    expect(sniffType(await bytesOf(drawn(4, 4, "image/png")))).toBe("image/png");
+    expect(sniffType(await bytesOf(drawn(4, 4, "image/webp")))).toBe("image/webp");
     expect(sniffType(PDF)).toBe("application/pdf");
     expect(sniffType(HEIC_HEADER)).toBe("image/heic");
     const svg =
@@ -71,7 +80,7 @@ describe("sniffType", () => {
 
 describe("prepareFile", () => {
   test("a large PNG comes back as a JPEG at most 2000 px, with a preview at most 320 px", async () => {
-    const file = prepared(await prepareFile(await drawn(3000, 1500, "image/png")));
+    const file = prepared(await prepareFile(drawn(3000, 1500, "image/png")));
     expect(file.mime).toBe("image/jpeg");
     expect(sniffType(file.bytes)).toBe("image/jpeg");
     expect(await sizeOf(file.bytes)).toEqual({ width: 2000, height: 1000 });
@@ -82,7 +91,7 @@ describe("prepareFile", () => {
   });
 
   test("an image prepares in a tab that never has idle time", async () => {
-    const png = await drawn(600, 300, "image/png");
+    const png = drawn(600, 300, "image/png");
     // canvas.toBlob encodes only in the tab's idle time, which a busy tab may lack for a second
     // per call, two per photo: stood in for here by never calling back.
     const starved = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {});
@@ -103,6 +112,29 @@ describe("prepareFile", () => {
 
   test("a HEIC the browser can't decode is refused as unsupported, not as a wrong type", async () => {
     expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+  });
+
+  test("a HEIC the page can't decode is decoded by an Android phone, and refused when it can't either", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
+    try {
+      const jpeg = toBase64Url(await bytesOf(drawn(800, 400, "image/jpeg")));
+      toJpeg.mockResolvedValueOnce({ jpeg });
+      const file = prepared(await prepareFile(new Blob([HEIC_HEADER])));
+      expect(toJpeg).toHaveBeenCalledExactlyOnceWith({ photo: toBase64Url(HEIC_HEADER), maxSide: 2000 });
+      expect(file.mime).toBe("image/jpeg");
+      expect(await sizeOf(file.bytes)).toEqual({ width: 800, height: 400 });
+      toJpeg.mockResolvedValueOnce({ failed: "unreadable" }).mockRejectedValueOnce(new Error("no plugin"));
+      for (const calls of [1, 2]) {
+        expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+        expect(warn).toHaveBeenCalledTimes(calls);
+      }
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

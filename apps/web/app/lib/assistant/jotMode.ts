@@ -2,7 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { QuickEntryPart } from "@caretook/data/schema";
 
 import { fieldsFor } from "@caretook/data/domain";
-import { KIND_LABELS } from "@caretook/data/schema";
+import { KIND_LABELS, TIMELINE_LIMITS } from "@caretook/data/schema";
 
 /**
  * How Jot takes a line: `parse` reads it into cards (vitals, doses, events…),
@@ -36,4 +36,18 @@ export const plainParts = (typed: string, now: Date): QuickEntryPart[] => {
       readings: [{ kind: "note", label: KIND_LABELS.note, actions: [action], confidence: 1, warnings: [] }],
     },
   ];
+};
+
+/**
+ * Words from elsewhere (a scan) as one note can hold them: past the note's limit they end at the last whole
+ * line that fits, never mid-line, and `cut` says so. One line longer than a note is cut where the note ends.
+ */
+export const noteWords = (
+  from: string,
+  max: number = TIMELINE_LIMITS.body,
+): { words: string; cut: boolean } => {
+  const all = from.trim();
+  if (all.length <= max) return { words: all, cut: false };
+  const end = all.slice(0, max + 1).lastIndexOf("\n");
+  return { words: (end > 0 ? all.slice(0, end) : all.slice(0, max)).trimEnd(), cut: true };
 };

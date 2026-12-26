@@ -114,7 +114,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   if (live?.memberId && !deleted) return <Navigate to={appUrls.memberPage(groupId, live.memberId)} replace />;
 
   return (
-    <Page bands>
+    <Page bands width="frame">
       <Section>
         <BackLink to={directoryUrl} label={t("title")} />
 

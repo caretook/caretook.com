@@ -4,11 +4,28 @@
 //
 //   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]
 //   node scripts/build/native.mjs <ios|android> --release --server staging|production
+//   node scripts/build/native.mjs <ios|android> --label-check
+//   node scripts/build/native.mjs ios --try --server staging
 //   (pnpm native:ios, pnpm native:android)
+//
+// --label-check makes the scan's own check (routes/dev/scan-check) as an app of
+// its own beside Caretook, to install by cable: iOS a signed Debug build,
+// Android a debug APK. Never a release. With LABEL_CHECK_UNSIGNED=1 the iOS one
+// is built with no signature (GitHub's build, .github/workflows/label-check-build.yml).
+//
+// An iOS build made here by Xcode 27 or later (the label check, a release) also
+// compiles the phone's own model reading a photo of a device's screen
+// (IMAGE_MODEL, ios/App/App/DisplayPhoto.swift): an older Xcode can't compile that
+// call, and its build is the same app without it.
 //
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
 // Android makes a signed bundle (the upload key from env) to upload to Play.
+// --try makes the whole app as an app of its own beside Caretook ("Caretook try",
+// iOS only, against a deployed server, never a release): work on a branch tried on
+// a phone before it lands. Unsigned too with LABEL_CHECK_UNSIGNED=1 (GitHub's
+// build, which is given a placeholder for the sync address: ops/native-apps.md).
+//
 // Its build number rises each time (minutes since 2026). It names its server:
 // a release never defaults to one.
 //
@@ -26,7 +43,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PLATFORMS = ["ios", "android"];
@@ -55,9 +72,9 @@ const seenFrom = (url, host) => {
 };
 
 /**
- * Read the command line: the platform, `--server` (dev by default), `--port`
- * and `--release`. Throws a usage message on anything else, and on a release
- * that doesn't name a deployed server.
+ * Read the command line: the platform, `--server` (dev by default), `--port`,
+ * `--release` and `--label-check`. Throws a usage message on anything else, on a
+ * release that doesn't name a deployed server, and on one of the label check.
  */
 export function parseArgs(argv) {
   const [platform, ...rest] = argv;
@@ -70,6 +87,14 @@ export function parseArgs(argv) {
       options.release = true;
       continue;
     }
+    if (flag === "--label-check") {
+      options.labelCheck = true;
+      continue;
+    }
+    if (flag === "--try") {
+      options.try = true;
+      continue;
+    }
     const value = rest[++i];
     if (flag === "--server" && SERVERS.includes(value)) {
       options.server = value;
@@ -77,6 +102,11 @@ export function parseArgs(argv) {
     } else if (flag === "--port" && /^\d+$/.test(value ?? "")) options.port = Number(value);
     else throw new Error(`unknown or incomplete option: ${flag}${value ? ` ${value}` : ""}`);
   }
+  if (options.release && options.labelCheck) throw new Error("--label-check is never a release");
+  if (options.try && (options.release || options.labelCheck))
+    throw new Error("--try is never a release nor the label check");
+  if (options.try && (platform !== "ios" || !named || options.server === "dev"))
+    throw new Error("--try is ios only and needs --server staging or --server production");
   if (options.release && (!named || options.server === "dev"))
     throw new Error("--release needs --server staging or --server production");
   return options;
@@ -101,7 +131,7 @@ export const ANDROID_UPLOAD_KEY_ENV = [
  * `[command, args, cwd]`. Throws on what would make a useless upload: an
  * Android build without its upload key or google-services.json (no push).
  */
-export function releaseSteps({ platform, number, web, env, hasGoogleServices }) {
+export function releaseSteps({ platform, number, web, env, hasGoogleServices, xcode = 0 }) {
   if (platform === "ios") {
     const archive = `build/release/ios-${number}.xcarchive`;
     const project = ["-project", "ios/App/App.xcodeproj"];
@@ -109,7 +139,9 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
       [
         "xcodebuild",
         [...project, "-scheme", "App", "-configuration", "Release", "-destination", "generic/platform=iOS",
-          "-archivePath", archive, "-allowProvisioningUpdates", "archive", `CURRENT_PROJECT_VERSION=${number}`],
+          "-archivePath", archive, "-allowProvisioningUpdates", "archive",
+          ...(swiftConditions({ xcode }) ? [`APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`] : []),
+          `CURRENT_PROJECT_VERSION=${number}`],
         web,
       ],
       [
@@ -127,15 +159,76 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
   return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`], `${web}android`]];
 }
 
+/** The first Xcode whose kit has the phone's own model reading a picture. */
+export const IMAGE_MODEL_XCODE = 27;
+
+/** Xcode's major version on this machine, as `xcodebuild -version` says it; 0 when it can't be told. */
+export function xcodeMajor(run = (command, args) => spawnSync(command, args, { encoding: "utf8" })) {
+  const result = run("xcodebuild", ["-version"]);
+  return result?.status === 0 ? Number(/^Xcode (\d+)/m.exec(result.stdout ?? "")?.[1] ?? 0) : 0;
+}
+
+/**
+ * What the app's Swift is compiled with (the project's `APP_SWIFT_CONDITIONS`): `LABEL_CHECK` only for the label
+ * check, `IMAGE_MODEL` only by Xcode's version, whichever build it is.
+ */
+export const swiftConditions = ({ labelCheck = false, xcode = 0 }) =>
+  [labelCheck && "LABEL_CHECK", xcode >= IMAGE_MODEL_XCODE && "IMAGE_MODEL"].filter(Boolean).join(" ");
+
+/** The label check's own app id, so it installs beside Caretook. */
+export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
+
+/** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
+export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = {}) =>
+  platform === "ios"
+    ? [
+        "xcodebuild",
+        ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
+          "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
+          // GitHub's build has no certificate and makes no signature: this Mac signs what it built
+          // (.github/workflows/label-check-build.yml).
+          ...(unsigned
+            ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
+            : ["-allowProvisioningUpdates"]),
+          "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
+          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
+          // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
+          // one of Xcode's on the command line would reach the packages too.
+          `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck: true, xcode })}`],
+        web,
+      ]
+    : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
+
+/** The try's own app id, so it installs beside Caretook and the label check. */
+export const TRY_ID = "com.caretook.app.scantry";
+
+/** The command that builds the try's app after the sync: the whole app, under its own id and name. */
+export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
+  "xcodebuild",
+  ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
+    "-destination", "generic/platform=iOS", "-derivedDataPath", "build/scan-try",
+    ...(unsigned
+      ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
+      : ["-allowProvisioningUpdates"]),
+    "-quiet", "build", `APP_ID=${TRY_ID}`,
+    "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Caretook try",
+    // Never the label check's own Swift; the phone's own model only by Xcode's version, as in every build.
+    `APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`],
+  web,
+];
+
 /**
  * The build's environment for `server` on `platform`, over `env` (the
  * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
  */
-export function nativeEnv({ platform, server, port, release }, env = process.env) {
+export function nativeEnv({ platform, server, port, release, labelCheck }, env = process.env) {
   // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
   const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server };
   // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
   delete build.VITE_APNS_ENVIRONMENT;
+  // Asked for by name each time: a stray one would put the check in the app.
+  delete build.LABEL_CHECK;
+  if (labelCheck) build.LABEL_CHECK = "1";
   if (server === "dev") {
     const host = DEV_HOSTS[platform];
     delete build.APP_ENV;
@@ -180,7 +273,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
   run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
+  copyFileSync(`${web}native-data/barcodes.bin`, `${web}build/native/client/barcodes.bin`);
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
+  const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+  const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
+  if (options.labelCheck) {
+    const [command, args, cwd] = labelCheckStep(options.platform, web, {
+      unsigned: env.LABEL_CHECK_UNSIGNED === "1",
+      xcode: options.platform === "ios" ? xcodeMajor() : 0,
+    });
+    run(command, args, { cwd, env: toolEnv });
+  }
+  if (options.try) {
+    const [command, args, cwd] = tryStep(web, {
+      unsigned: env.LABEL_CHECK_UNSIGNED === "1",
+      xcode: xcodeMajor(),
+    });
+    run(command, args, { cwd, env: toolEnv });
+  }
   if (options.release) {
     const number = buildNumber();
     let steps;
@@ -191,13 +302,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         web,
         env,
         hasGoogleServices: existsSync(`${web}android/app/google-services.json`),
+        xcode: options.platform === "ios" ? xcodeMajor() : 0,
       });
     } catch (error) {
       console.error(error.message);
       process.exit(64);
     }
-    const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
-    const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
     for (const [command, args, cwd] of steps) run(command, args, { cwd, env: toolEnv });
     console.log(`native ${options.platform}: release build ${number} (${options.server})`);
   }

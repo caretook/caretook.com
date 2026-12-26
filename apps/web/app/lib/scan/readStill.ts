@@ -1,0 +1,166 @@
+import type { ScanText } from "@caretook/data/domain";
+import type { FileRefusal } from "~/lib/documents/documentFile";
+import type { StillText } from "~/lib/native/textCapture";
+import type { ManyReader, OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
+
+import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } from "@caretook/data/domain";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { prepareFile } from "~/lib/documents/documentFile";
+import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
+import { errorKind } from "./barcode";
+import { readBands } from "./pageStrips";
+import { isOne } from "./scanFound";
+import { sortScan } from "./sortScan";
+
+// A still (a photo, a PDF, pasted words) from what the person gave to what the readers find in it. Shared by the
+// scan's screen (`useScan`) and Jot's box, which reads with no screen. Nothing here is kept, sent or logged.
+
+/**
+ * The reader of a PDF's own text, with its package: asked for when a PDF is picked, never before. The website
+ * has no other; the apps try it first, since it gives a report's table as its cells where the phone's reader
+ * gives lines (`stillFrom`).
+ */
+export const readWebPdf = (file: Blob, stop?: AbortSignal) =>
+  // A chunk the page does without: offline before its first use, or after a release, it can't be had,
+  // and the page stays as it is, with what was typed on it (no reload for it).
+  optionalChunk(() => import("./webPdf")).then(
+    (reader) => reader.readWebPdf(file, stop),
+    (): { failed: "noReader" } => ({ failed: "noReader" }),
+  );
+
+/** How long the apps wait for a PDF's own text before the phone's reader takes the file. */
+export const OWN_TEXT_WAIT_MS = 10_000;
+
+/** What a file input takes where the phone can scan: what `prepareFile` can read. */
+export const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
+/** The files that can be read here: any on a phone that scans, a PDF's own text on the website, else none. */
+export const filesRead = (canCapture: boolean) => (canCapture ? FILE_ACCEPT : "application/pdf");
+
+/** Why a file gave no text. */
+export type StillRefusal =
+  | { kind: "noWords" | "unreadable" }
+  /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
+  | { kind: "picturePdf" }
+  /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
+  | { kind: "noReader" }
+  | { kind: "refused"; refusal: FileRefusal };
+
+/** `photo`: it is a picture's text, whose edge may have cut a label's rows. */
+export type Still = { text: StillText; photo: boolean };
+
+export const hasText = ({ text }: Still) => text.lines.length > 0 || text.barcodes.length > 0;
+
+/** Pasted words as a still: the words are what the person pasted or typed. */
+export const pastedStill = (pasted: string): Still => ({
+  text: { ...pastedText(pasted), pages: 1, pagesRead: 1 },
+  photo: false,
+});
+
+/** A PDF's own text for the apps, or null with the reason logged: the phone's reader then takes the file. */
+async function ownText(file: Blob): Promise<StillText | null> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const why = (reason: string) => {
+    console.warn("A PDF's own text wasn't used; the phone's reader takes the file", reason);
+    return null;
+  };
+  try {
+    const read = await Promise.race([
+      readWebPdf(file, stop.signal),
+      // A reader that never answers (a worker the app's web view won't start) mustn't hold the scan.
+      new Promise<"late">((done) => (timer = setTimeout(() => done("late"), OWN_TEXT_WAIT_MS))),
+    ]);
+    if (read === "late") return why("late");
+    if ("failed" in read) return why(read.failed);
+    return read.bare ? why("picturePages") : read.text;
+  } catch (error) {
+    return why(errorKind(error));
+  } finally {
+    clearTimeout(timer);
+    // Ends a reading nobody waits for; one that answered is over already.
+    stop.abort();
+  }
+}
+
+/** A file's text, or why there is none. It never throws: whatever fails on the way is `unreadable`. */
+export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | StillRefusal> =>
+  prepareFile(picked)
+    .then(async (prepared): Promise<Still | StillRefusal> => {
+      if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
+      const pdf = prepared.mime === "application/pdf";
+      const file = new Blob([prepared.bytes], { type: prepared.mime });
+      if (!canCapture) {
+        // The website reads a PDF's own text, and no picture.
+        if (!pdf) return { kind: "refused", refusal: "notAllowedType" };
+        const read = await readWebPdf(file);
+        if ("text" in read) return { text: read.text, photo: false };
+        if (read.failed === "noReader") return { kind: "noReader" };
+        return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
+      }
+      if (pdf) {
+        // A PDF's own text first, where every page read has some: with a page of pictures among them, no
+        // text at all, a file it can't open, a reader that can't be had or throws, or no answer in time, the
+        // phone reads the pages, pictures included. Why is logged: lines instead of cells is a worse reading.
+        const own = await ownText(file);
+        if (own) return { text: own, photo: false };
+      }
+      // A page's small print is read again in bands cut from the photo as it was taken (`picked`).
+      const still = await (pdf
+        ? readPdf(file)
+        : readPicture(file, false, (first) =>
+            readBands(picked, first, async (data) => (await readPictureLines(data))?.lines ?? null),
+          ));
+      return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
+    })
+    .catch((): StillRefusal => ({ kind: "unreadable" }));
+
+/**
+ * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
+ * are parts, or, when filling first, whole rows that say which end was cut (`edge`). A page's rows, a PDF's and
+ * pasted ones are whole.
+ */
+export const forOne = <Kind extends string>(
+  reader: OneReader<Kind>,
+  { text, photo }: { text: ScanText; photo: boolean },
+): ScanText =>
+  photo ? { ...text, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) } : text;
+
+/** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
+const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {
+  const rows = target.readRows(text);
+  return rows.length ? rows : (target.readMentions?.(text) ?? []);
+};
+
+/** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */
+export const readingsOf = <Kind extends string>(
+  still: { text: ScanText; photo: boolean },
+  matches: readonly ScreenReader<Kind>[],
+): Promise<ScanMatch<Kind>[]> =>
+  Promise.all(
+    matches.map(async (reader): Promise<ScanMatch<Kind>> => {
+      if (!isOne(reader))
+        return {
+          kind: reader.kind,
+          rows: "many",
+          // A photo's rows were seen, not typed: its reader may weigh them so.
+          found: rowsOf(reader.target, still.photo ? { ...still.text, seen: true } : still.text),
+        };
+      const text = forOne(reader, still);
+      const sorted = await sortScan(reader.target, text, reader.target.read(text));
+      return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted, text) };
+    }),
+  );
+
+/** A PDF longer than was read says so. */
+export const pagesOf = ({ pagesRead, pages }: StillText) =>
+  pagesRead < pages ? { read: pagesRead, pages } : undefined;
+
+/** Everything the readers find in a still, the surest first. */
+export async function readStill<Kind extends string>(
+  still: Still,
+  readers: readonly ScreenReader<Kind>[],
+): Promise<ScanFound<Kind>> {
+  const pages = pagesOf(still.text);
+  const readings = await readingsOf(still, whatIsIt(still.text, readers));
+  return { text: scanLinesText(still.text), readings, still, ...(pages && { pages }) };
+}

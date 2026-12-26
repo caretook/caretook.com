@@ -228,11 +228,19 @@ describe("Calendar & reminders", () => {
     expect(server.settings.detailsConsentAt).toBeNull();
   });
 
-  test("offline with nothing on the device: it needs a connection", async () => {
-    await open({});
-    await expect.element(page.getByCss("main [data-needs-connection]")).toBeVisible();
+  test("offline with nothing on the device, the card says it needs a connection, not the page too; back online its switches load", async () => {
+    const server = calendarServer("caretaker");
+    server.online = false;
+    await open({ api: server.api });
     await expect.element(page.getByCss("main [data-details-unknown]")).toBeVisible();
+    expect(document.querySelector("main [data-needs-connection]")).toBeNull();
     expect(document.querySelector("[data-details-consent]")).toBeNull();
+
+    server.online = true;
+    window.dispatchEvent(new Event("online"));
+    await expect.element(consent()).toBeEnabled();
+    expect(section("reminders")?.querySelector('[role="switch"]')).not.toBeNull();
+    expect(document.querySelector("main [data-details-unknown]")).toBeNull();
   });
 
   test.each(["en", "es"] as const)(

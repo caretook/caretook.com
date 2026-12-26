@@ -1,0 +1,413 @@
+import type { DisplayKind } from "@caretook/data/domain";
+import type { VitalReading } from "@caretook/data/schema";
+import type { ReactNode } from "react";
+import type { ReviewCards } from "~/components/scan/ReviewCards";
+import type { ReviewField, ReviewSaved } from "~/components/scan/ScanReview";
+import type { CheckKey, CheckValues } from "~/lib/scan/displayCheck";
+import type { QueuedDisplay } from "~/lib/scan/displayQueue";
+import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+
+import { common, labelWords, scan as scanText, timelineForms } from "@caretook/data/i18n";
+import { vital, vitalField } from "@caretook/data/labels/vitals";
+import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
+import { CircleQuestionMark } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ScanReview } from "~/components/scan/ScanReview";
+import { toast } from "~/components/ui";
+import { formatNumber, formatTime } from "~/lib/core/format";
+import { messageText } from "~/lib/i18n/messageText";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import {
+  ASK,
+  CHECK_FIELDS,
+  checkReadings,
+  checkRefusal,
+  checkRow,
+  hasField,
+  kindOf,
+  READING,
+  rowUnits,
+  shortOf,
+  specOf,
+  unitOf,
+  VITAL_OF,
+} from "~/lib/scan/displayCheck";
+import { displayQueue } from "~/lib/scan/displayQueue";
+import { DisplayCamera } from "./DisplayCamera";
+
+/** One photo's checked reading: what it saves, and when the photo was taken. */
+export type ScannedReading = { readings: VitalReading[]; at: number };
+
+const RULES: ReviewRules<CheckKey> = { name: "kind", isHere: () => false, same: () => "" };
+
+/** The way in for a place with a camera of its own: see `DisplayScan`. */
+export type DisplayDoor = {
+  onPhoto: (picture: Blob) => void;
+  strip: ReactNode;
+  count: number;
+  onCheck: () => void;
+  /**
+   * The check is up. A place whose live camera runs behind the page takes its camera's screen down meanwhile:
+   * all but that screen is hidden while it runs (`data-camera-behind`), the check with it.
+   */
+  checking: boolean;
+};
+
+/** What opens the scan, drawn by the place it stands in. */
+const Opener = ({
+  draw,
+  open,
+  door,
+}: {
+  draw: (open: () => void, door: DisplayDoor) => ReactNode;
+  open: () => void;
+  door: DisplayDoor;
+}) => draw(open, door);
+
+/**
+ * The scan of health devices' screens, whole: the camera that stays open (a tap a device, each "got" at once and
+ * read behind it), a strip of what was taken, and the shared check (`ScanReview`, as cards): a photo a card, each
+ * number beside its photo, a "?" where one wasn't read, one Save. Every photo is its own reading at its own
+ * time; nothing is saved before Save, and no photo outlives it: they live in memory until Save, or until the
+ * toast that follows Cancel has gone (its Undo opens the check again).
+ *
+ * `children` draws what opens it (the place's own button or menu item). No place says which device: every
+ * door opens the same camera, and any device among `kinds` is read.
+ *
+ * A place with a camera of its own (Jot's scanner) takes `door` instead of opening this one: its photos of
+ * devices come in by `door.onPhoto`, it shows `door.strip` while `door.count` is over none, and `door.onCheck`
+ * opens the same check over it. There, Take another and Cancel go back to that camera with the photos kept
+ * (no toast: one would lie under the scanner), and Save empties the strip.
+ */
+export function DisplayScan({
+  kinds,
+  save,
+  onSaved,
+  children,
+}: {
+  /** The kinds that can be scanned here. */
+  kinds: readonly DisplayKind[];
+  /** Saves every reading or none. */
+  save: (readings: readonly ScannedReading[]) => Promise<ReviewSaved>;
+  onSaved?: (count: number) => void;
+  children: (open: () => void, door: DisplayDoor) => ReactNode;
+}) {
+  const t = useText(scanText);
+  const kit = useText(common);
+  const formWords = useText(timelineForms);
+  const words = useWords();
+  const queue = useMemo(() => displayQueue({ kinds }), [kinds]);
+  const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
+  const [view, setView] = useState<"camera" | "check" | null>(null);
+  /** The check was opened from a place's own camera (`door`): it goes back there, not to this camera. */
+  const [hosted, setHosted] = useState(false);
+  /** Each photo's picture to draw, by its id; and the photos the person took out. */
+  const [urls, setUrls] = useState<Readonly<Record<number, string>>>({});
+  const [gone, setGone] = useState<readonly number[]>([]);
+  /** The photo taken out last, while the check that says so with its Undo stays open. */
+  const [removed, setRemoved] = useState<number | null>(null);
+  /** The check's rows as the person left them for one more photo. */
+  const [kept, setKept] = useState<readonly ReviewRow<CheckKey>[] | null>(null);
+  /** Opened anew each time, so it takes the rows kept. */
+  const [look, setLook] = useState(0);
+  const made = useRef<string[]>([]);
+  /** The photos Cancel left, until its toast goes: `undone` once its Undo brought them back. */
+  const dropped = useRef<{ undone: boolean } | null>(null);
+  const strip = useRef<HTMLSpanElement>(null);
+
+  const clear = () => {
+    queue.clear();
+    for (const url of made.current) URL.revokeObjectURL(url);
+    made.current = [];
+    dropped.current = null;
+  };
+  const forget = () => {
+    clear();
+    setUrls({});
+    setGone([]);
+    setRemoved(null);
+    setKept(null);
+  };
+  // Leaving the place lets every photo go.
+  useEffect(() => clear, [queue]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const live = items.filter((one) => !gone.includes(one.id));
+  // The newest photo is at the strip's right, in view.
+  useEffect(() => {
+    if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
+  }, [live.length]);
+
+  const found = useMemo(() => items.map(checkRow), [items]);
+  const photoOf = (row: ReviewRow<CheckKey>): QueuedDisplay | undefined => items[row.id];
+
+  const open = () => {
+    // Photos an earlier Cancel left are gone once a new scan starts.
+    if (dropped.current) forget();
+    setHosted(false);
+    setView("camera");
+  };
+  const take = (picture: Blob) => {
+    const id = queue.add(picture);
+    const url = URL.createObjectURL(picture);
+    made.current.push(url);
+    setUrls((now) => ({ ...now, [id]: url }));
+  };
+  const check = () => {
+    setRemoved(null);
+    setLook((now) => now + 1);
+    setView("check");
+  };
+  /** Cancel leaves at once, asking nothing: the photos wait behind a toast whose Undo opens the check again. */
+  const leave = () => {
+    setView(null);
+    // Over a place's own camera the photos stay in its strip: nothing is dropped, so nothing is to undo.
+    if (hosted) return;
+    if (!live.length) return forget();
+    const mine = { undone: false };
+    dropped.current = mine;
+    toast({
+      message: t("display.dropped", { count: live.length }),
+      undo: () => {
+        if (dropped.current !== mine) return;
+        mine.undone = true;
+        dropped.current = null;
+        check();
+      },
+      onClose: () => {
+        if (dropped.current === mine && !mine.undone) forget();
+      },
+    });
+  };
+
+  const name = (kind: DisplayKind) => labelWords({ vital }, VITAL_OF[kind], words);
+  const fields = useMemo(
+    (): ReviewField<CheckKey>[] => [
+      ...CHECK_FIELDS.map((key): ReviewField<CheckKey> => ({
+        key,
+        label:
+          key === "systolic" || key === "diastolic"
+            ? labelWords({ vitalField }, `bloodPressure_${key}`, words)
+            : labelWords({ vital }, key, words),
+        input: "number",
+        maxLength: 6,
+        shows: (values) => hasField(values, key),
+      })),
+      {
+        key: "unit",
+        label: t("display.unit"),
+        options: [
+          { value: "lb", label: "lb" },
+          { value: "kg", label: "kg" },
+        ],
+        shows: (values) => kindOf(values) === "scale",
+      },
+    ],
+    [words, t],
+  );
+
+  /** The vitals form's own words for a number outside a field's hard limits, in the row's unit. */
+  const outOfRange = (key: Exclude<CheckKey, "kind" | "unit">, values: CheckValues) => {
+    const spec = specOf(key);
+    const units = rowUnits(values);
+    const { min, max } = fieldRange(spec, units);
+    const bounds = { min: formatNumber(min, 3, words.language), max: formatNumber(max, 3, words.language) };
+    const unit = fieldUnitLabel(spec, units);
+    const range = unit
+      ? formWords("issues.range.unit", { ...bounds, unit })
+      : formWords("issues.range.plain", bounds);
+    return formWords(spec.integer ? "issues.enter.whole" : "issues.enter.number", { range });
+  };
+
+  const cards: ReviewCards<CheckKey> = {
+    state: (row) => (row.values.kind === READING ? "reading" : row.values.kind === ASK ? "ask" : "read"),
+    gone: (row) => {
+      const photo = photoOf(row);
+      return !photo || gone.includes(photo.id);
+    },
+    picture: (row) => {
+      const url = urls[photoOf(row)?.id ?? -1];
+      return url ? { url, alt: t("display.photoAlt") } : null;
+    },
+    when: (row) => {
+      const photo = photoOf(row);
+      return photo ? formatTime(new Date(photo.takenAt).toISOString(), words.language) : "";
+    },
+    unit: (key, row) => {
+      if (key === "spo2") return "%";
+      const unit = unitOf(row.values);
+      if (key === "temperature") return unit ? `°${unit}` : undefined;
+      return key === "weight" ? unit : undefined;
+    },
+    why: (key, row) =>
+      key === "unit"
+        ? t("display.why.unit")
+        : row.values[key]?.trim()
+          ? t("display.why.look")
+          : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
+    refuse: (key, value, values) => {
+      const why = checkRefusal(key, value, values);
+      if (!why || key === "kind" || key === "unit") return null;
+      return why === "order" ? messageText(BP_ORDER_MESSAGE, words.language) : outOfRange(key, values);
+    },
+    ready: (values) => checkReadings(values).length > 0,
+    ask: {
+      label: t("display.which"),
+      choices: kinds.map((kind) => ({ id: kind, label: name(kind) })),
+      onPick: (row, id) => {
+        const photo = items[row];
+        const kind = kinds.find((one) => one === id);
+        if (photo && kind) queue.as(photo.id, kind);
+      },
+    },
+    remove: {
+      label: () => t("display.remove"),
+      onPress: (row) => {
+        const id = items[row]?.id;
+        if (id === undefined) return;
+        // A small remove is undone, not confirmed.
+        setGone((now) => [...now, id]);
+        setRemoved(id);
+      },
+    },
+    removed:
+      removed === null
+        ? null
+        : {
+            said: t("display.removed"),
+            undo: kit("kit.undo"),
+            onUndo: () => {
+              setGone((now) => now.filter((one) => one !== removed));
+              setRemoved(null);
+            },
+          },
+    another: { label: t("display.another"), onPress: () => setView(hosted ? null : "camera") },
+    aside: kit("time.today"),
+    reading: t("display.readingNumbers"),
+  };
+
+  const reading = live.filter((one) => one.state === "reading").length;
+  const count =
+    live.length === 1
+      ? t(reading ? "display.oneReading" : "display.oneRead")
+      : reading
+        ? t("display.manyReading", { count: live.length, reading })
+        : t("display.manyRead", { count: live.length });
+
+  /** The check over a place's own camera: it goes back there, by the strip's tap as by the place's Done (B-3966). */
+  const checkHosted = () => {
+    setHosted(true);
+    check();
+  };
+  const stripOf = (onOpen: () => void) =>
+    live.length > 0 && (
+      // The whole strip is one way on to the check, as Done is.
+      <button
+        type="button"
+        className="block w-full text-start"
+        aria-label={`${count}. ${t("display.open")}`}
+        data-display-strip=""
+        onClick={onOpen}
+      >
+        <span className="text-muted flex items-center gap-1.5 text-xs">
+          {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
+          {count}
+        </span>
+        <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
+          {live.map((one) => {
+            const short = shortOf(one);
+            return (
+              <span
+                key={one.id}
+                className="block w-19 shrink-0 text-center text-xs"
+                data-display-photo={one.state}
+              >
+                <span className="relative block">
+                  <img src={urls[one.id]} alt="" className="bg-base-200 rounded-field size-19 object-cover" />
+                  {one.state === "reading" && (
+                    <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
+                      <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
+                    </span>
+                  )}
+                </span>
+                {one.state === "reading" ? (
+                  <span className="text-muted">{t("display.mark")}</span>
+                ) : (
+                  // A number in doubt carries the mark before it; with no number, the mark alone.
+                  <span className="flex items-center justify-center gap-1">
+                    {(!short || (one.state === "read" && one.named.look.length > 0)) && (
+                      <CircleQuestionMark
+                        aria-hidden="true"
+                        className="text-warning-ink size-4 shrink-0"
+                        data-display-doubt=""
+                      />
+                    )}
+                    {short && <span className="font-semibold tabular-nums">{short}</span>}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </span>
+      </button>
+    );
+  const door: DisplayDoor = {
+    onPhoto: (picture) => {
+      // Photos an earlier Cancel left are gone once a new one comes.
+      if (dropped.current) forget();
+      take(picture);
+    },
+    strip: stripOf(checkHosted),
+    count: live.length,
+    onCheck: checkHosted,
+    checking: view === "check",
+  };
+
+  return (
+    <>
+      <Opener draw={children} open={open} door={door} />
+      {view === "camera" && (
+        <DisplayCamera
+          onCancel={leave}
+          onDone={live.length ? check : undefined}
+          onPhoto={take}
+          examples={kinds}
+          strip={stripOf(check)}
+        />
+      )}
+      {view === "check" && (
+        <ScanReview
+          key={look}
+          found={found}
+          fields={fields}
+          rules={RULES}
+          words={{
+            title: t("display.readings", { count: live.length }),
+            add: () => t("display.save"),
+            summary: (values) => {
+              const kind = kindOf(values);
+              return kind ? name(kind) : "";
+            },
+          }}
+          cards={cards}
+          kept={kept ?? undefined}
+          keep={(rows) => setKept(rows)}
+          save={(rows) =>
+            save(
+              rows.map((row) => ({
+                readings: checkReadings(row.values),
+                at: photoOf(row)?.takenAt ?? Date.now(),
+              })),
+            )
+          }
+          onSaved={(saved) => {
+            setView(null);
+            forget();
+            onSaved?.(saved);
+          }}
+          onCancel={leave}
+        />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,46 @@
+# Jot's microphone
+
+Jot's own microphone in the iPhone app: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed. Flag `jotMic`, off in production until a try on a phone passes. The box and parser are [assistant](assistant.md); the app is [native](native.md).
+
+## The listener (`lib/native/dictation.ts`, `ios/App/App/Dictation.swift`)
+
+**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew (after a crash, a reload) ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
+
+- **Where:** iOS 26 or later with English dictation (`canListen`; false on Android, the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
+- **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s with the words, or `left` (the app went to the background, a call came) with none.
+- **Records, then hears:** the microphone's sound is buffers in memory, kept from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. The hearing has 20 s.
+- **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
+- **Permissions:** it asks for the microphone only (`NSMicrophoneUsageDescription`, English and Spanish). `NSSpeechRecognitionUsageDescription` is in the plist unasked: the older recognizer's permission, whose alert says speech goes to Apple, isn't needed by the newer classes by Apple's pages. **Unproven on a phone:** a fresh install's first take is the proof; if it fails there, ask for speech before a take.
+- **Failures are kinds:** `denied` (the box offers the phone's Settings, `openPhoneSettings`), `unready` (Apple's speech files aren't on the phone: the box says to try again in a minute), `failed`, `unsupported`.
+- **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
+- **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
+- **Checked:** the Swift by compiling (`xcodebuild build`, as `codeql.yml`'s swift job); the hearing by hand in an iOS 26.3 simulator on made-up clips; the microphone only on a phone. Unmeasured: an English region other than the US, a headset or car microphone.
+
+## The box (`components/quick-entry/`)
+
+- **The button** (`QuickEntryMicButton`, `useQuickEntryMic`): a third icon inside the box's border, left of the scan and suggestions buttons, where the phone can listen, the flag is on, Jot reads English (not the plain box) and the person may log (an Easy helper too). It turns into Stop, filled as any pressed button, while listening ("Listening…" under the box until the first word) and waits while starting or writing. A failure's line goes once the person types. Opening the scan, which covers the box, cancels a take. Where it shows, the keyboard-microphone hint doesn't.
+- **Hints** (`lib/assistant/dictationHints.ts`): current medicines, then providers, as written, two words each, no doubles, 100 at most. Nothing done to the hints helped in the trial.
+- **The words:** the preview shows under the box (`QuickEntryHeard`), never in it. After Stop the take's words go after what the box holds, on a new line, through `q.setText`: read as typed, saved only by Save.
+- **Heard doubts** (`domain/assistant/heardDoubts.ts`, pure, English; only while the box's text came from a take, until it empties): questions, never changes, and none blocks Save or uses the phone's confidence.
+  - `otherMedicine`: a run of one to three words that is no group medicine or provider and is within a third of a medicine's letters (five letters or more); or has its consonant sounds (one sound off for a name of five sounds or more; exact for a shorter one, or when the line names a medicine; never small words alone; only on a line read as doses and notes); or is one of `LOOK_ALIKES`. Shown as "Did you say …?" with the group's names (`ChipGroup`): a pick replaces the run, "Keep" drops the question until the text changes.
+  - `noMedicine`: a dose's shape and no dose read: the group's medicines (those whose strength the line says first, six at most), a pick joins the end of the dose's own line (the doubt's `at`); each heard line is read and doubted by itself, lines typed before the first take never (their place lost by a rewrite, the whole box is).
+  - `cutOff`: the line ends on a word that can't end it (at, of, the, in, on, point…).
+- **Loud** (`lib/assistant/heardLoud.ts`): a floor above `LOUD_FLOOR_DB` (-30, a first guess: quiet rooms measured -45 to -43, a TV or tap -43 to -31 at no cost in names) adds "check the words".
+- **Set at the phone try, each a judgment** (a few takes can't tell 9 in 10 from 8 in 10): `LOUD_FLOOR_DB`, the tail, the flag.
+
+## What the phone try must show
+
+Nothing here has run on a real microphone: the Swift is read and compiled, the box tested against a stand-in phone. With `jotMic` on, on an iPhone (the orange dot is the phone's own; it may linger a second):
+
+1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
+2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
+3. **Cancel, then start at once:** close the box mid-take, open it, tap again. The first words land nowhere; only the second take's line does.
+4. **Another app over it:** the dot goes at once; back in the app the box is as before the take, with no error line.
+5. **Scan while listening** (flag `listScan`): the scan opens, the dot goes, nothing said is in the box after.
+6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
+
+A fail is the dot on with no Stop showing, or words that weren't the present take's. Also to read off the try:
+
+- **Permission:** a fresh install's first take shows whether the microphone prompt alone is enough. If it fails as "couldn't listen", the listener must ask for speech too (B-3756).
+- **9 in 10** medicine names right in a quiet room, the card's goal; then `LOUD_FLOOR_DB` and the tail from real takes.
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; an English region other than the US; a headset or car microphone.

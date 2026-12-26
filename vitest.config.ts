@@ -35,7 +35,7 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 //   project:unit    the ones `pnpm test` keeps: the check manifest's and areas'
 //                   guards, the sync matrix (quick-guards keeps it and rolesSql
 //                   in projects every quick check runs), Caretook's CI jobs, the
-//                   deploy, the build and the local lint rules
+//                   deploy, the build, the data lists and the local lint rules
 //   project:tooling the rest (the hooks, the check's body, the doc budget, …),
 //                   run by `pnpm test:tooling`, not `pnpm test`
 //   tooling:browser  project/browser-run.test.mjs (Caretook's browser check runner)
@@ -243,7 +243,9 @@ const componentsProject = (
   // The account and group pages import ORPCError for their loaders: pre-bundled
   // up front, so the first run doesn't re-optimize and reload mid-test. The
   // access code print test makes its QR code with `qrcode`, as the server does.
-  optimizeDeps: { include: ["@orpc/server", "qrcode"] },
+  // PowerSync, left unbundled (apps/web's config), and the test database (apps/web/test/databaseTemplate.ts) must share one copy
+  // of SQLite's memory files.
+  optimizeDeps: { include: ["@orpc/server", "qrcode"], exclude: ["@journeyapps/wa-sqlite"] },
   test: {
     name,
     // The browser server listens on this port (Vitest 5 reads `test.api`).
@@ -390,7 +392,13 @@ export default defineConfig({
           name: "project:unit",
           ...unit,
           root: "./scripts",
-          include: [...PROJECT_UNIT, "deploy/**/*.test.mjs", "build/**/*.test.mjs", "eslint/**/*.test.mjs"],
+          include: [
+            ...PROJECT_UNIT,
+            "deploy/**/*.test.mjs",
+            "build/**/*.test.mjs",
+            "data/**/*.test.mjs",
+            "eslint/**/*.test.mjs",
+          ],
           testTimeout: 20_000,
         },
       },
@@ -402,7 +410,12 @@ export default defineConfig({
           name: "project:tooling",
           ...tooling,
           root: "./scripts",
-          include: [...PROJECT_TOOLING, "project/**/*.test.mjs", "hooks.test.mjs"],
+          include: [
+            ...PROJECT_TOOLING,
+            "project/**/*.test.mjs",
+            "scan-check/**/*.test.mjs",
+            "hooks.test.mjs",
+          ],
           // The runner's test is the browser harness's (tooling:browser).
           exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs"],
           testTimeout: 20_000,

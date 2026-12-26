@@ -5,16 +5,8 @@ import { jot } from "@caretook/data/i18n";
 import { Sparkles } from "lucide-react";
 import { ICON_LG, Popover } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { BUTTON_PLACE, BUTTON_SIZE } from "./QuickEntryScanButton";
 import { QuickEntrySuggestions } from "./QuickEntrySuggestions";
-
-const BUTTON_SIZE = { md: "sm", lg: "md" } as const;
-const BUTTON_PLACE: Record<QuickEntrySize, string> = {
-  md: "top-1.5 right-1.5",
-  lg: "top-3 right-3",
-};
-
-/** The textarea's right padding while the button sits inside its border. */
-export const SUGGEST_ROOM: Record<QuickEntrySize, string> = { md: "pr-11", lg: "pr-16" };
 
 /**
  * The Sparkles button inside the empty box's border, at its right edge
@@ -37,7 +29,7 @@ export function QuickEntrySuggestButton({
       variant="ghost"
       size={BUTTON_SIZE[size]}
       shape="round"
-      className={`absolute ${BUTTON_PLACE[size]}`}
+      className={`absolute ${BUTTON_PLACE[size][0]}`}
       trigger={
         <>
           <Sparkles className={ICON_LG} aria-hidden="true" />

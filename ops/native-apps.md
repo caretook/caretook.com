@@ -7,13 +7,13 @@ How the iPhone and Android apps are built, run on simulators and a phone, and se
 
 ## What this Mac needs
 
-| Tool           | Version                                                  | Why                                                                         |
-| -------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Xcode          | 26 or later, signed in to the team (Settings → Accounts) | the iOS project, simulators, a phone by cable                               |
-| CocoaPods      | not needed                                               | the iOS project uses Swift Package Manager                                  |
-| Android Studio | current (2026.2 bundles JDK 25, which runs Gradle)       | Android SDK 37, AGP 9, the emulator                                         |
-| JDK 21         | Temurin 21: `brew install --cask temurin@21` (password)  | Capacitor 9's plugins compile with a Java 21 toolchain (`jvmToolchain(21)`) |
-| Android SDK    | platform 37, build-tools, an emulator image (API 30+)    | installed from Android Studio's SDK Manager                                 |
+| Tool           | Version                                                                                                         | Why                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Xcode          | 26 or later, signed in to the team (Settings → Accounts); 27 or later for a build that scans a device's display | the iOS project, simulators, a phone by cable                               |
+| CocoaPods      | not needed                                                                                                      | the iOS project uses Swift Package Manager                                  |
+| Android Studio | current (2026.2 bundles JDK 25, which runs Gradle)                                                              | Android SDK 37, AGP 9, the emulator                                         |
+| JDK 21         | Temurin 21: `brew install --cask temurin@21` (password)                                                         | Capacitor 9's plugins compile with a Java 21 toolchain (`jvmToolchain(21)`) |
+| Android SDK    | platform 37, build-tools, an emulator image (API 30+)                                                           | installed from Android Studio's SDK Manager                                 |
 
 Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`) and finds the installed JDK 21 for the plugins' toolchain by itself.
 
@@ -62,6 +62,43 @@ After a staging release that changes it, with a new test build on each phone: si
 - **iPhone:** in Xcode, the App target → Signing & Capabilities → Team: the Caretook team (hand-off a). Plug in the phone, trust the Mac, turn on Developer Mode (Settings → Privacy & Security), pick it in Xcode's device menu and run. A development build signs with the team's development certificate; Associated Domains (universal links) need the team's App ID, not a free personal team.
 - **Android:** turn on Developer options and USB debugging, plug in, accept the Mac's key, pick the phone in Android Studio and run. A debug build signs with `~/.android/debug.keystore`.
 
+## The label check
+
+How well a phone reads a medicine label ([scan](../docs/domain/scan.md)): an app of its own beside Caretook, never in a store. It scores itself on made-up labels and keeps only numbers. Run it for a new iOS or Android version, or a new kind of phone.
+
+1. `node scripts/scan-check/makeLabels.mjs` writes a page of labels that take turns, four flat, two sliding sideways and two swapping front for back, as a turned bottle does; open it full screen (add `?print` to print them once at a real label's size).
+2. `node scripts/build/native.mjs ios --label-check` (or `android`), then install it: `xcrun devicectl device install app --device <id> apps/web/build/label-check/Build/Products/Debug-iphoneos/App.app`, or `adb install apps/web/android/app/build/outputs/apk/debug/app-debug.apk` (or send a tester that file).
+3. On the phone: **Label check**, Start, point it so a label fills the top half, and hold it there about a minute, until it says Done.
+4. The numbers: **Share the numbers**, or by cable from an iPhone, `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier com.caretook.app.scancheck --source Library/Caches/scan-check.json --destination <file>`.
+
+Read `wordsFoundPercent` and `fields` (right, wrong, empty). A wrong field matters most. Below 95% of the words, try once with the printed page before blaming the reader.
+
+### Recording real scans
+
+The check app's **Record** keeps what the iPhone's reader gives while a bottle is scanned, text only, to run again through the reading at any commit ([scan](../docs/domain/scan-recordings.md)). iPhone only.
+
+1. `pnpm scan:install` builds the label check and puts it on the iPhone in reach (on its cable, or paired and on the same network). The first screen says its build.
+2. On the phone: **Label check**, **Record a bottle**. Turn the bottle as you would to read it; the fields fill in below. Before you save, tap each value that is wrong and each empty field the label does have; then **Save**. **Stop the camera** first to mark with the bottle put down. It stops by itself at 60 seconds.
+3. `pnpm scan:pull` moves the recordings to `~/.caretook/scan-recordings` (yours only, outside every checkout; `CARETOOK_SCAN_RECORDINGS` names another place). Then open Label check once: that clears the phone's copies, which a cable can't delete.
+4. `pnpm scan:replay` prints each field of each recording: right, empty, WRONG, changed, missed or filled, and the share filled. `--show` adds the values; `--save <name>` at one commit and `--against <name>` at another compare the two.
+5. `pnpm scan:pull --forget` deletes every recording there; `--forget <file>` one.
+
+### Trying a device's display
+
+A measure in the check app, not a feature: **Try a device's display** opens the phone's camera for one photo of a thermometer's, cuff's, oximeter's or scale's screen (move and scale it to the screen, then Use Photo), reads it several ways and shows each; a tap says All right, Some missing or A wrong number. What was read is never written. A photo you count is kept on the phone, whole and as cut, until `pnpm scan:display-try` copies it to `~/.caretook/scan-recordings/display-photos` (never committed); the same command prints the counts by device and way (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
+
+The phone keeps a counted photo only once it has confirmed, by reading it back, that the photos' folder stays out of its backups; `pnpm scan:display-try` prints what the phone said (yes or NO). `pnpm scan:read-displays` reads every photo kept there again on this Mac, each of the phone's ways and each way only the Mac has yet (more contrast, two tones), and counts each way against the numbers the photo shows: `--show` prints what each way read, `--truth <id> 120 80 72` says a photo's numbers (`--ignore 10:42` what on it doesn't count), `--original` reads the whole photos. The numbers are kept beside the photos, said in the device's order (a cuff: upper, lower, pulse; an oximeter: oxygen, pulse). A way may mark a row it isn't sure of, which counts as not sure and never as a wrong number; and a rule says which number is which from the device's layout and the printed marks, counted on its own line with the two to watch (two numbers no printed mark tells apart; a clock or date read as a reading). A new way goes in `scripts/scan-check/displayReader/main.swift` and `WAYS`, and is tried at once, with no new sitting. Tried and not kept (2026-12-24): a reader of segment digits by their shape. On the first 7 real photos no way read one photo all right, ours included, and finding the glass first made it no better; it is at commit `64875dedc` with its drawn displays. The number pad stands for every kind.
+
+**The app's own display reader, and Xcode 27.** The app's photo scan of a device's display ([a device's display](../docs/domain/scan-displays.md)) asks the iPhone's own model, a call only Xcode 27 or later compiles: `scripts/build/native.mjs` sets `IMAGE_MODEL` for the label check and a release when `xcodebuild -version` says 27 or more, and an older Xcode builds the same app without the scan. So the release that switches a kind on must be built with Xcode 27. Until this Mac has it, the label check with the model is built on GitHub: the workflow `label-check-build.yml` (by hand, or a push to `prd/scan-displays`; the free `xcode-27` runner; no secret) makes an unsigned `App.app`, the artifact `label-check-unsigned`. Signing it on this Mac and installing it over `com.caretook.app.scancheck` (never an uninstall: the kept photos are in it) take the user's own fresh yes each time, through the coordinator; no agent does either unasked. On the phone, the display try's "Read … set" buttons read a set with the app's own reader, and `pnpm scan:display-sets` sends, fetches and scores it ([recordings](../docs/domain/scan-recordings.md)). Two more sets there are tests only, with no score: `sheets` (photos of our printed sheets filled in by hand, each with a note of its columns or its question; the phone's model reads each whole and in three strips, the text reader the same photos; `--send sheets`, `--fetch sheets`) and `live` (stills the label check takes from its own live camera view, to see their size; `--fetch live`). The label check makes every set's folder when it opens. A push to the branch cancels a queued or running build, and a run that finds no runner in 15 minutes fails with no step run: rerun that run, and push nothing meanwhile.
+
+**Can the phone's own model summarize a paper (B-3474)?** A measure in the check app, no feature. `pnpm scan:paper-summaries --send <folder> [id …]` copies made-up papers (text files `<id>.txt`, never a real paper) and the questions to the phone; in Label check, **Try a device's display**, **Summarize the made-up papers** asks the phone's own model each question of each paper (a summary, the medicines, the conditions, what to attend or do), a paper too long for the model in parts, and says so; `--fetch` brings every answer back whole, with its seconds and any refusal by kind, to `~/.caretook/scan-recordings/paper-summaries` for someone to judge, and `--report` prints counts only. The questions travel with the papers (`PAPER_ASKS` in `scripts/scan-check/paperSummaries.mjs`), so their wording changes with no new build: change `mark` with it and the phone asks every paper again. Nothing leaves the phone but by that fetch; neither papers nor answers are committed.
+
+**The camera guide's photos.** Label check's **Try the camera guide** keeps every photo it takes on the phone, in the check's own guarded folder: the whole still, a wide cut (the device's body in view, asked which device it is) and the outline's own cut (asked the numbers), with every answer, its seconds, the still's size, the tap's milliseconds and a sharpness score. `pnpm scan:display-sets --fetch camera-guide` brings them to `~/.caretook/scan-recordings/camera-guide`, so a rule (two cuts, a blur check, a "?" only for a reason) is proved on kept photos before the app gets it. They are the user's own photos: on this Mac only, never committed, sent or quoted.
+
+### The Caretook try
+
+The whole app under its own id (`com.caretook.app.scantry`, "Caretook try"), beside Caretook, talking to staging: a branch's work tried on a phone before it lands. `node scripts/build/native.mjs ios --try --server staging` builds it (never a release). Where it needs the phone's own model it must be compiled by Xcode 27, so GitHub's `label-check-build.yml` builds its shell too, unsigned, as the artifact `caretook-try-unsigned` (`try-app.zip` and `try-commit.txt`, the commit it is). Staging's sync address is not public and is in no workflow: GitHub's shell holds a placeholder (`https://placeholder.invalid`), and the Mac that signs builds the web part of the same commit with the real address and puts it in the shell's `public/` folder, refusing when the commits differ or a placeholder is left. That step is a script kept outside the repo, since it reads the address. A try carries no migration staging lacks. Signing and installing are the coordinator's, on the user's own fresh yes.
+
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
@@ -104,6 +141,15 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 | `FCM_SERVICE_ACCOUNT` | the service account JSON, base64: `base64 -i <file>.json \| tr -d '\n'` |
 
 Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
+
+## The scan in the stores' forms
+
+The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first upload with it:
+
+- **No Android release with the scan, a test track's included, before the privacy page that names Google's reader is live** (`/privacy`, dated 2026-12-25 or later).
+- **Play Console → App content → Data safety**, for Google's text reader ([its list](https://developers.google.com/ml-kit/android-data-disclosure), read again before answering): _Device or other IDs_ and _App info and performance_ (diagnostics, other performance data), collected, sent to Google, encrypted in transit, not optional, for analytics. Pictures and health data: nothing more than the app's own answers, since the reader sends neither.
+- **Play Console → the camera permission:** if asked, it reads a medicine label, a list or another page to fill in the form; the picture isn't kept or sent. The camera isn't required (`uses-feature`, `required="false"`), so phones without one can install.
+- **App Store Connect → App Privacy:** the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish. Jot's microphone adds nothing either: the sound and the heard words stay on the phone; its reason is `NSMicrophoneUsageDescription` (`NSSpeechRecognitionUsageDescription` is there too, though the app doesn't ask for it), English and Spanish.
 
 ## Test tracks: TestFlight and Play internal testing
 

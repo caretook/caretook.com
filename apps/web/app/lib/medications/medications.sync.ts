@@ -4,6 +4,7 @@ import type {
   DueDosesInput,
   MedicationChangeDetails,
   MedicationContent,
+  MedicationAddLinks,
   MedicationContentInput,
   MedicationSchedule,
   MedicationStatus,
@@ -32,16 +33,20 @@ import {
   medicationChange,
   medicationChangeDetailsZSchema,
   medicationChangeId,
+  medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
   medicationTitle,
   medicationFormContentZSchema,
+  medicationUndoAddMetadata,
   medicationUpdateZSchema,
   parseMedicationSchedule,
+  recordTagId,
   schedulePassIds,
   scheduleWithPasses,
   slotIdReach,
   STARTED_MOVE_METADATA,
+  MEDICATION_UNDO_ADD_METADATA,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
@@ -54,6 +59,8 @@ import {
   scrubbedColumns,
 } from "@caretook/data/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { scan as scanText } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import {
@@ -310,7 +317,8 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-export type MedicationWriteResult = { ok: true; id: string } | Refusal;
+/** `entry`: the "started" entry a new medication was written with, if any. */
+export type MedicationWriteResult = { ok: true; id: string; entry?: string } | Refusal;
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -663,7 +671,124 @@ export const createMedication = async (
     await tx.insert(medications).values(rows.medication);
     if (rows.entry) await tx.insert(timelineEntries).values(rows.entry);
   });
-  return { ok: true, id: rows.medication.id };
+  return {
+    ok: true,
+    id: rows.medication.id,
+    ...(rows.entry && { entry: rows.entry.id }),
+  };
+};
+
+/**
+ * What `createMedications` added, for its Undo (`removeMedications`). `links`: by medication, the tags and
+ * conditions its own save put on it (the form's), which that Undo takes back with it.
+ */
+export type AddedMedications = {
+  medications: string[];
+  entries: string[];
+  links?: Readonly<Record<string, MedicationAddLinks>>;
+};
+/** `row`: which of the inputs was refused. */
+export type MedicationsWriteResult = ({ ok: true } & AddedMedications) | (Refusal & { row?: number });
+
+/**
+ * Add several medications at once (a scanned list), all or none: each is validated as `createMedication`
+ * validates one, and one bad row refuses them all, naming it. One local transaction, each medication before
+ * its "started" entry. Nothing is added beside them (no contact, no med time).
+ */
+export const createMedications = async (
+  db: SyncDb,
+  groupId: string,
+  inputs: readonly MedicationContentInput[],
+): Promise<MedicationsWriteResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  const all: Exclude<Awaited<ReturnType<typeof newMedicationRows>>, Refusal>[] = [];
+  for (const [row, input] of inputs.entries()) {
+    const rows = await newMedicationRows(db, groupId, input);
+    if ("ok" in rows) return { ...rows, row };
+    all.push(rows);
+  }
+  await db.drizzle.transaction(async (tx) => {
+    for (const { medication, entry } of all) {
+      await tx.insert(medications).values(medication);
+      if (entry) await tx.insert(timelineEntries).values(entry);
+    }
+  });
+  return {
+    ok: true,
+    medications: all.map(({ medication }) => medication.id),
+    entries: all.flatMap(({ entry }) => (entry ? [entry.id] : [])),
+  };
+};
+
+/**
+ * Undo `createMedications`: its medications deleted as `removeMedication` deletes one, and their "started"
+ * entries with them (a medication's delete leaves its entries, which would then tell of a removed medication),
+ * in one local transaction. Only what this member added and nobody has changed or used since goes, judged by
+ * the delete itself, for an edit or a dose may sync in until then; the server judges again at the upload, by
+ * what this device hasn't synced (the flag on each delete). One that stays keeps its entry, and is said.
+ * Nothing is kept, for this Undo has none of its own. A tag or condition keeps its medication unless it is
+ * one of `added.links`, the save's own: those are named on the flag and the server takes them with the
+ * medication. This device deletes none of them: a link deleted here would upload as a plain unlink, and be
+ * lost from a medication the server keeps. A deleted medication's links show nowhere, and sync takes them.
+ */
+export const removeMedications = async (
+  db: SyncDb,
+  groupId: string,
+  added: AddedMedications,
+): Promise<ActionResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden;
+  const now = nowTimestamp();
+  const [ids, entries] = [JSON.stringify(added.medications), JSON.stringify(added.entries)];
+  const scrubbed = SCRUBBED_MEDICATION_COLUMNS.map(
+    ([column, value]) =>
+      sql`${sql.identifier(column)} = ${value && typeof value === "object" ? JSON.stringify(value) : value}`,
+  );
+  const gone = sql`deleted_at = ${now}, updated_at = ${now}, updated_by = ${db.userId}`;
+  const links = Object.entries(added.links ?? {});
+  // Each medication's flag, naming its own links; the bare one where it has none.
+  const flags = JSON.stringify(
+    Object.fromEntries(links.map(([id, own]) => [id, medicationUndoAddMetadata(own)])),
+  );
+  const flag = sql`_metadata = COALESCE((SELECT f.value FROM json_each(${flags}) f WHERE f.key = medication.id),
+    ${MEDICATION_UNDO_ADD_METADATA})`;
+  const ownTags = JSON.stringify(links.flatMap(([id, own]) => own.tagIds.map((tag) => recordTagId(tag, id))));
+  const ownConditions = JSON.stringify(
+    links.flatMap(([id, own]) => own.conditionIds.map((condition) => medicationConditionId(id, condition))),
+  );
+  const names = sql`json_extract(e.details, '$.medicationId') = medication.id`;
+  await db.drizzle.transaction(async (tx) => {
+    // `_metadata` is PowerSync's, outside the Drizzle table. A medication's row was written once, with its
+    // entry: an edit moves `updated_at`, here or as the server stamps it (there it is the entry's time).
+    await tx.run(
+      sql`UPDATE medication SET ${sql.join(scrubbed, sql`, `)}, ${gone}, ${flag}
+          WHERE id IN (SELECT value FROM json_each(${ids})) AND group_id = ${groupId}
+            AND created_by = ${db.userId} AND deleted_at IS NULL
+            AND (updated_at = created_at OR updated_at IN (SELECT e.created_at FROM timeline_entry e
+                  WHERE e.id IN (SELECT value FROM json_each(${entries})) AND ${names}))
+            AND NOT EXISTS (SELECT 1 FROM timeline_entry e WHERE e.deleted_at IS NULL AND ${names}
+                  AND e.kind IN ('dose', 'medicationChange')
+                  AND e.id NOT IN (SELECT value FROM json_each(${entries})))
+            AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = medication.id)
+            AND NOT EXISTS (SELECT 1 FROM record_tag WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${ownTags})))
+            AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE medication_id = medication.id)
+            AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${ownConditions})))
+            AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`,
+    );
+    await tx.run(
+      sql`UPDATE timeline_entry SET ${gone}, _metadata = ${MEDICATION_UNDO_ADD_METADATA}
+          WHERE id IN (SELECT value FROM json_each(${entries})) AND group_id = ${groupId}
+            AND created_by = ${db.userId} AND deleted_at IS NULL
+            AND json_extract(details, '$.medicationId') IN (SELECT m.id FROM medication m
+                  WHERE m.deleted_at IS NOT NULL AND m.id IN (SELECT value FROM json_each(${ids})))`,
+    );
+  });
+  const left = await db.powersync.getAll<DeviceRow<typeof medications, "id">>(
+    "SELECT id FROM medication WHERE deleted_at IS NULL AND group_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    [groupId, ids],
+  );
+  return left.length ? refuse(textOf(scanText)("undoKept")) : { ok: true };
 };
 
 /**

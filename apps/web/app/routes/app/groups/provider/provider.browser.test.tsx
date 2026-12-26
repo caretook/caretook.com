@@ -81,8 +81,30 @@ const detail = (name: string) => document.querySelector<HTMLElement>(`main [data
 const notFound = () => page.getByRole("heading", { level: 1, name: "Not found" });
 const mainText = () => document.querySelector<HTMLElement>("main")?.innerText ?? "";
 
+/** The mentions in the notes, and what's typed to make one. */
+const mentionChips = () =>
+  [...document.querySelectorAll<HTMLElement>(".ProseMirror [data-mention]")].map((m) => ({
+    id: m.dataset.mention!,
+    text: m.textContent.trim(),
+    href: m.querySelector("a")?.getAttribute("href") ?? null,
+  }));
+const shown = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')].map(
+    (o) => o.firstElementChild!.textContent,
+  );
+const typeInNotes = async (text: string) => {
+  await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"), "the notes");
+  await userEvent.click(await found(NOTES));
+  await waitUntil(() => document.activeElement === NOTES(), "the editor focused");
+  await userEvent.keyboard(text);
+};
+const entryLinks = async (device: Awaited<ReturnType<typeof open>>) => ({
+  rows: (await device.query("SELECT id FROM timeline_entry_provider")).length,
+  queued: (await device.queued()).filter((w) => w.type === "timeline_entry_provider"),
+});
+
 describe("the page", () => {
-  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable; others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
+  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable; others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page; in its notes, @ picks a provider (a chip linking to their page) and the add row adds a clinician in this group and mentions it, neither linking an entry", async () => {
     const device = await open(providerUrl(WESTSIDE.id), { role: "caretaker" });
     const avatars = () =>
       [...document.querySelectorAll<HTMLElement>('main header [data-region="editors"] [data-person]')].map(
@@ -162,6 +184,36 @@ describe("the page", () => {
     await back();
     await device.settle();
     expect(device.location()).toBe(providerUrl(WESTSIDE.id));
+
+    // In its notes, @ picks a provider (a chip linking to their page); neither that nor the add row links an entry.
+    await typeInNotes(" Ask @alva");
+    await waitUntil(() => shown().length === 2, "the match and the add row");
+    expect(shown()).toEqual(["Dr. Elena Alvarez", 'Add "alva" as a contact']);
+    await userEvent.keyboard("{Enter}");
+    await waitUntil(() => mentionChips().length === 1, "the chip");
+    expect(mentionChips()).toEqual([
+      { id: ALVAREZ.id, text: "Dr. Elena Alvarez", href: providerUrl(ALVAREZ.id) },
+    ]);
+    await expect
+      .poll(async () => (await device.queued()).map((w) => w.type))
+      .toEqual(expect.arrayContaining(["note_update"]));
+    expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
+    await userEvent.keyboard(" Front desk: @Rosa Lind");
+    await waitUntil(() => shown().includes('Add "Rosa Lind" as a contact'), "the add row");
+    expect(shown()).toEqual(['Add "Rosa Lind" as a contact']);
+    await userEvent.keyboard("{Enter}");
+    await waitUntil(() => mentionChips().length === 2, "the second chip");
+    const [made] = await device.query<{ id: string; type: string; group_id: string }>(
+      "SELECT id, type, group_id FROM provider WHERE name = ?",
+      ["Rosa Lind"],
+    );
+    expect(made).toMatchObject({ type: "clinician", group_id: WESTSIDE.row.group_id });
+    await expect.poll(mentionChips).toEqual([
+      { id: ALVAREZ.id, text: "Dr. Elena Alvarez", href: providerUrl(ALVAREZ.id) },
+      { id: made!.id, text: "Rosa Lind", href: providerUrl(made!.id) },
+    ]);
+    expect((await device.queued()).some((w) => w.type === "provider" && w.id === made!.id)).toBe(true);
+    expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
   });
 
   test("a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it goes; at two places both are links, A to Z", async () => {
@@ -323,61 +375,6 @@ describe("the notes", () => {
   });
 });
 
-describe("mentions in the notes", () => {
-  const mentionChips = () =>
-    [...document.querySelectorAll<HTMLElement>(".ProseMirror [data-mention]")].map((m) => ({
-      id: m.dataset.mention!,
-      text: m.textContent.trim(),
-      href: m.querySelector("a")?.getAttribute("href") ?? null,
-    }));
-  const shown = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')].map(
-      (o) => o.firstElementChild!.textContent,
-    );
-  const typeInNotes = async (text: string) => {
-    await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"), "the notes");
-    await userEvent.click(await found(NOTES));
-    await waitUntil(() => document.activeElement === NOTES(), "the editor focused");
-    await userEvent.keyboard(text);
-  };
-  const entryLinks = async (device: Awaited<ReturnType<typeof open>>) => ({
-    rows: (await device.query("SELECT id FROM timeline_entry_provider")).length,
-    queued: (await device.queued()).filter((w) => w.type === "timeline_entry_provider"),
-  });
-
-  test("@ picks a provider (a chip linking to their page); the add row adds a clinician in this group and mentions it; neither links an entry", async () => {
-    const device = await open(providerUrl(WESTSIDE.id), { fixtures: [directory(), SAM] });
-    await typeInNotes(" Ask @alva");
-    await waitUntil(() => shown().length === 2, "the match and the add row");
-    expect(shown()).toEqual(["Dr. Elena Alvarez", 'Add "alva" as a contact']);
-    await userEvent.keyboard("{Enter}");
-    await waitUntil(() => mentionChips().length === 1, "the chip");
-    expect(mentionChips()).toEqual([
-      { id: ALVAREZ.id, text: "Dr. Elena Alvarez", href: providerUrl(ALVAREZ.id) },
-    ]);
-    await expect
-      .poll(async () => (await device.queued()).map((w) => w.type))
-      .toEqual(expect.arrayContaining(["note_update"]));
-    expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
-    await userEvent.keyboard(" Front desk: @Rosa Lind");
-    await waitUntil(() => shown().includes('Add "Rosa Lind" as a contact'), "the add row");
-    expect(shown()).toEqual(['Add "Rosa Lind" as a contact']);
-    await userEvent.keyboard("{Enter}");
-    await waitUntil(() => mentionChips().length === 2, "the second chip");
-    const [made] = await device.query<{ id: string; type: string; group_id: string }>(
-      "SELECT id, type, group_id FROM provider WHERE name = ?",
-      ["Rosa Lind"],
-    );
-    expect(made).toMatchObject({ type: "clinician", group_id: WESTSIDE.row.group_id });
-    await expect.poll(mentionChips).toEqual([
-      { id: ALVAREZ.id, text: "Dr. Elena Alvarez", href: providerUrl(ALVAREZ.id) },
-      { id: made!.id, text: "Rosa Lind", href: providerUrl(made!.id) },
-    ]);
-    expect((await device.queued()).some((w) => w.type === "provider" && w.id === made!.id)).toBe(true);
-    expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
-  });
-});
-
 /** The header's ⋯ (Copy to another group) and its items' names, once open. */
 const ACTIONS = () => document.querySelector<HTMLButtonElement>("main header [data-provider-actions]");
 const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
@@ -398,7 +395,7 @@ describe("Copy to another group", () => {
       .map((p) => p.name)
       .sort();
 
-  test("Cancel copies nothing; a writer who writes in another group sees it; the dialog names the rule and the group, and copying adds the provider there, with its practice", async () => {
+  test("Cancel copies nothing; a writer who writes in another group sees it; the dialog names the rule and the group, and copying adds the provider there, with its practice; someone else's delete with its Copy dialog open puts focus on the notice's link", async () => {
     const device = await open(providerUrl(ALVAREZ.id), { role: "caretaker" });
     await openActions();
     await userEvent.click(COPY());
@@ -421,6 +418,17 @@ describe("Copy to another group", () => {
     await expect
       .poll(() => secondNames(device.db))
       .toEqual(["Dr. Elena Alvarez", "Dr. Grace Lindqvist", "Westside Family Medicine"]);
+
+    // Its Copy dialog open as someone else deletes it: focus goes to the notice's link. Its menu and its notes
+    // lose focus the same way as an entry's: entry.browser.test.tsx.
+    await openActions();
+    await userEvent.click(page.getByRole("menuitem", { name: "Copy to another group" }));
+    await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
+    expect(document.activeElement).not.toBe(document.body);
+    await device.sync({ ...ALVAREZ, row: { ...ALVAREZ.row, deleted_at: at() } });
+    await focusIsOnNotice();
+    await focusSettles(device);
+    await focusIsOnNotice();
   });
 
   test("a provider already in the other group says so and copies nothing", async () => {
@@ -466,18 +474,22 @@ describe("Copy to another group", () => {
 
 describe("recently viewed (B-947)", () => {
   test("opening a provider records it for this user, newest first; opening it again moves it up", async () => {
-    let device = await open(providerUrl(WESTSIDE.id));
+    await open(providerUrl(WESTSIDE.id));
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
       .toBeVisible();
     await expect.poll(() => recentlyViewed(TEST_USER.id)).toEqual([{ type: "provider", id: WESTSIDE.id }]);
-    await device.screen.unmount();
 
-    device = await open(providerUrl(ALVAREZ.id));
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>(`main a[href="${providerUrl(ALVAREZ.id)}"]`)),
+    );
     await expect.poll(() => recentlyViewed(TEST_USER.id).map((r) => r.id)).toEqual([ALVAREZ.id, WESTSIDE.id]);
-    await device.screen.unmount();
 
-    await open(providerUrl(WESTSIDE.id));
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>("main [data-provider-details] a[data-place-link]"),
+      ),
+    );
     await expect.poll(() => recentlyViewed(TEST_USER.id).map((r) => r.id)).toEqual([WESTSIDE.id, ALVAREZ.id]);
   });
 });
@@ -527,27 +539,6 @@ describe("focus, when someone else deletes it", () => {
   };
   const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
     device.sync({ ...ALVAREZ, row: { ...ALVAREZ.row, deleted_at: at() } });
-
-  // Its menu and its notes lose focus the same way as an entry's: entry.browser.test.tsx.
-  const TAKEN: [string, () => Promise<unknown>][] = [
-    [
-      "its Copy dialog open",
-      async () => {
-        await openActions();
-        await userEvent.click(page.getByRole("menuitem", { name: "Copy to another group" }));
-        await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
-      },
-    ],
-  ];
-  test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {
-    const device = await openIt();
-    await take();
-    expect(document.activeElement).not.toBe(document.body);
-    await deleteIt(device);
-    await focusIsOnNotice();
-    await focusSettles(device);
-    await focusIsOnNotice();
-  });
 
   test("a control that stays keeps focus", async () => {
     const device = await openIt();

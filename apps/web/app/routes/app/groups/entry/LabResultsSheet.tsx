@@ -1,5 +1,5 @@
 import type { LabFlag, LabResult } from "@caretook/data/schema";
-import type { ReadResults, ResultBlock, ResultDraft, ResultField } from "./labResultsForm";
+import type { ReadResults, ResultBlock, ResultDraft, ResultField } from "~/lib/timeline/labResultsForm";
 
 import { common, entrySections, vitalText } from "@caretook/data/i18n";
 import { LAB_FLAGS } from "@caretook/data/schema";
@@ -16,7 +16,7 @@ import {
 } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { numberMarks, readResults, resultBlock } from "./labResultsForm";
+import { numberMarks, readResults, resultBlock } from "~/lib/timeline/labResultsForm";
 
 /**
  * A report's values by hand: a block per test, each with Remove, then "Add

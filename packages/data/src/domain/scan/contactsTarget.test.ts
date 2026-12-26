@@ -1,0 +1,296 @@
+import type { FixturePage } from "./pages.fixture";
+import type { ScanLine } from "./scanText";
+
+import { describe, expect, it } from "vitest";
+import { contactsTarget, weighContacts } from "./contactsTarget";
+import { SCAN_LABELS } from "./labels.fixture";
+import { at, CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, typed } from "./pages.fixture";
+import { level } from "./scanText";
+
+const target = contactsTarget();
+/** As the phone hands a still over: turned level (`textCapture.ts`). */
+const rowsOf = (lines: readonly ScanLine[]) => target.readRows({ lines: level(lines), barcodes: [] });
+const asRead = (lines: readonly ScanLine[]) =>
+  rowsOf(lines).map(({ reading, doubt }) => ({ values: reading.values, doubt: doubt ?? null }));
+const asRight = ({ rows }: FixturePage) =>
+  rows.map(({ values, doubt }) => ({ values, doubt: doubt ?? null }));
+const one = (...lines: string[]) => asRead(typed(...lines));
+
+describe("contactsTarget", () => {
+  it.each(CONTACT_PAGES.map((page) => [page.id, page] as const))("reads page %s", (_, page) => {
+    expect(asRead(page.lines)).toEqual(asRight(page));
+  });
+
+  it.each(CONTACT_PAGES.map((page) => [page.id, page] as const))(
+    "reads neither the patient nor a fax from page %s",
+    (_, page) => {
+      const read = JSON.stringify(rowsOf(page.lines).map(({ reading }) => reading));
+      expect(read).not.toMatch(/samplewood|1948|sample lane|00123456|555-012[34]|555-019\d/i);
+    },
+  );
+
+  it("gives every row the printed lines it came from", () => {
+    const rows = rowsOf(CONTACT_PAGES.find(({ id }) => id === "CareTeam")!.lines);
+    expect(rows[1]?.source.split("\n")).toEqual([
+      "Dev Okafor, NP",
+      "Cardiology",
+      "Maple Example Clinic",
+      "Phone: 555-555-0142",
+    ]);
+  });
+
+  it.each([...OTHER_PAGES, ...MEDICATION_PAGES].map((page) => [page.id, page] as const))(
+    "finds nobody sure on page %s, which is no page of contacts",
+    (_, page) => {
+      expect(asRead(page.lines).filter((row) => !row.doubt)).toEqual([]);
+    },
+  );
+
+  it("joins a practice printed over its one person to that person, as a card prints it", () => {
+    expect(one("Maple Example Clinic", "Dev Okafor, NP", "Cardiology", "Phone: 555-555-0142")).toEqual([
+      {
+        values: {
+          name: "Dev Okafor, NP",
+          kind: "clinician",
+          specialty: "Cardiology",
+          phone: "555-555-0142",
+          placeName: "Maple Example Clinic",
+        },
+        doubt: null,
+      },
+    ]);
+  });
+
+  it("keeps a practice that heads several people as a row of its own", () => {
+    const rows = one(
+      "Maple Example Clinic",
+      "Dev Okafor, NP",
+      "Phone: 555-555-0142",
+      "Mira Lark, MD",
+      "Phone: 555-555-0101",
+    );
+    expect(rows.map(({ values }) => [values.name, values.placeName])).toEqual([
+      ["Maple Example Clinic", undefined],
+      ["Dev Okafor, NP", undefined],
+      ["Mira Lark, MD", undefined],
+    ]);
+  });
+
+  it("keeps a practice with a phone of its own as a row over its one person", () => {
+    const rows = one("Maple Example Clinic", "Phone: 555-555-0111", "Dev Okafor, NP", "Phone: 555-555-0142");
+    expect(rows.map(({ values }) => values.name)).toEqual(["Maple Example Clinic", "Dev Okafor, NP"]);
+  });
+
+  it("makes a draft of a row, a person unless the words say more", () => {
+    expect(target.toDraft({ values: { name: "Robin Example", phone: "555-555-0150" }, unsure: [] })).toEqual({
+      kind: "person",
+      name: "Robin Example",
+      specialty: null,
+      phone: "555-555-0150",
+      address: null,
+      placeName: null,
+    });
+  });
+});
+
+describe("a contact's lines", () => {
+  it("takes a person for one only by a title, a credential or a role beside the name", () => {
+    expect(one("Dr. Lark", "555-555-0100")).toMatchObject([
+      { values: { name: "Dr. Lark", kind: "clinician" } },
+    ]);
+    expect(one("OKAFOR, DEV, NP", "555-555-0142")).toMatchObject([{ values: { name: "OKAFOR, DEV, NP" } }]);
+    expect(one("Robin Example, Social Worker", "555-555-0150")).toMatchObject([
+      { values: { name: "Robin Example", kind: "person", specialty: "Social Worker" } },
+    ]);
+    expect(one("Robin Example", "555-555-0150")).toEqual([]);
+    expect(one("Call Dr. Lark at 555-555-0100 about the refill")).toEqual([]);
+    expect(one("Anh Do", "555-555-0150")).toEqual([]);
+  });
+
+  it("reads a role said as a label, and a place a label names", () => {
+    expect(one("PCP: Mira Lark, MD", "555-555-0101")).toMatchObject([
+      { values: { name: "Mira Lark, MD", specialty: "PCP", phone: "555-555-0101" } },
+    ]);
+    expect(one("Pharmacy: Maple Example", "555-555-0111")).toMatchObject([
+      { values: { name: "Maple Example", kind: "pharmacy", phone: "555-555-0111" } },
+    ]);
+  });
+
+  it("never takes a town for a person, a postcode for a phone, or a heading for a place", () => {
+    expect(one("Maple Example Clinic", "100 Example St", "Silver Spring, MD", "555-555-0100")).toEqual([
+      {
+        values: {
+          kind: "practice",
+          name: "Maple Example Clinic",
+          address: "100 Example St\nSilver Spring, MD",
+          phone: "555-555-0100",
+        },
+        doubt: null,
+      },
+    ]);
+    expect(one("Maple Example Clinic", "100 Example St", "Springfield, EX 00000-5550")).toMatchObject([
+      { values: { address: "100 Example St\nSpringfield, EX 00000-5550" } },
+    ]);
+    expect(one("Mental Health", "Urgent Care", "Lab Results", "Medical Record Number: 5550100")).toEqual([]);
+  });
+
+  it("keeps the first of two phones and doubts the row, and tells a fax by the word before it", () => {
+    expect(one("Dr. Lark", "P: 555-555-0100 F: 555-555-0199")).toEqual([
+      { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: null },
+    ]);
+    expect(one("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([
+      { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: "unsure" },
+    ]);
+  });
+
+  it("names the value a row's doubt is about, and says when the doubt is all in it", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt, byField }) => [doubt, reading.unsure, byField]);
+    // A second phone, a specialty under a phone: the value is the doubt, and seeing to it settles the row.
+    expect(of("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([["unsure", ["phone"], true]]);
+    expect(of("Mira Lark, MD", "555-555-0101", "Cardiology", "Dev Okafor, NP", "555-555-0142")).toEqual([
+      ["unsure", ["specialty"], true],
+      [undefined, [], undefined],
+    ]);
+    // A line that may be another name is no value's doubt: the row's.
+    expect(of("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150")).toEqual([
+      ["unsure", [], undefined],
+    ]);
+    // Both: the value is named, and the row stays in doubt after it.
+    expect(of("Mira Lark, MD", "555-555-0101", "555-555-0105", "Robin Example")).toEqual([
+      ["unsure", ["phone"], undefined],
+    ]);
+  });
+
+  it("shows what stands under a line that may be another name, and doubts the row", () => {
+    const [row] = one("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150", "9 Sample Rd");
+    expect(row).toEqual({
+      values: {
+        kind: "clinician",
+        name: "Mira Lark, MD",
+        specialty: "Cardiology",
+        phone: "555-555-0150",
+        address: "9 Sample Rd",
+      },
+      doubt: "unsure",
+    });
+  });
+
+  it("shows a specialty that stands under a phone, in doubt: it may head the next contact", () => {
+    expect(one("Mira Lark, MD", "555-555-0101", "Cardiology", "Dev Okafor, NP", "555-555-0142")).toEqual([
+      {
+        values: { kind: "clinician", name: "Mira Lark, MD", phone: "555-555-0101", specialty: "Cardiology" },
+        doubt: "unsure",
+      },
+      { values: { kind: "clinician", name: "Dev Okafor, NP", phone: "555-555-0142" }, doubt: null },
+    ]);
+  });
+
+  it("joins a role and a specialty that stand one under the other, and leaves out what a portal adds", () => {
+    expect(
+      one(
+        "Mira Lark, MD",
+        "Primary Care Provider",
+        "Family Medicine",
+        "Maple Example Clinic",
+        "555-555-0101",
+        "Send a message",
+        "Mon-Fri 9am-5pm",
+        "www.maple.example",
+      ),
+    ).toEqual([
+      {
+        values: {
+          kind: "clinician",
+          name: "Mira Lark, MD",
+          specialty: "Primary Care Provider, Family Medicine",
+          placeName: "Maple Example Clinic",
+          phone: "555-555-0101",
+        },
+        doubt: null,
+      },
+    ]);
+  });
+
+  it("tells a fax by the word after it too, and a role from a place by its words", () => {
+    expect(one("Dr. Lark", "555-555-0100 (office)", "555-555-0199 (fax)")).toEqual([
+      { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: null },
+    ]);
+    expect(one("Robin Example - Home Health Aide - 555-555-0150")).toEqual([
+      {
+        values: {
+          kind: "person",
+          name: "Robin Example",
+          specialty: "Home Health Aide",
+          phone: "555-555-0150",
+        },
+        doubt: null,
+      },
+    ]);
+  });
+
+  it("doubts a person with two places, and keeps their phone with them", () => {
+    expect(one("Mira Lark, MD", "Maple Example Clinic", "Cedar Example Hospital", "555-555-0101")).toEqual([
+      {
+        values: {
+          kind: "clinician",
+          name: "Mira Lark, MD",
+          placeName: "Maple Example Clinic",
+          phone: "555-555-0101",
+        },
+        doubt: "unsure",
+      },
+    ]);
+  });
+
+  it("makes a place of its own of one that follows a person's phone", () => {
+    expect(one("Mira Lark, MD", "555-555-0101", "Cedar Example Clinic", "555-555-0122")).toEqual([
+      { values: { kind: "clinician", name: "Mira Lark, MD", phone: "555-555-0101" }, doubt: null },
+      { values: { kind: "practice", name: "Cedar Example Clinic", phone: "555-555-0122" }, doubt: null },
+    ]);
+  });
+});
+
+describe("weighContacts", () => {
+  it.each(CONTACT_PAGES.map((page) => [page.id, page] as const))("weighs page %s as contacts", (_, page) => {
+    expect(weighContacts(rowsOf(page.lines))).toBeGreaterThan(0);
+  });
+  it("reads two cards side by side as two contacts, each with its own phone", () => {
+    const cards = [
+      at(0, 0, "Ines Sample, DO"),
+      at(400, 0, "Robin Placeholder, PA-C"),
+      at(0, 1, "555-555-0102"),
+      at(400, 1, "555-555-0103"),
+    ];
+    expect(rowsOf(cards).map(({ reading: { values } }) => [values.name, values.phone])).toEqual([
+      ["Ines Sample, DO", "555-555-0102"],
+      ["Robin Placeholder, PA-C", "555-555-0103"],
+    ]);
+  });
+
+  it("makes a pharmacy right under a person a contact of its own, and a clinic where they work", () => {
+    const names = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values } }) => [values.name, values.placeName, values.phone]);
+    expect(names("Mira Lark, MD", "Cedar Example Pharmacy", "555-555-0177")).toEqual([
+      ["Mira Lark, MD", undefined, undefined],
+      ["Cedar Example Pharmacy", undefined, "555-555-0177"],
+    ]);
+    expect(names("Mira Lark, MD", "Cedar Example Clinic", "555-555-0177")).toEqual([
+      ["Mira Lark, MD", "Cedar Example Clinic", "555-555-0177"],
+    ]);
+  });
+
+  it("takes the Spanish word after a name for a credential", () => {
+    expect(one("Ana Ejemplo, Médica", "555-555-0101")).toEqual([
+      { values: { kind: "clinician", name: "Ana Ejemplo, Médica", phone: "555-555-0101" }, doubt: null },
+    ]);
+  });
+
+  it("weighs a name alone as nothing", () => {
+    expect(weighContacts(rowsOf(typed("Dr. Lark")))).toBe(0);
+  });
+  it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
+    "weighs label %s as less than a label's own reading would",
+    (_, label) => expect(weighContacts(rowsOf(label.lines))).toBeLessThanOrEqual(2),
+  );
+});

@@ -7,6 +7,10 @@ packages:
 allowBuilds:
   esbuild: true
 
+# pdfjs-dist's Node-only canvas (a native package): the browser never loads it, and nobody approved it.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
 # A new package version waits a day (minutes) before it can be installed.
 minimumReleaseAge: 1440
 
@@ -23,3 +27,6 @@ overrides:
   "@capacitor/cli>plist": 5.2.2
   "native-run>plist": 5.2.2
   "simple-plist>plist": 5.2.2
+  # htmlparser2 10 (emails' plain text, under @react-email/render) wants 3.x
+  # (B-3447). Drop when it asks for 4.1.0 or later.
+  "htmlparser2>domutils": 4.1.2

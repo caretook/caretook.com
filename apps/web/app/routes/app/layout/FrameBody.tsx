@@ -40,6 +40,12 @@ export const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
 /** Records page opens for usage counts (`UsageRecorder`), off the first load. */
 const loadUsageRecorder = layoutChunk((chunks) => chunks.usageRecorder());
 
+/** Keeps documents on the device and uploads waiting ones (`KeptFilesRunner`), off the first load. */
+const loadKeptFilesRunner = layoutChunk((chunks) => chunks.keptFilesRunner());
+
+/** Asks for the long list of medicine names (`DrugNameLoader`), off the first load. */
+const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
+
 /**
  * The header (fixed) and the spacer that holds its height in the page's flow.
  * It reads as an app's bar, not a site's: no logo (only the demo keeps it,
@@ -153,6 +159,8 @@ export const FrameServices = memo(function FrameServices({ userId }: { userId: s
       <LayoutChunk on load={loadStuckNotice} props={{}} />
       <LayoutChunk on load={loadReportSender} props={{ userId }} />
       <LayoutChunk on load={loadUsageRecorder} props={{ userId }} />
+      <LayoutChunk needed on load={loadKeptFilesRunner} props={{ userId }} />
+      <LayoutChunk on load={loadDrugNameLoader} props={{}} />
       <PullToRefresh />
       <ToastRegion />
     </>

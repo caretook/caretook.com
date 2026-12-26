@@ -29,6 +29,7 @@ export default {
       menuFor: "Menú de la cuenta de {{name}}",
       menu: "Cuenta",
       settings: "Configuración",
+      reminders: "Recordatorios",
       help: "Ayuda (en inglés)",
       report: "Informar de un problema",
       groups: "Tus grupos de cuidado",
@@ -137,9 +138,15 @@ export default {
       undo: "Más sobre Deshacer y Acciones recientes en nuestro sitio de ayuda (en inglés)",
     },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
+    jotWaiting_one: "Jot, {{count}} pendiente",
+    jotWaiting_many: "Jot, {{count}} pendientes",
+    jotWaiting_other: "Jot, {{count}} pendientes",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
     saved: "Se guardó: {{name}}",
     deletedLater: "Se eliminó: {{title}} y las visitas siguientes",
+    cancelledLater: "Se canceló: {{title}} y las visitas siguientes",
+    savedLater: "Se guardó: {{title}} y las visitas siguientes",
+    undoLaterChanged: "No se puede deshacer: estas visitas cambiaron o empezaron desde entonces.",
     nudge: {
       help: {
         providers: "¿Quieres agregar los contactos que ayudan con el cuidado de {{name}}?",

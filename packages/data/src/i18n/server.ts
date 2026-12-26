@@ -56,6 +56,7 @@ import { todoPages } from "./en/todoPages";
 import { groupSettings } from "./en/groupSettings";
 import { setup } from "./en/setup";
 import { connections } from "./en/connections";
+import { scan } from "./en/scan";
 import { groupPages } from "./en/groupPages";
 import { accountSettings } from "./en/accountSettings";
 import { visitPrepSheet } from "./en/visitPrepSheet";
@@ -132,6 +133,7 @@ export const ENGLISH: readonly Namespace[] = [
   groupSettings,
   setup,
   connections,
+  scan,
   groupPages,
   accountSettings,
   visitPrepSheet,

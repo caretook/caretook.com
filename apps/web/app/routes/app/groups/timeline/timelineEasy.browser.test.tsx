@@ -110,7 +110,7 @@ const menuItems = () =>
   [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((el) => el.textContent?.trim());
 
 describe("the mic tip", () => {
-  test("shows only where canDictate says so", async () => {
+  test("shows only where canDictate says so; in Spanish (the plain box, no tips) the tip still shows, without a ?, the first line under the box as clear of it as in English", async () => {
     // A phone: a coarse pointer and an Android user agent.
     const media = window.matchMedia.bind(window);
     const matchSpy = vi
@@ -137,30 +137,13 @@ describe("the mic tip", () => {
       ).getBoundingClientRect();
       expect(tip.top).toBeGreaterThanOrEqual(field.bottom);
       expect(tip.left).toBeLessThanOrEqual(field.left + 1);
-    } finally {
-      matchSpy.mockRestore();
-      uaSpy.mockRestore();
-    }
-  });
 
-  test("in Spanish (the plain box, no tips) the tip still shows, without a ?, the first line under the box as clear of it as in English", async () => {
-    const media = window.matchMedia.bind(window);
-    const matchSpy = vi
-      .spyOn(window, "matchMedia")
-      .mockImplementation((q) => (q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q)));
-    const uaSpy = vi
-      .spyOn(navigator, "userAgent", "get")
-      .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
-    try {
-      await open({ easyMode: true });
-      await waitUntil(isEasy, "the easy view");
       /** From the field's bottom edge to the top of a line under it. */
       const gapTo = (line: Element) => {
         const field = document.querySelector('[data-quick-entry] textarea[name="quickEntry"]');
         return line.getBoundingClientRect().top - (field?.getBoundingClientRect().bottom ?? NaN);
       };
       const english = page.getByText(jotText.text.box.dictationHint);
-      await expect.element(english).toBeVisible();
       const gap = gapTo(english.element());
       expect(gap).toBeGreaterThan(0);
 
@@ -408,7 +391,8 @@ describe("who gets it", () => {
     await waitUntil(() => !isEasy(), "the full timeline again");
   });
 
-  test("an easy role arriving from another device switches the timeline without a reload, and back", async () => {
+  test("an easy role arriving from another device switches the timeline without a reload, and back; your own setting changed on another device switches the timeline and the header without a navigation, and back", async () => {
+    setOwnSetting("full");
     const device = await open();
     await expect.element(page.getByRole("button", { name: "View options" })).toBeVisible();
     await device.sync(membership("easy_helper"));
@@ -417,11 +401,7 @@ describe("who gets it", () => {
 
     await device.sync(membership("caretaker"));
     await waitUntil(() => !isEasy(), "the full timeline");
-  });
 
-  test("your own setting changed on another device switches the timeline and the header without a navigation, and back", async () => {
-    setOwnSetting("full");
-    await open();
     await expect.element(page.getByRole("button", { name: /switch care group$/ })).toBeVisible();
     expect(isEasy()).toBe(false);
     const sections = () => header().querySelector('[data-region="sections"] nav');
@@ -468,7 +448,7 @@ describe("who gets it", () => {
     expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
     expect(document.querySelector("[data-easy-toggle]")).toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Reminders", "Help", "Report a problem", "Sign out"]);
     await userEvent.keyboard("{Escape}");
   });
 });

@@ -1,0 +1,130 @@
+import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { MedicationContentInput } from "@caretook/data/schema";
+import type { Here } from "../scan/reviewRows";
+
+import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { fold } from "../providers/providerDirectory";
+
+// A scanned list's rows on their way to the group's medications: which are here
+// already, what a typed value may be, and what one is saved as. Pure.
+
+type Listed = Partial<Record<ListedField, string>>;
+
+const nameKey = (name: string | null | undefined) =>
+  fold(name ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+/**
+ * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
+ * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg".
+ */
+export const strengthKey = (strength: string | null | undefined) =>
+  fold(strength ?? "")
+    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
+    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/(\d),(?=\d)/g, "$1.")
+    .replace(/[\s,]+/g, "");
+
+/** Words in brackets that say how a medicine comes out, not a brand: with them it is another medicine. */
+const RELEASE =
+  /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
+
+/** What may stand beside a release that is said by itself ("extended release tablets", "24 hour ER"). */
+const BESIDE_RELEASE = /\b(?:tablets?|capsules?|caplets?|coated|hours?|hr|form|formula)\b|[^\p{L}]/gu;
+const isReleaseAlone = (part: string) =>
+  RELEASE.test(part) && !part.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+
+/**
+ * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. A release said there
+ * by itself is the whole medicine's: only the whole name is it. One in a brand's name ("Wellbutrin XL") is that
+ * brand's: the brand as written is it, the generic alone isn't.
+ */
+const nameParts = (name: string) => {
+  const whole = nameKey(name);
+  const [, generic, inside] = /^([^()]+?) ?\(([^()]+)\)$/.exec(whole) ?? [];
+  if (!generic || !inside) return { generic: whole, brands: [] };
+  const brands = inside.split(/[,;/]/).map((brand) => brand.trim());
+  if (brands.some(isReleaseAlone)) return { generic: whole, brands: [] };
+  return { generic: RELEASE.test(inside) ? whole : generic, brands: brands.filter(Boolean) };
+};
+
+/**
+ * Whether two names are one medicine's: the same, or one of them the other's without its brands, or a brand
+ * alone. Two that each give a brand share one: "Insulin (Lantus)" isn't "Insulin (Humalog)".
+ */
+export const isSameName = (one: string | null | undefined, other: string | null | undefined) => {
+  if (!nameKey(one) || !nameKey(other)) return false;
+  if (nameKey(one) === nameKey(other)) return true;
+  const [a, b] = [nameParts(one!), nameParts(other!)];
+  if (a.brands.length && b.brands.length)
+    return a.generic === b.generic && a.brands.some((brand) => b.brands.includes(brand));
+  return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
+};
+
+/**
+ * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
+ * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
+ * another strength.
+ */
+export function isMedicationHere(
+  values: Listed,
+  current: readonly { name: string; strength: string | null }[],
+): Here {
+  const named = current.filter((one) => isSameName(one.name, values.name));
+  if (!named.length) return false;
+  const strength = strengthKey(values.strength);
+  return !strength || named.some((one) => !one.strength || strengthKey(one.strength) === strength)
+    ? "here"
+    : "other";
+}
+
+/** What two rows of one medicine share: its name and strength. */
+export const sameMedication = (values: Listed) =>
+  nameKey(values.name) && `${nameKey(values.name)}|${strengthKey(values.strength)}`;
+
+const LONGEST: Partial<Record<ListedField, number>> = {
+  name: MEDICATION_LIMITS.name,
+  strength: MEDICATION_LIMITS.strength,
+  directions: MEDICATION_LIMITS.directions,
+  reason: MEDICATION_LIMITS.reason,
+};
+
+/**
+ * The rows as the review may hold them: a value longer than its field takes is left out and its field unsure,
+ * for one cut short would say something else.
+ */
+export const fitListed = (found: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] =>
+  found.map((row) => {
+    const long = (Object.keys(row.reading.values) as ListedField[]).filter(
+      (key) => (row.reading.values[key]?.length ?? 0) > (LONGEST[key] ?? Infinity),
+    );
+    if (!long.length) return row;
+    const values = { ...row.reading.values };
+    for (const key of long) delete values[key];
+    return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...long])] } };
+  });
+
+/** A value typed into a row, as it is kept: no longer than its field, and a form only if it is one. */
+export const acceptListed = (key: ListedField, value: string) =>
+  key === "form"
+    ? (MEDICATION_FORMS as readonly string[]).includes(value)
+      ? value
+      : ""
+    : value.slice(0, LONGEST[key] ?? Infinity);
+
+/**
+ * What a list's row is saved as. It has no type: a list says none, and none is claimed (its form asks for one
+ * the first time it is edited). Its schedule is the one its directions plainly say,
+ * else unknown. `stopped`: the page says it isn't taken now, so it is saved as stopped, for a reason and since
+ * a day nobody read, and with no schedule to follow.
+ */
+export const listedMedicationInput = (scan: ScannedMedication, stopped: boolean): MedicationContentInput => ({
+  name: scan.name,
+  strength: scan.strength,
+  form: scan.form,
+  directions: scan.directions,
+  ...(scan.reason && { reason: scan.reason }),
+  type: null,
+  schedule: (!stopped && scan.schedule) || { type: "unknown" },
+  ...(stopped && { status: "discontinued" as const, stopReason: "other" as const }),
+});

@@ -6,7 +6,14 @@ import { isGroupRoleName, isOwnerRole } from "@caretook/data/permissions";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { welcomeRedirect } from "~/lib/app-shell/gettingStarted";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
-import { firstUnfinishedStep, setsUpGroup, setupOpened, setupRedirectStep } from "~/lib/app-shell/groupSetup";
+import {
+  firstUnfinishedStep,
+  inInstalledApp,
+  setsUpGroup,
+  setupOpened,
+  setupOpenedHere,
+  setupRedirectStep,
+} from "~/lib/app-shell/groupSetup";
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { inSetupWindow } from "~/lib/app-shell/setupWindow";
@@ -18,7 +25,9 @@ import { onDemo } from "~/lib/marketing/noindex";
 // under the group. The rules are `setupRedirectStep`'s and `welcomeRedirect`'s
 // (pure); this reads what they need from the device: the group's synced
 // facts, and the account's cached settings. Both destinations store `opened`
-// on open, so the redirect happens once per group, on whichever device.
+// on open, so the redirect happens once per group, on whichever device; the
+// installed app sends the setter once more when only the web has opened it
+// (`openedInApp`, B-3985).
 //
 // Cheap for everyone else: nothing is read once the account has opened or
 // dismissed the group's, and a member past the window is asked about once per
@@ -63,12 +72,17 @@ export const setupRedirect = async ({
   if (notDue.has(key) && !isOwnerRole(role)) return null;
   if (onSetupPage(new URL(request.url).pathname, groupId)) return null;
   const cached = cachedSettings(userId);
-  if (setupOpened(cached.groupSetup, groupId) || cached.setupDismissed.includes(groupId)) return null;
+  const inApp = inInstalledApp();
+  if (setupOpenedHere(cached.groupSetup, groupId, inApp) || cached.setupDismissed.includes(groupId))
+    return null;
+  // Opened on the web alone, only an owner may still be due it, in the app.
+  const openedOnWeb = setupOpened(cached.groupSetup, groupId);
+  if (openedOnWeb && !isOwnerRole(role)) return null;
 
   const { setup: facts, joinedAt } = await readSetupFacts(db, groupId, userId);
   const setsUp = setsUpGroup({ userId, role, facts });
   if (setsUp && firstUnfinishedStep(facts) === null) return null;
-  if (!setsUp && !inSetupWindow(joinedAt, Date.now())) {
+  if ((!setsUp || openedOnWeb) && !inSetupWindow(joinedAt, Date.now())) {
     if (joinedAt) notDue.add(key);
     return null;
   }
@@ -78,9 +92,9 @@ export const setupRedirect = async ({
   // new device waits for the server's first answer, which may say the group
   // was opened elsewhere.
   const settings = settingsKnown(userId) ? cachedSettings(userId) : await loadSettings(request, userId);
-  const account = { settingsKnown: settingsKnown(userId), settings };
-  const step = setupRedirectStep({ groupId, userId, role, facts, ...account });
-  const welcome = welcomeRedirect({ groupId, role, setsUp, joinedAt, now: Date.now(), ...account });
+  const account = { settingsKnown: settingsKnown(userId), settings, joinedAt, now: Date.now() };
+  const step = setupRedirectStep({ groupId, userId, role, facts, inApp, ...account });
+  const welcome = welcomeRedirect({ groupId, role, setsUp, ...account });
   if (!step && !welcome) return null;
   redirected.add(key);
   return step ? appUrls.setup(groupId, step) : appUrls.welcome(groupId);

@@ -3,7 +3,8 @@ import type { NoteDocRow } from "../live-notes/notes.sync";
 import type { LinkHistoryRow, LocalProvider, ProviderRow } from "./providers.sync";
 
 import { useMemo } from "react";
-import { suggestProviders } from "./providerSuggestions";
+import { placeRecord } from "../appointments/entryPlace";
+import { peopleAt, suggestProviders } from "./providerSuggestions";
 import { useLiveQuery } from "../sync/index";
 import { previewText } from "../live-notes/notes.sync";
 import { linkHistoryQuery, providersQuery, toProviders } from "./providers.sync";
@@ -28,16 +29,22 @@ const toUse = (row: LinkHistoryRow): LinkUse => ({
   linkedAt: row.linked_at ? fromLocalTimestamp(row.linked_at) : null,
 });
 
-/** Up to 5 providers to suggest for an entry with this title, live (its text and the group's links). */
+/**
+ * Up to 5 providers to suggest for an entry with this title and place, live
+ * (its text and the group's links), and whether anyone works at that place.
+ */
 export function useProviderSuggestions({
   groupId,
   entryId,
   title,
+  place,
 }: {
   groupId: string;
   entryId: string;
   title: string | null;
-}): LocalProvider[] {
+  /** An event's stored place. */
+  place: string | null;
+}): { suggested: LocalProvider[]; staffed: boolean } {
   const providers = providersQuery(groupId);
   const providerRows = useLiveQuery<ProviderRow>(providers.sql, providers.params, NO_PROVIDERS);
   const history = linkHistoryQuery(groupId);
@@ -48,8 +55,11 @@ export function useProviderSuggestions({
   const uses = useMemo(() => historyRows.map(toUse), [historyRows]);
   const text = useMemo(() => (docRows[0] ? previewText(docRows[0]) : ""), [docRows]);
 
-  return useMemo(
-    () => suggestProviders({ title, text, providers: all, history: uses, entryId }),
-    [title, text, all, uses, entryId],
+  const placeId = useMemo(() => placeRecord(place, all)?.id ?? null, [place, all]);
+  const staffed = useMemo(() => peopleAt(placeId, all).length > 0, [placeId, all]);
+  const suggested = useMemo(
+    () => suggestProviders({ title, text, providers: all, placeId, history: uses, entryId }),
+    [title, text, all, placeId, uses, entryId],
   );
+  return { suggested, staffed };
 }

@@ -25,17 +25,20 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
 import { draftTiming } from "~/lib/appointments/repeatChoice";
 import { applySeriesEdit, createSeries } from "~/lib/appointments/series.sync";
+import { recordSeriesLater } from "~/lib/appointments/seriesLaterUndo";
 import { asksScopeOnEdit, openedForOnlyThisVisit } from "~/lib/appointments/seriesScope";
 import {
   backIsHistoryStep,
   plannerReturnFrom,
   plannerReturnState,
-  plannerReturnUrl,
+  plannerReturnTo,
 } from "~/lib/appointments/plannerReturn";
+import { localTimeZone } from "~/lib/core/format";
 import { entryLabel } from "~/lib/timeline/entryLabels";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
+import { JUMP_LINK_STATE } from "~/lib/timeline/timelineJump";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
@@ -117,9 +120,9 @@ export type LiveEntry = {
   commitPlace: (place: string | null) => Promise<boolean>;
   /**
    * A report's values, the whole list (none clears them): a draft is saved first. Resolves to
-   * whether they were saved.
+   * whether they were saved. `undo: false`: the caller records the save's Undo itself.
    */
-  commitResults: (results: LabResult[]) => Promise<boolean>;
+  commitResults: (results: LabResult[], options?: { undo?: boolean; quiet?: boolean }) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -373,8 +376,11 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
    * the wording says nothing of syncing; the queue outlives the URL replace,
    * and the toast never takes focus from the field being typed in.
    */
+  /** The caller's own toast says what was saved: the draft's first save says nothing. */
+  const quiet = useRef(false);
   const savedDraft = useCallback(() => {
-    toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
+    // A save that says what it added itself (a scan's) says it once.
+    if (!quiet.current) toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
     // Left while it was being saved: the URL is another page's now.
     renaming.current = true;
     rename();
@@ -597,17 +603,22 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   /**
    * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
    * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
-   * while the toast is up; a This and later change, and an entry made on this page, offer none.
+   * while the toast is up; an entry made on this page offers none. A This and later change has its
+   * own (`recordSeriesLater`).
    * Resolves to whether this entry's own write was saved (never, for any other answer to the scope).
    */
-  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]): Promise<boolean> => {
+  const scoped = (
+    change: SeriesEditChange,
+    patch: Parameters<typeof updateEntry>[2],
+    { undo = true }: { undo?: boolean } = {},
+  ): Promise<boolean> => {
     const was = live;
     const only = async () => {
       const db = getSync();
       const res = await updateEntry(db, draft.id, patch, { detach: true });
       // A new entry made on this page says only "Event saved" (or "Note saved"): no edit Undo.
       // The write stands even if its Undo can't be read back (the database closed, as at sign-out).
-      if (res.ok && was && !isNew) await recordFieldEdit(was, patch).catch(() => undefined);
+      if (res.ok && was && !isNew && undo) await recordFieldEdit(was, patch).catch(() => undefined);
       return res;
     };
     const write = () =>
@@ -630,12 +641,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       pending.only();
       return;
     }
-    void applySeriesEdit(getSync(), { visitId: draft.id, scope: "later", change: pending.change }).then(
-      (res) => {
-        setSaveError(res.ok ? null : res.error);
-        if (!res.ok) setEditRevision((r) => r + 1);
-      },
-    );
+    const db = getSync();
+    void applySeriesEdit(db, { visitId: draft.id, scope: "later", change: pending.change }).then((res) => {
+      setSaveError(res.ok ? null : res.error);
+      if (!res.ok) return setEditRevision((r) => r + 1);
+      if (res.kept) recordSeriesLater(db, res.kept);
+    });
   };
 
   // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
@@ -714,11 +725,14 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return scoped({ action: "edit", place: next }, { place: next });
   };
 
-  const commitResults = async (results: LabResult[]) => {
+  const commitResults = async (results: LabResult[], options?: { undo?: boolean; quiet?: boolean }) => {
     // A draft's first save has no values in it: they're written to its entry once it's stored.
-    if (isNew && !(await save())) return false;
+    quiet.current = !!options?.quiet;
+    const stored = !isNew || (await save());
+    quiet.current = false;
+    if (!stored) return false;
     const details = results.length ? { results } : null;
-    return scoped({ action: "edit" }, { details });
+    return scoped({ action: "edit" }, { details }, options);
   };
 
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);
@@ -782,25 +796,37 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     createdBy: live?.createdBy ?? null,
   };
 
-  /** The back link's target: a new event saved from the Planner by its time now, else where it was opened from. */
-  const backTo = (stored: boolean, now: Date) =>
-    returnTo
-      ? {
-          label: t("back.planner"),
-          to: plannerReturnUrl(returnTo, { groupId, entry, stored, now }),
-          where: "planner" as const,
-        }
-      : origin
-        ? { label: origin.label, to: origin.from, where: origin.where }
-        : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
-  const leave = () => {
-    const { to } = backTo(seen || saved.current || !isNew, new Date());
+  /**
+   * The back link's target: a new event saved from the Planner by its time now, else where it was opened from.
+   * `gone`: it's deleted, so there is no day of its own to open the timeline at.
+   */
+  const backTo = (stored: boolean, now: Date, gone: boolean) => {
+    if (returnTo) {
+      const viewerZone = localTimeZone();
+      const { to, where, jump } = plannerReturnTo(returnTo, {
+        groupId,
+        entry,
+        stored,
+        gone,
+        viewerZone,
+        now,
+      });
+      return { label: t(`back.${where}`), to, where, jump };
+    }
+    return origin
+      ? { label: origin.label, to: origin.from, where: origin.where, jump: false }
+      : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const, jump: false };
+  };
+  const leavePage = (gone: boolean) => {
+    const { to, jump } = backTo(seen || saved.current || !isNew, new Date(), gone);
     // Right after its opener in history: a step back, so the tab's scroll comes back.
     const idx: unknown = (window.history.state as { idx?: unknown } | null)?.idx;
     const opener = returnTo ?? origin;
     if (opener && backIsHistoryStep(opener, to, idx)) void navigate(-1);
-    else void navigate(to);
+    // The timeline scrolls to a jumped-to day itself.
+    else void navigate(to, jump ? { state: JUMP_LINK_STATE, preventScrollReset: true } : undefined);
   };
+  const leave = () => leavePage(deleted);
 
   const [removing, setRemoving] = useState(false);
   const leaveAfter = async (removal: Promise<boolean>) => {
@@ -810,7 +836,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       throw error;
     });
     // Still set while the page leaves: a step back in history starts a moment later.
-    if (gone) leave();
+    if (gone) leavePage(true);
     else setRemoving(false);
   };
 
@@ -832,7 +858,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     commitResults,
     cancel,
     uncancel,
-    back: backTo(!!live || !isNew, new Date()),
+    back: backTo(!!live || !isNew, new Date(), deleted),
     leave,
     leaveAfter,
     removing,

@@ -1,0 +1,114 @@
+import type { DisplayKind } from "@caretook/data/domain";
+import type { DisplayNamed, DisplayRead, ReadOptions } from "./displayRead";
+
+import { namedAs, readDisplay } from "./displayRead";
+
+// The photos of devices' screens a person takes one after another, while the camera stays open: each is "got" at
+// once and read behind the camera, in turn (the phone holds one picture at a time), so three devices are three
+// quick taps and the looking comes after. A photo lives here, in memory, until it is removed or the queue is
+// cleared (Save or Cancel); nothing is kept, sent or logged.
+
+/** One photo and how far its reading has come. */
+export type QueuedDisplay = {
+  id: number;
+  picture: Blob;
+  /** When it was taken: its reading is saved at this time, not at the time it was checked. */
+  takenAt: number;
+} & (
+  | { state: "reading" }
+  /** Read: its kind, what the rules name, and the answers they came from (so another kind asks nothing). */
+  | { state: "read"; kind: DisplayKind; named: DisplayNamed; answers: (string | null)[] }
+  /**
+   * Not read: the phone couldn't say which device (`kind`: the person can), or read no numbers (`failed`).
+   * `kind`: the device it was read as, where the place or the person said: its numbers are typed beside the photo.
+   */
+  | { state: "missed"; why: "kind" | "failed"; kind?: DisplayKind }
+);
+
+export type DisplayQueue = {
+  /** Takes a photo in and starts its reading; answers its id at once. */
+  add: (picture: Blob, known?: DisplayKind) => number;
+  items: () => readonly QueuedDisplay[];
+  /** Whether any photo is still being read. */
+  reading: () => boolean;
+  /** The person says which device a photo shows: named again from its answers, or read with the kind told. */
+  as: (id: number, kind: DisplayKind) => void;
+  remove: (id: number) => void;
+  /** Every photo let go. */
+  clear: () => void;
+  subscribe: (watcher: () => void) => () => void;
+};
+
+type Reader = (picture: Blob, options?: ReadOptions) => Promise<DisplayRead>;
+
+export function displayQueue({
+  kinds,
+  read = readDisplay,
+  now = Date.now,
+}: {
+  kinds?: readonly DisplayKind[];
+  read?: Reader;
+  now?: () => number;
+} = {}): DisplayQueue {
+  let list: readonly QueuedDisplay[] = [];
+  let next = 1;
+  const watchers = new Set<() => void>();
+  const set = (to: readonly QueuedDisplay[]) => {
+    list = to;
+    for (const watcher of watchers) watcher();
+  };
+  /** A reading's end, put on its photo if that is still here and still waits for this reading. */
+  const settle = (id: number, said: DisplayRead, known?: DisplayKind) =>
+    set(
+      list.map((one): QueuedDisplay => {
+        if (one.id !== id || one.state !== "reading") return one;
+        const { picture, takenAt } = one;
+        if ("failed" in said)
+          return { id, picture, takenAt, state: "missed", why: "failed", ...(known && { kind: known }) };
+        if (said.kind === null) return { id, picture, takenAt, state: "missed", why: "kind" };
+        return {
+          id,
+          picture,
+          takenAt,
+          state: "read",
+          kind: said.kind,
+          named: said.named,
+          answers: said.answers,
+        };
+      }),
+    );
+  const start = (id: number, picture: Blob, known?: DisplayKind) =>
+    void read(picture, { ...(known && { known }), ...(kinds && { kinds }) }).then(
+      (said) => settle(id, said, known),
+      () => settle(id, { failed: true }, known),
+    );
+  return {
+    add(picture, known) {
+      const id = next++;
+      set([...list, { id, picture, takenAt: now(), state: "reading" }]);
+      start(id, picture, known);
+      return id;
+    },
+    items: () => list,
+    reading: () => list.some((one) => one.state === "reading"),
+    as(id, kind) {
+      const one = list.find((item) => item.id === id);
+      if (!one || one.state === "reading") return;
+      if (one.state === "read") {
+        if (one.kind === kind) return;
+        const again = namedAs(one, kind);
+        return set(list.map((item) => (item.id === id ? { ...one, kind, named: again.named } : item)));
+      }
+      if (one.kind === kind) return;
+      const { picture, takenAt } = one;
+      set(list.map((item) => (item.id === id ? { id, picture, takenAt, state: "reading" } : item)));
+      start(id, picture, kind);
+    },
+    remove: (id) => set(list.filter((one) => one.id !== id)),
+    clear: () => set([]),
+    subscribe(watcher) {
+      watchers.add(watcher);
+      return () => void watchers.delete(watcher);
+    },
+  };
+}

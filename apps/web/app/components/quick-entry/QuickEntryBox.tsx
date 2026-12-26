@@ -2,25 +2,40 @@ import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
 import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
+import type { Given } from "~/lib/scan/waitingScans";
 
-import { useId, useMemo, useRef } from "react";
-import { common, jot } from "@caretook/data/i18n";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { common, jot, scan as scanText } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
+import { useCanScan } from "~/components/scan";
+import { filesRead } from "~/lib/scan/readStill";
+import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import { isNativeApp } from "~/lib/native/platform";
 import { Button, Field, Message } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
 import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
+import { QuickEntryHeard } from "./QuickEntryHeard";
+import { QuickEntryHeld } from "./QuickEntryHeld";
 import { QuickEntryHelpButton, QuickEntryHelpRow } from "./QuickEntryHelpRow";
-import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
+import { QuickEntryMicButton } from "./QuickEntryMicButton";
+import { BUTTON_ROOM, QuickEntryScanButtons } from "./QuickEntryScanButton";
+import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
+import { useQuickEntryMic } from "./useQuickEntryMic";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
 import { JOT, quickEntryExamples } from "./quickEntryCopy";
 import { quickEntryRules } from "./quickEntryText";
+
+/** Text pasted as a thing of its own (a list, a page), not a line being typed: words on two lines or more. */
+const isPage = (text: string) => text.split("\n").filter((line) => /[\p{L}\p{N}]/u.test(line)).length > 1;
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
 export type QuickEntrySize = "md" | "lg";
@@ -40,6 +55,10 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
+ * For someone who may add medications and contacts it takes more than typing: a paste of several lines, a file
+ * and, on a phone that scans, the camera (`QuickEntryScanButtons`). Each becomes a line under the box
+ * (`QuickEntryLines`), read here on the device, and the box stays as it was. In the sheet that makes Jot full
+ * (`full`), and then a save of what is typed leaves it open.
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
  * In a language its parser doesn't read (`jotMode`), it's a plain note box:
@@ -69,6 +88,9 @@ type QuickEntryBoxProps = {
   onSaved?: () => void;
   /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no ? of its own. */
   ask?: QuickEntryAsk;
+  /** The sheet's: it fills the screen, for the lines, so it has a Done (`onDone`) and closes by nothing else. */
+  full?: boolean;
+  onDone?: () => void;
   /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
   /** The dictation hint as a line under the field (easy mode's box, where it can dictate), so the tips don't. */
@@ -89,6 +111,8 @@ function QuickEntryForm({
   fieldRef,
   onSaved,
   ask: sheetAsk,
+  full = false,
+  onDone,
   hintShown = size === "lg",
   dictationLine = false,
   reads,
@@ -97,8 +121,22 @@ function QuickEntryForm({
   const field = fieldRef ?? ownField;
   const t = useText(jot);
   const c = useText(common);
+  const said = useText(scanText);
   const words = useWords();
-  const q = useQuickEntry({ groupId, units, reads, field, onSaved });
+  const { canWrite, userId } = useGroup();
+  // What was pasted, picked or scanned waits under the box, in memory outside it (`waitingScans`): a label's
+  // full form closes Jot, and the rest is here when it opens again.
+  const lines = useWaitingScans(groupId, userId);
+  useEffect(() => endSitting, []);
+  const holdsLines = full || lines.length > 0;
+  const q = useQuickEntry({
+    groupId,
+    units,
+    reads,
+    field,
+    stay: holdsLines,
+    onSaved: holdsLines ? undefined : onSaved,
+  });
   const { plain } = q;
   const count = q.cards.length;
   const rulesId = useId();
@@ -107,6 +145,40 @@ function QuickEntryForm({
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
   const suggest = !plain && empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
+  const canScan = useCanScan();
+  // Jot reads what it is given only where the list scan is on.
+  const listScan = useFlag("listScan");
+  const takes = canWrite && listScan;
+  const accept = takes && canScan !== null ? filesRead(canScan) : null;
+  const camera = takes && canScan === true;
+  const section = useRef<HTMLElement>(null);
+  const [partFailed, setPartFailed] = useState(false);
+  const give = (given: Given) => {
+    setPartFailed(false);
+    startScan(groupId, userId, given);
+  };
+  const giveFiles = (files: readonly File[]) => files.forEach((file) => give({ file }));
+  const takeBack = () => {
+    // Nothing given is lost: pasted words go into the box, as they would with no reader; a file is still the
+    // person's to pick again.
+    const words = lines.flatMap(({ given, saved }) =>
+      given && "text" in given && !saved ? [given.text.trim()] : [],
+    );
+    lines.forEach(({ id }) => endScan(id));
+    if (words.length) q.setText([q.text.trim(), ...words].filter(Boolean).join("\n"));
+    setPartFailed(true);
+  };
+  const toWays = () =>
+    requestAnimationFrame(() => {
+      const ways = section.current?.querySelectorAll<HTMLElement>("[data-scan-button], [data-quick-file]");
+      ways?.[ways.length - 1]?.focus();
+    });
+  const mic = useQuickEntryMic(q);
+  const others = (((accept ?? camera) ? 1 : 0) + (suggest ? 1 : 0)) as 0 | 1 | 2;
+  const room = BUTTON_ROOM[size][others + (mic.able ? 1 : 0)];
+  // An app's phone scans, all but an old one: said so before the phone has answered.
+  const scans = canScan ?? isNativeApp();
+  const placeholder = !takes ? "box.placeholder" : scans ? "box.scanPlaceholder" : "box.pastePlaceholder";
   const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);
   const ask = sheetAsk ?? ownAsk;
@@ -115,7 +187,8 @@ function QuickEntryForm({
   // The plain box never shows the tips, nor counts a focus toward them.
   const tips = useQuickEntryTips(field, asked, !plain && count === 0 && !q.command && !showNames, inSheet);
   const dictation = t("box.dictationHint");
-  const canDictate = useCanDictate();
+  // Where the box has its own microphone, the keyboard's isn't pointed at.
+  const canDictate = useCanDictate() && !mic.able;
   const hint = canDictate && !hintShown && !dictationLine ? dictation : undefined;
   const plainHelp = plain
     ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
@@ -172,8 +245,17 @@ function QuickEntryForm({
   );
   return (
     <section
+      ref={section}
       aria-labelledby="quick-entry-heading"
-      className={`space-y-2 ${inSheet ? "pt-2" : ""}`}
+      className={`space-y-2 ${inSheet ? "pt-2" : ""} ${full ? "min-h-[60dvh]" : ""}`}
+      onDragOver={(e) => {
+        if (accept && e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!accept || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        giveFiles([...e.dataTransfer.files]);
+      }}
       data-quick-entry
     >
       <h2 id="quick-entry-heading" className="sr-only">
@@ -190,7 +272,7 @@ function QuickEntryForm({
           label={t("box.label")}
           kind="textarea"
           labelHidden={size === "md"}
-          help={plainHelp ?? (size === "lg" ? dictation : undefined)}
+          help={plainHelp ?? (size === "lg" && !mic.able ? dictation : undefined)}
           // Its help is larger than a form's, for easy readers.
           className={`[&>p]:text-base ${size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold" : ""}`}
         >
@@ -211,12 +293,22 @@ function QuickEntryForm({
                   {...tips.field}
                   name="quickEntry"
                   rows={1}
-                  className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${suggest ? SUGGEST_ROOM[size] : ""}`}
-                  placeholder={plain ? t("plainBox.placeholder") : t("box.placeholder")}
+                  className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${room}`}
+                  placeholder={plain && !takes ? t("plainBox.placeholder") : t(placeholder)}
                   autoComplete="off"
                   enterKeyHint="done"
                   value={q.text}
                   onChange={(e) => q.setText(e.target.value)}
+                  onPaste={(e) => {
+                    if (!takes) return;
+                    // The words the browser hands over with the paste, never a look at the clipboard.
+                    const text = e.clipboardData.getData("text/plain");
+                    const files = text.trim() || !accept ? [] : [...e.clipboardData.files];
+                    if (!isPage(text) && !files.length) return;
+                    e.preventDefault();
+                    if (files.length) giveFiles(files);
+                    else give({ text });
+                  }}
                   onKeyDown={(e) => {
                     names.onKeyDown(e);
                     if (showNames) names.onFieldKeyDown(e, completions, fill);
@@ -227,6 +319,25 @@ function QuickEntryForm({
                     }
                   }}
                 />
+                {(accept ?? camera) && (
+                  <QuickEntryScanButtons
+                    size={size}
+                    beside={suggest}
+                    // Where the phone scans, its scan screen is the one way in: it takes a photo or a file too.
+                    accept={camera ? null : accept}
+                    camera={camera}
+                    onFiles={giveFiles}
+                    onScan={() => {
+                      // The scan screen covers the box: a take can't go on behind it, its Stop out of reach.
+                      mic.cancel();
+                      setPartFailed(false);
+                      startScan(groupId, userId);
+                    }}
+                  />
+                )}
+                {mic.able && (
+                  <QuickEntryMicButton size={size} beside={others} state={mic.state} onPress={mic.toggle} />
+                )}
                 {suggest && (
                   <QuickEntrySuggestButton
                     size={size}
@@ -264,6 +375,7 @@ function QuickEntryForm({
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
         {!inSheet && <QuickEntryHelpRow line={dictationLine && canDictate ? dictation : undefined} />}
+        {mic.able && <QuickEntryHeard mic={mic} size={size} />}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (
@@ -313,6 +425,25 @@ function QuickEntryForm({
       </form>
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
+      <Message tone="error">{partFailed ? said("jot.failed") : undefined}</Message>
+      {/* Outside the form: Enter in a review's fields saves no line. */}
+      {lines.length > 0 && (
+        <QuickEntryHeld
+          lines={lines}
+          reading={said("jot.reading")}
+          onBack={toWays}
+          onClose={empty ? onDone : undefined}
+          onFail={takeBack}
+        />
+      )}
+      {full && (
+        // As `FormFooter`: at the right, in a thumb's reach.
+        <div className="flex justify-end pt-2">
+          <Button size={size} data-quick-done="" onClick={onDone}>
+            {c("actions.done")}
+          </Button>
+        </div>
+      )}
       <p aria-live="polite" className="sr-only" data-quick-announce>
         {q.announcement}
       </p>

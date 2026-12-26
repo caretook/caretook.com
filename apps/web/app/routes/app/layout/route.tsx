@@ -5,6 +5,7 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 import { common, frame } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect } from "react";
 import { isRouteErrorResponse, useLocation, useRouteLoaderData } from "react-router";
+import { markAppShown } from "~/lib/core/revalidate";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
@@ -13,7 +14,6 @@ import { Button, setPrefetcher } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { prefetchPage } from "~/lib/app-shell/preloadRoutes";
 import { noteError } from "~/lib/app-shell/recentErrors";
-import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
@@ -99,7 +99,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
  * - `ReportSender` (lazy): sends problem reports waiting on the device, with a toast when one was refused;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
- * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline;
+ * - `KeptFilesRunner` (lazy): keeps the user's wanted documents on the device for opening offline;
  * - `resumeBrowserReminders` (lazy): saves this browser's reminders again when the sign-in is a new one.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
@@ -126,9 +126,9 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
   // Another person's session, whichever check finds it, replaces this page.
   useLayoutEffect(() => holdPage(user.id), [user.id]);
+  useEffect(markAppShown, []);
   useSavedLanguage(user.id);
   useUpdateNotice();
-  useKeptFilesRunner(user.id);
   // This browser's reminders, saved under a sign-in that has ended: now and at each session check.
   // The code loads only then (the app has its own).
   useEffect(() => {

@@ -39,6 +39,10 @@ export const common = defineNamespace("common", {
     previousMonth: "Previous month",
     remove: "Remove {{label}}",
     slow: "This is taking a while.",
+    // After a form tab's name, to a screen reader: "Details, filled in, has an error".
+    tabCheck: "check it",
+    tabError: "has an error",
+    tabFilled: "filled in",
     tryAgain: "Try again",
     undo: "Undo",
     via: "via {{name}}",
@@ -58,8 +62,6 @@ export const common = defineNamespace("common", {
         providers_other: "Show {{count}} contacts",
         todos_one: "Show {{count}} todo",
         todos_other: "Show {{count}} todos",
-        events_one: "Show {{count}} event",
-        events_other: "Show {{count}} events",
         items_one: "Show {{count}} item",
         items_other: "Show {{count}} items",
       },
@@ -68,7 +70,6 @@ export const common = defineNamespace("common", {
         medications: "No medications match",
         providers: "No contacts match",
         todos: "No todos match",
-        events: "No events match",
         items: "No items match",
       },
       to: "To",
@@ -89,8 +90,6 @@ export const common = defineNamespace("common", {
         providers_other: "{{count}} contacts",
         todos_one: "{{count}} todo",
         todos_other: "{{count}} todos",
-        events_one: "{{count}} event",
-        events_other: "{{count}} events",
         items_one: "{{count}} item",
         items_other: "{{count}} items",
       },
@@ -125,6 +124,14 @@ export const common = defineNamespace("common", {
     unexpected: "An unexpected error occurred.",
     // The support address follows, as a link.
     help: "If this keeps happening, email us:",
+  },
+  // Where a camera or microphone feature would be, on a phone that can't run it: one line, the same everywhere.
+  phone: {
+    update: "Update iOS to use this",
+    unsupported: "This phone doesn't support it",
+    // The phone can, and Apple Intelligence is switched off in its settings.
+    // The feature's name is never broken over two rows (a no-break space).
+    off: "Turn on Apple\u00a0Intelligence to use this",
   },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.

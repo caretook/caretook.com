@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { jotMode, plainParts } from "./jotMode";
+import { jotMode, noteWords, plainParts } from "./jotMode";
 
 const NOW = new Date("2026-03-04T18:00:00Z");
 
@@ -42,5 +42,20 @@ describe("plainParts", () => {
 
   test("nothing typed is no part", () => {
     expect(plainParts("  \n ", NOW)).toEqual([]);
+  });
+});
+
+describe("noteWords", () => {
+  test("words that fit a note stay whole", () => {
+    expect(noteWords(" one\ntwo ", 7)).toEqual({ words: "one\ntwo", cut: false });
+  });
+
+  test("more than a note holds ends at the last whole line that fits, and says so", () => {
+    expect(noteWords("one\ntwo\nthree", 7)).toEqual({ words: "one\ntwo", cut: true });
+    expect(noteWords("one\ntwo\nthree", 9)).toEqual({ words: "one\ntwo", cut: true });
+  });
+
+  test("one line longer than a note is cut where the note ends", () => {
+    expect(noteWords("abcdefgh", 5)).toEqual({ words: "abcde", cut: true });
   });
 });

@@ -3,6 +3,7 @@
     "packages/ui/src/combobox/",
     "apps/web/app/lib/care-periods/currentPeriod.sync.ts", "apps/web/app/lib/care-periods/carePeriods.sync.ts",
     "apps/web/app/lib/care-periods/periodDisplay.ts", "apps/web/app/lib/providers/providers.sync.ts",
+    "apps/web/app/lib/documents/keptFiles.ts", "apps/web/app/lib/documents/uploadOutbox.ts",
     "apps/web/app/lib/timeline/timeline.sync.ts", "apps/web/app/lib/sync/schema.ts"],
   "forbiddenIn": ["entry", "app"],
   "forbiddenFor": {

@@ -3,6 +3,7 @@ import type { GroupSetup } from "@caretook/data/schema";
 
 import { isOwnerRole } from "@caretook/data/permissions";
 import { GROUP_SETUP_STEPS } from "./groupSetupSteps";
+import { inSetupWindow } from "./setupWindow";
 
 export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./groupSetupSteps";
 
@@ -69,12 +70,25 @@ export const firstUnfinishedStep = (facts: GroupSetupFacts): GroupSetupStep | nu
 export const setupOpened = (groupSetup: GroupSetup | undefined, groupId: string) =>
   groupSetup?.[groupId]?.opened === true;
 
+/** Whether this is the installed app (the native build), which has a first open of its own. */
+export const inInstalledApp = () => import.meta.env.BUILD_TARGET === "native";
+
+/**
+ * Whether the setup pages have had their first open here: any open, for the
+ * website; one in the installed app, for the app (`inApp`), so setup begun on
+ * the web goes on in the app (B-3985).
+ */
+export const setupOpenedHere = (groupSetup: GroupSetup | undefined, groupId: string, inApp: boolean) =>
+  inApp ? groupSetup?.[groupId]?.openedInApp === true : setupOpened(groupSetup, groupId);
+
 /**
  * Where opening the group should go first, or null to open it as asked: the
  * first unfinished step, only when the settings are known (a new or wiped
  * device never redirects again), this person sets the group up, the flow
  * isn't finished, and the account has neither opened it nor dismissed the
- * old setup card for this group.
+ * old setup card for this group. The installed app (`inApp`) asks once more
+ * for a group opened only on the web, within the setup window: someone with
+ * an old group who installs the app isn't sent to its setup.
  */
 export const setupRedirectStep = ({
   groupId,
@@ -83,6 +97,9 @@ export const setupRedirectStep = ({
   facts,
   settingsKnown,
   settings,
+  inApp,
+  joinedAt,
+  now,
 }: {
   groupId: string;
   userId: string;
@@ -90,8 +107,15 @@ export const setupRedirectStep = ({
   facts: GroupSetupFacts;
   settingsKnown: boolean;
   settings: Readonly<{ groupSetup: GroupSetup; setupDismissed: readonly string[] }>;
+  /** `inInstalledApp()`. */
+  inApp: boolean;
+  /** When this person joined the group. */
+  joinedAt: string | null | undefined;
+  now: number;
 }): GroupSetupStep | null => {
   if (!settingsKnown || !setsUpGroup({ userId, role, facts })) return null;
-  if (setupOpened(settings.groupSetup, groupId) || settings.setupDismissed.includes(groupId)) return null;
+  if (setupOpenedHere(settings.groupSetup, groupId, inApp) || settings.setupDismissed.includes(groupId))
+    return null;
+  if (setupOpened(settings.groupSetup, groupId) && !inSetupWindow(joinedAt, now)) return null;
   return firstUnfinishedStep(facts);
 };

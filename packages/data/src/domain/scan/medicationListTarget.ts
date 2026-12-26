@@ -1,0 +1,111 @@
+import type { MedicationForm } from "../../db/schema/medications/medication";
+import type { SchedulePass } from "./directionsSchedule";
+import type { ListedField } from "./medicationListRules";
+import type { LabelLists } from "./medicationRules";
+import type { ScannedMedication } from "./medicationTarget";
+import type { ScanField, ScanListTarget, ScanRow } from "./target";
+
+import { scheduleFrom } from "./directionsSchedule";
+import { medicationRows } from "./medicationListRules";
+import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
+
+const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<ListedField>[] => [
+  {
+    key: "name",
+    hint: "The medicine's name as printed, without its strength or form",
+    unsureShows: "nameRead",
+    rulesOnly: true,
+  },
+  {
+    key: "strength",
+    hint: "The strength with its unit, such as 20 mg",
+    accept: asStrength,
+    prove: saysStrength,
+  },
+  { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
+  {
+    key: "directions",
+    hint: "The full directions for taking or using it, word for word",
+    accept: asDirections,
+    prove: saysDirections(matchName),
+  },
+  { key: "reason", hint: "What it is taken for, such as blood pressure", rulesOnly: true },
+  { key: "nameRead", hint: "The medicine's name as read", quiet: true },
+];
+
+/**
+ * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
+ * it. One such row is a label, or a mention.
+ */
+export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
+  const proven = rows.filter(
+    ({ reading: { values } }) => values.name && (values.strength || values.directions),
+  ).length;
+  return proven >= 2 ? proven : 0;
+};
+
+/**
+ * A printed or pasted medication list as a scan's target: a medication a row. A row reads only what every list
+ * prints (name, strength, form, directions, and what it is for where the page says); the rest is on the
+ * medication's own page.
+ */
+export function medicationListTarget({
+  matchName,
+  nearestNames,
+  nearName,
+  passes,
+  now,
+}: LabelLists & {
+  /** The group's med times, for the proposed schedule. */
+  passes: readonly SchedulePass[];
+  now: () => Date;
+}): ScanListTarget<ListedField, ScannedMedication> {
+  const today = () => {
+    const at = now();
+    return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  };
+  return {
+    fields: fieldsFor(matchName),
+    rows: "many",
+    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName }, today()),
+    // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
+    readMentions: ({ lines }) => {
+      const named = new Map<string, string>();
+      for (const { text } of lines) {
+        const said = text.split(/\s+/).map((word) => word.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, ""));
+        said.forEach((_, i) => {
+          // Two words before one: "potassium chloride" is no "potassium".
+          const name = [2, 1]
+            .map((count) => said.slice(i, i + count).join(" "))
+            .flatMap((words) => (words.length >= 4 ? (matchName(words) ?? []) : []))[0];
+          if (name && !named.has(name)) named.set(name, text);
+        });
+      }
+      if (named.size < 2) return [];
+      return [...named].map(([name, source]) => ({
+        reading: { values: { name }, unsure: [] },
+        source,
+        doubt: "unsure" as const,
+      }));
+    },
+    toDraft({ values }) {
+      const { name, nameRead, directions } = values;
+      return {
+        name: name ?? "",
+        nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
+        strength: values.strength ?? null,
+        form: (values.form as MedicationForm | undefined) ?? null,
+        directions: directions ?? null,
+        reason: values.reason ?? null,
+        quantity: null,
+        refillsLeft: null,
+        rxNumber: null,
+        lastFilledOn: null,
+        type: null,
+        schedule: directions ? scheduleFrom(directions, passes, now()) : null,
+        prescriberName: null,
+        pharmacyName: null,
+      };
+    },
+  };
+}

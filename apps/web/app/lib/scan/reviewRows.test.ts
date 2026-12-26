@@ -1,0 +1,443 @@
+import type { ScanRow } from "@caretook/data/domain";
+import type { ReviewRules } from "./reviewRows";
+import { takeBackAll, tickAllBut } from "~/components/scan/ScanReview";
+
+import { describe, expect, it } from "vitest";
+import {
+  asksLook,
+  doneRow,
+  editRow,
+  lookOrder,
+  reviewRows,
+  settleAll,
+  settleRow,
+  tickAllOf,
+  tickedRows,
+  tickRow,
+  weighAgain,
+  tickRows,
+} from "./reviewRows";
+
+type Key = "name" | "strength";
+const row = (name: string | null, strength?: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
+  reading: { values: { ...(name && { name }), ...(strength && { strength }) }, unsure: [] },
+  source: `${name} ${strength}`,
+  ...more,
+});
+const RULES: ReviewRules<Key> = {
+  name: "name",
+  isHere: ({ name, strength }) => (name === "Aspirin" ? (strength === "81 mg" ? "here" : "other") : false),
+  same: ({ name, strength }) => (name ? `${name} ${strength}` : ""),
+};
+const ticks = (rows: readonly { ticked: boolean }[]) => rows.map((one) => one.ticked);
+
+describe("reviewRows", () => {
+  it("ticks only a row with its name, nothing unsure, no doubt, not here and not twice", () => {
+    const rows = reviewRows(
+      [
+        row("Lisinopril", "10 mg"),
+        row(null, "25 mg"),
+        row("Metformin", undefined, { reading: { values: { name: "Metformin" }, unsure: ["strength"] } }),
+        row("Warfarin", "5 mg", { doubt: "stopped" }),
+        row("Losartan", "50 mg", { doubt: "unsure" }),
+        row("Aspirin", "81 mg"),
+        row("Aspirin", "325 mg"),
+        row("Lisinopril", "10 mg"),
+      ],
+      RULES,
+    );
+    expect(ticks(rows)).toEqual([true, false, false, false, false, false, false, false]);
+    expect(rows.map((one) => one.here)).toEqual([false, false, false, false, false, "here", "other", false]);
+    expect(rows.at(-1)?.twice).toBe(true);
+  });
+
+  it("keeps what is typed, cut by the caller, settles its field, and ticks the row it set right", () => {
+    const opened = reviewRows(
+      [row("Metformin", undefined, { reading: { values: { name: "Metformin" }, unsure: ["strength"] } })],
+      RULES,
+    );
+    const rows = editRow(opened, 0, "strength", "  500 mg tablets ", RULES, (_, value) => value.slice(0, 6));
+    expect(rows[0]).toMatchObject({
+      values: { strength: "500 mg" },
+      unsure: [],
+      ticked: true,
+      edited: true,
+    });
+    expect(tickedRows(rows).map((one) => one.values.name)).toEqual(["Metformin"]);
+    // A name typed into a row that had none ticks it; a stopped row is never ticked by an edit.
+    const nameless = reviewRows([row(null, "5 mg"), row("Warfarin", "5 mg", { doubt: "stopped" })], RULES);
+    expect(ticks(editRow(nameless, 0, "name", "Metformin", RULES))).toEqual([true, false]);
+    expect(ticks(editRow(nameless, 1, "strength", "2 mg", RULES))).toEqual([false, false]);
+    // A row the page leaves in doubt stays unticked when one of its fields is edited: the others are unseen.
+    const doubted = reviewRows([row("Losartan", "50 mg", { doubt: "unsure" })], RULES);
+    expect(ticks(editRow(doubted, 0, "strength", "25 mg", RULES))).toEqual([false]);
+  });
+
+  it("unticks a row an edit leaves without a name, in the group, or a twin, and never ticks a nameless one", () => {
+    const opened = reviewRows(
+      [row("Lisinopril", "10 mg"), row("Losartan", "50 mg"), row(null, "5 mg")],
+      RULES,
+    );
+    expect(ticks(opened)).toEqual([true, true, false]);
+    expect(ticks(editRow(opened, 0, "name", "", RULES))).toEqual([false, true, false]);
+    expect(ticks(editRow(opened, 0, "name", "Aspirin", RULES))).toEqual([false, true, false]);
+    const twin = editRow(editRow(opened, 1, "name", "Lisinopril", RULES), 1, "strength", "10 mg", RULES);
+    expect(twin.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+    ]);
+    expect(ticks(tickRow(opened, 2, RULES))).toEqual([true, true, false]);
+  });
+
+  it("weighs rows kept from an earlier look again: one added since loses its tick, the rest stay as left", () => {
+    const [losartan, metformin] = reviewRows([row("Losartan", "50 mg"), row("Metformin", "500 mg")], RULES);
+    const left = [{ ...losartan!, ticked: false }, metformin!];
+    const since = {
+      ...RULES,
+      isHere: ({ name }: { name?: string }) => (name === "Metformin" ? "here" : false),
+    };
+    const again = weighAgain(left, since);
+    expect(again.map((one) => [one.ticked, one.here])).toEqual([
+      [false, false],
+      [false, "here"],
+    ]);
+    // Undone since: it stops saying so, and the tick stays the person's to give.
+    expect(weighAgain(again, RULES).map((one) => [one.ticked, one.here])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+  });
+
+  it("leaves a row the person unticked as they left it, whatever is typed into it after", () => {
+    const opened = reviewRows([row("Lisinopril", "10 mg"), row("Losartan", "50 mg")], RULES);
+    const unticked = tickRow(opened, 0, RULES);
+    expect(ticks(editRow(unticked, 0, "strength", "20 mg", RULES))).toEqual([false, true]);
+  });
+});
+
+describe("Tick all", () => {
+  const PAGE = [
+    row("Lisinopril", "10 mg"),
+    row("Losartan", "50 mg"),
+    row("Warfarin", "5 mg", { doubt: "stopped" }),
+    row("Metformin", "500 mg", { reading: { values: { name: "Metformin" }, unsure: ["strength"] } }),
+    row("Atorvastatin", "20 mg"),
+    row(null, "5 mg"),
+    row("Aspirin", "81 mg"),
+    row("Sertraline", "50 mg"),
+    row("Omeprazole", "20 mg"),
+  ];
+  const blank = (page = PAGE) => reviewRows(page, RULES).map((one) => ({ ...one, ticked: false }));
+
+  it("ticks every clear row, leaves out the unsure, the stopped, the nameless and what is here, and says how many", () => {
+    const rows = blank();
+    const all = tickAllOf(rows, RULES);
+    expect(all).toEqual({ ids: [0, 1, 4, 7, 8], look: 4 });
+    const done = tickRows(rows, all!.ids, true);
+    expect(ticks(done)).toEqual([true, true, false, false, true, false, false, true, true]);
+    // Nothing more to tick; and unticking them leaves a row ticked by hand as it is.
+    expect(tickAllOf(done, RULES)).toBeNull();
+    // Unticked together, they are unticked as by hand: an edit ticks none of them back.
+    const off = tickRows(done, all!.ids, false);
+    expect(off[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(editRow(off, 0, "strength", "20 mg", RULES)[0]?.ticked).toBe(false);
+    const byHand = tickRow(done, 2, RULES);
+    expect(ticks(tickRows(byHand, all!.ids, false))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("ticks a row the person unticked, and is not there for fewer than five rows to tick", () => {
+    const rows = tickRow(tickRow(blank(), 0, RULES), 0, RULES);
+    expect(rows[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(tickAllOf(rows, RULES)?.ids).toContain(0);
+    expect(tickAllOf(tickRow(blank(), 0, RULES), RULES)).toBeNull();
+    expect(tickAllOf(blank(PAGE.slice(0, 6)), RULES)).toBeNull();
+  });
+});
+
+describe("a value in doubt, answered", () => {
+  const doubted = (more: Partial<ScanRow<Key>> = {}) =>
+    reviewRows(
+      [
+        row("Sodium", "139", {
+          reading: { values: { name: "Sodium", strength: "139" }, unsure: ["name", "strength"] },
+          doubt: "unsure",
+          ...more,
+        }),
+      ],
+      RULES,
+    );
+
+  it("ticks the row once the last of its named values is taken as read or typed, where the doubt was all theirs", () => {
+    const one = settleRow(doubted({ byField: true }), 0, "name", RULES);
+    expect(one[0]).toMatchObject({ ticked: false, unsure: ["strength"], doubt: "unsure" });
+    expect(settleRow(one, 0, "strength", RULES)[0]).toMatchObject({ ticked: true, unsure: [], doubt: null });
+    expect(editRow(one, 0, "strength", "140", RULES)[0]).toMatchObject({ ticked: true, doubt: null });
+  });
+
+  it("leaves a row unticked whose lines hold a doubt no value names, and one from a list of past results", () => {
+    const whole = settleRow(settleRow(doubted(), 0, "name", RULES), 0, "strength", RULES);
+    expect(whole[0]).toMatchObject({ ticked: false, unsure: [], doubt: "unsure" });
+    const past = settleRow(settleRow(doubted({ doubt: "past" }), 0, "name", RULES), 0, "strength", RULES);
+    expect(past[0]).toMatchObject({ ticked: false, doubt: "past" });
+    // A heading's take-all is there from fewer rows than a page's, and never takes a past result.
+    expect(tickAllOf(past, RULES, 1)).toBeNull();
+    expect(
+      tickAllOf(
+        reviewRows([row("Sodium", "139")], RULES).map((one) => ({ ...one, ticked: false })),
+        RULES,
+        1,
+      ),
+    ).toEqual({
+      ids: [0],
+      look: 0,
+    });
+  });
+});
+
+describe("the order of looking", () => {
+  it("is what opens ticked, then what opens unticked: first the rows with no doubt of their own, then the others", () => {
+    const opened = reviewRows(
+      [
+        row(null, "25 mg"),
+        row("Lisinopril", "10 mg"),
+        row("Sodium", "139", { doubt: "past" }),
+        row("Warfarin", "5 mg", { doubt: "stopped" }),
+        row("Losartan", "50 mg"),
+        row("Aspirin", "81 mg"),
+        row("Potassium", "4.1", { doubt: "past" }),
+        row("Lisinopril", "10 mg"),
+      ],
+      RULES,
+    );
+    // A row from a list of past results, and one unticked at an earlier look, have nothing of their own against them.
+    expect(lookOrder(tickRows(opened, [4], false), RULES)).toEqual({
+      ticked: [1],
+      plain: [2, 4, 6],
+      doubted: [0, 3, 5, 7],
+    });
+  });
+});
+
+describe("Done on an opened row", () => {
+  const opened = () =>
+    reviewRows(
+      [
+        row("Losartan", "50 mg", { doubt: "unsure" }),
+        row("Warfarin", "5 mg", { doubt: "stopped" }),
+        row("Aspirin", "81 mg"),
+        row(null, "25 mg"),
+        row("Sodium", "139", { doubt: "past" }),
+      ],
+      RULES,
+    );
+
+  it("settles what was doubted in the reading, says it was checked, and ticks a named row not in the group", () => {
+    const rows = opened();
+    expect(rows.map((one) => asksLook(one, RULES))).toEqual([true, false, false, true, false]);
+    expect(doneRow(rows, 0, RULES)[0]).toMatchObject({ ticked: true, doubt: null, checked: true });
+    expect(asksLook(doneRow(rows, 0, RULES)[0]!, RULES)).toBe(false);
+    // What the page says of a row stays, and it is ticked as the person's own choice.
+    expect(doneRow(rows, 1, RULES)[1]).toMatchObject({ ticked: true, doubt: "stopped" });
+    expect(doneRow(rows, 4, RULES)[4]).toMatchObject({ ticked: true, doubt: "past" });
+  });
+
+  it("ticks neither a row the group already has nor one with no name", () => {
+    const rows = opened();
+    expect(doneRow(rows, 2, RULES)[2]).toMatchObject({ ticked: false, here: "here", checked: true });
+    expect(doneRow(rows, 3, RULES)[3]).toMatchObject({ ticked: false });
+  });
+});
+
+describe("one thing said for the whole page", () => {
+  // The page's day stands in for it here as the strength: the rows in doubt by it take what is said.
+  /** In doubt by its strength; `named`: by that alone, else its lines hold another doubt too. */
+  const asked = (name: string, named = true): ScanRow<Key> => ({
+    reading: { values: { name }, unsure: ["strength"] },
+    source: name,
+    doubt: "unsure",
+    ...(named && { byField: true as const }),
+  });
+
+  it("taken back, its rows wait for the value again, unticked, with all else the person did to them kept", () => {
+    const opened = reviewRows([asked("Metformin"), asked("Losartan"), asked("Warfarin", false)], RULES);
+    const ids = new Set(opened.map((one) => one.id));
+    const typed = editRow(settleAll(opened, ids, "strength", "81 mg", RULES), 1, "name", "Lisinopril", RULES);
+    const back = takeBackAll(typed, ids, "strength", RULES);
+    expect(
+      back.map((one) => [one.values.name, one.values.strength, one.ticked, one.unsure, one.doubt]),
+    ).toEqual([
+      ["Metformin", undefined, false, ["strength"], "unsure"],
+      ["Lisinopril", undefined, false, ["strength"], "unsure"],
+      ["Warfarin", undefined, false, ["strength"], "unsure"],
+    ]);
+    // Said again, they tick as they did.
+    expect(ticks(settleAll(back, ids, "strength", "81 mg", RULES))).toEqual([true, true, false]);
+  });
+
+  it("gives its value to the rows it is said for, ticks those with nothing else against them, and weighs each again: in the group now, a twin now", () => {
+    const opened = reviewRows(
+      [asked("Metformin"), asked("Aspirin"), asked("Losartan"), asked("Losartan"), asked("Warfarin", false)],
+      RULES,
+    );
+    expect(ticks(opened)).toEqual([false, false, false, false, false]);
+    const ids = new Set(opened.map((one) => one.id));
+    const said = settleAll(opened, ids, "strength", "81 mg", RULES);
+    expect(said.map((one) => one.values.strength)).toEqual(["81 mg", "81 mg", "81 mg", "81 mg", "81 mg"]);
+    // Aspirin 81 mg is the group's already; the second Losartan is a twin; Warfarin's lines hold another doubt.
+    expect(said.map((one) => [one.ticked, one.here, one.twice])).toEqual([
+      [true, false, false],
+      [false, "here", false],
+      [true, false, false],
+      [false, false, true],
+      [false, false, false],
+    ]);
+    // Said again with another value, the same rows take it: Aspirin is the group's no more as it stands.
+    const again = settleAll(said, ids, "strength", "100 mg", RULES);
+    expect(again.map((one) => [one.values.strength, one.here])).toEqual([
+      ["100 mg", false],
+      ["100 mg", "other"],
+      ["100 mg", false],
+      ["100 mg", false],
+      ["100 mg", false],
+    ]);
+  });
+
+  it("leaves a row it isn't said for as it is, and never ticks one the person unticked", () => {
+    const opened = reviewRows([asked("Metformin"), row("Losartan", "50 mg")], RULES);
+    const unticked = tickRow(opened, 0, RULES).map((one) =>
+      one.id === 0 ? { ...one, ticked: false, unticked: true } : one,
+    );
+    const said = settleAll(unticked, new Set([0]), "strength", "81 mg", RULES);
+    expect(said.map((one) => [one.values.strength, one.ticked])).toEqual([
+      ["81 mg", false],
+      ["50 mg", true],
+    ]);
+  });
+});
+
+describe("a value said for some rows", () => {
+  it("makes a row it isn't said for a twin, when a row over it now holds the same: it loses its tick", () => {
+    const opened = reviewRows(
+      [
+        {
+          reading: { values: { name: "Losartan" }, unsure: ["strength"] },
+          source: "Losartan",
+          doubt: "unsure",
+          byField: true,
+        },
+        row("Metformin", "10 mg"),
+        row("Losartan", "81 mg"),
+      ],
+      RULES,
+    );
+    expect(ticks(opened)).toEqual([false, true, true]);
+    const said = settleAll(opened, new Set([0]), "strength", "81 mg", RULES);
+    expect(said.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+});
+
+describe("a twin's mark", () => {
+  it("is worked out afresh each time a value is said: it clears when the value changes again, and the row ticks again", () => {
+    const opened = reviewRows(
+      [
+        {
+          reading: { values: { name: "Losartan" }, unsure: ["strength"] },
+          source: "Losartan",
+          doubt: "unsure",
+          byField: true,
+        },
+        row("Losartan", "81 mg"),
+      ],
+      RULES,
+    );
+    const said = settleAll(opened, new Set([0]), "strength", "81 mg", RULES);
+    expect(said.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    const again = settleAll(said, new Set([0]), "strength", "50 mg", RULES);
+    expect(again.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+    // A row the person unticked themselves stays unticked when it stops being a twin.
+    const off = said.map((one) => (one.id === 1 ? { ...one, unticked: true } : one));
+    expect(settleAll(off, new Set([0]), "strength", "50 mg", RULES).map((one) => one.ticked)).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
+describe("a doubt only an answer settles", () => {
+  it("outlives Done: the row keeps it and stays unticked until the value is answered", () => {
+    const rules: ReviewRules<Key> = {
+      ...RULES,
+      holds: (key, values) => key === "strength" && values.strength === "250.000",
+    };
+    const opened = reviewRows(
+      [
+        {
+          reading: { values: { name: "Metformin", strength: "250.000" }, unsure: ["strength"] },
+          source: "",
+          doubt: "unsure",
+          byField: true,
+        },
+      ],
+      rules,
+    );
+    const done = doneRow(opened, 0, rules);
+    expect(done[0]).toMatchObject({ unsure: ["strength"], doubt: "unsure", ticked: false, checked: true });
+    // Answered (typed, or one of its readings picked), it is a value like any other.
+    const answered = editRow(done, 0, "strength", "250", rules);
+    expect(answered[0]).toMatchObject({ unsure: [], doubt: null, ticked: true });
+  });
+});
+
+describe("tickAllBut", () => {
+  const dayOnly = (name: string, unsure: Key[] = ["strength"], more: Partial<ScanRow<Key>> = {}) =>
+    row(name, "10 mg", {
+      reading: { values: { name, strength: "10 mg" }, unsure },
+      doubt: "unsure",
+      byField: true,
+      ...more,
+    });
+
+  it("takes the rows with nothing against them but the heading's own doubt, from two rows on", () => {
+    const rows = reviewRows(
+      [
+        dayOnly("Lisinopril"),
+        dayOnly("Metformin"),
+        // A doubt of its own beside it, lines in doubt, here already: none is the heading's to answer.
+        dayOnly("Warfarin", ["strength", "name"]),
+        dayOnly("Atenolol", ["strength"], { byField: undefined }),
+        row("Aspirin", "81 mg", {
+          reading: { values: { name: "Aspirin", strength: "81 mg" }, unsure: ["strength"] },
+          doubt: "unsure",
+          byField: true,
+        }),
+      ],
+      RULES,
+    );
+    expect(tickAllBut(rows, "strength", RULES)).toEqual({ ids: [0, 1], look: 3 });
+    // One row is ticked by its own tick: no button for it.
+    expect(tickAllBut(rows.slice(1), "strength", RULES)).toBeNull();
+    // Ticked, they are saved with the doubt still on them: the tick was the yes.
+    expect(ticks(tickRows(rows, [0, 1], true))).toEqual([true, true, false, false, false]);
+  });
+});

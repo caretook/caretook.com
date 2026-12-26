@@ -79,9 +79,9 @@ const openTags = (options: Parameters<typeof openPlanner>[0] = {}) =>
   openPlanner({ route: ROUTES, url: TAGS_URL, extra, ...options });
 
 const tabLinks = () =>
-  [
-    ...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, past, todos or tags"] a'),
-  ].map((a) => [a.textContent?.trim(), a.getAttribute("aria-current")]);
+  [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, todos or tags"] a')].map(
+    (a) => [a.textContent?.trim(), a.getAttribute("aria-current")],
+  );
 /** Each listed tag: its chip's name, its count, and whether it has "See all". */
 const listedTags = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-tag-section]")].map((s) => [
@@ -120,14 +120,13 @@ afterEach(() => {
 });
 
 describe("the Planner's Tags tab", () => {
-  test("the tabs read Upcoming, Past, Todos and Tags, and Tags opens the tab, current; every tag A to Z, its chip in its color, with live counts that follow another device untagging", async () => {
+  test("the tabs read Upcoming, Todos and Tags, and Tags opens the tab, current; every tag A to Z, its chip in its color, with live counts that follow another device untagging", async () => {
     const device = await openPlanner({ route: ROUTES, extra });
-    expect(tabLinks().map(([name]) => name)).toEqual(["Upcoming", "Past", "Todos", "Tags"]);
+    expect(tabLinks().map(([name]) => name)).toEqual(["Upcoming", "Todos", "Tags"]);
     await userEvent.click(page.getByRole("link", { name: "Tags", exact: true }));
     await expect.poll(() => device.location()).toBe(TAGS_URL);
     await expect.poll(tabLinks).toEqual([
       ["Upcoming", null],
-      ["Past", null],
       ["Todos", null],
       ["Tags", "page"],
     ]);

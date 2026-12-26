@@ -21,8 +21,8 @@ import {
 
 // The edit forms' Undo (`recordEdit` after each save): a todo's and a
 // provider's edit sheet, and the entry page's field saves, which join one
-// action while its toast is up. A series edit with This and later offers
-// none. Every name is made up.
+// action while its toast is up. A series edit with This and later has one
+// Undo for all its visits. Every name is made up.
 
 const UNDO = common.text.kit.undo;
 const savedAs = (name: string) => frame.text.saved.replace("{{name}}", name);
@@ -187,14 +187,16 @@ describe("the entry page's field saves", () => {
     expect(labels()).toEqual([]);
   });
 
-  test("a series rename with This and later shows no Saved toast", async () => {
+  test("a series rename with This and later: its toast's Undo puts the old title back on both visits and in the page's field", async () => {
     const device = await open(VISIT.id);
     await typeIn(TITLE, " again{Enter}");
     await found(SCOPE);
     await userEvent.click(page.getByRole("button", { name: "This and later visits" }));
     await expect.poll(async () => (await stored(device, LATER.id))?.title).toBe("Knee MRI again");
-    await device.settle();
-    expect(labels()).toEqual([]);
-    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    const later = frame.text.savedLater.replace("{{title}}", "Knee MRI again");
+    await userEvent.click(undo(later));
+    await expect.poll(async () => (await stored(device, LATER.id))?.title).toBe("Knee MRI");
+    expect((await stored(device, VISIT.id))?.title).toBe("Knee MRI");
+    await expect.poll(() => TITLE()?.value).toBe("Knee MRI");
   });
 });

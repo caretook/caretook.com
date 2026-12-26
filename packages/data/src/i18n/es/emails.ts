@@ -132,16 +132,16 @@ export default {
     unsubscribe: {
       ask: {
         title: "¿Desactivar los recordatorios por correo?",
-        body: "Dejarás de recibir recordatorios por correo de este grupo de cuidado. Puedes volver a activarlos en Caretook, en Calendario y recordatorios.",
+        body: "Dejarás de recibir recordatorios por correo de este grupo de cuidado. Puedes volver a activarlos en Caretook, en los ajustes de recordatorios de este grupo.",
         button: "Desactivar los recordatorios por correo",
       },
       done: {
         title: "Los recordatorios por correo están desactivados",
-        body: "No recibirás recordatorios por correo de este grupo de cuidado. <again>Vuelve a activarlos</again> en Calendario y recordatorios.",
+        body: "No recibirás recordatorios por correo de este grupo de cuidado. <again>Vuelve a activarlos</again> en los ajustes de recordatorios de este grupo.",
       },
       notValid: {
         title: "Este enlace no es válido",
-        body: "Desactiva los recordatorios por correo en Caretook, en Calendario y recordatorios.",
+        body: "Desactiva los recordatorios por correo en Caretook, en los ajustes de recordatorios del grupo.",
       },
       failed: {
         title: "Algo salió mal",
