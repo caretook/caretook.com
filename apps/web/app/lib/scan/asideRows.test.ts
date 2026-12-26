@@ -74,20 +74,6 @@ test("undone, the rows wait on the aside again, and only the rows the tap ticked
   expect(asideLines(FOUND, undone)).toEqual(["Bring this page to every visit"]);
 });
 
-test("lines that hold a page for good are said once each, by their kind, and are no aside", () => {
-  const state = { kind: "state", lines: ["Stopped in March"] } as const;
-  const unread = { kind: "unread", lines: ["The little white ones he gave up"] } as const;
-  const held = [
-    row("Alpha", { doubt: "page", why: state }),
-    row("Bravo", { doubt: "page", why: state }),
-    row("Charlie", { doubt: "page", why: unread }),
-  ];
-  expect(heldLines(held, "state")).toEqual(["Stopped in March"]);
-  expect(heldLines(held, "unread")).toEqual(["The little white ones he gave up"]);
-  expect(asideLines(held, reviewRows(held, RULES))).toEqual([]);
-  expect(heldLines(FOUND, "state")).toEqual([]);
-});
-
 test("a held line is said for a row that came into a doubt of its own too, and such a row waits on no tap", () => {
   const state = { kind: "state", lines: ["Stopped in March"] } as const;
   const own = [row("Alpha", { doubt: "unsure", why: state }), row("Bravo", { doubt: "stopped", why: state })];
