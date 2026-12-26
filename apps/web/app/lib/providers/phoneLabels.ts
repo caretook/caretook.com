@@ -12,7 +12,18 @@ type PhoneLabel = (typeof PHONE_LABELS)[number];
  * the label's own names (its English key and its name on screen) match too.
  */
 const ALSO: Record<PhoneLabel, readonly string[]> = {
-  Office: ["work", "main", "clinic", "practice", "business", "oficina", "trabajo", "clínica", "principal"],
+  Office: [
+    "work",
+    "main",
+    "clinic",
+    "practice",
+    "business",
+    "oficina",
+    "consultorio",
+    "trabajo",
+    "clínica",
+    "principal",
+  ],
   Mobile: ["cell", "cell phone", "cellphone", "mobile phone", "móvil", "celular", "teléfono celular"],
   "Front desk": [
     "reception",

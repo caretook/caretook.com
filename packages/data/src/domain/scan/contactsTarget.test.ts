@@ -190,6 +190,75 @@ describe("a contact's lines", () => {
     ).toMatchObject([{ values: { phone2: "555-555-0105", email: "lark@maple.example" }, doubt: "unsure" }]);
   });
 
+  it("reads all of a card as its one person's, wherever it stands, and says where it guesses", () => {
+    // The logo on two lines over the name, the address and the numbers apart from it.
+    const [split] = rowsOf([
+      at(0, 0, "AMBER CREST"),
+      at(0, 1, "& JOINT CARE"),
+      at(200, 4, "Pat Sample, RN, ZZQN"),
+      at(0, 8, "40 Placeholder Bend"),
+      at(400, 8, "O: 555-555-0100"),
+      at(0, 9, "Third Floor"),
+      at(400, 9, "C: 555-555-0105"),
+      at(0, 10, "Marrow Example, EX 00001"),
+    ]);
+    expect(split).toMatchObject({
+      reading: {
+        values: {
+          name: "Pat Sample, RN, ZZQN",
+          placeName: "AMBER CREST & JOINT CARE",
+          address: "40 Placeholder Bend\nThird Floor\nMarrow Example, EX 00001",
+          phone: "555-555-0100",
+          phone2: "555-555-0105",
+        },
+        unsure: ["placeName"],
+      },
+      byField: true,
+    });
+    // The practice at the foot, under the numbers.
+    expect(one("Pat Sample, RN", "555-555-0100", "Cedar Example Clinic")).toMatchObject([
+      { values: { name: "Pat Sample, RN", placeName: "Cedar Example Clinic" }, doubt: null },
+    ]);
+    // The name in the right column, beside the logo.
+    expect(
+      rowsOf([
+        at(0, 0, "Cedar Example"),
+        at(400, 0, "Pat Sample, DO"),
+        at(0, 1, "Heart Clinic"),
+        at(400, 1, "Cardiology"),
+        at(400, 3, "555-555-0100"),
+      ]),
+    ).toMatchObject([
+      { reading: { values: { name: "Pat Sample, DO", specialty: "Cardiology", phone: "555-555-0100" } } },
+    ]);
+    // A pharmacist works at the pharmacy under their name; nobody else does.
+    expect(one("Pat Sample, PharmD", "Cedar Example Pharmacy", "555-555-0100")).toMatchObject([
+      { values: { placeName: "Cedar Example Pharmacy", phone: "555-555-0100" }, doubt: null },
+    ]);
+  });
+
+  it("never takes someone of the patient's own, named under one contact, for a practice or a second phone", () => {
+    const rows = one(
+      "Mira Lark, MD",
+      "Primary Care",
+      "555-555-0101",
+      "Jordan Example",
+      "Son",
+      "555-555-0105",
+    );
+    expect(rows).toEqual([
+      {
+        values: {
+          kind: "clinician",
+          name: "Mira Lark, MD",
+          specialty: "Primary Care",
+          phone: "555-555-0101",
+        },
+        doubt: "unsure",
+      },
+    ]);
+  });
+
   it("keeps the words a number stands beside as its label, wherever they stand", () => {
     const labels = (...lines: string[]) => {
       const { doubt, values } = one("Dr. Lark", "Cardiology", ...lines)[0]!;

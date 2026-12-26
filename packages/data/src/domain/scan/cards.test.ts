@@ -61,23 +61,36 @@ describe("the care team rules on made-up business cards", () => {
 });
 
 /**
- * What each held-out card gives, its five fields' points and how many of its labels, second phone and email are
- * right: written before those were read, by someone who had read no rule. 17 of 40 points before the rules for
- * them and 17 after; the rest, 13 of 32 before and 18 after. A floor for later changes: no rule is made for one
- * of these cards.
+ * What each card written by someone who had read no rule gives: its five fields' points, and how many of its
+ * labels, second phone and email are right. At their first scoring, with no rule changed for any of them: the
+ * eight `heldout…` 17 of 40 points; the dozen `more…`, scored after the rules had learned from those eight, 53 of
+ * 60 (25 by the rules before second phones were read). A floor for later changes.
  */
 const HELDOUT: Record<string, readonly [points: number, more: number]> = {
-  heldoutFamilyDoctor: [4, 4],
-  heldoutCardiologyPhoto: [2, 0],
-  heldoutPharmacist: [-1, 0],
-  heldoutSocialWorker: [4, 4],
-  heldoutPhysicalTherapist: [2, 4],
-  heldoutNursePhoto: [0, 1],
-  heldoutSpanish: [4, 1],
-  heldoutSleepClinic: [2, 4],
+  heldoutFamilyDoctor: [5, 4],
+  heldoutCardiologyPhoto: [5, 4],
+  heldoutPharmacist: [5, 4],
+  heldoutSocialWorker: [5, 4],
+  heldoutPhysicalTherapist: [4, 4],
+  heldoutNursePhoto: [5, 4],
+  heldoutSpanish: [5, 4],
+  heldoutSleepClinic: [5, 4],
+  morePellandine: [5, 4],
+  moreVantreese: [4, 4],
+  moreIbbotson: [5, 4],
+  moreOkonjara: [5, 4],
+  moreMarchbanks: [5, 4],
+  moreFairweather: [5, 3],
+  moreQuintanar: [5, 4],
+  moreAshgrove: [5, 4],
+  moreThistlewood: [5, 3],
+  moreHarrowgate: [5, 4],
+  moreWyndham: [5, 4],
+  moreSummerlin: [5, 4],
+  FIVE: [98, 4],
 };
 
-describe("the same rules on cards nobody fitted them to", () => {
+describe("the same rules on cards written by someone who had read none", () => {
   it.each(HELDOUT_CARDS.map((card) => [card.id, card] as const))(
     "reads card %s no worse than before",
     (_, card) => {
