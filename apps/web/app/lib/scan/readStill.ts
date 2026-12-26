@@ -69,7 +69,7 @@ async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: nu
     console.warn("A PDF's own text wasn't used; the phone's reader takes the file", reason);
     return { pictures };
   };
-  // Which pages to have drawn should the wait end first (a long scan's pictures are slow to open).
+  // Which pages to have drawn should the reading end first, or fail (a long scan's pictures are slow to open).
   let drawn: number[] = [];
   try {
     const read = await Promise.race([
@@ -78,10 +78,10 @@ async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: nu
       new Promise<"late">((done) => (timer = setTimeout(() => done("late"), OWN_TEXT_WAIT_MS))),
     ]);
     if (read === "late") return why("late", drawn);
-    if ("failed" in read) return why(read.failed, "pictures" in read ? read.pictures : []);
+    if ("failed" in read) return why(read.failed, "pictures" in read ? read.pictures : drawn);
     return read.pictures.length ? why("picturePages", read.pictures) : { text: read.text };
   } catch (error) {
-    return why(errorKind(error));
+    return why(errorKind(error), drawn);
   } finally {
     clearTimeout(timer);
     // Ends a reading nobody waits for; one that answered is over already.

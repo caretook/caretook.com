@@ -104,6 +104,16 @@ it("a scan too slow to open is given to the phone with the pages to draw", async
   }
 });
 
+it("a reading that fails part way still names the pages to draw", async () => {
+  own.mockImplementation((_file, _stop, onPicture) => {
+    onPicture?.([0, 1]);
+    return Promise.resolve({ failed: "unreadable" });
+  });
+  phone.mockResolvedValue({ text: text("Chloride") });
+  await stillFrom(pdf, true);
+  expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, [0, 1]);
+});
+
 it.each<[string, WebPdf, number[]]>([
   ["a page that is a picture among its typed ones", { text: text("Cover"), pictures: [1] }, [1]],
   ["only pictures, each with a footer", { failed: "picture", pictures: [0, 1] }, [0, 1]],

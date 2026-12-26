@@ -4119,6 +4119,23 @@ describe("a date that may be two days, or none (B-3688, B-3681, B-3682)", () => 
     expect(days("24-01-12", "25-02-10", "26-03-11")).toEqual(["2024-01-12", "2025-02-10", "2026-03-11"]);
     // Both orders run forward: nothing is proved.
     expect(days("24-01-09", "25-01-10", "26-01-11")).toEqual(["24-01-09\n0", "25-01-10\n0", "26-01-11\n0"]);
+    // Nor with one among them that is the same day both ways: that one alone is sure.
+    expect(days("25-01-24", "25-02-25", "25-03-26")).toEqual(["25-01-24\n0", "2025-02-25", "25-03-26\n0"]);
+    expect(days("26-01-25", "26-02-26", "26-03-27")).toEqual(["26-01-25\n0", "2026-02-26", "26-03-27\n0"]);
+  });
+
+  it("a row's own date that may start with its year asks by itself, and the row stands under neither day", () => {
+    for (const head of ["Collected", "Fecha", "Date"])
+      for (const over of [[], ["Collected: 02/03/2026"]])
+        expect(
+          state(...over, `${US}\t${head}`, `${NA}\t26-01-09`, "Chloride\t101\tmmol/L\t98-107\t26-01-10"),
+          `${head} ${over.join("")}`,
+        ).toEqual([
+          { row: "Sodium 139", asks: "26-01-09", apart: null, ...DAY },
+          { row: "Chloride 101", asks: "26-01-10", apart: null, ...DAY },
+        ]);
+    // In a column of another kind of date it is no day of the row's.
+    expect(state(`${US}\tPrinted`, `${NA}\t26-01-09`)).toMatchObject([{ row: "Sodium 139", asks: null }]);
   });
 
   it("a date that can't be month first still makes the page's other dates ask", () => {

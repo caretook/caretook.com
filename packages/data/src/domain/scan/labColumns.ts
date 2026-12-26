@@ -161,8 +161,9 @@ export function partPage(lines: readonly ScanLine[], kindOf: (text: string) => H
   const linesOf = (of: readonly Cell[]) => of.map(({ line }) => line);
   return [
     linesOf(cells.filter((cell) => middle(cell) < top)),
-    linesOf(sided(columns, true)),
-    linesOf(sided(columns, false)),
+    // A side may be two columns itself, on a page of three.
+    ...partPage(linesOf(sided(columns, true)), kindOf),
+    ...partPage(linesOf(sided(columns, false)), kindOf),
     ...(goesOn ? [linesOf(across)] : partPage(linesOf(under), kindOf)),
   ].filter((part) => part.length > 0);
 }

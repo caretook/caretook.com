@@ -63,6 +63,16 @@ describe("a page of two columns", () => {
   });
 });
 
+it("a page of three columns is cut in three", () => {
+  const HEADS3 = "Test|Result|Test|Result|Test|Result";
+  const rows = [HEADS3, "Sodium|139|Glucose|92|Iron|80", "Calcium|9.4|Albumin|4.0|Ferritin|60"];
+  expect(parts(placed([0, 120, 300, 420, 600, 720], rows)).map((part) => part.slice(2))).toEqual([
+    ["Sodium", "139", "Calcium", "9.4"],
+    ["Glucose", "92", "Albumin", "4.0"],
+    ["Iron", "80", "Ferritin", "60"],
+  ]);
+});
+
 describe("a page of one table comes back whole", () => {
   it.each([
     [

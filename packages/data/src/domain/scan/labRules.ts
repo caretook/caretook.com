@@ -124,6 +124,11 @@ export function daysOf(text: string): { way: DateWay; day: string }[] {
     if (one && !found.some((other) => other.day === one)) found.push({ way, day: one });
   return found;
 }
+/** Whether a date all in digits may be two days, one of them with its year first ("26-01-09"). */
+const mayBeYearFirst = (printed: string) => {
+  const days = daysOf(printed);
+  return days.length > 1 && days.some(({ way }) => way === "ymd");
+};
 /** The first of the days a date may be, where it may be two: the one its rows are told apart by until it is said. */
 const firstWay = (printed: string) => {
   const days = daysOf(printed);
@@ -828,7 +833,11 @@ function previousDayOf(rows: readonly PageRow[]): string | null {
 const strictDay = (head: string, order: DateWay) => {
   // A year first or a month's name reads one way whatever the order.
   const digits = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d+$/.exec(head);
-  if (digits && order === "ymd") return daysOf(head).find(({ way }) => way === "ymd")?.day ?? null;
+  // Asked of the digits, not of `daysOf`: "25-02-25" is one day both ways, and runs with its neighbours in both.
+  if (digits && order === "ymd") {
+    const [, year, month, date] = /^(\d{2})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(head) ?? [];
+    return year && Number(year) > 12 ? day(2000 + Number(year), Number(month), date!) : null;
+  }
   const month = digits ? Number(digits[order === "us" ? 1 : 2]) : 1;
   return month > 12 ? null : labDay(head, false, order);
 };
@@ -3003,6 +3012,20 @@ const unreadDate = (row: PageRow, { columns }: Table) =>
       : [];
   })[0];
 
+/** A row's own date in such a column, as printed, where it may start with its year: which day it is is asked. */
+const ownAsked = (row: PageRow, { columns }: Table) =>
+  row.cells.flatMap((cell, i) => {
+    const column = columnAt(columns, row.places[i]!)?.column;
+    const date = DATE_CELL.exec(foldLine(cell.text))?.[1];
+    return date &&
+      !column?.kind &&
+      OWN_DATE.some((name) => name.test(column?.head ?? "")) &&
+      mayBeYearFirst(date) &&
+      labDay(date, foreignDates, orderOf(row)) === null
+      ? [digitsOf(date)!]
+      : [];
+  })[0];
+
 /**
  * The rows whose own date gives them no day, once all are read. One such date alone on what was scanned waits
  * for the one day the review asks for, as rows with no date do. With two of them, or beside rows that wait for
@@ -3807,6 +3830,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       printedDay?: string;
       /** The row's own date as printed, in a column of them, where nobody can read it: no other day is the row's. */
       unreadDate?: string;
+      /** That date where it may start with its year (`ownAsked`): the row's day is asked by it. */
+      ownAsked?: string;
     } = {},
   ) => {
     // The legend of the row's own page for as long as the row is made, whoever makes it and when (a headerless
@@ -3864,7 +3889,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // One that can't be read gives no day: in doubt by it, and so is a row whose own Date can't be.
     const noDay = { day: null, mixed: true as const } as ReturnType<typeof dayAt>;
     const paged =
-      more.unreadDate !== undefined || column === null
+      more.unreadDate !== undefined || more.ownAsked !== undefined || column === null
         ? noDay
         : column === undefined
           ? dayAt(last)
@@ -3883,23 +3908,35 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // One that prints the page's own asked date again waits for that one pick with the rest.
     const printedOwn =
       !own && !said && !unreadOwn && column === undefined ? ownFirst(source, orderOf(rows[at])) : null;
-    const printedDay = printedOwn && printedOwn.day !== paged.asked ? printedOwn.day : null;
+    // One that may start with its year is under no day until it is said: neither of the two is near the other.
+    const yearOwn =
+      more.ownAsked ??
+      (printedOwn && printedOwn.day !== paged.asked && mayBeYearFirst(printedOwn.printed ?? "")
+        ? printedOwn.printed
+        : undefined);
+    const printedDay = printedOwn && !yearOwn && printedOwn.day !== paged.asked ? printedOwn.day : null;
     // The date in doubt as it is printed, where the doubt is which way it reads: the review asks by it.
     // Never a row's own date in some column (a printing's, a birth's): an answer to its order would prove no
     // day of taking. It stays as read month first, in doubt.
     // Nor where its line prints another such date than the page's: the page's answer says nothing of it.
     const others =
       column === undefined && ownTwoWay(source, orderOf(rows[at])).some((one) => one !== paged.asked);
-    const askedAs =
-      unreadOwn || printedDay || others
+    const askedAs = yearOwn
+      ? // On a line of its own, or in a column of dates of taking; another column's date is nobody's day.
+        more.ownAsked || !from
+        ? yearOwn
+        : undefined
+      : unreadOwn || printedDay || others
         ? undefined
         : !own && column === undefined
           ? paged.askedAs
           : more.askedAs;
-    const day = unreadOwn ? null : (own ?? said ?? printedDay);
-    const apart = day ? undefined : (more.unreadDate ?? (column === null ? more.printedDay : undefined));
+    const day = unreadOwn || yearOwn ? null : (own ?? said ?? printedDay);
+    const apart = day
+      ? undefined
+      : (more.unreadDate ?? yearOwn ?? (column === null ? more.printedDay : undefined));
     // A day that may be another report's is in doubt by name: the review marks its date.
-    const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn;
+    const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn || !!yearOwn;
     // The day's doubt is named (`fields`), so that saying the day settles it and nothing else of the row.
     unsure ||= !!own;
     const long =
@@ -4313,6 +4350,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (read.length) {
         const before = found.length;
         const unreadOwn = unreadDate(row, from);
+        const asksOwn = ownAsked(row, from);
         const unread = read.map((one) => {
           const guessed =
             below && (!from.rangeUnder || isTwice())
@@ -4337,6 +4375,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
               ...(one.asks && !away && { askedAs: one.asks }),
               ...(one.printedDay && { printedDay: one.printedDay }),
               ...(unreadOwn && one.day === undefined && { unreadDate: unreadOwn }),
+              ...(asksOwn && one.day === undefined && { ownAsked: asksOwn }),
               ...(fields.length > 0 && { fields }),
             },
           );

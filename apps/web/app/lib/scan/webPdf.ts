@@ -2,6 +2,7 @@ import type { ScanLine } from "@caretook/data/domain";
 import type { StillText } from "~/lib/native/textCapture";
 
 import { level } from "@caretook/data/domain";
+import { errorKind } from "./barcode";
 import { getDocument, GlobalWorkerOptions, OPS, Util } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -239,8 +240,9 @@ const isInk = (one: unknown) =>
 
 /**
  * A PDF's text, its first pages only: what the apps' `readPdf` gives, for the same readers. A locked or broken
- * file is unreadable; one with no text of its own is a picture. `onPicture` is told, at each page that is a
- * picture, which pages to have drawn if this reading is given up there: those found, and all it hasn't come to.
+ * file is unreadable; one with no text of its own is a picture. `onPicture` is told which pages to have drawn
+ * should this reading be given up there: the pictures found, the page whose pictures are being opened, and all
+ * it hasn't come to once there is either.
  */
 export async function readWebPdf(
   file: Blob,
@@ -272,6 +274,8 @@ export async function readWebPdf(
       const { items } = await page.getTextContent();
       const runs = items.flatMap((item): Run[] => ("str" in item ? [item] : []));
       const own = pdfLines(runs, page.getViewport({ scale: 1 }).transform, index);
+      const rest = Array.from({ length: pagesRead - index - 1 }, (_, i) => index + 1 + i);
+      if (rowsOf(own) < TYPED_ROWS) onPicture?.([...pictures, index, ...rest]);
       // Asked for only where the lines leave it open: it opens every picture of the page.
       const drawn =
         rowsOf(own) >= TYPED_ROWS
@@ -279,14 +283,15 @@ export async function readWebPdf(
           : await page
               .getOperatorList()
               .then((orders) => drawnOn(orders, page.view))
-              .catch(() => ({ pictured: 0, draws: true }));
+              .catch((error: unknown) => {
+                console.warn("What a PDF's page draws couldn't be read", errorKind(error));
+                return { pictured: 0, draws: true };
+              });
       if (stop?.aborted) return { failed: "unreadable" };
       // A picture's own line or two (its footer) says nothing of what is on it.
-      if (pageKind(own, drawn.pictured, drawn.draws) === "picture") {
-        pictures.push(index);
-        const rest = Array.from({ length: pagesRead - index - 1 }, (_, i) => index + 1 + i);
-        onPicture?.([...pictures, ...rest]);
-      } else lines.push(...own);
+      if (pageKind(own, drawn.pictured, drawn.draws) === "picture") pictures.push(index);
+      else lines.push(...own);
+      onPicture?.(pictures.length ? [...pictures, ...rest] : []);
       page.cleanup();
     }
     if (!lines.length) return { failed: "picture", pictures };

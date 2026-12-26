@@ -118,8 +118,9 @@ test("a scan among typed pages is said by its place, its footer left out; a blan
   );
   expect(read).toMatchObject({ pictures: [1], text: { pages: 5, pagesRead: 5 } });
   expect("text" in read && read.text.lines.some(({ text }) => text === footer.text)).toBe(false);
-  // Given up there, the pages it hadn't come to are drawn too.
-  expect(told).toEqual([[1, 2, 3, 4]]);
+  // Given up while the first page's drawing is looked at, or once the scan is found, no page is dropped; given up
+  // between, on typed pages alone, none is drawn.
+  expect(told.slice(0, 4)).toEqual([[0, 1, 2, 3, 4], [], [1, 2, 3, 4], [1, 2, 3, 4]]);
 });
 
 test("a long PDF is read to its twentieth page, and says how many it has", async () => {
