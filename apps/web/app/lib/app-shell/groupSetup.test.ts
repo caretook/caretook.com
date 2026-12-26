@@ -5,8 +5,11 @@ import {
   firstUnfinishedStep,
   groupSetupFinished,
   groupSetupSteps,
+  nextSetupStep,
   setsUpGroup,
   setupRedirectStep,
+  setupStepAt,
+  setupStepDone,
 } from "./groupSetup";
 import { SETUP_WINDOW_DAYS } from "./setupWindow";
 
@@ -19,18 +22,11 @@ const OTHER = "2b0c4d6e-1a3f-4c5b-9d7e-000000000002";
 
 const facts = (over: Partial<GroupSetupFacts> = {}): GroupSetupFacts => ({
   hasProvider: false,
-  hasConditions: false,
   hasMedication: false,
-  hasCarePeriod: false,
   earliestMemberId: ME,
   ...over,
 });
-const ALL_DONE = facts({
-  hasProvider: true,
-  hasConditions: true,
-  hasMedication: true,
-  hasCarePeriod: true,
-});
+const ALL_DONE = facts({ hasProvider: true, hasMedication: true });
 
 describe("setsUpGroup", () => {
   it.each([
@@ -54,35 +50,38 @@ describe("setsUpGroup", () => {
 });
 
 describe("the steps", () => {
-  it("are providers, profile, medications and period, each done from its fact", () => {
-    expect(groupSetupSteps(facts({ hasProvider: true, hasCarePeriod: true }))).toEqual([
+  it("are contacts then medications, each done from its fact", () => {
+    expect(groupSetupSteps(facts({ hasProvider: true }))).toEqual([
       { id: "providers", done: true },
-      { id: "profile", done: false },
       { id: "medications", done: false },
-      { id: "period", done: true },
     ]);
-    expect(groupSetupSteps(facts({ hasConditions: true, hasMedication: true })).map((s) => s.done)).toEqual([
-      false,
-      true,
-      true,
-      false,
-    ]);
+    expect(groupSetupSteps(facts({ hasMedication: true })).map((s) => s.done)).toEqual([false, true]);
+    expect(setupStepDone("providers", facts({ hasMedication: true }))).toBe(false);
+    expect(setupStepDone("medications", facts({ hasMedication: true }))).toBe(true);
   });
 
-  it("are finished only when all four are done", () => {
+  it("are finished only when both are done", () => {
     expect(groupSetupFinished(facts())).toBe(false);
-    expect(groupSetupFinished(facts({ hasProvider: true, hasConditions: true, hasMedication: true }))).toBe(
-      false,
-    );
+    expect(groupSetupFinished(facts({ hasProvider: true }))).toBe(false);
+    expect(groupSetupFinished(facts({ hasMedication: true }))).toBe(false);
     expect(groupSetupFinished(ALL_DONE)).toBe(true);
   });
 
   it("start at the first one not done", () => {
     expect(firstUnfinishedStep(facts())).toBe("providers");
-    expect(firstUnfinishedStep(facts({ hasProvider: true }))).toBe("profile");
-    expect(firstUnfinishedStep(facts({ hasProvider: true, hasConditions: true }))).toBe("medications");
-    expect(firstUnfinishedStep({ ...ALL_DONE, hasCarePeriod: false })).toBe("period");
+    expect(firstUnfinishedStep(facts({ hasProvider: true }))).toBe("medications");
+    expect(firstUnfinishedStep(facts({ hasMedication: true }))).toBe("providers");
     expect(firstUnfinishedStep(ALL_DONE)).toBeNull();
+  });
+
+  it("are found by a setup address's last segment, and follow in order", () => {
+    expect(setupStepAt(`/app/groups/${GROUP}/setup/contacts`)).toBe("providers");
+    expect(setupStepAt(`/app/groups/${GROUP}/setup/medications/`)).toBe("medications");
+    // The pages that offer the app, and the steps that left setup, are no steps.
+    for (const last of ["app", "app-ready", "profile", "period", "install", ""])
+      expect(setupStepAt(`/app/groups/${GROUP}/setup/${last}`), last).toBeNull();
+    expect(nextSetupStep("providers")).toBe("medications");
+    expect(nextSetupStep("medications")).toBeNull();
   });
 });
 
@@ -105,13 +104,13 @@ describe("setupRedirectStep", () => {
 
   it("sends the person who sets it up to the first unfinished step", () => {
     expect(ask()).toBe("providers");
-    expect(ask({ facts: facts({ hasProvider: true }) })).toBe("profile");
+    expect(ask({ facts: facts({ hasProvider: true }) })).toBe("medications");
   });
 
   it("never once the group is opened", () => {
     const opened = { settings: { groupSetup: { [GROUP]: { opened: true as const } }, setupDismissed: [] } };
     expect(ask(opened)).toBeNull();
-    expect(ask({ ...opened, facts: { ...ALL_DONE, hasConditions: false } })).toBeNull();
+    expect(ask({ ...opened, facts: facts({ hasProvider: true }) })).toBeNull();
   });
 
   it("still for another group's opened record or retired nudges", () => {
@@ -145,7 +144,7 @@ describe("setupRedirectStep", () => {
 
     it("goes on with setup begun on the web, at the first unfinished step", () => {
       expect(ask({ inApp: true, settings: onWeb })).toBe("providers");
-      expect(ask({ inApp: true, settings: onWeb, facts: facts({ hasProvider: true }) })).toBe("profile");
+      expect(ask({ inApp: true, settings: onWeb, facts: facts({ hasProvider: true }) })).toBe("medications");
     });
 
     it("never once it was opened in the app, there or on the web", () => {

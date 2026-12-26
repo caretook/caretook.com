@@ -87,7 +87,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
               {code === null ? null : code === undefined ? (
                 <div className="size-48" />
               ) : (
-                <img src={code} alt={t("app.code.label")} className="rounded-box size-48" />
+                <img src={code} alt={t("app.code.label")} className="rounded-box size-48" data-get-code="" />
               )}
               <p className="text-muted text-sm">{t("app.code.line")}</p>
               <div className="flex flex-wrap items-center justify-center">

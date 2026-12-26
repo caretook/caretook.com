@@ -1,17 +1,15 @@
-import type { GroupSetupFacts } from "~/lib/app-shell/groupSetup";
-import type { SetupPage } from "./setupPages";
+import type { GroupSetupFacts, GroupSetupStep } from "~/lib/app-shell/groupSetup";
 
 import { setup } from "@caretook/data/i18n";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Link } from "react-router";
 import { ICON } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { groupSetupSteps } from "~/lib/app-shell/groupSetup";
+import { GROUP_SETUP_STEPS, groupSetupSteps } from "~/lib/app-shell/groupSetup";
 import { useText } from "~/lib/i18n/useText";
-import { SETUP_PAGES } from "./setupPages";
 
 /**
- * Where the flow is: each step with a page, done (ticked from the group's
+ * Where the flow is: each step, done (ticked from the group's
  * synced data) or not, the current one marked. Each is a link, so any step
  * can be skipped to.
  */
@@ -22,18 +20,18 @@ export function SetupProgress({
 }: {
   groupId: string;
   facts: GroupSetupFacts;
-  current: SetupPage | null;
+  current: GroupSetupStep | null;
 }) {
   const t = useText(setup);
   const done = new Map(groupSetupSteps(facts).map((s) => [s.id, s.done]));
-  const at = current ? SETUP_PAGES.indexOf(current) + 1 : 0;
+  const at = current ? GROUP_SETUP_STEPS.indexOf(current) + 1 : 0;
   return (
     <nav aria-label={t("progress.label")} data-setup-progress="">
       {at > 0 && (
-        <p className="text-muted text-sm">{t("progress.step", { at, total: SETUP_PAGES.length })}</p>
+        <p className="text-muted text-sm">{t("progress.step", { at, total: GROUP_SETUP_STEPS.length })}</p>
       )}
       <ol className="flex flex-wrap gap-x-4">
-        {SETUP_PAGES.map((step) => {
+        {GROUP_SETUP_STEPS.map((step) => {
           const isDone = done.get(step) ?? false;
           const Icon = isDone ? CheckCircle2 : Circle;
           return (

@@ -205,21 +205,23 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
   });
 
   // A new care group: careGroup.create on the server, then the group syncs
-  // into this device and opens on its setup pages (the creator's first open);
-  // Later reaches its timeline. Deleted at once, so caretaker@ keeps one group
+  // into this device and opens on setup's page that offers the app (the
+  // creator's first open on the web); Not now, both steps skipped and Not now
+  // again reach its timeline. Deleted at once, so caretaker@ keeps one group
   // for the steps below.
   try {
-    await test.step("a new care group syncs in and opens on its setup pages; Later reaches its timeline", async () => {
+    await test.step("a new care group syncs in and opens on its setup; skipping it all reaches its timeline", async () => {
       await page.goto("/app/groups/new");
       await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${newGroupTag} Lou Example`);
       await page.locator('[data-new-group-form] button[type="submit"]').click();
-      await page.waitForURL(
-        (url) => /\/setup\/contacts$/.test(url.pathname) && !url.pathname.includes(groupId),
-        {
-          timeout: 20_000,
-        },
-      );
-      await page.locator("[data-setup-later]").click();
+      await page.waitForURL((url) => /\/setup\/app$/.test(url.pathname) && !url.pathname.includes(groupId), {
+        timeout: 20_000,
+      });
+      await page.locator("[data-app-push=before] [data-app-not-now]").click();
+      await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
+      await page.locator("[data-setup-page=providers] [data-setup-next=skip]").click();
+      await page.locator("[data-setup-page=medications] [data-setup-next=skip]").click();
+      await page.locator("[data-app-push=after] [data-app-not-now]").click();
       await page.waitForURL((url) => /\/timeline$/.test(url.pathname) && !url.pathname.includes(groupId), {
         timeout: 20_000,
       });

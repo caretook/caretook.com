@@ -37,7 +37,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           groups/entry/ (loadEntry, useLiveEntry, EntryPageHeader, EntryHeader, EntryTitleRegion,
                           EntryTimeChip, EventTitleChips, ShareButton, share),
                           groups/providers/ (DirectoryFilters, DirectoryResults, PhoneFields, providerSheet, new/, edit/),
-                          groups/setup/ (layout/: SetupProgress, setupPages; providers/, profile/, medications/, period/, step/),
+                          groups/setup/ (layout/, AddedList; providers/, medications/, app/ (AppPush; ready/), step/),
                           groups/provider/ (loadProvider, useProviderNotes, ProviderDetails),
                           groups/settings/ (layout, index, details/ + DetailsForms, members/ + MembersList; api, groupSettings)
                           groups/planner/ (the Planner: Upcoming list, past/), groups/medications/, groups/medication/ (a medication's page),

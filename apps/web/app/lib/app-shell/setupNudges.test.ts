@@ -24,9 +24,7 @@ const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
 
 const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasProvider: false,
-  hasConditions: false,
   hasMedication: false,
-  hasCarePeriod: false,
   earliestMemberId: ME,
   hasOtherMember: false,
   connected: null,
@@ -34,7 +32,7 @@ const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasOwnEntry: false,
   ...over,
 });
-const FLOW_DONE = { hasProvider: true, hasConditions: true, hasMedication: true, hasCarePeriod: true };
+const FLOW_DONE = { hasProvider: true, hasMedication: true };
 
 /** The creator of a group made yesterday, settings known, the setup pages opened, a new session. */
 const input = (over: Partial<SetupNudgeInput> = {}): SetupNudgeInput => ({
@@ -192,7 +190,7 @@ describe("the rotation", () => {
     (last) => {
       const nudge = last === "help" ? "entry" : "help";
       expect(next(last)).toEqual({ nudge });
-      const { hasCarePeriod: _, ...allButOne } = FLOW_DONE;
+      const { hasMedication: _, ...allButOne } = FLOW_DONE;
       expect(next(last, { facts: facts({ ...allButOne, connected: false }) })).toEqual({ nudge });
       expect(next(last, { joinedAt: daysAgo(SETUP_WINDOW_DAYS) })).toEqual({ nudge });
       expect(next(last, { joinedAt: daysAgo(0) })).toEqual({ nudge });
@@ -473,13 +471,11 @@ describe("nudgeStillApplies", () => {
 });
 
 describe("onSetupPage", () => {
-  it("matches the group's setup and welcome pages only", () => {
+  it("matches the group's setup pages only", () => {
     expect(onSetupPage(`/app/groups/${GROUP}/setup/contacts`, GROUP)).toBe(true);
     expect(onSetupPage(`/app/groups/${GROUP}/setup`, GROUP)).toBe(true);
-    expect(onSetupPage(`/app/groups/${GROUP}/welcome`, GROUP)).toBe(true);
-    expect(onSetupPage(`/app/groups/${GROUP}/welcome/jot`, GROUP)).toBe(true);
-    expect(onSetupPage(`/app/groups/${GROUP}/welcomes`, GROUP)).toBe(false);
-    expect(onSetupPage(`/app/groups/${OTHER}/welcome`, GROUP)).toBe(false);
+    expect(onSetupPage(`/app/groups/${GROUP}/setup/app-ready`, GROUP)).toBe(true);
+    expect(onSetupPage(`/app/groups/${GROUP}/welcome`, GROUP)).toBe(false);
     expect(onSetupPage(`/app/groups/${GROUP}/timeline`, GROUP)).toBe(false);
     expect(onSetupPage(`/app/groups/${GROUP}/setupx`, GROUP)).toBe(false);
     expect(onSetupPage(`/app/groups/${OTHER}/setup/contacts`, GROUP)).toBe(false);

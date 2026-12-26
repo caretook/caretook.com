@@ -2,48 +2,41 @@ import { defineNamespace } from "../namespace";
 
 // Setting up a group, and conditions.
 export const setup = defineNamespace("setup", {
-  meta: { setup: "Set up", welcome: "Welcome" },
+  meta: { setup: "Set up" },
   // Each step: its progress label, its page's heading and the line under it.
   steps: {
     providers: {
       label: "Contacts",
       title: "Who helps with {{name}}'s care?",
-      description: "Doctors, clinics, pharmacies and anyone else. Medications and visits can link to them.",
-    },
-    profile: {
-      label: "Conditions",
-      title: "Conditions",
-      description: "What everyone helping {{name}} should know.",
+      description:
+        "Doctors, pharmacies, family, neighbors. A name is enough. A phone number makes them one tap to call.",
     },
     medications: {
       label: "Medications",
-      title: "Medications",
-      description: "What {{name}} takes, and when.",
-    },
-    period: {
-      label: "Care period",
-      title: "Where is {{name}}'s care happening?",
-      description: "At home, in a hospital or somewhere else.",
+      title: "What does {{name}} take?",
+      description: "Prescriptions, vitamins, anything from the drugstore. A name is enough to start.",
     },
   },
   progress: { label: "Setup steps", step: "Step {{at}} of {{total}}", done: "(done)" },
+  // The one foot button: while the step holds nothing, then the next step by name, or the last step's.
   frame: {
-    later: "Skip for now",
-    next: "Next",
+    skip: "Skip, add these any time",
     nextStep: "Next: {{step}}",
+    done: "Done",
   },
   // The steps' forms and what has been added.
-  add: { provider: "Add a contact", medication: "Add a medication", period: "Add a care period" },
+  add: { provider: "Add a contact", medication: "Add a medication" },
+  // A step's scan button, which names what to point the camera at, and the rule between it and the form.
+  scanFirst: {
+    providers: "Scan a care team list",
+    medications: "Scan a label or a list",
+    orType: "or type one in",
+  },
   added: {
     title: "Added",
     providers: "Added contacts",
     medications: "Added medications",
     more: "and {{count}} more",
-  },
-  welcome: {
-    title: "Welcome to {{name}}'s care group",
-    invite: "Invite someone",
-    settings: "Group settings",
   },
   // The profile's two sections: Allergies (its lines are the medications' and the profile's) and Conditions.
   allergies: {

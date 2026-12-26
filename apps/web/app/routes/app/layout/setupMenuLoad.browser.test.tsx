@@ -89,7 +89,7 @@ test("a step done while it's held counts: the next open goes to the one after", 
   await closeMenu();
   await openMenu();
   await userEvent.click(page.getByRole("menuitem", { name: finish(), exact: true }));
-  await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
+  await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "medications"));
 });
 
 test("no longer an owner, they lose it", async () => {

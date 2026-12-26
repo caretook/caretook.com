@@ -76,12 +76,10 @@ export const memberNudgeOrder = (role: string | null | undefined): readonly Memb
   ...(isGroupRoleName(role) && !isEasyRole(role) ? [MEMBER_CONTACT] : []),
 ];
 
-/** Whether `pathname` is one of the group's setup or welcome pages (no nudge shows over them). */
+/** Whether `pathname` is one of the group's setup pages (no nudge shows over them). */
 export const onSetupPage = (pathname: string, groupId: string) => {
-  const home = groupHome(groupId);
-  return [`${home}/setup`, `${home}/welcome`].some(
-    (base) => pathname === base || pathname.startsWith(`${base}/`),
-  );
+  const base = `${groupHome(groupId)}/setup`;
+  return pathname === base || pathname.startsWith(`${base}/`);
 };
 
 export type SetupNudgeInput = Readonly<{

@@ -5,51 +5,40 @@ export default {
   ns: "setup",
   reviewed: false,
   text: {
-    meta: { setup: "Configuración inicial", welcome: "Te damos la bienvenida" },
+    meta: { setup: "Configuración inicial" },
     steps: {
       providers: {
         label: "Contactos",
         title: "¿Quién ayuda con el cuidado de {{name}}?",
         description:
-          "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
-      },
-      profile: {
-        label: "Afecciones",
-        title: "Afecciones",
-        description: "Lo que debe saber todo el que ayuda a {{name}}.",
+          "Médicos, farmacias, familia, vecinos. Con un nombre basta. Con un número de teléfono, llamarlos es un solo toque.",
       },
       medications: {
         label: "Medicamentos",
-        title: "Medicamentos",
-        description: "Lo que toma {{name}} y cuándo.",
-      },
-      period: {
-        label: "Período de cuidado",
-        title: "¿Dónde se está dando el cuidado de {{name}}?",
-        description: "En casa, en un hospital o en otro lugar.",
+        title: "¿Qué toma {{name}}?",
+        description: "Recetas, vitaminas, cualquier cosa de la farmacia. Con un nombre basta para empezar.",
       },
     },
     progress: { label: "Pasos de la configuración", step: "Paso {{at}} de {{total}}", done: "(listo)" },
     frame: {
-      later: "Omitir por ahora",
-      next: "Siguiente",
+      skip: "Omitir; agrégalos cuando quieras",
       nextStep: "Siguiente: {{step}}",
+      done: "Listo",
     },
     add: {
       provider: "Agregar un contacto",
       medication: "Agregar un medicamento",
-      period: "Agregar un período de cuidado",
+    },
+    scanFirst: {
+      providers: "Escanear una lista del equipo de cuidado",
+      medications: "Escanear una etiqueta o una lista",
+      orType: "o escribe uno",
     },
     added: {
       title: "Agregados",
       providers: "Contactos agregados",
       medications: "Medicamentos agregados",
       more: "y {{count}} más",
-    },
-    welcome: {
-      title: "Te damos la bienvenida al grupo de cuidado de {{name}}",
-      invite: "Invitar a alguien",
-      settings: "Ajustes del grupo",
     },
     allergies: {
       title: "Alergias",
