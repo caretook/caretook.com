@@ -6,7 +6,7 @@ import type { GuideAnswers, GuideAsker } from "./displayGuideRun";
 
 import { DISPLAY_FIELDS } from "@caretook/data/domain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { DisplayCamera } from "~/components/display-scan/DisplayCamera";
+import { DisplayCamera, WIDE_ROOM } from "~/components/display-scan/DisplayCamera";
 import { Button } from "~/components/ui";
 import { askPicture, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { cutToOutline, uprightJpeg } from "~/lib/scan/displayPicture";
@@ -28,8 +28,6 @@ import { GUIDE_SET } from "./displaySetNames";
 
 const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer", "scale"];
 
-/** How much room the wide cut leaves round the outline, in parts of its sides: the device's body in view. */
-const WIDE_ROOM = 1;
 /** The sharpness is measured on the cut drawn this wide at most, so it says the same of any camera. */
 const SHARP_WIDTH = 640;
 
