@@ -5,7 +5,7 @@ import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
-import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
+import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
 import {
   asDirections,
   asStrength,
@@ -1110,13 +1110,7 @@ const TIME_LEAD = new RegExp(
   "iu",
 );
 
-/** A salt as a Spanish list writes it. */
-const SALTS_ES = new Set(
-  "clorhidrato succinato tartrato besilato potasico sodico calcico sulfato maleato fumarato citrato acetato".split(
-    " ",
-  ),
-);
-const isSalt = (word: string) => isSaltOrSpelledRelease(word) || SALTS_ES.has(foldSearchText(word));
+const isSalt = (word: string) => isSaltOrSpelledRelease(word) || isSpanishSalt(word);
 const isNamePart = (word: string) => isRelease(word) || isSalt(word) || !!formOf(word);
 
 // ---------------------------------------------------------------------------
