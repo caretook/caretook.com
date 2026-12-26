@@ -261,7 +261,40 @@ describe("whether this phone can scan a device's screen", () => {
     expect(await missing()).toBe("off");
   });
 
-  it.each(["notReady", "build", "none"])("says nothing for %s, or where it can scan", async (why) => {
+  it("says the model is still being fetched, and asks the phone again when the app comes back into view", async () => {
+    // The page the app runs in, as far as the watcher needs it.
+    const view = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", view);
+    try {
+      phone.here = false;
+      phone.why = "notReady";
+      expect(await missing()).toBe("notReady");
+      expect(display.useDisplayKinds()).toEqual([]);
+      // The model arrived while the app was away: back in view, the scan is there with no restart.
+      phone.here = true;
+      view.dispatchEvent(new Event("visibilitychange"));
+      expect(await missing()).toBeNull();
+      expect(display.useDisplayKinds().length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("asks a phone that never will only once, however often the app comes back", async () => {
+    const view = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", view);
+    try {
+      phone.here = false;
+      expect(await missing()).toBe("unsupported");
+      phone.here = true;
+      view.dispatchEvent(new Event("visibilitychange"));
+      expect(await missing()).toBe("unsupported");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["build", "none"])("says nothing for %s, or where it can scan", async (why) => {
     phone.here = false;
     phone.why = why;
     expect(await missing()).toBeNull();

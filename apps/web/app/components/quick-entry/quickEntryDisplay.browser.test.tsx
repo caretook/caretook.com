@@ -34,11 +34,13 @@ const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
   reads: [] as ((said: DisplayRead) => void)[],
   seen: [] as unknown[],
+  /** Why this phone reads no device, where it says. */
+  missing: null as "unsupported" | "notReady" | null,
 }));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayKinds: () => phone.kinds,
-  useDisplayMissing: () => null,
+  useDisplayMissing: () => phone.missing,
   readDisplay: (_picture: Blob, options?: { seen?: unknown }) => {
     phone.seen.push(options?.seen);
     return new Promise<DisplayRead>((answer) => phone.reads.push(answer));
@@ -115,6 +117,7 @@ beforeEach(() => {
   dropDisplaysAside();
   phone.reads = [];
   phone.seen = [];
+  phone.missing = null;
 });
 
 test("a device's photo on Jot's scanner is a row there and, the scanner closed, in Jot's list; its tap opens the check and one Save saves it", async () => {
@@ -209,8 +212,25 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   await expect.poll(lines).toEqual(["medicationList"]);
 });
 
+test("a phone that reads no device says why where a device would be, first of the kinds, and still reads the rest (B-3725)", async () => {
+  phone.missing = "unsupported";
+  await open([]);
+  const tiles = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-scan-guide-kind]")].map(
+      (one) => `${one.dataset.scanGuideKind}${one.dataset.notOnPhone ? `:${one.dataset.notOnPhone}` : ""}`,
+    );
+  await expect.poll(() => tiles()[0]).toBe("device:unsupported");
+  expect(tiles().slice(1)).not.toContain("device");
+  expect(tiles().length).toBeGreaterThan(1);
+  // It only tells: the camera runs on for a label, a list or a report.
+  expect(document.querySelector("[data-scan-guide] button")).toBeNull();
+  expect(capture.running).toBe(true);
+});
+
 test("a phone that reads no device: a photo with no words is said to have none, and nothing is taken", async () => {
   await open([]);
+  // Where saying why helps no one (the website, Android, a switch off), no device is named at all.
+  expect(document.querySelector('[data-scan-guide-kind="device"]')).toBeNull();
   await wordless();
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);

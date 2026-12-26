@@ -47,7 +47,7 @@ import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
-import { useDisplayKinds } from "~/lib/scan/displayRead";
+import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
   canKeepPdf,
@@ -176,6 +176,8 @@ function Lines({
     ],
     [labelScan, labScan, readers],
   );
+  // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
+  const displayMissing = useDisplayMissing();
   // The scanner's opening screen: each kind it reads here. A list that takes one more.
   const guide = useMemo<GuideKind[]>(
     () => [
@@ -598,6 +600,7 @@ function Lines({
           loading={loading}
           device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
           guide={guide}
+          guideLacks={displayMissing ? { kind: "device", why: displayMissing } : undefined}
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>

@@ -29,6 +29,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
+import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
 import { ScanStartGuide } from "./ScanStartGuide";
 import { DoubtMark } from "./ScannedMark";
@@ -147,6 +148,8 @@ type Props<Kind extends string> = {
    * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
    */
   guide?: readonly GuideKind[];
+  /** A kind this phone can't scan, said in the guide where it would be, with why (`ScanStartGuide`). */
+  guideLacks?: { kind: GuideKind; why: NotOnPhoneWhy };
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -188,6 +191,7 @@ function Screen<Kind extends string>({
   another,
   device,
   guide,
+  guideLacks,
   onDone,
   onCancel,
 }: Props<Kind> & { canCapture: boolean }) {
@@ -896,7 +900,7 @@ function Screen<Kind extends string>({
                     ? // One quiet line says what the camera is for: no kind is asked.
                       note.kind !== "stopped" &&
                       (guides ? (
-                        <ScanStartGuide kinds={guide} />
+                        <ScanStartGuide kinds={guide} lacks={guideLacks} />
                       ) : (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}

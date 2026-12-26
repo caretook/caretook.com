@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-import { scan as scanText } from "@caretook/data/i18n";
+import type { NotOnPhoneWhy } from "~/components/ui";
+
+import { common, scan as scanText } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -72,17 +74,35 @@ const DRAWN: Record<GuideKind, ReactNode> = {
  * The scanner's opening screen (B-4045): under the picture, from the first moment, each kind it reads with a
  * small drawing, its name and one line of how. Gone once something is seen. It only tells: no tile is a button,
  * for nothing is chosen before the camera sees it.
+ *
+ * `lacks`: a kind this phone can't scan, with why (B-3725): it keeps its place, first, its drawing faint, and in
+ * place of how to scan it the one shared line every such feature says (`common.phone`), with the way that does
+ * work here. A tester whose phone has no model sees why a device is not read, where it would be.
  */
-export function ScanStartGuide({ kinds }: { kinds: readonly GuideKind[] }) {
+export function ScanStartGuide({
+  kinds,
+  lacks,
+}: {
+  kinds: readonly GuideKind[];
+  lacks?: { kind: GuideKind; why: NotOnPhoneWhy };
+}) {
   const t = useText(scanText);
+  const phone = useText(common);
+  const why = lacks ? phone(`phone.${lacks.why}`) : "";
+  const shown = lacks ? [lacks.kind, ...kinds.filter((kind) => kind !== lacks.kind)] : kinds;
   return (
     <ul className="space-y-3 max-[40rem]:space-y-2" data-scan-guide="">
-      {kinds.map((kind) => (
-        <li key={kind} className="flex items-start gap-3" data-scan-guide-kind={kind}>
+      {shown.map((kind) => (
+        <li
+          key={kind}
+          className="flex items-start gap-3"
+          data-scan-guide-kind={kind}
+          data-not-on-phone={kind === lacks?.kind ? lacks.why : undefined}
+        >
           <svg
             aria-hidden="true"
             viewBox="-110 -110 220 220"
-            className="bg-base-200 rounded-field size-13 shrink-0 p-1"
+            className={`bg-base-200 rounded-field size-13 shrink-0 p-1 ${kind === lacks?.kind ? "opacity-50" : ""}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="6"
@@ -93,7 +113,11 @@ export function ScanStartGuide({ kinds }: { kinds: readonly GuideKind[] }) {
           </svg>
           <div className="min-w-0">
             <p className="text-lg leading-6 font-bold">{t(`kind.guide.${kind}.name`)}</p>
-            <p className="leading-snug">{t(`kind.guide.${kind}.how`)}</p>
+            <p className="leading-snug">
+              {kind === lacks?.kind
+                ? `${why}${why.endsWith(".") ? "" : "."} ${t("kind.guide.typed")}`
+                : t(`kind.guide.${kind}.how`)}
+            </p>
           </div>
         </li>
       ))}

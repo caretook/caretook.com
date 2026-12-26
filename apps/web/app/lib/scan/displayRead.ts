@@ -110,18 +110,29 @@ export function namedAs(
   return { kind, answers: read.answers, named: nameDisplay(kind, read.answers) };
 }
 
-/** Whether the phone's own model is here, and why not: asked once, `undefined` until it has answered. */
+/**
+ * Whether the phone's own model is here, and why not: asked once, `undefined` until it has answered. Asked again
+ * each time the app comes back into view while the answer is one the person or the phone can change meanwhile
+ * (Apple Intelligence switched off, its model still being fetched), so the scan is there without a restart.
+ */
 let here: DisplayModel | undefined;
 let asked = false;
 const watchers = new Set<() => void>();
+const askModel = () =>
+  void displayModel().then((model) => {
+    here = model;
+    for (const one of watchers) one();
+  });
+const mayChange = () => !!here && !here.model && (here.why === "off" || here.why === "notReady");
 const watchModel = (watcher: () => void) => {
   watchers.add(watcher);
   if (!asked) {
     asked = true;
-    void displayModel().then((model) => {
-      here = model;
-      for (const one of watchers) one();
-    });
+    askModel();
+    if (typeof document !== "undefined")
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && mayChange()) askModel();
+      });
   }
   return () => void watchers.delete(watcher);
 };
@@ -174,15 +185,16 @@ export const useCanScanDisplay = (): boolean => useDisplayKinds().length > 0;
 
 /**
  * Why this iPhone can't scan a device's screen, where saying so helps a person: `update` (a newer iOS has the
- * model), `unsupported` (this phone never will) or `off` (it can, and Apple Intelligence is switched off).
- * Nothing where it can, where no kind is switched on, on Android and the web, and where the model is still on
- * its way. It is asked of the phone
- * each time the app opens and kept nowhere.
+ * model), `unsupported` (this phone never will), `off` (it can, and Apple Intelligence is switched off) or `notReady`
+ * (it can, and the phone is still fetching the model). Nothing where it can, where no kind is switched on, on
+ * Android and the web, and in an app built without the model. It is asked of the phone each time the app
+ * opens and kept nowhere.
  */
-export function useDisplayMissing(): "update" | "unsupported" | "off" | null {
+export type DisplayMissing = "update" | "unsupported" | "off" | "notReady";
+export function useDisplayMissing(): DisplayMissing | null {
   const switched = useSwitched().length > 0;
   const model = useModel();
   if (!switched || !model || model.model) return null;
-  if (model.why === "off") return "off";
+  if (model.why === "off" || model.why === "notReady") return model.why;
   return model.why === "system" ? "update" : model.why === "phone" ? "unsupported" : null;
 }
