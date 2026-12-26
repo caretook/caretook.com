@@ -128,6 +128,43 @@ test("it stays open for one device after another: one small outline whatever the
   expect(onDone).toHaveBeenCalledOnce();
 });
 
+test("a photo still on its way is dropped by Cancel, and Done waits for it", async () => {
+  onPhone();
+  const onPhoto = vi.fn<(picture: Blob) => void>();
+  const onDone = vi.fn();
+  /** A camera whose still waits; the tap is made, and `come` lets the still through. */
+  const tapped = async (onCancel: () => void) => {
+    let come = () => {};
+    capture.photoWait = new Promise<void>((done) => (come = done));
+    const screen = await render(
+      <DisplayCamera
+        strip={<button type="button">The photos so far</button>}
+        onPhoto={onPhoto}
+        onDone={onDone}
+        onCancel={onCancel}
+      />,
+    );
+    await expect.element(button("Take a photo")).toBeEnabled();
+    await button("Take a photo").click();
+    return { come, screen };
+  };
+  const shown: { close?: () => void } = {};
+  const cancelled = await tapped(() => shown.close?.());
+  shown.close = () => void cancelled.screen.unmount();
+  await button("Cancel").click();
+  cancelled.come();
+  await expect.poll(() => capture.photosGiven).toBe(1);
+
+  const { come } = await tapped(() => {});
+  // Neither way on to the check can be taken while the photo is coming.
+  await expect.element(button("Done")).toBeDisabled();
+  expect(button("The photos so far").element().closest("[inert]")).not.toBeNull();
+  come();
+  await expect.element(button("Done")).toBeEnabled();
+  // Only this one: the cancelled one, long since come, went nowhere.
+  expect(onPhoto).toHaveBeenCalledOnce();
+});
+
 test("each device this phone reads is drawn in the outline, once round, and none after the first photo", async () => {
   onPhone();
   const examples = () =>

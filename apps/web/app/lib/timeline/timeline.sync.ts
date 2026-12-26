@@ -596,54 +596,63 @@ export const createEntry = async (
   input: unknown,
   id: string = crypto.randomUUID(),
 ): Promise<ActionResult> => {
+  const { row: _row, ...said } = await createEntries(db, groupId, [{ input, id }]);
+  return said;
+};
+
+/**
+ * Add several entries on this device in one local write: all of them or none, with nothing to take back when one
+ * is refused or the write fails. `row` of a refusal: which entry.
+ */
+export const createEntries = async (
+  db: SyncDb,
+  groupId: string,
+  entries: readonly { input: unknown; id: string }[],
+): Promise<ActionResult & { row?: number }> => {
   const group = await groupFor(db, groupId);
   if (!isLoggerRole(group?.role)) return forbidden;
   if (!group?.recipient) return { ok: false, error: "This care group has no care recipient yet", issues: [] };
 
-  const parsed = timelineEntryContentZSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  // An Easy helper logs notes, events, symptoms, vitals and doses only.
-  if (!canLogEntry(group.role, parsed.data.kind, parsed.data)) return forbidden;
-  const future = futureRefusal(parsed.data.kind, parsed.data.occurredAt);
-  if (future) return future;
+  const contents: { id: string; content: TimelineEntryContent }[] = [];
+  for (const [row, { input, id }] of entries.entries()) {
+    const parsed = timelineEntryContentZSchema.safeParse(input);
+    if (!parsed.success) return { ...invalid(parsed.error), row };
+    // An Easy helper logs notes, events, symptoms, vitals and doses only.
+    if (!canLogEntry(group.role, parsed.data.kind, parsed.data)) return { ...forbidden, row };
+    const future = futureRefusal(parsed.data.kind, parsed.data.occurredAt);
+    if (future) return { ...future, row };
+    contents.push({ id, content: parsed.data });
+  }
 
   const now = nowTimestamp();
-  const content = parsed.data;
   const recipientId = group.recipient.id;
-  // A symptom's name joins the catalog in the same write, when it's new; a
-  // deleted name saves as its replacement.
   await db.drizzle.transaction(async (tx) => {
-    const symptom =
-      content.kind === "symptom" && isSymptomDetails(content.details)
-        ? await addSymptomTypeIn(tx, { groupId, name: content.details.name, userId: db.userId, now })
-        : null;
-    const stored = withSymptomName(content, symptom);
-    await tx.insert(timelineEntries).values({
-      id,
-      groupId,
-      recipientId,
-      kind: content.kind,
-      ...contentColumns(stored),
-      ...symptomTypeColumn(groupId, stored, symptom),
-      cancelledBy: content.cancelledAt ? db.userId : null,
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
+    for (const { id, content } of contents) {
+      // A symptom's name joins the catalog in the same write, when it's new; a
+      // deleted name saves as its replacement.
+      const symptom =
+        content.kind === "symptom" && isSymptomDetails(content.details)
+          ? await addSymptomTypeIn(tx, { groupId, name: content.details.name, userId: db.userId, now })
+          : null;
+      const stored = withSymptomName(content, symptom);
+      await tx.insert(timelineEntries).values({
+        id,
+        groupId,
+        recipientId,
+        kind: content.kind,
+        ...contentColumns(stored),
+        ...symptomTypeColumn(groupId, stored, symptom),
+        cancelledBy: content.cancelledAt ? db.userId : null,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: db.userId,
+        updatedBy: db.userId,
+      });
+    }
   });
   return { ok: true };
 };
-
-/** Whether an entry with this id stands on this device, not deleted. */
-export const entryStands = async (db: SyncDb, id: string): Promise<boolean> =>
-  (
-    await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
-      sql: "SELECT id FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
-      params: [id],
-    })
-  ).length > 0;
 
 const existingEntry = async (db: SyncDb, id: string) => {
   const rows = await readRows<EntryRow>(db, {

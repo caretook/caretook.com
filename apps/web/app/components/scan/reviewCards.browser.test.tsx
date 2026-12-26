@@ -138,6 +138,8 @@ test("a needed value not read stands as an empty box with its mark and reason, a
     .poll(() => card(0).querySelector('[data-scan-refused="low"]')?.textContent)
     .toBe("Low must be under Top.");
   await expect.element(button("Save")).toBeDisabled();
+  // Nor is the check left for another photo meanwhile: the refused value lives only in its box.
+  await expect.element(button("Take another")).toBeDisabled();
   await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "80");
   await expect.element(button("Save")).toBeEnabled();
   // Typed, it is no longer in doubt.

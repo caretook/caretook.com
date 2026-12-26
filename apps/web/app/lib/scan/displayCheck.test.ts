@@ -60,6 +60,12 @@ describe("what a checked row saves", () => {
   it("stores a temperature in Celsius by its size and a weight only with its unit", () => {
     expect(unitOf({ kind: "thermometer", temperature: "98.6" })).toBe("F");
     expect(unitOf({ kind: "thermometer", temperature: "37,1" })).toBe("C");
+    // A number typed over a misread one corrects its unit with it, whatever unit was read.
+    expect(unitOf({ kind: "thermometer", temperature: "37.1", unit: "F" })).toBe("C");
+    expect(
+      checkRefusal("temperature", "37.1", { kind: "thermometer", temperature: "37.1", unit: "F" }),
+    ).toBeNull();
+    expect(unitOf({ kind: "thermometer", unit: "F" })).toBe("F");
     const [warm] = checkReadings({ kind: "thermometer", temperature: "98.6" });
     expect(warm).toMatchObject({ type: "temperature" });
     expect((warm as { value: number }).value).toBeCloseTo(37, 5);

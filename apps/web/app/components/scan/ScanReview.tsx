@@ -987,7 +987,8 @@ export function ScanReview<Key extends string>({
             )}
             {cards && (
               <Button
-                disabled={saving}
+                // A refused value lives only in its box: leaving now would lose it, and the old number would stand.
+                disabled={saving || blocked.length > 0}
                 className={NARROW}
                 data-scan-another=""
                 onClick={() => {

@@ -88,14 +88,12 @@ export function DisplayCamera({
   const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
   const outline = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLInputElement>(null);
-  /** The camera is closed: a still that comes after is no one's, and is dropped. */
+  /** Cancel closed the camera: a still that comes after is no one's, and is dropped. Done waits for it instead. */
   const closed = useRef(false);
-  useEffect(() => {
-    closed.current = false;
-    return () => {
-      closed.current = true;
-    };
-  }, []);
+  const cancel = () => {
+    closed.current = true;
+    onCancel();
+  };
   const running = state === "running";
   const stopped = typeof state === "object";
   /** The phone keeps the camera from the app: its own camera screen would open on nothing. */
@@ -128,7 +126,7 @@ export function DisplayCamera({
   };
 
   return (
-    <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="display" onCancel={onCancel}>
+    <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="display" onCancel={cancel}>
       <div className="flex h-full flex-col landscape:flex-row">
         <div
           ref={windowRef}
@@ -172,7 +170,8 @@ export function DisplayCamera({
             <h2 id={titleId} className="text-lg font-semibold">
               {t("display.title")}
             </h2>
-            {strip}
+            {/* The way on to the check waits for a photo on its way: leaving stops the camera, and it would be lost. */}
+            {strip && <div inert={taking}>{strip}</div>}
             {stopped && (
               <div className="space-y-2">
                 <Message tone="error">
@@ -211,11 +210,11 @@ export function DisplayCamera({
               }}
             />
             {/* With Done there are three: on the narrowest phone each is a little less wide, so they share the row. */}
-            <Button className={onDone ? NARROW : undefined} onClick={onCancel}>
+            <Button className={onDone ? NARROW : undefined} onClick={cancel}>
               {t("cancel")}
             </Button>
             {onDone && (
-              <Button className={NARROW} data-display-done="" onClick={onDone}>
+              <Button className={NARROW} data-display-done="" disabled={taking} onClick={onDone}>
                 {t("display.check")}
               </Button>
             )}

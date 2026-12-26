@@ -97,6 +97,7 @@ test("two devices are two quick photos, checked together while one still reads, 
   const device = await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
   await expect.element(button("Take a photo")).toBeEnabled();
+  expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   // Nothing to check before a photo is taken.
   expect(button("Done").elements()).toHaveLength(0);
   await snap();

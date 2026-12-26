@@ -37,8 +37,7 @@ import { displayQueue } from "~/lib/scan/displayQueue";
 import { DisplayCamera } from "./DisplayCamera";
 
 /** One photo's checked reading: what it saves, and when the photo was taken. */
-/** `id`: the photo's own entry id, the same at every Save of it. */
-export type ScannedReading = { readings: VitalReading[]; at: number; id: string };
+export type ScannedReading = { readings: VitalReading[]; at: number };
 
 const RULES: ReviewRules<CheckKey> = { name: "kind", isHere: () => false, same: () => "" };
 
@@ -108,8 +107,6 @@ export function DisplayScan({
   /** Opened anew each time, so it takes the rows kept. */
   const [look, setLook] = useState(0);
   const made = useRef<string[]>([]);
-  /** Each photo's entry id, the same at every Save of it, so a Save tried again writes no reading twice. */
-  const entryIds = useRef(new Map<number, string>());
   /** The photos Cancel left, until its toast goes: `undone` once its Undo brought them back. */
   const dropped = useRef<{ undone: boolean } | null>(null);
   const strip = useRef<HTMLSpanElement>(null);
@@ -118,7 +115,6 @@ export function DisplayScan({
     queue.clear();
     for (const url of made.current) URL.revokeObjectURL(url);
     made.current = [];
-    entryIds.current.clear();
     dropped.current = null;
   };
   const forget = () => {
@@ -389,15 +385,10 @@ export function DisplayScan({
           keep={(rows) => setKept(rows)}
           save={(rows) =>
             save(
-              rows.map((row) => {
-                const photo = photoOf(row);
-                let id = photo && entryIds.current.get(photo.id);
-                if (!id) {
-                  id = crypto.randomUUID();
-                  if (photo) entryIds.current.set(photo.id, id);
-                }
-                return { readings: checkReadings(row.values), at: photo?.takenAt ?? Date.now(), id };
-              }),
+              rows.map((row) => ({
+                readings: checkReadings(row.values),
+                at: photoOf(row)?.takenAt ?? Date.now(),
+              })),
             )
           }
           onSaved={(saved) => {

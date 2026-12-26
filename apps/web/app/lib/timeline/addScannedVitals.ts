@@ -6,47 +6,43 @@ import { recordAction } from "../app-shell/recentActions";
 import { removeEntries } from "../assistant/quickEntry.sync";
 import { localTimeZone } from "../core/format";
 import { textOf } from "../i18n/text";
-import { createEntry, entryStands } from "./timeline.sync";
+import { errorKind } from "../scan/barcode";
+import { createEntries } from "./timeline.sync";
 
 /**
  * Adds the checked readings of scanned devices (`DisplayScan`) as vital entries: one a photo, at the time its
- * photo was taken, all or none. One action with its Undo takes them all back. `row` of a refusal: which reading.
- *
- * `id` is a photo's own entry id, the same at every Save of that photo. When one photo's write fails, the ones
- * written before it are taken back; if that fails too they stand, and the next Save finds each by its id and
- * leaves it be, so no reading is written twice.
+ * photo was taken, all or none in one write on the device, so a Save that fails leaves nothing behind and is
+ * tried again whole. One action with its Undo takes them all back. `row` of a refusal: which reading.
  */
 export async function addScannedVitals(
   db: SyncDb,
   groupId: string,
-  photos: readonly { readings: VitalReading[]; at: number; id?: string }[],
+  photos: readonly { readings: VitalReading[]; at: number }[],
 ): Promise<{ ok: true } | { failed: string; row?: number }> {
   const said = textOf(scan);
-  const written: string[] = [];
-  const undo = () => removeEntries(db, written);
-  for (const [row, { readings, at, id = crypto.randomUUID() }] of photos.entries()) {
-    if (await entryStands(db, id).catch(() => false)) {
-      written.push(id);
-      continue;
-    }
-    const saved = await createEntry(
-      db,
-      groupId,
-      {
-        kind: "vital",
-        occurredAt: new Date(at).toISOString(),
-        timeZone: localTimeZone(),
-        details: { readings },
-      },
-      id,
-    ).catch(() => ({ ok: false as const }));
-    if (!saved.ok) {
-      // Not taken back (it threw, or was refused): they stand under their ids, for the next Save to find.
-      if (written.length) await undo().catch(() => null);
-      return { failed: said("review.refused"), row };
-    }
-    written.push(id);
+  const entries = photos.map(({ readings, at }) => ({
+    id: crypto.randomUUID(),
+    input: {
+      kind: "vital",
+      occurredAt: new Date(at).toISOString(),
+      timeZone: localTimeZone(),
+      details: { readings },
+    },
+  }));
+  let saved: Awaited<ReturnType<typeof createEntries>>;
+  try {
+    saved = await createEntries(db, groupId, entries);
+  } catch (error) {
+    // The one write failed whole: nothing was written. Told apart from a refusal here; the person sees the same.
+    console.warn("Scanned readings weren't written", errorKind(error));
+    return { failed: said("review.refused") };
   }
-  recordAction({ groupId, label: said("display.saved", { count: written.length }), undo });
+  if (!saved.ok) return { failed: said("review.refused"), row: saved.row };
+  const ids = entries.map((entry) => entry.id);
+  recordAction({
+    groupId,
+    label: said("display.saved", { count: ids.length }),
+    undo: () => removeEntries(db, ids),
+  });
   return { ok: true };
 }

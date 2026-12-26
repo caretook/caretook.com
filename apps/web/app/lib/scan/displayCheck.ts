@@ -67,16 +67,18 @@ export const numberOf = (text: string | undefined): number | undefined => {
 
 const UNITS: readonly DisplayUnit[] = ["C", "F", "lb", "kg"];
 /**
- * The unit a row's number is in: the one read or picked; a temperature's else by its size (no body is 60 in
- * both). A weight's is never guessed.
+ * The unit a row's number is in: a temperature's by its size (no body is 60 in both), a weight's the one read or
+ * picked, never guessed.
  */
 export const unitOf = (values: CheckValues): DisplayUnit | undefined => {
   const said = UNITS.find((unit) => unit === values.unit);
   const kind = kindOf(values);
   if (kind === "thermometer") {
-    if (said === "C" || said === "F") return said;
+    // The number's size says it wherever there is a number, so a corrected number corrects its unit too (a read
+    // 97.1 °F typed over as 37.1 is °C); the unit read stands only for a row with no number yet.
     const degrees = numberOf(values.temperature);
-    return degrees === undefined ? undefined : degrees >= 60 ? "F" : "C";
+    if (degrees !== undefined) return degrees >= 60 ? "F" : "C";
+    return said === "C" || said === "F" ? said : undefined;
   }
   return kind === "scale" && (said === "lb" || said === "kg") ? said : undefined;
 };
