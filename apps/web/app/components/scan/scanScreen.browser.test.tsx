@@ -808,6 +808,9 @@ describe("where devices are read too", () => {
     expect(alert()).toBeUndefined();
     // The camera, which gave way to the photo, is on again by itself.
     await expect.poll(() => capture.running).toBe(true);
+    // The line in the picture is the device's from then on: the next thing snapped is most likely another.
+    const line = () => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent;
+    await expect.poll(line).toContain("device");
     // A device's own few words place nothing either.
     capture.still = {
       ...textOf({ lines: [{ text: "SYS 128" }, { text: "DIA 82" }] }),
