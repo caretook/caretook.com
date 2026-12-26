@@ -13,10 +13,14 @@ export const directionsWordsOf = (words: ScanWords): ReadonlySet<string> =>
  */
 export const DIRECTIONS_WORDS: ReadonlySet<string> = directionsWordsOf(ALL_WORDS);
 
-const HANDLED = "crush|chew|split|break|open|cut|triturar|masticar|partir|romper|abrir|cortar";
+const HANDLED_EN = "crush|chew|split|break|open|cut";
+const HANDLED_ES = "triturar|masticar|partir|romper|abrir|cortar";
 /**
  * How a tablet is not to be handled, or that it is swallowed whole, as a pattern's source ("do not crush or
  * chew", "Never crush", "No triturar", "swallow whole"). The one place for these words: such a caution is no
- * word of how often, so a list's line of it ends the directions and the proposed time reads past it.
+ * word of how often, so a list's line of it ends the directions and the proposed time reads past it. "No" forbids
+ * in Spanish only: before an English word it says something else ("no open sores").
  */
-export const HANDLING_CAUTION = `(?:do not|don['’]?t|never|no)\\s+(?:${HANDLED})(?:\\s+(?:or|o|ni)\\s+(?:${HANDLED}))?|swallow whole|tragar? enter[ao]s?`;
+export const HANDLING_CAUTION =
+  `(?:do not|don['’]?t|never)\\s+(?:${HANDLED_EN})(?:\\s+or\\s+(?:${HANDLED_EN}))?|` +
+  `(?:no|nunca)\\s+(?:${HANDLED_ES})(?:\\s+(?:o|ni)\\s+(?:${HANDLED_ES}))?|swallow whole|tragar? enter[ao]s?`;
