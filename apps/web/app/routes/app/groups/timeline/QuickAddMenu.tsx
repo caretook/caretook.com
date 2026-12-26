@@ -119,10 +119,12 @@ export function QuickAddMenu({
       <Plus className={ICON} aria-hidden="true" />
     </Menu>
   );
-  if (!today || !displayKinds.length) return menu();
+  if (!today) return menu();
+  // Today's menu always stands in the scan, with or without a kind to read: the phone says what it reads a
+  // moment after the page opens, and a menu drawn anew then would close under the finger that opened it.
   return (
     <DisplayScan kinds={displayKinds} save={(readings) => addScannedVitals(getSync(), groupId, readings)}>
-      {(open) => menu(open)}
+      {(open) => menu(displayKinds.length ? open : undefined)}
     </DisplayScan>
   );
 }
