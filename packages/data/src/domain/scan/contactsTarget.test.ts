@@ -87,6 +87,10 @@ describe("contactsTarget", () => {
       name: "Robin Example",
       specialty: null,
       phone: "555-555-0150",
+      phoneLabel: null,
+      phone2: null,
+      phone2Label: null,
+      email: null,
       address: null,
       placeName: null,
     });
@@ -134,20 +138,161 @@ describe("a contact's lines", () => {
     expect(one("Mental Health", "Urgent Care", "Lab Results", "Medical Record Number: 5550100")).toEqual([]);
   });
 
-  it("keeps the first of two phones and doubts the row, and tells a fax by the word before it", () => {
+  it("keeps two phones with their labels, and tells a fax by the word before it", () => {
     expect(one("Dr. Lark", "P: 555-555-0100 F: 555-555-0199")).toEqual([
       { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: null },
     ]);
     expect(one("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([
-      { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: "unsure" },
+      {
+        values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100", phone2: "555-555-0105" },
+        doubt: null,
+      },
     ]);
+  });
+
+  /** A second contact, so that the text is a page and no card. */
+  const NEXT = ["Dev Okafor, NP", "555-555-0142"];
+
+  it("doubts a third number, or a second one apart from the first, on a page of several contacts only", () => {
+    const beside = ["Dr. Lark", "Office 555-555-0100", "Fax 555-555-0199", "Cell 555-555-0105"];
+    const third = [...beside, "555-555-0106"];
+    const apart = ["Dr. Lark", "555-555-0100", "100 Example St", "Nights: 555-555-0105", "555-555-0106"];
+    const two = { phone: "555-555-0100", phone2: "555-555-0105" };
+    expect(one(...beside, ...NEXT)[0]).toMatchObject({ values: two, doubt: null });
+    expect(one(...third, ...NEXT)[0]).toMatchObject({ values: two, doubt: "unsure" });
+    expect(rowsOf(typed(...third, ...NEXT))[0]).toMatchObject({
+      reading: { unsure: ["phone2"] },
+      byField: true,
+    });
+    expect(one(...third)).toMatchObject([{ values: two, doubt: null }]);
+    const far = apart.filter((line) => !line.startsWith("Nights"));
+    expect(one(...far, ...NEXT)[0]).toMatchObject({
+      values: { phone: "555-555-0100", phone2: "555-555-0106" },
+      doubt: "unsure",
+    });
+    expect(one(...far)).toMatchObject([{ values: { phone2: "555-555-0106" }, doubt: null }]);
+  });
+
+  it("gives no second number or email that follows somebody else's name", () => {
+    for (const theirs of [
+      ["Robin Example", "555-555-0150"],
+      ["Robin Example 555-555-0150"],
+      ["Daughter: Robin", "555-555-0150"],
+    ])
+      expect(one("Dr. Lark", "555-555-0100", ...theirs, "robin@page.example")).toEqual([
+        { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: "unsure" },
+      ]);
+  });
+
+  it("keeps a card's email and second number under a title no list has, the row in doubt", () => {
+    expect(
+      one("Dr. Lark", "Wellness Outreach Lead", "555-555-0100", "Cell 555-555-0105", "lark@maple.example"),
+    ).toMatchObject([{ values: { phone2: "555-555-0105", email: "lark@maple.example" }, doubt: "unsure" }]);
+  });
+
+  it("keeps the words a number stands beside as its label, wherever they stand", () => {
+    const labels = (...lines: string[]) => {
+      const { doubt, values } = one("Dr. Lark", "Cardiology", ...lines)[0]!;
+      return [values.phoneLabel, values.phone2Label, values.specialty, doubt];
+    };
+    for (const second of [
+      ["Nurse line: 555-555-0105"],
+      ["Nurse line 555-555-0105"],
+      ["Reception: 555-555-0105"],
+      ["Front desk", "555-555-0105"],
+    ])
+      expect(labels("Office: 555-555-0100", ...second)).toEqual([
+        "Office",
+        second[0]!.replace(/:?( 555.*)?$/, ""),
+        "Cardiology",
+        null,
+      ]);
+    expect(labels("555-555-0100 office 555-555-0105 (mobile)").slice(0, 2)).toEqual(["office", "mobile"]);
+    expect(labels("555-555-0100 (office) 555-555-0105 (mobile)").slice(0, 2)).toEqual(["office", "mobile"]);
+    // A pharmacy's own kind before its number is no label of it.
+    expect(one("Lark Family Pharmacy", "Pharmacy: 555-555-0100")[0]?.values).not.toHaveProperty("phoneLabel");
+    for (const fax of ["Fx 555-555-0199", "Efax: 555-555-0199", "555-555-0199 e-fax"])
+      expect(one("Dr. Lark", "555-555-0100", fax)[0]).toEqual({
+        values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" },
+        doubt: null,
+      });
+  });
+
+  it("takes a table's rows for contacts of their own, however few: a third number leaves its row in doubt", () => {
+    const rows = rowsOf([
+      at(0, 0, "Name"),
+      at(300, 0, "Phone"),
+      at(0, 1, "Dr. Mira Lark"),
+      at(300, 1, "555-555-0100, 555-555-0105, 555-555-0106"),
+      at(0, 2, "Maple Example Pharmacy"),
+      at(300, 2, "555-555-0111"),
+    ]);
+    expect(rows.map(({ doubt }) => doubt)).toEqual(["unsure", undefined]);
+  });
+
+  it("fills an email, and no website and no address in a sentence", () => {
+    const email = (...lines: string[]) => one("Dr. Lark", "Cardiology", ...lines)[0]?.values.email ?? null;
+    expect(email("lark@maple.example")).toBe("lark@maple.example");
+    expect(email("E: lark@maple.example")).toBe("lark@maple.example");
+    expect(email("555-555-0100 | lark@maple.example | www.maple.example")).toBe("lark@maple.example");
+    expect(email("www.maple.example")).toBeNull();
+    expect(email("For records write to desk@maple.example")).toBeNull();
+  });
+
+  it("takes plain running words for a slogan, but not a note, and not capital words", () => {
+    const doubt = (line: string) => one("Dr. Lark", "Cardiology", line, "555-555-0100")[0]?.doubt;
+    for (const line of [
+      "Caring for every beat",
+      "Your heart, our focus",
+      "Cardiology for every family",
+      "Quality cardiology close to home",
+    ])
+      expect(one("Dr. Lark", "Cardiology", line, "555-555-0100")).toMatchObject([
+        { values: { specialty: "Cardiology" }, doubt: null },
+      ]);
+    // A slogan that names the only specialty isn't taken for it, and a specialty in small letters still is.
+    expect(one("Dr. Lark", "Trusted family medicine", "555-555-0100")[0]).toEqual({
+      values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" },
+      doubt: "unsure",
+    });
+    for (const line of ["Family medicine", "Breast oncology", "Memory care nurse"])
+      expect(one("Dr. Lark", line, "555-555-0100")).toMatchObject([
+        { values: { specialty: line }, doubt: null },
+      ]);
+    for (const line of ["No longer her doctor", "Moved to another town", "Robin Example", "Room 12 upstairs"])
+      expect(doubt(line)).toBe("unsure");
+  });
+
+  it("reads a title under a clinician's name by its ending, and no name and no practice", () => {
+    const said = (name: string, line: string) => {
+      const values = one(name, line, "555-555-0100")[0]?.values;
+      return [values?.specialty ?? null, values?.placeName ?? null];
+    };
+    expect(said("Lee Sample, DDS", "Cosmetic Dentistry")).toEqual(["Cosmetic Dentistry", null]);
+    expect(said("Lee Sample, DDS", "Prosthodontics")).toEqual(["Prosthodontics", null]);
+    expect(said("Lee Sample, DDS", "Lakeside Dentistry")).toEqual([null, "Lakeside Dentistry"]);
+    for (const line of ["Lakeside Prosthodontics", "Robin Avery", "Ana Bautista", "Sam Lindquist"])
+      expect(said("Lee Sample, DDS", line)).toEqual([null, null]);
+  });
+
+  it("takes the specialty said again with a name for the practice, and a kind of it for the specialty", () => {
+    const said = (...lines: string[]) => {
+      const values = one("Dr. Noor Example", ...lines, "555-555-0100")[0]?.values;
+      return [values?.specialty ?? null, values?.placeName ?? null];
+    };
+    expect(said("Neurologist", "Cedar Neurology")).toEqual(["Neurologist", "Cedar Neurology"]);
+    for (const [first, second] of [
+      ["Cardiologist", "Interventional Cardiology"],
+      ["Physical Therapist", "Certified Hand Therapist"],
+      ["Orthopedics", "Spine Surgery"],
+    ] as const)
+      expect(said(first, second)).toEqual([`${first}, ${second}`, null]);
   });
 
   it("names the value a row's doubt is about, and says when the doubt is all in it", () => {
     const of = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading, doubt, byField }) => [doubt, reading.unsure, byField]);
-    // A second phone, a specialty under a phone: the value is the doubt, and seeing to it settles the row.
-    expect(of("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([["unsure", ["phone"], true]]);
+    // A specialty under a phone: the value is the doubt, and seeing to it settles the row.
     expect(of("Mira Lark, MD", "555-555-0101", "Cardiology", "Dev Okafor, NP", "555-555-0142")).toEqual([
       ["unsure", ["specialty"], true],
       [undefined, [], undefined],
@@ -157,8 +302,8 @@ describe("a contact's lines", () => {
       ["unsure", [], undefined],
     ]);
     // Both: the value is named, and the row stays in doubt after it.
-    expect(of("Mira Lark, MD", "555-555-0101", "555-555-0105", "Robin Example")).toEqual([
-      ["unsure", ["phone"], undefined],
+    expect(of("Mira Lark, MD", "555-555-0101", "Cardiology", "Robin Example")).toEqual([
+      ["unsure", ["specialty"], undefined],
     ]);
   });
 
@@ -237,7 +382,10 @@ describe("a contact's lines", () => {
 
   it("tells a fax by the word after it too, and a role from a place by its words", () => {
     expect(one("Dr. Lark", "555-555-0100 (office)", "555-555-0199 (fax)")).toEqual([
-      { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: null },
+      {
+        values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100", phoneLabel: "office" },
+        doubt: null,
+      },
     ]);
     expect(one("Robin Example - Home Health Aide - 555-555-0150")).toEqual([
       {
@@ -309,8 +457,9 @@ describe("weighContacts", () => {
     ]);
   });
 
-  it("weighs a name alone as nothing", () => {
+  it("weighs a name alone as nothing, and one with an email as a contact", () => {
     expect(weighContacts(rowsOf(typed("Dr. Lark")))).toBe(0);
+    expect(weighContacts(rowsOf(typed("Dr. Lark", "lark@maple.example")))).toBe(1);
   });
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "weighs label %s as less than a label's own reading would",
@@ -319,11 +468,18 @@ describe("weighContacts", () => {
 });
 
 describe("a contact's phone is never lost in silence", () => {
-  type Told = { name?: string; phone: string | null; doubt: string | null; source: string[] };
+  type Told = {
+    name?: string;
+    phone: string | null;
+    phone2: string | null;
+    doubt: string | null;
+    source: string[];
+  };
   const told = (lines: readonly ScanLine[]): Told[] =>
     rowsOf(lines).map(({ reading: { values }, doubt, source }) => ({
       name: values.name,
       phone: values.phone ?? null,
+      phone2: values.phone2 ?? null,
       doubt: doubt ?? null,
       source: source.split("\n"),
     }));
@@ -346,7 +502,7 @@ describe("a contact's phone is never lost in silence", () => {
       (number) =>
         !rows.some(
           (row) =>
-            (row.phone !== null && digits(row.phone).startsWith(digits(number))) ||
+            [row.phone, row.phone2].some((phone) => phone && digits(phone).startsWith(digits(number))) ||
             (row.doubt !== null && row.source.some((line) => line.includes(number))),
         ),
     );
@@ -515,7 +671,7 @@ describe("a contact's phone is never lost in silence", () => {
 
   it("keeps a second number under one contact out of nobody's sight, and a fax out of everybody's", () => {
     for (const rows of both("Dr. Mira Lark, MD", "Cardiology", "(555) 555-0142", "(555) 555-0101")) {
-      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: "unsure" }]);
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", phone2: "(555) 555-0101", doubt: null }]);
       expect(rows[0]?.source).toContain("(555) 555-0101");
     }
     for (const rows of both("Dr. Mira Lark, MD", "Phone: (555) 555-0142", "", "", "Fax: (555) 555-0199"))

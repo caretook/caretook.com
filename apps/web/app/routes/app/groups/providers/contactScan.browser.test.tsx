@@ -52,8 +52,8 @@ const PAGE = [
 ].map((text) => ({ text }));
 
 const scanButton = () => page.getByRole("button", { name: "Scan", exact: true });
-const pickPhoto = async () => {
-  capture.still = { lines: PAGE, barcodes: [], pages: 1, pagesRead: 1 };
+const pickPhoto = async (lines = PAGE) => {
+  capture.still = { lines, barcodes: [], pages: 1, pagesRead: 1 };
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
@@ -242,6 +242,49 @@ describe("Scan on Add contact", () => {
         [],
       ),
     ).toHaveLength(1);
+  });
+
+  test("a business card comes ticked and is saved with both its phones, labelled, and its email", async () => {
+    const device = await openAdd();
+    await userEvent.click(scanButton());
+    await pickPhoto(
+      [
+        "Maple Heart Associates",
+        "Dev Okafor, NP",
+        "Cardiology",
+        "12 Placeholder Rd, Suite 300",
+        "Faketown, EX 00001",
+        "Office (555) 555-0142",
+        "Cell (555) 555-0143",
+        "Fax (555) 555-0197",
+        "dev@maple.example",
+        "Caring for every beat",
+      ].map((text) => ({ text })),
+    );
+    await expect.poll(reviewRows).toEqual([["ticked"]]);
+    const shown = (key: string) =>
+      document.querySelector(`[data-scan-review] [data-scan-value="${key}"]`)?.textContent;
+    expect(shown("phone")).toMatch(/Office.*\(555\) 555-0142/);
+    expect(shown("phone2")).toMatch(/Mobile.*\(555\) 555-0143/);
+    expect(shown("email")).toContain("dev@maple.example");
+    await userEvent.click(page.getByRole("button", { name: /^Edit Second phone/ }));
+    const review = page.elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!);
+    await expect.element(review.getByRole("textbox", { name: /^Second phone/ })).toBeVisible();
+    await expect.element(review.getByRole("textbox", { name: "Email" })).toBeVisible();
+
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
+    await expect
+      .poll(() => device.query("SELECT phones, email FROM provider WHERE name = 'Dev Okafor, NP'", []))
+      .toEqual([
+        {
+          phones: JSON.stringify([
+            { label: "Office", number: "(555) 555-0142" },
+            { label: "Mobile", number: "(555) 555-0143" },
+          ]),
+          email: "dev@maple.example",
+        },
+      ]);
+    expect(await worksAt(device)).toEqual(["Dev Okafor, NP at Maple Heart Associates"]);
   });
 
   test("a row fixed in place is saved as fixed, and a form with something typed stays open", async () => {

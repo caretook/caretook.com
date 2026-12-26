@@ -22,6 +22,10 @@ const contact = (name: string, more: Partial<ScannedContact> = {}): ScannedConta
   name,
   specialty: null,
   phone: null,
+  phoneLabel: null,
+  phone2: null,
+  phone2Label: null,
+  email: null,
   address: null,
   placeName: null,
   ...more,
@@ -65,6 +69,14 @@ describe("a page's rows", () => {
     ]);
     expect(row?.reading).toEqual({ values: { name: "Dr. Lark" }, unsure: ["phone"] });
     expect(acceptContact("phone", long)).toHaveLength(40);
+    const [labelled] = fitContacts([
+      {
+        reading: { values: { name: "Dr. Lark", phone: "555-555-0100", phoneLabel: long }, unsure: [] },
+        source: "Dr. Lark",
+      },
+    ]);
+    // A label has no line in the review to answer on: the number stays, in no doubt.
+    expect(labelled?.reading).toEqual({ values: { name: "Dr. Lark", phone: "555-555-0100" }, unsure: [] });
     expect(acceptContact("kind", "wizard")).toBe("");
     expect(acceptContact("kind", "lab")).toBe("lab");
   });
@@ -88,6 +100,27 @@ describe("planScannedContacts", () => {
     ]);
     expect(made.rows[1]?.content.phones).toEqual([{ label: "", number: "555-555-0142" }]);
     for (const row of made.rows) expect(providerContentZSchema.safeParse(row.content).success).toBe(true);
+  });
+
+  it("writes both phones in order under their usual labels, and the email", () => {
+    const [both, none] = plan(
+      contact("Dev Okafor, NP", {
+        phone: "555-555-0142",
+        phoneLabel: "O",
+        phone2: "555-555-0143",
+        phone2Label: "Direct",
+        email: " dev@maple.example ",
+      }),
+      contact("Dr. Lark"),
+    ).rows.map((row) => providerContentZSchema.parse(row.content));
+    expect(both).toMatchObject({
+      phones: [
+        { label: "Office", number: "555-555-0142" },
+        { label: "Direct", number: "555-555-0143" },
+      ],
+      email: "dev@maple.example",
+    });
+    expect(none).toMatchObject({ phones: [], email: null });
   });
 
   it("uses a place that is here, and a chosen row over one that is here", () => {

@@ -5,6 +5,7 @@ import type { ImportPlan } from "./providerImport";
 
 import { bareContactName, isContactKind, isPlaceContact, placeKindOf } from "@caretook/data/domain";
 import { canBeAt, isPlaceType, PROVIDER_LIMITS } from "@caretook/data/schema";
+import { phoneLabelFrom } from "./phoneLabels";
 import { foldName } from "./providerImport";
 
 // A scanned page's contacts on their way into the group: which are here
@@ -40,9 +41,16 @@ const LONGEST: Partial<Record<ContactField, number>> = {
   name: PROVIDER_LIMITS.name,
   specialty: PROVIDER_LIMITS.specialty,
   phone: PROVIDER_LIMITS.phoneNumber,
+  phoneLabel: PROVIDER_LIMITS.phoneLabel,
+  phone2: PROVIDER_LIMITS.phoneNumber,
+  phone2Label: PROVIDER_LIMITS.phoneLabel,
+  email: PROVIDER_LIMITS.email,
   address: PROVIDER_LIMITS.address,
   placeName: PROVIDER_LIMITS.name,
 };
+
+/** A number's label has no line of its own in the review: one left out is no question to answer. */
+const LABELS: readonly ContactField[] = ["phoneLabel", "phone2Label"];
 
 /** The rows as the review may hold them: a value longer than its field takes is left out and its field unsure. */
 export const fitContacts = (found: readonly ScanRow<ContactField>[]): ScanRow<ContactField>[] =>
@@ -53,18 +61,27 @@ export const fitContacts = (found: readonly ScanRow<ContactField>[]): ScanRow<Co
     if (!long.length) return row;
     const values = { ...row.reading.values };
     for (const key of long) delete values[key];
-    return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...long])] } };
+    const asked = long.filter((key) => !LABELS.includes(key));
+    return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...asked])] } };
   });
 
 /** A value typed into a row, as it is kept: no longer than its field, and a kind only if it is one. */
 export const acceptContact = (key: ContactField, value: string) =>
   key === "kind" ? (isContactKind(value) ? value : "") : value.slice(0, LONGEST[key] ?? Infinity);
 
+/** The numbers in the page's order, each under the label its printed words mean. */
+const phonesOf = (contact: ScannedContact) =>
+  [
+    { label: contact.phoneLabel, number: contact.phone },
+    { label: contact.phone2Label, number: contact.phone2 },
+  ].flatMap(({ label, number }) => (number ? [{ label: phoneLabelFrom(label ?? ""), number }] : []));
+
 const contentOf = (contact: ScannedContact): ProviderContentInput => ({
   type: contact.kind,
   name: contact.name,
   specialty: contact.specialty,
-  phones: contact.phone ? [{ label: "", number: contact.phone }] : [],
+  phones: phonesOf(contact),
+  email: contact.email?.trim() || null,
   address: contact.address,
 });
 
