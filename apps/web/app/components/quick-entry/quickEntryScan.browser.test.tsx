@@ -335,7 +335,8 @@ describe("Jot's lines", () => {
     expect(says()).toEqual(["Lisinopril 10 mg", "Medicine label"]);
     expect(review()).toBeNull();
     await userEvent.click(inLine("Check"));
-    await userEvent.click(await found(() => inReview("Add medication").query()));
+    // The group has it: its update is offered first, and adding a second stays.
+    await userEvent.click(await found(() => inReview("Add as a new one").query()));
     await expect.poll(lines).toEqual(["added"]);
     expect((await lisinopril()).length).toBe(before + 1);
     expect(heldScan()).toBeNull();
@@ -576,7 +577,7 @@ describe("Jot's lines", () => {
     await paste(WORDS.lines);
     await expect.poll(lines).toEqual(["note"]);
     await readAs("Contacts");
-    await expect.poll(() => says()[0]).toBe("No contacts found in this");
+    await expect.poll(() => says()[0]).toBe("No contacts found in this.");
     expect(says()[1]).toContain("It is still here as text.");
     await expect.element(inLine("Add as a note")).toBeVisible();
     await readAs("Note");
@@ -612,8 +613,8 @@ describe("Jot's lines", () => {
     await scanPage(TEAM);
     await expect.poll(lines).toEqual(["contacts"]);
     expect(says()).toEqual(["Contacts", "2 contacts"]);
-    await readAs("Medications");
-    await expect.poll(() => says()[0]).toBe("No medications found in this");
+    await readAs("Medication list");
+    await expect.poll(() => says()[0]).toBe("No medications found in this.");
     expect(capture.read).toEqual(["picture"]);
   });
 

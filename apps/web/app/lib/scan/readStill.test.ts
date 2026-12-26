@@ -2,7 +2,7 @@ import type { StillText } from "~/lib/native/textCapture";
 import type { WebPdf } from "./webPdf";
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { OWN_TEXT_WAIT_MS, stillFrom } from "./readStill";
+import { OWN_TEXT_WAIT_MS, rowsOf, stillFrom } from "./readStill";
 
 const own = vi.fn<(file: Blob) => Promise<WebPdf>>();
 const phone = vi.fn<(file: Blob) => Promise<{ text: StillText } | { failed: true }>>();
@@ -108,4 +108,27 @@ it("a reader that can't be had leaves the file to the phone's reader, and says w
     vi.doUnmock("./webPdf");
     vi.resetModules();
   }
+});
+
+it("asks for what a text only names when the page's rules read no row of their own, a line they offer or not", () => {
+  type Target = Parameters<typeof rowsOf>[0];
+  const made = (name: string, doubt?: "missed") =>
+    ({ reading: { values: { name }, unsure: [] }, source: name, ...(doubt && { doubt }) }) as ReturnType<
+      Target["readRows"]
+    >[number];
+  const target = (rows: string[], offered: string[], named: string[]) =>
+    ({
+      readRows: () => [...rows.map((name) => made(name)), ...offered.map((name) => made(name, "missed"))],
+      readMentions: () => named.map((name) => made(name)),
+    }) as unknown as Target;
+  const names = (from: Target) =>
+    rowsOf(from, { lines: [], barcodes: [] }).map((row) => row.reading.values.name);
+  // Only a line offered as a row: what the text names is still asked for, all of it.
+  expect(names(target([], ["Aspirin"], ["Lisinopril", "Metformin", "Aspirin"]))).toEqual([
+    "Lisinopril",
+    "Metformin",
+    "Aspirin",
+  ]);
+  // Nothing named either: the offered line stays.
+  expect(names(target([], ["Aspirin"], []))).toEqual(["Aspirin"]);
 });
