@@ -311,7 +311,10 @@ function Screen<Kind extends string>({
     ? words.how
     : showsExamples && example
       ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
-      : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+      : // After a device's photo the next is most likely another: its line, until something else is seen.
+        scan.kind === null && (device?.count ?? 0) > 0
+        ? t("kind.example.device")
+        : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -571,7 +574,10 @@ function Screen<Kind extends string>({
             className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running && !scan.resting && !scan.taken && (
-              <ScanOutline size={scan.kind === "page" ? "page" : "small"}>
+              <ScanOutline
+                size={scan.kind === "page" ? "page" : "small"}
+                ahead={showsExamples && example === "list"}
+              >
                 {showsExamples && (
                   <ScanExamples
                     kinds={drawn}
