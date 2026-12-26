@@ -15,7 +15,7 @@
 //   Email invites, from All the bells and whistles's Members page (member@, owner):
 //   5. A new address: the mail names the group and inviter (no health
 //      details); sign up with the email locked, consent, join as the role, and
-//      pass the welcome to the timeline, which syncs; Members shows who invited them; the used link says so.
+//      land on the timeline, which syncs; Members shows who invited them; the used link says so.
 //   6-7. An existing account signs in from the link and joins; signed in as
 //      someone else, the link offers Sign out; decline (signed out): declined
 //      for the inviter too.
@@ -624,10 +624,8 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   });
   await p.locator('[data-invite-form="accept"] input[name="consent"]').click();
   await button(p, "Join the care group").click();
-  await test.step("joining opens the group on its welcome, and its timeline syncs", async () => {
-    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/welcome`, { timeout: 60_000 });
-    await p.locator("[data-welcome-page] [data-welcome-next]").click();
-    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/timeline`);
+  await test.step("joining opens the group on its timeline, which syncs", async () => {
+    await p.waitForURL((u) => u.pathname === `/app/groups/${DEV_FAMILY}/timeline`, { timeout: 60_000 });
     await expect(p.locator('main ol > li a[href*="/entries/"]').first()).toBeVisible({ timeout: 60_000 });
   });
   const newbieId = psql(`SELECT id FROM "user" WHERE email = '${newbie}'`);
@@ -1105,14 +1103,18 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
     ).toBe("owner|1|1");
   });
 
-  await test.step("the confirmed link opens the new group on its setup pages; Later reaches its timeline", async () => {
+  await test.step("the confirmed link opens the new group on its setup; skipping it all reaches its timeline", async () => {
     const mail = await waitForMail(joiner, "verifyEmail");
     const link = mail.links.find((l) => l.includes("/verify-email?token="));
     await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
-    await p.waitForURL((u) => /\/setup\/contacts$/.test(u.pathname), { timeout: 45_000 });
-    await p.locator("[data-setup-later]").click();
+    await p.waitForURL((u) => /\/setup\/app$/.test(u.pathname), { timeout: 45_000 });
+    await p.locator("[data-app-push=before] [data-app-not-now]").click();
+    await p.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 45_000 });
+    await p.locator("[data-setup-page=providers] [data-setup-next=skip]").click();
+    await p.locator("[data-setup-page=medications] [data-setup-next=skip]").click();
+    await p.locator("[data-app-push=after] [data-app-not-now]").click();
     await p.waitForURL((u) => /\/timeline$/.test(u.pathname), { timeout: 45_000 });
   });
 

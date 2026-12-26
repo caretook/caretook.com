@@ -150,9 +150,7 @@ export default {
     nudge: {
       help: {
         providers: "¿Quieres agregar los contactos que ayudan con el cuidado de {{name}}?",
-        profile: "¿Quieres agregar las afecciones de {{name}}?",
         medications: "¿Quieres agregar los medicamentos de {{name}}?",
-        period: "¿Quieres indicar dónde se está cuidando a {{name}}?",
       },
       entry: "¿Quieres anotar tu primer registro con Jot?",
       invite: "¿Quieres invitar a alguien a ayudar con el cuidado de {{name}}?",

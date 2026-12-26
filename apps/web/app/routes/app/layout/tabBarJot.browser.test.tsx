@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { Button, clearToasts, toast } from "~/components/ui";
-import { SETUP_FLOW_STATE } from "~/lib/app-shell/setupFlow";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { rgba } from "@caretook/ui/test";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
@@ -242,15 +241,10 @@ describe("the Jot circle", () => {
   });
 
   // Not in the page at all, so at no width.
-  test("a setup page, a welcome page and a condition sheet opened from setup have no tab bar, spacer or Jot button", async () => {
+  test("a setup page has no tab bar, spacer or Jot button", async () => {
     const spacer = () => document.querySelector("[data-tab-bar-spacer]");
-    const places = [
-      { url: `${G}/setup/profile` },
-      { url: `${G}/welcome` },
-      { url: `${G}/profile/conditions/new`, state: SETUP_FLOW_STATE },
-    ];
-    for (const { url, state } of places) {
-      const view = await open({ url, state });
+    for (const url of [`${G}/setup/contacts`, `${G}/setup/app`]) {
+      const view = await open({ url });
       await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(bar(), `a tab bar at ${url}`).toBeNull();
       expect(spacer(), `a spacer at ${url}`).toBeNull();

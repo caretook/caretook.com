@@ -38,6 +38,19 @@ const shown = () => region().checkVisibility({ visibilityProperty: true });
 const seconds = (list: string) => list.split(",").map((s) => parseFloat(s));
 
 describe("Collapse", () => {
+  test("closed, a screen-reader-only label far down inside it adds no room to scroll", async () => {
+    await renderInRouter(
+      <div id="scroller" style={{ height: "100px", overflow: "auto" }}>
+        <Collapse open={false} id="notes">
+          <div style={{ height: "600px" }} />
+          <span className="sr-only">Phone type</span>
+        </Collapse>
+      </div>,
+    );
+    const scroller = document.getElementById("scroller")!;
+    expect(scroller.scrollHeight).toBe(scroller.clientHeight);
+  });
+
   test("open, its content is visible and takes focus; closed, it's out of the accessibility tree and Tab skips it", async () => {
     const { screen } = await renderInRouter(<Expander initial />);
     const toggle = screen.getByRole("button", { name: "Visit notes" });

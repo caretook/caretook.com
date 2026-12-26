@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { canDictate, hasCoarsePointer, type DictationNav } from "../assistant/canDictate";
 import { onDemo } from "../marketing/noindex";
+import { isIosAgent } from "./storeLinks";
 import { installListeners, installState, markInstalled, setInstall, STANDALONE_QUERY } from "./installWatch";
 
 export { STANDALONE_QUERY, watchInstall, type InstallPromptEvent } from "./installWatch";
@@ -45,8 +46,7 @@ const isChrome = ({ userAgent, brave, userAgentData }: InstallNav): boolean =>
   !brave &&
   (userAgentData?.brands?.some(({ brand }) => brand === "Google Chrome") ?? true);
 
-/** An iPhone's or iPad's, of a device that passes the mobile rule: a Mac that does is an iPad in desktop mode. */
-const isIos = ({ userAgent }: InstallNav): boolean => /iPhone|iPad|iPod|Macintosh/i.test(userAgent);
+const isIos = ({ userAgent }: InstallNav): boolean => isIosAgent(userAgent);
 
 const isSafari = ({ userAgent, brave }: InstallNav): boolean => SAFARI.test(userAgent) && !brave;
 

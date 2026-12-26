@@ -71,6 +71,9 @@ export default {
       hide: "Ocultar cada medicamento: {{pass}}",
     },
     form: {
+      moreDetails: "Más detalles",
+      typeClear: "Borrar<hidden> el tipo</hidden>",
+      typeRead: "Tipo: {{type}}",
       sections: "Secciones del medicamento",
       essentials: "Lo esencial",
       details: "Detalles",
@@ -110,6 +113,16 @@ export default {
         hint: "Busca farmacias",
         none: "Ninguna farmacia coincide",
       },
+    },
+    pills: {
+      title: "Cuándo se toma",
+      morning: "Mañana",
+      noon: "Mediodía",
+      evening: "Noche",
+      bedtime: "Al acostarse",
+      asNeeded: "Según se necesite",
+      help: "Elige las que correspondan. Las horas exactas se pueden fijar después.",
+      inDetails: "Cuándo se toma, según lo leyó el escaneo, está en Más detalles.",
     },
     schedule: {
       title: "Horario",

@@ -28,12 +28,14 @@ const cuff = (values: Record<string, number>): DisplayRead => ({
 const button = (name: string | RegExp) => page.getByRole("button", { name });
 const strip = () => document.querySelectorAll("[data-host-strip] [data-display-photo]").length;
 
+const another = vi.fn();
 const host = async (aside?: string) => {
   const saved: (readonly ScannedReading[])[] = [];
   const screen = await render(
     <DisplayScan
       kinds={KINDS}
       {...(aside && { aside })}
+      onAnother={another}
       save={(readings) => {
         saved.push(readings);
         return Promise.resolve({ ok: true });
@@ -60,6 +62,7 @@ const tapStrip = () => page.getByRole("button", { name: /Check the photos taken$
 
 beforeEach(() => {
   phone.reads = [];
+  another.mockClear();
   dropDisplaysAside();
 });
 
@@ -76,8 +79,10 @@ test("a place's own camera fills the same strip and check: no second camera, the
   // The strip's own tap opens the check as the place's Done does: over the place's camera (B-3966).
   await tapStrip();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(2);
-  // Take another goes back to the place's camera, not to a second one, and nothing is dropped.
+  // Take another goes back to the place's camera, not to a second one, and nothing is dropped; the place is
+  // told, to open its camera where it is down (B-3991).
   await button("Take another").click();
+  expect(another).toHaveBeenCalledOnce();
   await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
   expect(document.querySelector("[data-display-outline]")).toBeNull();
   expect(strip()).toBe(2);
