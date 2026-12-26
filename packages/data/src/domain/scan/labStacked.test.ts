@@ -660,3 +660,19 @@ describe("what the last reader found on ordinary pages, against the landed rules
     }
   });
 });
+
+it("'In Range | Out Of Range' beside a day's column of results ticks nothing: the half flags the row's own result only", () => {
+  const xs = [40, 244, 325, 406, 500];
+  const at = (y: number, ...cells: (string | null)[]) =>
+    cells.flatMap((text, i) => (text ? [line(xs[i]!, y, 9, text)] : []));
+  const rows = readLabReport(
+    page(
+      line(40, 20, 9, "Collected: 03/19/2026"),
+      ...at(50, "Test Name", "In Range", "Out Of Range", "Reference Range", "Jun 1, 2026"),
+      ...at(66, "Glucose", null, "134", "65-99 mg/dL", "90"),
+      ...at(80, "Sodium", "139", null, "135-146 mmol/L", "140"),
+    ),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+});

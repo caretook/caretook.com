@@ -756,8 +756,9 @@ const isDatesTable = (kinds: readonly Column[]) =>
 /**
  * A header that parts the result in two columns, "In Range" beside "Out Of Range": the value stands in one of
  * them, and which one says only what its flag says again. The two are one column of results, as wide as both.
+ * `joined` says which way round they stood: "In Range" first is the `usual` one.
  */
-const oneResult = (row: PageRow): PageRow => {
+const oneResult = (row: PageRow): { row: PageRow; joined?: "usual" | "flipped" } => {
   const heads = row.cells.map((cell) => foldHead(cell.text));
   const at = heads.findIndex(
     (head, i) => IN_RANGE_HEAD.test(head) && OUT_OF_RANGE_HEAD.test(heads[i + 1] ?? ""),
@@ -766,7 +767,7 @@ const oneResult = (row: PageRow): PageRow => {
     (head, i) => OUT_OF_RANGE_HEAD.test(head) && IN_RANGE_HEAD.test(heads[i + 1] ?? ""),
   );
   const first = at >= 0 ? at : flipped;
-  if (first < 0 || !row.places[first] || !row.places[first + 1]) return row;
+  if (first < 0 || !row.places[first] || !row.places[first + 1]) return { row };
   const [left, right] = [row.places[first], row.places[first + 1]!];
   const place = {
     top: Math.min(left.top, right.top),
@@ -780,17 +781,20 @@ const oneResult = (row: PageRow): PageRow => {
     ...row.cells.slice(first + 2),
   ];
   return {
-    ...row,
-    cells,
-    text: cells.map((cell) => cell.text).join(" "),
-    places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
+    row: {
+      ...row,
+      cells,
+      text: cells.map((cell) => cell.text).join(" "),
+      places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
+    },
+    joined: at >= 0 ? "usual" : "flipped",
   };
 };
 const IN_RANGE_HEAD = /^(?:in range|within range|dentro de rango)$/;
 const OUT_OF_RANGE_HEAD = /^(?:out of range|outside range|fuera de rango)$/;
 
 const tableOf = (printed: PageRow): Table | null => {
-  const row = oneResult(printed);
+  const { row, joined } = oneResult(printed);
   let columns = columnsOf(row, HEADS, isLabTable);
   let unnamed = false;
   if (!columns) {
@@ -809,14 +813,13 @@ const tableOf = (printed: PageRow): Table | null => {
   if (!columns) return null;
   // A result's column made of two, "In Range" then "Out Of Range", is how a common lab prints: read as one.
   // The odd ones are this reader's guess, filled and for a look: the two the other way round, or beside a
-  // result's column of the table's own.
-  if (row !== printed) {
-    const heads = printed.cells.map((cell) => foldHead(cell.text));
-    const usual = heads.some(
-      (head, i) => IN_RANGE_HEAD.test(head) && OUT_OF_RANGE_HEAD.test(heads[i + 1] ?? ""),
-    );
-    if (!usual || columns.filter(({ kind }) => kind === "result").length > 1) unnamed = true;
-  }
+  // result's column of the table's own, or of a day's: which half a value stood in flags the row's own
+  // result, and would flag a dated one beside it too.
+  if (
+    joined &&
+    (joined === "flipped" || columns.filter(({ kind }) => kind === "result" || kind === "date").length > 1)
+  )
+    unnamed = true;
   // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
   const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
   const dated = columns
