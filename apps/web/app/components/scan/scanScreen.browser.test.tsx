@@ -278,6 +278,7 @@ describe("the camera", () => {
     capture.refuses = "cameraDenied";
     await open();
     await expect.poll(alert).toContain("Caretook can't use the camera.");
+    expect(button("Open settings").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await button("Open settings").click();
     expect(capture.settingsOpened).toBe(1);
   });

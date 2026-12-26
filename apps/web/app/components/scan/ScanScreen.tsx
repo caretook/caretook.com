@@ -1133,7 +1133,7 @@ export function ScanStatus({
       <div className="space-y-2">
         <Message tone={note.why === "left" ? "info" : "error"}>{t(STOPPED[note.why])}</Message>
         {note.why === "cameraDenied" && (
-          <Button size="sm" onClick={() => void openPhoneSettings()}>
+          <Button className="min-h-11" onClick={() => void openPhoneSettings()}>
             {t("settings")}
           </Button>
         )}
