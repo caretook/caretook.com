@@ -61,6 +61,12 @@ export const scan = defineNamespace("scan", {
     // Where devices' screens are read too.
     forWhatDevice: "A device, a label, a list or report.",
     device: "Device",
+    // The line while an example drawing shows in the outline, naming what is drawn.
+    example: {
+      device: "A device: fill the outline with its screen",
+      bottle: "A bottle or label: fit it inside the outline",
+      list: "A list or report: fill the picture",
+    },
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
   },

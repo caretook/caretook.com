@@ -59,6 +59,12 @@ export default {
       // Where devices' screens are read too.
       forWhatDevice: "Un aparato, una etiqueta, una lista o un informe.",
       device: "Aparato",
+      // The line while an example drawing shows in the outline, naming what is drawn.
+      example: {
+        device: "Un aparato: llena el contorno con su pantalla",
+        bottle: "Un frasco o etiqueta: que quepa en el contorno",
+        list: "Una lista o informe: llena la imagen",
+      },
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },
