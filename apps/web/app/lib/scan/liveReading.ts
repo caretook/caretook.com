@@ -5,13 +5,10 @@ import type {
   Numbered,
   Reading,
   ScanBarcode,
-  ScanLine,
   ScanTarget,
   ScanText,
   Settled,
 } from "@caretook/data/domain";
-
-import type { Records } from "./twoRecords";
 
 import {
   cutEnds,
@@ -29,7 +26,6 @@ import {
   settledReading,
   withIds,
 } from "@caretook/data/domain";
-import { seeRecords, twoRecords } from "./twoRecords";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
@@ -63,16 +59,6 @@ export function liveReading<Key extends string>(
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
   let filled: Filled<Key> = {};
-  // What is in view now, apart from all gathered: whether it is another record than the one being read.
-  let view: readonly ScanLine[] = [];
-  let alone: Reading<Key> | null = null;
-  let records: Records<Key> = {};
-  /** The filled fields, those that tell a record in doubt when they are two records' (`twoRecords`). */
-  const filledNow = (): Reading<Key> => {
-    const reading = filledReading(filled);
-    const two = twoRecords(records, reading);
-    return two.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...two])] } : reading;
-  };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -85,8 +71,6 @@ export function liveReading<Key extends string>(
       // the whole label, then its other side.
       // The cut ends are told when filling first too: there they hold nothing back, and only mark a row's `edge`.
       numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
-      view = numbered.lines;
-      alone = null;
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
@@ -107,15 +91,13 @@ export function liveReading<Key extends string>(
         const fields = target.fields ?? [];
         const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
         filled = fill(filled, read, marks);
-        if (view.length)
-          records = seeRecords(records, fields, (alone ??= target.read({ lines: view, barcodes: [] })));
-        const reading = filledNow();
+        const reading = filledReading(filled);
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? filledNow() : finalReading(settled)),
+    final: () => (fillFirst ? filledReading(filled) : finalReading(settled)),
     text,
   };
 }

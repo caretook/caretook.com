@@ -156,11 +156,8 @@ const momentsOf = (recording: Pick<ScanRecording, "frames" | "reads">) =>
     // A frame and a read at one moment: the frame was there to be read.
   ].sort((a, b) => a.at - b.at || a.order - b.order);
 
-/** How long before its directions first read a front-first recording starts: the turn to them. */
-const FRONT_LEAD_MS = 1000;
-
 /**
- * The same bottle scanned from its front: what the camera saw from the moment the directions came is played first,
+ * The same bottle scanned from its front: what the camera saw from the frame that brought the directions is played first,
  * and what it saw before them after. Null where they never came, or were there from the start. Every kept scan
  * began at the refills and the number, so none shows on its own what a scan begun at the front does.
  */
@@ -169,24 +166,23 @@ export function frontFirst<Key extends string>(
   target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
 ): ScanRecording | null {
   const live = liveReading<Key>(target.knowsWord);
-  let came: number | null = null;
+  let from = 0;
+  let shown = 0;
   for (const { at, frame } of momentsOf(recording)) {
-    if (frame) live.see(frame.text, at);
-    else if ((live.read(target, at).values as Record<string, string>).directions !== undefined) {
-      came = at;
+    if (frame) {
+      live.see(frame.text, at);
+      shown = at;
+    } else if ((live.read(target, at).values as Record<string, string>).directions !== undefined) {
+      from = shown;
       break;
     }
   }
-  const from = came === null ? 0 : came - FRONT_LEAD_MS;
   if (from <= 0) return null;
   const end = Math.max(...recording.reads, ...recording.frames.map(({ at }) => at)) + 1;
   const turned = (at: number) => (at >= from ? at - from : at + end - from);
-  // The camera says only what changed: what stood in view at the start of the front is said again there.
-  const standing = recording.frames.filter(({ at }) => at < from).at(-1);
-  const frames = recording.frames.map((frame) => ({ ...frame, at: turned(frame.at) }));
   return {
     ...recording,
-    frames: [...(standing ? [{ ...standing, at: 0 }] : []), ...frames].sort((a, b) => a.at - b.at),
+    frames: recording.frames.map((frame) => ({ ...frame, at: turned(frame.at) })).sort((a, b) => a.at - b.at),
     reads: recording.reads.map(turned).sort((a, b) => a - b),
   };
 }

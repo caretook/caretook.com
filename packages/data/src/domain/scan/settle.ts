@@ -163,7 +163,7 @@ const rivalled = (said: Record<string, number>, stands: string) =>
  * misread date stood clean for 18 readings, and the right one for 42 after it).
  *
  * `marks`: the fields that tell one record from another (a medicine's name, its strength, its number). They are never
- * locked: a second bottle in view while the first is read must show a "?", not fill in what the first lacked.
+ * locked: a lock would hide a second bottle's, which `fill` can still give a "?" (not every one yet: B-4065).
  */
 export function fill<Key extends string>(
   state: Filled<Key>,
@@ -271,10 +271,6 @@ const keptChanging = (said: Record<string, number>, stands: string) =>
       !beginsNumber(stands, other) &&
       !beginsNumber(other, stands),
   );
-
-/** Whether two readings of a field may be one value: the same, or one a part of the other. */
-export const mayBeOne = (a: string, b: string) =>
-  same(a, b) || growsFrom(a, b) || growsFrom(b, a) || beginsNumber(a, b) || beginsNumber(b, a);
 
 /** The filled fields as a reading: none is unsure, and those in doubt say so, one read off the edge of view too. */
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {

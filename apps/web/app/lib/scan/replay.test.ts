@@ -316,10 +316,12 @@ describe("a bottle scanned from its front", () => {
 
   it("doesn't stop before the refills and the number, and stops once they are read", () => {
     const front = frontFirst(recorded(), target)!;
+    // It starts on the front itself, nothing of the number's side before it.
+    const [first, second] = front.frames;
+    expect(first).toMatchObject({ at: 0, text: { lines: [{ text: "LISINOPRIL 10 MG TABLET" }, {}] } });
     const { band, unread, neverShown, handed } = replayBand(front, target);
     expect(band).not.toBeNull();
-    // The other side comes after the front has stood for its second.
-    expect(band!.at).toBeGreaterThan(1000);
+    expect(band!.at).toBeGreaterThan(second!.at);
     expect({ unread, neverShown }).toEqual({ unread: [], neverShown: [] });
     expect(handed).toMatchObject({ rxNumber: "right", refillsLeft: "right" });
   });
