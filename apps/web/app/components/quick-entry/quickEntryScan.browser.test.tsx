@@ -20,9 +20,7 @@ import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
-vi.mock("@capacitor/app", () => ({
-  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
-}));
+vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
 vi.mock("capacitor-secure-storage-plugin", () => ({
   SecureStoragePlugin: {
     get: () => Promise.reject(new Error("Item with given key does not exist")),
@@ -948,8 +946,8 @@ describe("a label or a page", () => {
   // m405 (a): the stopped camera said "Start over" and showed no such button where one scan follows another.
   test("a camera that stopped has its Start over: before anything is seen, and with a bottle in hand", async () => {
     await start();
-    capture.end("left");
-    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
+    capture.end("failed");
+    await expect.element(page.getByText(/^The camera stopped/)).toBeVisible();
     await userEvent.click(inScan("Start over"));
     await expect.poll(() => capture.starts).toBe(2);
     await expect.poll(() => capture.running).toBe(true);

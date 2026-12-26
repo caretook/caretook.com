@@ -5,6 +5,7 @@ import { capture, onPhone } from "../../../test/standInCapture";
 import { DisplayCamera } from "./DisplayCamera";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
 
 // The camera for a device's screen, with a stand-in camera whose still is a drawn picture: the photo handed on
 // is the part the outline held, no device is asked for, and a camera that can't run is no dead end.
@@ -83,6 +84,45 @@ test("a live camera that gives no photo says so, and the next tap opens the phon
   await button("Take a photo").click();
   expect(opened).toHaveBeenCalledTimes(1);
   expect(onPhoto).not.toHaveBeenCalled();
+});
+
+test("the phone locked and unlocked, twice: the camera starts again by itself, and a photo it cut short is no fault", async () => {
+  onPhone();
+  const onPhoto = vi.fn();
+  await render(<DisplayCamera strip={<p data-strip="">So far</p>} onPhoto={onPhoto} onCancel={() => {}} />);
+  await expect.element(button("Take a photo")).toBeEnabled();
+  for (const time of [1, 2]) {
+    let come = () => {};
+    capture.photoWait = new Promise<void>((done) => (come = done));
+    await button("Take a photo").click();
+    await expect.poll(() => capture.photos).toBe(time * 2 - 1);
+    capture.leave();
+    come();
+    await expect.poll(outline).toBeNull();
+    capture.back();
+    await expect.poll(() => capture.starts).toBe(time + 1);
+    await expect.poll(outline).not.toBeNull();
+    expect(document.querySelector("[data-strip]")).not.toBeNull();
+    expect(page.getByText("Couldn't take the photo. Try again.").query()).toBeNull();
+    // The live camera takes the next one, not the phone's own.
+    capture.photoWait = null;
+    await expect.element(button("Take a photo")).toBeEnabled();
+    await button("Take a photo").click();
+    await expect.poll(() => onPhoto.mock.calls.length).toBe(time);
+  }
+});
+
+test("a camera that can't start again after a lock says so, with one button to try", async () => {
+  onPhone();
+  await render(<DisplayCamera onPhoto={() => {}} onCancel={() => {}} />);
+  await expect.poll(outline).not.toBeNull();
+  capture.refuses = "failed";
+  capture.leave();
+  capture.back();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  capture.refuses = null;
+  await button("Use the camera").click();
+  await expect.poll(outline).not.toBeNull();
 });
 
 test("it stays open for one device after another: one small outline whatever the device, Got it with a buzz, and Done", async () => {
