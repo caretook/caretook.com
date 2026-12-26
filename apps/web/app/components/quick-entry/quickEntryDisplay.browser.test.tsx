@@ -98,8 +98,10 @@ test("a device's photo on Jot's scanner waits in the strip, is checked over the 
 
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
-  // The check stands in the scanner's place: beside a running camera it would be hidden with the page.
+  // The check stands in the scanner's place, its camera stopped; and it is seen, though the camera ran behind
+  // a hidden page a moment before.
   expect(document.querySelector("[data-scan-screen]")).toBeNull();
+  await expect.element(page.getByRole("button", { name: /^Save/ })).toBeVisible();
   // Cancel goes back to the scanner with the photo kept.
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();

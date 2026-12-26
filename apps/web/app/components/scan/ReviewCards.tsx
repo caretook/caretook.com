@@ -200,7 +200,13 @@ export function CardItem<Key extends string>({
                           data-scan-box={key}
                           onChange={(e) => type(key, e.target.value)}
                           onBlur={() => leave(key)}
-                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return;
+                            // The check may stand inside a form (the vitals form's door): Enter ends the
+                            // typing here and submits nothing under it (B-3972).
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }}
                         />
                       ) : (
                         <button

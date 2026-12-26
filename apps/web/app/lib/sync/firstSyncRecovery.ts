@@ -58,6 +58,8 @@ export type FirstSyncActions = {
   reconnect: () => void;
   /** Takes the one automatic reload the guard allows (on native too: Try again's reload is what clears it there, B-3186). */
   mayReload: () => boolean;
+  /** After a refusal: how long until the guard allows a reload (null: it never will). */
+  reloadIn: () => number | null;
   reload: () => void;
 };
 
@@ -74,13 +76,20 @@ export const recoverFirstSync = (actions: FirstSyncActions) => {
     const isMoving = before !== null && downloaded !== null && downloaded > before;
     before = downloaded;
     if (isMoving) wait = FIRST_SYNC_RELOAD_AFTER_MS;
-    timer = setTimeout(step, wait);
+    const helps = !isMoving && reloadHelps(actions);
+    const reloads = helps && actions.mayReload();
+    // A refused reload comes as soon as the guard allows it, not a longer wait later.
+    const allowedIn = helps && !reloads ? actions.reloadIn() : null;
+    // Refused with none of the guard left (storage that takes no writes): it never will be allowed.
+    const isSoon = !!allowedIn && allowedIn < RECONNECT_HUNG_AFTER_MS;
+    timer = setTimeout(step, allowedIn ? Math.min(wait, allowedIn) : wait);
     if (isMoving) return;
     // Twice as long each time: a reconnect drops a line half received, and on a very slow network
     // one may take longer than a wait, so ever the same wait would never let it finish.
     wait = Math.min(wait * 2, FIRST_SYNC_RELOAD_GUARD_MS);
-    if (reloadHelps(actions) && actions.mayReload()) actions.reload();
-    else actions.reconnect();
+    if (reloads) actions.reload();
+    // Allowed before a reconnect may have ended: one under way would read as no connection, and put the reload off.
+    else if (!isSoon) actions.reconnect();
   };
   timer = setTimeout(() => {
     timer = setTimeout(step, FIRST_SYNC_RELOAD_AFTER_MS - FIRST_SYNC_RECONNECT_AFTER_MS);

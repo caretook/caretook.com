@@ -402,7 +402,8 @@ export default {
       why: {
         needed: "No se leyó. Escríbelo viendo la foto.",
         optional: "No se leyó. Escríbelo o déjalo vacío.",
-        look: "Compáralo con la foto.",
+        point: "Compara el punto decimal con la foto.",
+        swapped: "El oxígeno y el pulso pueden estar al revés. Compáralos con la foto.",
         unit: "¿Libras o kilogramos?",
       },
     },

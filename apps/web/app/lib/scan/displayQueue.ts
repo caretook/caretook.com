@@ -1,6 +1,7 @@
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayNamed, DisplayRead, ReadOptions } from "./displayRead";
 
+import { onForget } from "~/lib/auth/onForget";
 import { namedAs, readDisplay } from "./displayRead";
 
 // The photos of devices' screens a person takes one after another, while the camera stays open: each is "got" at
@@ -112,3 +113,58 @@ export function displayQueue({
     },
   };
 }
+
+/**
+ * A place's photos with the pictures drawn of them (object URLs, by photo id), and `left`: what the person had
+ * done with them so far (the place's own to read: the photos taken out, the numbers typed in the check).
+ */
+export type KeptDisplays<Left = unknown> = {
+  queue: DisplayQueue;
+  urls: ReadonlyMap<number, string>;
+  left: Left;
+};
+
+// A place that leaves for a while and comes back (Jot, closing for a medicine's full form) sets its photos
+// aside here, still in memory and nowhere else, under a key that says whose they are (the group and the person):
+// a photo waiting to be checked is a reading not yet saved (B-3986). They go when another key asks, at sign-out
+// with the rest a person leaves on a device, and when the place closes for good.
+let aside: { key: string; kept: KeptDisplays } | null = null;
+/** The key whose place is about to close only for a while. */
+let away: string | null = null;
+
+const letGo = ({ queue, urls }: KeptDisplays) => {
+  queue.clear();
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+};
+
+/** The place under `key` is about to close for a while, not for good: said just before it does. */
+export const leaveDisplaysFor = (key: string) => {
+  away = key;
+};
+/** Whether the place under `key` closes only for a while; asked once, as it closes. */
+export const displaysAway = (key: string) => {
+  const is = away === key;
+  away = null;
+  return is;
+};
+/** Sets a place's photos aside; any others set aside before go. */
+export const setDisplaysAside = (key: string, kept: KeptDisplays) => {
+  if (aside && aside.kept.queue !== kept.queue) letGo(aside.kept);
+  aside = { key, kept };
+};
+/** The photos set aside under `key`, to go on with; another key's are let go. */
+export const displaysAside = (key: string): KeptDisplays | undefined => {
+  if (aside && aside.key !== key) dropDisplaysAside();
+  return aside?.kept;
+};
+/** The place holding `queue` closed for good: it is set aside no longer (its holder lets its photos go). */
+export const endDisplaysAside = (queue: DisplayQueue) => {
+  if (aside?.kept.queue === queue) aside = null;
+};
+/** Whatever is set aside goes. */
+export const dropDisplaysAside = () => {
+  if (aside) letGo(aside.kept);
+  aside = null;
+  away = null;
+};
+onForget(dropDisplaysAside);

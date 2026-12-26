@@ -53,6 +53,7 @@ const open = async (found: readonly ScanRow<Key>[]) => {
     .mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
   const onCancel = vi.fn();
+  const submitted = vi.fn();
   const removed = new Set<number>();
   const another = vi.fn();
   const picked = vi.fn<(row: number, id: string) => void>();
@@ -78,24 +79,33 @@ const open = async (found: readonly ScanRow<Key>[]) => {
     reading: "Reading the numbers…",
   };
   const view = (rows: readonly ScanRow<Key>[]) => (
-    <ScanReview
-      found={rows}
-      fields={FIELDS}
-      rules={RULES}
-      words={{
-        title: `${rows.length} things`,
-        add: () => "Save",
-        summary: ({ kind }) => (kind === "pair" ? "A pair" : "One"),
+    // A place may hold the check inside a form of its own, as the vitals form does.
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitted();
       }}
-      cards={cards}
-      keep={() => {}}
-      save={save}
-      onSaved={onSaved}
-      onCancel={onCancel}
-    />
+    >
+      <ScanReview
+        found={rows}
+        fields={FIELDS}
+        rules={RULES}
+        words={{
+          title: `${rows.length} things`,
+          add: () => "Save",
+          summary: ({ kind }) => (kind === "pair" ? "A pair" : "One"),
+        }}
+        cards={cards}
+        keep={() => {}}
+        save={save}
+        onSaved={onSaved}
+        onCancel={onCancel}
+      />
+    </form>
   );
   const screen = await render(view(found));
   return {
+    submitted,
     save,
     onSaved,
     onCancel,
@@ -128,7 +138,7 @@ test("every card with its values is saved by the one Save, with no tick to make"
 });
 
 test("a needed value not read stands as an empty box with its mark and reason, and Save waits for it", async () => {
-  const { save } = await open([row({ kind: "pair", top: "120" }, ["low"])]);
+  const { save, submitted } = await open([row({ kind: "pair", top: "120" }, ["low"])]);
   await expect.element(button("Save")).toBeDisabled();
   expect(card(0).querySelector('[data-scan-doubt="low"]')).not.toBeNull();
   expect(card(0).querySelector('[data-scan-why="low"]')?.textContent).toBe("Not read: low");
@@ -141,6 +151,9 @@ test("a needed value not read stands as an empty box with its mark and reason, a
   // Nor is the check left for another photo meanwhile: the refused value lives only in its box.
   await expect.element(button("Take another")).toBeDisabled();
   await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "80");
+  // Enter ends the typing in the box and submits no form the check stands in (B-3972).
+  await userEvent.keyboard("{Enter}");
+  expect(submitted).not.toHaveBeenCalled();
   await expect.element(button("Save")).toBeEnabled();
   // Typed, it is no longer in doubt.
   expect(card(0).querySelector('[data-scan-doubt="low"]')).toBeNull();
