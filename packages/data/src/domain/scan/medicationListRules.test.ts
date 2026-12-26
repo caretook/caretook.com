@@ -49,6 +49,8 @@ describe("what tells a list row's type", () => {
       "Omeprazole 20 mg capsule Rx Nbr: 4410021",
       "Omeprazol 20 mg cápsula Rx# 4410021",
       "Omeprazole 20 mg capsule - Receta N.º 4410021",
+      "Omeprazole 20 mg capsule 2 refills Rx# 4410021",
+      "Omeprazole 20 mg capsule Dr. Sample Rx# 4410021",
     ])
       expect(
         told(line).map(({ rxNumber, type }) => [rxNumber, type]),
@@ -175,6 +177,15 @@ describe("what tells a list row's type", () => {
       ["4410021", "prescription"],
       [null, null],
     ]);
+    expect(
+      cells(
+        "Medication\tDirections\tRx #",
+        "Morning",
+        "Omeprazole 20 mg\tTake 1 capsule\t4410021",
+        "before breakfast",
+        "Aspirin 81 mg\tTake 1 tablet daily\t4410022",
+      ).map(([rx]) => rx),
+    ).toEqual(["4410021", "4410022"]);
     // A pasted row that lost its empty cell: the phone after it is no number of its.
     expect(
       cells("Medication\tDirections\tRx #\tPharmacy phone", "Aspirin 81 mg\tTake 1 tablet daily\t5550100"),
@@ -182,6 +193,24 @@ describe("what tells a list row's type", () => {
     expect(cells("Medication\tDirections\tRx", "Omeprazole 20 mg\tTake 1 daily\t1000")).toEqual([
       [null, null],
     ]);
+  });
+
+  it("never gives the right one of two pasted columns the number that ends the left one's line", () => {
+    for (const gap of ["\t", "     ", " "])
+      expect(
+        told(
+          `Omeprazole 40 mg capsule Rx# 4410021${gap}Aspirin 81 mg tablet`,
+          `Omeprazole 20 mg capsule Rx# 4410022${gap}Acetaminophen 500 mg tablet`,
+        )
+          .filter(({ name }) => name !== "Omeprazole")
+          .map(({ type }) => type),
+        gap,
+      ).toEqual([null, null]);
+    expect(
+      told("Rx# 4410021 Omeprazole 40 mg capsule\tRx# 4410022 Aspirin 81 mg tablet").map(
+        ({ rxNumber }) => rxNumber,
+      ),
+    ).toEqual(["4410021", "4410022"]);
   });
 
   it("reads the number of a medicine beside another, in a photo's two columns", () => {

@@ -1239,6 +1239,9 @@ const RX_NUMBER = new RegExp(
 /** What stands before a number that isn't one of this medicine's now: "no longer Rx 4410021", "call Rx 5550100". */
 const RX_DENIED =
   /(?:(?<![\p{L}])(?:no|not|non|never|longer|no longer \p{L}+|was|was on|used to be|expired|old|prior|former|formerly|previous|previously|replaces|replaced|replacing|instead of|call|phone|sin|nunca|antes|antes con|anterior|vencida|reemplaza|en lugar de|llame)|n['’]t)\W*$/iu;
+/** What a printout sets right before the number, beside the words of directions and forms. */
+const BEFORE_RX =
+  /(?<![\p{L}])(?:refills?|supply|gm|chewable|caplets?|release|er|xr|sr|dr|new|current|active|nuev[oa]|actual|dra?\.?\s+\p{L}+)\s*$/iu;
 /** A line that says its medicine is bought without a prescription, whatever number stands on it. */
 const SAYS_OTC =
   /\b(?:otc|over the counter|non ?prescription|(?:no|without a) prescription|o t c|venta libre|sin receta)\b/;
@@ -1289,6 +1292,8 @@ const typeTold = (
   const inColumn = new Map<string, string>();
   const sources = new Set(rows.flatMap(({ source }) => source.split("\n").map(flat)));
   let column: PagePlace | null = null;
+  /** The page's lines as printed, a table's cells apart. */
+  const printed = text.lines.flatMap((line) => line.text.split("\t").map(flat));
   /** A pasted line's tabs, its empty cells' too: the row's cells leave those out. */
   const tabs = new Map(text.lines.map((line) => [flat(line.text), line.text.split("\t").length]));
   let width = 0;
@@ -1299,10 +1304,13 @@ const typeTold = (
       column = rx < 0 ? null : row.places[rx]!;
       continue;
     }
-    // A line between tables ends the column.
+    // A line between tables ends the column; a time of day or wrapped directions within one doesn't.
     const line = flat(row.text);
     const boxed = row.cells.every(({ box }) => box);
-    if (row.cells.length === 1 && (!boxed || !sources.has(line) || SAYS_OTC.test(words(line).join(" "))))
+    if (
+      row.cells.length === 1 &&
+      (!(boxed ? sources.has(line) : isPlain(line)) || SAYS_OTC.test(words(line).join(" ")))
+    )
       column = null;
     const place = column;
     // A pasted row short of a cell has the ones after it in the wrong columns.
@@ -1322,7 +1330,7 @@ const typeTold = (
    */
   const numberOn = (
     line: string,
-    { name, nameRead, strength }: ScanRow<ListedField>["reading"]["values"],
+    { name, nameRead, strength, reason }: ScanRow<ListedField>["reading"]["values"],
   ) => {
     const found = RX_NUMBER.exec(line);
     if (!found) return null;
@@ -1330,8 +1338,20 @@ const typeTold = (
     if (RX_DENIED.test(before)) return null;
     const mine = new Set(words(`${name ?? ""} ${nameRead ?? ""}`));
     const generic = name && (genericOf(name) ?? name);
+    // Before the name it is this medicine's only where the page prints it so: a list in two pasted columns is cut
+    // at "Rx#", which ends the left medicine's line as often as it opens the right one's.
+    const upTo = line.slice(0, found.index + found[0].length);
+    if (!/\p{L}/u.test(before.replace(LEAD, "")) && !printed.some((cell) => cell.startsWith(upTo)))
+      return null;
     const last = /(\p{L}+)\s*$/u.exec(before)?.[1];
-    if (last && words(before).length > 1 && !mine.has(words(last)[0]!) && !formOf(last) && !isPlain(last))
+    if (
+      last &&
+      words(before).length > 1 &&
+      ![...mine, ...words(reason ?? "")].includes(words(last)[0]!) &&
+      !BEFORE_RX.test(before) &&
+      !formOf(last) &&
+      !isPlain(last)
+    )
       return null;
     const amount = /\d+/.exec(strength ?? "")?.[0];
     const after = amount ? before.slice(before.indexOf(amount) + 1) : before;
