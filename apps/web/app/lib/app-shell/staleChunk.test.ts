@@ -8,6 +8,7 @@ import {
   RELOAD_KEY,
   claimReload,
   handOff,
+  reloadAllowedIn,
   reloadToTarget,
   takeHandOff,
   watchStaleChunks,
@@ -307,5 +308,16 @@ describe("watchStaleChunks", () => {
     const storage = memoryStorage();
     expect(claimReload({ build: "native", storage, now: 1_000 }, "first-sync", 60_000, true)).toBe(true);
     expect(claimReload({ build: "native", storage, now: 2_000 }, "first-sync", 60_000, true)).toBe(false);
+  });
+
+  it("says how long the guard still refuses one, and nothing where it never will allow one", () => {
+    const storage = memoryStorage();
+    const left = (now: number, store: ReloadEnv["storage"] = storage) =>
+      reloadAllowedIn({ storage: store, now }, "first-sync", 60_000);
+    expect(left(1_000)).toBe(0);
+    claimReload({ build: "web", storage, now: 1_000 }, "first-sync", 60_000);
+    expect(left(21_000)).toBe(40_000);
+    expect(left(61_000)).toBe(0);
+    expect(left(21_000, null)).toBe(0);
   });
 });

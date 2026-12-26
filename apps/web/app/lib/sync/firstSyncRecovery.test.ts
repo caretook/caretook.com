@@ -18,6 +18,7 @@ const actions = ({ connected = true, hung = false, mayReload = true } = {}) => (
   downloaded: vi.fn((): number | null => 980),
   reconnect: vi.fn(),
   mayReload: vi.fn(() => mayReload),
+  reloadIn: () => 0,
   reload: vi.fn(),
 });
 
@@ -68,6 +69,20 @@ describe("recoverFirstSync", () => {
     vi.advanceTimersByTime(FIRST_SYNC_RELOAD_AFTER_MS);
     expect(a.reload).not.toHaveBeenCalled();
     vi.advanceTimersByTime(FIRST_SYNC_RELOAD_AFTER_MS);
+    expect(a.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["connected", {}],
+    ["with a reconnect that never ends", { connected: false, hung: true }],
+  ])("%s, a page the guard reloaded reloads again as soon as the guard allows it", (_, state) => {
+    const opened = Date.now();
+    const left = () => Math.max(0, FIRST_SYNC_RELOAD_GUARD_MS - (Date.now() - opened));
+    const a = { ...actions(state), mayReload: () => left() === 0, reloadIn: left };
+    recoverFirstSync(a);
+    vi.advanceTimersByTime(FIRST_SYNC_RELOAD_GUARD_MS - 1);
+    expect(a.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(a.reload).toHaveBeenCalledTimes(1);
   });
 

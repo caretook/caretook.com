@@ -52,6 +52,23 @@ export type ReloadEnv = {
 };
 
 /**
+ * How long until the guard would allow a reload marked under `key`: 0 when it would now, and where storage can't
+ * be used (it never will).
+ */
+export function reloadAllowedIn(
+  { storage, now }: Pick<ReloadEnv, "storage" | "now">,
+  key: string,
+  guardMs: number,
+): number {
+  try {
+    const last = Number(storage?.getItem(key));
+    return Number.isFinite(last) && last > 0 ? Math.max(0, guardMs - (now - last)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Takes the one reload the guard allows: false without storage, within
  * `guardMs` of the last one marked under `key` (a failed chunk's, unless given),
  * or on native unless `onNative` (its chunks ship inside the app, but a stuck
@@ -65,8 +82,7 @@ export function claimReload(
 ): boolean {
   if ((build === "native" && !onNative) || !storage) return false;
   try {
-    const last = Number(storage.getItem(key));
-    if (Number.isFinite(last) && last > 0 && now - last < guardMs) return false;
+    if (reloadAllowedIn({ storage, now }, key, guardMs) > 0) return false;
     storage.setItem(key, String(now));
     return true;
   } catch {
