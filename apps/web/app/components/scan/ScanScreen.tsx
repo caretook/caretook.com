@@ -39,8 +39,6 @@ const WAY = "px-3";
  * some smaller camera's, and the phone's own opens.
  */
 export const STILL_PIXELS = 9_000_000;
-/** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
-export const STILL_WAIT_MS = 4000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -232,6 +230,8 @@ function Screen<Kind extends string>({
    */
   const noStill = useRef(false);
   const [shooting, setShooting] = useState(false);
+  /** The last tap gave no photo: the band says so until the next tap. */
+  const [again, setAgain] = useState(false);
   // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
   // was left, cancelled or started over (`turn`) is dropped unread.
   const inShoot = useRef(0);
@@ -249,21 +249,25 @@ function Screen<Kind extends string>({
   if (shooting && !running) setShooting(false);
   const shoot = async () => {
     if (inShoot.current) return;
-    if (!running || noStill.current) return photo.current?.click();
+    if (!running || noStill.current) {
+      return photo.current?.click();
+    }
     setShooting(true);
+    setAgain(false);
     const mine = ++turn.current;
     inShoot.current = mine;
-    let waited: ReturnType<typeof setTimeout> | undefined;
-    const still = await Promise.race([
-      takeStill(),
-      new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
-    ]);
-    clearTimeout(waited);
+    // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
+    const still = await takeStill(scan.kind === "device");
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
     // The camera went meanwhile: nothing is read, and nothing opens over what came next.
     if (!liveNow.current) return;
+    // A still that failed or never came: the live view stays and says so. The phone's own camera never opens
+    // by itself (a picker opened long after the tap may be refused, and nothing would show: B-4037).
+    if (still === "again") return setAgain(true);
+    // No still on this phone at all (an older iOS or app), or one too small for a page: the phone's camera, now
+    // and at the next taps, where the tap itself opens it.
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
       return photo.current?.click();
@@ -347,7 +351,10 @@ function Screen<Kind extends string>({
       : // After a device's photo the next is most likely another: its line, until something else is seen.
         scan.kind === null && (device?.count ?? 0) > 0
         ? t("kind.example.device")
-        : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+        : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
+          scan.kind === "device"
+          ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
+          : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -746,9 +753,23 @@ function Screen<Kind extends string>({
                   </p>
                 ) : (
                   <ScanBand
-                    how={between && kept[0] ? kept[0].says : scan.next ? t("another.next") : how}
-                    // A page is a photo's: nothing the live scan said of a label holds for it.
-                    cue={(scan.kind !== "page" && note.kind === "read" && note.cue) || null}
+                    how={
+                      shooting
+                        ? t("still.hold")
+                        : again
+                          ? t("display.noPhoto")
+                          : between && kept[0]
+                            ? kept[0].says
+                            : scan.next
+                              ? t("another.next")
+                              : how
+                    }
+                    // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
+                    // way, or one that didn't come, is said before anything the scan says.
+                    cue={
+                      (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) ||
+                      null
+                    }
                   />
                 )}
               </div>

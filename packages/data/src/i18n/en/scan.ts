@@ -24,6 +24,7 @@ export const scan = defineNamespace("scan", {
   done: "Done",
   // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
   // how many wait.
+  still: { hold: "Hold still…" },
   another: {
     done: "Done, scan another",
     next: "Kept. Show the next one.",
@@ -61,7 +62,9 @@ export const scan = defineNamespace("scan", {
     // Under the picture as it opens: what the camera is for. No kind is asked.
     forWhat: "A label, a list or report.",
     // Where devices' screens are read too.
-    forWhatDevice: "A device, a label, a list or report.",
+    forWhatDevice: "Hold a label in view. For a device, a list or a report, take a photo.",
+    // The scan saw a device by the words round its screen.
+    seesDevice: "This looks like a device. Take a photo.",
     device: "Device",
     // The line while an example drawing shows in the outline, naming what is drawn.
     example: {
