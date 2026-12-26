@@ -2932,9 +2932,8 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
         "FASTING REFERENCE INTERVAL",
       ),
     ).toEqual([
-      // A result's column in two halves is joined by the reader: each row is filled, for a look.
-      "? A/G RATIO 1.6 1.0-2.5",
-      "? SODIUM 140 mmol/L 135-145",
+      "A/G RATIO 1.6 1.0-2.5",
+      "SODIUM 140 mmol/L 135-145", // The words right under the last row may be its name's end: that row alone is for a look, by its name.
       "? POTASSIUM 5.6 mmol/L 3.5-5.1 high",
     ]);
   });
@@ -3939,7 +3938,7 @@ describe("a report that parts its results in two columns, in range and out of it
     ["Lab", 536, y],
   ];
 
-  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code; each row for a look", () => {
+  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code", () => {
     expect(
       page(
         ["COLLECTED: 06/09/2026", 222, 102],
@@ -3958,9 +3957,9 @@ describe("a report that parts its results in two columns, in range and out of it
         ["KV", 536, 200],
       ),
     ).toEqual([
-      "? CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
-      "? HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
-      "? GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
+      "CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
+      "HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
+      "GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
     ]);
   });
 
@@ -3980,9 +3979,9 @@ describe("a report that parts its results in two columns, in range and out of it
         ["NEGATIVE", 406, 200],
       ),
     ).toEqual([
-      "? COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
-      "? APPEARANCE CLEAR CLEAR 2026-06-09",
-      "? KETONES TRACE NEGATIVE abnormal 2026-06-09",
+      "COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
+      "APPEARANCE CLEAR CLEAR 2026-06-09",
+      "KETONES TRACE NEGATIVE abnormal 2026-06-09",
     ]);
   });
 });
