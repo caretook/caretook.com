@@ -137,7 +137,7 @@ export const setup = defineNamespace("setup", {
     title: "Put Caretook on your home screen",
     intro: "Caretook opens from your home screen like any other app.",
     button: "Install",
-    nothing: "There's nothing to do here: go on with Next.",
+    nothing: "There's nothing to do here.",
     ios: {
       share: "Tap Share in your browser (it may be behind the … menu).",
       choose: "Choose Add to Home Screen.",

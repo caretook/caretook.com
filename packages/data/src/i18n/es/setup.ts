@@ -142,7 +142,7 @@ export default {
       title: "Pon Caretook en tu pantalla de inicio",
       intro: "Caretook se abre desde tu pantalla de inicio como cualquier otra app.",
       button: "Instalar",
-      nothing: "No hay nada que hacer aquí: continúa con Siguiente.",
+      nothing: "No hay nada que hacer aquí.",
       ios: {
         share: "Toca Compartir en tu navegador (puede estar en el menú …).",
         choose: "Elige Agregar a inicio.",
