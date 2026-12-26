@@ -68,10 +68,12 @@ export function ProviderPickerField({
   // A pick or a removal changes the field as typing does: the form hears it as an input (its "edited", a
   // scanned value's mark), which the hidden inputs alone never say.
   const root = useRef<HTMLDivElement>(null);
-  const first = useRef(true);
+  // Told from the choice itself, never from "the first run": a dev build runs a mount's effects twice.
+  const last = useRef(choice);
   useEffect(() => {
-    if (first.current) first.current = false;
-    else root.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    if (last.current === choice) return;
+    last.current = choice;
+    root.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [choice]);
   const options = useMemo(
     () => pickerOptions(providers, fits, text, {}, words),

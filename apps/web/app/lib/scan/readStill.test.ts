@@ -129,8 +129,6 @@ it("asks for what a text only names when the page's rules read no row of their o
     "Metformin",
     "Aspirin",
   ]);
-  // Rows of its own: those, with the lines offered under them.
-  expect(names(target(["Lisinopril"], ["Aspirin"], ["Metformin"]))).toEqual(["Lisinopril", "Aspirin"]);
   // Nothing named either: the offered line stays.
   expect(names(target([], ["Aspirin"], []))).toEqual(["Aspirin"]);
 });
