@@ -574,15 +574,10 @@ describe("the type", () => {
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
   const checkedType = () =>
     FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
-  const typeGroup = () => FORM()!.querySelector<HTMLElement>('[role="radiogroup"]:has(input[name="type"])')!;
-  const typeError = () => {
-    const id = typeGroup().getAttribute("aria-describedby");
-    return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
-  };
   const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
 
-  test("an old one with no type starts on none and can't be saved until one is chosen; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
+  test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(checkedType()).toBeNull();
@@ -594,12 +589,12 @@ describe("the type", () => {
     expect(field("maxPerDay")?.value).toBe("4");
     expect(field("minHours")?.value).toBe("4");
 
-    await userEvent.click(submit());
-    await expect.poll(() => typeError()).toBeTruthy();
-    expect(typeGroup().getAttribute("aria-invalid")).toBe("true");
-    await expect.poll(() => document.activeElement).toBe(typeGroup());
-    expect(SHEET()).not.toBeNull();
-    expect(await typeOf(device, FOLIC.id)).toBeNull();
+    // Clear is there only while a type is chosen, and takes it away.
+    const clear = () => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null;
+    expect(clear()).toBeNull();
+    await userEvent.click(typeRadio("otc"));
+    await userEvent.click(await found(clear));
+    await expect.poll(checkedType).toBeNull();
 
     await userEvent.click(typeRadio("supplement"));
     await userEvent.click(submit());
@@ -618,7 +613,7 @@ describe("the type", () => {
 describe("the tabs (B-694)", () => {
   const panelOf = (name: string) =>
     field(name)?.closest("[data-form-tab-panel]")?.getAttribute("data-form-tab-panel") ?? null;
-  test("a new medication opens on Essentials with the type on Prescription and the schedule on As needed (visible); it marks exactly the name, the type and the schedule as required (B-801), none optional; it saves from Essentials alone with that type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
+  test("a new medication opens on Essentials with no type chosen and the schedule on As needed (visible); it marks exactly the name and the schedule as required (B-801), none optional; it saves from Essentials alone with no type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
     const device = await open(`${LIST}/new`, { fixtures: [world(), condition({ name: "Glaucoma" })] });
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(scheduleType("asNeeded").checked).toBe(true);
@@ -626,7 +621,7 @@ describe("the tabs (B-694)", () => {
     expect(scheduleType("asNeeded").checkVisibility({ visibilityProperty: true })).toBe(true);
     expect(FORM()?.querySelector("[data-schedule-times]")).toBeNull();
     expect(field("maxPerDay")).not.toBeNull();
-    expect(requiredLabels(FORM())).toEqual(["Name", "Type", "Schedule"]);
+    expect(requiredLabels(FORM())).toEqual(["Name", "Schedule"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
@@ -655,7 +650,7 @@ describe("the tabs (B-694)", () => {
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
-    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("prescription");
+    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')).toBeNull();
 
     for (const tab of ["Details", "Refills"] as const) {
       await showFormTab(tab);
@@ -673,8 +668,10 @@ describe("the tabs (B-694)", () => {
     const id = await savedOpens(device, "Cetirizine");
     expect(await startedOn(device, id)).toBe(later);
     expect(await startedAt(device, id)).toBe(dayStart(later));
-    const [saved] = await device.query<{ type: string }>("SELECT type FROM medication WHERE id = ?", [id]);
-    expect(saved?.type).toBe("prescription");
+    const [saved] = await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [
+      id,
+    ]);
+    expect(saved?.type).toBeNull();
     expect(JSON.parse(String((await medication(device, id)).schedule))).toEqual({ type: "asNeeded" });
   });
 });

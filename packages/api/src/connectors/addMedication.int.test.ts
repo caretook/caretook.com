@@ -170,18 +170,18 @@ describe("add_medication", () => {
     expect(stored?.schedule).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 360 });
   });
 
-  it("stores no gap when none is given", async () => {
+  it("stores no gap when none is given, and no type when none is said", async () => {
     const w = await world();
     const token = await w.connect();
     const added = await callTool(handler, token, "add_medication", {
       name: "Loratadine",
-      type: "otc",
       schedule: { type: "asNeeded" },
     });
     expect(added.isError).toBeFalsy();
     expect(added.structuredContent.schedule).toBe("As needed");
     const [stored] = await w.medications();
     expect(stored?.schedule).toEqual({ type: "asNeeded" });
+    expect(stored?.type).toBeNull();
   });
 
   it.each([

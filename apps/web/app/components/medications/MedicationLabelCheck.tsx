@@ -10,6 +10,7 @@ import type { MedicationReaders } from "./useMedicationReaders";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
+import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { ScanReview } from "~/components/scan";
@@ -139,6 +140,9 @@ export function MedicationLabelCheck({
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {
+          // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
+          const type = key === "name" ? checked({ values, unsure: [] }).type : null;
+          if (type) return t("form.typeRead", { type: labelWords({ medicationType }, type, words) });
           const schedule = key === "directions" ? scheduleOf(values) : null;
           return schedule
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })

@@ -124,9 +124,18 @@ describe("fillFromScan", () => {
   it("sets the type a label or box says, unless the person chose one", () => {
     expect(fill({ type: "otc" }).type?.value).toBe("otc");
     expect(fill({ type: "otc" }, {}, { touched: { type: true } }).type).toBeUndefined();
-    expect(fill({ strength: "5 mg" }, {}, { before: fill({ type: "otc" }) }).type?.value).toBe(
-      "prescription",
+  });
+
+  it("a later scan that says no type takes the earlier scan's guess away, never the person's own choice", () => {
+    const first = fill({ type: "otc" });
+    expect(fill({ strength: "5 mg" }, {}, { before: first }).type).toBeUndefined();
+    expect(fill({ type: "supplement" }, {}, { before: first }).type?.value).toBe("supplement");
+    // The person chose: the fill keeps what it had, and the form its choice.
+    expect(fill({ strength: "5 mg" }, {}, { before: first, touched: { type: true } }).type).toEqual(
+      first.type,
     );
+    // No scan says one: the fill has none, so the form starts on no type.
+    expect(fill({ strength: "5 mg" }).type).toBeUndefined();
   });
 
   it("picks the contact there is, offers a new one, and leaves a chosen one", () => {

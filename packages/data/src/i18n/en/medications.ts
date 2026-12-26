@@ -73,6 +73,10 @@ export const medications = defineNamespace("medications", {
     hide: "Hide each medication: {{pass}}",
   },
   form: {
+    moreDetails: "More details",
+    typeClear: "Clear<hidden> the type</hidden>",
+    // Under a scanned label's name, in its check: the type it will be saved with.
+    typeRead: "Type: {{type}}",
     sections: "Medication sections",
     essentials: "Essentials",
     details: "Details",
@@ -122,6 +126,7 @@ export const medications = defineNamespace("medications", {
     bedtime: "Bedtime",
     asNeeded: "As needed",
     help: "Pick any that fit. Exact times can be set later.",
+    inDetails: "When it's taken, as the scan read it, is under More details.",
   },
   schedule: {
     title: "Schedule",

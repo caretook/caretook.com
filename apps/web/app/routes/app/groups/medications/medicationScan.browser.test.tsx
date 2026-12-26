@@ -348,8 +348,11 @@ describe("Scan label", () => {
     expect(value("strength")?.textContent).toContain("10 mg");
     expect(value("directions")?.textContent).toContain("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
     expect(value("refillsLeft")?.textContent).toContain("2");
-    // The schedule its directions propose is said under them.
-    expect(document.querySelector("[data-scan-under]")?.textContent).toContain("Schedule:");
+    // Under the name, the type it will be saved with (the label's number says a prescription); under the
+    // directions, the schedule they propose.
+    const under = [...document.querySelectorAll("[data-scan-under]")].map((line) => line.textContent ?? "");
+    expect(under[0]).toBe("Type: Prescription");
+    expect(under[1]).toContain("Schedule:");
     // The rest is folded under one line.
     const also = document.querySelector("[data-scan-also]")!;
     expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Form, /);

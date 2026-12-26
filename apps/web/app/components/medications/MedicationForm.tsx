@@ -9,20 +9,23 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { ScanFill } from "~/lib/medications/scanFill";
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { labelWords, medications, scan as scanText } from "@caretook/data/i18n";
+import { labelWords, medications, scan as scanText, setup as setupText } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
+import { OrTypeOne } from "~/components/install";
 import { ScanButton, ScannedMark } from "~/components/scan";
 import {
+  Button,
   ChoiceGroup,
   Field,
   FormFooter,
   FormTabs,
   Message,
+  MoreFields,
   Notice,
   revealField,
   unfinishedDay,
@@ -41,6 +44,9 @@ import { FIELD, isFieldIssue, issueFor } from "~/lib/medications/medicationFormD
 import { fillFromScan, readAnything } from "~/lib/medications/scanFill";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { ScheduleFields } from "./ScheduleFields";
+import { SchedulePills } from "./SchedulePills";
+import { RichText } from "~/lib/i18n/RichText";
+import { pillChoice } from "~/lib/medications/pillTimes";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 /** The scan's screen, its rules and its camera: only once it's opened. */
@@ -136,7 +142,10 @@ export function MedicationForm({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (its loader's `loadIntervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
-  /** Only the first screen, through For: no tabs, so no Details or Refills (the setup pages). */
+  /**
+   * The setup step's short form: the name, the strength and when it's taken as times of day, the rest under
+   * "More details"; no tabs, so no Details or Refills unless a scan filled them.
+   */
   essentials?: boolean;
   /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
   startAt?: MedicationSheetPart | null;
@@ -152,6 +161,7 @@ export function MedicationForm({
 }) {
   const t = useText(medications);
   const scanWords = useText(scanText);
+  const setupWords = useText(setupText);
   // Unready until each is switched on for production: a label's scan, and a whole list's (pasting is the list's).
   const labelScan = useFlag("labelScan");
   const listScan = useFlag("listScan");
@@ -178,9 +188,9 @@ export function MedicationForm({
       : {},
   );
   const wasHanded = Object.keys(opened).length > 0;
-  // A new medication starts on Prescription; an old one with no type starts on none (required on save).
+  // A new medication starts on no type, unless a scan handed over guessed one: the type is optional.
   const [type, setType] = useState<MedicationType | null>(
-    medication ? medication.type : (opened.type?.value ?? "prescription"),
+    medication ? medication.type : (opened.type?.value ?? null),
   );
 
   // A field a scan fills starts afresh with its value (its key is the scan's number); the rest stay as they are.
@@ -199,7 +209,8 @@ export function MedicationForm({
     };
     box?.addEventListener("click", tapped);
     return () => box?.removeEventListener("click", tapped);
-  }, []);
+    // Again after a scan: the short form may show the full schedule fields only from then.
+  }, [scans]);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
   /** What the form would post as it opened: a contact, a condition or a tag picked by tap sends no input event. */
@@ -246,8 +257,8 @@ export function MedicationForm({
     });
     setFill(next);
     setScans(turn);
-    // The fill keeps an earlier scan's type: never over the person's own choice.
-    if (next.type && !touched.current.type) setType(next.type.value);
+    // The scans' latest guess at the type, or none: never over the person's own choice.
+    if (!touched.current.type) setType(next.type?.value ?? null);
   };
   // The sheet counts a value that lands well after a tap as a sync's, and closing it would then ask nothing: an
   // input event says these are the person's.
@@ -335,101 +346,178 @@ export function MedicationForm({
         !!medication.lastFilledOn ||
         !!medication.quantity));
 
+  const nameField = (
+    <ScannedMark key={`name-${keyOf(fill.name)}`} mark={markOf(fill.name)}>
+      <NameField
+        defaultValue={fill.name?.value ?? medication?.name ?? draft?.name ?? ""}
+        names={names}
+        read={fill.nameRead}
+        error={issueFor(issues, "name")}
+      />
+    </ScannedMark>
+  );
+  const typeField = (
+    <ScannedMark key={`type-${keyOf(fill.type)}`} mark={markOf(fill.type)}>
+      <ChoiceGroup
+        name={FIELD.type}
+        label={t("form.type")}
+        options={MEDICATION_TYPES.map((value) => ({
+          value,
+          label: labelWords({ medicationType }, value, words),
+        }))}
+        value={type}
+        onChange={(next) => {
+          touched.current.type = true;
+          setType(next);
+        }}
+        error={issueFor(issues, "type")}
+        labelAside={
+          type !== null && (
+            <Button
+              variant="link"
+              data-clear-type=""
+              onClick={() => {
+                touched.current.type = true;
+                setType(null);
+              }}
+            >
+              <RichText
+                of={medications}
+                k="form.typeClear"
+                parts={{ hidden: <span className="sr-only" /> }}
+              />
+            </Button>
+          )
+        }
+      />
+    </ScannedMark>
+  );
+  const strengthField = (
+    <ScannedMark
+      key={`strength-${keyOf(fill.strength)}`}
+      mark={markOf(fill.strength)}
+      onChanged={sawDoubt("strength")}
+    >
+      <TextField
+        label={t("form.strength")}
+        name={FIELD.strength}
+        defaultValue={fill.strength?.value ?? medication?.strength ?? draft?.strength}
+        max={MEDICATION_LIMITS.strength}
+        issues={issues}
+        placeholder={t("form.strengthHint")}
+      />
+    </ScannedMark>
+  );
+  const doseField = (
+    <TextField
+      label={t("form.dose")}
+      name={FIELD.dose}
+      defaultValue={medication?.dose}
+      max={MEDICATION_LIMITS.dose}
+      issues={issues}
+      placeholder={t("form.doseHint")}
+      onChange={setDose}
+    />
+  );
+  const scheduleField = (
+    <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
+      <ScannedMark
+        key={`schedule-${keyOf(fill.schedule)}`}
+        mark={fill.schedule?.proposed ? "proposed" : null}
+      >
+        <ScheduleFields
+          initial={fill.schedule?.value ?? medication?.schedule ?? null}
+          passes={passes}
+          dose={dose}
+          issues={issues}
+          zoneNote={zoneNote}
+          intervalAnchors={intervalAnchors}
+        />
+      </ScannedMark>
+    </div>
+  );
+  const prescriberField = (
+    <ScannedMark key={`prescriber-${keyOf(fill.prescriber)}`} mark={pickerMark("prescriber")}>
+      <ProviderPickerField
+        kind="prescriber"
+        providers={providers}
+        initialId={fill.prescriber ? fill.prescriber.value.id : (medication?.prescriberId ?? null)}
+        initialNew={fill.prescriber?.value.newName}
+        error={issueFor(issues, "prescriberId")}
+      />
+    </ScannedMark>
+  );
+  const pharmacyField = (
+    <ScannedMark key={`pharmacy-${keyOf(fill.pharmacy)}`} mark={pickerMark("pharmacy")}>
+      <ProviderPickerField
+        kind="pharmacy"
+        providers={providers}
+        initialId={fill.pharmacy ? fill.pharmacy.value.id : (medication?.pharmacyId ?? null)}
+        initialNew={fill.pharmacy?.value.newName}
+        error={issueFor(issues, "pharmacyId")}
+      />
+    </ScannedMark>
+  );
+  const conditionsField = (
+    <ConditionsField
+      conditions={conditions}
+      initialIds={conditionIds}
+      error={issueFor(issues, CONDITION_IDS_PATH)}
+    />
+  );
+
+  // The full form's first tab.
   const essentialFields = (
     <div className="space-y-1">
-      <ScannedMark key={`name-${keyOf(fill.name)}`} mark={markOf(fill.name)}>
-        <NameField
-          defaultValue={fill.name?.value ?? medication?.name ?? draft?.name ?? ""}
-          names={names}
-          read={fill.nameRead}
-          error={issueFor(issues, "name")}
-        />
-      </ScannedMark>
-
-      <ScannedMark key={`type-${keyOf(fill.type)}`} mark={markOf(fill.type)}>
-        <ChoiceGroup
-          name={FIELD.type}
-          label={t("form.type")}
-          options={MEDICATION_TYPES.map((value) => ({
-            value,
-            label: labelWords({ medicationType }, value, words),
-          }))}
-          value={type}
-          onChange={(next) => {
-            touched.current.type = true;
-            setType(next);
-          }}
-          error={issueFor(issues, "type")}
-          required
-        />
-      </ScannedMark>
-
+      {nameField}
+      {typeField}
       {/* Side by side on phones too. */}
       <div className="grid grid-cols-2 gap-x-3" data-strength-dose>
-        <ScannedMark
-          key={`strength-${keyOf(fill.strength)}`}
-          mark={markOf(fill.strength)}
-          onChanged={sawDoubt("strength")}
-        >
-          <TextField
-            label={t("form.strength")}
-            name={FIELD.strength}
-            defaultValue={fill.strength?.value ?? medication?.strength ?? draft?.strength}
-            max={MEDICATION_LIMITS.strength}
-            issues={issues}
-            placeholder={t("form.strengthHint")}
-          />
-        </ScannedMark>
-        <TextField
-          label={t("form.dose")}
-          name={FIELD.dose}
-          defaultValue={medication?.dose}
-          max={MEDICATION_LIMITS.dose}
-          issues={issues}
-          placeholder={t("form.doseHint")}
-          onChange={setDose}
-        />
+        {strengthField}
+        {doseField}
       </div>
+      {scheduleField}
+      {prescriberField}
+      {pharmacyField}
+      {conditionsField}
+    </div>
+  );
 
-      <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
-        <ScannedMark
-          key={`schedule-${keyOf(fill.schedule)}`}
-          mark={fill.schedule?.proposed ? "proposed" : null}
-        >
-          <ScheduleFields
-            initial={fill.schedule?.value ?? medication?.schedule ?? null}
-            passes={passes}
-            dose={dose}
-            issues={issues}
-            zoneNote={zoneNote}
-            intervalAnchors={intervalAnchors}
-          />
-        </ScannedMark>
-      </div>
-
-      <ScannedMark key={`prescriber-${keyOf(fill.prescriber)}`} mark={pickerMark("prescriber")}>
-        <ProviderPickerField
-          kind="prescriber"
-          providers={providers}
-          initialId={fill.prescriber ? fill.prescriber.value.id : (medication?.prescriberId ?? null)}
-          initialNew={fill.prescriber?.value.newName}
-          error={issueFor(issues, "prescriberId")}
-        />
-      </ScannedMark>
-      <ScannedMark key={`pharmacy-${keyOf(fill.pharmacy)}`} mark={pickerMark("pharmacy")}>
-        <ProviderPickerField
-          kind="pharmacy"
-          providers={providers}
-          initialId={fill.pharmacy ? fill.pharmacy.value.id : (medication?.pharmacyId ?? null)}
-          initialNew={fill.pharmacy?.value.newName}
-          error={issueFor(issues, "pharmacyId")}
-        />
-      </ScannedMark>
-      <ConditionsField
-        conditions={conditions}
-        initialIds={conditionIds}
-        error={issueFor(issues, CONDITION_IDS_PATH)}
-      />
+  // The setup step's short form: a name is enough. When it's taken is times of day to tap; the rest folds
+  // under "More details", open when a scan filled something there. A schedule a scan proposed that the
+  // times of day can't say (every few hours, a dose's own amount) keeps the full schedule fields, there.
+  const pills = pillChoice(fill.schedule?.value ?? null, passes);
+  const scannedDetails = !!type || !!pickerMark("prescriber") || !!pickerMark("pharmacy") || !pills;
+  // A scan that filled something under "More details" opens it, as a refused save does: once per scan.
+  const scanOpens = useMemo(() => (scans && scannedDetails ? { scans } : undefined), [scans, scannedDetails]);
+  const shortFields = (
+    <div className="space-y-1">
+      {nameField}
+      {strengthField}
+      {pills ? (
+        <div ref={scheduleBox}>
+          <SchedulePills key={`pills-${keyOf(fill.schedule)}`} initial={pills} passes={passes} />
+        </div>
+      ) : (
+        <p className="text-muted text-sm" data-schedule-in-details="">
+          {t("pills.inDetails")}
+        </p>
+      )}
+      <MoreFields
+        label={t("form.moreDetails")}
+        startOpen={scannedDetails}
+        refusal={(result && !result.ok ? result : undefined) ?? scanOpens}
+      >
+        <div className="space-y-1">
+          {typeField}
+          {doseField}
+          {!pills && scheduleField}
+          {conditionsField}
+          {prescriberField}
+          {/* A pharmacy is asked for only where a scan read one. */}
+          {pickerMark("pharmacy") && pharmacyField}
+        </div>
+      </MoreFields>
     </div>
   );
 
@@ -555,9 +643,10 @@ export function MedicationForm({
           pastes={listScan}
           onClick={() => setScanning({ toForm: holdsEdits() })}
         >
-          {scanWords("medication.button")}
+          {essentials ? setupWords("scanFirst.medications") : scanWords("medication.button")}
         </ScanButton>
       )}
+      {!medication && essentials && <OrTypeOne scans={labelScan || listScan} pastes={listScan} />}
       {/* Once for the form, in place of a mark under each field: nothing a scan filled is called confirmed. */}
       {scans > 0 && filledCount > 0 && (
         <Notice key={scans} className="mt-2" data-scan-filled="">
@@ -582,7 +671,7 @@ export function MedicationForm({
         {/* Every panel stays mounted: hidden tabs keep their values, submit them and count for Discard. */}
         {essentials ? (
           <>
-            {essentialFields}
+            {shortFields}
             {/* What a scan filled is never hidden. */}
             {(detailsSaved || refillsSaved) && (
               <>

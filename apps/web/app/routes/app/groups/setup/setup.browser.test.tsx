@@ -5,7 +5,7 @@ import type { GroupSetupStep } from "~/lib/app-shell/groupSetup";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { condition, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { heldChips, holdTags } from "../../../../../test/heldTags";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -187,6 +187,9 @@ describe("the whole flow", () => {
     const medForm = () => form("data-medication-form");
     await found(() => medForm());
     expect(medForm()?.querySelector('[role="tablist"], [name="startedOn"]')).toBeNull();
+    // The short form: the name, the strength and the times of day; the type and the rest are folded away.
+    expect(medForm()?.querySelector("[data-schedule-pills]")).not.toBeNull();
+    expect(medForm()?.querySelector("[data-more-fields]")?.getAttribute("aria-expanded")).toBe("false");
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => document.activeElement).toBe(medForm()?.querySelector('[name="name"]'));
@@ -205,6 +208,10 @@ describe("the whole flow", () => {
     ).toBeTruthy();
     expect(GROUP_SETUP_STEPS.map(stepDone)).toEqual([true, true]);
     await expect.poll(foot).toEqual(DONE);
+    // By its name alone: no type, and a schedule nobody has said.
+    expect(
+      await device.query("SELECT type, strength, schedule FROM medication WHERE name = 'Sertraline'"),
+    ).toEqual([{ type: null, strength: null, schedule: JSON.stringify({ type: "unknown" }) }]);
 
     // Done goes to the Timeline (the app has nothing to offer of itself), with the flow finished.
     await pressFoot();
@@ -254,6 +261,109 @@ describe("the whole flow", () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
       if (id !== "medications") await pressFoot();
     }
+  });
+});
+
+describe("the medications step's short form", () => {
+  const medForm = () => form("data-medication-form");
+  const nameBox = () => found(() => medForm()?.querySelector<HTMLInputElement>('[name="name"]'));
+  const pill = (id: string) => getByCss(`[data-medication-form] [data-pill="${id}"]`);
+  const add = async (name: string) => {
+    await userEvent.fill(await nameBox(), name);
+    // The name's suggestions close first: while open they hide the rest of the page.
+    await userEvent.keyboard("{Escape}");
+  };
+  const save = () => userEvent.click(page.getByRole("button", { name: "Add medication" }));
+  const noon = (device: { query: (sql: string) => Promise<unknown[]> }) =>
+    device.query(
+      "SELECT id, time FROM medication_pass WHERE name = 'Noon' AND deleted_at IS NULL",
+    ) as Promise<{ id: string; time: string }[]>;
+  const scheduleOf = async (device: { query: (sql: string) => Promise<unknown[]> }, name: string) => {
+    const [row] = (await device.query(`SELECT schedule FROM medication WHERE name = '${name}'`)) as {
+      schedule: string;
+    }[];
+    return JSON.parse(row?.schedule ?? "null") as { type: string; slots?: { passId?: string }[] } | null;
+  };
+
+  test("Noon makes one med time of that name, and the next medication takes the same one", async () => {
+    inApp();
+    const device = await open(`${BASE}/setup/medications`, "owner");
+    await add("Metformin");
+    await userEvent.click(pill("noon"));
+    await expect.element(pill("noon")).toHaveAttribute("aria-pressed", "true");
+    await save();
+    await expect.element(page.getByRole("link", { name: "Metformin" })).toBeVisible();
+    const made = await noon(device);
+    expect(made).toHaveLength(1);
+    expect(made[0]?.time).toBe("12:00");
+    expect(await scheduleOf(device, "Metformin")).toEqual({
+      type: "scheduled",
+      slots: [{ passId: made[0]?.id }],
+    });
+    // The fresh form starts with none chosen.
+    await expect.element(pill("noon")).toHaveAttribute("aria-pressed", "false");
+
+    await add("Glipizide");
+    await userEvent.click(pill("noon"));
+    await save();
+    await expect.element(page.getByRole("link", { name: "Glipizide" })).toBeVisible();
+    expect(await noon(device)).toEqual(made);
+    expect(await scheduleOf(device, "Glipizide")).toEqual({
+      type: "scheduled",
+      slots: [{ passId: made[0]?.id }],
+    });
+  });
+
+  test("As needed turns the times of day off, and is saved as that", async () => {
+    inApp();
+    const device = await open(`${BASE}/setup/medications`, "owner");
+    await add("Acetaminophen");
+    await userEvent.click(pill("morning"));
+    await userEvent.click(pill("asNeeded"));
+    await expect.element(pill("morning")).toHaveAttribute("aria-pressed", "false");
+    await save();
+    await expect.element(page.getByRole("link", { name: "Acetaminophen" })).toBeVisible();
+    expect(await scheduleOf(device, "Acetaminophen")).toEqual({ type: "asNeeded" });
+  });
+
+  test("More details holds the type, with none chosen, the dose, what it's for and who prescribed it; a chosen type can be cleared", async () => {
+    inApp();
+    const device = await open(`${BASE}/setup/medications`, "owner", {
+      fixtures: [condition({ name: "High blood pressure" })],
+    });
+    await add("Lisinopril");
+    await userEvent.click(getByCss("[data-medication-form] [data-more-fields]"));
+    const types = () => [...(medForm()?.querySelectorAll<HTMLInputElement>('input[name="type"]') ?? [])];
+    await expect.poll(() => types().length).toBeGreaterThan(0);
+    expect(types().some((radio) => radio.checked)).toBe(false);
+    for (const hook of ['[name="dose"]', "[data-conditions-picker]", '[data-provider-picker="prescriber"]'])
+      await expect.poll(() => medForm()?.querySelector(hook), hook).not.toBeNull();
+    // A pharmacy is asked for only where a scan read one.
+    expect(medForm()?.querySelector('[data-provider-picker="pharmacy"]')).toBeNull();
+    await userEvent.click(page.getByRole("radio", { name: "Prescription", exact: true }));
+    await userEvent.click(getByCss("[data-medication-form] [data-clear-type]"));
+    await expect.poll(() => types().some((radio) => radio.checked)).toBe(false);
+    await userEvent.click(page.getByRole("radio", { name: "Over the counter", exact: true }));
+    await save();
+    await expect.element(page.getByRole("link", { name: "Lisinopril" })).toBeVisible();
+    expect(await device.query("SELECT type FROM medication WHERE name = 'Lisinopril'")).toEqual([
+      { type: "otc" },
+    ]);
+  });
+
+  test("seven added show five and 'and 2 more', which opens the rest in place", async () => {
+    inApp();
+    const names = ["Amlodipine", "Biotin", "Carvedilol", "Digoxin", "Furosemide", "Glipizide", "Losartan"];
+    await open(`${BASE}/setup/medications`, "owner", {
+      fixtures: names.map((name) => fx.medication({ name })),
+    });
+    const rows = () => document.querySelectorAll("[data-setup-added] li a[href*='/medications/']").length;
+    const more = () => document.querySelector<HTMLElement>("[data-setup-added] [data-added-more]");
+    await expect.poll(rows).toBe(5);
+    expect(more()?.textContent).toContain(t("added.more", { count: 2 }));
+    await userEvent.click(await found(more));
+    await expect.poll(rows).toBe(7);
+    expect(more()).toBeNull();
   });
 });
 
