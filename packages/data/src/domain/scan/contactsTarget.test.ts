@@ -296,6 +296,13 @@ describe("a contact's lines", () => {
       ["Phone 555-555-0142", "Fax - 555-555-0199"],
       ["Phone 555-555-0142", "Fax line 555-555-0199"],
       ["Phone 555-555-0142", "Fax núm. 555-555-0199"],
+      ["Phone 555-555-0142", "Office Fax: 555-555-0199"],
+      ["Toll-free fax: 555-555-0199", "Phone 555-555-0142"],
+      ["Phone 555-555-0142", "Fax line: 555-555-0199"],
+      ["Phone/Fax: 555-555-0142 / 555-555-0199"],
+      ["Phone: Fax:", "555-555-0142 555-555-0199"],
+      ["555-555-0142", "Phone", "555-555-0199", "Fax"],
+      ["Office & Fax: 555-555-0142"],
       ["Phone 555-555-0142", "555-555-0199, fax"],
       ["Phone 555-555-0142", "555-555-0199 (office fax)"],
       ["Phone 555-555-0142", "Office Fax", "555-555-0199"],
@@ -389,6 +396,23 @@ describe("a contact's lines", () => {
         const { placeName } = row!.reading.values;
         expect(!placeName || row!.reading.unsure.includes("placeName"), lines.join(" / ")).toBe(true);
       }
+  });
+
+  it("is sure of a practice in the words practices are called by", () => {
+    for (const name of [
+      "Lakeside Primary Care",
+      "Maple Center for Women",
+      "Lark Clinic at Faketown",
+      "Maple Eye Care",
+    ]) {
+      const [row] = rowsOf(typed(name, "Mira Lark, MD", "Family Medicine", "Clinic phone 555-555-0142"));
+      expect(row?.reading.values.placeName, name).toBe(name);
+      expect(row?.doubt, name).toBeUndefined();
+    }
+    // Under a specialty it doesn't repeat, it may be more of what they do: shown, and unsure.
+    expect(
+      rowsOf(typed("Mira Lark, MD", "Family Medicine", "Lakeside Primary Care", "555-555-0142"))[0]?.doubt,
+    ).toBe("unsure");
   });
 
   it("reads a card's line that says several things between marks as those things", () => {
