@@ -47,7 +47,8 @@ const points = (right: CorpusRow, { reading: { values }, doubt }: ScanRow<Listed
 });
 
 export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[]): PageScore {
-  const left = [...read];
+  // A line offered as not read is no row the rules read: it finds no medicine and invents none.
+  const left = read.filter(({ doubt }) => doubt !== "missed");
   const misses: string[] = [];
   let right = 0;
   let sure = 0;

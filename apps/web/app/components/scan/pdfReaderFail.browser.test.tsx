@@ -19,7 +19,7 @@ test("a PDF picked when its reader can't be fetched is refused in words, and the
     role: "caretaker",
     fixtures: [world()],
   });
-  await userEvent.click(page.getByRole("button", { name: "Paste a list or use a PDF", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: "Paste or use a PDF", exact: true }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
   const files = new DataTransfer();
   files.items.add(

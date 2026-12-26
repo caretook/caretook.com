@@ -35,11 +35,12 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
 
 /**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
- * it. One such row is a label, or a mention.
+ * it. One such row is a label, or a mention. A line that gave no row (`missed`) proves nothing.
  */
 export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
   const proven = rows.filter(
-    ({ reading: { values } }) => values.name && (values.strength || values.directions),
+    ({ reading: { values }, doubt }) =>
+      doubt !== "missed" && values.name && (values.strength || values.directions),
   ).length;
   return proven >= 2 ? proven : 0;
 };
