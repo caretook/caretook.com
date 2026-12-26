@@ -13,12 +13,13 @@ import {
   endScan,
   growScan,
   keepScan,
+  removeScan,
   scansNow,
   startScan,
   useWaitingScans,
   type WaitingScan,
 } from "~/lib/scan/waitingScans";
-import { lineIcon, useLineWords } from "./QuickEntryLine";
+import { lineDoubt, lineIcon, useLineWords } from "./QuickEntryLine";
 
 /**
  * "Done, scan another" for a scanner opened from somewhere other than Jot (a form, an entry): one list of waiting
@@ -121,7 +122,7 @@ export function useScanDoor<Kind extends ScanKind>({
     away,
     another: {
       kept: all
-        .filter((one) => one.found && !one.added && !one.removed)
+        .filter((one) => one.found && !one.added)
         .reverse()
         .map((one) => ({
           id: one.id,
@@ -129,6 +130,18 @@ export function useScanDoor<Kind extends ScanKind>({
           name: words(one).title,
           under: words(one).under,
           says: t(`another.kept.${one.as}`),
+          // The same row as in Jot's list: its doubt, its x, and that x's Undo.
+          doubt: lineDoubt(one),
+          remove: {
+            label: t("jot.remove", { name: words(one).title }),
+            onPress: () => removeScan(one.id, true),
+          },
+          ...(one.removed && {
+            gone: {
+              said: t("jot.removed", { name: words(one).title }),
+              onUndo: () => removeScan(one.id, false),
+            },
+          }),
           // Its check, as in Jot, and Jot's own: the scanner is back when it is left.
           onOpen: () => {
             setAway(true);

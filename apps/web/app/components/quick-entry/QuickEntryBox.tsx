@@ -9,6 +9,7 @@ import { common, jot, scan as scanText } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
 import { filesRead } from "~/lib/scan/readStill";
+import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
 import { Button, Field, Message } from "~/components/ui";
@@ -128,7 +129,9 @@ function QuickEntryForm({
   // full form closes Jot, and the rest is here when it opens again.
   const lines = useWaitingScans(groupId, userId);
   useEffect(() => endSitting, []);
-  const holdsLines = full || lines.length > 0;
+  // A device's photo waits in the same list, held by the lines' own part (`DisplayScan` there).
+  const devices = useDisplaysWaiting(displaysKey(groupId, userId));
+  const holdsLines = full || lines.length > 0 || devices > 0;
   const q = useQuickEntry({
     groupId,
     units,
@@ -427,7 +430,7 @@ function QuickEntryForm({
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
       <Message tone="error">{partFailed ? said("jot.failed") : undefined}</Message>
       {/* Outside the form: Enter in a review's fields saves no line. */}
-      {lines.length > 0 && (
+      {(lines.length > 0 || devices > 0) && (
         <QuickEntryHeld
           lines={lines}
           reading={said("jot.reading")}
