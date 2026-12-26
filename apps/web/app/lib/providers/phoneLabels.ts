@@ -1,3 +1,4 @@
+import { PHONE_LABEL_WORDS } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 
 import { PHONE_LABELS, phoneLabelKey, phoneLabelText } from "./contactActions";
@@ -5,62 +6,7 @@ import { fold } from "./providerDirectory";
 
 type PhoneLabel = (typeof PHONE_LABELS)[number];
 
-/**
- * Other common words for each usual phone label, in English and Spanish, so
- * nobody has to know our names for them: "cell" finds Mobile, "reception"
- * Front desk (B-3076). Matched in either language, whatever the reader's;
- * the label's own names (its English key and its name on screen) match too.
- */
-const ALSO: Record<PhoneLabel, readonly string[]> = {
-  Office: [
-    "work",
-    "main",
-    "clinic",
-    "practice",
-    "business",
-    "oficina",
-    "consultorio",
-    "trabajo",
-    "clínica",
-    "principal",
-  ],
-  Mobile: ["cell", "cell phone", "cellphone", "mobile phone", "móvil", "celular", "teléfono celular"],
-  "Front desk": [
-    "reception",
-    "receptionist",
-    "appointments",
-    "scheduling",
-    "recepción",
-    "citas",
-    "mostrador",
-  ],
-  "Nurse line": ["nurse", "nursing", "triage", "enfermera", "enfermero", "enfermería"],
-  "After hours": [
-    "emergency",
-    "urgent",
-    "on call",
-    "on-call",
-    "night",
-    "weekend",
-    "answering service",
-    "emergencia",
-    "urgencia",
-    "guardia",
-    "noche",
-  ],
-  Refills: [
-    "refill",
-    "pharmacy",
-    "pharmacy refill",
-    "prescription",
-    "prescriptions",
-    "rx",
-    "farmacia",
-    "receta",
-    "resurtido",
-  ],
-  Fax: ["facsimile"],
-};
+const ALSO: Record<PhoneLabel, readonly string[]> = PHONE_LABEL_WORDS;
 
 /** Whether `term` or one of its words starts with the folded `typed`. */
 const startsWith = (term: string, typed: string) => {

@@ -237,6 +237,65 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("keeps a card's second number under whatever word stands before it, as printed", () => {
+    const second = (...lines: string[]) => {
+      const [row] = rowsOf(
+        typed(
+          "Maple Heart Associates",
+          "Mira Lark, MD",
+          "Cardiology",
+          "Office: 555-555-0100",
+          ...lines,
+          "12 Maple Street",
+          "Marrow Falls, EX 00012",
+        ),
+      );
+      const { phone, phone2, phone2Label } = row!.reading.values;
+      expect(phone).toBe("555-555-0100");
+      return [phone2, phone2Label, row!.doubt];
+    };
+    // The practice's own kind, and the contact form's words in either language: surely theirs.
+    for (const label of ["Clinic", "Mostrador", "Noche", "Weekends", "Billing office"])
+      for (const line of [`${label}: 555-555-0101`, `${label} 555-555-0101`])
+        expect(second(line)).toEqual(["555-555-0101", label, undefined]);
+    // A word nobody listed, or another kind of place's: kept, and the row waits.
+    for (const label of ["Pager", "Home", "Voicemail", "Pharmacy refill", "Robin"])
+      for (const line of [`${label}: 555-555-0101`, `${label} 555-555-0101`])
+        expect(second(line)).toEqual(["555-555-0101", label, "unsure"]);
+  });
+
+  it("takes no fax for a phone, whichever side of it its word or its letter stands", () => {
+    for (const line of [
+      "555-555-0100 (P)  555-555-0199 (F)",
+      "555-555-0100 P  555-555-0199 F",
+      "(P) 555-555-0100  (F) 555-555-0199",
+      "555-555-0199 (F)  555-555-0100 (P)",
+      "555-555-0199 F  555-555-0100 P",
+      "P 555-555-0100  F 555-555-0199",
+      "P: 555-555-0100 / F: 555-555-0199",
+    ]) {
+      const [row] = rowsOf(typed("Dr. Mira Lark", "Cardiology", line));
+      expect(row?.reading.values, line).toMatchObject({ phone: "555-555-0100" });
+      expect(row?.reading.values, line).not.toHaveProperty("phone2");
+      expect(row?.doubt, line).toBeUndefined();
+    }
+  });
+
+  it("lets no instruction pass for a slogan, on a card or on a page of several", () => {
+    const next = ["", "Dev Okafor, NP", "Neurology", "555-555-0105"];
+    for (const said of ["Emergency only", "Call before scheduling", "Text after surgery"]) {
+      const lines = ["Dr. Mira Lark", "Cardiology", "555-555-0100", said];
+      expect(rowsOf(typed(...lines))[0]?.doubt, said).toBe("unsure");
+      expect(rowsOf(typed(...lines, ...next))[0]?.doubt, said).toBe("unsure");
+    }
+  });
+
+  it("leaves a contact with an email and nothing else in no doubt", () => {
+    expect(one("Dr. Mira Lark", "mira@riverbend.example")).toMatchObject([
+      { values: { email: "mira@riverbend.example" }, doubt: null },
+    ]);
+  });
+
   it("never takes someone of the patient's own, named under one contact, for a practice or a second phone", () => {
     const rows = one(
       "Mira Lark, MD",

@@ -83,12 +83,18 @@ const HELDOUT: Record<string, readonly [points: number, more: number]> = {
   moreFairweather: [5, 3],
   moreQuintanar: [5, 4],
   moreAshgrove: [5, 4],
-  moreThistlewood: [5, 3],
+  moreThistlewood: [5, 4],
   moreHarrowgate: [5, 4],
   moreWyndham: [5, 4],
   moreSummerlin: [5, 4],
-  FIVE: [98, 4],
 };
+/** Those of them that come ticked, with nothing to look at. */
+const TICKED = new Set(
+  (
+    "heldoutFamilyDoctor heldoutPharmacist heldoutSocialWorker heldoutNursePhoto heldoutSpanish heldoutSleepClinic " +
+    "morePellandine moreIbbotson moreOkonjara moreQuintanar moreThistlewood moreSummerlin"
+  ).split(" "),
+);
 
 describe("the same rules on cards written by someone who had read none", () => {
   it.each(HELDOUT_CARDS.map((card) => [card.id, card] as const))(
@@ -99,6 +105,7 @@ describe("the same rules on cards written by someone who had read none", () => {
       const [leastPoints, leastMore] = HELDOUT[card.id]!;
       expect(points).toBeGreaterThanOrEqual(leastPoints);
       expect(more).toBeGreaterThanOrEqual(leastMore);
+      if (TICKED.has(card.id)) expect(person?.doubt).toBeUndefined();
     },
   );
 });
