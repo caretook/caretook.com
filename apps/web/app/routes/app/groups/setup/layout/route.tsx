@@ -33,7 +33,7 @@ import { useText } from "~/lib/i18n/useText";
 // The frame: the page's heading, progress, the step's page, then one foot
 // button, by whether the step holds anything (live, so an Undo turns it
 // back): "Skip, add these any time" while it's empty, then the next step by
-// name, or Done on the last. After the last step comes the page that offers
+// name, or Done on the last; under it the help site's page. After the last step comes the page that offers
 // the app, on the web, else the Timeline. The two pages that offer the app
 // (`app/`) are no steps: they draw themselves, with no heading or progress here.
 
@@ -73,7 +73,6 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
     <Page data-setup-page={current}>
       <PageHeader title={t(`steps.${current}.title`, name)} description={t(`steps.${current}.description`)} />
       <SetupProgress groupId={groupId} facts={facts} current={current} />
-      <HelpPageLink page="setup" />
       <Outlet />
       <div className="flex items-center justify-end gap-3 pt-2">
         <Button
@@ -88,6 +87,7 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
               : t("frame.done")}
         </Button>
       </div>
+      <HelpPageLink page="setup" />
     </Page>
   );
 }

@@ -105,7 +105,7 @@ export default {
     providers: {
       prescriber: {
         title: "Quien lo receta",
-        hint: "Busca profesionales clínicos y consultorios",
+        hint: "Busca profesional o consultorio",
         none: "Ningún profesional clínico ni consultorio coincide",
       },
       pharmacy: {

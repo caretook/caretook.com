@@ -94,6 +94,7 @@ export default function LabReportScan({
     return (
       <ScanScreen
         readers={[labReader]}
+        pdfFirst
         words={{
           title: said("labs.title"),
           sheet: said("labs.sheet"),
