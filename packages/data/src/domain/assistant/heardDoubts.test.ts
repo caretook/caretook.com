@@ -166,6 +166,42 @@ describe("a dose with no medicine", () => {
   });
 });
 
+describe("a half after a reading", () => {
+  test.each([
+    ["She weighs 172 and a half", "172 and a half", "172.5"],
+    ["She weighs 172 1/2", "172 1/2", "172.5"],
+    ["She weighs 172½ today", "172½", "172.5"],
+    ["She weighs 172 and 1/2 pounds", "172 and 1/2", "172.5"],
+    ["She weighs 172 pounds and a half", "172 pounds and a half", "172.5 pounds"],
+    ["Her temp is 99 1/2 at 8", "99 1/2", "99.5"],
+    ["Slept 7 and a half hours", "7 and a half", "7.5"],
+  ])("is asked about, with the number it makes: %s", (line, heard, name) => {
+    const start = line.indexOf(heard);
+    expect(doubts(line)).toEqual([{ kind: "half", heard, start, end: start + heard.length, names: [name] }]);
+  });
+
+  test("each is asked about in its own place", () => {
+    const line = "Gave metformin at 8\nWeight 172 and a half, temp 99 and a half";
+    expect(doubts(line)).toMatchObject([
+      { kind: "half", start: line.indexOf("172"), names: ["172.5"] },
+      { kind: "half", start: line.indexOf("99"), names: ["99.5"] },
+    ]);
+  });
+
+  test.each([
+    // A dose's half, a time's, a date's and a note's: the reading beside it is whole.
+    "Weight 172 and a half tablet of metformin",
+    "Pulse 72, 1/2 tablet metformin",
+    "Pulse 72 an hour and a half ago",
+    "Weight 172 2 and a half hours ago",
+    "Weight 172 1/2/26",
+    "Walked 2 and a half miles",
+    "She weighs 172.5",
+  ])("is not asked about where no reading lost it: %s", (line) => {
+    expect(doubts(line)).toEqual([]);
+  });
+});
+
 describe("a cut-off ending", () => {
   test("a line ending on a word that can't end it is marked", () => {
     expect(doubts("Gave metformin at")).toEqual([{ kind: "cutOff" }]);

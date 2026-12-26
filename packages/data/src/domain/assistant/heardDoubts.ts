@@ -1,12 +1,12 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
-import { SUGAR_PER_VOLUME } from "./quickEntryVitalWords";
+import { SUGAR_PER_VOLUME, UNIT_WORDS } from "./quickEntryVitalWords";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
-// be one of the group's medicines misheard, a dose with no medicine, and an
-// ending that looks cut off. Pure and English only. It reads the parser's
-// parts and context and changes neither; every doubt is a question to the
-// person, never a change to the text.
+// be one of the group's medicines misheard, a dose with no medicine, a
+// reading whose half was lost, and an ending that looks cut off. Pure and
+// English only. It reads the parser's parts and context and changes neither;
+// every doubt is a question to the person, never a change to the text.
 
 export type HeardDoubt =
   | {
@@ -23,6 +23,15 @@ export type HeardDoubt =
       /** Where in the text the dose's own line ends: a picked name goes in there. */
       at: number;
       names: string[];
+    }
+  | {
+      kind: "half";
+      /** The number and its half as they stand in the text ("172 and a half"), from `start` up to `end`. */
+      heard: string;
+      start: number;
+      end: number;
+      /** The one way to write it that is read whole: "172.5", its unit kept. */
+      names: [string];
     }
   | { kind: "cutOff" };
 
@@ -61,6 +70,10 @@ const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "fo
 const SMALL_WORDS = new Set(
   "a an and at for from he her his i in is it of on she so that the this to was with".split(" "),
 );
+
+/** A whole number, perhaps its unit, then a half as dictation writes one: "172 and a half", "172 1/2", "172½". */
+const HALF =
+  /(?<![\d.,:/])(\d+)(\s+[a-z]+)??(?:\s*½|\s+(?:and\s+)?1[/⁄]2(?![\d/⁄])|\s+and\s+(?:(?:a|one)\s+)?half\b)/gi;
 
 type Word = { plain: string; start: number; end: number };
 
@@ -121,12 +134,7 @@ type Found = { start: number; end: number; names: string[]; off: number; words: 
  * Each line is an entry of its own, read and doubted by itself: a medicine named in one line says nothing of
  * a dose in another. Any heard line may be cut off, each take ending one; it is said once.
  */
-export const heardDoubts = (
-  text: string,
-  read: (line: string) => readonly QuickEntryPart[],
-  context: QuickEntryContext,
-  from = 0,
-): HeardDoubt[] => {
+export const heardDoubts = (text: string, read: Read, context: QuickEntryContext, from = 0): HeardDoubt[] => {
   const doubts: HeardDoubt[] = [];
   let cutOff = false;
   let at = 0;
@@ -134,7 +142,7 @@ export const heardDoubts = (
     const start = at;
     at += line.length + 1;
     if (start < from || !line.trim()) continue;
-    for (const doubt of lineDoubts(line, read(line), context)) {
+    for (const doubt of lineDoubts(line, read, context)) {
       if (doubt.kind === "cutOff") cutOff = true;
       else if (doubt.kind === "noMedicine") doubts.push({ ...doubt, at: doubt.at + start });
       else doubts.push({ ...doubt, start: doubt.start + start, end: doubt.end + start });
@@ -144,11 +152,41 @@ export const heardDoubts = (
   return doubts;
 };
 
-const lineDoubts = (
-  text: string,
-  parts: readonly QuickEntryPart[],
-  context: QuickEntryContext,
-): HeardDoubt[] => {
+type Read = (line: string) => readonly QuickEntryPart[];
+
+/** The readings and the dose amounts a line is read as, each as one string to compare. */
+const valuesOf = (parts: readonly QuickEntryPart[]) => {
+  const actions = parts.flatMap((part) => part.readings[0]?.actions ?? []);
+  return {
+    vitals: actions.flatMap((action) =>
+      action.type === "logVital" ? action.readings.map((reading) => JSON.stringify(reading)) : [],
+    ),
+    doses: actions.flatMap((action) => (action.type === "logDose" ? [action.amount ?? ""] : [])).join("|"),
+  };
+};
+
+/**
+ * The halves said after a reading, which the parser drops: asked about where the line with ".5" written in
+ * gives a reading it doesn't give as heard. A half that is a dose's own ("172 and a half tablet of
+ * metformin") changes the dose too, and isn't the reading's.
+ */
+const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read): HeardDoubt[] => {
+  const before = valuesOf(parts);
+  return [...text.matchAll(HALF)].flatMap((match): HeardDoubt[] => {
+    const [heard, number = "", unit = ""] = match;
+    if (unit && !Object.hasOwn(UNIT_WORDS, unit.trim().toLowerCase())) return [];
+    const start = match.index;
+    const end = start + heard.length;
+    const name = `${number}.5${unit}`;
+    const after = valuesOf(read(text.slice(0, start) + name + text.slice(end)));
+    if (after.doses !== before.doses || after.vitals.every((vital) => before.vitals.includes(vital)))
+      return [];
+    return [{ kind: "half", heard, start, end, names: [name] }];
+  });
+};
+
+const lineDoubts = (text: string, read: Read, context: QuickEntryContext): HeardDoubt[] => {
+  const parts = read(text);
   const words = wordsIn(text);
   if (!words.length) return [];
   const medicines = context.medications.map((medication) => ({
@@ -256,6 +294,7 @@ const lineDoubts = (
     !kept.some((one) => one.names.length)
   )
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
+  doubts.push(...halfDoubts(text, parts, read));
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });
   return doubts;
 };
