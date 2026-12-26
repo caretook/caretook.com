@@ -440,6 +440,12 @@ describe("a second bottle in view while the first is read", () => {
     expect(asked([FRONT, 8], [release(FRONT[1]!), 5])).toEqual([]);
   });
 
+  it("takes a brand and a warning on the bottle's own back, or its directions in Spanish, for no second one", () => {
+    for (const row of ["TAKE WITH FOOD OR MILK", "SWALLOW WHOLE DO NOT CRUSH", "TOME 1 TABLETA POR LA BOCA"])
+      expect(asked([FRONT, 8], [["ZESTRIL", row, ...BACK], 15], [FRONT, 8])).toEqual([]);
+    expect(asked([FRONT, 8], [["METFORMIN", "TAKE 2 TABLETS AT BEDTIME", ...BACK], 5])).toEqual(TAKEN);
+  });
+
   it("looks back past a label gone half a second, not past one blurred reading", () => {
     const other = SECOND.slice(0, 2);
     expect(asked([FRONT, 8], [[], 1], [BACK, 10], [other, 2])).not.toContain("refillsLeft");

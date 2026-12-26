@@ -23,6 +23,15 @@ const shared = (a: string, b: string) => {
   const [short, long] = x!.length <= y!.length ? [x!, y!] : [y!, x!];
   return short.filter((word) => long.includes(word)).length / Math.max(1, short.length);
 };
+/**
+ * Whether two directions are of two medicines: other words, and each says an amount the other doesn't. A warning on
+ * the bottle's own back says none, and the same directions in Spanish say the same one.
+ */
+const otherDose = (a: string, b: string) => {
+  const amounts = (text: string): string[] => text.match(/\d+/g) ?? [];
+  const [x, y] = [amounts(a), amounts(b)];
+  return x.length > 0 && y.length > 0 && !x.some((n) => y.includes(n)) && shared(a, b) < SAME_DIRECTIONS;
+};
 /** Whether one holds the other: a name read in part, or one row of a medicine of two ("20-12.5 mg"). */
 export const mayBeOne = (a: string, b: string) => shared(a, b) === 1;
 
@@ -79,7 +88,7 @@ export function oneRecord<Key extends string>() {
             !isMark &&
             now.values[key] !== undefined &&
             stood(key) &&
-            shared(now.values[key], own[key]!) < SAME_DIRECTIONS,
+            otherDose(now.values[key], own[key]!),
         );
         for (const { key } of fields)
           if (now.values[key] !== undefined) {
@@ -87,7 +96,7 @@ export function oneRecord<Key extends string>() {
             const times = (said[key] ??= {});
             times[value] = (times[value] ?? 0) + 1;
           }
-        if (more && told) others.push(...fields.flatMap(({ key, keeps }) => (keeps ? [key] : [])));
+        if (more) others.push(...fields.flatMap(({ key, keeps }) => (keeps ? [key] : [])));
         // A package's facts name what is in it, beside the name on its front.
         if (others.length + (told ? 1 : 0) >= OTHER_MARKS && !now.absent?.length) {
           other ??= { own: { ...own }, by: new Set(), times: 0 };
