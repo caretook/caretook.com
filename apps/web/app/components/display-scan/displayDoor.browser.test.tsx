@@ -54,6 +54,8 @@ const host = async () => {
   return saved;
 };
 
+const tapStrip = () => page.getByRole("button", { name: /Check the photos taken$/ }).click();
+
 beforeEach(() => {
   phone.reads = [];
 });
@@ -68,7 +70,8 @@ test("a place's own camera fills the same strip and check: no second camera, the
   phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
   phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
 
-  await button("host done").click();
+  // The strip's own tap opens the check as the place's Done does: over the place's camera (B-3966).
+  await tapStrip();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(2);
   // Take another goes back to the place's camera, not to a second one, and nothing is dropped.
   await button("Take another").click();
@@ -76,7 +79,7 @@ test("a place's own camera fills the same strip and check: no second camera, the
   expect(document.querySelector("[data-display-outline]")).toBeNull();
   expect(strip()).toBe(2);
 
-  await button("host done").click();
+  await tapStrip();
   await button("Cancel").click();
   await expect.poll(() => document.querySelector("[data-scan-review]")).toBeNull();
   expect(strip()).toBe(2);
