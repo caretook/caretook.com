@@ -1099,7 +1099,7 @@ export function ScanReview<Key extends string>({
                   {t("review.skip")}
                 </Button>
               )}
-              {cards && (
+              {cards?.another && (
                 <Button
                   // A refused value lives only in its box: leaving now would lose it, and the old number would stand.
                   disabled={saving || blocked.length > 0}
@@ -1108,7 +1108,7 @@ export function ScanReview<Key extends string>({
                   onClick={() => {
                     if (out.current) return;
                     keep?.(latest.current, picked || undefined);
-                    cards.another.onPress();
+                    cards.another?.onPress();
                   }}
                 >
                   {cards.another.label}

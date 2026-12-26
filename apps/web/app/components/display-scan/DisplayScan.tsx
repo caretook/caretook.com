@@ -395,17 +395,18 @@ export function DisplayScan({
               setRemoved(null);
             },
           },
-    another: {
-      label: t("display.another"),
-      onPress: () => {
-        setView(hosted ? null : "camera");
-        if (!hosted) return;
-        // Over a place's camera, the place sees to it that its camera is up for the next photo; a walk ends.
-        setWalk(null);
-        walk?.onCancel();
-        onAnother?.();
-      },
-    },
+    // A step of a walk has the walk's ways on only (Cancel, Skip, Save): four buttons wrap on a phone.
+    another: walk
+      ? undefined
+      : {
+          label: t("display.another"),
+          onPress: () => {
+            setView(hosted ? null : "camera");
+            if (!hosted) return;
+            // Over a place's camera, the place sees to it that its camera is up for the next photo; a walk ends.
+            onAnother?.();
+          },
+        },
     // Over a place's list a photo still read stays a row there: Save takes the others and waits for none.
     behind: hosted,
     aside: kit("time.today"),
@@ -448,7 +449,10 @@ export function DisplayScan({
       name: title,
       under: short
         ? [short, ...(pulse === undefined ? [] : [t("display.row.pulse", { value: pulse })])].join(" · ")
-        : t("display.row.taken", { time }),
+        : // Still read, it is only a photo yet; read with no number, it says so beside the "?".
+          one.state === "reading"
+          ? t("display.row.taken", { time })
+          : `${t("display.notRead")} · ${time}`,
       doubt: one.state === "missed" || (one.state === "read" && (!short || one.named.look.length > 0)),
       onRemove: () => strike(one.id),
       ...(struck.includes(one.id) && {

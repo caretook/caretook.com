@@ -49,7 +49,8 @@ export type ReviewCards<Key extends string> = {
    */
   behind?: boolean;
   /** Beside Cancel: back for one more photo, the check left as it stands. */
-  another: { label: string; onPress: () => void };
+  /** None where the check is a step of a walk: the walk's own ways on are its foot. */
+  another?: { label: string; onPress: () => void };
   /** At the title's right: the day. */
   aside?: string;
   reading: string;

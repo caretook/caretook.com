@@ -206,6 +206,12 @@ test("a row says what was read, its x takes it out of the list and the check, an
   phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79, heartRate: 64 }));
   phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
   await expect.element(button("host row Blood pressure, 121/79 · pulse 64")).toBeVisible();
+  // Read with no number in it, a row says so, never only "Photo".
+  await button("host photo").click();
+  phone.reads[2]?.({ kind: "oximeter", answers: ["a", "a"], named: { values: {}, look: ["spo2"] } });
+  await expect.element(button(/^host row .*, Not read · /)).toBeVisible();
+  await button("host x").nth(2).click();
+  await expect.poll(strip).toBe(2);
 
   await button("host x").first().click();
   await expect.poll(strip).toBe(1);
@@ -215,7 +221,7 @@ test("a row says what was read, its x takes it out of the list and the check, an
   await button("host done").click();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
   await button("Cancel").click();
-  await button("host undo").click();
+  await button("host undo").first().click();
   await expect.poll(strip).toBe(2);
   await button("host done").click();
   await button(/^Save/).click();
@@ -266,6 +272,8 @@ test("the check as a walk's step: it says which, Skip goes on with the photos ke
   const walk = { step: { at: 1, of: 3 }, onNext: next, onSkip: next, onCancel: cancel };
   door?.onCheck(walk);
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 3");
+  // A step's foot is the walk's: Cancel, Skip, Save, and no Take another.
+  expect(document.querySelector("[data-scan-another]")).toBeNull();
   await button("Skip").click();
   expect(next).toHaveBeenCalledOnce();
   expect(door?.count).toBe(1);
