@@ -302,9 +302,17 @@ export function useScan<Kind extends string>({
       setLines(text.lines);
     },
     onEnded: (why) => {
+      // The camera is gone, and its hold with it: asked to run on, it would answer that it can't, and the page
+      // would hear that of the next one.
+      atRest.current = false;
       forget();
-      setStopped(why);
+      setStaying(false);
+      if (phase === "sorting") setPhase("live");
+      // Left: it starts again by itself as the app comes back, and there is nothing to say.
+      if (why !== "left") setStopped(why);
     },
+    // A lock or a call may end it as a camera that failed, a moment before the app is left.
+    onBack: () => setStopped((was) => (was === "left" ? was : null)),
   });
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
@@ -381,8 +389,10 @@ export function useScan<Kind extends string>({
     if (!canCapture) return;
     if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
     forget();
+    setStaying(false);
     setPhase(followed ? "live" : "file");
-    setStopped("left");
+    // With the camera to come back to, it runs again and says enough; with none on show, words must.
+    if (!followed || !ready) setStopped("left");
   });
   useEffect(() => {
     // Leaving the app: the answers kept by scanned text go at once, whatever the scan does next.
