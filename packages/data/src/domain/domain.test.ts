@@ -247,6 +247,7 @@ const DOMAIN_EXPORTS = [
   "gatheredLines",
   "googleWindow",
   "groupDetails",
+  "guessMedicationType",
   "guessTimeZone",
   "hasContactDetails",
   "hasEnough",
