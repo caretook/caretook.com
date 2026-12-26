@@ -7867,9 +7867,26 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
       continue;
     const linked = piece.joins || /^\s*(?:and|&|\+)\s*$/i.test(chunk.slice(before.end, piece.start));
     if (!linked || saysTime(before.text) || doseTimeOf(before.part) !== context.now.toISOString()) continue;
-    const words = tokenize(piece.text).map((t) => t.w);
-    if (words.some((w) => Object.hasOwn(DOSE_VERBS, w))) continue;
+    const tokens = tokenize(piece.text);
+    const words = tokens.map((t) => t.w);
     const own = findTime(words);
+    // Only a medication with its amount and the time: "and skippd lisinopril last night" tells its own story.
+    const until = own ? Math.min(...own.used) : words.length;
+    const plain = tokens.every(
+      (t, i) =>
+        i >= until ||
+        names(t.w) ||
+        isNumberish(tokens, i) ||
+        AMOUNT_UNITS.test(t.w) ||
+        AMOUNT_LEADS.has(t.w) ||
+        OWNER_LEADS.has(t.w) ||
+        /^(?:together|both|each|or|to|maybe)$/.test(t.w) ||
+        STUCK.test(t.w),
+    );
+    // "lisinopril was given and metformin at 8": the first is told whole before the second.
+    const first = tokenize(before.text).map((t) => t.w);
+    const told = first.slice(first.findIndex(names)).some((w) => Object.hasOwn(DOSE_VERBS, w));
+    if (!plain || told) continue;
     const at = doseTimeOf(piece.part);
     // "and at 8 lisinopril" is lisinopril's alone.
     if (own ? Math.min(...own.used) <= words.findIndex(names) : !shared.has(piece)) continue;
