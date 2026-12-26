@@ -27,7 +27,7 @@ import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
-import { ScanDialog } from "./ScanDialog";
+import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
 import { DoubtMark } from "./ScannedMark";
 
@@ -745,7 +745,7 @@ function Screen<Kind extends string>({
                     data-scan-band=""
                     data-scan-cue="taken"
                     role="status"
-                    className={`flex w-full items-center gap-2 px-4 py-2 text-base ${CUES.enough.weight} ${CUES.enough.band}`}
+                    className={`flex w-full items-center gap-2 px-4 py-2 ${BAND_LINE} ${CUES.enough.weight} ${CUES.enough.band}`}
                   >
                     <Check aria-hidden="true" className="size-5 shrink-0" />
                     {t("another.taken")}
@@ -1060,16 +1060,16 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
     <div
       data-scan-band=""
       data-scan-cue={cue ?? ""}
-      className={`motion-colors relative grid w-full items-center px-4 py-2 ${cue ? CUES[cue].band : "bg-neutral/80 text-neutral-content"}`}
+      className={`motion-colors relative grid w-full items-center px-4 py-2 ${BAND_LINE} ${cue ? CUES[cue].band : "bg-neutral/80 text-neutral-content"}`}
     >
-      <p className={`col-start-1 row-start-1 text-sm ${cue ? "invisible" : ""}`}>{how}</p>
+      <p className={`col-start-1 row-start-1 font-semibold ${cue ? "invisible" : ""}`}>{how}</p>
       {CUE_KEYS.map((key) => {
         const { words, icon: Icon, weight } = CUES[key];
         return (
           <p
             key={key}
             aria-hidden="true"
-            className={`col-start-1 row-start-1 flex items-center gap-2 text-base ${weight} ${key === cue ? "" : "invisible"}`}
+            className={`col-start-1 row-start-1 flex items-center gap-2 ${weight} ${key === cue ? "" : "invisible"}`}
           >
             {Icon && <Icon className="size-5 shrink-0" />}
             {t(words)}

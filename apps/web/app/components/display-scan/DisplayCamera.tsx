@@ -3,7 +3,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 import { Camera, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { ScanDialog } from "~/components/scan/ScanDialog";
+import { BAND_LINE, ScanDialog } from "~/components/scan/ScanDialog";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -185,7 +185,7 @@ export function DisplayCamera({
             <p
               role="status"
               data-scan-band=""
-              className={`bg-neutral/80 text-neutral-content flex w-full items-center gap-2 px-4 py-2 ${got || missed ? "text-base font-semibold" : "text-sm"}`}
+              className={`bg-neutral/80 text-neutral-content flex w-full items-center gap-2 px-4 py-2 font-semibold ${BAND_LINE}`}
             >
               {got > 0 && <Check aria-hidden="true" className="size-5 shrink-0" />}
               {got ? t("display.got") : missed ? t("display.notRead") : t("display.far")}

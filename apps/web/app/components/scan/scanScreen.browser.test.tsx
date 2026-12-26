@@ -941,6 +941,23 @@ describe("where devices are read too", () => {
   };
   const strip = () => document.querySelector("[data-test-strip]")?.textContent;
 
+  test("the band's line is the screen's most noticeable words: 18 px, with room for two lines before a second comes (B-4044)", async () => {
+    await openWith();
+    await expect.poll(() => document.querySelector("[data-scan-band] p:not(.invisible)")).not.toBeNull();
+    const band = document.querySelector<HTMLElement>("[data-scan-band]")!;
+    const shown = band.querySelector<HTMLElement>("p:not(.invisible)")!;
+    const look = getComputedStyle(shown);
+    expect(look.fontSize).toBe("18px");
+    expect(Number(look.fontWeight)).toBeGreaterThanOrEqual(600);
+    // Two lines' room from the start: nothing under the band moves when a longer line comes.
+    const lines = 2 * parseFloat(look.lineHeight);
+    expect(band.getBoundingClientRect().height).toBeGreaterThanOrEqual(lines);
+    const before = band.getBoundingClientRect().height;
+    capture.show({ lines: [{ text: "SYS mmHg" }, { text: "DIA mmHg" }, { text: "PULSE" }] });
+    await expect.poll(() => band.querySelector("p:not(.invisible)")?.textContent).toContain("device");
+    expect(band.getBoundingClientRect().height).toBe(before);
+  });
+
   test("a photo with no words goes to the devices' reader, the camera runs on, and Done opens their check", async () => {
     const { taken, onCheck, onDone } = await openWith();
     // A label's camera alone sorts too once devices are read: no field shows before something says what it is.
