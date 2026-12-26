@@ -263,7 +263,7 @@ describe("takeBackBeside", () => {
         ok: true,
       });
       await db.powersync.execute("DELETE FROM ps_crud");
-      return takeBackBeside(db, GROUP, result.id, { ...result.made!, tags: put.newTagIds ?? [] });
+      return takeBackBeside(db, GROUP, { ...result.made!, tags: put.newTagIds ?? [] });
     };
     return { db, undo, tag };
   };
@@ -298,7 +298,7 @@ describe("takeBackBeside", () => {
   });
 
   // Before a sync: the tag's row left here would be found under its name, and never uploaded again.
-  test("a tag taken back and typed again is a new tag to upload", async () => {
+  test("a tag taken back and typed again is a new tag to upload, and taken back again", async () => {
     const { db, undo, tag } = await saved();
     await undo();
     await db.powersync.execute("DELETE FROM ps_crud");
@@ -310,5 +310,10 @@ describe("takeBackBeside", () => {
     expect(ops.map((op) => `${op.op} ${op.table}`)).toEqual(
       expect.arrayContaining(["PUT tag", "PUT record_tag"]),
     );
+    // The first medication's link is still here, and is no use of the tag.
+    const links = { [again.medications[0]!]: { tagIds: put.tagIds ?? [], conditionIds: [] } };
+    expect(await removeMedications(db, GROUP, { ...again, links })).toEqual({ ok: true });
+    const made = { contacts: [], medTimes: [], tags: put.newTagIds ?? [] };
+    expect(await takeBackBeside(db, GROUP, made)).toEqual({ contacts: [], medTimes: [], tags: [] });
   });
 });

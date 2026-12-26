@@ -140,7 +140,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
             });
             const stays =
               undone.ok && beside
-                ? undoStaysText(await takeBackBeside(getSync(), groupId, id, beside.made))
+                ? undoStaysText(await takeBackBeside(getSync(), groupId, beside.made))
                 : null;
             if (stays) toast({ message: stays });
             return undone;

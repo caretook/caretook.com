@@ -3,7 +3,7 @@ import type { DeviceRow, medicationPasses } from "../sync/schema";
 import type { SyncDb } from "../sync/index";
 import type { UndoStays } from "./undoStays";
 
-import { PASS_UNDO_ADD_METADATA, recordTagId, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
+import { PASS_UNDO_ADD_METADATA, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
 import { sql } from "drizzle-orm";
 import { removeProviders } from "../providers/providers.sync";
 import { canWrite, nowTimestamp } from "../timeline/timeline.sync";
@@ -17,7 +17,6 @@ import { canWrite, nowTimestamp } from "../timeline/timeline.sync";
 export const takeBackBeside = async (
   db: SyncDb,
   groupId: string,
-  medicationId: string,
   made: SavedBeside["made"],
 ): Promise<UndoStays> => {
   if (made.contacts.length) await removeProviders(db, { ids: made.contacts, links: [] });
@@ -37,15 +36,16 @@ export const takeBackBeside = async (
     );
   }
   if (made.tags.length && writer) {
-    // A hard delete with its flag. The medication's own link is no use of it: the server takes that one, and the
-    // row must go here too, or a name added again before the next sync would find it and never be uploaded.
-    const own = JSON.stringify(made.tags.map((tag) => recordTagId(tag, medicationId)));
+    // A hard delete with its flag. A deleted medication's link is no use of it: an undone one's stays here until a
+    // sync (the server takes it). The row must go here too, or a name added again before that sync would find it
+    // and never be uploaded.
     await db.drizzle.run(
       sql`UPDATE tag SET _deleted = TRUE, _metadata = ${TAG_UNDO_ADD_METADATA}
           WHERE id IN (SELECT value FROM json_each(${JSON.stringify(made.tags)})) AND group_id = ${groupId}
             AND created_by = ${db.userId} AND updated_at = created_at
             AND NOT EXISTS (SELECT 1 FROM record_tag r WHERE r.tag_id = tag.id
-                  AND r.id NOT IN (SELECT value FROM json_each(${own})))`,
+                  AND NOT EXISTS (SELECT 1 FROM medication m
+                    WHERE m.id = r.medication_id AND m.deleted_at IS NOT NULL))`,
     );
   }
   const left = (table: "provider" | "medication_pass" | "tag", ids: readonly string[]) =>
