@@ -51,6 +51,10 @@ export const WORDY_PHOTO = 40;
 /** So is one whose lines hold this many such words each, or more: written lines, not a word here and there. */
 const WRITTEN_LINE = 2.5;
 
+/** The words in view that count: tokens of three letters or more. The one count the live scan and a photo share. */
+export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
+  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
+
 /**
  * Whether a photo is a device's, to be read by the device reader and not for its words. A page's rows and a
  * label that is surely one are never a device. Device words say one. What only may be a label is none on a
@@ -62,7 +66,7 @@ export function isDevicePhoto(text: Pick<ScanText, "lines">, taken: PhotoTaken, 
   if (taken === "page" || taken === "label") return false;
   if (saysDevice(text)) return true;
   if (taken === "maybeLabel") return !named;
-  const words = text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
+  const words = scanWords(text);
   if (words.length < FEW_WORDS) return true;
   if (taken === "mention") return false;
   return words.length < WORDY_PHOTO && words.length < WRITTEN_LINE * text.lines.length;

@@ -11,7 +11,7 @@ import {
   readOn,
   saysDevice,
   scanLinesText,
-  scanTokens,
+  scanWords,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -62,8 +62,6 @@ const FEW_WORDS = 4;
  * shown the kinds to pick from: the app can't tell.
  */
 const UNPLACED_MS = 4000;
-const wordsOf = (text: Pick<ScanText, "lines">) =>
-  text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 const codeOf = ({ kind, value }: ScanText["barcodes"][number]) => `${kind} ${value}`;
 
 /**
@@ -290,7 +288,7 @@ export function useScan<Kind extends string>({
         // Since when there is next to nothing in view, or words: the tick judges both by the clock, since an
         // emptied view is said once and never again.
         const at = performance.now();
-        const few = wordsOf(seen).length < FEW_WORDS;
+        const few = scanWords(seen).length < FEW_WORDS;
         was.clearSince = few ? (was.clearSince ?? at) : null;
         was.wordsSince = few ? null : (was.wordsSince ?? at);
         // Anything with a barcode the last one didn't have is new.
@@ -337,7 +335,7 @@ export function useScan<Kind extends string>({
         return setLines((now) => (now.length ? [] : now));
       }
       if (kind?.is === "device") {
-        const others = !seen && !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+        const others = !seen && !!view.current && scanWords(view.current).length >= FEW_WORDS;
         deviceGone.current = others ? (deviceGone.current ?? at) : null;
         if (deviceGone.current === null || at - deviceGone.current < CLEAR_MS)
           return setLines((now) => (now.length ? [] : now));
@@ -369,7 +367,7 @@ export function useScan<Kind extends string>({
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
     // Words in view: a picture blurred or moving shows next to none, and says nothing of what is still to come.
-    const inView = !!view.current && wordsOf(view.current).length >= FEW_WORDS;
+    const inView = !!view.current && scanWords(view.current).length >= FEW_WORDS;
     // Words stand in view and nothing says what they are: after a while the kinds are offered.
     if (sorts && !kind) {
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;

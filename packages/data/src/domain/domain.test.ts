@@ -394,6 +394,7 @@ const DOMAIN_EXPORTS = [
   "scanLinesText",
   "scanMemo",
   "scanTokens",
+  "scanWords",
   "scrubEntryDetails",
   "scrubKeptKeys",
   "scrubValue",
