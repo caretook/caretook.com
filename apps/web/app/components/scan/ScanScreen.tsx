@@ -1,14 +1,16 @@
-import type { Reading, ScanCue } from "@caretook/data/domain";
+import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
+import type { ExampleKind } from "~/components/display-scan/ScanExamples";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
+import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings } from "~/lib/native/textCapture";
+import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
@@ -19,6 +21,15 @@ import { ScanOutline } from "./ScanOutline";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
+/**
+ * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
+ * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
+ * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
+ * some smaller camera's, and the phone's own opens.
+ */
+export const STILL_PIXELS = 9_000_000;
+/** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
+export const STILL_WAIT_MS = 4000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -60,6 +71,19 @@ export type ScanDevice = {
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */
   onCheck: () => void;
+  /** The devices this phone reads: each is drawn in turn among the examples. */
+  kinds?: readonly DisplayKind[];
+};
+
+/**
+ * The example drawings' turn where the camera may be shown anything: a device every other one, a bottle and a
+ * list between them by turns (app-ux-review's order: cuff, bottle, oximeter, list, thermometer, bottle, scale,
+ * list). Only what this phone can scan.
+ */
+const examplesOf = (devices: readonly DisplayKind[], list: boolean): ExampleKind[] => {
+  const between: ExampleKind[] = list ? ["bottle", "list"] : ["bottle"];
+  if (!devices.length) return between;
+  return devices.flatMap((device, at): ExampleKind[] => [device, between[at % between.length]!]);
 };
 
 /** The words a caller gives its scan. */
@@ -168,6 +192,7 @@ function Screen<Kind extends string>({
   const take = (one: Blob) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
+    setExamples(false);
     void readFile(one);
   };
   const picked = (input: HTMLInputElement) => {
@@ -176,6 +201,45 @@ function Screen<Kind extends string>({
     if (!one) return;
     setShot(input === photo.current);
     take(one);
+  };
+  /**
+   * Take a photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
+   * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
+   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
+   * opens the phone's camera as before, and so does every tap after it.
+   */
+  const noStill = useRef(false);
+  const [shooting, setShooting] = useState(false);
+  // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
+  // was left, cancelled or started over (`turn`) is dropped unread.
+  const inShoot = useRef(false);
+  const turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
+  const liveNow = useRef(running);
+  useEffect(() => void (liveNow.current = running), [running]);
+  const shoot = async () => {
+    if (inShoot.current) return;
+    if (!running || noStill.current) return photo.current?.click();
+    inShoot.current = true;
+    setShooting(true);
+    const mine = ++turn.current;
+    let waited: ReturnType<typeof setTimeout> | undefined;
+    const still = await Promise.race([
+      takeStill(),
+      new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
+    ]);
+    clearTimeout(waited);
+    inShoot.current = false;
+    if (mine !== turn.current) return;
+    setShooting(false);
+    // The camera went meanwhile (cancelled, stopped): nothing is read, and nothing opens over what came next.
+    if (!liveNow.current) return;
+    if (!still || still.pixels < STILL_PIXELS) {
+      noStill.current = true;
+      return photo.current?.click();
+    }
+    setShot(true);
+    take(still.picture);
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
@@ -209,7 +273,8 @@ function Screen<Kind extends string>({
   const done = (
     <Button
       variant={photoLeads ? undefined : "primary"}
-      disabled={busy || !(scan.canFinish || devicesTaken)}
+      // A still on its way belongs to this scan: Done waits for it, so it is never read into the next one.
+      disabled={busy || shooting || !(scan.canFinish || devicesTaken)}
       // With no label in hand and no page's rows taken, Done is for the devices' photos that wait.
       onClick={() =>
         devicesTaken && scan.kind !== "label" && !scan.taken ? device.onCheck() : void scan.finish()
@@ -224,8 +289,33 @@ function Screen<Kind extends string>({
   const has =
     !scan.taken && scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label"));
   const kindId = useId();
-  // One line for everything, until a page is seen: only that changes what to do.
-  const how = !sorts ? words.how : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+  // The example drawings: one full turn as the camera opens, gone for the sitting at the first photo or once
+  // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
+  const [examples, setExamples] = useState(true);
+  const [example, setExample] = useState<ExampleKind | null>(null);
+  const drawn = useMemo(
+    () =>
+      examplesOf(
+        device?.kinds ?? [],
+        readers.some((reader) => reader.target.rows === "many"),
+      ),
+    [device?.kinds, readers],
+  );
+  const lined = lines.length > 0 || scan.kind != null || !!scan.taken || (device?.count ?? 0) > 0;
+  const showsExamples = sorts && running && examples && !lined && !scan.unplaced;
+  useEffect(() => {
+    if (lined) setExamples(false);
+  }, [lined]);
+  // One line for everything, until a page is seen: only that changes what to do. While an example shows, the
+  // line names it.
+  const how = !sorts
+    ? words.how
+    : showsExamples && example
+      ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
+      : // After a device's photo the next is most likely another: its line, until something else is seen.
+        scan.kind === null && (device?.count ?? 0) > 0
+        ? t("kind.example.device")
+        : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -250,7 +340,15 @@ function Screen<Kind extends string>({
     if (to === "picked") change.current?.focus();
   }, [changing]);
   const startOver = hasCamera && (
-    <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
+    <Button
+      disabled={note.kind === "sorting"}
+      onClick={() => {
+        // A still on its way is of what was started over from: dropped when it comes.
+        turn.current++;
+        setShooting(false);
+        scan.startOver();
+      }}
+    >
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -268,7 +366,7 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         className={WAY}
-        disabled={busy || !(has || scan.taken)}
+        disabled={busy || shooting || !(has || scan.taken)}
         data-scan-again=""
         onClick={() => void scan.finish(true)}
       >
@@ -276,7 +374,7 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         variant={photoLeads && !has ? undefined : "primary"}
-        disabled={busy || !(has || kept.length > 0 || devicesTaken)}
+        disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
         // What is in hand first; then the devices' photos, whose check comes back here; then what was kept.
         onClick={() => (has ? void scan.finish() : devicesTaken ? device.onCheck() : another.onAll())}
       >
@@ -438,7 +536,7 @@ function Screen<Kind extends string>({
                 ) : (
                   <>
                     {photoInput}
-                    <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                    <Button icon={Camera} disabled={busy || shooting} onClick={() => void shoot()}>
                       {t("photo")}
                     </Button>
                   </>
@@ -477,7 +575,20 @@ function Screen<Kind extends string>({
             className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running && !scan.resting && !scan.taken && (
-              <ScanOutline size={scan.kind === "page" ? "page" : "small"} />
+              <ScanOutline
+                size={scan.kind === "page" ? "page" : "small"}
+                ahead={showsExamples && example === "list"}
+              >
+                {showsExamples && (
+                  <ScanExamples
+                    kinds={drawn}
+                    onShow={(kind) => {
+                      setExample(kind);
+                      if (!kind) setExamples(false);
+                    }}
+                  />
+                )}
+              </ScanOutline>
             )}
             {/* The boxes stand where the phone says the words are, and never outside the picture: clipped to it. */}
             {running && !scan.asksPhoto && !scan.resting && (
@@ -682,8 +793,8 @@ function Screen<Kind extends string>({
                   variant={photoLeads ? "primary" : undefined}
                   data-scan-leads={photoLeads ? "" : undefined}
                   className={WAY}
-                  disabled={busy}
-                  onClick={() => photo.current?.click()}
+                  disabled={busy || shooting}
+                  onClick={() => void shoot()}
                 >
                   {t("photo")}
                 </Button>
@@ -714,8 +825,8 @@ function Screen<Kind extends string>({
                   <Button
                     variant="primary"
                     icon={Camera}
-                    disabled={busy}
-                    onClick={() => photo.current?.click()}
+                    disabled={busy || shooting}
+                    onClick={() => void shoot()}
                   >
                     {t("photo")}
                   </Button>

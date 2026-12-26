@@ -46,7 +46,7 @@ const MOST_LEAN = 0.15;
  * page's middle, and short lines' leans are noise, so the lean is taken as a straight line down the page, the
  * wide lines counting most.
  */
-function straight(lines: readonly ScanLine[], opens: Opens): Cell[] {
+function straight(lines: readonly ScanLine[], opens: Opens, flat: boolean): Cell[] {
   const boxes = lines.map((line) => line.box!);
   const turn = median(lines.flatMap(({ tilt }) => (tilt === undefined ? [] : [tilt])));
   const leans = lines.flatMap(({ tilt, box }) =>
@@ -83,7 +83,19 @@ function straight(lines: readonly ScanLine[], opens: Opens): Cell[] {
   });
   // What lean is left, the lines show themselves: each one's nearest neighbour to its right stands a little
   // higher or lower, by the same slope all over the page. Twice, for the first pass may pair some wrongly.
-  for (let pass = 0; pass < 2; pass++) {
+  // A file's own text that stands as printed shows it by its edge: four lines or more start at one place,
+  // to half a point, down a long stretch of the page. A turned page's lines each start a little further on.
+  const proved =
+    flat &&
+    cells.some((cell) => {
+      const edge = cells.filter((other) => Math.abs(other.left - cell.left) < 0.05);
+      const tops = edge.map((other) => other.top);
+      return (
+        edge.length >= Math.max(4, cells.length / 5) &&
+        Math.max(...tops) - Math.min(...tops) >= 10 * median(cells.map(height))
+      );
+    });
+  for (let pass = 0; pass < 2 && !proved; pass++) {
     const slopes = cells.flatMap((cell) => {
       const right = cells.filter((other) => other.left >= cell.right);
       const next = right.sort(
@@ -107,7 +119,7 @@ function straight(lines: readonly ScanLine[], opens: Opens): Cell[] {
  * Each page straightened by its own lean: two pages of one file are two photographs, each held its own way,
  * and one lean for both would shear the one by the other's.
  */
-function straightPages(lines: readonly ScanLine[], opens: Opens): Cell[] {
+function straightPages(lines: readonly ScanLine[], opens: Opens, flat: boolean): Cell[] {
   const pages = new Map<number, number[]>();
   lines.forEach((line, i) => pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), i]));
   const cells: Cell[] = [];
@@ -115,6 +127,7 @@ function straightPages(lines: readonly ScanLine[], opens: Opens): Cell[] {
     straight(
       at.map((i) => lines[i]!),
       opens,
+      flat,
     ).forEach((cell, k) => (cells[at[k]!] = cell));
   return cells;
 }
@@ -278,12 +291,14 @@ function rowsOf(cells: readonly Cell[]): PageRow[] {
 /**
  * A page's rows in reading order. Lines with places are grouped by where they stand, whatever order they came
  * in, pages one under the other; lines without are a row each, a tab parting cells. `opens`: what a line starts,
- * for a page that holds entries; without it, only what stands level is a row.
+ * for a page that holds entries; without it, only what stands level is a row. `flat`: the lines are a file's
+ * own text; where their own left edge proves the page stands as printed, no lean is looked for in where they
+ * stand: there a value in large type beside a small name, each card down the page, would pass for one.
  */
-export function pageRows(text: Pick<ScanText, "lines">, opens: Opens = () => false): PageRow[] {
+export function pageRows(text: Pick<ScanText, "lines">, opens: Opens = () => false, flat = false): PageRow[] {
   const lines = text.lines.filter((line) => line.text.trim());
   if (!lines.length) return [];
-  return rowsOf(lines.every((line) => line.box) ? straightPages(lines, opens) : typed(lines, opens));
+  return rowsOf(lines.every((line) => line.box) ? straightPages(lines, opens, flat) : typed(lines, opens));
 }
 
 // ---------------------------------------------------------------------------

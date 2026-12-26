@@ -70,6 +70,7 @@ type TextCapturePlugin = {
   stop(): Promise<void>;
   hold(): Promise<void>;
   resume(): Promise<void>;
+  photo(): Promise<{ data: string; width: number; height: number } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -205,6 +206,25 @@ export async function holdCapture(held: boolean): Promise<void> {
   }
 }
 
+/**
+ * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
+ * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
+ * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
+ */
+export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const taken = await (await loadCapture()).TextCapture.photo();
+    if ("failed" in taken || !taken.data) return null;
+    const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
+    return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
+  } catch (error) {
+    // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
+    console.warn("The camera gave no still", errorKind(error));
+    return null;
+  }
+}
+
 /** Keep the camera where the page shows it, as the screen turns or resizes. */
 export async function placeCapture(window: ScanBox): Promise<void> {
   if (isNativeApp()) await (await loadCapture()).TextCapture.place({ window });
@@ -227,18 +247,35 @@ const base64Of = (blob: Blob) =>
 
 type ReadStill = { text: StillText } | { failed: true };
 
-/** A photo's text, read on the phone; nothing is kept. */
-export async function readPicture(file: Blob, fast = false): Promise<ReadStill> {
-  if (!isNativeApp()) return { failed: true };
+/** A picture's lines as the phone's reader gives them, not yet turned level; null when it can't be read. */
+export async function readPictureLines(data: string, fast = false): Promise<Seen | null> {
+  if (!isNativeApp()) return null;
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPicture({ data: await base64Of(file), fast, languages: asked() });
-    return "failed" in read
-      ? { failed: true }
-      : { text: { ...read, lines: level(read.lines), pages: 1, pagesRead: 1 } };
+    const read = await TextCapture.readPicture({ data, fast, languages: asked() });
+    return "failed" in read ? null : read;
   } catch {
-    return { failed: true };
+    return null;
   }
+}
+
+/**
+ * A photo's text, read on the phone; nothing is kept. `again`: given the first reading's lines, it may answer
+ * with the page's lines read another way (its small print in bands, `pageStrips.ts`), which then stand.
+ */
+export async function readPicture(
+  file: Blob,
+  fast = false,
+  again?: (first: readonly ScanLine[]) => Promise<ScanLine[] | null>,
+): Promise<ReadStill> {
+  const read = await readPictureLines(await base64Of(file).catch(() => ""), fast);
+  if (!read) return { failed: true };
+  const lines =
+    (await again?.(read.lines).catch((error: unknown) => {
+      console.warn("A photo's second reading failed", errorKind(error));
+      return null;
+    })) ?? read.lines;
+  return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
 }
 
 /** A PDF's text, its first pages only, read on the phone; nothing is kept. */
