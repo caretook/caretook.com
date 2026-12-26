@@ -8,6 +8,7 @@ import {
   setsUpGroup,
   setupRedirectStep,
 } from "./groupSetup";
+import { SETUP_WINDOW_DAYS } from "./setupWindow";
 
 // Fictional ids. A group's `created_by` is never an input: the rules see only
 // who joined first, so a `/join` group (created by the system user) and a
@@ -86,6 +87,8 @@ describe("the steps", () => {
 });
 
 describe("setupRedirectStep", () => {
+  const NOW = Date.parse("2026-03-20T12:00:00Z");
+  const daysAgo = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
   const ask = (over: Partial<Parameters<typeof setupRedirectStep>[0]> = {}) =>
     setupRedirectStep({
       groupId: GROUP,
@@ -94,6 +97,9 @@ describe("setupRedirectStep", () => {
       facts: facts(),
       settingsKnown: true,
       settings: { groupSetup: {}, setupDismissed: [] },
+      inApp: false,
+      joinedAt: daysAgo(1),
+      now: NOW,
       ...over,
     });
 
@@ -127,6 +133,42 @@ describe("setupRedirectStep", () => {
 
   it("never on settings the device doesn't know yet", () => {
     expect(ask({ settingsKnown: false })).toBeNull();
+  });
+
+  describe("in the installed app (B-3985)", () => {
+    const onWeb = { groupSetup: { [GROUP]: { opened: true as const } }, setupDismissed: [] };
+    const inApp = {
+      groupSetup: { [GROUP]: { opened: true as const, openedInApp: true as const } },
+      setupDismissed: [],
+    };
+    const old = daysAgo(SETUP_WINDOW_DAYS + 1);
+
+    it("goes on with setup begun on the web, at the first unfinished step", () => {
+      expect(ask({ inApp: true, settings: onWeb })).toBe("providers");
+      expect(ask({ inApp: true, settings: onWeb, facts: facts({ hasProvider: true }) })).toBe("profile");
+    });
+
+    it("never once it was opened in the app, there or on the web", () => {
+      expect(ask({ inApp: true, settings: inApp })).toBeNull();
+      expect(ask({ inApp: false, settings: inApp })).toBeNull();
+    });
+
+    it("never past the window for a group opened on the web, or with no join date", () => {
+      expect(ask({ inApp: true, settings: onWeb, joinedAt: old })).toBeNull();
+      expect(ask({ inApp: true, settings: onWeb, joinedAt: null })).toBeNull();
+    });
+
+    it("still for a group opened nowhere, whenever they joined, as on the web", () => {
+      expect(ask({ inApp: true, joinedAt: old })).toBe("providers");
+      expect(ask({ inApp: false, joinedAt: old })).toBe("providers");
+    });
+
+    it("never when dismissed, finished, unknown or someone else's to set up", () => {
+      expect(ask({ inApp: true, settings: { ...onWeb, setupDismissed: [GROUP] } })).toBeNull();
+      expect(ask({ inApp: true, settings: onWeb, facts: ALL_DONE })).toBeNull();
+      expect(ask({ inApp: true, settings: onWeb, settingsKnown: false })).toBeNull();
+      expect(ask({ inApp: true, settings: onWeb, facts: facts({ earliestMemberId: OTHER }) })).toBeNull();
+    });
   });
 
   it("never for someone who doesn't set the group up", () => {
