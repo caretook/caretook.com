@@ -300,7 +300,6 @@ describe("a contact's lines", () => {
       ["Toll-free fax: 555-555-0199", "Phone 555-555-0142"],
       ["Phone 555-555-0142", "Fax line: 555-555-0199"],
       ["Phone/Fax: 555-555-0142 / 555-555-0199"],
-      ["Phone: Fax:", "555-555-0142 555-555-0199"],
       ["555-555-0142", "Phone", "555-555-0199", "Fax"],
       ["Office & Fax: 555-555-0142"],
       ["Phone 555-555-0142", "555-555-0199, fax"],
@@ -323,9 +322,20 @@ describe("a contact's lines", () => {
       reading: { values: { phone: "555-555-0142" } },
       doubt: "unsure",
     });
-    const [under] = rowsOf(typed(...top, "Phone / Fax", "555-555-0142 / 555-555-0199"));
-    expect(under?.reading.values).toMatchObject({ phone: "555-555-0142" });
-    expect(under?.reading.values).not.toHaveProperty("phone2");
+    // Two labels over two numbers: the fax is left out, sure or not.
+    for (const [said, numbers] of [
+      ["Phone / Fax", "555-555-0142 / 555-555-0199"],
+      ["Phone: / Fax:", "555-555-0142 / 555-555-0199"],
+      ["Phone: Fax:", "555-555-0142 555-555-0199"],
+    ] as const) {
+      const [row] = rowsOf(typed(...top, said, numbers));
+      expect(row?.reading.values, said).toMatchObject({ phone: "555-555-0142" });
+      expect(row?.reading.values, said).not.toHaveProperty("phone2");
+    }
+    // "Fax" under the one number there is: its own may be missing.
+    expect(rowsOf(typed(...top, "555-555-0142", "Fax", "dev@maple.example"))[0]).toMatchObject({
+      reading: { values: { phone: "555-555-0142" } },
+    });
     // Labels side by side, over their numbers or under them.
     const numbers = (line: number) => [at(0, line, "555-555-0142"), at(300, line, "555-555-0199")];
     const labels = (line: number) => [at(0, line, "Office"), at(300, line, "Fax")];

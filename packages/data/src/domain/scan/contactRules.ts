@@ -854,7 +854,9 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
     if (number(row) && !label(rows[i - 1])) {
       let end = i;
       while (number(rows[end]) && label(rows[end + 1])) end += 2;
-      if (end > i && !number(rows[end])) {
+      // (One number over "Fax" and no more: the fax's own number may be missing, so nothing is joined.)
+      const lone = end === i + 2 && FAX_ALONE.test(rows[i + 1]!.text);
+      if (end > i && !lone && !number(rows[end])) {
         for (; i < end; i += 2) {
           const text = `${rows[i + 1]!.text.replace(/[\s:：]+$/, "")}: ${rows[i]!.text}`;
           joined.push({ ...rows[i]!, cells: [{ ...rows[i]!.cells[0]!, text }], text });
@@ -914,7 +916,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     return startOf(first.text, beside);
   };
   const headingOf = (row: PageRow) => {
-    if (row.cells.length !== 1 || /\d/.test(row.text)) return false;
+    if (row.cells.length !== 1 || /\d/.test(row.text) || PHONE_AND_FAX.test(row.text)) return false;
     const said = words(row.text).join(" ");
     return HEADING.test(said) || (/[:：]\s*$/.test(row.text) && words(row.text).length <= 6);
   };
@@ -1265,6 +1267,11 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       if (column === "name") return left(line);
 
       if (card && cardNumbers(line, at)) return;
+      // "Phone: / Fax:", and no number: the labels of the line under it.
+      if (/\p{L}.*\p{L}/u.test(line) && !/\d/.test(line) && PHONE_AND_FAX.test(line)) {
+        labelNext = line;
+        return;
+      }
       const label = labelOf(line);
       let phoneLabel: string | undefined;
       if (label) {
