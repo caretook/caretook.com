@@ -3,6 +3,7 @@ import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabFlag, LabResult } from "@caretook/data/schema";
 import type { ReviewQuestion, ReviewSaved } from "~/components/scan";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead } from "~/lib/scan/scanFound";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
 import { labDaySaid } from "@caretook/data/domain";
@@ -36,7 +37,7 @@ import {
 /** A scanned report's rows, with what the group has already: each test on each day (`labsHere`). */
 export type ListedLabs = {
   found: readonly ScanRow[];
-  pages?: { read: number; pages: number };
+  pages?: PagesRead;
   onDays: ReadonlySet<string>;
   /** What the group has couldn't be read: the review says nothing was checked against it. */
   unchecked?: boolean;

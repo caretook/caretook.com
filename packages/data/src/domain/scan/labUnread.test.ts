@@ -4285,3 +4285,21 @@ describe("two columns of tests side by side (B-3493)", () => {
       ]);
   });
 });
+
+it("a line under a row of a page that was seen is never taken into its name by where it stands (B-3935)", () => {
+  const lines = level([
+    ...sheet(0, "Test|Result|Units|Range", "Glucose|92|mg/dL|70-99"),
+    { ...at(0, 1.6, "Venous Plasma"), page: 0 },
+    ...sheet(0, "Sodium|139|mmol/L|135-145").map((line) => ({
+      ...line,
+      box: { ...line.box!, y: at(0, 3.4, "").box!.y },
+    })),
+  ]);
+  const first = (seen: boolean) => {
+    const [row] = readAsIs({ lines, barcodes: [], ...(seen && { seen: true as const }) });
+    return [row?.reading.values.name, row?.doubt];
+  };
+  // A file's own places are exact: there the line is the name's end, for a look.
+  expect(first(false)).toEqual(["Glucose Venous Plasma", "unsure"]);
+  expect(first(true)).toEqual(["Glucose", "unsure"]);
+});

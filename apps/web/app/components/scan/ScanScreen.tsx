@@ -21,6 +21,7 @@ import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
+import { pagesSaid } from "~/lib/scan/scanFound";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
@@ -1113,6 +1114,7 @@ export function ScanStatus({
       <Message tone="error">
         {words.nothing}
         {hint}
+        {note.pages && ` ${pagesSaid(note.pages, t)}`}
       </Message>
     );
   if (note.kind === "waiting") return null;
@@ -1125,7 +1127,7 @@ export function ScanStatus({
   return (
     <p role="status" className="text-muted text-sm">
       {note.kind === "pages"
-        ? t("firstPages", { read: note.read, pages: note.pages })
+        ? pagesSaid(note, t)
         : note.kind === "loading"
           ? (words.loading ?? t("sorting"))
           : t(note.kind)}

@@ -17,7 +17,7 @@ import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
-import { madeUpPdf } from "../../../../../test/madeUpPdf";
+import { madeUpPdf, wholePage } from "../../../../../test/madeUpPdf";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
 
@@ -669,6 +669,37 @@ describe("a long report", () => {
     await expect.poll(() => rows().length).toBe(20);
     expect(lines().at(-1)).toMatch(/Analyte 20.*29.*mg\/dL/);
     expect(document.querySelector("[data-scan-review]")?.textContent).toContain("of 25 pages");
+  });
+});
+
+describe("a report with a page that is a picture", () => {
+  const typedPage = sheet(
+    HEAD,
+    ["Sodium", "139", "mmol/L", "135 - 145"],
+    ["Glucose", "92", "mg/dL", "70 - 99"],
+  );
+  const letter = sheet(["Dear reader,"], ["The pages behind this one are for you."]);
+  const missed = "1 page is a picture and couldn't be read here.";
+
+  test("the review of its typed pages says so", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpPdf([typedPage, [wholePage()]]));
+    await expect.poll(() => rows().length).toBe(2);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(missed);
+  });
+
+  test("a typed letter over scanned results reads as nothing, and says a page wasn't read", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpPdf([letter, [wholePage()]]));
+    await expect
+      .poll(
+        () =>
+          document.querySelector("[data-scan-screen] [role=alert], [data-scan-said] [role=alert]")
+            ?.textContent,
+      )
+      .toContain(missed);
   });
 });
 

@@ -2,6 +2,7 @@ import type { ReadAsChoice } from "./ReadAsMenu";
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead } from "~/lib/scan/scanFound";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { CheckCheck, Plus } from "lucide-react";
@@ -28,6 +29,7 @@ import {
   weighAgain,
   twins,
 } from "~/lib/scan/reviewRows";
+import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ReviewCards } from "./ReviewCards";
 
 import { NamePicks } from "./NamePicks";
@@ -335,7 +337,7 @@ export function ScanReview<Key extends string>({
   words: ReviewWords<Key>;
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
-  pages?: { read: number; pages: number };
+  pages?: PagesRead;
   compact?: ReviewCompact<Key>;
   groups?: ReviewGroups<Key>;
   /** The quick check of one record (`ReviewOne`): `found` is that one row. */
@@ -770,7 +772,7 @@ export function ScanReview<Key extends string>({
                 one?.line ??
                 (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
                 t("review.found", { count: rows.length })}
-              {pages && ` ${t("firstPages", pages)}`}
+              {pages && ` ${pagesSaid(pages, t)}`}
             </p>
           )}
           {readAs && (

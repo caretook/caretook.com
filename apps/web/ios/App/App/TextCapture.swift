@@ -382,22 +382,29 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// A drawn page's longer side, in pixels: small print stays readable.
     private static let pageSize: CGFloat = 2600
 
-    /// A PDF's lines: its own text when it has any, else its pages drawn and read.
+    /// A PDF's lines: a page's own text when it has any, else the page drawn and read. So is one of `pictures`
+    /// (indexes), a scan with a line typed over it. `drawn`: some page was.
     @objc func readPdf(_ call: CAPPluginCall) {
         let level = Self.level(of: call)
         let asked = Self.asked(by: call)
+        let pictures = Set((call.getArray("pictures") ?? []).compactMap { ($0 as? NSNumber)?.intValue })
         guard let data = Data(base64Encoded: call.getString("data") ?? ""),
             let document = PDFDocument(data: data), !document.isLocked
         else { return call.resolve(["failed": "unreadable"]) }
         DispatchQueue.global(qos: .userInitiated).async {
             let pages = (0..<min(document.pageCount, Self.pageLimit)).compactMap(document.page(at:))
             var all = Page()
+            var drawn = false
             do {
                 for (index, page) in pages.enumerated() {
                     var one = Self.ownText(of: page, below: all.bottom)
-                    if one.lines.isEmpty {
-                        guard let image = Self.draw(page) else { continue }
-                        one = try Self.read(image, .up, level, asked, below: all.bottom)
+                    if one.lines.isEmpty || pictures.contains(index) {
+                        if let image = Self.draw(page) {
+                            one = try Self.read(image, .up, level, asked, below: all.bottom)
+                            drawn = true
+                        } else if one.lines.isEmpty {
+                            continue
+                        }
                     }
                     // Each page leans its own way: the page turns them level one by one.
                     one.lines = one.lines.map { $0.merging(["page": index]) { _, new in new } }
@@ -409,6 +416,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             var answer = all.answer
             answer["pages"] = document.pageCount
             answer["pagesRead"] = pages.count
+            answer["drawn"] = drawn
             call.resolve(answer)
         }
     }
