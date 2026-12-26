@@ -1044,7 +1044,8 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
       tokens.map((token) => token.w),
       next,
     );
-    if (spoken && !o.blank && !SPAN_OF_TIME.test(tokens[next + spoken.length]?.w ?? "")) continue;
+    const likely = spoken && spoken.value >= (o.type === "respiratoryRate" ? MIN_BREATHS : MIN_READING);
+    if (likely && !o.blank && !SPAN_OF_TIME.test(tokens[next + spoken.length]?.w ?? "")) continue;
     const before = readValueBefore(o.type, tokens, start, free, units);
     if (before) {
       add(labelled(o.type, o.label, before));
@@ -1077,6 +1078,13 @@ const findVitals = (tokens: readonly Token[], taken: ReadonlySet<number>, units:
     used,
   };
 };
+
+/**
+ * The least a number in words after a label may be to be its reading ("weight one forty two"), and not something
+ * else's ("101 fever, one tylenol", "142 weight three days ago").
+ */
+const MIN_READING = 30;
+const MIN_BREATHS = 8;
 
 /** Numbers whose unit says which vital they are, and bare blood pressures, with no keyword. */
 const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units: UnitChoices) => {
@@ -2327,6 +2335,12 @@ const OTHER_THINGS = new Set(
 );
 /** A measure that is a drink's or a food's too, once one is named after it: "with 100 ml of water". */
 const SERVED = /^(?:ml|mls|cc|tsp|tbsp|teaspoons?|tablespoons?|cucharadas?|cucharaditas?|g|grams?)$/;
+/** What such a measure is of, said with "of" alone. */
+const SERVED_THINGS = new Set(
+  "water milk juice tea coffee soup applesauce pudding yogurt soda broth ensure honey".split(" "),
+);
+/** Words for the dose itself: "with a 30 ml dose". */
+const DOSE_WORDS = /^(?:doses?|dosage|tablets?|tabs?|pills?|capsules?|caps?)$/;
 /** Words that lead what a dose was taken with: "with 2 crackers", "in 2 spoonfuls of pudding". */
 const TAKEN_WITH = /^(?:with|w\/|in|into|con|en)$/;
 /** Words before a clock hour: "at 8", "by 9". */
@@ -2357,8 +2371,12 @@ const isServed = (tokens: readonly Token[], i: number, name: readonly number[]) 
   const of = /^(?:of|de)$/.test(word(i + 2)) ? i + 3 : i + 2;
   // "1 ml hr 84": a heart rate, not an hour.
   if (isHeartRate(tokens, of)) return false;
-  if (OTHER_THINGS.has(word(of))) return true;
-  const thing = /^\p{L}/u.test(word(of)) && !name.includes(of) && !NO_THING.has(word(of));
+  // "30 ml milk of magnesia": the medication's own name, not milk.
+  if (name.includes(of) && (!OTHER_THINGS.has(word(of)) || [1, 2].some((d) => name.includes(of + d))))
+    return false;
+  // "240 ml of water"; "lactulose 20 ml lunch" is the dose, at lunch.
+  if (of > i + 2 && SERVED_THINGS.has(word(of))) return true;
+  const thing = /^\p{L}/u.test(word(of)) && !NO_THING.has(word(of)) && !DOSE_WORDS.test(word(of));
   return thing && TAKEN_WITH.test(word(i - 1));
 };
 
@@ -2372,7 +2390,10 @@ const isHourAt = (tokens: readonly Token[], i: number): boolean => {
   // An amount's unit, or a part of it, after it: "at 8 1/2 tablet" says two things or one.
   // "at 8 10 minutes ago" says when twice.
   const spanNext = isNumber(i + 1) && SPAN_OF_TIME.test(word(i + 2));
-  if (AMOUNT_UNITS.test(word(i + 1)) || (isNumber(i + 1) && !spanNext)) return false;
+  // "at 830 2 tablets", "at seven, ten units": the hour's own shape or a comma ends it, and a whole amount follows.
+  const ended =
+    (/^\d{3,4}$/.test(word(i)) || /,$/.test(tokens[i]?.raw ?? "")) && AMOUNT_UNITS.test(word(i + 2));
+  if (AMOUNT_UNITS.test(word(i + 1)) || (isNumber(i + 1) && !spanNext && !ended)) return false;
   // "at 7 not 8", "at 8 or 9".
   if (/^(?:not|or|to|and|-|–)$/.test(before) && isNumber(i - 2) && isHourAt(tokens, i - 2)) return true;
   if (!HOUR_LEADS.test(before) && before !== "from") return false;
@@ -2412,7 +2433,7 @@ const isSpanOfTime = (tokens: readonly Token[], i: number, beside: readonly numb
  * Whether the number at `i` is a time of day with nothing before it to say so: "730", "0800". Beside an amount
  * (`counted`) any such time is; with none said it may be a strength ("tylenol 650", "synthroid 112"), so only a
  * shape no strength has is a time: a leading 0, a quarter hour from 2:15, or a whole hour from 1300 on that the
- * medication's saved `strength` doesn't go into.
+ * medication's saved `strength` doesn't go into, or goes into too often to be given.
  */
 const isBareClock = (
   tokens: readonly Token[],
@@ -2429,7 +2450,9 @@ const isBareClock = (
   if (counted || w.startsWith("0")) return true;
   if (/^(?:15|30|45)$/.test(clock[2]!)) return Number(w) > 200;
   const one = parseFloat(strength ?? "");
-  return Number(w) >= 1300 && clock[2] === "00" && one > 0 && Number(w) % one !== 0;
+  // Nobody gives so many of them: 1900 mg of a 5 mg tablet.
+  const units = Number(w) / one;
+  return Number(w) >= 1300 && clock[2] === "00" && one > 0 && (!Number.isInteger(units) || units > 8);
 };
 
 /** Whether the word at `i` leads an hour or a reading, so its number may be said in halves: "at one thirty". */
@@ -2456,6 +2479,25 @@ const isOtherNumber = (
   return spoken
     ? isOtherInDigits(spoken.tokens, spoken.at[i]!, moved(name), moved(beside), strength)
     : isOtherInDigits(tokens, i, name, beside, strength);
+};
+
+/**
+ * Whether the number at `i` is either end of a share of something else: "3 out of 10" (a score), "2 of 5
+ * questions", "1 of 4 rolls"; not "1 of 2 tablets", nor "1 of 2" with nothing after it.
+ */
+const isShareOfOther = (tokens: readonly Token[], i: number, name: readonly number[]) => {
+  const word = (k: number) => tokens[k]?.w ?? "";
+  const from = word(i - 1) === "of" ? (word(i - 2) === "out" ? i - 3 : i - 2) : i;
+  if (!isNumberish(tokens, from)) return false;
+  let to = from + 1;
+  if (word(to) === "out") to++;
+  if (word(to) !== "of") return false;
+  to++;
+  while (COUNT_OWNERS.has(word(to))) to++;
+  if (!isNumberish(tokens, to) || (i !== from && i !== to)) return false;
+  const next = word(to + 1);
+  if (AMOUNT_UNITS.test(next) || name.includes(to + 1)) return false;
+  return word(to) === "10" || (/^\p{L}/u.test(next) && !NO_THING.has(next) && !DOSE_WORDS.test(next));
 };
 
 const isOtherInDigits = (
@@ -2514,7 +2556,7 @@ const isOtherInDigits = (
     const lead = [1, 2, 3].find((d) => !SCORE_LINKS.test(word(i - d)));
     return lead !== undefined && i - lead >= 0 && hasSymptomWord(tokens, [i - lead]);
   }
-  if (isRating(tokens, i)) return true;
+  if (isRating(tokens, i) || isShareOfOther(tokens, i, name)) return true;
   // "dose 2 of 3", "shift 7 to 3": the end of a number read as something's own; "the 3 of us".
   if (NUMBERED.has(word(i - 1)) && !AMOUNT_UNITS.test(word(i + 1))) return true;
   if (/^(?:of|to|-)$/.test(word(i - 1)) && NUMBERED.has(word(i - 3))) return true;
@@ -2560,7 +2602,7 @@ const isOtherInDigits = (
  * dose is the first number; `of` are the words that tell the rest, for its note. Not a dose's place among several
  * ("dose 1 of 2", "1 of 2 doses"), a rating ("pain 1 of 10") or a part ("half of 2 tablets").
  */
-const givenOf = (tokens: readonly Token[], free: readonly number[]) => {
+const givenOf = (tokens: readonly Token[], free: readonly number[], names: ReadonlySet<number>) => {
   const word = (k: number) => (free.includes(k) ? tokens[k]!.w : "");
   for (const i of free) {
     const value = countValue(word(i));
@@ -2579,6 +2621,15 @@ const givenOf = (tokens: readonly Token[], free: readonly number[]) => {
     if (/^doses?$/.test(next) || AMOUNT_JOINS.has(next) || isNumberish(tokens, k + 1)) continue;
     if (AMOUNT_UNITS.test(next) && !counted) continue;
     const of = Array.from({ length: k - i }, (_, d) => i + 1 + d);
+    // Without a unit it is the dose's only right beside its verb or name, and of nothing else: not "for her knee
+    // 3 out of 10", "she ate 2 of 3 meals", "metformin 2 of 3 meals".
+    if (!counted) {
+      let lead = i - 1;
+      while (COUNT_OWNERS.has(tokens[lead]?.w ?? "") || tokens[lead]?.w === "him") lead--;
+      const beside = names.has(lead) || DOSE_VERBS[tokens[lead]?.w ?? ""] === "given";
+      const ends = !next || NO_THING.has(next) || names.has(k + 1) || /[,.;:]$/.test(tokens[k]!.raw);
+      if (all === 10 || !beside || !ends) continue;
+    }
     const unit = counted && free.includes(k + 1) ? [k + 1] : [];
     return {
       at: i,
@@ -3635,7 +3686,7 @@ const doseReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const rest = s.free.filter((i) => !verbUsed.includes(i));
   // "with 240 ml of water": the water's measure is no dose.
   const served = rest.filter((i) => isNumberish(s.tokens, i) && isServed(s.tokens, i, [...nameWords]));
-  const few = givenOf(s.tokens, rest);
+  const few = givenOf(s.tokens, rest, nameWords);
   const amountUsed = few
     ? [few.at, ...few.unit]
     : findAmount(
@@ -6708,6 +6759,16 @@ const restatedCount = (text: string) => {
 
 /** Words that make a part of one said after a dose more of it: "and another half", "plus half". */
 const MORE_WORDS = new Set(["another", "other", "extra", "more", "plus", "whole", "full"]);
+/** Words of a piece about doses to come, allowed or in stock, not one given: "can have 2 more at 8", "2 more left". */
+const NOT_GIVEN_NOW = new Set(
+  "will can may could should gonna going shall need needs remaining refill refills pharmacy".split(" "),
+);
+/** Small words that lead to an amount: "no, make it 3", "about 1-2", "it was 2". */
+const LEADS_AMOUNT = new Set(
+  "it that was a an just only about around maybe like probably i we she he no wait sorry mean meant think her him had to be".split(
+    " ",
+  ),
+);
 /**
  * The dose before a piece with a part of one in it ("one tablet and another half", "1 tablet at 8 and a
  * half tablet at 9"), its amount asked for: how much was given is no longer sure; `own`: the piece is a log too
@@ -6738,10 +6799,35 @@ const askLeftPart = (
   const same = named.length > 0 && named[0]!.item.id === action.medicationId;
   if (named.length && !(same && more && !words.some((w) => Object.hasOwn(DOSE_VERBS, w)))) return null;
   const eats = (w: string) => FOOD_VERBS.has(w) || DRINK_VERBS.has(w);
+  // "will give 2 more at 8", "one more tonight", "2 more pills left": not given now.
+  const later = (w: string, k: number) =>
+    /['’]ll$/.test(w) ||
+    // "Will gave another half" names him; "2 more left" is stock, "her left hand" isn't.
+    (NOT_GIVEN_NOW.has(w) && !PAST_GIVING.has(words[k + 1] ?? "")) ||
+    (w === "left" && k > 0 && (k === words.length - 1 || AMOUNT_UNITS.test(words[k - 1]!)));
+  if (words.some(later)) return null;
+  const ahead = findTime(words);
+  if (ahead && timeOf(ahead.spec, context)[saysFuture(ahead.spec) ? "future" : "usual"].at > context.now)
+    return null;
   const unread = tokens.some((token, i) => {
     // "ate a sandwich and half": what was eaten is no dose; "another half after she ate" is.
     if (words.slice(0, i).some(eats)) return false;
     const next = words[i + 1] ?? "";
+    // "lunch half eaten".
+    if (
+      (MEAL_WORDS.has(words[i - 1] ?? "") && PART_WORD.test(token.w) && !AMOUNT_UNITS.test(next)) ||
+      /^(?:eaten|drunk|finished)$/.test(next)
+    )
+      return false;
+    // "nurse here 1-3", "napped from 1-3": hours, where no amount leads to them.
+    const hours =
+      RANGE.test(token.w) &&
+      !/\p{L}$/u.test(token.w) &&
+      !AMOUNT_UNITS.test(next) &&
+      i > 0 &&
+      !LEADS_AMOUNT.has(words[i - 1]!) &&
+      !Object.hasOwn(DOSE_VERBS, words[i - 1]!);
+    if (hours) return false;
     const part = PART_WORD.test(token.w) || !!token.joined || RANGE.test(token.w);
     const amount = isNumberish(tokens, i) && AMOUNT_UNITS.test(next);
     // "one more", "2 more tablets at 9", never "2 more crackers".
@@ -6755,7 +6841,13 @@ const askLeftPart = (
         VITAL_KEYWORD_WORDS.includes(after) ||
         isNumberish(tokens, i + 2));
     // "no, make it 3".
-    const put = isNumberish(tokens, i) && words.slice(Math.max(0, i - 3), i).some((w) => PUT_RIGHT.test(w));
+    // Not "make dinner for 4", "make 2 calls", "actually has 2 bruises".
+    const turn = Math.max(-1, ...words.flatMap((w, k) => (k < i && PUT_RIGHT.test(w) ? [k] : [])));
+    const put =
+      isNumberish(tokens, i) &&
+      turn >= Math.max(0, i - 3) &&
+      words.slice(turn + 1, i).every((w) => LEADS_AMOUNT.has(w) || Object.hasOwn(DOSE_VERBS, w)) &&
+      (!next || AMOUNT_UNITS.test(next) || NO_THING.has(next) || PUT_RIGHT.test(next));
     return (part || amount || extra || put) && !isOtherNumber(tokens, i, []);
   });
   if (!unread) return null;

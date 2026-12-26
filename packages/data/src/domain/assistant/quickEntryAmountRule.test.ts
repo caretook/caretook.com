@@ -213,3 +213,70 @@ test("a range between two amounts asks with both ends, however large and whereve
   // Two hours with no unit are when.
   expect(doses("gave metformin between 8 and 9")).toEqual([[MET, "2 tablets"]]);
 });
+
+test("a score or a share of something else is never the dose's count", () => {
+  for (const why of [
+    ...["for her knee 3 out of 10", "she rated it 3 out of 10", "for discomfort three out of ten"],
+    ...["she ate 2 of 3 meals", "after 2 of 3 meals", "she answered 2 of 5 questions", "2 of 3 meals eaten"],
+  ]) {
+    expect(doses(`gave metformin ${why}`), why).toEqual([[MET, "2 tablets"]]);
+    expect(doses(`gave metformin 1 tablet ${why}`), why).toEqual([[MET, "1 tablet"]]);
+  }
+});
+
+test("a liquid's measure is the dose, but for what it was taken with", () => {
+  const liquids = {
+    ...context,
+    medications: [
+      ...context.medications,
+      { id: "0190a0a0-0000-7000-8000-000000000004", name: "Milk of Magnesia", strength: null, dose: "15 ml" },
+      { id: "0190a0a0-0000-7000-8000-000000000005", name: "Lactulose", strength: null, dose: "15 ml" },
+    ],
+  };
+  const amountOf = (line: string) => {
+    const [action] = parseQuickEntry(line, liquids).parts[0]!.readings[0]!.actions;
+    return action?.type === "logDose" ? action.amount : undefined;
+  };
+  for (const line of ["gave 30 ml milk of magnesia", "gave her 30 ml of milk of magnesia for constipation"])
+    expect(amountOf(line), line).toBe("30 ml");
+  for (const after of ["am dose", "pm", "lunch", "lunch at 12", "empty stomach", "bottle is almost empty"])
+    expect(amountOf(`gave lactulose 20 ml ${after}`), after).toBe("20 ml");
+  expect(amountOf("gave lactulose with 20 ml dose")).toBe("20 ml");
+  expect(amountOf("gave lactulose with 240 ml of water")).toBe("15 ml");
+});
+
+test("a reading said before its label is kept when a small number in words follows", () => {
+  const vitals = (line: string) =>
+    parseQuickEntry(line, context).parts.flatMap(({ readings: [top] }) =>
+      top!.actions.flatMap((action) =>
+        action.type === "logVital" ? action.readings.map((r) => r.type) : [],
+      ),
+    );
+  for (const line of [
+    ...["142 weight one pound down", "142 weight three days ago", "72 heart rate two times today"],
+    ...["98.6 temp two loose stools", "101 temp one metformin given"],
+  ])
+    expect(vitals(line), line).toHaveLength(1);
+});
+
+test("a later piece about doses to come, stock, meals or hours leaves a sure amount alone", () => {
+  for (const after of [
+    ...["will give 2 more at 8", "can have 2 more at 8", "one more tomorrow", "2 more pills left"],
+    ...["need 2 more tablets from pharmacy", "lunch half eaten", "breakfast 1/2 eaten", "make dinner for 4"],
+    ...["make 2 calls", "actually has 2 bruises", "nurse here 1-3", "napped from 1-3"],
+  ])
+    expect(doses(`gave metformin 1 tablet, ${after}`), after).toEqual([[MET, "1 tablet"]]);
+  for (const after of [
+    "no make it 3",
+    "actually gave 2",
+    "at lunch 2 more tablets",
+    "Will gave another half",
+  ])
+    expect(doses(`gave metformin 1 tablet, ${after}`), after).toEqual([[MET, "asks"]]);
+});
+
+test("a time of day before or after the amount is no doubt, whatever its shape", () => {
+  for (const line of ["gave metformin at 830 1 tablet", "gave metformin at seven, 1 tablet"])
+    expect(doses(line), line).toEqual([[MET, "1 tablet"]]);
+  expect(doses("gave lisinopril 1900")).toEqual([[LIS, "1 tablet"]]);
+});
