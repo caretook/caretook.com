@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { FocusEvent, MouseEvent, RefObject } from "react";
 import type { KitWords } from "./kit";
 
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CircleQuestionMark } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
 
 import { PRESS_BG } from "./buttonClass";
@@ -93,7 +93,7 @@ export type TabParts = {
   count?: number;
   /** Form tabs: a dot saying the tab's fields hold something (read as "filled in"). */
   hasContent?: boolean;
-  /** Form tabs: that dot in the warning's tint, for a field on the tab that wants checking (read as "check it"). */
+  /** Form tabs: a "?" in place of that dot, for a field on the tab that wants checking (read as "check it"). */
   check?: boolean;
   /** Form tabs: an alert icon saying a field on the tab has an error (read as "has an error"). */
   error?: boolean;
@@ -137,11 +137,19 @@ export function TabContent({
           {count}
         </span>
       )}
-      {hasContent && !error && (
+      {/* A tab to check carries the "?" a value in doubt has everywhere: told from "filled in" by its shape. */}
+      {hasContent && !error && check && (
+        <CircleQuestionMark
+          aria-hidden="true"
+          data-tab-marker="check"
+          className="text-warning-ink size-4 shrink-0"
+        />
+      )}
+      {hasContent && !error && !check && (
         <span
           aria-hidden="true"
-          data-tab-marker={check ? "check" : "content"}
-          className={`shrink-0 rounded-full ${check ? "bg-warning size-2" : "size-1.5 bg-current"}`}
+          data-tab-marker="content"
+          className="size-1.5 shrink-0 rounded-full bg-current"
         />
       )}
       {error && (

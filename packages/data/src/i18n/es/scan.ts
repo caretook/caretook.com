@@ -147,6 +147,7 @@ export default {
       done: "Listo",
       ticked: "Marcados para agregar ({{count}})",
       unticked: "Sin marcar: míralos de cerca ({{count}})",
+      untickedPlain: "Sin marcar ({{count}})",
       tickAll: "Marcar las {{n}}",
       untickAll: "Desmarcar todas",
       missed: "Sin leer: toca para agregar ({{count}})",
@@ -165,6 +166,7 @@ export default {
     check: {
       title: "Revisa este medicamento",
       line: "Compáralo con la etiqueta y agrégalo.",
+      lineUpdate: "Compáralo con la etiqueta y actualízalo.",
       here: "{{name}} ya está en tus medicamentos. Si lo agregas, habrá dos.",
       hereOther: "{{name}} ya está en tus medicamentos con otra concentración. Si lo agregas, habrá dos.",
       add: "Agregar medicamento",

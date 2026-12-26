@@ -7,7 +7,7 @@ import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 import { isInText } from "./provenance";
-import { edgeOf, FILL_FIRST, isNumber, scanTokens } from "./scanText";
+import { edgeOf, FILL_FIRST, isNumber, isUnit, scanTokens } from "./scanText";
 import { ALL_WORDS, any } from "./words";
 
 // A pharmacy label's lines sorted into fields by plain rules, English and
@@ -172,7 +172,9 @@ export const knowsLabelWord = (
   const [said = "", ...more] = words(word);
   if (more.length || /\d/.test(said)) return false;
   if (said.length < 4)
-    return (at === "start" ? ["rx", ...W.shortStarts] : ["mg", "mcg", "ml", ...W.shortEnds]).includes(said);
+    return at === "start"
+      ? ["rx", ...W.shortStarts].includes(said)
+      : (said.length > 1 && isUnit(said)) || W.shortEnds.includes(said);
   const known =
     ROW_WORDS.has(said) ||
     DIRECTIONS_WORDS.has(said) ||

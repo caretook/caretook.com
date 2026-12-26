@@ -155,6 +155,8 @@ export const scan = defineNamespace("scan", {
     // The review's two parts, each with how many it holds.
     ticked: "Ticked to add ({{count}})",
     unticked: "Not ticked: look closer ({{count}})",
+    // Where some of them ask nothing (already here): the rows say why, each for itself.
+    untickedPlain: "Not ticked ({{count}})",
     // Under the last row: it ticks every row with nothing against it.
     tickAll: "Tick all {{n}}",
     untickAll: "Untick all",
@@ -177,6 +179,7 @@ export const scan = defineNamespace("scan", {
   check: {
     title: "Check this medication",
     line: "Compare with the label, then add.",
+    lineUpdate: "Compare with the label, then update.",
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",

@@ -346,6 +346,9 @@ describe("the review of a scanned page", () => {
     const own = () =>
       [...part.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
     expect(own()).toEqual(["unticked", "unticked"]);
+    // Until one is ticked it is its name and its line: its other values open with the tick.
+    const lines = () => part.querySelectorAll("[data-scan-row-field]").length;
+    expect(lines()).toBe(2);
     // They ask nothing: no badge, no "?", no count, though one has no name.
     expect(part.querySelector("[data-scan-badge], [data-doubt-mark]")).toBeNull();
     expect(document.querySelector("[data-scan-need-look]")).toBeNull();
@@ -360,6 +363,7 @@ describe("the review of a scanned page", () => {
     expect(own()).toEqual(["unticked", "unticked"]);
     await userEvent.click(page.getByRole("checkbox", { name: "Add Lima, small" }));
     await expect.poll(own).toEqual(["ticked", "unticked"]);
+    expect(lines()).toBeGreaterThan(2);
     await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
@@ -382,7 +386,7 @@ describe("the review of a scanned page", () => {
       ]);
     await expect.poll(parts).toEqual([
       ["ticked", "Ticked to add (2)"],
-      ["unticked", "Not ticked: look closer (4)"],
+      ["unticked", "Not ticked (4)"],
     ]);
     const names = () =>
       rows().map(
@@ -947,6 +951,7 @@ describe("the quick check of one record", () => {
       undefined,
       ({ values }) => ({
         note: "Golf is here already",
+        line: "Compare, then update",
         // Worked out from the row as it stands: nothing to change once it says what is there.
         changes:
           values.size === "small"
@@ -966,9 +971,10 @@ describe("the quick check of one record", () => {
     await expect.poll(() => save.mock.calls).toHaveLength(1);
   });
 
-  test("with nothing new for the record the group has, the one thing to do is add a second", async () => {
+  test("with nothing new for the record the group has, the primary only closes, and adding a second stays beside it", async () => {
     const { save } = await openOne({ name: "Golf", size: "small" }, [], [], undefined, () => ({
       note: "Golf is here already, with nothing new",
+      line: null,
       changes: [],
       label: "Update it",
       addNew: "Add a second",
@@ -976,9 +982,15 @@ describe("the quick check of one record", () => {
     }));
     await found(() => document.querySelector('[data-scan-refill="0"]'));
     expect(page.getByRole("button", { name: "Update it" }).elements()).toHaveLength(0);
-    expect(document.querySelector("[data-scan-add-new]")).toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Add a second" }));
+    // A filled button never adds a second by habit: it closes, and nothing asks for a look.
+    const primary = await found(() => document.querySelector<HTMLElement>("[data-scan-save]"));
+    expect(document.querySelector("[data-scan-foot]")?.querySelectorAll("button")).toHaveLength(1);
+    expect(document.querySelector("[data-scan-need-look], [data-scan-lead]")).toBeNull();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-add-new]"))),
+    );
     await expect.poll(() => save.mock.calls).toHaveLength(1);
+    expect(primary.textContent).not.toBe("Add a second");
   });
 
   // The check opens whole, every value a box: a tap on another box lands in it, and the one left keeps its words.

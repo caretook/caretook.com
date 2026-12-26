@@ -141,6 +141,7 @@ export function MedicationLabelCheck({
                     : said("check.changeHeard", { label, from: was, to: now }),
               };
             }),
+            line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
             save: async () => {

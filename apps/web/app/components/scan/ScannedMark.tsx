@@ -15,11 +15,14 @@ import { useText } from "~/lib/i18n/useText";
 export function DoubtMark({
   compact,
   quiet,
+  words,
   className = "",
   ...data
 }: {
   compact?: boolean;
   quiet?: boolean;
+  /** Other words beside the "?" (a row's "Check this row"). */
+  words?: ReactNode;
   className?: string;
   [key: `data-${string}`]: string | undefined;
 }) {
@@ -28,7 +31,7 @@ export function DoubtMark({
     return (
       <Badge tone="warning" className={`gap-1 ${className}`} data-doubt-mark="words" {...data}>
         <CircleQuestionMark aria-hidden="true" className="size-3.5" />
-        {t("mark.doubt")}
+        {words ?? t("mark.doubt")}
       </Badge>
     );
   return (

@@ -338,7 +338,9 @@ describe("Scan label", () => {
     await check();
 
     await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
-    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("Compare with the label, then add.");
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe(
+      "Compare with the label, then update.",
+    );
     // One record: nothing to tick, and no headings where nothing is asked.
     expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
     expect(document.querySelector("[data-scan-section]")).toBeNull();
@@ -354,7 +356,7 @@ describe("Scan label", () => {
     expect(document.querySelector("[data-scan-under]")?.textContent).toContain("Schedule:");
     // The rest is folded under one line.
     const also = document.querySelector("[data-scan-also]")!;
-    expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Form, /);
+    expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Refills left, Form, /);
     expect((also as HTMLDetailsElement).open).toBe(false);
     // None of the label's printed lines are shown: they hold the patient's name.
     expect(document.querySelector("[data-scan-source]")).toBeNull();

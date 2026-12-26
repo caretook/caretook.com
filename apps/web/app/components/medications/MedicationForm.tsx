@@ -652,7 +652,13 @@ export function MedicationForm({
           <DoubtMark compact quiet />
           <span>{scanWords("filled.check")}</span>
           {toLook.map(({ key }) => (
-            <Button key={key} size="sm" data-scan-look-field={key} onClick={() => lookAt(key)}>
+            <Button
+              key={key}
+              size="sm"
+              className="min-h-11"
+              data-scan-look-field={key}
+              onClick={() => lookAt(key)}
+            >
               {lookLabel[key]}
             </Button>
           ))}
