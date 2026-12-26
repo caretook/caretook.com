@@ -226,10 +226,10 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
 test("a cuff's words in view say a device at once, and 20 taps of the shutter are 20 photos with the camera live (B-4036, B-4037)", async () => {
   await open(BOTH);
   await expect.poll(() => capture.running).toBe(true);
-  // From the first moment the line under the picture says what a device takes.
+  // From the first moment the opening screen says what a device takes (B-4045).
   await expect
-    .element(page.getByText("For a device, a list or a report, take a photo.", { exact: false }))
-    .toBeVisible();
+    .poll(() => document.querySelector('[data-scan-guide-kind="device"]')?.textContent)
+    .toContain("Take a photo.");
   capture.show({ lines: CUFF.map((text) => ({ text })) });
   await expect.element(page.getByText("This looks like a device. Take a photo.")).toBeVisible();
   await expect

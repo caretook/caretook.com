@@ -29,6 +29,8 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
+import type { GuideKind } from "./ScanStartGuide";
+import { ScanStartGuide } from "./ScanStartGuide";
 import { DoubtMark } from "./ScannedMark";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
@@ -139,6 +141,11 @@ type Props<Kind extends string> = {
   another?: ScanAnother<Kind>;
   /** Devices' screens are read here too, by their own reader. */
   device?: ScanDevice;
+  /**
+   * Where the scan sorts what it sees: the kinds it reads here, shown as it opens, each with a drawing and how to
+   * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
+   */
+  guide?: readonly GuideKind[];
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -179,6 +186,7 @@ function Screen<Kind extends string>({
   canCapture,
   another,
   device,
+  guide,
   onDone,
   onCancel,
 }: Props<Kind> & { canCapture: boolean }) {
@@ -350,19 +358,30 @@ function Screen<Kind extends string>({
   useEffect(() => {
     if (lined) setExamples(false);
   }, [lined]);
+  // The opening screen (B-4045): each kind with its drawing and how, until something is seen or kept, or words
+  // stand in view that nothing places (the kinds to pick from need the room).
+  const guides =
+    sorts &&
+    !!guide?.length &&
+    scan.kind === null &&
+    !scan.taken &&
+    !scan.unplaced &&
+    !(another?.kept.length ?? 0);
   // One line for everything, until a page is seen: only that changes what to do. While an example shows, the
   // line names it.
   const how = !sorts
     ? words.how
-    : showsExamples && example
-      ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
-      : // After a device's photo the next is most likely another: its line, until something else is seen.
-        scan.kind === null && (device?.count ?? 0) > 0
-        ? t("kind.example.device")
-        : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
-          scan.kind === "device"
-          ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
-          : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+    : guides
+      ? t("kind.point")
+      : showsExamples && example
+        ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
+        : // After a device's photo the next is most likely another: its line, until something else is seen.
+          scan.kind === null && (device?.count ?? 0) > 0
+          ? t("kind.example.device")
+          : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
+            scan.kind === "device"
+            ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
+            : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -874,11 +893,14 @@ function Screen<Kind extends string>({
                   ? keptList
                   : sorts && scan.kind === null
                     ? // One quiet line says what the camera is for: no kind is asked.
-                      note.kind !== "stopped" && (
+                      note.kind !== "stopped" &&
+                      (guides ? (
+                        <ScanStartGuide kinds={guide} />
+                      ) : (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}
                         </p>
-                      )
+                      ))
                     : // With no camera to tell a kind, what was scanned is listed between scans all the same.
                       !sorts && between && listed.length
                       ? keptList
@@ -892,7 +914,8 @@ function Screen<Kind extends string>({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {inputs}
-            {fold}
+            {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
+            {!guides && fold}
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
               {otherWays}

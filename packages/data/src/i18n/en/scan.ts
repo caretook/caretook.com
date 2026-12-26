@@ -72,6 +72,17 @@ export const scan = defineNamespace("scan", {
       bottle: "A bottle or label: fit it inside the outline",
       list: "A list or report: fill the picture",
     },
+    // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
+    point: "Point the camera at one of these",
+    guide: {
+      device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
+      label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
+      list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },
+      labs: {
+        name: "Lab report",
+        how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",
+      },
+    },
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
   },

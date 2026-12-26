@@ -14,6 +14,7 @@ import { useLocation, useNavigate } from "react-router";
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
 import type { ScanKept } from "~/components/scan/ScanScreen";
+import type { GuideKind } from "~/components/scan/ScanStartGuide";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { PhotoLead, ScanRow, ScanRowGone } from "~/components/scan/ScanRow";
@@ -174,6 +175,16 @@ function Lines({
       ...(labScan ? [labReader] : []),
     ],
     [labelScan, labScan, readers],
+  );
+  // The scanner's opening screen: each kind it reads here. A list that takes one more.
+  const guide = useMemo<GuideKind[]>(
+    () => [
+      ...(displayKinds.length ? (["device"] as const) : []),
+      ...(labelScan ? (["label"] as const) : []),
+      "list",
+      ...(labScan ? (["labs"] as const) : []),
+    ],
+    [displayKinds.length, labelScan, labScan],
   );
   const ways: ReadAs[] = [
     "note",
@@ -586,6 +597,7 @@ function Lines({
           }}
           loading={loading}
           device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
+          guide={guide}
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>

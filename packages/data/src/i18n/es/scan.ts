@@ -70,6 +70,16 @@ export default {
         bottle: "Un frasco o etiqueta: que quepa en el contorno",
         list: "Una lista o informe: llena la imagen",
       },
+      point: "Apunta la cámara a uno de estos",
+      guide: {
+        device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
+        label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
+        list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
+        labs: {
+          name: "Informe de laboratorio",
+          how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
+        },
+      },
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },
