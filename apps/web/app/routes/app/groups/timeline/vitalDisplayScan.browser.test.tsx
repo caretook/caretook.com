@@ -1,8 +1,10 @@
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead, ReadOptions } from "~/lib/scan/displayRead";
+import type { Fixture } from "../../../../../test/fixtures";
 
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { fx } from "../../../../../test/fixtures";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import { openTimeline, TIMELINE_URL as T } from "./timelineWorld";
 
@@ -13,13 +15,15 @@ import { openTimeline, TIMELINE_URL as T } from "./timelineWorld";
 /** What stands in for the phone and its model: the kinds it can scan, and each read as the test answers it. */
 const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
+  /** Why this phone can't, where it can't. */
+  missing: null as "update" | null,
   reads: [] as { options: ReadOptions; answer: (said: DisplayRead) => void }[],
 }));
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayKinds: () => phone.kinds,
-  useDisplayMissing: () => null,
+  useDisplayMissing: () => phone.missing,
   readDisplay: (_picture: Blob, options: ReadOptions = {}) =>
     new Promise<DisplayRead>((answer) => phone.reads.push({ options, answer })),
 }));
@@ -42,10 +46,10 @@ const button = (name: string | RegExp) => page.getByRole("button", { name });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-scan-card]")];
 const title = () => document.querySelector("[data-scan-review] h2")?.textContent ?? "";
 const strip = () => [...document.querySelectorAll<HTMLElement>("[data-display-photo]")];
-const open = async (kinds: readonly DisplayKind[], url = "new/vital") => {
+const open = async (kinds: readonly DisplayKind[], url = "new/vital", fixtures: Fixture[] = []) => {
   phone.kinds = kinds;
   onPhone();
-  return openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [] });
+  return openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures });
 };
 /** One photo taken: the camera says so and is free for the next at once. */
 const snap = async () => {
@@ -62,16 +66,35 @@ beforeEach(() => {
   capture.reset();
   capture.photo = still();
   phone.reads = [];
+  phone.missing = null;
 });
 
-test("a phone that can't scan a device's screen has no scan button on the vitals form", async () => {
+const missingLine = () => document.querySelector("[data-not-on-phone]");
+
+test("a phone that can't scan a device's screen has no scan button on the vitals form, and says why where it would be", async () => {
+  phone.missing = "update";
   await open([]);
   await expect.element(button("Add vitals")).toBeVisible();
   expect(button("Scan a reading").elements()).toHaveLength(0);
+  expect(missingLine()?.getAttribute("data-not-on-phone")).toBe("update");
+});
+
+test("editing a saved reading has no scan button, and no line about the phone", async () => {
+  const saved = fx.vital({ readings: [{ type: "heartRate", value: 64 }] });
+  // Both at once can't happen on a phone; each is what a new reading's form would show.
+  phone.missing = "update";
+  await open(BOTH, `${saved.id}/edit`, [saved]);
+  // The form stands filled from the entry.
+  await expect
+    .poll(() => document.querySelector<HTMLInputElement>('[data-sheet=panel] input[name="id"]')?.value)
+    .toBe(saved.id);
+  expect(button("Scan a reading").elements()).toHaveLength(0);
+  expect(missingLine()).toBeNull();
 });
 
 test("two devices are two quick photos, checked together while one still reads, and saved as two readings at their own times", async () => {
-  const device = await open(BOTH);
+  // Opened for one reading (a tile's form): the same camera, no device told, any device read.
+  const device = await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
   await expect.element(button("Take a photo")).toBeEnabled();
   // Nothing to check before a photo is taken.
@@ -83,6 +106,7 @@ test("two devices are two quick photos, checked together while one still reads, 
   // The camera never waits for a read.
   await expect.element(button("Take a photo")).toBeEnabled();
   await snap();
+  expect(phone.reads[0]?.options.known).toBeUndefined();
   phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   await expect.poll(() => strip()[0]?.textContent).toBe("121/79");
 
@@ -177,17 +201,6 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   await snap();
   await button("Done").click();
   await expect.poll(() => cards().length).toBe(3);
-});
-
-test("opened for one reading, the form opens the same camera: no device is told, and any device is read", async () => {
-  // A tile's form for a temperature, on a phone that reads cuffs and oximeters: the button is there all the same.
-  await open(BOTH, "new/vital?type=temperature");
-  await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
-  await expect.element(page.getByText("Fill the outline with the device's screen")).toBeVisible();
-  expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
-  await snap();
-  expect(phone.reads[0]?.options.known).toBeUndefined();
 });
 
 test("today's add menu scans first: straight into the camera, no reading chosen, and back on the timeline after Save", async () => {

@@ -117,6 +117,8 @@ it("cuts smaller when the model says a text is too long, down to the floor and n
   expect(none.parts).toBe(Math.ceil(5000 / PAPER_PART_FLOOR));
   expect(none.answers.summary!.text).toBeNull();
   expect(none.answers.summary!.runs.every((run) => "failed" in run && run.failed === "tooLong")).toBe(true);
+  // At the floor a question too long is its own failure: the others are still asked.
+  expect(Object.keys(none.answers)).toEqual(ASKS.asks.map((ask) => ask.name));
 });
 
 it("keeps every paper's answers whole, and asks none again under the same questions", async () => {

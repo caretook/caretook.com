@@ -393,10 +393,11 @@ const KG_PER_LB = 0.45359237;
 const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
 
 /**
- * How often a photo is asked each question: the kind twice (once more when those differ), the list twice.
+ * How often a photo is asked each question: the kind twice (once more when those differ), the list three times
+ * (the card's promise: a number is offered only when all three lists name it the same).
  * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
-export const DISPLAY_ASKS = { kind: 2, list: 2 } as const;
+export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
 
 /** Whether the kind's answers all say the same, so no further ask is made. */
 export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>

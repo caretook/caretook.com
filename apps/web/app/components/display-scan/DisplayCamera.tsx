@@ -88,6 +88,14 @@ export function DisplayCamera({
   const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
   const outline = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLInputElement>(null);
+  /** The camera is closed: a still that comes after is no one's, and is dropped. */
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   const running = state === "running";
   const stopped = typeof state === "object";
   /** The phone keeps the camera from the app: its own camera screen would open on nothing. */
@@ -102,9 +110,11 @@ export function DisplayCamera({
     const tapped = performance.now();
     try {
       const still = await takeStill();
+      if (closed.current) return;
       if (!still) return setNoPhoto(true);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       const cut = await cutToOutline(still.picture, view, box);
+      if (closed.current) return;
       setGot((now) => now + 1);
       void buzz();
       onTook?.({ pixels: still.pixels, ms: Math.round(performance.now() - tapped) });

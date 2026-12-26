@@ -148,6 +148,22 @@ test("a needed value not read stands as an empty box with its mark and reason, a
   expect(rows[0]?.values).toEqual({ kind: "pair", top: "120", low: "80" });
 });
 
+test("a removed card's refused value no longer holds Save off", async () => {
+  const found = [row({ kind: "pair", top: "120" }, ["low"]), row({ kind: "one", level: "98" })];
+  const { removed, again, save } = await open(found);
+  await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "130");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="low"]')).not.toBeNull();
+  await button("Remove 0").click();
+  await again([...found]);
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  // Back by Undo, the card's box is new and empty: it waits for its value, as any card does, not for the old one.
+  removed.delete(0);
+  await again([...found]);
+  await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "80");
+  await expect.element(button("Save")).toBeEnabled();
+});
+
 test("a tap on a value opens that one box, and what is typed there is the row's", async () => {
   const { save } = await open([row({ kind: "pair", top: "120", low: "80" })]);
   await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();

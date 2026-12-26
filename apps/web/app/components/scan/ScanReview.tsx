@@ -5,7 +5,7 @@ import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { CheckCheck, CircleQuestionMark, Plus } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
@@ -348,6 +348,11 @@ export function ScanReview<Key extends string>({
   }
   /** Cards whose box holds a value its row refuses: Save waits for them. */
   const [blocked, setBlocked] = useState<readonly string[]>([]);
+  /** A removed card's boxes are gone, refused values and all: they hold Save back no longer. */
+  const unblock = useCallback(
+    (row: number) => setBlocked((now) => now.filter((mark) => !mark.startsWith(`${row}:`))),
+    [],
+  );
   /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
@@ -780,6 +785,7 @@ export function ScanReview<Key extends string>({
                     error={refused?.row === row.id ? refused.message : undefined}
                     disabled={saving}
                     onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
+                    onGone={unblock}
                     onBlocked={(key, is) =>
                       setBlocked((now) => {
                         const mark = `${row.id}:${key}`;

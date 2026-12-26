@@ -3,7 +3,7 @@ import type { ReviewRow } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { CircleQuestionMark, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -59,6 +59,7 @@ export function CardItem<Key extends string>({
   disabled,
   onEdit,
   onBlocked,
+  onGone,
 }: {
   row: ReviewRow<Key>;
   fields: readonly ReviewField<Key>[];
@@ -69,6 +70,8 @@ export function CardItem<Key extends string>({
   onEdit: (key: Key, value: string) => void;
   /** A box holds a value the row refuses: Save waits. */
   onBlocked: (key: Key, blocked: boolean) => void;
+  /** The card left the list (removed): what its boxes held back from Save goes with it. One function for good. */
+  onGone: (row: number) => void;
 }) {
   const t = useText(scanText);
   const state = cards.state(row);
@@ -77,6 +80,8 @@ export function CardItem<Key extends string>({
   /** The boxes open for typing, each with what it holds; a value the row refuses stays only here. */
   const [typing, setTyping] = useState<Partial<Record<Key, string>>>({});
   const [refused, setRefused] = useState<Partial<Record<Key, string>>>({});
+  const { id } = row;
+  useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   const type = (key: Key, value: string) => {

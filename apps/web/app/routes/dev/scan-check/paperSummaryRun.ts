@@ -138,14 +138,17 @@ export async function summarize(
   for (;;) {
     const parts = partsOf(text, size);
     const answers: Record<string, PaperAnswer> = {};
-    let tooLong = false;
+    const smaller = Math.max(PAPER_PART_FLOOR, Math.floor(Math.min(size, text.length) / 2));
+    // At the floor nothing is cut smaller: a question too long there is that question's failure, and the
+    // others are still asked.
+    const cuts = smaller < Math.min(size, text.length);
+    let again = false;
     for (const ask of asks.asks) {
       const one = await answer(asker, ask, parts);
       answers[ask.name] = one;
-      if ((tooLong = one.runs.some((each) => "failed" in each && each.failed === "tooLong"))) break;
+      if ((again = cuts && one.runs.some((each) => "failed" in each && each.failed === "tooLong"))) break;
     }
-    const smaller = Math.max(PAPER_PART_FLOOR, Math.floor(Math.min(size, text.length) / 2));
-    if (!tooLong || smaller >= Math.min(size, text.length)) return { parts: parts.length, answers };
+    if (!again) return { parts: parts.length, answers };
     size = smaller;
   }
 }
