@@ -8,7 +8,7 @@
 import os from "node:os";
 import { chromium, webkit } from "@playwright/test";
 import { BASE, DEV_FAMILY, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
-import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
+import { MAX_PRESSES, TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
 import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
@@ -39,18 +39,15 @@ async function start(type) {
   }
 }
 
-/** How often a tap is pressed before its misses fail the check, as in the app's (tap-speed-app.mjs). */
-const PRESSES = 3;
-
 async function press(page, name) {
   // The target moved between finding it and the press (a row came in above it): nothing was timed. A
   // press that lands and then does nothing isn't tried again: that's a tap a person loses.
-  for (let tried = 1; tried <= PRESSES; tried++) {
+  for (let tried = 1; tried <= MAX_PRESSES; tried++) {
     const timing = await pressOnce(page, name);
     if (!timing.missed) return timing;
-    console.log(`${name}: the press missed it (${tried} of ${PRESSES})`);
+    console.log(`${name}: the press missed it (${tried} of ${MAX_PRESSES})`);
   }
-  throw new Error(`${name}: ${PRESSES} presses missed it`);
+  throw new Error(`${name}: ${MAX_PRESSES} presses missed it`);
 }
 
 async function pressOnce(page, name) {

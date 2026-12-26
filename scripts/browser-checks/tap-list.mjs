@@ -15,6 +15,8 @@ import { readFileSync } from "node:fs";
 
 /** In every record these taps make. */
 export const TAP_NOTE = "tap speed check";
+/** How often a tap is pressed, when a press lands beside its target, before the checks fail. */
+export const MAX_PRESSES = 3;
 
 const timeline = (p) => p.go("/timeline", () => p.screen("Timeline"));
 const planner = (p) => p.go("/planner", () => p.screen("Planner", { long: true }));
@@ -197,7 +199,14 @@ export const TAPS = [
 
   {
     name: "a row's menu",
-    before: timeline,
+    async before(p) {
+      // Another row's, opened by a press that missed: it covers the page.
+      if (p.one("[role=menu]")) {
+        p.escape();
+        await p.until(() => !p.one("[role=menu]"), "the other row's menu closed");
+      }
+      await timeline(p);
+    },
     target: (p) => p.one("main [data-entry-actions]"),
     done: (p) => !!p.one("[role=menu]"),
     async after(p) {

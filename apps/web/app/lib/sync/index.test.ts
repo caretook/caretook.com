@@ -9,6 +9,7 @@ import {
   syncUserId,
   watchLiveQuery,
 } from "./index";
+import { PRESS_HOLD_MS } from "./pressHold";
 import { recall, remember } from "./remembered";
 
 // The database is faked: watchLiveQuery only needs `powersync.watch`, and the sync store the rest.
@@ -190,9 +191,9 @@ describe("watchLiveQuery", () => {
     it("holds no longer than a tap could last", () => {
       at(0, "pointerdown");
       watchCall()[2].onResult(result("p1"));
-      at(699);
+      at(PRESS_HOLD_MS - 1);
       expect(onRows).not.toHaveBeenCalled();
-      at(700);
+      at(PRESS_HOLD_MS);
       expect(onRows).toHaveBeenCalledOnce();
     });
   });

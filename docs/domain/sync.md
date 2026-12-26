@@ -1,6 +1,6 @@
-# PowerSync
+# Sync: PowerSync
 
-- Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`): permissions, audits apply. Last write wins.
+- Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins.
 - **Hosting:** PowerSync Cloud; locally `powersync-service:1.28.3`.
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one, restart `powersync`.
   - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event`, `provider_place` (hard deletes).
@@ -10,7 +10,7 @@
 - **Publication** (`powersync`): the care tables, `public_profile`, never `user`. Migrations never `SET TABLE` (drops the rest).
 - **Local:** `serve`, browser checks refuse a trailing slot: `datastore:reset`. JWKS: `PS_JWKS_URL`.
 - **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.
-  - Scrubbed rows sync as updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted, empty-named row, drop only a nameless live (half-synced) one.
+  - Scrubbed rows sync as updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted row with an empty name and drop only a nameless live (half-synced) one.
   - One `softDelete(spec)` handler per soft-delete care table (in `syncRegistry.ts`): PUT → `upsert`, PATCH → `update` (`remove` when it sets `deleted_at`), DELETE → `remove`; a PATCH clearing `deleted_at` → the spec's `restore` if any (null → `applied`). A changed group or recipient → `immutable`; a reader who can't write → `permissions:unauthorized`. Booleans arrive 1/0, JSON as text. Doses: [medications](medications.md).
   - Each entry exports its columns (`content`, `fixed`, `handled`, `serverSet`); a PATCH naming another → `sync:unknownColumn`. `via`, `connectors_enabled` sync down only.
   - `todo` hooks: a PATCH of only `done_at`/`done_by` is `complete`/`reopen` ([todos](todos.md)); transitions lock the row (`FOR UPDATE`) first; the twin is `put` (a tick's never creates); `parent_id` is `createOnly`. Live notes: PUT → `create`/`appendUpdate` (the device's `subject`), else read-only. Link tables (`linkTable`): PUT → link (a repeat is one row), DELETE → unlink, PATCH → `sync:readOnlyTable`. `condition_manager`: a PATCH of only `updated_at` is the unlink at that save's time (`changedAt` keys the derived entry id; `occurred_at`: the earlier of it and now). `care_recipient`: no-known PATCHes.
@@ -24,17 +24,17 @@
   - Raw reads (lints): `DeviceRow` rows; lists ORDER BY unless one row. Online saves: `untilSynced`.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (not synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again (`retryUnsaved`) resends it whole.
-  - `client.ts` (uploads while open): database ([native](native.md#device-copy)), connector, lazy.
+  - Uploads while open. `client.ts`: database ([native](native.md#device-copy)), connector, **lazy**.
     - One user's data per device (owner: localStorage); another's wipes it.
     - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks opens); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
     - `fetchCredentials` calls `/api/auth/token`. A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
   - `pageCache.ts`: cached pages free PowerSync's locks on `pagehide`, reload on `pageshow`.
-  - `syncTurn.ts`: on phones, Safari **one page syncs** (Web Locks). One in front asks: front keeps, hidden lets go, asleep (2 s) is robbed. The loser cuts its upload (`TurnLostError`), saves no line (`guardSyncSteps`), rejoins in front; its status is dropped (`keepOwnStatus`).
+  - `syncTurn.ts`: on phones, in Safari **one page syncs** (Web Locks). One in front asks: front keeps, hidden lets go, asleep (2 s) is robbed. The loser cuts its upload (`TurnLostError`), saves no line (`guardSyncSteps`), rejoins in front; its status is dropped (`keepOwnStatus`).
     - **Hidden (first sync done), it saves nothing that comes in**; after 5 s, all sent, it stops: asleep mid-save it keeps the file lock (`fileLocked.ts` says so).
     - In front, a stream quiet 45 s reconnects; again, or a robbed lock missing: `stalled` (`syncStall.ts`), shown over Offline.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
-  - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params; `pressHold.ts`: not mid-press), `latestLiveRows`, `useSyncState(select?)`.
+  - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params), `latestLiveRows`, `useSyncState(select?)`.
   - **First sync:** `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone`.
     - A loader without its group throws `notOnDevice(db)`: 404 after it, else a 503 shown as `FirstSyncPending` (reruns).
     - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, from 30 s (ever rarer) reloads (1/5 min) or reconnects; `hung`: reloads. Staging: `FirstSyncNumbers`.

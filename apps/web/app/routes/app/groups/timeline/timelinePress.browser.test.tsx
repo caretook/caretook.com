@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { cdp } from "vitest/browser";
 import { fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
@@ -36,9 +36,12 @@ test("a row coming in above while a finger is down on a row's ⋯ doesn't lose t
     createdBy: SAM.id,
     text: ARRIVING,
   });
+  // A quick tap however slow the machine: the hold's clock stands still while the button is down.
+  const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
   await mouse("mousePressed");
   await device.sync([arriving]);
   await frames(6);
+  clock.mockRestore();
   await mouse("mouseReleased");
 
   await waitUntil(() => document.querySelector("[role=menu]"), "the row's menu");
