@@ -12,8 +12,8 @@ export const scan = defineNamespace("scan", {
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
   enough: "Enough read. Tap Done.",
-  // What it still looks for, by the fields' own names: "Turn it for: Refills left and Rx number".
-  lacking: "Turn it for: {{fields}}",
+  // What it still looks for, by the fields' own names: "Turn it to read: Refills left and Rx number".
+  lacking: "Turn it to read: {{fields}}",
   // It was turned round, and what is empty never came: many labels lack it, so nothing is wrong.
   ready: "Nothing more found. Tap Done.",
   // The picture shows no words: held too close, a phone's camera can't focus.
