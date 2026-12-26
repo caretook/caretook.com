@@ -306,14 +306,14 @@ describe("quickAddRows (the Dose sheet's + New medication)", () => {
     expect(planned.ok && planned.medication.dose).toBeNull();
   });
 
-  it("needs a name and a type, each refused on its field, with the dose's own faults", () => {
+  it("needs a name, refused on its field with the dose's own faults; a type is optional, an unknown one refused", () => {
     const refused = plan({ name: "  ", type: null }, { occurredAt: "" });
     expect(refused.ok).toBe(false);
     if (refused.ok) return;
     expect(refused.error).toBe("The medication is invalid");
-    expect(refused.issues.map((i) => i.path)).toEqual(["name", "type", "occurredAt"]);
+    expect(refused.issues.map((i) => i.path)).toEqual(["name", "occurredAt"]);
     expect(refused.issues.find((i) => i.path === "name")?.message).toBe("Enter a name");
-    expect(refused.issues.find((i) => i.path === "type")?.message).toBe("Choose a type");
+    expect(plan({ type: null }).ok).toBe(true);
     const unknown = plan({ type: "vitamin" });
     expect(!unknown.ok && unknown.issues.map((i) => i.path)).toEqual(["type"]);
     const badDose = plan({}, { occurredAt: "" });

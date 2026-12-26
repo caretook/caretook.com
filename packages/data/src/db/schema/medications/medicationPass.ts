@@ -38,6 +38,7 @@ import {
   toChangeTime,
 } from "./medication";
 import { uuidV5 } from "../../../domain/core/uuidV5";
+import { USUAL_TIMES } from "../../../domain/medications/usualTimes";
 
 // Defined with the change entry that records a timing (medication.ts).
 export { passTimingZSchema, type PassTiming } from "./medication";
@@ -108,8 +109,8 @@ export const MEDICATION_PASS_LIMITS = {
 
 /** Every new care group starts with these (`medicationPassService.addDefaults`). */
 export const DEFAULT_PASSES = [
-  { name: "Morning", time: "08:00" },
-  { name: "Evening", time: "20:00" },
+  { name: "Morning", time: USUAL_TIMES.morning },
+  { name: "Evening", time: USUAL_TIMES.evening },
 ] as const;
 
 const passFields = {

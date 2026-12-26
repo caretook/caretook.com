@@ -426,7 +426,6 @@ export default {
       atLeastOneADay: "Al menos 1 al día",
       enterName: "Escribe un nombre",
       refillsNegative: "Los resurtidos restantes no pueden ser negativos",
-      chooseType: "Elige un tipo",
       stopBeforeStart: "No se puede suspender antes de empezar",
       stopReason: "Elige por qué se suspendió",
       choosePrescriber: "Elige un profesional clínico o un consultorio de este grupo de cuidado",

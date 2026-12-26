@@ -8,7 +8,16 @@ import { PRERENDER_PATHS } from "./prerender";
  * auth and the API, and dev tools. Robots rules match by prefix, so a public
  * page must never start with one of these (pages.ts's paths are tested).
  */
-export const ROBOTS_DISALLOW = ["/app", "/admin", "/invite", "/join", "/api", "/rpc", "/dev"] as const;
+export const ROBOTS_DISALLOW = [
+  "/app",
+  "/admin",
+  "/invite",
+  "/join",
+  "/api",
+  "/rpc",
+  "/dev",
+  "/get",
+] as const;
 
 export function isDisallowed(path: string): boolean {
   return ROBOTS_DISALLOW.some((prefix) => path.startsWith(prefix));

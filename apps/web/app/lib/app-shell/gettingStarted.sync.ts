@@ -8,17 +8,15 @@ import { useMemo } from "react";
 import { useLiveQuery } from "../sync";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
-// The setup facts (the setup pages', the nudges' and the welcome's),
+// The setup facts (the setup pages' and the nudges'),
 // from the device's synced copy, so steps tick themselves off offline and
 // when another member does the work: live for screens (`useSetupFacts`),
 // once for loaders (`readSetupFacts`).
 
 type FactsRow = Computed<{
   joined_at: DeviceRow<typeof careGroupMembers>["created_at"];
-  conditions_answered: number;
   medication: number;
   provider: number;
-  care_period: number;
   earliest_member_id: DeviceRow<typeof careGroupMembers>["user_id"];
   others: number;
   has_contact: number;
@@ -31,15 +29,8 @@ const KIND_MARKS = SYSTEM_WRITTEN_KINDS.map((_, i) => `?${i + 3}`).join(", ");
 const FACTS_SQL = `
   SELECT
     (SELECT created_at FROM care_group_member WHERE group_id = ?1 AND user_id = ?2) AS joined_at,
-    (
-      EXISTS (SELECT 1 FROM recipient_condition WHERE group_id = ?1 AND deleted_at IS NULL)
-      OR EXISTS (
-        SELECT 1 FROM care_recipient WHERE group_id = ?1 AND no_known_conditions_at IS NOT NULL
-      )
-    ) AS conditions_answered,
     EXISTS (SELECT 1 FROM medication WHERE group_id = ?1 AND deleted_at IS NULL) AS medication,
     EXISTS (SELECT 1 FROM provider WHERE group_id = ?1 AND deleted_at IS NULL) AS provider,
-    EXISTS (SELECT 1 FROM care_period WHERE group_id = ?1 AND deleted_at IS NULL) AS care_period,
     (
       SELECT user_id FROM care_group_member WHERE group_id = ?1
       ORDER BY created_at, id LIMIT 1
@@ -58,7 +49,7 @@ const FACTS_SQL = `
     ) AS own_entry`;
 
 export type SetupFactsResult = {
-  /** When you joined (the welcome's window). */
+  /** When you joined (the setup window's start). */
   joinedAt: string | null;
   facts: Readonly<{
     /** Someone else is in the group, whatever their role (a pending invite isn't). */
@@ -81,9 +72,7 @@ const toResult = (row: FactsRow): SetupFactsResult => ({
   },
   setup: {
     hasProvider: !!row.provider,
-    hasConditions: !!row.conditions_answered,
     hasMedication: !!row.medication,
-    hasCarePeriod: !!row.care_period,
     earliestMemberId: row.earliest_member_id,
   },
 });

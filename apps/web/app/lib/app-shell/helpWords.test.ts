@@ -55,11 +55,18 @@ const QUOTED: Record<string, readonly string[]> = {
   "start/setup.mdx": [
     ...keys("joining", "join.code.heading", "form.name", "form.email", "form.password", "verify.sendNew"),
     ...keys("groupPages", "new.recipient", "new.preferred", "new.name", "new.create"),
-    ...keys("setup", "frame.later"),
+    ...keys("setup", "frame.skip", "frame.done"),
     ...keys("providerParts", "form.add"),
-    ...keys("carePeriods", "form.saveNew"),
-    ...keys("profile", "conditions.none"),
-    ...keys("labels", "periodType.home", "role.owner"),
+    ...keys(
+      "medications",
+      "pills.title",
+      "pills.morning",
+      "pills.noon",
+      "pills.evening",
+      "pills.bedtime",
+      "pills.asNeeded",
+    ),
+    ...keys("labels", "role.owner"),
     ...keys("frame", "group.finishSetup", "nudge.never"),
   ],
   "start/invite.mdx": [

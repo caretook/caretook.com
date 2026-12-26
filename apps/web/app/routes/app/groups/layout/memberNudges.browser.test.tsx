@@ -13,7 +13,7 @@ import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { contactShare, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
-import { fixClock, TEST_NOW } from "../../../../../test/found";
+import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { dismissWelcomeInSettings, EARLIER_OWNER } from "../timeline/timelineWorld";
 import { forgetShownNudges } from "./useSetupNudges";
@@ -61,7 +61,7 @@ const settingsKnown = ({ dismissed = true } = {}) => {
   localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
 };
 
-/** Your membership, invited two days ago: entry is due (from the day after joining). */
+/** Your membership, invited two days ago: entry is due (from the day of joining). */
 const invitedHere = (role: GroupRole) => fx.member({ userId: TEST_USER.id, role, createdAt: hoursAgo(48) });
 
 /** The timeline page as an invited member, with `mine` as their membership; counts assistant reads. */
@@ -259,16 +259,9 @@ describe("an invited member's nudges", () => {
       });
   });
 
-  test("an Easy helper who joined today gets entry as the next day starts, with the page left open; its Open opens Jot", async () => {
-    fixClock();
+  test("an Easy helper who joined today gets entry that day; its Open opens Jot", async () => {
     const mine = fx.member({ userId: TEST_USER.id, role: "easy_helper", createdAt: hoursAgo(0) });
-    const { device } = await open({ mine });
-    await device.settle();
-    expect(anyNudge()).toBeNull();
-    const today = new Date(TEST_NOW);
-    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-    vi.advanceTimersByTime(midnight - TEST_NOW);
-    // Seen before the click: the click focuses the window, which looks again too.
+    await open({ mine });
     await expect.element(nudge("entry")).toBeVisible();
     await userEvent.click(nudge("entry").getByRole("button", { name: "Open" }));
     await expect.element(jotField()).toHaveFocus();

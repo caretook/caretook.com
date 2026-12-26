@@ -346,7 +346,7 @@ export const editPass = async (
   const planned: { rewrite: PassScheduleRewrite; write: (tx: SyncTx) => Promise<void> }[] = [];
   const plan = async (rewrites: typeof first, pass?: PendingPass) => {
     for (const { medication, schedule } of rewrites) {
-      const result = await planMedicationUpdate(db, medication.id, { schedule }, {}, {}, pass);
+      const result = await planMedicationUpdate(db, medication.id, { schedule }, {}, pass);
       if (!result.ok) return result;
       if (result.write)
         planned.push({

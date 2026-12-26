@@ -1,0 +1,141 @@
+import type { MedicationType } from "../../db/schema/medications/medication";
+
+// A scan's or paste's best guess at a medication's type, from what it read and
+// where from. Every import asks here; none guesses for itself. A guess is shown
+// before it is saved, and "can't tell" (null) is an answer: the type is optional.
+
+/** What was read. Each part is left out where the source has none. */
+export type TypeEvidence = {
+  /** The printed lines of the label or the row itself. */
+  words?: readonly string[];
+  /** A prescription's number. */
+  rxNumber?: string | null;
+  /** A pharmacy's label names itself and, for a prescription, who prescribed it. */
+  pharmacyName?: string | null;
+  prescriberName?: string | null;
+  /** A list's own heading over the row. */
+  heading?: string | null;
+  /** What the product's barcode says it is. */
+  productType?: MedicationType | null;
+  /** The medication's name. */
+  name?: string | null;
+};
+
+/** Lower case, without accents, each run of anything else as one space. */
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9℞]+/g, " ")
+    .trim();
+
+// "Sin receta" and "non-prescription" are tried before "receta" and "prescription".
+const OTC =
+  /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bdrug facts\b|\bventa libre\b|\bsin receta\b/;
+const SUPPLEMENT =
+  /\b(?:dietary|herbal|nutritional) supplement\b|\bsupplement facts\b|\bsuplemento (?:dietetico|alimenticio|nutricional)\b|\bdatos del suplemento\b/;
+const PRESCRIPTION =
+  /(?:\brx|℞) only\b|\bprescription only\b|\bfederal law prohibits\b|\bsolo con receta\b|\bventa bajo receta\b/;
+/** What a heading may say more loosely than a label: it is over rows, not among a label's small print. */
+const HEADING_SUPPLEMENT = /\bvitamins?\b|\bsupplements?\b|\bvitaminas?\b|\bsuplementos?\b/;
+const HEADING_PRESCRIPTION = /\bprescriptions?\b|\bprescribed\b|\brecetad[oa]s?\b|\bcon receta\b/;
+
+/** The one type the words say; null when they say none, or two. */
+function said(words: readonly string[], heading = false): MedicationType | null {
+  const text = words.map(fold).join(" \n ");
+  const types: MedicationType[] = [];
+  if (OTC.test(text)) types.push("otc");
+  if (SUPPLEMENT.test(text) || (heading && HEADING_SUPPLEMENT.test(text))) types.push("supplement");
+  if (PRESCRIPTION.test(text) || (heading && !types.includes("otc") && HEADING_PRESCRIPTION.test(text)))
+    types.push("prescription");
+  return types.length === 1 ? types[0]! : null;
+}
+
+/**
+ * Names that are only ever a vitamin or supplement, and names only ever sold by
+ * prescription (in the US), each as a folded name starts. Short on purpose: a
+ * name sold both ways (aspirin, ibuprofen, omeprazole, calcium, magnesium,
+ * insulin) is on neither, so it guesses nothing on its own.
+ */
+const SUPPLEMENT_NAMES = [
+  "vitamin",
+  "multivitamin",
+  "multi vitamin",
+  "fish oil",
+  "omega 3",
+  "probiotic",
+  "melatonin",
+  "glucosamine",
+  "chondroitin",
+  "coq10",
+  "coenzyme q10",
+  "biotin",
+  "turmeric",
+  "lutein",
+  "flaxseed",
+  "collagen",
+  "elderberry",
+  "echinacea",
+  "ginkgo",
+];
+const PRESCRIPTION_NAMES = [
+  "alprazolam",
+  "amlodipine",
+  "amoxicillin",
+  "apixaban",
+  "atorvastatin",
+  "carbidopa",
+  "carvedilol",
+  "citalopram",
+  "clopidogrel",
+  "digoxin",
+  "donepezil",
+  "escitalopram",
+  "furosemide",
+  "gabapentin",
+  "glipizide",
+  "hydrochlorothiazide",
+  "levothyroxine",
+  "lisinopril",
+  "lorazepam",
+  "losartan",
+  "memantine",
+  "metformin",
+  "metoprolol",
+  "montelukast",
+  "pantoprazole",
+  "prednisone",
+  "quetiapine",
+  "rivaroxaban",
+  "rosuvastatin",
+  "sertraline",
+  "simvastatin",
+  "spironolactone",
+  "tamsulosin",
+  "tramadol",
+  "trazodone",
+  "warfarin",
+  "zolpidem",
+];
+const starts = (name: string, list: readonly string[]) =>
+  list.some((entry) => name === entry || name.startsWith(`${entry} `));
+
+/**
+ * The type, by the first of these that says one: the words read; a prescription
+ * number, or a pharmacy's label with a prescriber; the list's heading over the
+ * row; the product's barcode; a name that is only ever one type. Else null.
+ */
+export function guessMedicationType(read: TypeEvidence): MedicationType | null {
+  const fromWords = said(read.words ?? []);
+  if (fromWords) return fromWords;
+  if (read.rxNumber?.trim() || (read.pharmacyName?.trim() && read.prescriberName?.trim()))
+    return "prescription";
+  const fromHeading = read.heading ? said([read.heading], true) : null;
+  if (fromHeading) return fromHeading;
+  if (read.productType) return read.productType;
+  const name = fold(read.name ?? "");
+  if (!name) return null;
+  if (starts(name, SUPPLEMENT_NAMES)) return "supplement";
+  return starts(name, PRESCRIPTION_NAMES) ? "prescription" : null;
+}

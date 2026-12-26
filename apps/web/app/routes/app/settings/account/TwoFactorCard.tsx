@@ -3,12 +3,12 @@ import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
 
 import { accountSettings } from "@caretook/data/i18n";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
-import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { qrSrc, useQrSvg } from "~/lib/app-shell/useQrSvg";
 import { useTwoFactor } from "./useTwoFactor";
 
 // The English words of what the card says, which the tests read; the card says them in the language in use.
@@ -145,39 +145,13 @@ function PasswordStep({
   );
 }
 
-/**
- * `text` as a QR code's SVG: undefined while its maker loads, null if it can't
- * (`optionalChunk`: without reloading the page, which would lose the setup).
- */
-function useQrSvg(text: string) {
-  const [svg, setSvg] = useState<string | null>();
-  useEffect(() => {
-    let current = true;
-    const show = (made: string | null) => {
-      if (current) setSvg(made);
-    };
-    optionalChunk(() => import("~/lib/core/qrSvg"))
-      .then(({ qrSvg }) => qrSvg(text))
-      .then(show, () => show(null));
-    return () => {
-      current = false;
-    };
-  }, [text]);
-  return svg;
-}
-
 /** The QR code's image: its place is kept while it loads, and nothing shows if it can't. */
 function QrCode({ svg }: { svg: string | null | undefined }) {
   const t = useText(accountSettings);
   if (svg === null) return null;
   if (svg === undefined) return <div className="size-48" />;
   return (
-    <img
-      data-two-factor-qr=""
-      src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
-      alt={t("twoFactor.qrCode")}
-      className="rounded-box size-48"
-    />
+    <img data-two-factor-qr="" src={qrSrc(svg)} alt={t("twoFactor.qrCode")} className="rounded-box size-48" />
   );
 }
 

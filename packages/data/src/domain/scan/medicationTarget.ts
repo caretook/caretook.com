@@ -10,6 +10,7 @@ import type { Reading, ScanField, ScanTarget } from "./target";
 import type { ScanLanguage } from "./words";
 
 import { scheduleFrom } from "./directionsSchedule";
+import { guessMedicationType } from "./guessMedicationType";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST, scanTokens } from "./scanText";
 
@@ -252,7 +253,6 @@ export function medicationTarget({
             edge.push(key);
           }
         }
-      if (values.rxNumber) values.type = "prescription";
 
       const products = new Map(
         barcodes.flatMap((code) => {
@@ -278,7 +278,7 @@ export function medicationTarget({
           unsure.add(key);
         }
       else if (products.size === 1 && product) {
-        for (const key of ["name", "strength", "form", "type"] as const) {
+        for (const key of ["name", "strength", "form"] as const) {
           const value = product[key];
           if (value) {
             values[key] = value;
@@ -296,6 +296,16 @@ export function medicationTarget({
           delete values[key];
           unsure.add(key);
         }
+      // The type is a guess from all that was read, the one code's product included; none when nothing says.
+      const type = guessMedicationType({
+        words: lines.map((line) => line.text),
+        rxNumber: values.rxNumber,
+        pharmacyName: values.pharmacyName,
+        prescriberName: values.prescriberName,
+        productType: products.size === 1 && !another ? product?.type : null,
+        name: values.name,
+      });
+      if (type) values.type = type;
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
       const guesses = guessed.filter((key) => doubt.includes(key));

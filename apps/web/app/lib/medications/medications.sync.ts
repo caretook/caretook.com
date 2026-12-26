@@ -37,7 +37,6 @@ import {
   medicationContentOf,
   medicationContentZSchema,
   medicationTitle,
-  medicationFormContentZSchema,
   medicationUndoAddMetadata,
   medicationUpdateZSchema,
   parseMedicationSchedule,
@@ -583,16 +582,6 @@ const changeEntryRow = (
   };
 };
 
-/**
- * How a write validates. `requireType`: the save comes from a form that asks
- * for the type (the medication form), so a missing one is refused on its
- * field; other writes accept none (it stays as it was, or null).
- */
-export type MedicationWriteOptions = { requireType?: boolean };
-
-const contentSchema = ({ requireType }: MedicationWriteOptions) =>
-  requireType ? medicationFormContentZSchema : medicationContentZSchema;
-
 /** Who writes a new medication, when, and its id and recipient: what its rows need besides the content. */
 export type NewMedicationContext = {
   id: string;
@@ -630,12 +619,11 @@ export const newMedicationRows = async (
   groupId: string,
   input: MedicationContentInput,
   added: { providerIds?: ReadonlySet<string>; passes?: readonly PendingPass[] } = {},
-  opts: MedicationWriteOptions = {},
 ) => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return noRecipient;
-  const parsed = contentSchema(opts).safeParse(input);
+  const parsed = medicationContentZSchema.safeParse(input);
   if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added.providerIds);
   if (badProviders) return badProviders;
@@ -662,12 +650,11 @@ export const createMedication = async (
   groupId: string,
   input: MedicationContentInput,
   newWith: NewWithMedication = {},
-  opts: MedicationWriteOptions = {},
 ): Promise<MedicationWriteResult> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const added = await newRowsBeside(db, groupId, newWith);
   if ("ok" in added) return added;
-  const rows = await newMedicationRows(db, groupId, { ...input, ...added.ids }, added, opts);
+  const rows = await newMedicationRows(db, groupId, { ...input, ...added.ids }, added);
   if ("ok" in rows) return rows;
   await db.drizzle.transaction(async (tx) => {
     await added.write(tx);
@@ -811,9 +798,8 @@ export const updateMedication = async (
   id: string,
   patch: MedicationUpdateInput,
   newWith: NewWithMedication = {},
-  opts: MedicationWriteOptions = {},
 ): Promise<MedicationWriteResult> => {
-  const planned = await planMedicationUpdate(db, id, patch, newWith, opts);
+  const planned = await planMedicationUpdate(db, id, patch, newWith);
   if (!planned.ok) return planned;
   const { write } = planned;
   if (write) await db.drizzle.transaction(async (tx) => write(tx));
@@ -842,7 +828,6 @@ export const planMedicationUpdate = async (
   id: string,
   patch: MedicationUpdateInput,
   newWith: NewWithMedication = {},
-  opts: MedicationWriteOptions = {},
   pass?: PendingPass,
 ): Promise<PlannedWrite> => {
   const existing = await liveMedication(db, id);
@@ -857,7 +842,7 @@ export const planMedicationUpdate = async (
     Object.entries({ ...shape.data, ...added.ids }).filter(([, v]) => v !== undefined),
   );
   const before = medicationContentOf(existing);
-  const merged = contentSchema(opts).safeParse({ ...before, ...defined });
+  const merged = medicationContentZSchema.safeParse({ ...before, ...defined });
   if (!merged.success) return invalid("The medication is invalid", merged.error);
   const badProviders = await checkProviders(
     db,
@@ -1353,8 +1338,8 @@ export type NewMedicationDose = Omit<DoseInput, "medicationId">;
 export const quickAddContent = ({ name, dose, type }: QuickAddMedication): MedicationContentInput => ({
   name,
   dose,
-  // An unknown one is refused by the schema, on its field.
-  type: type as MedicationContentInput["type"],
+  // None chosen is no type; an unknown one is refused by the schema, on its field.
+  type: (type || null) as MedicationContentInput["type"],
   schedule: { type: "asNeeded" },
   status: "current",
 });
@@ -1362,15 +1347,14 @@ export const quickAddContent = ({ name, dose, type }: QuickAddMedication): Medic
 /**
  * The quick add's rows, pure: the medication's row and its "started" entry
  * (the rows `createMedication` writes, so its id is `medicationChangeId(id,
- * now)`), and the dose's row, for that medication. The type is required, as
- * on the medication form. A refusal names every field at fault, the
+ * now)`), and the dose's row, for that medication. A refusal names every field at fault, the
  * medication's (`name`, `type`, `dose`) and the dose's (`details.amount`, `occurredAt`).
  */
 export const quickAddRows = (
   { medication, dose }: { medication: QuickAddMedication; dose: NewMedicationDose & ParsedDoseTime },
   ctx: NewMedicationContext & { doseId: string },
 ) => {
-  const content = medicationFormContentZSchema.safeParse(quickAddContent(medication));
+  const content = medicationContentZSchema.safeParse(quickAddContent(medication));
   const { occurredAt, timeZone, ...details } = dose;
   const parsedDose = doseContent({ medicationId: ctx.id, ...details }, { occurredAt, timeZone });
   if (!content.success || !parsedDose.success)

@@ -301,7 +301,12 @@ test("a scanned page is added above setup's contact form", async () => {
   });
   const listed = () =>
     [...document.querySelectorAll("[data-setup-added] li")].map((one) => one.textContent ?? "").join(" | ");
-  await userEvent.click(await found(() => scanButton().query()));
+  // On the step the button names what to scan, over a rule; the phone scans, so nothing offers the app.
+  await userEvent.click(
+    await found(() => page.getByRole("button", { name: "Scan a care team list", exact: true }).query()),
+  );
+  expect(document.querySelector("[data-or-type]")).not.toBeNull();
+  expect(document.querySelector("[data-get-app]")).toBeNull();
   await pickPhoto();
   // A new group has none of them: all four are ticked.
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 4 / }).query()));

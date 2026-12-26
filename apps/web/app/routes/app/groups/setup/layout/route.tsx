@@ -3,14 +3,20 @@ import type { Route } from "./+types/route";
 import { Outlet, redirect, useLocation } from "react-router";
 import { HelpPageLink } from "~/components/shell";
 import { Button, Page, PageHeader } from "~/components/ui";
+import { useAppOffer } from "~/lib/app-shell/appOffer";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
-import { inInstalledApp, setsUpGroup, setupOpenedHere } from "~/lib/app-shell/groupSetup";
-import { useInstallWay } from "~/lib/app-shell/install";
+import {
+  inInstalledApp,
+  nextSetupStep,
+  setsUpGroup,
+  setupOpenedHere,
+  setupStepAt,
+  setupStepDone,
+} from "~/lib/app-shell/groupSetup";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
-import { nextSetupPage, onInstall, setupPageAt } from "./setupPages";
 import { SetupProgress } from "./SetupProgress";
 import { setup } from "@caretook/data/i18n";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -23,12 +29,13 @@ import { useText } from "~/lib/i18n/useText";
 // role that can't write, is sent to the Timeline. Opening it records
 // `opened` for the group on the account, and in the installed app
 // `openedInApp` too (offline, they're pending), so the first-open redirect
-// never comes back and leaving any way counts as Later.
-// The frame: the page's heading with Later ("Skip for now") in its actions,
-// progress, the step's page, then Next, which names the step it opens. The
-// last step's Next goes to the install page when this device can install the
-// app, else the Timeline. The install page is no step: its Next, as every
-// Later, reaches the Timeline.
+// never comes back and leaving any way counts as later.
+// The frame: the page's heading, progress, the step's page, then one foot
+// button, by whether the step holds anything (live, so an Undo turns it
+// back): "Skip, add these any time" while it's empty, then the next step by
+// name, or Done on the last. After the last step comes the page that offers
+// the app, on the web, else the Timeline. The two pages that offer the app
+// (`app/`) are no steps: they draw themselves, with no heading or progress here.
 
 export const meta = () => [{ title: pageTitle(textOf(setup)("meta.setup")) }];
 
@@ -55,34 +62,30 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
   const facts = live?.setup ?? loaderData.facts;
   const t = useText(setup);
   const { pathname } = useLocation();
-  const current = setupPageAt(pathname);
-  const canInstall = useInstallWay() !== null;
-  const next = current && nextSetupPage(current);
+  const current = setupStepAt(pathname);
+  const offersApp = useAppOffer() !== null;
+  if (!current) return <Outlet />;
+  const next = nextSetupStep(current);
   const name = { name: displayName };
-  const title = onInstall(pathname, groupId)
-    ? t("install.title")
-    : current && t(`steps.${current}.title`, name);
-  const timeline = appUrls.timeline(groupId);
-  const afterSteps = current && canInstall ? appUrls.setupInstall(groupId) : timeline;
+  const after = offersApp ? appUrls.setupAppReady(groupId) : appUrls.timeline(groupId);
+  const holds = setupStepDone(current, facts);
   return (
-    <Page data-setup-page={current ?? ""}>
-      {title && (
-        <PageHeader
-          title={title}
-          description={current ? t(`steps.${current}.description`, name) : undefined}
-          actions={
-            <Button to={timeline} variant="ghost" size="sm" data-setup-later="">
-              {t("frame.later")}
-            </Button>
-          }
-        />
-      )}
+    <Page data-setup-page={current}>
+      <PageHeader title={t(`steps.${current}.title`, name)} description={t(`steps.${current}.description`)} />
       <SetupProgress groupId={groupId} facts={facts} current={current} />
-      {current && <HelpPageLink page="setup" />}
+      <HelpPageLink page="setup" />
       <Outlet />
       <div className="flex items-center justify-end gap-3 pt-2">
-        <Button to={next ? appUrls.setup(groupId, next) : afterSteps} variant="primary" data-setup-next="">
-          {next ? t("frame.nextStep", { step: t(`steps.${next}.label`) }) : t("frame.next")}
+        <Button
+          to={next ? appUrls.setup(groupId, next) : after}
+          variant={holds ? "primary" : "outlined"}
+          data-setup-next={holds ? "next" : "skip"}
+        >
+          {!holds
+            ? t("frame.skip")
+            : next
+              ? t("frame.nextStep", { step: t(`steps.${next}.label`) })
+              : t("frame.done")}
         </Button>
       </div>
     </Page>

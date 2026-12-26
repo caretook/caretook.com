@@ -532,5 +532,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "a static page: no server loader or action",
   },
+  // "Get the app": a redirect by the user agent to a store or the site's home.
+  "/get": { kind: "public", limits: [], unlimited: "a redirect: no read, no write, nothing recorded" },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };
