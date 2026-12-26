@@ -172,3 +172,22 @@ test("a list pasted before Jot closes, whose box then fails, holds off a reload 
   asks[1]!.fail();
   await expect.element(field()).toHaveValue(LIST);
 });
+
+test("a line whose box comes while Jot is fading out is there at the next open", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  // The fade is held until the box is here.
+  const panel = field().element().closest<HTMLElement>("[role=dialog]")!;
+  document.documentElement.style.setProperty("--motion-exit", "1500ms");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => !!panel.closest("[data-closing]")).toBe(true);
+  asks[0]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  expect(panel.closest("[data-closing]")).not.toBeNull();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  document.documentElement.style.removeProperty("--motion-exit");
+
+  await tapJot();
+  await expect.element(field()).toHaveValue("bp 120/80");
+});

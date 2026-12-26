@@ -150,10 +150,12 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       setLine(NOTHING);
       setTaken(false);
     }
-  } else if (shown) {
-    if (holds && !full) setFull(true);
-    if (boxed && !taken) setTaken(true);
-  }
+  } else if (shown && holds && !full) setFull(true);
+  // A box that comes while the sheet is already fading out took nothing: nobody saw the line in it.
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the DOM knows that the sheet is fading out
+    if (shown && boxed && !field.current?.closest("[data-closing]")) setTaken(true);
+  }, [shown, boxed, field]);
   // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
   useLayoutEffect(() => {
     const at = caret.current;
