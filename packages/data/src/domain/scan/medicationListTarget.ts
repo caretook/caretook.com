@@ -32,8 +32,6 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
   },
   { key: "reason", hint: "What it is taken for, such as blood pressure", rulesOnly: true },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
-  // What tells its type: read by the rules for the draft's guess, shown nowhere.
-  { key: "rxNumber", hint: "The prescription (Rx) number", quiet: true },
 ];
 
 /**
@@ -114,12 +112,9 @@ export function medicationListTarget({
         refillsLeft: null,
         rxNumber: null,
         lastFilledOn: null,
-        // A best guess from what the page says beside the row (its Rx number) and from its name;
-        // none where nothing tells. The number itself is kept nowhere: a list's row is no fill.
-        type: guessMedicationType({
-          rxNumber: values.rxNumber,
-          name: name ?? nameRead,
-        }),
+        // A best guess from its name alone, none where that is sold both ways. What else a page says of a type (a
+        // heading, an Rx number) can be another row's (B-4143).
+        type: guessMedicationType({ name: name ?? nameRead }),
         schedule: directions ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: null,
         pharmacyName: null,

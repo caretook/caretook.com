@@ -133,7 +133,7 @@ export function MedicationListReview({
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {
           // The listed name stands for the word the page spells another way: that word, beside it.
-          // And the type it would be saved with, a guess from what the page says: seen before it is saved.
+          // And the type it would be saved with, a guess from its name: seen before it is saved.
           if (key === "name") {
             const { type } = draftOf(values);
             const lines = [

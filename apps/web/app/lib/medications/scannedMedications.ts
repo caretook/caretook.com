@@ -117,8 +117,8 @@ export const acceptListed = (key: ListedField, value: string) =>
     : value.slice(0, LONGEST[key] ?? Infinity);
 
 /**
- * What a list's row is saved as. Its type is the draft's best guess (`guessMedicationType`), none where the
- * page tells nothing. Its schedule is the one its directions plainly say,
+ * What a list's row is saved as. Its type is the draft's best guess (`guessMedicationType`), none where its
+ * name tells nothing. Its schedule is the one its directions plainly say,
  * else unknown. `stopped`: the page says it isn't taken now, so it is saved as stopped, for a reason and since
  * a day nobody read, and with no schedule to follow.
  */
