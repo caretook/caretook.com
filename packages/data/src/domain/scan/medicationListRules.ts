@@ -795,14 +795,17 @@ const onlyWhen = (line: string) => {
 };
 /**
  * A line that may head a part of the page though it reads as a medicine's last line: a few words in a capital,
- * no number, opening with no word directions open with and saying nothing of when it is needed.
+ * no number, opening with no word directions open with and saying nothing of when or how often.
  */
 const mayHead = (line: string) =>
   /^\W*\p{Lu}/u.test(line) &&
   !/\d/.test(line) &&
-  words(line).length <= 3 &&
+  words(line).length <= 5 &&
   !SAYS_WHEN.test(line) &&
-  !/^\W*(?:take|use|apply|inject|inhale|give|place|instill|swallow|chew|with|without|by|at|as|for|every|each|once|twice|before|after|tomar?|usar?|aplicar?|con|sin|cada|para|antes|despu[eé]s)(?![\p{L}])/iu.test(
+  !SAYS_OFTEN.test(line) &&
+  // "Do not crush", "Swallow whole": a caution ends its medicine's directions and heads nothing.
+  !CAUTION.test(line) &&
+  !/^\W*(?:take|use|apply|inject|inhale|give|place|instill|swallow|chew|with|without|by|at|as|every|each|once|twice|before|after|tomar?|usar?|aplicar?|con|sin|cada|antes|despu[eé]s)(?![\p{L}])/iu.test(
     line,
   );
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
@@ -2572,7 +2575,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   /** The lines with a medicine somewhere under them: each may head it. */
   const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
+  /** How many holds the pages were given so far: one more since a point means something there raised a doubt. */
+  let unties = 0;
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
+    unties += 1;
     const now = untied.get(page);
     // A state said is the graver: it is what the page is told of.
     const order = ["order", "ask", "aside", "unread", "state"] as const;
@@ -3096,11 +3102,13 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   /** The time of day that heads the part of the page a row is in, as printed: shown with the row, never a value. */
   let headTime: string | null = null;
   /**
-   * What a heading that says when adds to the rows under it, and the heading as printed. `broken`: a line that
-   * may head another part came since, read as the end of the medicine over it ("Eye drops", "Injections").
+   * What a heading that says when adds to the rows under it, and the heading as printed. Its reach is proved
+   * only over an unbroken run of plain rows. `broken`: something under it raised a doubt since (`held`, the
+   * count of holds when it was met): a row in doubt for its own sake (a heading read as a medicine, "Nasal
+   * sprays"), a line that holds the page, a medicine's last line that may head another part ("Eye drops").
    * Whether the heading still holds the page doesn't say: nothing is added, and each row after waits.
    */
-  let headWhen: { adds: string; text: string; broken?: true } | null = null;
+  let headWhen: { adds: string; text: string; held: number; broken?: true } | null = null;
   /**
    * Where the page stands: under a medicine, or under a page's note that cut one off ("Page 1 of 2" between a
    * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
@@ -3177,7 +3185,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         headTime = one.other.text.trim();
         headWhen = null;
       } else if (whenHeads.has(one.other)) {
-        headWhen = { adds: whenHeads.get(one.other)!, text: one.other.text.trim() };
+        headWhen = { adds: whenHeads.get(one.other)!, text: one.other.text.trim(), held: unties };
         headTime = null;
       } else if (tableOf(one.other) || headingOf(one.other) !== null) {
         // A page's title again, or a table's top, under "PRN MEDICATIONS": whether the medicines after it are
@@ -3385,6 +3393,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // What stands as an entry in a part that lists no medicines ("January 5 at 10:00" under "Appointments") is
     // dropped as nobody's; past a page's end it may be the cut-off medicine's, and the watch goes on.
     if (stands && pageOf(one.entry[0]) !== stands.page) ended();
+    // A hold raised before this medicine, since the heading that says when: its reach is broken. One this
+    // medicine raises itself (a line under it that heads the next part) is the next medicine's to meet.
+    if (headWhen?.adds && !headWhen.broken && unties !== headWhen.held)
+      headWhen = { ...headWhen, broken: true };
     const rowBefore = "entry" in (entries[at - 1] ?? {}) ? rowOver : null;
     rowOver = null;
     // The first medicine after a page's end.
@@ -3676,6 +3688,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // Under a heading that says when ("PRN medications", "Weekly"), its words are the row's, unless the row says
     // them itself. One that says how often itself under "Weekly" or a day says two things: for a look, as printed.
     const told = values.directions ?? "";
+    // In doubt for its own sake, before the heading has its say.
+    const plain = !stopped && !whole && !holdsListed && doubted.size === 0;
     const needed = headWhen?.adds === "as needed";
     const bound = needed && !SAYS_WHEN.test(told) && SAYS_BOUND.test(told);
     const whenAdds =
@@ -3707,15 +3721,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           values: { ...spelledAs.values, directions: [told, whenAdds].filter(Boolean).join(" ") },
         }
       : spelledAs;
-    // Under such a heading, a medicine's last line that may be the next part's heading ("Eye drops",
-    // "Injections", "Inhalers": a few words in a capital, no number, opening as no directions do) breaks the
-    // heading's reach for the medicines after it.
-    if (
-      headWhen?.adds &&
-      one.entry.length > 1 &&
-      "entry" in (entries[at + 1] ?? {}) &&
-      mayHead(one.entry.at(-1)!.text)
-    )
+    // Under such a heading, a row in doubt for its own sake, or a medicine's last line that may be the next
+    // part's heading ("Eye drops", "Injections": a few words in a capital, no number, opening as no directions
+    // do), breaks the heading's reach for the medicines after it.
+    if (headWhen?.adds && (!plain || (one.entry.length > 1 && mayHead(one.entry.at(-1)!.text))))
       headWhen = { ...headWhen, broken: true };
     afterEnd = false;
     const row: Found = {

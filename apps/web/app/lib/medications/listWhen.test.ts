@@ -174,6 +174,71 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
     },
   );
 
+  // The reach is proved only over an unbroken run of plain rows: whatever raises a doubt under the heading (a
+  // heading read as a medicine of its own, a line that holds the page, a line that may head another part)
+  // breaks it, and no row after it is as needed for the heading's sake.
+  it.each(["Nasal sprays", "Nasal spray", "Nasal Sprays:", "NASAL SPRAYS"])(
+    "a heading read as a medicine of its own (%s) breaks it: the rows after it are as printed",
+    (heading) => {
+      const rows = said(target, [
+        "Medication List",
+        "Scheduled Medications",
+        "Lisinopril 10 mg - 1 tablet daily",
+        "PRN Medications",
+        "Acetaminophen 500 mg - 1 tablet every 6 hours",
+        heading,
+        "Fluticasone 50 mcg - 1 spray in each nostril daily",
+        "Azelastine 137 mcg - 2 sprays in each nostril twice daily",
+      ]);
+      expect(rows.slice(-2).map((row) => row.split(" | ")[1])).toEqual([
+        "1 spray in each nostril daily",
+        "2 sprays in each nostril twice daily",
+      ]);
+      for (const row of rows.slice(-2)) expect(row).not.toMatch(/\| sure$/);
+    },
+  );
+
+  it.each([
+    [
+      "Eye drops and ointments",
+      "Latanoprost 0.005% - 1 drop in each eye at bedtime",
+      "1 drop in each eye at bedtime",
+    ],
+    ["For blood pressure", "Lisinopril 10 mg - 1 tablet daily", "1 tablet daily"],
+    ["For the eyes", "Timolol 0.5% - 1 drop in each eye twice daily", "1 drop in each eye twice daily"],
+  ])("a longer heading, or one that opens as a reason does (%s), breaks it", (heading, line, directions) => {
+    const rows = said(target, [
+      "PRN Medications",
+      "Acetaminophen 500 mg - 1 tablet every 6 hours",
+      heading,
+      line,
+      "Metformin 500 mg - 1 tablet at dinner",
+    ]);
+    expect(rows.slice(-2).map((row) => row.split(" | ")[1])).toEqual([directions, "1 tablet at dinner"]);
+    for (const row of rows.slice(-2)) expect(row).not.toMatch(/\| sure$/);
+  });
+
+  it("a page's note under such a heading hides it from nobody", () => {
+    const rows = said(target, [
+      "PRN Medications",
+      "Acetaminophen 500 mg - 1 tablet every 6 hours",
+      "Eye drops",
+      "Page 1 of 2",
+      "Latanoprost 0.005% - 1 drop in each eye at bedtime",
+    ]);
+    expect(rows.at(-1)).toMatch(/^Latanoprost \| 1 drop in each eye at bedtime \| (?!sure)/);
+  });
+
+  it("a row that waits for the heading's own sake breaks nothing", () => {
+    expect(
+      said(target, [
+        "PRN MEDICATIONS",
+        "Tramadol 50 mg tablet - Take 1 tablet every 6 hours, max 4 a day",
+        "Ondansetron 4 mg tablet - Take 1 tablet every 8 hours",
+      ]).at(-1),
+    ).toBe("Ondansetron | Take 1 tablet every 8 hours as needed | sure");
+  });
+
   it("directions that go on a second line under the as-needed part end nothing", () => {
     expect(
       said(target, [
@@ -181,6 +246,7 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
         "Lorazepam 0.5 mg tablet",
         "Take 1 tablet every 6 hours",
         "With food",
+        "Do not crush",
         "Ondansetron 4 mg tablet",
         "Take 1 tablet every 8 hours",
       ]).at(-1),
