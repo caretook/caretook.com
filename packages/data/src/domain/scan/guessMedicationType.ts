@@ -32,14 +32,15 @@ const fold = (text: string) =>
 
 // "Sin receta" and "non-prescription" are tried before "receta" and "prescription".
 const OTC =
-  /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bnon ?rx\b|\bdrug facts\b|\bventa libre\b|\bsin receta\b/;
+  /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bnon ?rx\b|\b(?:no|without a) prescription\b|\bdrug facts\b|\bventa libre\b|\bsin receta\b/;
 const SUPPLEMENT =
   /\b(?:dietary|herbal|nutritional) supplement\b|\bsupplement facts\b|\bsuplemento (?:dietetico|alimenticio|nutricional)\b|\bdatos del suplemento\b/;
 const PRESCRIPTION =
   /(?:\brx|℞) only\b|\bprescription only\b|\bfederal law prohibits\b|\bsolo con receta\b|\bventa bajo receta\b/;
 /** What a heading may say more loosely than a label: it is over rows, not among a label's small print. */
 const HEADING_SUPPLEMENT = /\bvitamins?\b|\bsupplements?\b|\bvitaminas?\b|\bsuplementos?\b/;
-const HEADING_PRESCRIPTION = /\bprescriptions?\b|\bprescribed\b|\brx\b|\brecetad[oa]s?\b|\bcon receta\b/;
+const HEADING_PRESCRIPTION =
+  /\bprescriptions?\b|\bprescribed\b|\brx\b|\brecetas\b|\brecetad[oa]s?\b|\bcon receta\b/;
 
 /** The one type the words say; null when they say none, or two. */
 function said(words: readonly string[], heading = false): MedicationType | null {

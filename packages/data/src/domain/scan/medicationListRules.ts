@@ -6,7 +6,6 @@ import type { Reading, ScanRow } from "./target";
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
-import { guessMedicationType } from "./guessMedicationType";
 import {
   asDirections,
   asStrength,
@@ -1243,28 +1242,49 @@ const RX_HEAD = /^(?:rx(?: (?:number|no|num))?|prescription (?:number|no|num)|(?
 /** What such a column holds for a row. */
 const RX_CELL = /^\W*(\d[\d-]{2,}\d)\W*$/;
 /**
- * Every word a heading that sorts medicines by type may hold: the types' own, and what says no more than "the
- * medicines follow". A line with any other word ("Prescribed by Dr. Sample", "Avoid vitamin K supplements") is
- * a note under one medicine, and heads nothing.
+ * The headings that say a type, each a whole line: a short fixed set, and no rule that reads more into a line.
+ * No type is no harm and a wrong one is (the coordinator, 2026-12-26, m14), so a heading in other words
+ * ("Vitamins and herbs") gives none.
  */
-const TYPE_HEADING_WORDS = new Set(
-  (
-    "vitamin vitamins supplement supplements dietary herbal herbals nutritional mineral minerals over the " +
-    "counter otc non nonprescription prescription prescriptions prescribed rx and or other my your her his our " +
-    "their current daily regular medication medications medicine medicines meds drugs products items i take " +
-    "taking list of all vitaminas suplementos dieteticos y o medicamentos medicinas recetados recetadas " +
-    "recetas con sin receta venta libre de otros otras mis sus"
-  ).split(" "),
-);
+export const TYPE_HEADINGS: ReadonlySet<string> = new Set([
+  "prescriptions",
+  "prescription medications",
+  "prescription medicines",
+  "prescription drugs",
+  "over the counter",
+  "over the counter medications",
+  "over the counter medicines",
+  "otc",
+  "otc medications",
+  "vitamins",
+  "supplements",
+  "dietary supplements",
+  "vitamins and supplements",
+  "supplements and vitamins",
+  "recetas",
+  "medicamentos recetados",
+  "medicamentos con receta",
+  "venta libre",
+  "medicamentos de venta libre",
+  "sin receta",
+  "medicamentos sin receta",
+  "vitaminas",
+  "suplementos",
+  "vitaminas y suplementos",
+  "suplementos y vitaminas",
+]);
+/** A heading as the set has it: without its bullet, what stands in brackets after it, and its marks. */
+const asTypeHeading = (line: string) =>
+  words(line.replace(LEAD, "").replace(/\s*\([^()]*\)\s*:?\s*$/, "")).join(" ");
 
 /**
  * The rows, each with what tells its type as quiet values: its prescription's number, and the heading it stands
  * under where that says a type. Read last, over rows already made: it changes no other value and no doubt, and
  * nothing reads it but the draft's guess at the type. A wrong type is worse than none, so only what the page
  * settles is taken:
- * - a heading is a line made of a type heading's words only, or one the rules know for a heading; any heading,
- *   and any line that ends in a colon, ends the reach of the one before, and only one that says one type is
- *   carried;
+ * - a heading says a type only as one of `TYPE_HEADINGS`, the whole line. It reaches down over medicines, their
+ *   directions (a row's own line that opens as directions do or holds a number), their Rx lines and a table's
+ *   top row; any other line ends it, and the rows after get none;
  * - a number is its row's on the medicine's own line or in the table's column for it. On a line of its own it
  *   may be the next medicine's as much as the last's: it is taken only where the page shows which way it prints
  *   them (a number before the first medicine: each stands over its own; one after the last and none before the
@@ -1292,22 +1312,23 @@ const typeTold = (text: ScanText, rows: readonly ScanRow<ListedField>[]): ScanRo
     if (at >= 0) taken.add(at);
     return at;
   });
+  /** Every line some row took, as printed: a medicine's own. */
+  const owned = new Set(rows.flatMap(({ source }) => source.split("\n").map(flat)));
   /** For each line of the page: the heading that says a type over it, and where the table's Rx column stands. */
   let heading: string | null = null;
   let column: PagePlace | null = null;
   const over = page.map((row, at) => {
-    const said = lines[at]!.replace(LEAD, "");
+    const said = lines[at]!;
     const header = headerOf(row);
     if (header) {
       const rx = row.cells.findIndex((cell) => RX_HEAD.test(words(cell.text).join(" ")));
       column = rx < 0 ? null : row.places[rx]!;
-    } else if (!taken.has(at) && words(said).length <= 10 && !strengthIn(said)) {
-      const all = words(said);
-      const sorts = all.length > 0 && all.every((word) => TYPE_HEADING_WORDS.has(word));
-      if (sorts || headingOf(row) !== null) {
-        heading = guessMedicationType({ heading: said }) === null ? null : said;
-        column = null;
-      } else if (/:\s*$/.test(said)) heading = null;
+    } else if (!taken.has(at) && !RX_NUMBER.test(said)) {
+      const names = TYPE_HEADINGS.has(asTypeHeading(said));
+      if (names) heading = said.replace(LEAD, "");
+      else if (!(owned.has(said) && (startsDirections(said) || /\d/.test(said)))) heading = null;
+      // A table ends where a line that is no medicine's stands.
+      if (names || !owned.has(said)) column = null;
     }
     return { heading, column };
   });

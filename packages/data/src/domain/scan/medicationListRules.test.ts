@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { drugNames, genericOfDrug, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { guessMedicationType } from "./guessMedicationType";
+import { TYPE_HEADINGS } from "./medicationListRules";
 import { medicationListTarget } from "./medicationListTarget";
 import { PAGE_DRUGS, typed } from "./pages.fixture";
 
@@ -40,7 +42,11 @@ describe("what tells a list row's type", () => {
     ]);
   });
 
-  it("takes no line that only mentions a type for a heading: a note under one medicine heads nothing", () => {
+  it("reads each heading of its fixed set as one type", () => {
+    for (const heading of TYPE_HEADINGS) expect(guessMedicationType({ heading }), heading).not.toBeNull();
+  });
+
+  it("takes no line that only mentions a type for a heading, and none after it: a note ends the type", () => {
     for (const note of [
       "Prescribed by Dr. Sample",
       "Prescribed by:",
@@ -48,47 +54,76 @@ describe("what tells a list row's type", () => {
       "Avoid vitamin K supplements",
       "For vitamin D deficiency",
       "Supplements: none",
+      "OTC and supplements",
+      "Vitamins / Over the counter",
+      "Vitamins and herbs",
+      "Herbal remedies",
+      "Supplements bought at the store",
+      "Things to ask the pharmacist:",
+      "Medicines bought without a prescription",
+    ])
+      for (const top of [[], ["Prescriptions"]])
+        expect(
+          told(
+            ...top,
+            "Omeprazole 20 mg capsule",
+            "Take 1 capsule daily",
+            note,
+            "Aspirin 81 mg tablet",
+            "Take 1 tablet daily",
+            "Acetaminophen 500 mg tablet",
+            "Take 1 tablet daily",
+          )
+            .slice(1)
+            .map(({ heading, type }) => [heading, type]),
+          note,
+        ).toEqual([
+          [null, null],
+          [null, null],
+        ]);
+  });
+
+  it("carries a heading over medicines, their directions and their Rx lines, to the next heading of the set", () => {
+    const types = (...lines: string[]) => told(...lines).map(({ type }) => type);
+    expect(
+      types(
+        "Vitamins and supplements",
+        "Aspirin 81 mg tablet",
+        "Take daily",
+        "Acetaminophen 500 mg tablet",
+        "Take daily",
+      ),
+    ).toEqual(["supplement", "supplement"]);
+    expect(
+      types(
+        "Prescriptions",
+        "Omeprazole 20 mg capsule - take 1 capsule daily",
+        "Over-the-counter (as needed):",
+        "Aspirin 81 mg tablet - take 1 tablet daily",
+        "Acetaminophen 500 mg tablet - take 1 tablet daily",
+      ),
+    ).toEqual(["prescription", "otc", "otc"]);
+    // A prescription's number spelled out is a number's line, and heads nothing.
+    for (const number of [
+      "Prescription number: 4410020",
+      "Prescription #4410020",
+      "Prescription no. 4410020",
     ])
       expect(
         told(
           "Omeprazole 20 mg capsule",
-          "Take 1 capsule daily",
-          note,
+          number,
           "Aspirin 81 mg tablet",
           "Take 1 tablet daily",
           "Acetaminophen 500 mg tablet",
           "Take 1 tablet daily",
         ).map(({ heading, type }) => [heading, type]),
-        note,
+        number,
       ).toEqual([
         [null, null],
         [null, null],
         [null, null],
       ]);
-  });
-
-  it("ends a heading's reach at the next heading, whatever that one says: two types, a long one, a note's label", () => {
-    const under = (...next: string[]) =>
-      told(
-        "Prescriptions",
-        "Omeprazole 20 mg capsule - take 1 capsule daily",
-        ...next,
-        "Aspirin 81 mg tablet - take 1 tablet daily",
-        "Acetaminophen 500 mg tablet - take 1 tablet daily",
-      ).map(({ type }) => type);
-    expect(under()).toEqual(["prescription", "prescription", "prescription"]);
-    expect(under("OTC and supplements")).toEqual(["prescription", null, null]);
-    expect(under("Vitamins / Over the counter")).toEqual(["prescription", null, null]);
-    expect(under("Things to ask the pharmacist:")).toEqual(["prescription", null, null]);
-    expect(under("Non-Rx")).toEqual(["prescription", "otc", "otc"]);
-    expect(under("Vitamins, herbals and other dietary supplements I take")).toEqual([
-      "prescription",
-      "supplement",
-      "supplement",
-    ]);
-    expect(
-      told("Rx Medications", "Omeprazole 20 mg capsule - take 1 capsule daily").map(({ type }) => type),
-    ).toEqual(["prescription"]);
   });
 
   it("takes a number on a line of its own only where the page shows whose it is", () => {
