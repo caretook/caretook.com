@@ -1,0 +1,89 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { appFiles, exportOptions, faults, parseArgs, PLACEHOLDER, pushHostsOf } from "./testflight.mjs";
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const domains = ["applinks:caretook.com", "webcredentials:caretook.com"];
+const good = {
+  method: "app-store-connect",
+  info: { CFBundleIdentifier: "com.caretook.app", DTXcode: "2720" },
+  entitlements: {
+    "aps-environment": "production",
+    "beta-reports-active": true,
+    "get-task-allow": false,
+    "com.apple.developer.associated-domains": domains,
+  },
+  wanted: { "com.apple.developer.associated-domains": domains },
+  links: "cmd LC_LOAD_WEAK_DYLIB\n  cmdsize 96\n  name /System/Library/Frameworks/FoundationModels.framework/FoundationModels (offset 24)",
+  symbols: "_$s16FoundationModels10AttachmentVMa",
+  verified: true,
+  placeholders: [],
+  holdsSync: true,
+  holdsServer: true,
+  pushHosts: { production: true, sandbox: false },
+};
+
+describe("the TestFlight file", () => {
+  it("is archived by GitHub on the free runner, with no secret and no real address, never for a pull request", () => {
+    const text = read(".github/workflows/testflight-archive.yml");
+    const doc = parseYaml(text);
+    expect(Object.keys(doc.on).sort()).toEqual(["push", "workflow_dispatch"]);
+    expect(doc.on.push).toEqual({ branches: ["testflight/**"] });
+    expect(Object.values(doc.jobs).map((job) => job["runs-on"])).toEqual(["xcode-27"]);
+    expect(doc.permissions).toEqual({ contents: "read" });
+    expect(text).not.toMatch(/secrets\./);
+    expect(text.match(/VITE_POWERSYNC_URL: (.+)/g)).toEqual([`VITE_POWERSYNC_URL: https://${PLACEHOLDER}`]);
+    expect(text).toMatch(/native\.mjs ios --release --unsigned-archive /);
+  });
+
+  it("is never sent anywhere, and never lets Xcode change the Apple account", () => {
+    const code = read("scripts/build/testflight.mjs").replace(/^\s*\/\/.*$/gm, "");
+    expect(code).not.toMatch(/allowProvisioning|altool|"upload"/);
+    for (const options of [{ method: "debugging" }, { method: "app-store-connect", profile: "Made up & co" }])
+      expect(exportOptions({ ...options, team: "FICTIONAL0" })).toContain(
+        "<key>destination</key><string>export</string>",
+      );
+    expect(exportOptions({ method: "app-store-connect", profile: "Made up & co", team: "FICTIONAL0" })).toContain(
+      "<key>com.caretook.app</key><string>Made up &amp; co</string>",
+    );
+  });
+
+  it("asks which signing: a profile by name, or the trial", () => {
+    expect(parseArgs(["in", "--debugging"])).toEqual({ folder: "in", method: "debugging" });
+    expect(parseArgs(["in", "--profile", "P"])).toEqual({ folder: "in", method: "app-store-connect", profile: "P" });
+    for (const argv of [[], ["in"], ["--debugging"], ["in", "--profile"], ["in", "--debugging", "x"]])
+      expect(() => parseArgs(argv)).toThrow("usage");
+  });
+
+  it("takes an archive whose app is this checkout's, whatever docs or tests moved since", () => {
+    expect(appFiles(["docs/a.md", "ops/b.md", "scripts/build/testflight.mjs", "packages/x/y.test.ts", ""])).toEqual([]);
+    expect(appFiles(["apps/web/app/root.tsx", "pnpm-lock.yaml"])).toEqual(["apps/web/app/root.tsx", "pnpm-lock.yaml"]);
+  });
+
+  it("passes a right file, and names each thing that would make a bad upload", () => {
+    expect(faults(good)).toEqual([]);
+    const trial = { ...good.entitlements, "aps-environment": "development", "get-task-allow": true };
+    delete trial["beta-reports-active"];
+    expect(faults({ ...good, method: "debugging", entitlements: trial })).toEqual([]);
+    // A trial's signature on a store file: push, use and profile are all wrong.
+    expect(faults({ ...good, entitlements: trial })).toHaveLength(3);
+    for (const [change, why] of [
+      [{ info: { ...good.info, DTXcode: "2630" } }, /Xcode 2630/],
+      [{ symbols: "" }, /reader isn't in it/],
+      [{ links: good.links.replace("_WEAK", "") }, /older iPhones/],
+      [{ entitlements: { ...good.entitlements, "com.apple.developer.associated-domains": undefined } }, /web links/],
+      [{ placeholders: ["public/a.js"] }, /public\/a\.js/],
+      [{ holdsSync: false }, /sync address/],
+      [{ pushHosts: { production: false, sandbox: true } }, /push tokens/],
+    ])
+      expect(faults({ ...good, ...change })).toEqual([expect.stringMatching(why)]);
+  });
+
+  it("reads the push host out of built scripts", () => {
+    const giving = (host) => `v=()=>\`${host}\`,d=e=>({kind:\`apns\`,token:e.toLowerCase(),environment:v()})`;
+    expect(pushHostsOf([giving("production"), "x=`sandbox`"])).toEqual({ production: true, sandbox: false });
+    expect(pushHostsOf([giving("sandbox"), "x=`production`"])).toEqual({ production: false, sandbox: true });
+  });
+});
