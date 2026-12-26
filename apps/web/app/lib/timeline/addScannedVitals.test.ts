@@ -11,8 +11,7 @@ const there = vi.hoisted(() => ({
   creates: [] as string[],
 }));
 vi.mock("./timeline.sync", () => ({
-  readRows: (_db: unknown, { params }: { params: string[] }) =>
-    Promise.resolve(there.ids.has(params[0]!) ? [{ id: params[0] }] : []),
+  entryStands: (_db: unknown, id: string) => Promise.resolve(there.ids.has(id)),
   createEntry: (_db: unknown, _group: string, _input: unknown, id: string) => {
     if (id === there.failAt) return Promise.resolve({ ok: false, error: "no", issues: [] });
     there.creates.push(id);

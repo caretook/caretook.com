@@ -636,6 +636,15 @@ export const createEntry = async (
   return { ok: true };
 };
 
+/** Whether an entry with this id stands on this device, not deleted. */
+export const entryStands = async (db: SyncDb, id: string): Promise<boolean> =>
+  (
+    await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+      sql: "SELECT id FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+      params: [id],
+    })
+  ).length > 0;
+
 const existingEntry = async (db: SyncDb, id: string) => {
   const rows = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",

@@ -1,13 +1,12 @@
 import type { VitalReading } from "@caretook/data/schema";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
 
 import { scan } from "@caretook/data/i18n";
 import { recordAction } from "../app-shell/recentActions";
 import { removeEntries } from "../assistant/quickEntry.sync";
 import { localTimeZone } from "../core/format";
 import { textOf } from "../i18n/text";
-import { createEntry, readRows } from "./timeline.sync";
+import { createEntry, entryStands } from "./timeline.sync";
 
 /**
  * Adds the checked readings of scanned devices (`DisplayScan`) as vital entries: one a photo, at the time its
@@ -26,11 +25,7 @@ export async function addScannedVitals(
   const written: string[] = [];
   const undo = () => removeEntries(db, written);
   for (const [row, { readings, at, id = crypto.randomUUID() }] of photos.entries()) {
-    const stands = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
-      sql: "SELECT id FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
-      params: [id],
-    }).catch(() => []);
-    if (stands.length) {
+    if (await entryStands(db, id).catch(() => false)) {
       written.push(id);
       continue;
     }
