@@ -80,7 +80,8 @@ export type DisplayWalk = {
 
 /** The way in for a place with a camera of its own: see `DisplayScan`. */
 export type DisplayDoor = {
-  onPhoto: (picture: Blob) => void;
+  /** `seen`: the device the words round its screen named, where the place read them. */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
   /** Its photos, oldest first, those just taken away among them (`gone`). */
   rows: readonly DisplayRow[];
   /** How many wait for their check. */
@@ -263,8 +264,8 @@ export function DisplayScan({
     setHosted(false);
     setView("camera");
   };
-  const take = (picture: Blob) => {
-    const id = queue.add(picture);
+  const take = (picture: Blob, seen?: DisplayKind | null) => {
+    const id = queue.add(picture, undefined, seen);
     const url = URL.createObjectURL(picture);
     drawn().set(id, url);
     setUrls((now) => ({ ...now, [id]: url }));
@@ -362,9 +363,16 @@ export function DisplayScan({
       key === "unit"
         ? t("display.why.unit")
         : row.values[key]?.trim()
-          ? // A number given with a mark has its own reason (displayNamer.ts): an oximeter's pair that may be
-            // the other way round, a temperature's or a weight's point.
-            t(key === "spo2" || key === "heartRate" ? "display.why.swapped" : "display.why.point")
+          ? // A number given with a mark has its own reason (displayNamer.ts): a cuff's screen that showed more
+            // than one reading, an oximeter's pair that may be the other way round, a temperature's or a
+            // weight's point.
+            t(
+              key === "systolic" || key === "diastolic" || row.values.kind === "cuff"
+                ? "display.why.check"
+                : key === "spo2" || key === "heartRate"
+                  ? "display.why.swapped"
+                  : "display.why.point",
+            )
           : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);
@@ -528,10 +536,10 @@ export function DisplayScan({
       </button>
     );
   const door: DisplayDoor = {
-    onPhoto: (picture) => {
+    onPhoto: (picture, seen) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
-      take(picture);
+      take(picture, seen);
     },
     rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
     count: live.length,
@@ -546,7 +554,7 @@ export function DisplayScan({
         <DisplayCamera
           onCancel={leave}
           onDone={live.length ? check : undefined}
-          onPhoto={take}
+          onPhoto={(picture) => take(picture)}
           examples={kinds}
           strip={stripOf(check)}
         />

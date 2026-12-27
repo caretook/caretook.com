@@ -170,12 +170,7 @@ export function EntryForm({
           onSaved={onDone}
         >
           {(open) => (
-            <ScanButton
-              paste={scanWords("display.title")}
-              pdf={scanWords("display.title")}
-              pastes={false}
-              onClick={open}
-            >
+            <ScanButton pastes={false} onClick={open}>
               {scanWords("display.title")}
             </ScanButton>
           )}

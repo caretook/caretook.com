@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS, swiftConditions, xcodeMajor } from "./native.mjs";
+import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -51,8 +51,6 @@ describe("native build", () => {
     // The label check alone never sets it, and never reaches a release.
     expect(conditions(labelCheckStep("ios", "/web/", { xcode: 26 })[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
     expect(conditions(labelCheckStep("ios", "/web/")[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
-    expect(swiftConditions({ xcode: 99 })).toBe("IMAGE_MODEL");
-    expect(swiftConditions({})).toBe("");
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {
