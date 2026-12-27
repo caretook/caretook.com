@@ -21,7 +21,7 @@ import {
 /**
  * An as-needed Med time on Today: its name and limits ("As needed, up to 4 a
  * day, at least 4 hours apart"), today's rounds ("1 of 4 today") and when the
- * next is allowed, and, for writers, **Given all** (one dose of each of its
+ * next is allowed (the round's `nextAt`), and, for writers, **Given all** (one dose of each of its
  * medications, given now, as one round; then Undo). Past its maximum or
  * within its gap Given all asks first ("Log anyway?") and still logs on
  * confirm. Below, each medication's own `AsNeededRow` with its own Log.
