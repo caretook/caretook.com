@@ -12,6 +12,7 @@ import { common, labelWords, scan as scanText, timelineForms } from "@caretook/d
 import { vital, vitalField } from "@caretook/data/labels/vitals";
 import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { optionsOf } from "~/components/scan/reviewParts";
 import { ScanReview } from "~/components/scan/ScanReview";
 import { DoubtMark } from "~/components/scan/ScannedMark";
 import { toast } from "~/components/ui";
@@ -20,6 +21,7 @@ import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { displayAnswers } from "~/lib/scan/displayAnswers";
 import {
   ASK,
   CHECK_FIELDS,
@@ -43,6 +45,7 @@ import {
   holdDisplays,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
+import { standingValues } from "~/lib/scan/reviewRows";
 import { DisplayCamera } from "./DisplayCamera";
 
 /** One photo's checked reading: what it saves, and when the photo was taken. */
@@ -372,14 +375,31 @@ export function DisplayScan({
       if (key === "temperature") return unit ? `°${unit}` : undefined;
       return key === "weight" ? unit : undefined;
     },
-    why: (key, row) =>
-      key === "unit"
-        ? t("display.why.unit")
-        : row.values[key]?.trim()
-          ? // A number given with a mark has its own reason (displayNamer.ts): a cuff's screen that showed more
-            // than one reading, a temperature's or a weight's point. An oximeter's never has one.
-            t(row.values.kind === "cuff" ? "display.why.check" : "display.why.point")
-          : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
+    questions: (row) => {
+      const standing = standingValues(row);
+      return fields.flatMap((field) => {
+        const { key, label, maxLength, shows } = field;
+        const options = optionsOf(field, row.values);
+        if (key === "kind" || !shows?.(row.values)) return [];
+        const asked = {
+          key,
+          ask: t(`display.ask.${key}`),
+          label: typeof label === "string" ? label : label(row.values),
+          maxLength,
+        };
+        if (options || key === "unit")
+          return { ...asked, answers: options ?? [], only: true as const, needed: true as const };
+        const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
+        return {
+          ...asked,
+          answers: answers.map((value) => ({ value })),
+          ...(!answers.length && { typed: true as const }),
+          inputMode: "decimal" as const,
+          // A device may show no heart rate: its reading stands without one.
+          ...(key === "heartRate" ? { none: t("display.leaveOut") } : { needed: true as const }),
+        };
+      });
+    },
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);
       if (!why || key === "kind" || key === "unit") return null;

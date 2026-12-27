@@ -39,9 +39,22 @@ export type ReviewRow<Key extends string = string> = {
    * Only the person's own tap sets it; with none, a ticked row is added.
    */
   as?: "update" | "new";
+  /** One record's: the values it opened in doubt, asked about where its kind has a question for them. */
+  asked?: readonly Key[];
+  /** By a value an answer gave: the record that answer named, by its id, or "" as a new one. */
+  picked?: Partial<Record<Key, string>>;
   /** Ticked as an update: what the update said it would change as the person ticked it (`settleUpdates`). */
   seen?: string;
 };
+
+/** A row's values that stand: one still in doubt is nobody's yet, so nothing is judged or offered by it. */
+export const standingValues = <Key extends string>({
+  values,
+  unsure,
+}: Pick<ReviewRow<Key>, "values" | "unsure">) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !unsure.includes(key as Key))) as Partial<
+    Record<Key, string>
+  >;
 
 /** What a kind of row says of itself. */
 export type ReviewRules<Key extends string> = {

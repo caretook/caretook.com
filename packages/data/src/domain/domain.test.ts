@@ -310,6 +310,7 @@ const DOMAIN_EXPORTS = [
   "labDaySaid",
   "labTarget",
   "legalCheckboxText",
+  "lettersApart",
   "level",
   "linkLabel",
   "localDate",
