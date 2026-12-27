@@ -43,7 +43,7 @@ describe("a lone H beside a value", () => {
       "Iron | 180 | ug/dL | 60-170 | high | ticked",
     ]);
     // Under the units' heading, alone and before a unit there.
-    expect(read(UNITS, "Glucose | 112 | H | 70-99 mg/dL", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
+    expect(read(UNITS, "Glucose | 112 | (H] | 70-99 mg/dL", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
     ]);
@@ -95,7 +95,7 @@ describe("a lone H beside a value", () => {
 
   it.each(Object.keys(PLACES))("is the flag after a whole unit and never a unit's hour: %s", (place) => {
     for (const unit of UNITS_BEFORE)
-      for (const letter of ["", "H", "(H)", "[H]"]) {
+      for (const letter of ["", "H", "(H)", "[H]", "(H]"]) {
         const printed = `${unit} ${letter}`.trim();
         // A unit with spaces round its stroke is three words: more than some places take for one. Never high there.
         const unread =

@@ -592,8 +592,11 @@ const MARK =
 const FLAG_WORD =
   /^(?:high|low|abnormal|normal|alto|alta|bajo|baja|anormal|elevado|elevada|critical|critico)$/i;
 
-/** An H alone beside a value, in a whole bracket or in none: the flag, never a unit. An L may be a litre. */
-const LONE_H = /^(?:H|\(H\)|\[H\])$/;
+/**
+ * An H alone beside a value: the flag, never a unit. In a bracket on both sides or on none; a camera's text gives
+ * a printed box as two that differ ("(H]"). An L may be a litre.
+ */
+const LONE_H = /^(?:H|[([]H[)\]])$/;
 /** That H, or one with half a bracket, which is no flag: "mg/(24 H)". */
 const ANY_H = /^[([]?H[)\]]?$/;
 /** A unit that stops short of its end ("mL /", "mg/24", "mg per"): an H after it is that end, its hour. */
