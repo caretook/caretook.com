@@ -161,9 +161,13 @@ export const WHY = set(
    heartburn diabetes seizure seizures fluid fluids dehydration anemia asthma copd wheezing breathing afib rate control and
    severe mild moderate breakthrough postop surgical headache kidney kidneys protect protects prevent prevents stroke cholesterol thyroid acid stomach gout depression bone bones dolor fiebre nauseas infeccion neumonia presion alta alergia`,
 );
+const HOW_MANY = /^(?:dosis totales|(?:total|number of|no of) ?doses|doses)$/;
+/** Whether a cell counts a medicine's doses. */
+export const saysHowMany = (head: string, cell: string) =>
+  HOW_MANY.test(foldHead(head)) && /^[1-9]\d?$/.test(cell.trim());
 /**
  * Columns that say nothing of whether a dose was given, each with what its cells may say: a person's name or
- * letters (never one letter, a code, nor in brackets), what it was for, a room there, how many doses in all.
+ * letters (never one letter, a code, nor in brackets), what it was for, a room there, that it was one dose.
  */
 const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
   [
@@ -189,11 +193,14 @@ const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
   [
     /^(?:site|location|unit|room|sitio)$/,
     (cell) =>
+      // "Unit: 2" may be how many were given: a number alone is no place.
+      !/^\d+$/.test(cell) &&
       /^(?:(?:room|rm|bed|unit|floor|tower|icu|ed|er|or|pacu|[nsew]|\d+|(?:left|right|l|r) (?:arm|hand|thigh|abdomen|deltoid|forearm)|abdomen)\s*){1,3}$/i.test(
         cell,
       ),
   ],
-  [/^(?:dosis totales|(?:total|number of|no of) ?doses|doses)$/, (cell) => /^[1-9]\d?$/.test(cell)],
+  // Two or more, and how much each amount was, or whether all are here, isn't said.
+  [HOW_MANY, (cell) => cell === "1"],
   [/^lot(?: number)?$/, (cell) => /^[A-Z]{0,3}\d{3,}[A-Z]?$/.test(cell)],
 ];
 /** Whether a cell under a column that isn't the dose's own says only what such a column may. */

@@ -82,7 +82,7 @@ export const papers = (): SweepPaper[] => {
       "tab-doses",
       ["Medication", "Dose", "Doses", "Given"],
       [["acetaminophen", "325 mg", "2", "12/18/2026 9:00 PM"]],
-      { acetaminophen: "325 mg|2026-12-18T21:00" },
+      {},
     ),
     mar(
       "act-given-stopped",

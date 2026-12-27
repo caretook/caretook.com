@@ -339,11 +339,7 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: [
-      "home · change · Furosemide · 40 mg · twice daily",
-      "home · new · Spironolactone · 25 mg · daily",
-      "home · Atorvastatin · 40 mg · nightly",
-    ],
+    sure: ["home · change · Furosemide · 40 mg · twice daily", "home · new · Spironolactone · 25 mg · daily"],
   },
   {
     id: "1-10 home list last taken",

@@ -19,6 +19,7 @@ import {
   NO_DOSE,
   onlyGiven,
   saysAside,
+  saysHowMany,
   saysWho,
   ORDER_SAYS,
   ORDER_STATE,
@@ -756,6 +757,8 @@ const namesAnother = (heading: string) =>
   /\b(?:proposed|waiting|pending|draft|last|previous|prior|old|icu|while|during|propuest[oa]|pendiente|anterior|ultima)\b/.test(
     foldHead(heading),
   );
+/** A heading that says its medicines change, and not that none does ("sin cambios"). */
+const SOME_CHANGE = /(?<!\b(?:no|not|without|sin) )\b(?:chang|cambi)/;
 /** A day as "12/20", and no part of a tablet ("1/2"). */
 const SOME_DAY = /\b(?!(?:1\/[234]|2\/3|3\/4)\b)\d{1,2}\/\d{1,2}\b/;
 /**
@@ -815,6 +818,9 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     const own = !part.said && ["new", "continue", "change"].includes(said) && !namesAnother(part.heading);
     const says = part.said && saysToTake(part.heading) ? 2 : saysHome(part.heading);
     if (part.loose) return true;
+    // "Medicines that need to change": what stands there may be the dose to change. Only a heading that says to
+    // take it so ("CHANGE how you take") is one of a list to take.
+    if (!own && SOME_CHANGE.test(foldHead(part.heading)) && !saysToTake(part.heading)) return true;
     if (!own && (!says || (says === 1 && fromNow && !part.said))) return true;
     if (stopsAny) return true;
     if (leavesNumbers(row, tables)) return true;
@@ -1742,11 +1748,16 @@ export function givenMedicines(
             record.loose = true;
           record.state = now;
         }
+        const ends = (["first", "last"] as const).every((kind) =>
+          cells.some(({ at, text }) => at?.kind === kind && text),
+        );
         const plainly = cells.every(
           ({ text, at }) =>
             !text ||
             (at && at.kind === "next") ||
             (at && saysAside(at.head, text)) ||
+            // How many from the first dose to the last: each was the amount printed.
+            (at && ends && saysHowMany(at.head, text)) ||
             (said && at && ORDER_STATE.test(foldHead(at.head)) && ORDER_SAYS.test(foldHead(text))) ||
             notGiven(foldHead(text)) ||
             onlyGiven(withoutLater(at?.kind === "name" ? mixed(text) : text), nameWords(text, record, lists)),

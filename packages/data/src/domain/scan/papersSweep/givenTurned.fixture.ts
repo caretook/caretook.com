@@ -159,7 +159,7 @@ export const papers = (): SweepPaper[] => {
     T("ini1", v, { col: "Initials", cells: ["JF", "WH"] }),
     T("ini2", v, { col: "Nurse", cells: ["Fake", "Discontinued"] }),
     T("ini3", both, { col: "Site", cells: ["Left arm", "ED"] }),
-    T("ini4", both, { col: "Doses", cells: ["1", "2"] }),
+    T("ini4", v, { col: "Doses", cells: ["1", "2"] }),
     T("ini5", both, { col: "Reason", cells: ["Infection", "Low blood pressure"] }),
     T("ini6", v, { col: "Status", cells: ["Given", "Withheld"] }),
     T("ini7", v, { col: "Comments", cells: ["", "Bag still full"] }),
