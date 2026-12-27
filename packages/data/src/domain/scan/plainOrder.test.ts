@@ -52,6 +52,37 @@ describe("a paper read as a list", () => {
     ).toBe(false);
   });
 
+  it.each([
+    "ask Ana which bottle",
+    "Humana mail order",
+    "same time each day",
+    "may cause drowsiness",
+    "para mi abuela",
+  ])("keeps the update of a line on a plain list with words nobody knows: %s", (words) => {
+    const rows = read(
+      title("My medications"),
+      p(`Lisinopril 20 mg tablet daily - ${words}`, "Metoprolol 25 mg tablet daily"),
+    );
+    expect(rows).toContainEqual(["Lisinopril", false]);
+  });
+
+  it.each([
+    "given at noon",
+    "old dose",
+    "now 40 mg daily",
+    "refused",
+    "12/19 9:00 AM",
+    "IV push",
+    "oral once",
+    "finished",
+  ])("still marks one on a plain list that tells of a dose given, ended or changed: %s", (words) => {
+    const rows = read(
+      title("My medications"),
+      p(`Lisinopril 20 mg tablet - ${words}`, "Metoprolol 25 mg tablet daily"),
+    );
+    expect(rows.filter(([name]) => name === "Lisinopril").every(([, told]) => told)).toBe(true);
+  });
+
   it("marks a dose omitted where nothing else on the page says given", () => {
     const rows = read(
       title("Medications"),

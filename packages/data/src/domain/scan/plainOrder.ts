@@ -66,16 +66,22 @@ const WHO =
 /** A clock no home list prints: "0900", "at 1410". */
 const CLOCK = /\b(?:[01]\d|2[0-3])[0-5]\d\b(?!\s*\p{L})/u;
 
+/** What a plain list's line says where it is a dose somebody gave, or one that ended or changed. */
+const TOLD_HERE =
+  /\b(?:given|gave|administered|received|completed?|finished|old|previous|former|iv|ivpb|intravenous(?:ly)?|push|bolus|infusion|drip|administrad[oa]|aplicad[oa]|dad[oa]|dio|dimos|anterior|terminado|intravenos[oa]|skipped|didn t|omitio|rechazo|no (?:la |lo )?tomo)\b/;
+
 /**
  * Whether a row's printed lines hold nothing but a plain current order. `own`: the row's own name. What the row
  * says it is for is no such word: "- Missed" is read as one. `changed`: the paper's reader told old from new.
  * A whole day alone is when it was filled or started; with a time, or on a `record`, it is a dose's.
+ * `list`: a plain medication list, where a word nobody knows ("ask Ana") says nothing of a dose: only what tells
+ * of one given, held, ended or changed does.
  */
 export function isPlainOrder(
   source: string,
   own: string,
   knows: (word: string) => boolean = () => false,
-  { changed = false, record = false } = {},
+  { changed = false, record = false, list = false } = {},
 ) {
   if (ODD_MARK.test(source)) return false;
   let bare = source
@@ -91,6 +97,7 @@ export function isPlainOrder(
     .replace(changed ? CHANGED : /$^/, " ")
     .replace(TURNS, " ");
   if (ONE_DOSE.test(said)) return false;
+  if (list) return ![TOLD_HERE, NOT_GIVEN, new RegExp(CHANGED.source)].some((one) => one.test(said));
   return said
     .split(" ")
     .every(
@@ -167,6 +174,7 @@ export function markTold<Key extends string>(
       !isPlainOrder(row.source, [name, nameRead?.split(" ")[0]].join(" "), knows, {
         changed: said === "change" || !!was,
         record: records,
+        list: !cut,
       })
     )
       return { ...row, told: true as const };
