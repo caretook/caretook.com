@@ -5,7 +5,7 @@ import type { PassLike, PassTiming } from "./medicationPass";
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
-import { doseSlotDay, isForNightBefore } from "../../../domain/medications/slotDay";
+import { doseSlotDay, isForNightBefore, SLOT_REACH_MINUTES } from "../../../domain/medications/slotDay";
 import { doseWarnings, dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
 import { hasNoSlot, isIntervalTiming, slotAmount } from "./medication";
@@ -166,9 +166,6 @@ export const isNamedPass = (pass: DuePass): pass is DuePass & { passId: string; 
 export const DOSE_SLOT_NAMESPACE = "846cc01a-9a20-4ddf-b3ef-232fb19ea155";
 /** UUID v5 namespace of a pass's round ids (`passRoundId`). Never change it: ids already written use it. */
 export const PASS_ROUND_NAMESPACE = "ab6f6bf5-b1a8-4e64-9897-b1c05ef519cf";
-
-/** How far a dose reaches for its slot, in minutes: `dueDoses`'s default window. */
-const SLOT_REACH_MINUTES = 120;
 
 const MINUTE = 60_000;
 

@@ -7,7 +7,7 @@ import { dayInZone, zonedInstant } from "../core/zonedDay";
 const MINUTE = 60_000;
 
 /** How far a dose reaches for its slot, in minutes: `dueDoses`'s default window. */
-const SLOT_REACH_MINUTES = 120;
+export const SLOT_REACH_MINUTES = 120;
 
 /**
  * A time this far ahead on the dose's own day isn't what it's for, but the
