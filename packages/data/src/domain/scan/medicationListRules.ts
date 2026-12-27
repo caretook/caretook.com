@@ -1202,9 +1202,9 @@ export type ListLists = LabelLists & {
 const nameShaped = (text: string) => {
   let name = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
   // Its form and its way in, at the end, are no part of the name ("Zentrafol XQ, oral cap 20 mg"). All before
-  // them stays as printed: "Zentrafol 70/30" is no "Zentrafol".
+  // them stays as printed: "Zentrafol 70/30" is no "Zentrafol", and "Zentra-Gel" no "Zentra".
   for (;;) {
-    const last = /[^\p{L}\p{N}]+(\p{L}+)$/u.exec(name);
+    const last = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]*\s[^\p{L}\p{N}]*(\p{L}+)$/u.exec(name);
     if (!last || !(formOf(last[1]!) || ROUTE_WORDS.has(foldSearchText(last[1]!)))) break;
     name = name.slice(0, last.index);
   }
