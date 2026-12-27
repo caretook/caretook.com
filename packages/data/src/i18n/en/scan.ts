@@ -235,7 +235,7 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
-    updateChanged: "What this would change is different now. Look at it again, then tick it.",
+    updateChanged: "This changed. Look at it again.",
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {

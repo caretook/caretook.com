@@ -484,7 +484,7 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     // The tick again takes it off; "Add as a new one" ticks it as an addition.
     expect(tickUpdate(asUpdate, 0, RULES, WRITES, SEEN)[0]).toMatchObject({ ticked: false, unticked: true });
     expect(tickUpdate(asUpdate, 0, RULES, WRITES, SEEN)[0]).not.toHaveProperty("as");
-    expect(tickNew(asUpdate, 0, RULES)[0]).toMatchObject({ ticked: true, own: true, as: "new" });
+    expect(tickNew(asUpdate, 0, RULES, "aspirin")[0]).toMatchObject({ ticked: true, own: true, as: "new" });
   });
 
   it("isn't ticked as an update while a value it would write, or its lines, are in doubt", () => {
@@ -547,8 +547,8 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     expect(other[0]).not.toHaveProperty("as");
     expect(other[0]).not.toHaveProperty("seen");
     // Back from "Add as a new one": it stands as an update again, unticked.
-    expect(standUpdate(tickNew(opened(), 0, RULES), 0)[0]).toMatchObject({ ticked: false });
-    expect(standUpdate(tickNew(opened(), 0, RULES), 0)[0]).not.toHaveProperty("as");
+    expect(standUpdate(tickNew(opened(), 0, RULES, "aspirin"), 0)[0]).toMatchObject({ ticked: false });
+    expect(standUpdate(tickNew(opened(), 0, RULES, "aspirin"), 0)[0]).not.toHaveProperty("as");
     // Ticked to be added while it was no update, and an update now: that tick was never for an update.
     const added = tickRow(opened(), 0, RULES);
     expect(added[0]).toMatchObject({ ticked: true });
@@ -569,10 +569,18 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     expect(renamed[0]).toMatchObject({ ticked: false, here: false });
     // Kept from an earlier look, its update gone meanwhile: it opens unticked. One ticked as new stays.
     expect(settleUpdates(weighAgain(ticked, RULES), () => null)[0]?.ticked).toBe(false);
-    const asNew = tickNew(opened(), 0, RULES);
-    expect(settleUpdates(weighAgain(asNew, RULES), () => null)[0]).toMatchObject({
-      ticked: true,
-      as: "new",
-    });
+    const asNew = tickNew(opened(), 0, RULES, "aspirin");
+    const beside = (id: string | null) =>
+      settleUpdates(
+        weighAgain(asNew, RULES),
+        () => null,
+        () => false,
+        () => id,
+      )[0];
+    expect(beside("aspirin")).toMatchObject({ ticked: true, as: "new" });
+    // Taken as new beside one entry, and now a row of another: that choice was never made.
+    expect(beside("metformin")).toMatchObject({ ticked: false });
+    expect(beside("metformin")).not.toHaveProperty("as");
+    expect(beside(null)).toMatchObject({ ticked: false });
   });
 });

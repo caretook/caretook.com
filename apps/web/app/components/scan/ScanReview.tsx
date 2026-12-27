@@ -459,7 +459,12 @@ export function ScanReview<Key extends string>({
     const update = rowUpdate(row, all);
     return !!update && updateHeldBy(row, rules, writesOf(update), update.needs) !== null;
   };
-  const settled = settleUpdates(rows, updateSaid, updateHeld);
+  /** Which entry a row would update: "Add as a new one" is a choice beside that one. */
+  const updateBeside = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) => {
+    const update = rowUpdate(row, all);
+    return update ? (update.id ?? update.name ?? update.note) : null;
+  };
+  const settled = settleUpdates(rows, updateSaid, updateHeld, updateBeside);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
   const [stood] = useState(
@@ -787,13 +792,13 @@ export function ScanReview<Key extends string>({
     onSkip?.();
   };
   const submit = async () => {
-    const updating = latest.current.filter((row) => row.ticked && row.as !== "new").map((row) => row.id);
+    const updating = latest.current.filter((row) => row.ticked).map((row) => row.id);
     // A box still open keeps what it holds first, and at once.
     flushSync(close);
     // An update is written only as the person saw it and then ticked it: where what the box held (or anything
     // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
     // is saved until Save is pressed again.
-    const weighed = settleUpdates(latest.current, updateSaid, updateHeld);
+    const weighed = settleUpdates(latest.current, updateSaid, updateHeld, updateBeside);
     const fell = updating.find((id) => !weighed.find((each) => each.id === id)?.ticked);
     if (fell !== undefined) {
       if (weighed !== latest.current) setRows(weighed);
@@ -896,7 +901,9 @@ export function ScanReview<Key extends string>({
           if (!now) return;
           // What a box still open held made this row say something else: it is drawn anew, and the tap waits.
           if (updateSaid(now, latest.current) !== drawn) return;
-          if (now.as !== "new") return setRows((all) => tickNew(all, row.id, rules));
+          const beside = updateBeside(now, latest.current);
+          if (beside === null) return;
+          if (now.as !== "new") return setRows((all) => tickNew(all, row.id, rules, beside));
           // Back to an update, unticked: its old → new lines come into view first, and the person ticks.
           setRows((all) => standUpdate(all, row.id));
         }}
@@ -915,7 +922,14 @@ export function ScanReview<Key extends string>({
           const now = latest.current.find((each) => each.id === row.id) ?? row;
           // A tick is given on what the row showed: where a box still open, kept just now, made it say
           // something else (an update where it was an addition, or another update), nothing is ticked.
-          if (updateSaid(now, latest.current) !== drawn) return;
+          // So where it took or gave this row's own tick, or made it a second of another row.
+          if (
+            updateSaid(now, latest.current) !== drawn ||
+            now.ticked !== row.ticked ||
+            now.twice !== row.twice ||
+            now.here !== row.here
+          )
+            return;
           const update = rowUpdate(now, latest.current);
           if (update?.changes.length && now.as !== "new") {
             // Its tick updates the entry the group has. Its name or a value it would write that is in doubt
@@ -932,7 +946,9 @@ export function ScanReview<Key extends string>({
             return setRows((all) => tickUpdate(all, row.id, rules, writes, seen, update.needs));
           }
           // With nothing new, its tick is "Add as a new one".
-          if (update && !now.ticked) return setRows((all) => tickNew(all, row.id, rules));
+          const beside = updateBeside(now, latest.current);
+          if (update && beside !== null && !now.ticked)
+            return setRows((all) => tickNew(all, row.id, rules, beside));
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
           setRows((all) => tickRow(all, row.id, rules));
         }}

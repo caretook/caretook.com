@@ -1030,6 +1030,16 @@ describe("a row that would update an entry the group has", () => {
     await expect.element(tick()).toBeChecked();
   });
 
+  test("a tap to take a tick off a row that an open box just made a second of another leaves it off", async () => {
+    await openUpdates([row("Hotl", "small"), row("Hotel", "small")]);
+    await expect.element(page.getByRole("checkbox", { name: "Add Hotel, small" })).toBeChecked();
+    // The first is set right in its box, which makes the second a twin; the tap on its tick, with no Done.
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Hotl" }));
+    await page.getByRole("textbox", { name: "Name" }).fill("Hotel");
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Hotel, small" }).last());
+    await expect.poll(() => document.querySelectorAll('[data-scan-row="ticked"]').length).toBeLessThan(2);
+  });
+
   test("a page in doubt holds an update's tick until its row is looked at", async () => {
     await openUpdates([row("Golf", "large", { doubt: "page" }), row("Hotel", "small", { doubt: "page" })]);
     await expect.poll(() => update()?.querySelector('[data-scan-badge="check"]')).not.toBeNull();

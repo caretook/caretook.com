@@ -372,16 +372,20 @@ export const tickUpdate = <Key extends string>(
     return { ...rest, ticked: true, unticked: false, own: true as const, as: "update" as const, seen };
   });
 
-/** The rows with one ticked as a new entry beside the one the group has: the person's own tick, as `tickRow`'s. */
+/**
+ * The rows with one ticked as a new entry beside the one the group has (`beside`: which entry that is, kept as
+ * `seen`): the person's own tick, as `tickRow`'s. The choice is for that entry, never another (`settleUpdates`).
+ */
 export const tickNew = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
   id: number,
   rules: ReviewRules<Key>,
+  beside: string,
 ): ReviewRow<Key>[] =>
   rows.map((row) => {
     if (row.id !== id || !named(row, rules)) return row;
     const { seen: _seen, ...rest } = row;
-    return { ...rest, ticked: true, unticked: false, own: true as const, as: "new" as const };
+    return { ...rest, ticked: true, unticked: false, own: true as const, as: "new" as const, seen: beside };
   });
 
 /** The rows with one standing as an update again, unticked: the person ticks it once its lines are in view. */
@@ -402,17 +406,20 @@ export const standUpdate = <Key extends string>(
  * be added): one ticked as an update that says something else now, and one ticked to be added that has become
  * an update. So an update writes only what was seen and then ticked, and no edit turns one tick into the
  * other. Nor does an update keep its tick once something holds it again (`held`: a page's doubt brought back by
- * an Undo). A row ticked as new stays.
+ * an Undo). A row taken as a new entry stays so only beside the entry it was taken beside (`beside`: which
+ * entry a row would update, null for none): renamed to another the group has, that choice was never made.
  */
 export const settleUpdates = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
   said: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null,
   held: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean = () => false,
+  beside: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null = () => null,
 ): ReviewRow<Key>[] => {
   const stale = (row: ReviewRow<Key>) =>
-    (row.ticked || row.as === "update") &&
-    row.as !== "new" &&
-    (said(row, rows) !== (row.seen ?? null) || (row.as === "update" && held(row, rows)));
+    row.as === "new"
+      ? beside(row, rows) !== (row.seen ?? null)
+      : (row.ticked || row.as === "update") &&
+        (said(row, rows) !== (row.seen ?? null) || (row.as === "update" && held(row, rows)));
   if (!rows.some(stale)) return rows as ReviewRow<Key>[];
   return rows.map((row) => {
     if (!stale(row)) return row;

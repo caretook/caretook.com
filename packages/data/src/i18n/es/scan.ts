@@ -225,7 +225,7 @@ export default {
       leave: "Salir",
       stay: "Seguir revisando",
       refused: "No se pudo guardar, así que no se agregó nada. Inténtalo de nuevo.",
-      updateChanged: "Lo que esto cambiaría ya es distinto. Revísalo otra vez y luego márcalo.",
+      updateChanged: "Esto cambió. Revísalo otra vez.",
     },
     check: {
       title: "Revisa este medicamento",
