@@ -29,7 +29,7 @@ export function ScanLight({ onSay }: { onSay: (on: boolean) => void }) {
     return () => clearTimeout(over);
   }, [hint]);
   return (
-    <div className="pointer-events-none absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2 flex max-w-[calc(100%-5rem)] items-center gap-2">
+    <div className="pointer-events-none absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2 flex max-w-[calc(100%-5rem)] items-start gap-2">
       <Button
         pressed={on}
         size="lg"
