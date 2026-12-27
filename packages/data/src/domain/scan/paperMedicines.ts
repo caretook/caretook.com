@@ -17,7 +17,9 @@ import {
   mayTurn,
   LAB_HEAD,
   NO_DOSE,
+  mayYetChange,
   onlyGiven,
+  partOfOne,
   saysAside,
   saysHowMany,
   saysWho,
@@ -757,8 +759,6 @@ const namesAnother = (heading: string) =>
   /\b(?:proposed|waiting|pending|draft|last|previous|prior|old|icu|while|during|propuest[oa]|pendiente|anterior|ultima)\b/.test(
     foldHead(heading),
   );
-/** A heading that says its medicines change, and not that none does ("sin cambios"). */
-const SOME_CHANGE = /(?<!\b(?:no|not|without|sin) )\b(?:chang|cambi)/;
 /** A day as "12/20", and no part of a tablet ("1/2"). */
 const SOME_DAY = /\b(?!(?:1\/[234]|2\/3|3\/4)\b)\d{1,2}\/\d{1,2}\b/;
 /**
@@ -818,9 +818,8 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     const own = !part.said && ["new", "continue", "change"].includes(said) && !namesAnother(part.heading);
     const says = part.said && saysToTake(part.heading) ? 2 : saysHome(part.heading);
     if (part.loose) return true;
-    // "Medicines that need to change": what stands there may be the dose to change. Only a heading that says to
-    // take it so ("CHANGE how you take") is one of a list to take.
-    if (!own && SOME_CHANGE.test(foldHead(part.heading)) && !saysToTake(part.heading)) return true;
+    // "Medicines that need to change": what stands there may be the dose to change.
+    if (!own && mayYetChange(part.heading)) return true;
     if (!own && (!says || (says === 1 && fromNow && !part.said))) return true;
     if (stopsAny) return true;
     if (leavesNumbers(row, tables)) return true;
@@ -1258,6 +1257,15 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
 // ---------------------------------------------------------------------------
 
 type GivenKind = "name" | "amount" | "route" | "every" | "first" | "last" | "end" | "time" | "day" | "next";
+/** The columns whose cells are days and hours. */
+const WHEN_KINDS: ReadonlySet<GivenKind | null | undefined> = new Set<GivenKind>([
+  "first",
+  "last",
+  "end",
+  "time",
+  "day",
+  "next",
+]);
 
 /** A grid's column of one day: its heading is a date and nothing else ("12/30", "Dec 30"). */
 const DAY_HEAD = {
@@ -1749,7 +1757,7 @@ export function givenMedicines(
           record.state = now;
         }
         const ends = (["first", "last"] as const).every((kind) =>
-          cells.some(({ at, text }) => at?.kind === kind && text),
+          cells.some(({ at, text }) => at?.kind === kind && paperMoments(text).some(({ day }) => day)),
         );
         const plainly = cells.every(
           ({ text, at }) =>
@@ -1766,7 +1774,12 @@ export function givenMedicines(
         const blank =
           !!named &&
           columns.some((column) => needed(column) && !cells.some(({ at, text }) => at === column && text));
-        if (!plainly || blank || unlikeCells(columns, cells) || cells.some(strayAmount)) record.loose = true;
+        // "1/2 tablet" anywhere but in a column of days.
+        const portion = cells.some(
+          ({ at, text }) => !WHEN_KINDS.has(at?.kind) && partOfOne(at?.kind === "name" ? mixed(text) : text),
+        );
+        if (!plainly || portion || blank || unlikeCells(columns, cells) || cells.some(strayAmount))
+          record.loose = true;
         // A row that prints no amount where others of its medicine do has none that anybody said.
         if (named && !much && record.source.length && record.amount && !amountIn(named.text))
           record.loose = true;
@@ -1838,7 +1851,8 @@ export function givenMedicines(
       if (said || wasGiven(text)) record.told = true;
       if (elsewhere || mixed || !(said || wasGiven(text))) record.loose = true;
       const dose = withoutLater(text);
-      if (!onlyGiven(dose, nameWords(dose, record, lists)) || amountsIn(dose).length > 1) record.loose = true;
+      if (!onlyGiven(dose, nameWords(dose, record, lists)) || partOfOne(dose) || amountsIn(dose).length > 1)
+        record.loose = true;
       if (/\b(?:started|begun|hung|inici\w+)\b/.test(foldHead(dose)) && paperMoments(dose, given).length > 1)
         record.loose = true;
       record.source.push(text);

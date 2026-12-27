@@ -55,6 +55,27 @@ export const saysToTake = (heading: string) =>
       ),
     ) && !TURNS_OFF.test(foldHead(heading));
 
+/** Words of a heading that says its medicines are now to be taken another way, as printed under it. */
+const CHANGE_SO = set(
+  `change changing cambie how the way you take use these this your following all other to as follows and
+   medication medications medicine medicines meds prescription prescriptions home
+   la forma de tomar como toma estos estas sus los las siguientes medicamento medicamentos medicina medicinas`,
+);
+/**
+ * Whether a heading says that some of its medicines change, and not plainly that they are now to be taken as
+ * printed ("CHANGE how you take"): what stands under it may be the dose to change.
+ */
+export function mayYetChange(heading: string): boolean {
+  const folded = foldHead(heading);
+  if (
+    !/(?<!\b(?:no|not|without|sin) )\b(?:chang|cambi|modific|adjust|ajust)|\b(?:new|different) (?:dose|dosage)|\b(?:nueva|otra) dosis|\bdosis nueva|\b(?:be|needs?|needing) (?:an? )?(?:update|review|adjust)/.test(
+      folded,
+    )
+  )
+    return false;
+  return !/^(?:change|changing|cambie)\b/.test(folded) || !allIn(folded.split(" "), CHANGE_SO);
+}
+
 /** Words a heading over what was given may be made of. */
 const GIVEN_WORDS = set(
   `medication medications medicine medicines meds drug drugs treatment treatments injection injections shot shots infusion infusions
@@ -125,6 +146,14 @@ const PRINTED_TIME =
 const BY_NAME =
   /\b(?:by|por)\s+(?:\p{Lu}[\p{L}.'’-]*\s+){0,2}\p{Lu}[\p{L}.'’-]*,\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT)\b/gu;
 /**
+ * "1/2 tablet", "1-2": a part of one, or one or two, wherever no hour after it makes it a day. How much was given
+ * is then not the amount printed beside it.
+ */
+export const partOfOne = (text: string) =>
+  /(?<![\d/.-])\d\s?[/-]\s?\d(?![\d/-]|\.\d)(?!,?\s+(?:(?:at|a las?)\s+)?(?:\d{1,2}(?::\d{2}|\s?[ap]\.?\s?m\b)|\d{4}\b))/iu.test(
+    text,
+  );
+/**
  * Whether every word a line or a cell of one giving says is known: the medicine's own (`own`), its amount, its
  * route, its moments, or that it was given. "Missed", "(0900)" and "2100 H" say something else.
  */
@@ -191,7 +220,7 @@ const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
         .every((word) => !word || WHY.has(word)),
   ],
   [
-    /^(?:site|location|unit|room|sitio)$/,
+    /^(?:site|location|unit|sitio)$/,
     (cell) =>
       // "Unit: 2" may be how many were given: a number alone is no place.
       !/^\d+$/.test(cell) &&
@@ -199,6 +228,7 @@ const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
         cell,
       ),
   ],
+  [/^(?:room|rm|cuarto|habitacion)$/, (cell) => /^(?:(?:room|rm)\s*)?\d{1,4}[A-Z]?$/i.test(cell)],
   // Two or more, and how much each amount was, or whether all are here, isn't said.
   [HOW_MANY, (cell) => cell === "1"],
   [/^lot(?: number)?$/, (cell) => /^[A-Z]{0,3}\d{3,}[A-Z]?$/.test(cell)],
