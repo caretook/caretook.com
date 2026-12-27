@@ -1737,13 +1737,14 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
       ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
       ["LISINOPRIL 10 MG TABLET Dr Placeholder"],
-      ["LISINOPRIL 10 MG TABLET Dr."],
       ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
       ["LISINOPRIL 10 MG TABLET", "Dr. Placeholder"],
-      ["LISINOPRIL 10 MG TABLET", "Dr.", "Placeholder"],
       ["LISINOPRIL 10 MG TABLET", "Dr. Sodium"],
     ])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", false]);
+    // With no name after it, nothing proves it a title.
+    for (const rows of [["LISINOPRIL 10 MG TABLET Dr."], ["LISINOPRIL 10 MG TABLET", "Dr.", "Placeholder"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", true]);
     // Capitals with no point after them may be either.
     expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
     expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
@@ -1768,7 +1769,7 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     for (const rows of [
       ["LOSARTAN 50 MG TABLETA POR LA BOCA"],
       ["LOSARTAN 50 MG POR LA"],
-      ["LOSARTAN 50 MG", "LA TABLETA"],
+      ["LOSARTAN 50 MG", "TRAGUE LA TABLETA ENTERA"],
     ])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Losartan", false]);
     // Alone on its row it may be a piece of anything, and so may the end of a person's name.
@@ -1787,6 +1788,26 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
     expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
     expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+  });
+
+  it.each(["ER", "XL", "SR", "LA", "CR", "DR"])("keeps %s before a form's word, or asks", (release) => {
+    const title = release[0]! + release[1]!.toLowerCase();
+    for (const form of [
+      ...["TABLET", "CAPSULE", "ORAL CAPSULE", "ORAL TABLET", "SUSPENSION", "INJECTION", "24 HR CAPSULE"],
+      ...["TABLETA", "CAPSULA", "CAPSULA ORAL", "SOLUCION", "INYECCION", "CREMA"],
+    ])
+      for (const said of [release, title, release.toLowerCase()])
+        for (const rows of [
+          [`METOPROLOL 30 MG ${said} ${form}`],
+          [`METOPROLOL ${said} 30 MG ${form}`],
+          ["METOPROLOL", `30 MG ${said} ${form}`],
+          ["METOPROLOL 30 MG", `${said} ${form}`],
+          [`Metoprolol 30 mg ${said} ${form.toLowerCase()}`],
+        ]) {
+          const { values, doubt } = filled(...rows, "QTY: 30");
+          const kept = values.name === `Metoprolol ${release}` || !!doubt?.includes("name");
+          expect(kept, `${rows.join(" / ")}: ${values.name}`).toBe(true);
+        }
   });
 
   it("never drops a release unasked, on the row a name wrapped to either", () => {

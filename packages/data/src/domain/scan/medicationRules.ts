@@ -1375,9 +1375,9 @@ const rulesOf = (W: ScanWords) => {
   const isNamePart = (word: string) => isRelease(word) || isSaltOrSpelledRelease(word);
 
   /**
-   * Where a row says "Dr" as a doctor's title, not as delayed release: a word that may be a surname stands after it,
-   * or it ends its row with a point or as "Dr" among capitals. `unsure`: "DR" with no point before such a word, or
-   * with one at the end of a row in capitals, may be either.
+   * Where a row says "Dr" as a doctor's title, not as delayed release. Sure only by proof: a point, or "Dr" among
+   * capitals, and then a word that may be a surname and is no plain one. `unsure`: "DR" with no point before such a
+   * word, a plain word after a "Dr." ("Dr. May"), or nothing after it. Before a form's word it is the release.
    */
   const titleIn = (line: string): { at: number; unsure: boolean } | null => {
     for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(\.?)(?![\p{L}\p{N}-])\s*([\p{L}'’]*)/giu)) {
@@ -1386,34 +1386,35 @@ const rulesOf = (W: ScanWords) => {
       const amongCapitals = said.startsWith("Dr") && /\p{Lu}{3}/u.test(over) && !/\p{Ll}/u.test(over);
       const word = foldSearchText(next);
       if (next) {
+        if (formOf(word) || ofItsUse(word) || STANDARD.test(word)) continue;
         // One letter is a doctor's initial, whatever word it is besides ("DR A PLACEHOLDER").
         const plain =
           word.length > 1 &&
-          (isNamePart(word) ||
-            FORM_LEADS.has(word) ||
-            DIRECTIONS_WORDS.has(word) ||
-            STANDARD.test(word) ||
-            namesPeople(word) ||
-            OTHER_LINE.test(next));
-        if (formOf(word) || (plain && !point && !amongCapitals)) continue;
-        return { at: found.index, unsure: !point && !amongCapitals };
+          (isNamePart(word) || DIRECTIONS_WORDS.has(word) || namesPeople(word) || OTHER_LINE.test(next));
+        if (plain && !point && !amongCapitals) continue;
+        return { at: found.index, unsure: plain || (!point && !amongCapitals) };
       }
       if (line.slice(found.index + said.length).trim() || !(point || amongCapitals)) continue;
-      return { at: found.index, unsure: !amongCapitals && /\p{L}/u.test(over) };
+      return { at: found.index, unsure: true };
     }
     return null;
   };
   /**
-   * The row with Spanish's "la" blanked, which is no release: after "por" and its like, or before a feminine word of
-   * directions or a form ("POR LA BOCA", "LA TABLETA"). "LA CAPSULE" is the release.
+   * The row with Spanish's "la" blanked where it is surely the article: after "por" and its like, before a feminine
+   * word of directions ("LA BOCA"), or between a word of directions and a form ("TRAGUE LA TABLETA").
    */
+  const feminine = (word: string) => /(?:a|as|cion|che|iel)$/.test(word);
   const withoutArticle = (line: string) =>
     line.replace(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])/giu, (said, at: number) => {
       const before = words(line.slice(0, at)).at(-1) ?? "";
       const after = words(line.slice(at + said.length))[0] ?? "";
-      const noun = /(?:a|as|cion|che|iel)$/.test(after) && (!!formOf(after) || DIRECTIONS_WORDS.has(after));
+      const says = (word: string) => /^\p{L}{3,}$/u.test(word) && DIRECTIONS_WORDS.has(word) && !formOf(word);
+      const noun = feminine(after) && (says(after) || (!!formOf(after) && says(before)));
       return noun || /^(?:por|en|bajo|sobre|con|de|a|toda)$/.test(before) ? "  " : said;
     });
+  /** Whether a "la" of the row stands before a form in Spanish, so it may be the article or the release: "LA TABLETA". */
+  const mayBeArticle = (line: string) =>
+    words(line).some((word, i, all) => word === "la" && feminine(all[i + 1] ?? "") && !!formOf(all[i + 1]!));
   /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
   const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^(?:hr|hrs|hour|hours)$/.test(word);
   const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
@@ -2236,13 +2237,16 @@ const rulesOf = (W: ScanWords) => {
       };
       const own = (line: string, release: string) =>
         words(nameOn(line, matchName).text).some((word) => word === release) &&
+        !(release === "la" && mayBeArticle(line)) &&
         !words(line).every(isRelease) &&
         (drugRow(line) || words(line).every((word) => isNamePart(word) || !!formOf(word)));
       return releases.length
         ? releases.some((release) => !rest.some((line) => own(line, release)))
         : rest.some(
-            (line) =>
+            (line, i) =>
               opensWithRelease(line) ||
+              // A "Dr." alone under the medicine's row, its surname unread or on a piece of its own.
+              (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
               ((isName(line) || !!strengthIn(line)) && nameOn(line, matchName).loose),
           );
     };
