@@ -272,15 +272,26 @@ describe("a line that says the page is someone else's", () => {
 });
 
 describe("a caution not to share them", () => {
-  it.each([
+  const PLAIN = ["Losartan 50 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"];
+  const CAUTIONS = [
     "Never give another person these medicines",
     "Not for another person",
     "Do not share these with another person",
     "No dar a otra persona",
-  ])("%j says nothing of whose list it is", (line) => {
-    const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
-    expect(rows.some(({ why }) => why?.kind === "unread")).toBe(false);
-  });
+  ];
+
+  it.each(CAUTIONS.flatMap((line) => [true, false].map((ask) => ({ line, ask }))))(
+    "$line holds nothing (the question on: $ask)",
+    ({ line, ask }) => {
+      const target = medicationListTarget({ ...lists, ask });
+      for (const page of [
+        ["My medicines", ...PLAIN, line],
+        [line, ...PLAIN],
+        [PLAIN[0]!, line, PLAIN[1]!],
+      ])
+        expect(read(target, page).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+    },
+  );
 
   it.each([
     "Not mine, another person's",

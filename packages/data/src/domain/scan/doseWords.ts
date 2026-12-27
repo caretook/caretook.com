@@ -1,4 +1,5 @@
 import { foldSearchText } from "../search/search";
+import { BY_DAY, BY_OTHER, BY_WEEK } from "./doseDays";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { isReasonWord } from "./forWhom";
 
@@ -89,9 +90,8 @@ const isDoseWord = (word: string) =>
 const NUMERAL = `(?:${COUNT}|one|two|three|four|five|six|un|una|dos|tres|cuatro|cinco|seis)`;
 /** Small words that set nothing apart: "in the morning in the evening" says two times with nothing to join them. */
 const SMALL = "(?:\\s+(?:in|at|on|the|every|each|for|with|before|after|a|en|la|el|por|al|cada|de))*\\s+";
-const DAY = "(?:daily|every day|each day|a day|per day|qd|bid|tid|qid|diari[oa]s?|(?:al|cada) dia)";
-const WEEK =
-  "(?:weekly|monthly|every other day|(?:a|per|every|each|once a) (?:week|month)|semanal(?:mente)?|mensual(?:mente)?|cada (?:semana|mes)|a la semana|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?)";
+const DAY = `(?:${BY_DAY})`;
+const WEEK = `(?:${BY_WEEK}|${BY_OTHER})`;
 const EARLY = "(?:mornings?|breakfast|qam|mananas?|desayuno)";
 const LATE = "(?:evenings?|nights?|bedtime|supper|dinner|qhs|qpm|noches?|cena|acostarse)";
 const alone = (source: string) => new RegExp(`(?<![\\p{L}\\d])${source}(?![\\p{L}\\d])`, "u");
@@ -102,8 +102,8 @@ const DISAGREE = [
     `(?<![\\p{L}\\d.,/-])${NUMERAL}\\s+(?!\\d\\/\\d)${NUMERAL}(?![\\p{L}\\d/])(?!\\s*(?:-\\s*\\d+\\s*)?(?:times?|x|veces|vez)(?![\\p{L}]))`,
     "u",
   ),
-  // By the day and by the week: "daily weekly", "weekly daily". "Daily Monday through Friday" is one thing.
-  alone(`${DAY}(?:\\s+on)?\\s+${WEEK}(?!\\s*(?:-|to|through|thru|and|,))`),
+  // By the day and by the week: "daily weekly", "weekly daily".
+  alone(`${DAY}(?:\\s+on)?\\s+${WEEK}`),
   alone(`${WEEK}\\s+${DAY}`),
   // Morning and night with nothing to join them, food and no food, one eye and the other.
   alone(`${EARLY}${SMALL}${LATE}`),
@@ -112,9 +112,10 @@ const DISAGREE = [
   alone("before after"),
   alone("(?:left|right) (?:eye|ear)\\s+(?:in )?(?:the )?(?:left|right)"),
   alone("\\d+ ?(?:am|pm) (?:\\d+ ?)?(?:am|pm)"),
-  // Two lengths, or two rests between doses.
+  // Two lengths, or two rests between doses. "Every 4 hours for 24 hours" is a rest and a length.
+  alone(`\\d+ (hours?|days?|weeks?|months?|horas?|dias?|semanas?)\\s+(?:every\\s+|cada\\s+)?\\d+ \\1`),
   alone(
-    `\\d+ (hours?|days?|weeks?|months?|horas?|dias?|semanas?)\\s+(?:for\\s+|por\\s+|every\\s+|cada\\s+)?\\d+ \\1`,
+    `(?<!(?:every|cada) )\\d+ (hours?|days?|weeks?|months?|horas?|dias?|semanas?)\\s+(?:for|por)\\s+\\d+ \\1`,
   ),
   // Two counts of times ("once twice daily"), or of two forms ("1 tablet 2 puffs").
   alone(
@@ -185,7 +186,9 @@ const PER =
 export function isOfMore(strength: string, parts: number): boolean {
   // "05 mg": a dot or a digit is lost.
   if (/(?<![\d.,])0\d/.test(strength)) return true;
-  const amounts = strength.replace(PER, " ").match(/\d+(?:[.,]\d+)*/g) ?? [];
+  // "1/4 mg" and "1 1/2 mg" are one amount.
+  const whole = strength.replace(/(?<![\d.,/])(?:\d+ )?(?:1\/[2348]|2\/3|3\/[48])(?![\d.,/])/g, "1");
+  const amounts = whole.replace(PER, " ").match(/\d+(?:[.,]\d+)*/g) ?? [];
   // Two kinds of unit are two things in one tablet: "600 mg/400 units".
   if (/\d\s*m?c?g\s*[-/]\s*[\d.,]+\s*(?:units?|iu)\s*$/i.test(strength)) return false;
   if (amounts.length === 2 && Number(amounts[0]) + Number(amounts[1]) === 100) return false;

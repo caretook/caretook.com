@@ -18,6 +18,7 @@ import {
   startsDirections as labelStartsDirections,
   strengthIn as strengthAlone,
 } from "./medicationRules";
+import { fightsDoses, fightsWeekdays, WEEKDAY_WORDS, WEEKDAYS_SHORT } from "./doseDays";
 import { isOfMore, leftOfDose, opensOnMass } from "./doseWords";
 import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
@@ -299,11 +300,6 @@ const REACH =
 const TITLES = new Set(
   "dr dra doctor doctora nurse enfermera enfermero mr mrs ms miss sr sra srta aunt uncle tia tio".split(" "),
 );
-const WEEKDAY_WORDS =
-  "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
-    " ",
-  );
-const WEEKDAYS_SHORT = "mon tue tues wed weds thu thur thurs fri sat sun".split(" ");
 const MONTH_WORDS = (
   "january february march april may june july august september october november december enero febrero marzo " +
   "abril mayo junio julio agosto septiembre octubre noviembre diciembre"
@@ -426,10 +422,13 @@ const CAUTION = new RegExp(`^\\W*(?:${HANDLING_CAUTION})\\W*$`, "i");
  */
 const SUPPLY_ONLY =
   /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento|(?:discard|use)\s+(?:after|by|before)|desechar\s+despu[eé]s\s+del?)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
+/** A caution not to share them, and not a word more: "Not for another person" says nothing of a row, or of whose. */
+const NOT_TO_SHARE =
+  /^\W*(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?))\s+(?:(?:use|by|with|to|any|this|these|it|them|the|your|medicines?|medications?|meds|pills|a|con|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?)\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])(?:\s+(?:to use|use|this|these|it|them|the|your|medicines?|medications?|meds|pills|list|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?))*\W*$/iu;
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
-  if (SUPPLY_ONLY.test(text)) return true;
+  if (SUPPLY_ONLY.test(text) || NOT_TO_SHARE.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
   // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
   return (
@@ -1118,86 +1117,11 @@ const OFTEN_ALONE = (() => {
     "iu",
   );
 })();
-/**
- * How many doses directions give, each at a time of day of its own ("1 tablet in the morning and 2 tablets at
- * bedtime"), or null where any part says no time, or two the same: one of them may be struck or changed.
- */
-const dosesByTime = (how: string): number | null => {
-  const parts = how.split(
-    /\s*(?:[,;]\s*(?:(?:and|then|y|luego)\s+)?|\s(?:and|then|y|luego)\s+)(?=(?:take\s+|tome\s+)?(?:\d|½|one|two|half|una?|dos|media))/iu,
-  );
-  if (parts.length < 2 || parts.length > 4) return null;
-  const TIMES: readonly RegExp[] = [
-    /morning|breakfast|ma[ñn]ana|desayuno|\bam\b/iu,
-    /noon|midday|lunch|mediod[ií]a|almuerzo/iu,
-    /afternoon|tarde/iu,
-    /evening|dinner|supper|cena/iu,
-    /night|bedtime|noche|acostarse|dormir/iu,
-  ];
-  const at = parts.map((part) => TIMES.flatMap((time, i) => (time.test(part) ? [i] : [])));
-  return at.every((times, i) => times.length === 1 && (i === 0 || times[0]! > at[i - 1]![0]!))
-    ? parts.length
-    : null;
-};
-const DAY_BY_DAY =
-  /(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a)(?![\p{L}])/iu;
-const DAY_ABOUT =
-  /(?<![\p{L}])(?:every (?:other|second|third|\d) days?|alternate days|(?:every|cada) (?:48|72) (?:hours|hrs|horas)|cada (?:dos|tres|tercer|\d) d[ií]as?)(?![\p{L}])/iu;
-const WEEK_BY_WEEK =
-  /(?<![\p{L}\d])(?:(once|twice|one|two|three|four|five|six|una|dos|tres|cuatro|cinco|seis|\d)\s*(?:x|times|days?|vez|veces|d[ií]as?)?\s*)?(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana|por semana)(?![\p{L}])/iu;
-const COUNTED = "zero one two three four five six cero una dos tres cuatro cinco seis".split(" ");
-const countOf = (word: string | undefined) => {
-  const said = word?.toLowerCase();
-  if (said === undefined || said === "once") return 1;
-  if (said === "twice") return 2;
-  return /^\d$/.test(said) ? Number(said) : COUNTED.indexOf(said) % 7;
-};
-const DAYS_BETWEEN = new RegExp(
-  `(?<![\\p{L}])(?:except|excepto)(?![\\p{L}])|(?:${WEEKDAY})\\s*(?:[-–—]|to|through|thru|a|al)\\s*(?:${WEEKDAY})(?![\\p{L}])`,
-  "iu",
-);
-const DAYS_DASHED = new RegExp(`(?:(?:${WEEKDAY})\\s*[-–—]\\s*){2}`, "iu");
-/** "Daily, Monday Wednesday Friday", "3 times weekly, Monday, Thursday": the days say another count than the words. */
-const fightsWeekdays = (directions: string) => {
-  // "Daily, Monday-Friday" is one stretch of days; "Monday-Wednesday-Friday" is a list of them.
-  const between = DAYS_BETWEEN.test(directions) && !DAYS_DASHED.test(directions);
-  if (DAY_ABOUT.test(directions)) return true;
-  const week = WEEK_BY_WEEK.exec(directions);
-  if (DAY_BY_DAY.test(directions) && (!between || week === null)) return !between;
-  const days = words(directions).filter(
-    (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
-  );
-  if (week === null) return false;
-  const said = [...new Set(days.map((day) => foldSearchText(day).slice(0, 3)))];
-  if (!between) return said.length !== countOf(week[1]);
-  const [from, to] = said.map(
-    (day) => "mon tue wed thu fri sat sun lun mar mie jue vie sab dom".split(" ").indexOf(day) % 7,
-  );
-  return said.length !== 2 || ((to! - from! + 7) % 7) + 1 !== countOf(week[1]);
-};
-const A_LIQUID_DOSE =
-  /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu;
-/** The doses in mL a line says: "0.25 mL to 0.5 mL" is one, from less to more. A limit, or water, is none. */
-const liquidDoses = (how: string) =>
-  how
-    // "0.5 mL (1 mg) to 1 mL (2 mg)": each amount said again.
-    .replace(/\(\s*\d[\d.,]*\s*(?:mg|mcg|g|units?)\s*\)/giu, " ")
-    .replace(
-      /(\d[\d.,]*)\s*mls?\s*(?:[-–—]|to|a)\s*(\d[\d.,]*)(?=\s*mls?(?![\p{L}]))/giu,
-      (whole, from: string, to: string) =>
-        Number(from.replace(",", ".")) < Number(to.replace(",", ".")) ? to : whole,
-    )
-    .match(A_LIQUID_DOSE)?.length ?? 0;
 const oddClause = (directions: string) =>
   directions
     .split(/[,;–—]|\s-\s|\.\s/)
     .slice(1)
-    .some(
-      (clause) =>
-        /\p{L}{3}/u.test(clause) &&
-        !HOW_WORD.test(clause) &&
-        !(ONLY_WEEKDAYS.test(clause) && !fightsWeekdays(directions)),
-    );
+    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause) && !ONLY_WEEKDAYS.test(clause));
 /** A cross printed beside a medicine: it may strike it out, or any other. */
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
@@ -1215,9 +1139,6 @@ const OVER_DOUBT =
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
   /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:his|hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
-/** A caution not to share them, which says the list is the reader's own: "Not for another person". */
-const NOT_TO_SHARE =
-  /(?<![\p{L}])(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?))\s+(?:(?:use|by|with|to|any|this|these|it|them|the|your|medicines?|medications?|meds|pills|a|con|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?)\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])/giu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -4387,14 +4308,10 @@ export function medicationPage(
       : /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
     if (
       /(?<![\d.,/:])0(?![\d.,/:])/.test(how) ||
-      (
-        how.match(
-          /(?<![\p{L}])(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|tabletas?|c[aá]psulas?|pastillas?|comprimidos?)(?![\p{L}])/giu,
-        ) ?? []
-      ).length > (dosesByTime(how) ?? 1) ||
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
-      // Two doses of a liquid for one time; a limit, or the water it is mixed in, is no dose.
-      liquidDoses(how) > (dosesByTime(how) ?? 1) ||
+      // More than one dose, or days of the week, not proved to be what the words beside them say.
+      fightsDoses(how) ||
+      fightsWeekdays(how) ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
         [...how.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*${escaped(unit)}(?![\\p{L}/])`, "giu"))].some(
@@ -4675,7 +4592,7 @@ export function medicationPage(
     }
   // "Wrong patient", a short line anywhere: none of it is this person's, and no answer to the question lifts it.
   for (const { text: said, page = 0 } of text.lines)
-    if (NOT_THEIRS.test(said.replace(NOT_TO_SHARE, " ")) && words(said).length <= 6)
+    if (NOT_THEIRS.test(said) && !NOT_TO_SHARE.test(said) && words(said).length <= 6)
       for (const on of new Set([...foundOn, page])) {
         untie(on, "unread", said);
         firm.add(on);

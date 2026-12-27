@@ -266,6 +266,67 @@ describe("how often alone under a medicine that may say it itself", () => {
   });
 });
 
+describe("doses and days are sure only when proved", () => {
+  it.each([
+    "Lantus 100 units/mL - 10 units at bedtime, 14 units at bedtime",
+    "Insulin Lispro 100 units/mL - 5 units with breakfast, 8 units with breakfast",
+    "Gabapentin 300 mg - 1 in the morning and 2 in the morning",
+    "Gabapentin 300 mg - 1 tablet at bedtime and 2 at bedtime",
+    "Albuterol 90 mcg - 1 puff at bedtime and 2 puffs at bedtime",
+    "Gabapentin 300 mg - 1 tablet at bedtime and 2 capsules at bedtime",
+    "Gabapentin 300 mg - one tablet at bedtime and two at bedtime",
+    "Lantus 100 units/mL - 10 units daily, 14 units at bedtime",
+    "Amoxicillin 250 mg/5 mL - take 5 mL of liquid daily, 10 mL of liquid daily",
+    "Amoxicillin 250 mg - 1 capsule every 4 hours 6 hours",
+    "Amoxicillin 250 mg - 1 capsule daily for 5 days for 10 days",
+    "Methotrexate 2.5 mg - 1 tablet weekly Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet 3 times weekly Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet daily on Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every other day Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet Monday and Friday, once a week",
+    "Methotrexate 2.5 mg - 1 tablet daily, Monday",
+    "Methotrexate 2.5 mg - 1 tablet daily on Monday",
+    "Methotrexate 2.5 mg - 1 tablet Tuesday-Thursday",
+  ])("%s waits for a look", (line) => {
+    const rows = read([
+      "Losartan 50 mg - 1 tablet once daily",
+      line,
+      "Atorvastatin 20 mg - 1 tablet every evening",
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false, true]);
+  });
+
+  it.each([
+    "Lantus 100 units/mL - 10 units in the morning and 14 units at bedtime",
+    "Insulin Lispro 100 units/mL - 5 units with breakfast, 8 units with lunch and 6 units with dinner",
+    "Gabapentin 300 mg - 1 in the morning and 2 at bedtime",
+    "Gabapentin 300 mg - 1 capsule in the morning, 1 at noon and 2 at bedtime",
+    "Albuterol 90 mcg - 2 puffs every 4 to 6 hours as needed",
+    "Furosemide 40 mg - 2 tablets in the morning and 1 tablet in the afternoon",
+    "Albuterol 90 mcg - 1-2 puffs every 4 hours as needed",
+    "Oxycodone 5 mg - 1 or 2 tablets every 6 hours as needed, max 8 tablets a day",
+    "Warfarin 5 mg - 1 1/2 tablets daily",
+    "Metoprolol 25 mg - half a tablet twice daily",
+    "Enoxaparin 40 mg/0.4 mL - Inject 0.4 mL (40 mg) daily",
+    "Amoxicillin 250 mg - Take 1 capsule every 4 hours for 24 hours",
+    "Digoxin 1/4 mg - 1 tablet daily",
+    "Polyethylene glycol - Mix 17 grams in 4 ounces of liquid daily",
+    "Methotrexate 2.5 mg - 1 tablet weekly on Monday",
+    "Alendronate 70 mg - 1 tablet once a week on Sunday",
+    "Metformin 500 mg - 1 tablet twice weekly on Monday and Thursday",
+    "Metformin 500 mg - 1 tablet on Monday, Wednesday and Friday",
+    "Metformin 500 mg - 1 tablet daily, Monday-Friday",
+    "Polyethylene glycol - Mix 17 grams in 8 ounces of water and drink daily",
+  ])("%s is sure", (line) => {
+    const rows = read([
+      "Losartan 50 mg - 1 tablet once daily",
+      line,
+      "Atorvastatin 20 mg - 1 tablet every evening",
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, true, true]);
+  });
+});
+
 describe("two known ways to say a dose that can't both be meant", () => {
   it.each([
     "Amoxicillin 250 mg/5 mL - take 5 mL at bedtime, 10 mL at bedtime",
