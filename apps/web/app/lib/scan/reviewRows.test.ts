@@ -503,7 +503,7 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     const lines = reviewRows([row("Aspirin", "325 mg", { doubt: "unsure" })], RULES);
     expect(updateHeldBy(lines[0]!, RULES, WRITES)).toBe("lines");
     // A value in doubt that it wouldn't write holds nothing.
-    expect(updateHeldBy(unsure[0]!, RULES, ["name"])).toBeNull();
+    expect(updateHeldBy(unsure[0]!, RULES, ["name"] as Key[])).toBeNull();
   });
 
   it("loses its tick when an edit, or what the group has since, leaves it no update: never an addition instead", () => {

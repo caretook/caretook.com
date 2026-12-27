@@ -73,7 +73,9 @@ export function UpdatesPart({
 }) {
   return (
     <section data-scan-part="updates">
-      <h3 className={`pb-1 font-semibold ${ruled ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}>{title}</h3>
+      <h3 className={`pb-1 font-semibold ${ruled ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}>
+        {title}
+      </h3>
       <ul className="divide-base-300 divide-y">{children}</ul>
     </section>
   );

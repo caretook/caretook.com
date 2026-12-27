@@ -37,8 +37,12 @@ import {
   settleRow,
   tickAllOf,
   tickedRows,
+  tickNew,
   tickRow,
   tickRows,
+  tickUpdate,
+  settleUpdates,
+  updateHeldBy,
   weighAgain,
   twins,
 } from "~/lib/scan/reviewRows";
@@ -50,6 +54,7 @@ import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
+import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
 
@@ -104,21 +109,37 @@ export type ReviewUpdate<Key extends string> = {
   /** The check's lead while Update is what it does; null: none (there is nothing to do). */
   line: string | null;
   /** `text`: as shown ("2 → 5"); `heard`: the same in words for a screen reader. */
-  changes: readonly { key: Key; label: string; text: string; heard: string }[];
+  changes: readonly ReviewChange<Key>[];
   label: string;
   addNew: string;
   save: () => Promise<ReviewSaved>;
 };
 
+/**
+ * What a list's row would change in the entry the group has (`ReviewWords.update`): `note` over its changes
+ * (or alone, where it says nothing new), and `after` under them, what stays as it is.
+ */
+export type ReviewRowUpdate<Key extends string> = {
+  note: string;
+  changes: readonly ReviewChange<Key>[];
+  after?: readonly string[];
+};
+
 /** The words a kind of row gives the review. */
 export type ReviewWords<Key extends string> = {
   title: string;
-  /** The button, for this many ticked rows: it says what it adds ("Add 2 contacts"). */
-  add: (count: number) => string;
+  /**
+   * The button, for this many ticked rows: it says what it adds ("Add 2 contacts"). `updates`: how many of
+   * them update an entry the group has, and add nothing ("Add 2, update 1").
+   */
+  add: (count: number, updates?: number) => string;
   /** What a row is, in a line: its tick is named by it ("Add Lisinopril 10 mg"). */
   summary: (values: Partial<Record<Key, string>>) => string;
-  /** A line under one of a row's values: what follows from it, said so it is checked with it. */
-  under?: (key: Key, values: Partial<Record<Key, string>>) => string | null;
+  /**
+   * A line under one of a row's values: what follows from it, said so it is checked with it. `asUpdate`: the
+   * row stands as an update of an entry the group has, which says what it writes in its own lines.
+   */
+  under?: (key: Key, values: Partial<Record<Key, string>>, asUpdate?: boolean) => string | null;
   /** The badge on a row the group has under the same name, with something else said. */
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
@@ -151,6 +172,15 @@ export type ReviewWords<Key extends string> = {
   reason?: string;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
   hereMore?: (count: number) => string;
+  /**
+   * A row whose entry the group has, where the kind can say which one and what the row would change in it;
+   * null where it can't (the row stands as any the group has). With changes, the row stands in a part of its
+   * own (`updates`, its title), shows them, and its tick updates that entry (`ReviewRow.as`), never ticked for
+   * the person; "Add as a new one" adds a second instead. With none it is folded under `hereMore`. Which rows
+   * stand where is fixed as the review opens. Not for the short rows (`ReviewCompact`).
+   */
+  update?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => ReviewRowUpdate<Key> | null;
+  updates?: string;
 };
 
 /**
@@ -390,6 +420,17 @@ export function ScanReview<Key extends string>({
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
+  /** What a list's row would change in the entry the group has, where its kind says (`ReviewWords.update`). */
+  const rowUpdate = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
+    one || cards ? null : (words.update?.(row, all) ?? null);
+  // A row ticked as an update that has none any more (an edit, or what the group has since an earlier look)
+  // loses its tick, whatever changed the rows: weighed as they are drawn, never after.
+  const settled = settleUpdates(rows, (row, all) => !!rowUpdate(row, all)?.changes.length);
+  if (settled !== rows) setRows(settled);
+  /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
+  const [stood] = useState(
+    () => new Map(opened.flatMap((row) => [[row.id, rowUpdate(row, opened)?.changes.length]] as const)),
+  );
   // Cards fill in while the check is open: a row that came since, or was still being read, takes what `found`
   // holds now, unless the person has typed in it. Weighed as it is drawn, never after.
   // Opened again with the rows an earlier look left (back from one more photo), `found` may hold more than they do.
@@ -541,7 +582,14 @@ export function ScanReview<Key extends string>({
       ).length +
       (ask?.ids.length && !askAnswer ? 1 : 0);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
-  const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here && !groupOf(row.id);
+  // Where the kind says what a row would change, only one with nothing new folds.
+  const folds = (row: ReviewRow<Key>) =>
+    !!words.hereMore &&
+    !!opened[row.id]?.here &&
+    !groupOf(row.id) &&
+    (!words.update || stood.get(row.id) === 0);
+  /** The rows that opened as updates of what the group has: a part of their own, under the rows to add. */
+  const updating = one || cards ? [] : rows.filter((row) => !!stood.get(row.id));
   const folded = one || cards ? [] : rows.filter(folds);
   // A line that gave no row, offered as one: under the read rows, apart from them, never ticked for the person.
   const missed = one || cards ? [] : rows.filter((row) => isMissed(row) && !folds(row));
@@ -552,7 +600,9 @@ export function ScanReview<Key extends string>({
     // One record stands alone, under no heading.
     // Nor do the rows under a heading in doubt: they stand with it.
     const shown =
-      one || cards ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id) && !isMissed(row));
+      one || cards
+        ? []
+        : opened.filter((row) => !folds(row) && !groupOf(row.id) && !isMissed(row) && !stood.get(row.id));
     return lookOrder(shown, rules);
   });
   const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
@@ -769,6 +819,18 @@ export function ScanReview<Key extends string>({
         compact={compact!}
         one={one}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
+        update={rowUpdate(row, rows)}
+        onAs={() => {
+          flushSync(close);
+          const now = latest.current.find((each) => each.id === row.id);
+          if (!now) return;
+          if (now.as !== "new") return setRows((all) => tickNew(all, row.id, rules));
+          // Back to an update: ticked as one, unless a value it would write is to be looked at first.
+          const writes = rowUpdate(now, latest.current)?.changes.map((change) => change.key) ?? [];
+          const held = updateHeldBy(now, rules, writes);
+          setRows((all) => tickUpdate(all, row.id, rules, writes));
+          if (held) openRow(row.id, held === "lines" ? (writes[0] ?? rules.name) : held);
+        }}
         tag={tag}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
@@ -781,8 +843,20 @@ export function ScanReview<Key extends string>({
           flushSync(close);
           // Under a question nobody answered yet the row has no day: the tick says to answer first.
           if (waits(row)) return setNudged(row.id);
+          const now = latest.current.find((each) => each.id === row.id) ?? row;
+          const update = rowUpdate(now, latest.current);
+          if (update?.changes.length && now.as !== "new") {
+            // Its tick updates the entry the group has. A value it would write that is in doubt (or its
+            // lines) is looked at first: the row opens there, Done settles it, and the person ticks.
+            const writes = update.changes.map((change) => change.key);
+            const held = now.ticked ? null : updateHeldBy(now, rules, writes);
+            if (held) return openRow(row.id, held === "lines" ? (writes[0] ?? rules.name) : held);
+            return setRows((all) => tickUpdate(all, row.id, rules, writes));
+          }
+          // With nothing new, its tick is "Add as a new one".
+          if (update && !now.ticked) return setRows((all) => tickNew(all, row.id, rules));
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
-          setRows((now) => tickRow(now, row.id, rules));
+          setRows((all) => tickRow(all, row.id, rules));
         }}
       />
     );
@@ -1027,6 +1101,11 @@ export function ScanReview<Key extends string>({
               <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
             </section>
           ))}
+          {updating.length > 0 && (
+            <UpdatesPart title={words.updates ?? ""} ruled={sure.length > 0}>
+              {updating.map((row) => item(row, null, true))}
+            </UpdatesPart>
+          )}
           {unticked.length > 0 && (
             <section data-scan-part="unticked">
               {/* After a No to the list's question every row may stand ticked: a part of none has no title. Where
@@ -1248,7 +1327,7 @@ export function ScanReview<Key extends string>({
                     ? update.label
                     : t("review.done")
                   : chosen.length
-                    ? words.add(chosen.length)
+                    ? words.add(chosen.length, chosen.filter((row) => row.as === "update").length)
                     : t(allHere ? "review.done" : "review.save")}
               </Button>
             </div>
@@ -1347,6 +1426,10 @@ type ItemProps<Key extends string> = {
   onPick: (name: string) => void;
   /** An answer picked for a value in doubt: it is set, as typed. */
   onEdit: (key: Key, value: string) => void;
+  /** A list's row: what it would change in the entry the group has, where its kind says. */
+  update?: ReviewRowUpdate<Key> | null;
+  /** "Add as a new one", and back ("Update the one you have"). */
+  onAs?: () => void;
 };
 
 /**
@@ -1435,11 +1518,17 @@ function ReviewItem<Key extends string>({
   onOpen,
   onPick,
   onTick,
+  update: listed,
+  onAs,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const name = words.summary(row.values);
   const tickable = canTick(row, rules);
   const note = words.note?.(row);
+  /** A list's row that stands as an update of the entry the group has, until it is taken as a new one. */
+  const standing = !one && !!listed?.changes.length && row.as !== "new";
+  /** One with nothing new: it only says so, until it is taken as a new one. */
+  const same = !one && !!listed && !listed.changes.length && row.as !== "new";
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
@@ -1468,7 +1557,7 @@ function ReviewItem<Key extends string>({
   /** One field's line. */
   const line = (field: ReviewField<Key>) => {
     const value = row.values[field.key];
-    const under = value ? words.under?.(field.key, row.values) : null;
+    const under = value ? words.under?.(field.key, row.values, standing) : null;
     const heads = field.key === rules.name && !!value;
     return (
       <div key={field.key} data-scan-row-field={field.key}>
@@ -1534,7 +1623,9 @@ function ReviewItem<Key extends string>({
           <input
             type="checkbox"
             className="checkbox"
-            aria-label={t("review.tick", { name: name || t("review.unnamed") })}
+            aria-label={t(standing ? "review.tickUpdate" : "review.tick", {
+              name: name || t("review.unnamed"),
+            })}
             checked={row.ticked}
             disabled={!tickable}
             onChange={onTick}
@@ -1542,28 +1633,22 @@ function ReviewItem<Key extends string>({
         </label>
       )}
       <div className="min-w-0 grow space-y-2">
+        {(standing || same) && listed && (
+          <div className="space-y-1 text-sm" data-scan-update={String(listed.changes.length)}>
+            <p>{listed.note}</p>
+            <ChangeLines changes={listed.changes} unsure={row.unsure} />
+            {standing &&
+              listed.after?.map((line) => (
+                <p key={line} className="text-muted" data-scan-update-stays="">
+                  {line}
+                </p>
+              ))}
+          </div>
+        )}
         {update ? (
           <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
             <p>{update.note}</p>
-            {update.changes.length > 0 && (
-              <ul>
-                {update.changes.map((change) => (
-                  <li key={change.key} className={`${LINE} items-start py-1`} data-scan-change={change.key}>
-                    <span className="text-muted wrap-anywhere">{change.label}</span>
-                    <span className="flex min-w-0 items-start gap-1">
-                      {row.unsure.includes(change.key) && <Doubt />}
-                      <span aria-hidden="true" className="min-w-0 font-medium wrap-anywhere">
-                        {change.text}
-                      </span>
-                      <span className="sr-only">
-                        {change.heard}
-                        {row.unsure.includes(change.key) ? `. ${t("review.inDoubt")}` : ""}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ChangeLines changes={update.changes} unsure={row.unsure} />
           </div>
         ) : (
           one &&
@@ -1609,7 +1694,16 @@ function ReviewItem<Key extends string>({
           )}
         </div>
         <Badges
-          badges={badgesOf(row, tickable, shown.some(doubted) || !!tagDoubt, !!one, !!aside, words, t)}
+          // That the group has it is said over a row that stands as its update, or says nothing new.
+          badges={badgesOf(
+            row,
+            tickable,
+            shown.some(doubted) || !!tagDoubt,
+            !!one || standing || same,
+            !!aside,
+            words,
+            t,
+          )}
         />
         {tag && (
           <p className="text-muted flex items-center gap-1 text-sm" data-scan-tag="">
@@ -1621,6 +1715,20 @@ function ReviewItem<Key extends string>({
         {note && (
           <p className="text-sm" data-scan-note="">
             {note}
+          </p>
+        )}
+        {/* A different strength may be a second medicine taken as well: the row can be added instead, and
+            turned back. One with nothing new, once taken as new, is only unticked again. */}
+        {!one && listed && onAs && (row.as !== "new" || listed.changes.length > 0) && (
+          <p>
+            <Button
+              size="sm"
+              className="min-h-11"
+              data-scan-as={row.as === "new" ? "update" : "new"}
+              onClick={onAs}
+            >
+              {t(row.as === "new" ? "review.updateIt" : "review.addNew")}
+            </Button>
           </p>
         )}
         {/* What was printed shows only where there is something to check: a ticked row keeps it for the tap
