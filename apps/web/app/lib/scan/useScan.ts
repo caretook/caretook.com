@@ -238,12 +238,19 @@ export function useScan<Kind extends string>({
   const keepStrips = () => {
     const of = live.current;
     const from = of.turn()?.from ?? {};
-    const doubt = of.final().doubt ?? [];
+    const { doubt = [], values } = of.final();
     // Only what the check asks about: the lesser fields keep their "?" and are never questions.
     const { vital = [], links = [] } = followed?.target.turn ?? {};
     const asked = Object.entries(from).filter(
       ([key]) => doubt.includes(key) && [...vital, ...links].includes(key),
     );
+    // A name on no list is no value of the turn's, and is asked all the same: its row is the one that says it.
+    for (const { key, unsureShows } of followed?.target.fields ?? []) {
+      const read = unsureShows && values[key] === undefined && values[unsureShows]?.toLowerCase();
+      if (!read || !vital.includes(key)) continue;
+      const rows = of.text().lines.filter(({ text }) => text.toLowerCase().includes(read));
+      if (rows.length) asked.push([key, rows.map(({ text }) => text)]);
+    }
     if (!asked.length) return undefined;
     const still = takeQuickStill();
     void still
@@ -464,8 +471,9 @@ export function useScan<Kind extends string>({
         setNext(false);
       }
     }
-    // While it turns a value is only its best guess so far, and has no mark: what is sure is said at the end.
-    const shows = live.current.turn()?.phase === "turning" ? { ...next, doubt: undefined } : next;
+    // While it turns a value is only its best guess so far, none ticked: what is sure is said at the end.
+    const shows =
+      live.current.turn()?.phase === "turning" ? { ...next, doubt: Object.keys(next.values) } : next;
     setReading((was) => (JSON.stringify(was) === JSON.stringify(shows) ? was : shows));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;

@@ -40,6 +40,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
+import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
@@ -682,6 +683,7 @@ export function MedicationForm({
         key={`directions-${keyOf(fill.directions)}`}
         mark={markOf(fill.directions)}
         field="directions"
+        note={<DirectionsNote />}
         onChanged={sawDoubt("directions")}
       >
         <Field label={t("form.directions")} error={issueFor(issues, "directions")} kind="textarea">

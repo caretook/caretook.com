@@ -156,11 +156,7 @@ export function StripQuestion({
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
           {address ? (
             <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
-              <img
-                src={address}
-                alt={asked.printed ?? ""}
-                className="max-h-40 min-h-14 w-full object-contain"
-              />
+              <img src={address} alt={asked.printed ?? ""} className="max-h-40 w-full object-contain" />
               <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
             </figure>
           ) : (
@@ -182,7 +178,7 @@ export function StripQuestion({
             if (!cantUse) answer({ value: typed });
           }}
         >
-          <Field label={asked.label} help={asked.none}>
+          <Field label={asked.label} help={asked.none} kind="input">
             {(control) => (
               <input
                 {...control}

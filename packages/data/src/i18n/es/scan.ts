@@ -135,6 +135,10 @@ export default {
       heard_one: "Se rellenó {{count}} campo con tu escaneo: compáralo con la etiqueta.",
       heard_many: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
       heard_other: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
+      directions: "Es probable que esto esté mal",
+      directionsWhy: "Por qué es probable que las indicaciones estén mal",
+      directionsAbout:
+        "Las indicaciones escaneadas suelen estar incompletas. La etiqueta rodea el frasco, así que la cámara casi nunca ve todas las indicaciones a la vez y completamos lo que falta adivinando. Compáralas con el frasco antes de crear tu horario.",
     },
     notice: {
       title: "Tu teléfono lee la página.",

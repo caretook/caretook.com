@@ -146,6 +146,11 @@ export const scan = defineNamespace("scan", {
     check: "Check:",
     heard_one: "Filled {{count}} field from your scan: compare with the label.",
     heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+    // Under directions a scan filled, always: the "?" beside it opens why.
+    directions: "This is probably wrong",
+    directionsWhy: "Why directions are probably wrong",
+    directionsAbout:
+      "Scanned directions are often incomplete. A label wraps around the bottle, so the camera rarely sees all the directions at once and we fill in the gaps by guessing. Check them against the bottle before creating your schedule.",
   },
   notice: {
     title: "Your phone reads the page.",

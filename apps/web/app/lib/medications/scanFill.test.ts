@@ -71,9 +71,15 @@ describe("fillFromScan", () => {
     expect(next.refillsLeft?.value).toBe("0");
   });
 
-  it("marks what the scan had in doubt, and nothing else", () => {
-    const next = fill({ name: "Lisinopril", directions: "ake 1 tablet by", doubt: ["directions"] });
-    expect(next.directions).toEqual({ value: "ake 1 tablet by", scan: 1, doubt: true });
+  it("marks what the scan had in doubt, and directions always", () => {
+    const next = fill({
+      name: "Lisinopril",
+      quantity: "30",
+      directions: "Take 1 tablet",
+      doubt: ["quantity"],
+    });
+    expect(next.quantity).toEqual({ value: "30", scan: 1, doubt: true });
+    expect(next.directions).toEqual({ value: "Take 1 tablet", scan: 1, doubt: true });
     expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
   });
 

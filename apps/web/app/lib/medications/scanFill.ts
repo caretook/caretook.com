@@ -140,7 +140,9 @@ export function fillFromScan({
     if (is && is !== before[key]?.value) continue;
     const value = textOf(scan, key) || (key === "name" ? nameAsRead(scan) : "");
     if (!value && !is) continue;
-    fill[key] = { value, scan: turn, ...(value && scan.doubt?.includes(key) && { doubt: true }) };
+    // Directions are never sure: a camera rarely sees all of them round a bottle.
+    const doubt = key === "directions" || scan.doubt?.includes(key);
+    fill[key] = { value, scan: turn, ...(value && doubt && { doubt: true }) };
     filled.add(key);
   }
   // The picks stand while the box holds what was read (or nothing): not beside a name the person typed.

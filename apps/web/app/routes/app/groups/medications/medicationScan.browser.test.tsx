@@ -376,10 +376,8 @@ describe("one scan after another, where the frame offers Jot", () => {
     // Nothing of the last one's: its directions and its strength were never this bottle's.
     expect(fieldSays("Directions")).not.toContain("TAKE");
     expect(fieldSays("Strength")).toContain("500 mg");
-    // What is read once is still being read.
-    await expect
-      .poll(() => document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length)
-      .toBe(0);
+    // Only its best guess so far, while it turns: nothing is ticked.
+    expect(document.querySelectorAll('[data-scan-field="read"]')).toHaveLength(0);
   });
 });
 
@@ -713,6 +711,26 @@ describe("Scan label", () => {
       expect(await named("Dr. Mira Lark")).toHaveLength(1);
     });
 
+    test("a name on no list is asked with its row cut out too", async () => {
+      await open();
+      giveStill();
+      const lines = other().lines.map((line) => ({
+        ...line,
+        text: line.text.replace("LISINOPRIL", "LISINQPRYX"),
+      }));
+      const row = lines.find((line) => line.text.startsWith("LISINQPRYX"))!;
+      capture.still.lines = [{ text: row.text, box: { x: 50, y: 100, width: 400, height: 40 } }];
+      await userEvent.click(scanButton());
+      await expect.poll(() => capture.running).toBe(true);
+      let nth = 0;
+      await expect
+        .poll(() => (capture.turn({ lines }, nth++), ["enough", "ready"].includes(scanCue())))
+        .toBe(true);
+      await expect.poll(() => capture.held).toBe(true);
+      await checked();
+      await expect.poll(() => strip("name")).toBe("picture");
+    });
+
     test("a still that never comes holds nothing up: Done works at once, and the printed words show", async () => {
       await open();
       capture.photoWait = new Promise(() => undefined);
@@ -845,11 +863,19 @@ describe("Scan label", () => {
     );
     await expect.poll(() => document.activeElement).toBe(field("directions"));
     expect(field("directions")?.checkVisibility()).toBe(true);
+    // Said to be probably wrong, with a "?" that opens why, until the person changes them.
+    const note = () => document.querySelector<HTMLElement>("[data-directions-note]");
+    const why = page.elementLocator(await found(note)).getByRole("button");
+    await userEvent.click(why);
+    await expect.element(why).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).not.toBe(field("directions"));
+    expect(note()).not.toBeNull();
     await userEvent.fill(
       page.elementLocator(await found(() => field("directions"))),
       "Take 1 tablet by mouth once daily",
     );
     await expect.poll(looks).not.toContain("directions");
+    expect(note()).toBeNull();
   });
 
   test("doubts on other tabs: the Check line names each, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
