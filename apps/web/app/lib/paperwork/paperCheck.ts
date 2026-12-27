@@ -89,14 +89,18 @@ export async function paperChecked(
     ...(pages && { pages }),
     unread,
     failed,
-    medications: toMedications(medications).map(({ id, name, strength, directions, status }) => ({
-      id,
-      name,
-      strength,
-      directions,
-      status,
-      title: [name, strength].filter(Boolean).join(" "),
-    })),
+    medications: toMedications(medications).map(
+      ({ id, name, strength, directions, schedule, dose, status }) => ({
+        id,
+        name,
+        strength,
+        directions,
+        schedule,
+        dose,
+        status,
+        title: [name, strength].filter(Boolean).join(" "),
+      }),
+    ),
     given,
     tags: tags.map(({ id, name }) => ({ id, name: name ?? "" })),
   };
@@ -118,7 +122,10 @@ export const actsOf = (
   same?: SameMedicine,
 ): PaperAct[] => paperActs(rows.map(asPaperRow), medications, picksOf(rows), same);
 
-/** A home row's act by itself: what the group has decides it, no other row does. */
+/**
+ * A home row's act by itself, by what the group has, for what an edit of it may turn it into. What a row says
+ * and what a save writes go by `actsOf`: another row may be the one the group has.
+ */
 export const homeAct = (
   values: CheckValues,
   medications: readonly PaperMedication[],

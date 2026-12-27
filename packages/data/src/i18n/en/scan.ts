@@ -526,6 +526,8 @@ export const scan = defineNamespace("scan", {
     count_other: "{{count}} ticked",
     save: "Save",
     saveAdd: "Save and add {{count}}",
+    saveUpdate: "Save and update {{count}}",
+    saveAddUpdate: "Save, add {{added}}, update {{updated}}",
     // What a row does, under it.
     said: { new: "New", continue: "Continue", change: "Changed", stop: "Stop" },
     here: "Already here",
@@ -534,11 +536,6 @@ export const scan = defineNamespace("scan", {
     stopOther: "The paper says {{paper}}, yours is {{was}}",
     beside: "You also have {{name}}. Stop that one if this takes its place.",
     stoppedNew: "Saved as stopped.",
-    nowStrength: "Now {{now}}, was {{was}}",
-    nowStrengthNew: "Now {{now}}",
-    nowDirections: "New directions. Was: {{was}}",
-    // With no old directions to show.
-    nowDirectionsNew: "New directions.",
     nowSame: "Marked changed, and nothing new was read. Type what changed.",
     pick: "You have more than one of these. Pick which this is.",
     which: "Which one",
@@ -562,6 +559,9 @@ export const scan = defineNamespace("scan", {
     saved: "Paperwork saved",
     savedAdded_one: "Paperwork saved, {{count}} added",
     savedAdded_other: "Paperwork saved, {{count}} added",
+    savedUpdated_one: "Paperwork saved, {{count}} updated",
+    savedUpdated_other: "Paperwork saved, {{count}} updated",
+    savedAddedUpdated: "Paperwork saved, {{added}} added, {{updated}} updated",
     // Choosing a paper's files from the scanner, where the camera reads none.
     pickTitle: "Add paperwork",
     pickLead: "Discharge papers, a doctor's orders, a visit's summary.",

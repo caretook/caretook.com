@@ -1,5 +1,6 @@
 import type { PaperField } from "@caretook/data/domain";
 import type { MedicationStatus } from "@caretook/data/schema";
+import type { Dosing } from "../medications/listedUpdate";
 
 import { isSameName, strengthKey } from "../medications/scannedMedications";
 
@@ -12,12 +13,10 @@ export type PaperRow = { values: Partial<Record<PaperField, string>>; source: st
 export type PaperMedication = {
   id: string;
   name: string;
-  strength: string | null;
-  directions: string | null;
   status: MedicationStatus;
-};
+} & Dosing;
 
-/** A medication's strength and directions, as they were or as the paper makes them. */
+/** A medication's strength and directions, as the paper makes them. */
 export type PaperDosing = { strength: string | null; directions: string | null };
 
 /**
@@ -41,15 +40,20 @@ export type PaperAct =
   | { act: "add"; beside?: string }
   | { act: "addStopped" }
   | { act: "here"; id: string }
-  | { act: "stop"; id: string; was: PaperDosing; line: string }
-  | { act: "change"; id: string; was: PaperDosing; now: PaperDosing }
+  | { act: "stop"; id: string; was: Dosing; line: string }
+  | { act: "change"; id: string; was: Dosing; now: PaperDosing }
   | { act: "pick"; ids: readonly string[] }
   | { act: "given"; onto: PaperOnto; goesOn: boolean };
 
 const nameOf = ({ values }: PaperRow) => values.name ?? values.nameRead;
 const isGiven = ({ values }: PaperRow) => values.part === "given";
 const stops = ({ values }: PaperRow) => values.said === "stop";
-const dosing = ({ strength, directions }: PaperDosing): PaperDosing => ({ strength, directions });
+const dosing = ({ strength, directions, schedule, dose }: Dosing): Dosing => ({
+  strength,
+  directions,
+  schedule,
+  dose,
+});
 
 /** Directions by what they say: their case, spacing and last full stop aside. */
 const directionsKey = (directions: string | null | undefined) =>

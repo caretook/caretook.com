@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ListedField, ScanRow } from "@caretook/data/domain";
-import type { MedicationForm, MedicationSchedule } from "@caretook/data/schema";
+import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ScannedUpdate } from "~/lib/medications/addScannedMedications";
@@ -32,6 +32,7 @@ import {
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { useDosingChanges } from "./useDosingChanges";
 
 /**
  * A current medication of the group: what tells it from a scanned one, its fill, which a refill's label
@@ -121,13 +122,10 @@ export function MedicationListReview({
   const medicineOf = (id: string) => listed.current.find((one) => one.id === id);
   /** What a row would change in the one current medication of its name (`listedUpdate`). */
   const updateOf = (
-    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">,
-    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">[],
+    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "given">,
+    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "given">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
-  const times = (schedule: MedicationSchedule) => scheduleText(schedule, passes, null, words);
-  /** The times an update would write: one every so many hours starts now, which is said. */
-  const newTimes = (schedule: MedicationSchedule) =>
-    schedule.type === "interval" ? said("list.firstNow", { schedule: times(schedule) }) : times(schedule);
+  const saidOf = useDosingChanges(passes);
   const rules: ReviewRules<ListedField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
@@ -170,7 +168,6 @@ export function MedicationListReview({
           const update = updateOf(row, rows);
           if (!update) return null;
           const name = medicationTitle({ name: update.name, strength: medicineOf(update.id)?.strength });
-          const label = { strength: t("form.strength"), directions: t("form.directions") };
           return {
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
             name,
@@ -178,27 +175,7 @@ export function MedicationListReview({
             // The strength says which medicine it is: in doubt, or unread where the group's has one, it holds.
             by: ["strength"],
             needs: update.strength ? ["strength"] : [],
-            changes: update.changes.map((change) => {
-              const [what, was, now] =
-                change.field === "schedule"
-                  ? [said("list.doseTimes"), times(change.from), newTimes(change.to)]
-                  : [label[change.field], change.from, change.to];
-              return {
-                id: change.field,
-                // The dose times are read from the directions: their "?" is the directions'.
-                key: change.field === "schedule" ? ("directions" as const) : change.field,
-                label: what,
-                text: was === null ? now : said("check.change", { from: was, to: now }),
-                heard:
-                  was === null
-                    ? said("check.changeNewHeard", { label: what, to: now })
-                    : said("check.changeHeard", { label: what, from: was, to: now }),
-              };
-            }),
-            after: [
-              ...(update.timesStay ? [said("list.timesStay")] : []),
-              ...(update.doseStays ? [said("list.doseStays", { dose: update.doseStays })] : []),
-            ],
+            ...saidOf(update),
           };
         },
         hereOther: said("list.otherStrength"),

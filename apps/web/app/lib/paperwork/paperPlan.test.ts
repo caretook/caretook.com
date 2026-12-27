@@ -36,6 +36,7 @@ const context = (over: Partial<PaperContext> = {}): PaperContext => ({
   paper: { title: "Discharge Instructions", day: "2026-12-21", time: null, summary: null },
   timeZone: "America/Chicago",
   given: {},
+  passes: [],
   tags: [],
   hospitalTag: { name: "In hospital", names: ["In hospital", "En el hospital"] },
   lastDoseNote: NOTE,
@@ -59,7 +60,15 @@ function read(id: string, group: readonly PaperMedication[] = [], picks?: Readon
 }
 
 const medication = (id: string, name: string, strength: string | null, status = "current") =>
-  ({ id, name, strength, directions: null, status }) as PaperMedication;
+  ({
+    id,
+    name,
+    strength,
+    directions: null,
+    schedule: { type: "unknown" },
+    dose: null,
+    status,
+  }) as PaperMedication;
 
 /** The group and its given doses as a save of the plan leaves them. */
 function saved(group: readonly PaperMedication[], given: PaperContext["given"], plan: PaperPlan) {
@@ -73,6 +82,7 @@ function saved(group: readonly PaperMedication[], given: PaperContext["given"], 
         status: patch.status ?? one.status,
         strength: patch.strength ?? one.strength,
         directions: patch.directions ?? one.directions,
+        schedule: (patch.schedule ?? one.schedule) as PaperMedication["schedule"],
       };
     }),
     ...plan.medications.map(({ row, content }) => ({
@@ -80,6 +90,8 @@ function saved(group: readonly PaperMedication[], given: PaperContext["given"], 
       name: content.name,
       strength: content.strength ?? null,
       directions: content.directions ?? null,
+      schedule: content.schedule as PaperMedication["schedule"],
+      dose: null,
       status: content.status ?? "current",
     })),
   ];
@@ -398,7 +410,12 @@ describe("planPaper", () => {
       {
         row: named("Acetaminophen").key,
         id: "acetaminophen",
-        judged: { strength: "325 mg", directions: null, status: "current" },
+        judged: {
+          strength: "325 mg",
+          directions: null,
+          schedule: { type: "unknown" },
+          status: "current",
+        },
         // Its new directions plainly say a schedule, so that goes with them.
         patch: {
           strength: "500 mg",
@@ -407,6 +424,34 @@ describe("planPaper", () => {
         },
       },
     ]);
+  });
+
+  it("leaves the dose times the family set where the paper's directions ask for as many a day", () => {
+    const set = { type: "scheduled" as const, slots: [{ time: "06:40" }] };
+    const has = {
+      ...medication("water", "Furosemide", "40 mg"),
+      directions: "1 every morning",
+      schedule: set,
+    };
+    const { all, named } = read("DischargeTable", [has]);
+    const row = named("Furosemide");
+    const once = {
+      ...row.draft,
+      medication: {
+        ...row.draft.medication,
+        schedule: { type: "scheduled" as const, slots: [{ time: "08:00" }] },
+      },
+    };
+    const change = (draft: typeof row.draft) =>
+      planPaper([{ ...all[row.key]!, draft }], context()).changes[0]!;
+    expect(row.act.act).toBe("change");
+    expect(change(once).patch).not.toHaveProperty("schedule");
+    expect(change(once).judged).not.toHaveProperty("schedule");
+    const twice = { type: "scheduled" as const, slots: [{ time: "08:00" }, { time: "20:00" }] };
+    const more = change({ ...once, medication: { ...once.medication, schedule: twice } });
+    expect(more.patch.schedule).toEqual(twice);
+    // Times changed since the check opened stop the save: it is judged by them.
+    expect(more.judged.schedule).toEqual(set);
   });
 
   it("takes the group's tag in either language, makes one where there is none, and tags nothing when off", () => {

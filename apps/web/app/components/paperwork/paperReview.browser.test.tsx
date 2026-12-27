@@ -263,6 +263,75 @@ describe("a paper's check", () => {
     expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
   });
 
+  test("a pick that makes the row a change isn't left out by Save: the row says it, and waits for its tick", async () => {
+    const pill = (directions: string) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
+    const [day, night] = [pill("1 in the morning"), pill("1 at night")];
+    await open("caretaker", [day, night]);
+    await pick("pdf", [pdf()]);
+    const at = page.elementLocator(await row("Acetaminophen", HOME));
+    await userEvent.click(at.getByRole("button", { name: /Acetaminophen/ }));
+    const which = await found(() => document.querySelector<HTMLSelectElement>('[data-scan-box="which"]'));
+    await userEvent.selectOptions(page.elementLocator(which), night.id);
+    // What it would do shows in the open row at once.
+    await expect
+      .poll(() => document.querySelector("[data-scan-open] [data-scan-note]")?.textContent)
+      .toContain("500 mg");
+    await userEvent.click(page.elementLocator(await saveButton()));
+    await expect
+      .poll(async () => (await row("Acetaminophen", HOME)).textContent)
+      .toContain("Look at it again");
+    expect(review()).not.toBeNull();
+    expect(await ticked("Acetaminophen", HOME)).toBe(false);
+  });
+
+  test("a name typed into one the group has closes unticked, with old and new said", async () => {
+    await open();
+    await pick("pdf", [pdf()]);
+    const at = page.elementLocator(await row("Metoprolol", HOME));
+    await userEvent.click(at.getByRole("button", { name: /Metoprolol/ }).first());
+    const name = await found(() => document.querySelector<HTMLInputElement>('[data-scan-box="name"]'));
+    await userEvent.fill(page.elementLocator(name), "Lisinopril");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    const typedIn = await found(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-row]")].find((one) =>
+        one.querySelector('[data-scan-change="strength"]')?.textContent?.includes("25 mg"),
+      ),
+    );
+    expect(typedIn.dataset.scanRow).toBe("unticked");
+    expect(typedIn.querySelector("[data-scan-note]")?.textContent).toContain("10 mg");
+    // Seen, its own tick is the person's.
+    await userEvent.click(page.elementLocator(typedIn).getByRole("checkbox"));
+    await expect.poll(() => typedIn.dataset.scanRow).toBe("ticked");
+  });
+
+  test("a second strength of a medicine the group has says it is one beside it, as it is saved", async () => {
+    const five = fx.medication({ name: "Metoprolol", strength: "50 mg" });
+    const device = await open("caretaker", [five]);
+    await pick("pdf", [
+      typed("two.pdf", [
+        "Discharge Instructions",
+        "Discharge Date: 12/21/2026",
+        "Medications to take at home",
+        "Metoprolol 50 mg tablet - 1 tablet in the morning",
+        "Metoprolol 25 mg tablet - 1 tablet at bedtime",
+      ]),
+    ]);
+    const second = await found(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-row]")].find((one) =>
+        one.querySelector('[data-scan-value="strength"]')?.textContent?.includes("25 mg"),
+      ),
+    );
+    expect(second.querySelector("[data-scan-note]")?.textContent).toContain("You also have");
+    expect(second.querySelector("[data-scan-change]")).toBeNull();
+    await userEvent.click(page.elementLocator(second).getByRole("checkbox"));
+    await save();
+    const now = (await medications(device)).filter(({ name }) => name === "Metoprolol");
+    expect(now.map(({ strength }) => strength).sort()).toEqual(["25 mg", "50 mg"]);
+  });
+
   test("hospital doses of a medicine the group has twice wait for a pick, and go on the picked one alone", async () => {
     const zofran = (directions: string) =>
       fx.medication({ name: "Ondansetron", strength: "8 mg", directions });

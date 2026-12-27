@@ -122,3 +122,8 @@ it("says a stored dose stays, and never patches it", () => {
   expect(update(SAME, { current })?.doseStays).toBeNull();
   expect(update(two)?.doseStays).toBeNull();
 });
+
+it("offers no update from a dose somebody gave, held or refused", () => {
+  const given = { ...row(0, { name: "Lisinopril", strength: "20 mg" }), given: true as const };
+  expect(update(given)).toBeNull();
+});

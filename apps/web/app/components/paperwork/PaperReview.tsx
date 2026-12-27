@@ -20,7 +20,9 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { useRef, useState } from "react";
+import { useDosingChanges } from "~/components/medications/useDosingChanges";
 import { ScanReview, useCanScan } from "~/components/scan";
+import { ChangeLines } from "~/components/scan/ReviewUpdates";
 import { Badge, Button, Field, toast } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
@@ -29,6 +31,7 @@ import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { acceptListed, sameMedication, strengthKey } from "~/lib/medications/scannedMedications";
+import { dosingUpdate } from "~/lib/medications/listedUpdate";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
   actsOf,
@@ -127,6 +130,7 @@ export function PaperReview({
   const same = readers.sameMedicine;
   const med = useText(medicationWords);
   const words = useWords();
+  const saidOf = useDosingChanges(passes);
   const { id: groupId, canWrite, recipient } = useGroup();
   const allergyTo = useAllergyWarning();
   const canScan = useCanScan();
@@ -136,13 +140,7 @@ export function PaperReview({
   /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
   const [now, setNow] = useState(() => ({
     checked: opened,
-    // A row the app ticked as a new medicine, whose name the group has got since, would change that one now:
-    // it waits for the person's look, as it would have from the start.
-    kept: keptRows?.map((row) =>
-      row.ticked && !row.own && !row.checked && actsOnGroup(homeAct(row.values, opened.medications, same))
-        ? { ...row, ticked: false, doubt: "unsure" as const, byField: false }
-        : row,
-    ),
+    kept: keptRows,
     version: 0,
   }));
   const { checked } = now;
@@ -220,7 +218,7 @@ export function PaperReview({
       if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
       if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
         return { values, unsure: ["times"] };
-      return { values, unsure: key !== "which" && actsOnGroup(act) ? [key] : [] };
+      return { values, unsure: actsOnGroup(act) ? [key] : [] };
     },
   };
 
@@ -249,13 +247,19 @@ export function PaperReview({
       .join(" · ");
   };
 
-  const ofOurs = (does: string): ReactNode => (
+  const ofOurs = (does: string | null): ReactNode => (
     <>
       <Badge>{t("paper.here")}</Badge> {does}
     </>
   );
+  /** What a changed row writes, by the one rule for a list's row and a paper's (`dosingUpdate`). */
+  const changeOf = ({ was, now }: Extract<PaperAct, { act: "change" }>, values: CheckValues) =>
+    dosingUpdate(now, was, passes, draftOf({ values, unsure: [] }).medication.schedule);
+  /** What a row does, judged with every other row as it stands: what is said is what Save writes. */
+  const actOf = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]) =>
+    actsOf(rows, medications, same)[rows.findIndex(({ id }) => id === row.id)];
   /** What ticking a home row does, where it is more than adding it. */
-  const homeNote = (act: PaperAct, values: CheckValues): ReactNode => {
+  const homeNote = (act: PaperAct, values: CheckValues, unsure: readonly CheckField[]): ReactNode => {
     if (act.act === "stop") {
       const stop = t("paper.stopLine", { day: dayWord(head.day) });
       const [paper, was] = [values.strength, act.was.strength];
@@ -265,34 +269,34 @@ export function PaperReview({
     }
     if (act.act === "add" && act.beside) return t("paper.beside", { name: titleOf(act.beside) });
     if (act.act === "change") {
-      const { was, now } = act;
-      const said = [
-        now.strength !== was.strength &&
-          (was.strength
-            ? t("paper.nowStrength", { now: now.strength ?? "", was: was.strength })
-            : t("paper.nowStrengthNew", { now: now.strength ?? "" })),
-        now.directions !== was.directions &&
-          (was.directions ? t("paper.nowDirections", { was: was.directions }) : t("paper.nowDirectionsNew")),
-      ].filter(Boolean);
-      return ofOurs(said.length ? said.join(". ") : t("paper.nowSame"));
+      const { changes, after } = saidOf(changeOf(act, values));
+      if (!changes.length) return ofOurs(t("paper.nowSame"));
+      return (
+        <>
+          {ofOurs(null)}
+          <ChangeLines changes={changes} unsure={unsure} />
+          {after.map((line) => (
+            <p key={line} className="text-muted">
+              {line}
+            </p>
+          ))}
+        </>
+      );
     }
     if (act.act === "pick") return t("paper.pick");
     if (act.act === "here") return t("paper.hereLine");
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
-  const note = (row: ReviewRow<CheckField>): ReactNode => {
-    if (!isGiven(row.values)) {
-      const act = homeAct(row.values, medications, same);
-      return act && homeNote(act, row.values);
-    }
-    // Where its doses go hangs on the paper's other rows: those as they opened, with this one as it stands.
-    const rows = found.map(({ reading, source }, id) =>
-      id === row.id ? { values: row.values, source } : { values: reading.values, source },
-    );
-    const act = actsOf(rows, medications, same)[row.id];
-    if (act?.act === "pick") return t("paper.pick");
-    if (act?.act !== "given") return null;
-    const last = act.goesOn && draftOf(row).doses.length > 0;
+  const note = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]): ReactNode => {
+    const act = actOf(row, rows);
+    if (!act) return null;
+    if (!isGiven(row.values)) return homeNote(act, row.values, row.unsure);
+    if (act.act === "pick") return t("paper.pick");
+    if (act.act !== "given") return null;
+    // It goes on at home only as the row that adds it, while that one is ticked: else it is saved as stopped.
+    const { onto: to } = act;
+    const goesOn = act.goesOn && (to === "new" || !("row" in to) || !!rows[to.row]?.ticked);
+    const last = goesOn && draftOf(row).doses.length > 0;
     const onto = act.onto !== "new" && "id" in act.onto ? titleOf(act.onto.id) : "";
     if (!last && !onto) return null;
     return (
@@ -542,7 +546,12 @@ export function PaperReview({
       words={{
         title: t("paper.title"),
         lead: t(found.length ? "paper.lead" : "paper.leadNone"),
-        add: (count) => t("paper.saveAdd", { count }),
+        add: (count, updates = 0) =>
+          !updates
+            ? t("paper.saveAdd", { count })
+            : updates === count
+              ? t("paper.saveUpdate", { count })
+              : t("paper.saveAddUpdate", { added: count - updates, updated: updates }),
         summary: (values) => {
           const { name } = values;
           const strength = isGiven(values) ? values.amount : values.strength;
@@ -571,6 +580,15 @@ export function PaperReview({
               }
             : null,
         note,
+        acts: (row, rows) => {
+          const act = isGiven(row.values) ? null : actOf(row, rows);
+          if (act?.act === "stop") return `stop ${act.id}`;
+          if (act?.act !== "change") return null;
+          return JSON.stringify([
+            act.id,
+            ...saidOf(changeOf(act, row.values)).changes.map(({ text }) => text),
+          ]);
+        },
       }}
       keep={
         keep &&
@@ -587,12 +605,14 @@ export function PaperReview({
           act,
           draft: draftOf(row),
         }));
+        const updated = ticked.filter(({ act }) => actsOnGroup(act)).length;
         const title = head.title.trim();
         const plan = planPaper(ticked, {
           canWrite,
           paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
           timeZone,
           given: checked.given,
+          passes,
           tags: checked.tags,
           hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
           lastDoseNote: t("paper.lastDose"),
@@ -607,7 +627,13 @@ export function PaperReview({
         const action = recordAction({
           groupId,
           quiet: !!shown,
-          label: rows.length ? t("paper.savedAdded", { count: rows.length }) : t("paper.saved"),
+          label: !rows.length
+            ? t("paper.saved")
+            : !updated
+              ? t("paper.savedAdded", { count: rows.length })
+              : updated === rows.length
+                ? t("paper.savedUpdated", { count: updated })
+                : t("paper.savedAddedUpdated", { added: rows.length - updated, updated }),
           toastData: { "data-paper-saved": result.entry },
           undo: async () => {
             const undone = await undoPaper(db, groupId, result);

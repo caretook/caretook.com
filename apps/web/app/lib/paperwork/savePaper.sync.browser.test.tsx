@@ -257,6 +257,7 @@ describe("savePaper", () => {
 
     const alone = planPaper([], {
       canWrite: false,
+      passes: [],
       paper: { title: ENTRY.title, day: DAY, time: "14:30", summary: null },
       timeZone: ZONE,
       given: {},

@@ -20,6 +20,8 @@ export type ReviewRow<Key extends string = string> = {
   byField?: boolean;
   /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
   under?: true;
+  /** The page tells it as a dose given, held or refused (`ScanRow.given`): it changes no entry the group has. */
+  given?: true;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;
@@ -122,7 +124,7 @@ export function reviewRows<Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
   const page = found.map(({ reading }) => reading);
-  const rows = found.map(({ reading, source, doubt, byField, why, from }, id): ReviewRow<Key> => ({
+  const rows = found.map(({ reading, source, doubt, byField, why, from, given }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
     unsure: reading.unsure,
@@ -130,6 +132,7 @@ export function reviewRows<Key extends string>(
     ...(from && { from }),
     doubt: doubt ?? null,
     ...(byField && { byField }),
+    ...(given && { given }),
     ...(why && doubt && doubt !== "page" && { under: true as const }),
     here: rules.isHere(reading.values, page),
     twice: false,

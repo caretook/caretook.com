@@ -1,9 +1,16 @@
 import type { ScannedPaperRow } from "@caretook/data/domain";
-import type { MedicationContentInput, MedicationUpdateInput } from "@caretook/data/schema";
+import type {
+  MedicationContentInput,
+  MedicationSchedule,
+  MedicationUpdateInput,
+  PassLike,
+} from "@caretook/data/schema";
+import type { Dosing } from "../medications/listedUpdate";
 import type { PaperAct, PaperDosing, SameMedicine } from "./paperRows";
 
 import { zonedInstant } from "@caretook/data/domain";
 import { MEDICATION_LIMITS, tagKey } from "@caretook/data/schema";
+import { dosingUpdate } from "../medications/listedUpdate";
 import { isSameName, listedMedicationInput, strengthKey } from "../medications/scannedMedications";
 
 // Everything one save of a paper writes, as plain data: no database, and no id made. A medication the save
@@ -30,6 +37,8 @@ export type PaperContext = {
   hospitalTag: { name: string; names: readonly string[] } | null;
   /** The note of a medicine's last hospital dose where it is taken at home after, in the person's language. */
   lastDoseNote: string;
+  /** The group's med times, which its schedules are read by. */
+  passes: readonly Pick<PassLike, "id" | "timing">[];
   /** Whether two names are one medicine's (`paperActs`' own). */
   same?: SameMedicine;
 };
@@ -49,7 +58,7 @@ export type PaperPlan = {
   changes: readonly {
     row: number;
     id: string;
-    judged: PaperDosing & { status: "current" };
+    judged: PaperDosing & { schedule?: MedicationSchedule; status: "current" };
     patch: MedicationUpdateInput;
   }[];
   /** The doses to log, oldest first. Every one takes the plan's `tag`. */
@@ -81,20 +90,13 @@ const strengthOf = (amount: string | null) =>
     ? amount.trim()
     : null;
 
-/** What a change writes: the paper's strength and directions where they say something else. */
-function changePatch(
-  was: PaperDosing,
-  now: PaperDosing,
-  schedule: ScannedPaperRow["medication"]["schedule"],
-): MedicationUpdateInput {
-  const directions = now.directions?.trim() !== was.directions?.trim() && !!now.directions?.trim();
-  return {
-    ...(strengthKey(now.strength) &&
-      strengthKey(now.strength) !== strengthKey(was.strength) && { strength: now.strength }),
-    // The schedule follows new directions only where they plainly say one.
-    ...(directions && { directions: now.directions, ...(schedule && { schedule }) }),
-  };
-}
+/** What a change or a stop was judged by: the dose times too, where it writes them. */
+const judgedBy = ({ strength, directions, schedule }: Dosing, times = false) => ({
+  strength,
+  directions,
+  ...(times && { schedule }),
+  status: "current" as const,
+});
 
 type Hospital = { row: number; name: string; from: PaperTicked[] };
 
@@ -125,14 +127,14 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
       changes.push({
         row: key,
         id: act.id,
-        judged: { ...act.was, status: "current" },
+        judged: judgedBy(act.was),
         patch: { status: "discontinued", stopReason: "prescriberStopped", stoppedOn: context.paper.day },
       });
       link({ id: act.id });
     } else if (act.act === "change") {
-      const patch = changePatch(act.was, act.now, draft.medication.schedule);
+      const { patch } = dosingUpdate(act.now, act.was, context.passes, draft.medication.schedule);
       if (Object.keys(patch).length)
-        changes.push({ row: key, id: act.id, judged: { ...act.was, status: "current" }, patch });
+        changes.push({ row: key, id: act.id, judged: judgedBy(act.was, "schedule" in patch), patch });
       link({ id: act.id });
     }
   }

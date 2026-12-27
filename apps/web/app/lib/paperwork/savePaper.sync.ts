@@ -97,12 +97,13 @@ const liveMedication = async (db: SyncDb, groupId: string, id: string) => {
 
 /** Whether a medication is still what its row was judged by. */
 const asJudged = (
-  now: { strength: string | null; directions: string | null; status: string | null },
+  now: { strength: string | null; directions: string | null; schedule: unknown; status: string | null },
   judged: Judged,
 ) =>
   now.status === judged.status &&
   sameValue(now.strength, judged.strength) &&
-  sameValue(now.directions, judged.directions);
+  sameValue(now.directions, judged.directions) &&
+  (judged.schedule === undefined || sameValue(now.schedule, judged.schedule));
 
 /** A medication found changed inside the save's transaction: thrown, so the transaction writes nothing. */
 class ChangedMeanwhile extends Error {

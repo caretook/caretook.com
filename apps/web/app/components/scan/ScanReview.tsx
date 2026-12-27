@@ -164,8 +164,14 @@ export type ReviewWords<Key extends string> = {
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
   picks?: (row: ReviewRow<Key>) => { said: string; label: string; names: readonly string[] } | null;
-  /** Under a row: what saving it will do beyond its fields. */
-  note?: (row: ReviewRow<Key>) => ReactNode;
+  /** Under a row: what saving it will do beyond its fields. `rows`: every row as it stands, with this one. */
+  note?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => ReactNode;
+  /**
+   * What a row's tick does to an entry the group has already, as text (a paper that stops or changes a
+   * medication): null for one that only adds. Such a row is never the app's to tick, nor "Tick all"'s, and its
+   * tick holds only for what its `note` said as the person gave it (`settleUpdates`).
+   */
+  acts?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
   /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
   warn?: (values: Partial<Record<Key, string>>) => string | null;
   /**
@@ -458,15 +464,16 @@ export function ScanReview<Key extends string>({
   onRows?: (rows: readonly ReviewRow<Key>[]) => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
-  const [rows, setRows] = useState(opened);
   /** What a list's row would change in the entry the group has, where its kind says (`ReviewWords.update`). */
   const rowUpdate = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
     one || cards ? null : (words.update?.(row, all) ?? null);
+  /** What a row's tick does to an entry the group has, where it is no update (`ReviewWords.acts`). */
+  const actOf = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
+    one || cards ? null : (words.acts?.(row, all) ?? null);
   /** What a row's update says it would change, as shown: the tick is given on exactly this. */
   const updateSaid = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) => {
     const update = rowUpdate(row, all);
-    if (!update) return null;
+    if (!update) return actOf(row, all);
     // Nothing new is the empty text: a row that is no update at all says none (`settleUpdates`).
     if (!update.changes.length) return "";
     return JSON.stringify([
@@ -491,7 +498,24 @@ export function ScanReview<Key extends string>({
     const update = rowUpdate(row, all);
     return update ? (update.id ?? update.name ?? update.note) : null;
   };
-  const settled = settleUpdates(rows, updateSaid, updateHeld, updateBeside);
+  const settle = (now: readonly ReviewRow<Key>[]) => {
+    const next = settleUpdates(now, updateSaid, updateHeld, updateBeside);
+    if (!words.acts || next === now) return next;
+    // One that lost its tick so waits for a look again, and is counted.
+    return next.map((row, i) =>
+      now[i]!.ticked && !row.ticked
+        ? { ...row, doubt: row.doubt ?? ("unsure" as const), checked: false }
+        : row,
+    );
+  };
+  /** These rows with their ticks given on what they say now. */
+  const seeing = (now: ReviewRow<Key>[], ids: readonly number[]) =>
+    words.acts
+      ? now.map((row) => (ids.includes(row.id) ? { ...row, seen: updateSaid(row, now) ?? undefined } : row))
+      : now;
+  const [opened] = useState(() => settle(kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
+  const [rows, setRows] = useState(opened);
+  const settled = settle(rows);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
   const [stood] = useState(
@@ -734,6 +758,8 @@ export function ScanReview<Key extends string>({
       }, now),
     );
   };
+  /** Whether a row's tick only adds: "Tick all" takes no other. */
+  const adds = (row: ReviewRow<Key>) => actOf(row, rows) === null;
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
@@ -781,6 +807,15 @@ export function ScanReview<Key extends string>({
     setRows((now) => withBoxes(now, held));
     hold(null);
   };
+  /** Whether a row does something else to what the group has than it did before. */
+  const turned = (id: number, before: readonly ReviewRow<Key>[], after: readonly ReviewRow<Key>[]) => {
+    const said = (all: readonly ReviewRow<Key>[]) => {
+      const row = all.find((each) => each.id === id);
+      return row ? actOf(row, all) : null;
+    };
+    const now = said(after);
+    return now !== null && now !== said(before);
+  };
   /** A tap on a row's line: that row opens, the cursor in the box tapped; another open one closes, kept. */
   const openRow = (id: number, focus: Key) => {
     const held = openNow.current;
@@ -799,7 +834,21 @@ export function ScanReview<Key extends string>({
   const done = () => {
     const held = openNow.current;
     if (!held) return;
-    const after = doneRow(withBoxes(latest.current, held), held.id, rules);
+    const boxed = withBoxes(latest.current, held);
+    // Typed into another act on what the group has: the row closes on what it says now, and waits for the
+    // person's tick. A choice picked from a list said it at once, in the open row.
+    const before = latest.current.find((row) => row.id === held.id);
+    const typed = fields.some(
+      (field) =>
+        held.draft[field.key] !== undefined &&
+        held.draft[field.key]!.trim() !== (before?.values[field.key] ?? "") &&
+        !optionsOf(field, before?.values ?? {}),
+    );
+    if (typed && turned(held.id, latest.current, boxed)) {
+      setRows(boxed);
+      return hold(null);
+    }
+    const after = seeing(doneRow(boxed, held.id, rules), [held.id]);
     setRows(after);
     const at = order.doubted.indexOf(held.id);
     const next =
@@ -833,13 +882,18 @@ export function ScanReview<Key extends string>({
   };
   const submit = async () => {
     const updating = latest.current.filter((row) => row.ticked).map((row) => row.id);
+    const [box, before] = [openNow.current, latest.current];
     // A box still open keeps what it holds first, and at once.
     flushSync(close);
     // An update is written only as the person saw it and then ticked it: where what the box held (or anything
     // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
     // is saved until Save is pressed again.
-    const weighed = settleUpdates(latest.current, updateSaid, updateHeld, updateBeside);
-    const fell = updating.find((id) => !weighed.find((each) => each.id === id)?.ticked);
+    const weighed = settle(latest.current);
+    const unticked = (id: number) => !weighed.find((each) => each.id === id)?.ticked;
+    const fell =
+      updating.find(unticked) ??
+      // Nor is a row left out unsaid that its open box just made one that changes what the group has.
+      (box && turned(box.id, before, weighed) && unticked(box.id) ? box.id : undefined);
     if (fell !== undefined) {
       if (weighed !== latest.current) setRows(weighed);
       return setRefused({ message: t("review.updateChanged"), row: fell });
@@ -906,7 +960,10 @@ export function ScanReview<Key extends string>({
       refused?.row === row.id ? refused.message : nudged === row.id ? t("review.pickDay") : undefined;
     /** What the row's update says as it is drawn: a tap on it means this, or nothing. */
     const drawn = updateSaid(row, rows);
-    if (open?.id === row.id)
+    if (open?.id === row.id) {
+      // What it would do to what the group has, by what its boxes hold.
+      const boxedRows = words.acts ? withBoxes(rows, open) : [];
+      const boxed = boxedRows.find((each) => each.id === row.id);
       return (
         <OpenRow
           key={row.id}
@@ -918,11 +975,13 @@ export function ScanReview<Key extends string>({
           held={open}
           tag={tag}
           error={error}
+          note={boxed && words.note?.(boxed, boxedRows)}
           onDraft={(key, value) => hold({ ...open, draft: { ...open.draft, [key]: value } })}
           onDone={done}
           onBack={() => hold(null)}
         />
       );
+    }
     const Item = compact ? CompactItem : ReviewItem;
     return (
       <Item
@@ -935,6 +994,7 @@ export function ScanReview<Key extends string>({
         one={one}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
+        note={words.note?.(row, rows)}
         onAs={() => {
           flushSync(close);
           const now = latest.current.find((each) => each.id === row.id);
@@ -990,7 +1050,7 @@ export function ScanReview<Key extends string>({
           if (update && beside !== null && !now.ticked)
             return setRows((all) => tickNew(all, row.id, rules, beside));
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
-          setRows((all) => tickRow(all, row.id, rules));
+          setRows((all) => seeing(tickRow(all, row.id, rules), [row.id]));
         }}
       />
     );
@@ -1248,12 +1308,12 @@ export function ScanReview<Key extends string>({
                 {whole && (
                   <TickAll
                     rows={section.plain}
-                    all={tickAllOf(section.plain, rules, whole.tickFrom)}
+                    all={tickAllOf(section.plain.filter(adds), rules, whole.tickFrom)}
                     disabled={saving}
                     onTick={(ids, on) => {
                       flushSync(close);
                       const named = latest.current.filter((row) => ids.includes(row.id));
-                      const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
+                      const taken = on ? (tickAllOf(named.filter(adds), rules, 1)?.ids ?? []) : ids;
                       setRows((now) => tickRows(now, taken, on));
                       return taken;
                     }}
@@ -1488,7 +1548,10 @@ export function ScanReview<Key extends string>({
                     ? update.label
                     : t("review.done")
                   : chosen.length
-                    ? words.add(chosen.length, chosen.filter((row) => row.as === "update").length)
+                    ? words.add(
+                        chosen.length,
+                        chosen.filter((row) => row.as === "update" || actOf(row, rows) !== null).length,
+                      )
                     : (saveNone ?? t(allHere ? "review.done" : "review.save"))}
               </Button>
             </div>
@@ -1591,6 +1654,8 @@ type ItemProps<Key extends string> = {
   update?: ReviewRowUpdate<Key> | null;
   /** "Add as a new one", and back ("Update the one you have"). */
   onAs?: () => void;
+  /** What saving it will do beyond its fields (`ReviewWords.note`). */
+  note?: ReactNode;
 };
 
 /**
@@ -1681,11 +1746,11 @@ function ReviewItem<Key extends string>({
   onTick,
   update: listed,
   onAs,
+  note,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const name = words.summary(row.values);
   const tickable = canTick(row, rules);
-  const note = words.note?.(row);
   /** A list's row that stands as an update of the entry the group has, until it is taken as a new one. */
   const standing = !one && !!listed?.changes.length && row.as !== "new";
   /** One with nothing new: it only says so, until it is taken as a new one. */
@@ -1906,9 +1971,9 @@ function ReviewItem<Key extends string>({
           </p>
         )}
         {note && (
-          <p className="text-sm" data-scan-note="">
+          <div className="text-sm" data-scan-note="">
             {note}
-          </p>
+          </div>
         )}
         {/* A different strength may be a second medicine taken as well: the row can be added instead, and
             turned back. One with nothing new, once taken as new, is only unticked again. */}
@@ -1968,6 +2033,7 @@ function CompactItem<Key extends string>({
   onSettle,
   onEdit,
   onTick,
+  note,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const tickable = canTick(row, rules);
@@ -1981,7 +2047,6 @@ function CompactItem<Key extends string>({
   // The first value in doubt is the one asked about; answered, the next is.
   const asked = shown.find(doubted);
   const ask = asked ? words.ask?.(asked.key, row.values) : null;
-  const note = words.note?.(row);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
@@ -2133,9 +2198,9 @@ function CompactItem<Key extends string>({
           <Badges badges={badgesOf(row, tickable, !!asked || !!tagDoubt, false, !!aside, words, t)} />
         </div>
         {note && (
-          <p className="pb-1 text-sm" data-scan-note="">
+          <div className="pb-1 text-sm" data-scan-note="">
             {note}
-          </p>
+          </div>
         )}
         {/* A row that reads clearly keeps its printed line for the tap that opens it. */}
         {look && (
@@ -2164,10 +2229,11 @@ function OpenRow<Key extends string>({
   held,
   tag,
   error,
+  note,
   onDraft,
   onDone,
   onBack,
-}: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error"> & {
+}: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error" | "note"> & {
   held: Open<Key>;
   onDraft: (key: Key, value: string) => void;
   onDone: () => void;
@@ -2381,6 +2447,11 @@ function OpenRow<Key extends string>({
           );
         })}
       </div>
+      {note && (
+        <div role="status" className="pt-3 text-sm" data-scan-note="">
+          {note}
+        </div>
+      )}
       <div className="flex justify-end gap-2 pt-3">
         {changed && (
           <Button variant="ghost" data-scan-back="" onClick={onBack}>
