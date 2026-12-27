@@ -245,12 +245,35 @@ const NOTE_WORDS = set(
     "hermano equivocado mensaje llamar llame vacaciones hasta desde instead closed replaced avoid ya " +
     "nunca jamas dejo jubilado jubilada antes cerrado",
 );
-/** What a card says to its reader, or of itself: words that make running words a slogan. */
+/** What makes running words a slogan's: said to the reader, or in praise. */
 const SLOGAN_MARK = set(
-  "your yours every everyone caring better best quality trusted compassionate gentle healthy healthier " +
-    "smile smiles excellence dedicated commitment committed " +
-    "nuestro nuestra nuestros nuestras cuidamos cuidando calidad sonrisa sonrisas juntos",
+  "your every everyone caring better best quality trusted compassionate gentle healthy healthier smile smiles " +
+    "excellence dedicated commitment committed nuestra nuestro su sus cuidamos cuidando calidad sonrisa sonrisas",
 );
+/**
+ * Every word a slogan may be made of. One word more, and the line may tell something ("Your visits are now at the
+ * annex", "best reached by pager"): so none here says when, where, how to reach someone, or what changed.
+ */
+const SLOGAN_WORD = set(
+  [...SLOGAN_MARK].join(" ") +
+    " a an the of for to and in at with from helping door side our you we us is are that comes close home family families " +
+    "care health wellness life lives living heart hearts beat mind body bones joints skin vision sight eyes hearing " +
+    "teeth child children kids women men people person patient patients community neighbors generation generations " +
+    "focus first always partner partners passion priority mission promise trust hope healing comfort kindness " +
+    "compassion respect dignity attention steps step stage age ages day modern expert experts experienced personal " +
+    "personalized whole great good kind strong stronger brighter happy happier longer medicine treatment " +
+    "de del la el los las y e para con cuidado salud vida familia familias corazon mente cuerpo pacientes paciente " +
+    "ninos mujeres compromiso confianza bienestar atencion siempre primero cada",
+);
+/** Positively a slogan: made of a slogan's words and a specialty's, and nothing else. */
+const isPlainSlogan = (text: string) => {
+  const said = words(text.replace(/['’]s?\b/g, ""));
+  return (
+    isSlogan(text) &&
+    said.some((word) => SLOGAN_MARK.has(word)) &&
+    said.every((word) => SLOGAN_WORD.has(word) || SPECIALTY_PARTS.has(word))
+  );
+};
 /** Running words: lower case after the first, and no number. */
 const isRunning = (text: string) => {
   const printed = text.trim().split(/\s+/);
@@ -280,7 +303,8 @@ const STREET_WORD_TOO =
 /** A number that counts time, and the small words of a sentence. */
 const COUNTS_TIME =
   /^\d{1,6}\s*(?:am|pm|a\.m|p\.m|years?|yrs?|months?|weeks?|days?|hours?|hrs?|minutes?|anos?|meses|semanas?|dias?|horas?)\b/;
-const IN_SENTENCE = /\s(?:of|in|on|at|to|for|with|and|by|from|a|an|our|your|en|para|con|y|su)\s/;
+const IN_SENTENCE =
+  /\s(?:of|in|on|at|to|for|with|and|by|from|across|throughout|near|a|an|our|your|en|para|con|y|su)\s/;
 const UNIT_WORD = String.raw`(?:suite|ste|unit|apt|apartment|floor|fl|room|rm|bldg|building|piso|oficina|local|depto|int)`;
 /** A floor or a part of a building said in words, or by a word that needs its number: "Second Floor", "Tower B". */
 const UNIT_SAID =
@@ -474,12 +498,17 @@ const JOB_ENDING = set(
 /** Words of a post or a membership: a line with one is about the person, and never a place. */
 const POST_WORD = set(
   "professor professors profesor profesora fellow fellowship member membership chair chairman chairwoman chairperson " +
-    "vice lecturer faculty dean diplomate miembro catedratico catedratica jefe jefa",
+    "vice lecturer faculty dean diplomate chief director directora jefa jefe miembro catedratico catedratica",
 );
 /** Parts and complaints a narrower specialty names: "Breast Oncology", "Hand Surgery". */
 const NARROWER = set(
-  "breast hand hip knee foot ankle spine shoulder joint head neck skin eye ear nose throat heart brain sleep pain " +
-    "addiction trauma cataract retina cornea glaucoma headache stroke epilepsy movement memory",
+  "breast hand hip knee foot ankle spine spinal shoulder joint head neck skin eye ear nose throat heart brain sleep pain " +
+    "addiction trauma cataract retina retinal cornea glaucoma headache stroke epilepsy movement memory " +
+    "robotic bariatric colorectal gynecologic laparoscopic endovascular endoscopic congenital developmental structural " +
+    "invasive minimally noninvasive obesity weight travel hospital occupational preventative lifestyle aquatic " +
+    "vestibular pelvic hepatic renal biliary pancreatic urologic obstetric cutaneous mohs aesthetic perinatal " +
+    "adolescents infant school forensic consultation direct concierge virtual urgent section division department " +
+    "laparoscopica robotica bariatrica pediatrica preventiva deportiva estetica digestiva mano columna",
 );
 /** What the jobs we know are about: "Discharge Planning Coordinator", "Office Manager". */
 const JOB_WORD = set(
@@ -533,7 +562,10 @@ const isPlainSpecialty = (text: string) => {
   );
 };
 
-/** "Lakeside Neurology" under "Neurology": the specialty said again with a name of its own is a practice's. */
+/**
+ * "Lakeside Neurology" under "Neurology": the specialty said again with a word that is in no list of ours, so it may
+ * be a practice's own name. A guess: `unproven` marks it.
+ */
 const isPracticeOf = (text: string, specialty: string) => {
   const said = words(text);
   const stems = words(specialty).flatMap((word) => (word.length >= 5 ? [word.slice(0, 5)] : []));
@@ -726,6 +758,36 @@ function personOf(text: string): Person | null {
   return { name, proven: titled || credentialed, rest };
 }
 
+/** "Lakeside Primary Care", "Juniper Hollow Family Medicine": a name of its own before what only a practice is called. */
+const isProvenPractice = (name: string) => {
+  if (placeOf(name)) return true;
+  const own =
+    /^(.+) (?:(?:primary|eye|skin|senior|home) care|family (?:medicine|practice|care|health))$/.exec(
+      words(name).join(" "),
+    )?.[1];
+  return (
+    !!own &&
+    own.split(" ").every((word) => !isTitleWord(word) && !NARROWER.has(word) && !SLOGAN_WORD.has(word)) &&
+    !/(?:ate|ing|ed|ive|ent)$/.test(own.split(" ")[0]!)
+  );
+};
+/** An email whose first half holds a part of their name. */
+const isTheirEmail = (email: string, name = "") =>
+  bareContactName(name)
+    .split(" ")
+    .some((word) => word.length > 2 && fold(email.split("@")[0]!).includes(word));
+/** What a practice calls its own mailbox. */
+const SHARED_MAILBOX =
+  /^(?:info|hello|hola|contact|contacto|office|oficina|admin|care|team|clinic|clinica|front.?desk|reception|recepcion|appointments?|citas|scheduling|mail|email|correo|support|help|questions|ask|welcome|dr|doctor|doctora)\b/;
+/** On a card an email is theirs: with their name, the practice's shared one, or one called as the practice is. */
+const isCardEmail = ({ email = "", name, placeName = "" }: Reading<ContactField>["values"]) => {
+  const box = fold(email.split("@")[0]!);
+  return (
+    isTheirEmail(email, name) ||
+    SHARED_MAILBOX.test(box) ||
+    words(placeName).some((word) => word.length > 3 && box.includes(word))
+  );
+};
 /** Letters after a name that no list has, whichever they are: "RN, ICU" may be where they work. */
 const hasUnknownLetters = (name: string) => {
   const all = name.split(new RegExp(`${PARTS}|\\s+`, "u")).filter(Boolean);
@@ -745,14 +807,28 @@ const unproven = (
   values: Reading<ContactField>["values"],
   address: readonly string[],
   rows: readonly PageRow[],
+  /** A label or a table's column says it is the place. */
+  placeSaid: boolean,
 ): ContactField[] => [
   ...(hasUnknownLetters(values.name ?? "") ? (["name"] as const) : []),
   ...(values.specialty?.split(", ").some(isGuessedTitle) ? (["specialty"] as const) : []),
-  ...(values.placeName && words(values.placeName).some((word) => POST_WORD.has(word))
+  ...(values.placeName &&
+  (words(values.placeName).some((word) => POST_WORD.has(word)) ||
+    (!placeSaid && !isProvenPractice(values.placeName)))
     ? (["placeName"] as const)
     : []),
-  // Two streets are two places, whatever stands between them.
-  ...(address.filter(isStreet).length > 1 ? (["address"] as const) : []),
+  // Two streets are two places, whatever stands between them; and a street of a word a sentence has too ("5 Star Rated
+  // Park") is one for sure only with its town.
+  ...(address.filter(isStreet).length > 1 ||
+  address.some(
+    (line) =>
+      isStreet(line) &&
+      !STREET_WORD.test(fold(line)) &&
+      /^\d/.test(line) &&
+      !address.some((one) => isCity(one) || HAS_TOWN.test(one)),
+  )
+    ? (["address"] as const)
+    : []),
   // "Fax" on a line of its own: a number that has no word may be the fax's.
   ...(values.phone2 && !values.phone2Label && rows.some((row) => FAX_ALONE.test(row.text))
     ? (["phone2"] as const)
@@ -776,7 +852,7 @@ const isAccounted = (text: string, values: Reading<ContactField>["values"]) => {
     const label = labelOf(part);
     if (isTaken(part) || emailOf(part) || UNREAD.test(fold(part)) || FAX_ALONE.test(part)) return false;
     if (label && (UNREAD_LABEL.test(label.label) || isTaken(label.rest))) return false;
-    if (isSlogan(part) && words(part).some((word) => SLOGAN_MARK.has(word))) return false;
+    if (isPlainSlogan(part)) return false;
     const phones = phonesIn(part, true);
     const rest = words(withoutPhones(part, phones).replace(EMAIL, " ").replace(WEBSITE, " "));
     if (!rest.length) return false;
@@ -920,7 +996,7 @@ function practiceIn(lines: readonly string[]): { name: string; unsure: boolean }
   if (!lines.length || lines.length > 3) return null;
   const name = lines.join(" ");
   if (placeOf(name)) return { name, unsure: false };
-  const own = words(name).some((word) => !isTitleWord(word));
+  const own = words(name).some((word) => !isTitleWord(word) && !NARROWER.has(word));
   if (!own || name.length > 80) return null;
   const field =
     words(name).some((word) => SPECIALTY_PARTS.has(word)) && !WORKER_ENDING.test(words(name).at(-1)!);
@@ -1019,12 +1095,21 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   return [{ ...place, source: `${lost}\n${place.source}`, doubt: place.doubt ?? "unsure" }];
 }
 
+/** A place that covers both: a row joined of two leaves no gap where the second stood. */
+const covering = (one: PageRow["place"], two: PageRow["place"]) => ({
+  ...one,
+  left: Math.min(one.left, two.left),
+  top: Math.min(one.top, two.top),
+  right: Math.max(one.right, two.right),
+  bottom: Math.max(one.bottom, two.bottom),
+});
 /** Numbers side by side with their labels side by side over them, or under: each read with its own. */
 function captioned(rows: readonly PageRow[]): PageRow[] {
+  const isNumberCell = (text: string) => DIGITS_ALONE.test(text) && phonesIn(text).length === 1;
+  const isLabelCell = (text: string) =>
+    /\p{L}/u.test(text) && (onlyPhoneWords(text) || isFormLabel(words(text).join(" ")));
   const numbers = (row?: PageRow) =>
-    !!row &&
-    row.cells.length > 1 &&
-    row.cells.every(({ text }) => DIGITS_ALONE.test(text) && phonesIn(text).length === 1);
+    !!row && row.cells.length > 1 && row.cells.every(({ text }) => isNumberCell(text));
   const labels = (row?: PageRow) =>
     !!row &&
     row.cells.length > 1 &&
@@ -1039,6 +1124,20 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
   const joined: PageRow[] = [];
   for (let i = 0; i < rows.length; i++) {
     const [row, next] = [rows[i]!, rows[i + 1]];
+    // "555-0100 | Office": each label in a cell of its own, right of its number.
+    if (
+      row.cells.length % 2 === 0 &&
+      row.cells.every(({ text }, k) => (k % 2 ? isLabelCell(text) : isNumberCell(text)))
+    ) {
+      const at = row.cells.flatMap((_, k) => (k % 2 ? [] : [k]));
+      const cells = at.map((k) => ({
+        ...row.cells[k]!,
+        text: `${row.cells[k + 1]!.text.replace(/[\s:：]+$/, "")}: ${row.cells[k]!.text}`,
+      }));
+      const places = at.map((k) => covering(row.places[k]!, row.places[k + 1]!));
+      joined.push({ ...row, cells, places, text: cells.map(({ text }) => text).join(" ") });
+      continue;
+    }
     // "555-0100 / Phone / 555-0199 / Fax", a line each: the labels stand under, where none stands over the first.
     if (number(row) && !label(rows[i - 1])) {
       let end = i;
@@ -1048,7 +1147,14 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
       if (end > i && !lone && !number(rows[end])) {
         for (; i < end; i += 2) {
           const text = `${rows[i + 1]!.text.replace(/[\s:：]+$/, "")}: ${rows[i]!.text}`;
-          joined.push({ ...rows[i]!, cells: [{ ...rows[i]!.cells[0]!, text }], text });
+          const place = covering(rows[i]!.place, rows[i + 1]!.place);
+          joined.push({
+            ...rows[i]!,
+            cells: [{ ...rows[i]!.cells[0]!, text }],
+            text,
+            place,
+            places: [place],
+          });
         }
         i--;
         continue;
@@ -1064,7 +1170,13 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
       ...cell,
       text: `${said.cells[k]!.text.replace(/[\s:：]+$/, "")}: ${cell.text}`,
     }));
-    joined.push({ ...numbered, cells, text: cells.map(({ text }) => text).join(" ") });
+    joined.push({
+      ...numbered,
+      cells,
+      text: cells.map(({ text }) => text).join(" "),
+      place: covering(row.place, next.place),
+      places: row.places.map((place, k) => covering(place, next.places[k]!)),
+    });
     i++;
   }
   return joined;
@@ -1248,6 +1360,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const faxAt = faxReader();
     /** The line before was a number's label alone, with no colon ("Front desk"). */
     let labelNext = "";
+    let placeSaid = false;
+    /** The step at which a number stood alone, under no word. */
+    let aloneAt = -2;
+    /** A word stood between two numbers, either's. */
+    let vague = false;
+    let between = false;
     /** A number under a label that doesn't say whose it is: the phone only where no other is read. */
     let stray: string | undefined;
     /** Nothing but numbers has stood since the first phone: the next one is beside it. */
@@ -1346,6 +1464,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         const said = words(lead);
         return (
           said.length <= 3 &&
+          !lead.match(EMAIL) &&
+          !lead.match(WEBSITE) &&
           !personOf(lead) &&
           !PERSON_LABEL.test(said.join(" ")) &&
           !UNREAD_LABEL.test(said.join(" ")) &&
@@ -1515,6 +1635,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         return;
       }
       const overIt = /\p{L}/u.test(line) ? "" : labelNext;
+      if (overIt && between && phonesIn(line, true).length) vague = true;
+      if (!overIt && DIGITS_ALONE.test(line) && phonesIn(line).length) aloneAt = step + 1;
       labelNext = "";
       step++;
       const wasOpen = addressOpen;
@@ -1529,7 +1651,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         addressOpen = true;
         return street(line, at);
       }
-      if (column === "place") return person ? worksAt(placeOf(line)?.name ?? line) : undefined;
+      if (column === "place") {
+        placeSaid = true;
+        return person ? worksAt(placeOf(line)?.name ?? line) : undefined;
+      }
       if (column === "name") return left(line);
 
       if (card && cardNumbers(line, at)) return;
@@ -1568,6 +1693,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           return street(label.rest, at);
         }
         if (PLACE_LABEL.test(label.label)) {
+          placeSaid = true;
           if (!label.rest) return;
           return isStreet(label.rest) ? street(label.rest, at) : person ? worksAt(label.rest) : left(line);
         }
@@ -1617,6 +1743,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         return street(line, at);
       }
       if (onlyPhoneWords(line)) {
+        // Right under a number that has no word, it may be that one's, or the next one's.
+        between = aloneAt === step - 1;
         labelNext = line;
         return;
       }
@@ -1632,15 +1760,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         if (before) return void loose.push({ said: line, step });
         return worksAt(place.name);
       }
-      const slogan = !phones.length && isSlogan(line);
       // On a page of several, running words may be how to reach someone: a doubt, whatever they say.
       // Nor is one over a further number with no label of its own: it may say whose that is ("Meals on wheels").
       // On a card they pass only where they read as a slogan: any others may be a title, a place or a note.
-      const passes =
-        slogan &&
-        !!card &&
-        !(numbers.length > 0 && overNumber) &&
-        words(line).some((word) => SLOGAN_MARK.has(word));
+      const passes = !phones.length && !!card && !(numbers.length > 0 && overNumber) && isPlainSlogan(line);
       const named = isSpecialty(line);
       const plainly = !isRunning(line) || isPlainSpecialty(line);
       if (named && (plainly || maybeSpecialty(line))) {
@@ -1649,7 +1772,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         const over = saidAt === step - 1 && values.specialty;
         const plain = line.replace(/[\s,;:–—-]+$/, "");
         if (before && values.specialty && isNameLine(line)) return void loose.push({ said: line, step });
-        if (over && person && !values.placeName && reachedAt < 0 && isPracticeOf(plain, over))
+        // (On a page of several it stays more of what they do: only a card prints its practice so.)
+        if (card && over && person && !values.placeName && reachedAt < 0 && isPracticeOf(plain, over))
           return worksAt(plain);
         // "Lakeside Primary Care" under "Family Medicine": more of what they do, or where. Shown with it, unsure.
         if (
@@ -1708,7 +1832,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       });
       // A specialty alone over the name is what they do.
       for (const [line = "", ...more] of runs)
-        if (!values.specialty && !more.length && isSpecialty(line) && words(line).every(isTitleWord))
+        if (
+          !values.specialty &&
+          !more.length &&
+          isSpecialty(line) &&
+          words(line).every((word) => isTitleWord(word) || NARROWER.has(word))
+        )
           values.specialty = line.trim();
       // The lines under the name nobody took, those that stand together as one.
       const under: string[][] = [];
@@ -1823,7 +1952,9 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     if (stray && !values.phone) values.phone = stray;
 
     if (card && rows.some((row) => !dropped.has(row) && !isAccountedRow(row, values))) unsure = true;
-    if (person) for (const key of unproven(values, address, entry)) unsureOf.add(key);
+    if (vague) for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
+    if (card && values.email && !isCardEmail(values)) unsureOf.add("email");
+    if (person) for (const key of unproven(values, address, entry, placeSaid)) unsureOf.add(key);
 
     // A name with nothing beside it may be one a page only mentions.
     const bare = !values.phone && !values.email && !values.address && !values.specialty && !values.placeName;
@@ -1889,24 +2020,24 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     parts = [{ entry: all }];
     order.splice(0, order.length, { ...row, listed: false });
   }
-  // An email that ends a page of several may be the page's own: the last contact's only where it holds their name.
-  const lastOne = order.at(-1);
-  const ends = emailOf(rows.at(-1)?.text ?? "");
-  if (lastOne && ends && people.length > 1 && lastOne.reading.values.email === ends) {
-    const { name = "" } = lastOne.reading.values;
-    const theirOwn = fold(ends.split("@")[0]!);
-    if (
-      !bareContactName(name)
-        .split(" ")
-        .some((word) => word.length > 2 && theirOwn.includes(word))
-    )
-      order[order.length - 1] = {
-        ...lastOne,
-        reading: { ...lastOne.reading, unsure: [...lastOne.reading.unsure, "email"] },
-        ...(!lastOne.doubt && { byField: true as const }),
+  // On a page of several an email is theirs for sure only where it holds their name, or where each stands under its
+  // own person: one over the first name or at the foot may belong to the page, or to the next one down.
+  const mails = rows.flatMap((row) => emailOf(row.text) ?? []);
+  const before = rows.slice(0, rows.indexOf(people[0]?.first ?? rows[0]!)).some((row) => emailOf(row.text));
+  const foot = emailOf(rows.at(-1)?.text ?? "");
+  if (people.length > 1 && mails.length)
+    order.forEach((row, i) => {
+      const { email, name } = row?.reading.values ?? {};
+      if (!row || !email || isTheirEmail(email, name)) return;
+      const others = people.some((one) => isTheirEmail(email, one.row.reading.values.name));
+      if (!before && email !== foot && !others) return;
+      order[i] = {
+        ...row,
+        reading: { ...row.reading, unsure: [...row.reading.unsure, "email"] },
+        ...(!row.doubt && { byField: true as const }),
         doubt: "unsure",
       };
-  }
+    });
   /** Where each part's row went in `found`; -1 for a part that is no entry's. */
   const foundAt: number[] = [];
   // A card prints the practice over its one person: a place with nothing but its name, right over a person

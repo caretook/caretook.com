@@ -597,7 +597,7 @@ describe("a contact's lines", () => {
       ["Physical Therapist", "Maple Physical Therapy"],
     ] as const)
       expect(rowsOf(card(title, ...practice))).toMatchObject([{ doubt: "unsure" }]);
-    // In one column the same practice keeps its tick.
+    // In one column too.
     const [column] = rowsOf(
       typed(
         "Robin Placeholder, MD",
@@ -607,8 +607,10 @@ describe("a contact's lines", () => {
         "Faketown, EX 00001",
       ),
     );
-    expect(column).toMatchObject({ reading: { values: { placeName: "Maple Neurology" } } });
-    expect(column).not.toHaveProperty("doubt");
+    // (Shown, and marked: "Robotic Surgery" under "Surgery" is written the same way and is no practice.)
+    expect(column).toMatchObject({
+      reading: { values: { placeName: "Maple Neurology" }, unsure: ["placeName"] },
+    });
   });
 
   it("reads a card's person whose letters stand on the line under the name, and never loses one in silence", () => {
@@ -968,10 +970,79 @@ describe("a contact's lines", () => {
     expect(rowsOf(typed(...page, "joak@maple.example")).at(-1)?.doubt).toBeUndefined();
   });
 
+  it("loses no address under a number whose label stands under it, on a page of several", () => {
+    const rows = rowsOf(
+      typed(
+        ...["Mira Lark, MD", "Cardiology", "555-555-0100", "Office", "12 Oak Street", "Faketown, EX 00012"],
+        ...["Jon Oak, MD", "Neurology", "555-555-0101", "Office", "40 Elm Street", "Marrow, EX 00063"],
+      ),
+    );
+    expect(rows.map(({ reading: { values } }) => values.address)).toEqual([
+      "12 Oak Street\nFaketown, EX 00012",
+      "40 Elm Street\nMarrow, EX 00063",
+    ]);
+  });
+
+  it("gives a number the label beside it, and marks both where a label stands between two", () => {
+    const card = (label: string) =>
+      rowsOf([
+        at(0, 0, "Mira Lark, MD"),
+        at(0, 1, "Cardiology"),
+        at(0, 2, "555-555-0100"),
+        at(300, 2, "Office"),
+        at(0, 3, "555-555-0110"),
+        at(300, 3, label),
+      ])[0]?.reading.values;
+    expect(card("Mobile")).toMatchObject({
+      phoneLabel: "Office",
+      phone2: "555-555-0110",
+      phone2Label: "Mobile",
+    });
+    expect(card("Fax")?.phone2).toBeUndefined();
+    const [row] = rowsOf(
+      typed("Mira Lark, MD", "Cardiology", "555-555-0100", "Office", "555-555-0190", "Fax", "555-555-0110"),
+    );
+    expect(row?.reading.unsure).toEqual(expect.arrayContaining(["phone", "phone2"]));
+  });
+
+  it("marks a card's email that names someone else, and no shared one", () => {
+    const email = (said: string) => one("Mira Lark, MD", "Cardiology", "555-555-0100", said)[0]?.doubt;
+    expect(email("ana@maple.example")).toBe("unsure");
+    for (const said of ["mlark@maple.example", "info@maple.example"]) expect(email(said), said).toBeNull();
+  });
+
+  it("lets a slogan pass only where every word is a slogan's", () => {
+    const doubt = (line: string) => one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.doubt;
+    for (const line of ["Caring for every beat", "Better care for your family", "Compassion at your door"])
+      expect(doubt(line), line).toBeNull();
+    for (const line of [
+      "dedicated line for refills",
+      "best reached by pager",
+      "Your visits are now at the annex",
+      "please confirm your visit a day ahead",
+    ])
+      expect(doubt(line), line).toBe("unsure");
+  });
+
+  it("marks an email over the first name of a page of several, unless it holds the name", () => {
+    const rows = rowsOf(
+      typed(
+        "mira@maple.example",
+        "Mira Lark, MD",
+        "Cardiology",
+        "jon@maple.example",
+        "Jon Oak, MD",
+        "555-555-0101",
+      ),
+    );
+    expect(rows[0]?.reading.unsure).toContain("email");
+  });
+
   it("takes a post or a narrower specialty for no practice, and a practice's email for no contact", () => {
     for (const [first, second] of [
       ["Cardiology", "Assistant Professor of Cardiology"],
       ["Oncology", "Breast Oncology"],
+      ["General Surgery", "Robotic Surgery"],
     ] as const)
       expect(one("Mira Lark, MD", first, second, "Office 555-555-0100")).toMatchObject([
         { values: { specialty: `${first}, ${second}` }, doubt: null },
