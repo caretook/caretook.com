@@ -28,7 +28,7 @@ import { recordAction } from "~/lib/app-shell/recentActions";
 import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { acceptListed, sameMedication } from "~/lib/medications/scannedMedications";
+import { acceptListed, sameMedication, strengthKey } from "~/lib/medications/scannedMedications";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
   actsOf,
@@ -38,7 +38,9 @@ import {
   homeAct,
   HOSPITAL_TAG,
   paperChecked,
+  pickOf,
   tickedOf,
+  waitsForPick,
 } from "~/lib/paperwork/paperCheck";
 import { planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
@@ -209,13 +211,13 @@ export function PaperReview({
     // A moment short of its day or time logs nothing: it is given whole, or taken out.
     holds: (key, values) =>
       key === "which"
-        ? homeAct(values, medications, same)?.act === "pick"
+        ? waitsForPick(values, medications, same)
         : key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
     // tick, so it waits for their look again.
     edited: (values, key) => {
       const act = homeAct(values, medications, same);
-      if (act?.act === "pick") return { values, unsure: ["which"] };
+      if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
       if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
         return { values, unsure: ["times"] };
       return { values, unsure: key !== "which" && actsOnGroup(act) ? [key] : [] };
@@ -253,8 +255,15 @@ export function PaperReview({
     </>
   );
   /** What ticking a home row does, where it is more than adding it. */
-  const homeNote = (act: PaperAct): ReactNode => {
-    if (act.act === "stop") return ofOurs(t("paper.stopLine", { day: dayWord(head.day) }));
+  const homeNote = (act: PaperAct, values: CheckValues): ReactNode => {
+    if (act.act === "stop") {
+      const stop = t("paper.stopLine", { day: dayWord(head.day) });
+      const [paper, was] = [values.strength, act.was.strength];
+      // The paper may mean another one than the group has: its dose is said beside theirs.
+      const other = !!strengthKey(paper) && !!strengthKey(was) && strengthKey(paper) !== strengthKey(was);
+      return ofOurs(other ? `${stop}. ${t("paper.stopOther", { paper: paper!, was: was! })}` : stop);
+    }
+    if (act.act === "add" && act.beside) return t("paper.beside", { name: titleOf(act.beside) });
     if (act.act === "change") {
       const { was, now } = act;
       const said = [
@@ -274,13 +283,14 @@ export function PaperReview({
   const note = (row: ReviewRow<CheckField>): ReactNode => {
     if (!isGiven(row.values)) {
       const act = homeAct(row.values, medications, same);
-      return act && homeNote(act);
+      return act && homeNote(act, row.values);
     }
     // Where its doses go hangs on the paper's other rows: those as they opened, with this one as it stands.
     const rows = found.map(({ reading, source }, id) =>
       id === row.id ? { values: row.values, source } : { values: reading.values, source },
     );
     const act = actsOf(rows, medications, same)[row.id];
+    if (act?.act === "pick") return t("paper.pick");
     if (act?.act !== "given") return null;
     const last = act.goesOn && draftOf(row).doses.length > 0;
     const onto = act.onto !== "new" && "id" in act.onto ? titleOf(act.onto.id) : "";
@@ -416,8 +426,7 @@ export function PaperReview({
           key: "which",
           label: t("paper.which"),
           options: (values) => {
-            const act = homeAct({ ...values, which: undefined }, medications, same);
-            const ids = act?.act === "pick" ? act.ids : [];
+            const ids = pickOf(values, medications, same) ?? [];
             return medications
               .filter((one) => ids.includes(one.id))
               .map((one) => ({
@@ -425,7 +434,7 @@ export function PaperReview({
                 label: [one.title, one.directions].filter(Boolean).join(", "),
               }));
           },
-          shows: (values) => homeAct({ ...values, which: undefined }, medications, same)?.act === "pick",
+          shows: (values) => !!pickOf(values, medications, same),
         },
         {
           key: "strength",

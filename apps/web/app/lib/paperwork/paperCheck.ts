@@ -127,6 +127,22 @@ export const homeAct = (
     ? null
     : (paperActs([{ values, source: "" }], medications, picksOf([{ values }]), same)[0] ?? null);
 
+/**
+ * The medications a row may mean where its name is several of them, with its own pick aside: the person says
+ * which. Null for a row that means one, or none.
+ */
+export const pickOf = (
+  values: CheckValues,
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): readonly string[] | null => {
+  const [act] = paperActs([{ values, source: "" }], medications, undefined, same);
+  return act?.act === "pick" ? act.ids : null;
+};
+/** Whether such a row still waits for the person's word. */
+export const waitsForPick = (values: CheckValues, ...group: [readonly PaperMedication[], SameMedicine?]) =>
+  !!pickOf(values, ...group) && !values.which;
+
 /** An act that changes what the group has, or can't yet say which of it: never the app's to tick. */
 export const actsOnGroup = (act: PaperAct | null) =>
   act?.act === "stop" || act?.act === "change" || act?.act === "pick";
@@ -195,8 +211,18 @@ export function checkRows(
     .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
     .map(saidOnce(found))
     .map(printedName)
-    .map((row): ScanRow<CheckField> => {
-      const act = homeAct(row.reading.values, medications, same);
+    .map((row, at): ScanRow<CheckField> => {
+      const act = acts[at]!;
+      // Several share its name, and the medicine's row for home says which: that one is its pick too.
+      if (
+        act.act === "given" &&
+        act.onto !== "new" &&
+        "id" in act.onto &&
+        pickOf(row.reading.values, medications, same)
+      )
+        return { ...row, reading: { ...row.reading, values: { ...row.reading.values, which: act.onto.id } } };
+      // Another form of a medicine the group takes: whether it is in its place, the person says.
+      if (act.act === "add" && act.beside) return { ...row, doubt: row.doubt ?? "unsure" };
       if (!actsOnGroup(act)) return row;
       if (act?.act === "pick")
         return {

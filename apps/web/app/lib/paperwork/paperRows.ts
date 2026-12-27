@@ -28,16 +28,18 @@ export type PaperOnto = { row: number } | { id: string } | "new";
 
 /**
  * What ticking a row does.
- * - `add`: a new medication. `addStopped`: the paper stops a medicine the group doesn't have; ticked, it is
+ * - `add`: a new medication. `beside`: the group has another form of the medicine. `addStopped`: the paper stops a medicine the group doesn't have; ticked, it is
  *   saved as a stopped one.
  * - `here`: the group has it as the paper says it (a stopped one too, where the paper stops it).
  * - `stop`: the group's current one stops; `line`: the paper's printed words.
  * - `change`: the group's current one, at another strength or with other directions, takes the paper's (`now`).
- * - `pick`: several current ones have that name, and nobody knows which the paper means.
+ * - `pick`: several of the group's have that name, and nobody knows which the paper means: current ones, or for
+ *   a given medicine that is none of those, stopped ones.
  * - `given`: its printed doses are logged `onto` a medication. `goesOn`: the medicine is taken at home after.
  */
 export type PaperAct =
-  | { act: "add" | "addStopped" }
+  | { act: "add"; beside?: string }
+  | { act: "addStopped" }
   | { act: "here"; id: string }
   | { act: "stop"; id: string; was: PaperDosing; line: string }
   | { act: "change"; id: string; was: PaperDosing; now: PaperDosing }
@@ -67,9 +69,13 @@ const isAlike = (row: PaperRow, medication: PaperMedication) =>
 
 /**
  * Whether two names are one medicine's. By the names as written (`isSameName`) where nobody has the list of
- * names; the readers' own (`sameMedicine`) also knows a brand for its generic.
+ * names; the readers' own (`sameMedicine`) also knows a brand for its generic. `akin`: two forms of one medicine,
+ * each a medicine of its own ("metoprolol tartrate", "metoprolol succinate").
  */
-export type SameMedicine = (one: string | null | undefined, other: string | null | undefined) => boolean;
+export type SameMedicine = {
+  (one: string | null | undefined, other: string | null | undefined): boolean;
+  akin?: (one: string | null | undefined, other: string | null | undefined) => boolean;
+};
 
 /**
  * Each row's act, in the rows' order, by the group's medications of its name (`same`). `picks`: the
@@ -83,9 +89,12 @@ export function paperActs(
   same: SameMedicine = isSameName,
 ): PaperAct[] {
   const named = (row: PaperRow) => medications.filter((one) => same(one.name, nameOf(row)));
-  /** The current medications a row may mean: the picked one, else every current one of its name. */
+  /** The medications a row may mean: the picked one, else every current one of its name. */
   const currentOf = (row: PaperRow, at: number) => {
-    const current = named(row).filter((one) => one.status === "current");
+    const all = named(row);
+    const own = all.filter((one) => one.status === "current");
+    // A given medicine may be one the group has stopped (a hospital medicine an earlier paper made).
+    const current = own.length || !isGiven(row) ? own : all;
     const picked = current.find((one) => one.id === picks.get(at));
     return picked ? [picked] : current;
   };
@@ -96,7 +105,12 @@ export function paperActs(
     if (!current.length) {
       // A medicine the paper stops and the group has already stopped is as the paper says it.
       const stopped = stops(row) ? named(row)[0] : undefined;
-      return stopped ? { act: "here", id: stopped.id } : { act: stops(row) ? "addStopped" : "add" };
+      if (stopped) return { act: "here", id: stopped.id };
+      if (stops(row)) return { act: "addStopped" };
+      const beside = medications.find(
+        (one) => one.status === "current" && same.akin?.(one.name, nameOf(row)),
+      );
+      return { act: "add", ...(beside && { beside: beside.id }) };
     }
     const changes = row.values.said === "change";
     if (!stops(row) && !changes) {
@@ -127,17 +141,22 @@ export function paperActs(
     // One medicine, one record: a home row that adds it takes its hospital doses.
     const added = alike.find(({ act }) => act === "add" || act === "addStopped");
     if (added) return { act: "given", onto: { row: added.i }, goesOn: added.act === "add" };
-    const pickedAt = [at, ...alike.map(({ i }) => i)].find((i) => picks.has(i)) ?? at;
-    const current = currentOf(row, pickedAt);
-    if (current.length === 1)
-      return {
-        act: "given",
-        onto: { id: current[0]!.id },
-        goesOn: !alike.some(({ other }) => stops(other)),
-      };
-    // One the group has stopped (a hospital medicine an earlier paper made) takes them too: no second copy.
-    const stopped = named(row).filter((one) => one.status !== "current");
-    if (stopped.length === 1) return { act: "given", onto: { id: stopped[0]!.id }, goesOn: false };
-    return { act: "given", onto: "new", goesOn: false };
+    // Else the one its own pick says, or the one the medicine's row for home is judged by.
+    const theirs = alike.flatMap(({ i }) => {
+      const act = home[i];
+      return act && "id" in act ? [act.id] : [];
+    })[0];
+    const meant = currentOf(row, at).filter(
+      (one, _, all) => all.length === 1 || !theirs || one.id === theirs,
+    );
+    const [one, another] = meant;
+    if (!one) return { act: "given", onto: "new", goesOn: false };
+    // Never a copy of its own beside several: the person says which.
+    if (another) return { act: "pick", ids: meant.map(({ id }) => id) };
+    return {
+      act: "given",
+      onto: { id: one.id },
+      goesOn: one.status === "current" && !alike.some(({ other }) => stops(other)),
+    };
   });
 }

@@ -122,8 +122,8 @@ describe("paperActs", () => {
       now: { directions: "1 tablet at bedtime" },
     });
     expect(act("Metoprolol")).toEqual({ act: "pick", ids: ["metoprolol-50", "metoprolol-100"] });
-    // Nobody knows which of two: its hospital doses go to neither.
-    expect(act("Metoprolol", "given")).toEqual({ act: "given", onto: "new", goesOn: false });
+    // Nobody knows which of two: its hospital doses wait for the same word, and make no third.
+    expect(act("Metoprolol", "given")).toEqual({ act: "pick", ids: ["metoprolol-50", "metoprolol-100"] });
     expect(act("Ceftriaxone", "given")).toEqual({ act: "given", onto: "new", goesOn: false });
     // A stopped one of that name takes the doses, never a second stopped copy.
     expect(act("Ondansetron", "given")).toEqual({
@@ -154,6 +154,80 @@ describe("paperActs", () => {
       passes: [],
     });
     expect(paperActs(row, zoloft, undefined, sameMedicine)).toMatchObject([{ act: "stop", id: "zoloft" }]);
+  });
+
+  describe("two forms of one medicine", () => {
+    const { sameMedicine } = medicationReaders({
+      labelWords: { label: (key) => key, value: (_key, value) => value },
+      names: drugNames([
+        ...PAPER_DRUGS,
+        "Metoprolol tartrate (Lopressor)",
+        "Metoprolol succinate (Toprol XL)",
+      ]),
+      passes: [],
+    });
+    const row = (part: "home" | "given", name: string, said?: "stop") => ({
+      values: { part, name, ...(said && { said }) },
+      source: `${part} ${name}`,
+    });
+    const tartrate = medication("tartrate", "Metoprolol tartrate", "25 mg");
+
+    it("are two medicines where each says which it is", () => {
+      expect(sameMedicine("Metoprolol tartrate", "Metoprolol succinate ER")).toBe(false);
+      expect(sameMedicine("Lopressor", "Metoprolol tartrate")).toBe(true);
+      expect(sameMedicine("Metoprolol", "Metoprolol succinate ER")).toBe(true);
+      const rows = [row("home", "Metoprolol tartrate", "stop"), row("home", "Metoprolol succinate")];
+      expect(paperActs(rows, [tartrate], undefined, sameMedicine)).toMatchObject([
+        { act: "stop", id: "tartrate" },
+        { act: "add", beside: "tartrate" },
+      ]);
+    });
+
+    it("the second waits for a look, for it may take the first one's place", () => {
+      const [found] = checkRows(
+        [{ reading: { values: row("home", "Metoprolol succinate").values, unsure: [] }, source: "" }],
+        [tartrate],
+        sameMedicine,
+      );
+      expect(found?.doubt).toBe("unsure");
+    });
+  });
+
+  describe("hospital doses of a medicine the group has more than once", () => {
+    const given = { values: { part: "given", name: "Metoprolol" } as const, source: "given" };
+    const [day, night] = [
+      medication("day", "Metoprolol", "25 mg"),
+      medication("night", "Metoprolol", "50 mg"),
+    ];
+    const old = medication("old", "Metoprolol", "25 mg", "discontinued");
+
+    it("never go to a stopped one where two are current, and wait for the person's word", () => {
+      expect(paperActs([given], [day, night, old])).toEqual([{ act: "pick", ids: ["day", "night"] }]);
+      expect(paperActs([given], [day, night, old], new Map([[0, "night"]]))).toMatchObject([
+        { act: "given", onto: { id: "night" }, goesOn: true },
+      ]);
+    });
+
+    it("wait too where two are stopped, and make no third", () => {
+      const other = { ...old, id: "older" };
+      expect(paperActs([given], [old, other])).toEqual([{ act: "pick", ids: ["old", "older"] }]);
+      expect(paperActs([given], [old, other], new Map([[0, "older"]]))).toEqual([
+        { act: "given", onto: { id: "older" }, goesOn: false },
+      ]);
+    });
+
+    it("go to the one the paper's own row for home is", () => {
+      const home = {
+        values: { part: "home", name: "Metoprolol", strength: "50 mg" } as const,
+        source: "home",
+      };
+      expect(paperActs([home, given], [day, night])[1]).toMatchObject({ onto: { id: "night" } });
+      const rows = checkRows(
+        [home, given].map(({ values, source }) => ({ reading: { values, unsure: [] }, source })),
+        [day, night],
+      );
+      expect(rows[1]).toMatchObject({ reading: { values: { which: "night" }, unsure: [] } });
+    });
   });
 
   it("never offers a medicine the paper stops as a current one", () => {
