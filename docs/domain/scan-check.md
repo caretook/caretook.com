@@ -6,9 +6,19 @@
 
 `StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. An answer may set several values (`values`: a number and its range).
 
+## The three sections
+
+The shape every kind of check is to have (the user, 2026-12-27: "it feels better to see the good before the questions"). ✅ Lab reports (`rowQuestions.sections`); 🟡 lists, contacts and papers, which still put the questions first and `fold` the rows read clearly.
+
+1. **Read clearly:** open, a line each, never folded. Rows that only wait for the page's day stand here too, unticked until it is said.
+2. **To check:** the page's own questions first (its day), then a card a row, then a row that wants a look with no question for it. Amber only here.
+3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
+
+Each has its count, under the title too, where a tap goes to it; an empty one isn't there. A row stays in the section it opened in.
+
 ## A page of rows
 
-`ScanReview`'s `rowQuestions`. A row in doubt stands first, one question at a time (`rowAsks`), and stays in its place once answered.
+`ScanReview`'s `rowQuestions`. A row in doubt asks one question at a time (`rowAsks`), and stays in its place once answered.
 
 - **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
 - **The last answer ticks the row.** Unanswered, it is left out on Save; the foot and the toast say how many.
@@ -16,7 +26,8 @@
 - **"Leave it out"** (`ReviewRow.left`) is a hold like any other (`holdsOf`): only the person's own act on that row lifts it, and its tick asks again where something is still in doubt.
 - **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.
 - **What a group shares is asked once,** never a card a row: the page's day, a date over its rows, lines over the list. Past results ask nothing.
-- `fold`: from four rows read clearly, one line, while something is asked.
+- **A day read whole but in doubt** (`ReviewGroups.confirm`) is one question for every row that has it: a tap says it for them all, "Another day" changes it for them all, and a tap on the answer asks again. A row doubted in nothing else asks nothing of its own; one with another day in doubt is a second question, by its name.
+- `fold` (not with `sections`): from four rows read clearly, one line, while something is asked.
 - **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
 - The foot's count goes to the next thing to look at (`data-scan-look`).
 
@@ -43,4 +54,6 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 - `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or a live scan. **In memory only:** it goes with the line, the check or the person, and is never stored, logged, sent or kept with an entry.
 - A row says which photo it is from (`ScanRow.photo`): a second page adds its own (`growScan`).
-- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long to be read at a phone's width is parted at a gap between words. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); the words' place keeps its size, so nothing moves.
+- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long to be read at a phone's width is parted at a gap between words. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); its place has its size from the start (`placeOf`), so nothing moves.
+- **Cut to be read by a person:** from the photo as taken (`ScanPicture.original`), not the 2,000 px copy that was read, each line at its own height. That photo is decoded once a check, one photo at a time, and let go at once, as its reading did; one the page can't open (a HEIC on Android) is cut from the copy.
+- **A tap on a piece** opens the whole photo at that line (`PhotoFull`, the one photo viewer of every check).

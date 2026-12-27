@@ -1,6 +1,7 @@
 import type { ScanPicture } from "~/lib/scan/scanFound";
 
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { cutPrinted } from "~/lib/scan/rowStrip";
 import { found } from "../../../test/found";
@@ -44,7 +45,7 @@ const photographed = async (): Promise<ScanPicture> => {
 };
 
 function Asked({ pictures, printed }: { pictures?: readonly ScanPicture[]; printed: string }) {
-  const strips = useRowStrips(pictures, () => [{ name: "potassium", printed }]);
+  const pieces = useRowStrips(pictures, () => [{ name: "potassium", printed }]);
   return (
     <StripQuestion
       name="potassium"
@@ -52,9 +53,9 @@ function Asked({ pictures, printed }: { pictures?: readonly ScanPicture[]; print
       asked={{
         ask: "What is the result?",
         label: "Result",
-        quoted: "kept",
+        quoted: true,
         printed,
-        strip: strips.potassium,
+        piece: pieces.potassium,
         answers: [{ value: "4.1" }],
       }}
       value="4.1"
@@ -70,23 +71,80 @@ const answerAt = () => document.querySelector("[data-scan-answer]")!.getBounding
 test("the row's own piece of the photo takes the words' place, and no answer moves", async () => {
   const picture = await photographed();
   const printed = REPORT[1]!.join(" ");
-  const { rerender } = await render(<Asked printed={printed} />);
+  // The photo opens late: its words stand there first, in the piece's own place.
+  let opens = (): void => undefined;
+  const late = new Promise<void>((done) => (opens = done));
+  const real = window.createImageBitmap.bind(window);
+  vi.spyOn(window, "createImageBitmap").mockImplementation(async (...args: unknown[]) => {
+    await late;
+    return real(args[0] as Blob);
+  });
+  onTestFinished(() => void vi.restoreAllMocks());
+  const pictures = [picture];
+  await render(<Asked printed={printed} pictures={pictures} />);
   expect(slot().dataset.scanStrip).toBe("words");
   expect(slot().textContent).toContain(printed);
   const before = answerAt();
-  const pictures = [picture];
-  await rerender(<Asked printed={printed} pictures={pictures} />);
+  opens();
   const image = await found(() => slot().querySelector("img"));
   await image.decode();
   expect(answerAt()).toBe(before);
   // One row high, its cells close together: ten times as wide as high at most, never the page's width.
   expect(image.naturalWidth / image.naturalHeight).toBeGreaterThan(5);
   expect(image.naturalWidth).toBeLessThan(700);
-  expect(image.alt).toBe(printed);
+  // Its one line is drawn no lower than the text round it.
+  expect(image.getBoundingClientRect().height).toBeGreaterThan(24);
+});
+
+/** A photo of `REPORT` as the camera took it, 2.5 times what was read, and the copy at 2,000 px it was read from. */
+const taken = async (): Promise<ScanPicture> => {
+  const { photo, lines } = await photographed();
+  const image = await createImageBitmap(photo);
+  const drawAt = (width: number) => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [width, (width * image.height) / image.width];
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+  };
+  const larger = lines.map(({ box, ...line }) => ({
+    ...line,
+    box: { x: box!.x * 1.25, y: box!.y * 1.25, width: box!.width * 1.25, height: box!.height * 1.25 },
+  }));
+  return { photo: await drawAt(2000), original: await drawAt(4000), lines: larger };
+};
+
+test("a piece is cut from the photo as taken, and from the copy that was read where that one can't be opened", async () => {
+  const wanted = { sodium: REPORT[0]!.join(" ") };
+  const picture = await taken();
+  const wide = async (from: ScanPicture) =>
+    (await createImageBitmap((await cutPrinted(from, wanted)).strips.sodium!)).width;
+  const read = await wide({ ...picture, original: undefined });
+  expect((await wide(picture)) / read).toBeCloseTo(2, 1);
+  expect(await wide({ ...picture, original: new Blob(["no picture"]) })).toBe(read);
+});
+
+test("a tap on the piece opens the whole photo, enlarged, with that line in the middle", async () => {
+  const pictures = [await taken()];
+  await render(<Asked printed={REPORT[1]!.join(" ")} pictures={pictures} />);
+  await userEvent.click(
+    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-enlarge]"))),
+  );
+  const full = () => document.querySelector<HTMLElement>("[data-scan-photo-full]");
+  await expect.poll(() => Number(full()?.dataset.scanPhotoFull)).toBeGreaterThan(1);
+  // Potassium's line, from where it lies in the photo to the middle of the screen.
+  const image = full()!.querySelector("img")!;
+  const box = image.getBoundingClientRect();
+  const shown = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+  const potassium = pictures[0]!.lines.slice(4, 8).map((line) => line.box!);
+  const middle =
+    (Math.min(...potassium.map((one) => one.y)) + Math.max(...potassium.map((one) => one.y + one.height))) /
+    2;
+  const top = box.top + (box.height - image.naturalHeight * shown) / 2 + middle * 2 * shown;
+  expect(Math.abs(top - window.innerHeight / 2)).toBeLessThan(3);
 });
 
 test("a row that isn't in the photo has no strip, beside one that has", async () => {
-  const strips = await cutPrinted(await photographed(), {
+  const { strips } = await cutPrinted(await photographed(), {
     missing: "Magnesium 2.0 mg/dL",
     there: REPORT[0]!.join(" "),
   });
@@ -108,8 +166,8 @@ test("a printed line too long to read on one line of the strip goes on to a seco
   const width = context.measureText(text).width;
   const photo = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
   const picture = { photo, lines: [{ text, box: { x: 40, y: 84, width, height: 32 } }] };
-  const { long } = await cutPrinted(picture, { long: text });
-  const strip = await createImageBitmap(long!);
+  const { strips } = await cutPrinted(picture, { long: text });
+  const strip = await createImageBitmap(strips.long!);
   // Two lines of it: nowhere near the forty times as wide as high that the printed line is.
   expect(strip.width / strip.height).toBeLessThan(12);
   expect(strip.height).toBeGreaterThan(70);
