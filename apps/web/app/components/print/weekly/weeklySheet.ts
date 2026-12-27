@@ -10,7 +10,7 @@ import {
   passLabel,
   scheduleHistory,
 } from "@caretook/data/schema";
-import { clockText, startOfDay, zonedInstant } from "@caretook/data/domain";
+import { clockText, dateTimeFormat, startOfDay, zonedInstant } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus, medicationForm } from "@caretook/data/labels/medications";
 import { byNameIn, collatorOf } from "../collator";
@@ -159,7 +159,7 @@ export const moveWeek = (start: string, weeks: number) => addDays(start, weeks *
 
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
 const format = (day: string, options: Intl.DateTimeFormatOptions, locale?: string) =>
-  new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(utc(day));
+  dateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(utc(day));
 
 /** "Nov 16 – 22, 2026", across a month "Oct 26 – Nov 1, 2026", across a year with both years. */
 export const weekLabel = (start: string, givenLocale?: string, words: Words = ENGLISH) => {

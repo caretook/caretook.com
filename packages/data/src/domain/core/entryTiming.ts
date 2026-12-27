@@ -1,3 +1,5 @@
+import { dateTimeFormatOf } from "./dateFormat";
+
 // When an entry may be dated, and calendar days in an entry's own zone.
 // Client-safe and pure: the content schema, the service, the device's writes
 // and the web's time rules (`lib/appointments/upcoming`) all use it.
@@ -43,24 +45,11 @@ export const isTooFarAhead = (kind: string, occurredAt: string, now: Date, skewM
 // ---------------------------------------------------------------------------
 
 // A machine format: en-CA is YYYY-MM-DD, whatever the language.
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
-const dateFormat = (timeZone: string) => {
-  let format = dateFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    dateFormats.set(timeZone, format);
-  }
-  return format;
-};
+const dateFormat = dateTimeFormatOf({ year: "numeric", month: "2-digit", day: "2-digit" });
 
 /** The calendar date an instant falls on in a zone, as "YYYY-MM-DD". */
 export const localDate = (instant: string | number | Date, timeZone: string) => {
-  const parts = dateFormat(timeZone).formatToParts(new Date(instant));
+  const parts = dateFormat("en-CA", timeZone).formatToParts(new Date(instant));
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 };

@@ -2,6 +2,7 @@ import type { CalendarItem } from "./calendarItems";
 import type { ShareLevel } from "../../db/schema/calendars/calendarRules";
 import type { Words } from "../../i18n/words";
 
+import { dateTimeFormatOf } from "../core/dateFormat";
 import { localDate } from "../core/entryTiming";
 import { startOfDay } from "../core/zonedDay";
 import { localTime } from "../todos/todoRules";
@@ -16,20 +17,7 @@ import { ENGLISH } from "../../i18n/words";
 // It never says more: a CalendarItem carries no note text to say. In the
 // member's language: `words` last, English without it.
 
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
-const dayFormat = (locale: string) => {
-  let format = dayFormats.get(locale);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, {
-      timeZone: "UTC",
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    dayFormats.set(locale, format);
-  }
-  return format;
-};
+const dayFormat = dateTimeFormatOf({ weekday: "short", month: "short", day: "numeric" });
 
 /** Where `words` has no locale of its own: US English, or the language's own. */
 const localeIn = (words: Words) =>
@@ -38,33 +26,20 @@ const localeIn = (words: Words) =>
 /** "2026-11-19" → "Thu, Nov 19" ("jue, 19 nov" in Spanish). */
 const dayText = (day: string, words: Words) => {
   const [y, m, d] = day.split("-").map(Number);
-  return dayFormat(localeIn(words)).format(new Date(Date.UTC(y!, m! - 1, d)));
+  return dayFormat(localeIn(words), "UTC").format(new Date(Date.UTC(y!, m! - 1, d)));
 };
 
-const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+const zoneFormat = dateTimeFormatOf({ timeZoneName: "short" });
 /**
  * The zone's short name at an instant: "PST", "PDT", or `Intl`'s "GMT+1" where there's no US one.
  * The same in every language: a zone's abbreviation is a name, not a word.
  */
 const zoneName = (instant: string, timeZone: string) => {
-  let format = zoneFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
-    zoneFormats.set(timeZone, format);
-  }
-  return format.formatToParts(new Date(instant)).find((part) => part.type === "timeZoneName")!.value;
+  const parts = zoneFormat("en-US", timeZone).formatToParts(new Date(instant));
+  return parts.find((part) => part.type === "timeZoneName")!.value;
 };
 
-const clockFormats = new Map<string, Intl.DateTimeFormat>();
-const clockFormat = (locale: string, timeZone: string) => {
-  const key = `${locale}|${timeZone}`;
-  let format = clockFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" });
-    clockFormats.set(key, format);
-  }
-  return format;
-};
+const clockFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
 
 /** A time of day in pieces: "9:00" and "AM" ("9:00" and "a.m." in Spanish; no period on a 24-hour clock). */
 const clock = (instant: string, timeZone: string, words: Words) => {

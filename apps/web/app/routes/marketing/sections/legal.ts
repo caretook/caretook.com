@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 
 import type { PageMeta } from "./types";
+import { dateTimeFormat } from "@caretook/data/domain";
 
 /**
  * The legal pages' content shape (privacy policy, terms, consumer health data
@@ -67,10 +68,10 @@ export function inlineParts(text: string): InlinePart[] {
 
 /** "2026-11-18" → "November 18, 2026" or "18 de noviembre de 2026" (UTC, so prerender and the browser agree). */
 export function formatLegalDate(iso: string, language: Language = "en"): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(language === "en" ? "en-US" : language, {
+  return dateTimeFormat(language === "en" ? "en-US" : language, {
     year: "numeric",
     month: "long",
     day: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(`${iso}T00:00:00Z`));
 }
