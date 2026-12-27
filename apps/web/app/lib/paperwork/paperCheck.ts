@@ -16,6 +16,7 @@ import { pagesOf } from "../scan/readStill";
 import { tagsQuery } from "../tags/tags.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { groupDosesQuery } from "./groupDoses.sync";
+import { givenTimes } from "./paperPlan";
 import { paperActs } from "./paperRows";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
@@ -52,17 +53,6 @@ export type PaperChecked = {
   tags: readonly { id: string; name: string }[];
 };
 
-/** The medication a dose's details name, however the device holds them (as text, or read already). */
-const medicationOf = (details: unknown): string | null => {
-  try {
-    const held: unknown = typeof details === "string" ? JSON.parse(details) : details;
-    const id = (held as { medicationId?: unknown } | null)?.medicationId;
-    return typeof id === "string" ? id : null;
-  } catch {
-    return null;
-  }
-};
-
 /** The group's medications as a paper's rows are judged by them, as this device has them now. */
 export const paperMedications = async (db: SyncDb, groupId: string) =>
   toMedications(await readRows<MedicationRow>(db, medicationsQuery(groupId))).map(
@@ -78,6 +68,14 @@ export const paperMedications = async (db: SyncDb, groupId: string) =>
     }),
   );
 
+/** When each of the group's medications has a given dose, as this device has them now. */
+export const paperGiven = async (db: SyncDb, groupId: string) =>
+  givenTimes(await readRows<GroupDoseRow>(db, groupDosesQuery(groupId)));
+
+/** The group's tags, as this device has them now. */
+export const paperTags = async (db: SyncDb, groupId: string) =>
+  (await readRows<TagRow>(db, tagsQuery(groupId))).map(({ id, name }) => ({ id, name: name ?? "" }));
+
 /** What the group has now, beside what was read of a paper's `files`. */
 export async function paperChecked(
   db: SyncDb,
@@ -86,16 +84,11 @@ export async function paperChecked(
   { still, unread, failed }: PaperStill,
   paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
 ): Promise<PaperChecked> {
-  const [medications, doses, tags] = await Promise.all([
+  const [medications, given, tags] = await Promise.all([
     paperMedications(db, groupId),
-    readRows<GroupDoseRow>(db, groupDosesQuery(groupId)),
-    readRows<TagRow>(db, tagsQuery(groupId)),
+    paperGiven(db, groupId),
+    paperTags(db, groupId),
   ]);
-  const given: Record<string, string[]> = {};
-  for (const { occurred_at: at, details } of doses) {
-    const id = medicationOf(details);
-    if (id && at) (given[id] ??= []).push(new Date(at).toISOString());
-  }
   const pages = still ? pagesOf(still.text) : undefined;
   return {
     files,
@@ -106,7 +99,7 @@ export async function paperChecked(
     failed,
     medications,
     given,
-    tags: tags.map(({ id, name }) => ({ id, name: name ?? "" })),
+    tags,
   };
 }
 

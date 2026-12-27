@@ -823,6 +823,8 @@ export const removeMedications = async (
             AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE medication_id = medication.id)
             AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id
                   AND id NOT IN (SELECT value FROM json_each(${ownConditions})))
+            AND NOT EXISTS (SELECT 1 FROM timeline_entry_medication l JOIN timeline_entry e ON e.id = l.entry_id
+                  WHERE l.medication_id = medication.id AND e.deleted_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`,
     );
     await tx.run(

@@ -41,7 +41,9 @@ import {
   homeAct,
   HOSPITAL_TAG,
   paperChecked,
+  paperGiven,
   paperMedications,
+  paperTags,
   pickOf,
   tickedOf,
   waitsForPick,
@@ -276,7 +278,11 @@ export function PaperReview({
     return acts[rows.findIndex(({ id }) => id === row.id)];
   };
   /** How many of the ticked rows add something, and how many write a change: a link alone is neither. */
-  const tally = (chosen: readonly ReviewRow<CheckField>[], rows: readonly ReviewRow<CheckField>[]) => {
+  const tally = (
+    chosen: readonly ReviewRow<CheckField>[],
+    rows: readonly ReviewRow<CheckField>[],
+    given = checked.given,
+  ) => {
     const acts = chosen.map((row) => ({ act: actOf(row, rows), values: row.values }));
     return {
       added: chosen.filter((row, i) => {
@@ -287,7 +293,7 @@ export function PaperReview({
           act.onto === "new" ||
           // Its home row unticked, it is saved as a stopped medicine of its own, doses or none.
           ("row" in act.onto && (!rows[act.onto.row]?.ticked || draftOf(row).doses.length > 0)) ||
-          ("id" in act.onto && logsNew(draftOf(row).doses, checked.given[act.onto.id] ?? [], timeZone))
+          ("id" in act.onto && logsNew(draftOf(row).doses, given[act.onto.id] ?? [], timeZone))
         );
       }).length,
       updated: acts.filter(
@@ -679,6 +685,8 @@ export function PaperReview({
         // Written only as it was shown: where the group's medications have changed since the paper was read and
         // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
         const fresh = await paperMedications(db, groupId);
+        // A dose logged since, here or on another phone, is not logged again.
+        const logged = await paperGiven(db, groupId);
         // The names' own list may have come since, too: what it turned is said once before it is written.
         const showed = actsOf(all, medications, saidBy);
         const does = actsOf(all, fresh, same);
@@ -689,7 +697,7 @@ export function PaperReview({
         });
         if (other >= 0) {
           setSaidBy(() => same);
-          setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh } }));
+          setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh, given: logged } }));
           return { failed: t("review.updateChanged"), row: other };
         }
         const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
@@ -697,15 +705,16 @@ export function PaperReview({
           act,
           draft: draftOf(row),
         }));
-        const { added, updated } = tally(rows, all);
+        const { added, updated } = tally(rows, all, logged);
         const title = head.title.trim();
         const plan = planPaper(ticked, {
           canWrite,
           paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
           timeZone,
-          given: checked.given,
+          given: logged,
           passes,
-          tags: checked.tags,
+          // One deleted since is made again, never named to a save that would refuse it.
+          tags: await paperTags(db, groupId),
           hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
           lastDoseNote: t("paper.lastDose"),
           same,

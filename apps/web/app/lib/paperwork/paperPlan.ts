@@ -80,7 +80,17 @@ export type PaperPlan = {
 };
 
 const refKey = (ref: PaperMedicationRef) => ("id" in ref ? `id:${ref.id}` : `row:${ref.row}`);
-const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
+export const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
+
+/** When each medication has a given dose (`PaperContext.given`), from the group's given doses. */
+export const givenTimes = (
+  doses: readonly { occurred_at: string | null; medication_id: string | null }[],
+) => {
+  const given: Record<string, string[]> = {};
+  for (const { occurred_at: at, medication_id: id } of doses)
+    if (id && at) (given[id] ??= []).push(new Date(at).toISOString());
+  return given;
+};
 
 /** Whether any of a paper's doses is one its medication hasn't logged (`given`): what a second save skips. */
 export const logsNew = (doses: readonly string[], given: readonly string[], timeZone: string) => {

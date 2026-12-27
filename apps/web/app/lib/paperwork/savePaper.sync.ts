@@ -5,6 +5,7 @@ import type { MedicationRow } from "../medications/medications.sync";
 import type { UndoStays } from "../medications/undoStays";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
+import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperPlan } from "./paperPlan";
 
 import { canLogEntry, zonedInstant } from "@caretook/data/domain";
@@ -13,6 +14,7 @@ import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq, inArray } from "drizzle-orm";
 import { changedPrior, sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
+import { wipesBegun } from "../documents/deviceFiles";
 import { discardWaiting } from "../documents/uploadOutbox";
 import {
   claimDoseIds,
@@ -30,6 +32,8 @@ import { takeBackBeside } from "../medications/takeBackBeside.sync";
 import { undoStaysText } from "../medications/undoStays";
 import { medications, recordTags, tags, timelineEntries, timelineEntryMedications } from "../sync/schema";
 import { newTagRow, recordTagRow } from "../tags/tags.sync";
+import { groupDosesQuery } from "./groupDoses.sync";
+import { givenTimes, minuteOf } from "./paperPlan";
 import { storePaperFiles } from "./storePaperFiles";
 import { entryMedicationRow } from "../timeline/entryMedications.sync";
 import {
@@ -139,7 +143,7 @@ const plannedTag = async (
  * the paper's entry, one after another. All or none: every check runs before the transaction opens, and a
  * refusal names the plan's row at fault. The medications a change or a stop was judged by are read again
  * inside the transaction: one whose strength, directions or status is no longer so stops the save on its
- * row, with nothing written. A plan of the entry alone (who may log but not write) writes the entry and
+ * row, with nothing written; a dose its medication has been given at that minute since is left out. A plan of the entry alone (who may log but not write) writes the entry and
  * the files. The answer names every row written, for `undoPaper`.
  */
 export const savePaper = async (
@@ -154,6 +158,8 @@ export const savePaper = async (
   const beyondEntry =
     plan.medications.length + plan.changes.length + plan.doses.length + plan.links.length > 0 || !!plan.tag;
   if (beyondEntry && !(await canWrite(db, groupId))) return forbidden as Refusal;
+  // Signing out from here on keeps every one of the files off the device.
+  const since = wipesBegun();
 
   const { title, day, time, summary, timeZone } = plan.entry;
   const at = zonedInstant(day, time ?? "00:00", timeZone);
@@ -212,7 +218,9 @@ export const savePaper = async (
   }
 
   const now = nowTimestamp();
-  const doses: (typeof timelineEntries.$inferInsert)[] = [];
+  let doses: (typeof timelineEntries.$inferInsert)[] = [];
+  /** The group's own medication each dose goes on; one of a medication this save adds has none here. */
+  const onto = new Map<(typeof doses)[number], string>();
   for (const { row, medication, dose } of plan.doses) {
     // The server takes no dose ahead of now, and by then the rest of the paper would stand without it.
     const ahead = futureRefusal("dose", dose.occurredAt);
@@ -221,11 +229,12 @@ export const savePaper = async (
       const planned = await doseRows(db, groupId, [{ ...dose, medicationId: medication.id }]);
       if (!planned.ok) return { ...planned, row };
       doses.push(...planned.rows);
+      for (const one of planned.rows) onto.set(one, medication.id);
       continue;
     }
-    const onto = added.get(medication.row)?.medication;
-    if (!onto) return { ...medicationGone, row };
-    const made = newMedicationDoseRow(onto, dose, {
+    const fresh = added.get(medication.row)?.medication;
+    if (!fresh) return { ...medicationGone, row };
+    const made = newMedicationDoseRow(fresh, dose, {
       id: crypto.randomUUID(),
       now,
       groupId,
@@ -284,9 +293,15 @@ export const savePaper = async (
         await change.write(tx);
       }
       await tx.insert(timelineEntries).values(entry);
+      // One logged since the plan was made, here or synced down from another phone, isn't logged again.
+      const given = givenTimes(await readIn<GroupDoseRow>(tx, groupDosesQuery(groupId)));
+      doses = doses.filter((dose) => {
+        const at = minuteOf(String(dose.occurredAt));
+        return !given[onto.get(dose) ?? ""]?.some((one) => minuteOf(one) === at);
+      });
       await claimDoseIds(tx, doses);
       for (const dose of doses) await tx.insert(timelineEntries).values(dose);
-      if (tag) {
+      if (tag && doses.length + tagged.length > 0) {
         if (tag.row) {
           // Looked up inside the write: the same name made on another device may have synced down since.
           const [has] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.id, tag.row.id)).limit(1);
@@ -309,6 +324,7 @@ export const savePaper = async (
     groupId,
     entryId: entry.id,
     files: files.map((one) => one.file),
+    since,
   });
   return {
     ok: true,

@@ -17,6 +17,7 @@ import { forgetDeviceFiles, waiting } from "../documents/deviceFiles";
 import { uploadQueued } from "../sync/uploader";
 import { planPaper } from "./paperPlan";
 import { savePaper, undoPaper } from "./savePaper.sync";
+import { storePaperFiles } from "./storePaperFiles";
 
 // A read paper's save on the test device: one transaction in the plan's order or nothing at all, and an Undo
 // that leaves the group as it was but for what somebody changed since. Nobody and no paper here is real.
@@ -283,7 +284,74 @@ describe("savePaper", () => {
   });
 });
 
+describe("a dose logged while the paper's check stood open", () => {
+  const logged = (db: Db, at: string, medicationId = METFORMIN.id) =>
+    db.powersync.execute(
+      `INSERT INTO timeline_entry (id, group_id, kind, occurred_at, time_zone, details)
+       VALUES (uuid(), ?, 'dose', ?, ?, json_object('medicationId', ?, 'status', 'given'))`,
+      [GROUP, at, ZONE, medicationId],
+    );
+
+  test("is not logged again by the save, and the paper's other doses are", async () => {
+    const { db } = await device();
+    // The same minute, a few seconds on.
+    await logged(db, "2027-06-06T14:00:20.000Z");
+    const result = await saved(db);
+    expect(result.doses).toHaveLength(2);
+    expect(result.doseTags).toHaveLength(2);
+    const onMetformin = await db.powersync.getAll(
+      `SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL
+         AND json_extract(details, '$.medicationId') = ? AND substr(occurred_at, 1, 10) = '2027-06-06'
+         AND substr(occurred_at, 12, 5) = '14:00'`,
+      [METFORMIN.id],
+    );
+    expect(onMetformin).toHaveLength(1);
+  });
+
+  test("leaves no tag behind where it was the only one", async () => {
+    const { db } = await device();
+    await logged(db, "2027-06-06T14:00:00.000Z");
+    const result = await saved(
+      db,
+      plan({ medications: [], changes: [], links: [], doses: [plan().doses[1]!] }),
+    );
+    expect(result.doses).toEqual([]);
+    expect(await db.powersync.getAll("SELECT id FROM tag WHERE name = 'In hospital'")).toEqual([]);
+  });
+});
+
 describe("undoPaper", () => {
+  test("keeps a new medication another live paper names since, and lets it go once that paper is gone", async () => {
+    const { db } = await device();
+    const only = { changes: [], doses: [], tag: null };
+    const first = await saved(
+      db,
+      plan({ ...only, medications: [plan().medications[0]!], links: [{ row: FUROSEMIDE }] }),
+    );
+    const { id } = first.medications[0]!;
+    const second = await saved(db, plan({ ...only, medications: [], links: [{ id }] }));
+    expect(await undoPaper(db, GROUP, first)).toMatchObject({
+      ok: true,
+      stays: { medications: ["Furosemide"] },
+    });
+    expect(await medication(db, id)).toMatchObject({ strength: "20 mg", status: "current" });
+
+    const third = await saved(
+      db,
+      plan({ ...only, medications: [plan().medications[1]!], links: [{ row: CEFAZOLIN }] }),
+    );
+    const later = await saved(
+      db,
+      plan({ ...only, medications: [], links: [{ id: third.medications[0]!.id }] }),
+    );
+    // Its entry deleted, whatever link is left names no live paper.
+    await db.powersync.execute("UPDATE timeline_entry SET deleted_at = '2027-06-09' WHERE id = ?", [
+      later.entry,
+    ]);
+    expect(await undoPaper(db, GROUP, third)).toMatchObject({ ok: true, stays: { medications: [] } });
+    expect(second.links).toHaveLength(1);
+  });
+
   test("puts the group back as it was, the tag it made last", async () => {
     const { db } = await device();
     const before = await rows(db);
@@ -387,6 +455,36 @@ describe("a paper saved with no connection", () => {
     expect(await queued(db)).toEqual([]);
 
     expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect(await waiting(TEST_USER.id)).toEqual([]);
+  });
+
+  test("signing out while its files are stored leaves none of them on the device", async () => {
+    const { db } = await device();
+    const pages = ["page-1.jpg", "page-2.jpg", "page-3.jpg"].map(
+      (name) => new File([jpeg], name, { type: "image/jpeg" }),
+    );
+    const { entry } = await saved(db);
+    let stored = 0;
+    let wiped: Promise<unknown> = Promise.resolve();
+    const storing = storePaperFiles(db, {
+      groupId: GROUP,
+      entryId: entry,
+      // The person signs out as the second file is taken up.
+      files: pages.map((file, at) =>
+        at === 1
+          ? new Proxy(file, {
+              get: (target, key) => {
+                if (key === "name" && !stored++) wiped = forgetDeviceFiles();
+                const value: unknown = Reflect.get(target, key, target);
+                return typeof value === "function" ? (value.bind(target) as unknown) : value;
+              },
+            })
+          : file,
+      ),
+    });
+    await storing;
+    await wiped;
+    expect(stored).toBeGreaterThan(0);
     expect(await waiting(TEST_USER.id)).toEqual([]);
   });
 });

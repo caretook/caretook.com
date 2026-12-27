@@ -9,6 +9,7 @@ import { TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
+import { wipesBegun } from "~/lib/documents/deviceFiles";
 import { useText } from "~/lib/i18n/useText";
 import { storePaperFiles } from "~/lib/paperwork/storePaperFiles";
 import { getSync } from "~/lib/sync";
@@ -59,13 +60,15 @@ export function EntryPaperFiles({
   const store = async () => {
     if (storing.current) return;
     storing.current = true;
+    // Signing out while these are stored stops the rest of them too.
+    const since = wipesBegun();
     try {
       if (!(await ensureStored())) return;
       // Until none is left: a Remove's Undo may put one back while these are stored.
       for (let next = chosen.current[0]; next; next = chosen.current[0]) {
         const { id, file } = next;
         change((now) => now.filter((p) => p.id !== id));
-        await storePaperFiles(getSync(), { groupId, entryId, files: [file] });
+        await storePaperFiles(getSync(), { groupId, entryId, files: [file], since });
       }
     } finally {
       storing.current = false;

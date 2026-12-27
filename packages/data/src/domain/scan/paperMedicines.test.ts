@@ -13,6 +13,10 @@ import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
 const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
 // The third read 168 of its 264 points unseen, and is fitted now too: no set here says how a new paper fares.
+// That is measured by blind sets kept outside this repo, written by helpers and scored by a session that writes no
+// rules, never fitted to: the last whole ones, 11 and 12 (22 papers, 2026-12-27), had 0 rows wrong and sure, 47 of
+// 140 home rows ready and right, and every one of 32 doses given read right, each waiting for a look. Set 13 found
+// tables of doses given, with the amount, day and hour in columns of their own, that are read as nothing (B-3474).
 const THIRD_LISTS = paperListsOf(THIRD_DRUGS);
 /** Our own papers for layouts a fourth set, spent unseen, read nothing of: tables in any order, ticks, sentences. */
 const REACH_LISTS = paperListsOf([...PAPER_DRUGS, ...REACH_DRUGS]);
