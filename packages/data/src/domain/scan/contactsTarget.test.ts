@@ -145,8 +145,9 @@ describe("a contact's lines", () => {
     ]);
     expect(one("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([
       {
+        // (No word says what the second is: a printed picture of a fax machine leaves no more than this.)
         values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100", phone2: "555-555-0105" },
-        doubt: null,
+        doubt: "unsure",
       },
     ]);
   });
@@ -171,7 +172,7 @@ describe("a contact's lines", () => {
       values: { phone: "555-555-0100", phone2: "555-555-0106" },
       doubt: "unsure",
     });
-    expect(one(...far)).toMatchObject([{ values: { phone2: "555-555-0106" }, doubt: null }]);
+    expect(one(...far)).toMatchObject([{ values: { phone2: "555-555-0106" }, doubt: "unsure" }]);
   });
 
   it("gives no second number or email that follows somebody else's name", () => {
@@ -1674,7 +1675,7 @@ describe("a contact's phone is never lost in silence", () => {
 
   it("keeps a second number under one contact out of nobody's sight, and a fax out of everybody's", () => {
     for (const rows of both("Dr. Mira Lark, MD", "Cardiology", "(555) 555-0142", "(555) 555-0101")) {
-      expect(rows).toMatchObject([{ phone: "(555) 555-0142", phone2: "(555) 555-0101", doubt: null }]);
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", phone2: "(555) 555-0101", doubt: "unsure" }]);
       expect(rows[0]?.source).toContain("(555) 555-0101");
     }
     for (const rows of both("Dr. Mira Lark, MD", "Phone: (555) 555-0142", "", "", "Fax: (555) 555-0199"))
@@ -1752,5 +1753,124 @@ describe("a number nobody took", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.doubt).toBe("unsure");
     expect(rows[0]?.byField).toBeUndefined();
+  });
+});
+
+describe("a value that only looks sure", () => {
+  const H = ["Mira Lark, MD", "Cardiology"];
+  const P = "555-201-0100";
+  const F = "555-201-0199";
+  const C = "555-201-0177";
+
+  it.each([
+    ["labels with colons, then the numbers", typed(...H, "Phone:", "Fax:", "Cell:", P, F, C)],
+    ["two labels, then two numbers", typed(...H, "Phone:", "Fax:", P, F)],
+    ["a second number with no word", typed(...H, `Office ${P}`, F)],
+    ["the word at the end of the line before", typed(...H, `Tel: ${P}, Fax`, `${F}, Cell ${C}`)],
+    ["the fax's word first of two", typed(...H, `Fax/Phone: ${F}`, P)],
+    ["words after the number", typed(...H, `Phone: ${P}`, `${F} is our fax`)],
+    [
+      "labels half a line off their numbers",
+      [
+        at(20, 0, H[0]!),
+        at(20, 1, H[1]!),
+        ...[P, F, C].map((number, i) => at(20, 3 + i, number)),
+        ...["Office", "Fax", "Cell"].map((label, i) => at(200, 3.5 + i, label)),
+      ],
+    ],
+  ])("never shows a fax as surely a phone: %s", (_, lines) => {
+    for (const { reading, doubt } of rowsOf(lines)) {
+      const { phone, phone2 } = reading.values;
+      if (phone === F) expect(reading.unsure).toContain("phone");
+      if (phone2 === F) expect(reading.unsure).toContain("phone2");
+      if (phone === F || phone2 === F) expect(doubt).toBe("unsure");
+    }
+  });
+
+  it.each([
+    ["a mark between each label and its number", typed(...H, `p | ${P}   f | ${F}`)],
+    ["a mark between each number and its label", typed(...H, `${P} • p   ${F} • f`)],
+    ["each word after its number, a mark between the two", typed(...H, `${P} office | ${F} fax`)],
+    ["a picture of a fax machine", typed(...H, P, `📠 ${F}`)],
+    [
+      "labels in one column and numbers in the next, the letters under the name",
+      [
+        at(20, 0, "Mira Lark"),
+        at(20, 1, "MD, FACC"),
+        at(20, 2, "Cardiology"),
+        at(20, 4, "Phone:"),
+        at(130, 4, P),
+        at(20, 5, "Fax:"),
+        at(130, 5, F),
+      ],
+    ],
+  ])("leaves the fax out and the phone sure: %s", (_, lines) => {
+    const rows = rowsOf(lines);
+    expect(rows).toMatchObject([{ reading: { values: { phone: P } } }]);
+    expect(rows[0]?.doubt).toBeUndefined();
+    expect(JSON.stringify(rows[0]?.reading)).not.toContain(F);
+  });
+
+  it("takes a practice called by its specialty for where they work, where no title stands", () => {
+    expect(one("Mira Lark, MD", "Lakeside Family Medicine", P)).toMatchObject([
+      { values: { placeName: "Lakeside Family Medicine" }, doubt: null },
+    ]);
+    const [guessed] = rowsOf(typed("Mira Lark, MD", "Sunflower Pediatrics", P));
+    expect(guessed?.reading).toMatchObject({
+      values: { placeName: "Sunflower Pediatrics" },
+      unsure: ["placeName"],
+    });
+    for (const specialty of [
+      "Radiation Oncology",
+      "Plastic Surgery",
+      "Colon and Rectal Surgery",
+      "Speech-Language Pathology",
+      "Ginecología y Obstetricia",
+      "Women's Health",
+    ])
+      expect(one("Mira Lark, MD", specialty, P)).toMatchObject([{ values: { specialty }, doubt: null }]);
+  });
+
+  it("asks about a place that may be an insurer's, a promise, or somebody's job", () => {
+    const home = ["12 Oak Street", "Marrow Falls, EX 00012", `Phone: ${P}`];
+    for (const lines of [
+      [...H, ...home, "Blue Shield Health Partners"],
+      [...H, ...home, "Lakeside Imaging Center"],
+      [...H, "Quality Dental Care", ...home],
+      [...H, "Medical Assistant: Robin", ...home],
+      [...H, "Formerly Lark Heart Clinic", ...home],
+    ])
+      expect(one(...lines)[0]?.doubt).toBe("unsure");
+    // (Called as the card's own email is, it is theirs.)
+    expect(one(...H, ...home, "mira@marrowheart.example", "Marrow Heart Clinic")).toMatchObject([
+      { values: { placeName: "Marrow Heart Clinic" }, doubt: null },
+    ]);
+  });
+
+  it("takes no town and no practice for opening hours", () => {
+    expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)[0]?.doubt).toBe("unsure");
+    expect(one(...H, "Open Door Health Center", P)).toMatchObject([
+      { values: { placeName: "Open Door Health Center" }, doubt: null },
+    ]);
+    expect(one(...H, "Mon-Fri 8:00-5:00", P)[0]?.doubt).toBeNull();
+  });
+
+  it("waits where an email was printed and none could be read", () => {
+    expect(one(...H, P, "mira lark@larkheart.example")[0]?.doubt).toBe("unsure");
+  });
+
+  it("reads a table's column of practices as part of each row", () => {
+    const row = (line: number, ...cells: string[]) =>
+      cells.map((text, i) => at([0, 270, 530, 830][i]!, line, text));
+    expect(
+      asRead([
+        ...row(0, "Provider", "Specialty", "Location", "Phone"),
+        ...row(2, "Mira Lark, MD", "Cardiology", "Lark Heart Clinic", P),
+        ...row(4, "Paul Vale, MD", "Neurology", "Vale Neuro Center", C),
+      ]),
+    ).toMatchObject([
+      { values: { name: "Mira Lark, MD", placeName: "Lark Heart Clinic", phone: P }, doubt: null },
+      { values: { name: "Paul Vale, MD", placeName: "Vale Neuro Center", phone: C }, doubt: null },
+    ]);
   });
 });
