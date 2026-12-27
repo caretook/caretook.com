@@ -16,7 +16,7 @@ import type { PaperPlan } from "./paperPlan";
 import { canChangeEntry, canLogEntry, zonedInstant } from "@caretook/data/domain";
 import { isLoggerRole } from "@caretook/data/permissions";
 import { isPaperworkDetails, timelineEntryContentZSchema } from "@caretook/data/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { changedPrior, sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
 import { refusalCode } from "../core/outboxRules";
@@ -321,6 +321,7 @@ export const savePaper = async (
     takes && tag ? [added.get(row)!.medication.id] : [],
   );
   let tagMade = false;
+  let prior: PaperFields | null = null;
   let doseTags: string[] = [];
   let links = linked.map((medicationId) => entryMedicationRow(db, groupId, entry.id, medicationId));
   try {
@@ -340,12 +341,9 @@ export const savePaper = async (
       }
       if (before) {
         const { title, occurredAt, timeZone, allDay, details, updatedAt, updatedBy } = entry;
-        const [live] = await tx
-          .select({ id: timelineEntries.id })
-          .from(timelineEntries)
-          .where(and(eq(timelineEntries.id, entry.id), isNull(timelineEntries.deletedAt)))
-          .limit(1);
-        if (!live) throw new PaperGoneMeanwhile();
+        // What an Undo puts back is what this write goes over, an edit that came in meanwhile too.
+        prior = await entryIn(tx, entry.id);
+        if (!prior) throw new PaperGoneMeanwhile();
         await tx
           .update(timelineEntries)
           .set({ title, occurredAt, timeZone, allDay, details, updatedAt, updatedBy })
@@ -395,7 +393,7 @@ export const savePaper = async (
   return {
     ok: true,
     entry: entry.id,
-    onto: before && { prior: fieldsOf(before), wrote: fieldsOf(content.data) },
+    onto: prior && { prior, wrote: fieldsOf(content.data) },
     medications: plan.medications.map(({ row, tagged: takes }) => {
       const rows = added.get(row)!;
       return { row, id: rows.medication.id, entry: rows.entry?.id ?? null, tagged: takes && !!tag };

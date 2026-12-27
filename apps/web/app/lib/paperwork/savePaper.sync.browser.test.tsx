@@ -378,6 +378,18 @@ describe("a paper stored before its files, by its title", () => {
     expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08", details: null }]);
   });
 
+  test("a title that lands while the save is on its way is the one Undo gives back", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    const only = plan({ medications: [], changes: [], links: [], doses: [], tag: null });
+    lands(db, 1, "UPDATE timeline_entry SET title = 'Renamed' WHERE id = ?", [id]);
+    const result = await savePaper(db, GROUP, only, [], { onto: id });
+    if (!result.ok) throw new Error(result.error);
+    expect(await paperRows(db)).toMatchObject([{ id, title: ENTRY.title }]);
+    expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08" }]);
+  });
+
   test("a title that lands while the Undo is on its way stays", async () => {
     const { db } = await device();
     const id = await titled(db);
