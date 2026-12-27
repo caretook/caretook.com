@@ -208,6 +208,8 @@ export const scan = defineNamespace("scan", {
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     enlarge: "Enlarge the photo",
+    // The same, shown under it beside its sign.
+    enlargeSign: "Enlarge",
     closePhoto: "Close the photo",
     addField: "Add {{label}}",
     // In the place of a value the page didn't give; and an open row's way back to how it opened.
@@ -240,6 +242,8 @@ export const scan = defineNamespace("scan", {
     cut: "Cut from your photo",
     other: "Other",
     useThis: "Use this",
+    // The same with the box empty, where there may be no value.
+    leaveOut: "Leave out",
     back: "Back",
     none: "None",
     answerFirst: "Answer this first.",
@@ -520,13 +524,17 @@ export const scan = defineNamespace("scan", {
     dropped_other: "{{count}} photos dropped",
     saved_one: "{{count}} reading saved",
     saved_other: "{{count}} readings saved",
-    why: {
-      needed: "Not read. Type it from the photo.",
-      optional: "Not read. Type it, or leave it out.",
-      point: "Check the decimal point against the photo.",
-      check: "Check this number against the photo.",
+    // Asked of a number not read surely, under the photo.
+    ask: {
+      systolic: "What is the top number?",
+      diastolic: "What is the bottom number?",
+      heartRate: "What is the heart rate?",
+      spo2: "What is the oxygen level?",
+      temperature: "What is the temperature?",
+      weight: "What is the weight?",
       unit: "Pounds or kilograms?",
     },
+    leaveOut: "You can leave this out.",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
