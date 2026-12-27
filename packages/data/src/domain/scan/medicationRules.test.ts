@@ -1179,6 +1179,8 @@ describe("medicationTarget's rules, filling first", () => {
       "MFR EXAMPLOR FILLED 01/12/2026",
       "MADE IN SAMPLELAND DATE FILLED 01/12/2026",
       "PRESCRIPTION DATE FILLED: 01/12/2026",
+      "PRESCRIPTION FILL DATE: 01/12/2026",
+      "REFILLS: 2 LAST FILLED: 01/12/2026",
     ])
       expect(filledOn(row), row).toEqual(["01/12/2026", false]);
     expect(filledOn("RECETA: 6104427 FECHA: 01/13/2026")).toEqual(["01/13/2026", false]);
@@ -1186,8 +1188,12 @@ describe("medicationTarget's rules, filling first", () => {
     // An earlier fill, or a day counted from one, is not this one.
     expect(filledOn("PREV RX FILLED 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
     expect(filledOn("DISCARD 1 YEAR FROM DATE FILLED", "12/12/2026")).toEqual([undefined, false]);
-    // Two headings read as one row, over two dates: the last word names no first date.
-    expect(filledOn("DATE OF BIRTH PATIENT DATE FILLED", "03/04/2025 01/12/2026")[1]).toBe(true);
+    // Two headings read as one row, over their dates: the last word names no first date.
+    expect(filledOn("DATE OF BIRTH PATIENT DATE FILLED", "03/04/2025 01/12/2026")).toEqual([
+      undefined,
+      false,
+    ]);
+    expect(filledOn("DATE WRITTEN DATE FILLED", "01/10/2026", "01/12/2026")).toEqual(["01/12/2026", true]);
   });
 
   it("names each date of a table by the heading over it", () => {
@@ -1255,6 +1261,18 @@ describe("medicationTarget's rules, filling first", () => {
         false,
       ]);
     }
+    // Another date's heading counts without its colon too, where no fill date's stands over the date.
+    expect(
+      target({}, true).read({
+        lines: [
+          at("LISINOPRIL 10 MG TABLET", 0, 0),
+          at("QTY: 30", 150, 40),
+          at("DISCARD AFTER", 0, 56),
+          at("12/04/2025", 150, 56),
+        ],
+        barcodes: [],
+      }).values.lastFilledOn,
+    ).toBeUndefined();
   });
 
   it("takes each count by its own label, on either side of it", () => {
@@ -1312,6 +1330,19 @@ describe("medicationTarget's rules, filling first", () => {
       ["RESURTIDOS: 3 DIAS DE SUMINISTRO: 7", "3", "-"],
       ["2 REFILLS: 7 DAYS SUPPLY", "2", "-"],
       ["REFILLS 7 DAYS SUPPLY", "-", "-"],
+      ["RX# 6104427 REFILLS: 2 DAYS SUPPLY: 7", "2", "-"],
+      ["RX 6104427 REFILLS 3 DAYS SUPPLY 7", "3", "-"],
+      ["RECETA 6104427 RESURTIDOS: 2 DIAS: 7", "2", "-"],
+      ["STORE 12 REFILLS: 3 DAYS SUPPLY: 10", "3", "-"],
+      ["REFILLS: 2 DAYS SUPPLY: 100", "2", "-"],
+      ["REFILLS: 2 DAYS SUPPLY:", "2", "-"],
+      ["REFILLS REMAINING ON THIS RX: 3 DAYS SUPPLY: 10", "3", "-"],
+      ["2 REFILLS 7 DAYS SUPPLY 14 TABLETS", "2", "-"],
+      ["REFILL EVERY 7 DAYS 2 REFILLS", "2", "-"],
+      ["REFILLS 7 DAYS SUPPLY (555) 555-0142", "-", "-"],
+      ["REFILLS OPEN 7 DAYS 9 AM TO 5 PM", "-", "-"],
+      // It may be the refills' or the supply's.
+      ["REFILLS: 2 DAYS SUPPLY QTY: 30", "2?", "30"],
       ["2 RESURTIDOS DIAS 10", "2", "-"],
       ["DAYS SUPPLY: 9 REFILLS", "-", "-"],
       ["DAYS SUPPLY 30 REFILLS", "-", "-"],
@@ -1323,6 +1354,7 @@ describe("medicationTarget's rules, filling first", () => {
       ["QTY: 3OCT", "-", "3?"],
       ["CANTIDAD: 3OTABLETAS", "-", "3?"],
       ["QTY: 30OZ", "-", "30"],
+      ["QTY: 30ODT", "-", "30"],
       ["QTY: 30 2 REFILLS", "2", "30"],
       ["NO REFILLS: 3", "0?", "-"],
       ["QTY: 1KIT", "-", "1"],
