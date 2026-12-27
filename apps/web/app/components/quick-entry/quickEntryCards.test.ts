@@ -1021,7 +1021,7 @@ describe("withDoseWarnings", () => {
       (when) => ({
         ...due(when),
         medications: [medication(PRN, "Tylenol", inKit), medication(TWO, "Senna", inKit)],
-        passes: [{ id: KIT, name: "Comfort kit", time: "08:00", sortOrder: 0, timing }],
+        passes: [{ id: KIT, name: "Comfort kit", time: "08:00", timing, deletedAt: null }],
         doses,
       });
     const byName = card(PRN, "2026-11-19T17:00:00.000Z");

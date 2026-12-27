@@ -409,7 +409,7 @@ const badPass = refuse("Choose med times in this care group", [
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
-  schedule: MedicationSchedule,
+  { schedule, dose }: Pick<MedicationContent, "schedule" | "dose">,
   stored: MedicationSchedule | null = null,
   pending: readonly PendingPass[] = [],
 ): Promise<MedicationSchedule | Refusal> => {
@@ -437,7 +437,9 @@ const checkPasses = async (
   }
   const mix = intervalPassMixIssue(schedule, passes, stored);
   if (mix) return refuse(mix.message, [mix]);
-  return passes.filter((p) => p.deletedAt).reduce<MedicationSchedule>(withoutPass, schedule);
+  return passes
+    .filter((p) => p.deletedAt)
+    .reduce<MedicationSchedule>((s, pass) => withoutPass(s, pass, dose), schedule);
 };
 
 /**
@@ -664,7 +666,7 @@ export const newMedicationRows = async (
   if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added.providerIds);
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, groupId, parsed.data.schedule, null, added.passes);
+  const schedule = await checkPasses(db, groupId, parsed.data, null, added.passes);
   if ("ok" in schedule) return schedule;
   const content = { ...parsed.data, schedule };
   return medicationRows(content, {
@@ -922,7 +924,7 @@ export const planMedicationUpdate = async (
     added.providerIds,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule, [
+  const schedule = await checkPasses(db, existing.groupId, merged.data, before.schedule, [
     ...added.passes,
     ...(pass ? [pass] : []),
   ]);
@@ -1111,10 +1113,10 @@ export const removeMedication = async (db: SyncDb, id: string): Promise<Medicati
 };
 
 /** The kept schedule with any Med time deleted since made a time of its own (as the server does), or as kept. */
-const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown) => {
+const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown, dose: string | null) => {
   const schedule = typeof kept === "string" ? parseMedicationSchedule(kept) : null;
   if (!schedule) return kept;
-  const checked = await checkPasses(db, groupId, schedule, schedule);
+  const checked = await checkPasses(db, groupId, { schedule, dose }, schedule);
   return "ok" in checked || checked === schedule ? kept : JSON.stringify(checked);
 };
 
@@ -1142,7 +1144,12 @@ export const restoreMedication = async (db: SyncDb, kept: KeptMedication): Promi
     ...kept.content,
     prescriber_id: await linked("prescriber_id", isPrescriberType),
     pharmacy_id: await linked("pharmacy_id", isPharmacyType),
-    schedule: await restoredSchedule(db, kept.groupId, kept.content.schedule),
+    schedule: await restoredSchedule(
+      db,
+      kept.groupId,
+      kept.content.schedule,
+      typeof kept.content.dose === "string" ? kept.content.dose : null,
+    ),
   };
   const set = Object.entries(content).map(([column, value]) => sql`${sql.identifier(column)} = ${value}`);
   const now = nowTimestamp();

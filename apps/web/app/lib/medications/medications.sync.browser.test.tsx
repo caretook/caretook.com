@@ -418,6 +418,21 @@ describe("new med times added with a medication", () => {
 });
 
 describe("deleting a pass", () => {
+  test("a save whose form still names the deleted pass keeps both amounts at its time, as one dose", async () => {
+    const { db } = await device();
+    expect((await updateMedication(db, LISINOPRIL.id, { dose: "1 tablet" })).ok).toBe(true);
+    expect((await removePass(db, MORNING.id)).ok).toBe(true);
+    const stale = {
+      type: "scheduled" as const,
+      slots: [{ passId: MORNING.id }, { time: "08:00", amount: "2 tablets" }],
+    };
+    expect((await updateMedication(db, LISINOPRIL.id, { schedule: stale })).ok).toBe(true);
+    expect(JSON.parse((await row(db, LISINOPRIL.id)).schedule ?? "null")).toEqual({
+      type: "scheduled",
+      slots: [{ time: "08:00", amount: "1 tablet + 2 tablets" }],
+    });
+  });
+
   test("queues the pass delete and flagged schedule rewrites (B-1006); the local medications drop the pass", async () => {
     const { db } = await device();
     expect((await removePass(db, MORNING.id)).ok).toBe(true);

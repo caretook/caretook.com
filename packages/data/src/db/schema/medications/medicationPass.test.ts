@@ -105,7 +105,7 @@ describe("names and the cap", () => {
 describe("withoutPass", () => {
   it("turns the pass's slot into its time, keeping the amount", () => {
     expect(
-      withoutPass(scheduled({ passId: MORNING, amount: "1000 mg" }, { passId: EVENING }), morning),
+      withoutPass(scheduled({ passId: MORNING, amount: "1000 mg" }, { passId: EVENING }), morning, null),
     ).toEqual({
       type: "scheduled",
       slots: [{ passId: EVENING }, { time: "08:00", amount: "1000 mg" }],
@@ -127,7 +127,9 @@ describe("withoutPass", () => {
   });
 
   it("gives a time of its own with no amount the pass's", () => {
-    expect(withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00" }), morning)).toEqual({
+    expect(
+      withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00" }), morning, null),
+    ).toEqual({
       type: "scheduled",
       slots: [{ time: "08:00", amount: "2" }],
     });
@@ -135,9 +137,9 @@ describe("withoutPass", () => {
 
   it("leaves a schedule without the pass alone", () => {
     const schedule = scheduled({ passId: EVENING });
-    expect(withoutPass(schedule, morning)).toBe(schedule);
+    expect(withoutPass(schedule, morning, null)).toBe(schedule);
     const asNeeded: MedicationSchedule = { type: "asNeeded", maxPerDay: 3 };
-    expect(withoutPass(asNeeded, morning)).toBe(asNeeded);
+    expect(withoutPass(asNeeded, morning, null)).toBe(asNeeded);
   });
 });
 
@@ -326,13 +328,13 @@ describe("an interval pass's slots", () => {
   });
 
   it("becomes the medication's own interval schedule without the pass", () => {
-    expect(withoutPass(scheduled({ passId: COMFORT, amount: "5 mg" }), comfort)).toEqual({
+    expect(withoutPass(scheduled({ passId: COMFORT, amount: "5 mg" }), comfort, null)).toEqual({
       ...every4,
       amount: "5 mg",
     });
-    expect(withoutPass(scheduled({ passId: COMFORT }, { passId: EVENING }), comfort)).toEqual(every4);
+    expect(withoutPass(scheduled({ passId: COMFORT }, { passId: EVENING }), comfort, null)).toEqual(every4);
     const elsewhere = scheduled({ passId: EVENING });
-    expect(withoutPass(elsewhere, comfort)).toBe(elsewhere);
+    expect(withoutPass(elsewhere, comfort, null)).toBe(elsewhere);
   });
 });
 
@@ -477,12 +479,12 @@ describe("an as-needed pass", () => {
   });
 
   it("becomes the medication's own as-needed schedule without the pass", () => {
-    expect(withoutPass(scheduled({ passId: KIT, amount: "5 mg" }), kit)).toEqual(prn);
-    expect(withoutPass(scheduled({ passId: KIT }), { ...kit, timing: { type: "asNeeded" } })).toEqual({
+    expect(withoutPass(scheduled({ passId: KIT, amount: "5 mg" }), kit, null)).toEqual(prn);
+    expect(withoutPass(scheduled({ passId: KIT }), { ...kit, timing: { type: "asNeeded" } }, null)).toEqual({
       type: "asNeeded",
     });
     const elsewhere = scheduled({ passId: EVENING });
-    expect(withoutPass(elsewhere, kit)).toBe(elsewhere);
+    expect(withoutPass(elsewhere, kit, null)).toBe(elsewhere);
   });
 
   it("has no clock time in slotTimes", () => {

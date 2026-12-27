@@ -305,7 +305,7 @@ export const scheduleWithPasses = (
 export const withOwnTime = (
   slots: readonly ScheduleSlot[],
   pass: Pick<PassLike, "id" | "time">,
-  dose: string | null = null,
+  dose: string | null,
 ): ScheduleSlot[] => {
   const own = slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
   const passSlot = slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
@@ -335,7 +335,7 @@ export const withOwnTime = (
 export const withoutPass = (
   schedule: MedicationSchedule,
   pass: Pick<PassLike, "id" | "time" | "timing">,
-  dose: string | null = null,
+  dose: string | null,
 ): MedicationSchedule => {
   if (!scheduleHasPass(schedule, pass.id) || schedule.type !== "scheduled") return schedule;
   if (pass.timing) {

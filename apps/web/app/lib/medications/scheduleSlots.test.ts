@@ -14,13 +14,13 @@ const passes = [
 
 describe("initialSlots", () => {
   it("starts a new medication with nothing ticked, and an 8:00 row only without passes", () => {
-    expect(initialSlots(null, passes)).toEqual({ passes: {}, times: [], unknown: [] });
-    expect(initialSlots({ type: "asNeeded", maxPerDay: 2 }, passes)).toEqual({
+    expect(initialSlots(null, passes, null)).toEqual({ passes: {}, times: [], unknown: [] });
+    expect(initialSlots({ type: "asNeeded", maxPerDay: 2 }, passes, null)).toEqual({
       passes: {},
       times: [],
       unknown: [],
     });
-    expect(initialSlots(null, [])).toEqual({
+    expect(initialSlots(null, [], null)).toEqual({
       passes: {},
       times: [{ key: 0, value: "08:00", amount: "", name: "" }],
       unknown: [],
@@ -40,6 +40,7 @@ describe("initialSlots", () => {
           ],
         },
         passes,
+        null,
       ),
     ).toEqual({
       passes: { [MORNING]: { amount: "1000 mg" }, [EVENING]: { amount: "" } },
@@ -56,6 +57,7 @@ describe("initialSlots", () => {
       initialSlots(
         { type: "scheduled", slots: [{ passId: NIGHT, amount: "5 mg" }, { passId: ELSEWHERE }] },
         passes,
+        null,
       ),
     ).toEqual({
       passes: {},
