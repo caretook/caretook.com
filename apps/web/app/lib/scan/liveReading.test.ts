@@ -346,6 +346,20 @@ describe("what a view reads whole, over a longer look at less of it", () => {
     expect(last.doubt).toContain("name");
   });
 
+  it.each(["Dr", "DR EXAMPLOR", "Dr EXAMPLOR", "EXAMPLOR ER"])(
+    "asks about a name that stood clean before its row came into view whole, with %s",
+    (end) => {
+      const row = "LISINOPRIL 10 MG TABLET";
+      const below: Placed[] = [["EXAMPLOR LABORATORIES"], ["DR PLACEHOLDER"], ["QTY: 30"]];
+      const last = readings(
+        ...times(10, [[row]] as Placed[]),
+        ...times(10, [[`${row} ${end}`], ...below]),
+      ).at(-1)!;
+      expect(last.values.name).toBe("Lisinopril");
+      expect(last.doubt).toContain("name");
+    },
+  );
+
   it("takes a doctor's title for no release", () => {
     const last = readings(...times(8, PLAIN), ...times(8, [...PLAIN, ["DR. A. PLACEHOLDER"] as const])).at(
       -1,

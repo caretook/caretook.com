@@ -19,7 +19,15 @@ import { ALL_WORDS, any, SCAN_LANGUAGES, wordsFor } from "./words";
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
 /** `edge`: the value was read off the edge of view (`offEdge`): a mark of its own, which changes nothing else. */
-type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true };
+type Answer = {
+  value?: string;
+  unsure?: true;
+  doubt?: true;
+  cut?: true;
+  guess?: true;
+  edge?: true;
+  asks?: true;
+};
 
 type Found = { text: string; at: number; end: number };
 
@@ -2429,6 +2437,7 @@ const rulesOf = (W: ScanWords) => {
         !!value &&
         (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
       const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+      const asks = key === "name" && !!value && looseRelease(value);
       return [
         key,
         {
@@ -2436,6 +2445,7 @@ const rulesOf = (W: ScanWords) => {
           ...(doubt && { doubt: true as const }),
           ...(cut && { cut: true as const }),
           ...(guess && { guess: true as const }),
+          ...(asks && { asks: true as const }),
         },
       ];
     });
