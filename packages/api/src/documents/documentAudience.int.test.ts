@@ -64,7 +64,14 @@ const world = async () => {
       entryId,
       providerId,
       audience,
-    }: { kind?: "id" | "directive"; entryId?: string; providerId?: string; audience?: Audience },
+      previewBytes = null,
+    }: {
+      kind?: "id" | "directive";
+      entryId?: string;
+      providerId?: string;
+      audience?: Audience;
+      previewBytes?: number | null;
+    },
   ) =>
     by.documents.begin({
       id: randomUUID(),
@@ -75,7 +82,7 @@ const world = async () => {
       name: "Care plan",
       mime: "image/jpeg",
       fileBytes: 300,
-      previewBytes: null,
+      previewBytes,
       wrappedKey: "wrapped-file-key",
       audience,
     });
@@ -83,6 +90,12 @@ const world = async () => {
   const add = async (by: Api, options: Parameters<typeof begin>[1] = {}) => {
     const started = await begin(by, options);
     await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+    if (started.previewUploadUrl)
+      await writeLocal(
+        storeDir(),
+        keyOf(started.previewUploadUrl),
+        new Uint8Array(started.document.previewBytes!),
+      );
     return by.documents.confirm({ id: started.document.id });
   };
   /** The ids of the group's documents `who` lists through the model. */
@@ -177,6 +190,16 @@ describe("reads by audience", () => {
 
     expect(await w.listed("owner")).toEqual([open, writers, admins].sort());
     expect(await codesOf(w.owner.documents.links({ id: admins }))).toBe("ok");
+  });
+
+  it("leaves a writers file's preview out for a viewer, and gives the one for everyone", async () => {
+    const w = await world();
+    const open = (await w.add(w.owner, { audience: "everyone", previewBytes: 40 })).id;
+    const writers = (await w.add(w.owner, { audience: "writers", previewBytes: 40 })).id;
+    const seen = async (by: Api) =>
+      (await by.documents.previewLinks({ ids: [open, writers] })).previews.map((p) => p.id).sort();
+    expect(await seen(w.viewer)).toEqual([open]);
+    expect(await seen(w.caretaker)).toEqual([open, writers].sort());
   });
 
   it("hides a file from a caretaker once an admin moves it to admins", async () => {

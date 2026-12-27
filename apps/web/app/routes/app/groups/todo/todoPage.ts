@@ -4,6 +4,7 @@ import type { Words } from "@caretook/data/i18n";
 import {
   assigneeLabel,
   clockText,
+  dateTimeFormatOf,
   daysLate,
   dueText,
   localDate,
@@ -47,43 +48,17 @@ const UTC = (date: string) => {
   return new Date(Date.UTC(y!, m! - 1, d));
 };
 
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
+const DAY = { weekday: "long", month: "short", day: "numeric" } as const;
+const dayFormat = dateTimeFormatOf(DAY);
+const dayOfYearFormat = dateTimeFormatOf({ ...DAY, year: "numeric" });
 /** A day in the words' locale, in full ("Friday, Nov 21"), with the year when asked. */
-const longDay = (date: string, words: Words, year: boolean) => {
-  const locale = words.locale ?? "en-US";
-  const key = `${locale}|${year}`;
-  let format = dayFormats.get(key);
-  if (!format)
-    dayFormats.set(
-      key,
-      (format = new Intl.DateTimeFormat(locale, {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-        ...(year && { year: "numeric" }),
-        timeZone: "UTC",
-      })),
-    );
-  return format.format(UTC(date));
-};
+const longDay = (date: string, words: Words, year: boolean) =>
+  (year ? dayOfYearFormat : dayFormat)(words.locale ?? "en-US", "UTC").format(UTC(date));
 
-const clockFormats = new Map<string, Intl.DateTimeFormat>();
+const clockFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
 /** A time of day in the words' locale ("2:05 PM", "14:05") in `timeZone`. */
-const clock = (iso: string, timeZone: string, words: Words) => {
-  const locale = words.locale ?? "en-US";
-  const key = `${locale}|${timeZone}`;
-  let format = clockFormats.get(key);
-  if (!format)
-    clockFormats.set(
-      key,
-      (format = new Intl.DateTimeFormat(locale, {
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone,
-      })),
-    );
-  return format.format(new Date(iso));
-};
+const clock = (iso: string, timeZone: string, words: Words) =>
+  clockFormat(words.locale ?? "en-US", timeZone).format(new Date(iso));
 
 /**
  * The due row: the day in full ("Friday, Nov 21 at 17:00", with the year

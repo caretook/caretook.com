@@ -10,6 +10,7 @@ import {
   SHEET_DOSE_MARKS_MAX,
   sheetDoseMarkZSchema,
 } from "@caretook/data";
+import { dateTimeFormat } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, timelinePath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
@@ -58,7 +59,8 @@ const NOT_LOGGED = {
 /** "Tue Nov 24", for a "YYYY-MM-DD" day. */
 const dayLabel = (day: string) => {
   const at = new Date(`${day}T12:00:00Z`);
-  const part = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
+  const part = (o: Intl.DateTimeFormatOptions) =>
+    dateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(at);
   return `${part({ weekday: "short" })} ${part({ month: "short" })} ${part({ day: "numeric" })}`;
 };
 

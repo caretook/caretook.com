@@ -1,6 +1,6 @@
 import type { CaringFor, WaitlistSource } from "@caretook/data/domain";
 import type { WaitlistInviteState } from "@caretook/data/schema";
-import { CARING_FOR_LABELS } from "@caretook/data/domain";
+import { CARING_FOR_LABELS, dateTimeFormat } from "@caretook/data/domain";
 import { Form } from "react-router";
 import { Badge, Button } from "~/components/ui";
 import { adminDay } from "../accountDisplay";
@@ -29,8 +29,9 @@ const INVITE_BADGES = {
 } as const satisfies Record<WaitlistInviteState, { label: string; tone: string }>;
 
 const joined = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) +
-  " UTC";
+  dateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(
+    new Date(iso),
+  ) + " UTC";
 
 /** The page, then any UTM values, as one line. */
 const sourceText = (source: WaitlistSource | null) =>

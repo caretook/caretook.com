@@ -3,6 +3,7 @@ import type { Schedule } from "./entrySchedule";
 import type { MonthlyBy, MonthWeek, RepeatFreq, RepeatRule, Weekday } from "@caretook/data/domain";
 import {
   addDays,
+  dateTimeFormatOf,
   dayInZone,
   localDate,
   ordinal,
@@ -36,16 +37,10 @@ export const endLabels = (kind: "visits" | "times", words: Words = ENGLISH) => {
     : { after: t("repeat.afterTimes"), count: t("repeat.countTimes") };
 };
 
-const DAY_PARTS = { weekday: "short", month: "short", day: "numeric" } as const;
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
+const previewFormat = dateTimeFormatOf({ weekday: "short", month: "short", day: "numeric" });
 /** A preview day, in a zone (the viewer's without one). */
-const previewDay = (date: Date, words: Words, timeZone?: string) => {
-  const key = `${words.locale ?? ""}|${timeZone ?? ""}`;
-  let format = dayFormats.get(key);
-  if (!format)
-    dayFormats.set(key, (format = new Intl.DateTimeFormat(words.locale, { ...DAY_PARTS, timeZone })));
-  return format.format(date);
-};
+const previewDay = (date: Date, words: Words, timeZone?: string) =>
+  previewFormat(words.locale, timeZone).format(date);
 
 /**
  * A preview line: an all-day visit's series day ("Wed, Nov 18"); a timed visit's

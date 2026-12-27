@@ -1,5 +1,5 @@
-import { startTransition, useEffect, useState } from "react";
-import { NavigationType, useNavigationType } from "react-router";
+import { startTransition, useContext, useEffect, useState } from "react";
+import { NavigationType, UNSAFE_DataRouterContext, useNavigationType } from "react-router";
 
 /** What a page has above its list at the least, px: the header, its title, its tabs or search. */
 const ABOVE = 240;
@@ -14,17 +14,21 @@ const ABOVE = 240;
  * `least` is the least a row takes, in px: a row that takes more only draws
  * some below the screen.
  *
- * Every row from the start on a Back or Forward (the scroll comes back to a
- * place far down), for `all` (a list with a place of its own to land on), and
- * on the server.
+ * On a Back or Forward, those down to the foot of the screen at the place the
+ * router is about to scroll back to, so the page is tall enough to land there.
+ * Every row from the start when it has no such place (a reload), for `all` (a
+ * list with a place of its own to land on), and on the server.
  */
 export function useFirstRows(least: number, { all = false } = {}) {
   const back = useNavigationType() === NavigationType.Pop;
-  const [first, setFirst] = useState(() =>
-    all || back || typeof window === "undefined"
-      ? Infinity
-      : Math.max(1, Math.ceil((window.innerHeight - ABOVE) / least)),
-  );
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+  const [first, setFirst] = useState(() => {
+    if (all || typeof window === "undefined") return Infinity;
+    // `ScrollRestoration`'s place, which it scrolls to once these rows are in the page.
+    const place = back ? router?.state.restoreScrollPosition : 0;
+    if (typeof place !== "number") return Infinity;
+    return Math.max(1, Math.ceil((place + window.innerHeight - ABOVE) / least));
+  });
   const drawn = first === Infinity;
   useEffect(() => {
     if (drawn) return;

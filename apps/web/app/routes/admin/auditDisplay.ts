@@ -1,5 +1,6 @@
 import type { AuditAction, AuditChanges, AuditValue } from "@caretook/data/schema";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { AUDIT_ACTION_LABELS } from "@caretook/data/schema";
 
 // How the staff audit log reads, on /admin/audit and (later) on an account's
@@ -46,5 +47,6 @@ export const changeLines = (changes: AuditChanges) =>
 
 /** When, in UTC (staff work across zones). */
 export const auditTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) +
-  " UTC";
+  dateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(
+    new Date(iso),
+  ) + " UTC";

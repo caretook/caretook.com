@@ -8,7 +8,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { TodoRow } from "~/lib/todos/todos.sync";
 
 import { describedPage } from "~/lib/booklet/booklet";
-import { todoOrder } from "@caretook/data/domain";
+import { dateTimeFormat, todoOrder } from "@caretook/data/domain";
 import { bookletLogs, visitText } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { VisitPrepLines } from "~/components/visitPrep/VisitPrepLines";
@@ -75,7 +75,7 @@ export const filledSummary = (lines: NoteSectionLine[], words: Words = activeWor
 /** An Event's day and time on paper: "Tuesday, June 9 · 10:30 AM–11:15 AM", in the recipient's zone. */
 export const visitWhen = (entry: TimedEntry, timeZone: string, language: Language = activeLanguage()) => {
   const { zone } = listedDay(entry, timeZone);
-  const day = new Intl.DateTimeFormat(localeFor(language), {
+  const day = dateTimeFormat(localeFor(language), {
     weekday: "long",
     month: "long",
     day: "numeric",
