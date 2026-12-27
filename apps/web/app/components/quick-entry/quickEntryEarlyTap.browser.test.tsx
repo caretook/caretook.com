@@ -1,3 +1,5 @@
+import type { UsageEvent } from "@caretook/data/domain";
+
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jot } from "@caretook/data/i18n";
@@ -6,8 +8,9 @@ import { forgetAdded } from "~/lib/auth/onForget";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { forgetUsageQueue, startUsage, usageQueueKey } from "~/lib/usage-analytics/usage";
 import { renderWithDevice } from "../../../test/device";
-import { TEST_GROUP } from "../../../test/fixtures";
+import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
 import { dropOpeningLines } from "./openingLine";
@@ -18,9 +21,11 @@ import { boxChunk } from "./useQuickEntryPart";
 // what is typed meanwhile is the box's. The box's chunk is held here until a test lets it come.
 
 const load = boxChunk.load;
+let stopUsage = () => {};
 let asks: { come: () => void; fail: () => void }[] = [];
 beforeEach(() => {
   asks = [];
+  stopUsage = startUsage(TEST_USER.id);
   // A box that can't load is logged.
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   boxChunk.loaded = null;
@@ -35,6 +40,8 @@ afterEach(() => {
   dropWaitingScans();
   dropOpeningLines();
   document.documentElement.style.removeProperty("--motion-exit");
+  stopUsage();
+  forgetUsageQueue();
   vi.restoreAllMocks();
 });
 
@@ -48,6 +55,11 @@ const cardKinds = () =>
   [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-quick-card]")].map(
     (c) => c.dataset.quickCard,
   );
+
+const abandons = () =>
+  (JSON.parse(localStorage.getItem(usageQueueKey(TEST_USER.id)) ?? "[]") as UsageEvent[]).filter(
+    (event) => event.name === "jot.abandoned",
+  ).length;
 
 const openPage = async () => {
   const device = await renderWithDevice({
@@ -196,6 +208,7 @@ test("a line whose box comes while Jot is fading out is there at the next open",
   expect(panel.closest("[data-closing]")).not.toBeNull();
   await expect.element(sheet()).not.toBeInTheDocument();
   document.documentElement.style.removeProperty("--motion-exit");
+  await expect.poll(abandons).toBe(1);
 
   await tapJot();
   await expect.element(field()).toHaveValue("bp 120/80");
@@ -217,6 +230,25 @@ test("a line kept over a close is the box's at the next open: closed again, it d
   await expect.element(sheet()).not.toBeInTheDocument();
   await tapJot();
   await expect.element(field()).toHaveValue("");
+});
+
+test("a line closed before its box is here is abandoned once, also when the box has had it since", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  expect(abandons()).toBe(0);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await expect.poll(abandons).toBe(1);
+
+  // Opened and closed again with nothing more typed.
+  asks[0]!.come();
+  await tapJot();
+  await expect.poll(boxIsHere).toBe(true);
+  await expect.element(field()).toHaveValue("bp 120/80");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(abandons()).toBe(1);
 });
 
 test("a list whose box failed is still there after the group's layout has gone and come back", async () => {
