@@ -112,6 +112,8 @@ export const medicationEntryText = (
   entry: {
     kind: TimelineEntryKind;
     details: TimelineEntryDetails | null;
+    /** ISO 8601: a refill's day in this entry's year reads without the year. */
+    occurredAt?: string | Date | null;
   } & WithMedication,
   words: Words = activeWords(),
 ): { what: string; note: string | null; standalone?: true; removed?: true } | null => {
@@ -127,7 +129,12 @@ export const medicationEntryText = (
     return { what: words.of(medications)("entry.removedChanged"), note: null, removed: true };
   if (entry.kind === "medicationChange" && isMedicationChangeDetails(entry.details))
     return {
-      what: changeText(entry.details, entry.schedulePasses, words),
+      what: changeText(
+        entry.details,
+        entry.schedulePasses,
+        words,
+        entry.occurredAt ? new Date(entry.occurredAt).toISOString() : undefined,
+      ),
       note: entry.details.stopNote?.trim() || null,
     };
   return null;

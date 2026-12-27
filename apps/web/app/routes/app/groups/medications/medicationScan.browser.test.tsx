@@ -2,18 +2,22 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type * as DirectionsSay from "~/lib/medications/directionsSay";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { formatTime } from "~/lib/core/format";
+import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
-import { allergy } from "../../../../../test/fixtures";
+import { allergy, fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
 import { scanClock } from "../../../../../test/scanClock";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { updateMedication } from "~/lib/medications/medications.sync";
 import { REFILL_FIELDS } from "~/lib/medications/refillUpdate";
 import { markAdded, dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import {
@@ -518,6 +522,40 @@ describe("Scan label", () => {
     await expect.poll(fill).toEqual(was);
   });
 
+  test("a refill's Update is refused when the medication's fill changed since the check showed it", async () => {
+    const device = await open();
+    await check();
+    await found(() => document.querySelector("[data-scan-change]"));
+    // Someone else's save, after the check showed the old values.
+    const [here] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    const written = await updateMedication(device.db, String(here?.id), { refillsLeft: 9 });
+    expect(written.ok).toBe(true);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
+    );
+    await expect
+      .element(page.getByText("This medicine changed since the scan. Scan the label again."))
+      .toBeVisible();
+    const [row] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    expect(row).toMatchObject({ refills_left: 9, last_filled_on: here?.last_filled_on });
+  });
+
+  test("a refill's Update is refused when the medication was renamed since: it may be another medicine now", async () => {
+    const device = await open();
+    await check();
+    await found(() => document.querySelector("[data-scan-change]"));
+    const [here] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    expect((await updateMedication(device.db, String(here?.id), { name: "Losartan" })).ok).toBe(true);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
+    );
+    await expect
+      .element(page.getByText("This medicine changed since the scan. Scan the label again."))
+      .toBeVisible();
+    const [row] = (await saved(device, "Losartan")).filter((one) => !one.deleted_at);
+    expect(row).toMatchObject({ refills_left: here?.refills_left, last_filled_on: here?.last_filled_on });
+  });
+
   test("a scanned medicine the recipient is allergic to is warned of over its check, until its name says another", async () => {
     await open({ fixtures: [world(), allergy({ substance: "Lisinopril", severity: "severe" })] });
     await check();
@@ -950,10 +988,11 @@ describe("a whole list", () => {
     await userEvent.click(scanButton());
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
-    // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
+    // Lisinopril 10 mg is in the group, and the page words its directions anew: it stands as an update, which
+    // says over its name that the group has it. The page says Warfarin was stopped.
     // Aspirin has no directions where the others have them, so it opens unticked.
     await expect.poll(reviewRows).toEqual([
-      ["unticked", "here"],
+      ["unticked"],
       // Its doubt is named: the mark stands where the directions would, so no "Check this row".
       ["unticked"],
       ["unticked", "stopped"],
@@ -983,6 +1022,204 @@ describe("a whole list", () => {
     await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
     await expect.poll(() => live(device)).toEqual([]);
     expect((await entries()).length).toBe(before);
+  });
+
+  /** A pasted table of these rows: name with strength and form, strength, directions. */
+  const listOf = (...rows: [name: string, strength: string, directions: string][]) => ({
+    lines: [
+      { text: "Medication\tDose\tInstructions\tStatus" },
+      ...rows.map(([name, strength, directions]) => ({
+        text: `${name} ${strength} tablet\t${strength}\t${directions}\tActive`,
+      })),
+    ],
+    barcodes: [],
+    pages: 1,
+    pagesRead: 1,
+  });
+  const lisinoprils = (device: Awaited<ReturnType<typeof open>>) =>
+    device.query<{ strength: string; directions: string; schedule: string; dose: string }>(
+      "SELECT strength, directions, schedule, dose FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril' ORDER BY strength",
+      [],
+    );
+  /** Rows with their schedule read: the store's own spacing of it says nothing. */
+  const read = <Row extends { schedule: string }>(rows: Row[]) =>
+    rows.map((row) => ({ ...row, schedule: JSON.parse(row.schedule) as unknown }));
+  const updateRows = () => [...document.querySelectorAll('[data-scan-part="updates"] [data-scan-row]')];
+  /** The line under a new row's directions, by the row's name. */
+  const underDirections = (name: string) =>
+    [...document.querySelectorAll("[data-scan-review] [data-scan-row]")]
+      .find((row) => row.querySelector('[data-scan-value="name"]')?.textContent?.includes(name))
+      ?.querySelector(
+        '[data-scan-row-field="directions"] [data-scan-under], [data-scan-value="directions"] [data-scan-under]',
+      )?.textContent ?? null;
+  const changesOf = (row: Element | undefined) =>
+    [...(row?.querySelectorAll("[data-scan-change]") ?? [])].map((one) =>
+      one.getAttribute("data-scan-change"),
+    );
+
+  test("a row of a medicine the group has says old → new, updates it only once ticked, and one Undo takes all back", async () => {
+    const device = await open();
+    const was = await lisinoprils(device);
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "20 mg", "Take 1 tablet by mouth twice daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    // A part of its own, unticked: its strength, its directions, and the dose times that follow from them.
+    await expect
+      .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
+      .toEqual(["unticked"]);
+    expect(changesOf(updateRows()[0])).toEqual(["strength", "directions", "schedule"]);
+    expect(updateRows()[0]?.textContent).toContain("10 mg → 20 mg");
+
+    // Left unticked, it changes nothing: only the other row is added.
+    await expect.element(page.getByRole("button", { name: /^Add 1 / })).toBeVisible();
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
+
+    await expect.poll(async () => (await lisinoprils(device)).map((one) => one.strength)).toEqual(["20 mg"]);
+    const [now] = read(await lisinoprils(device));
+    expect(now?.directions).toBe("Take 1 tablet by mouth twice daily");
+    expect((now?.schedule as { slots?: unknown[] } | undefined)?.slots).toHaveLength(2);
+    // The usual dose is never a list's to change.
+    expect(now?.dose).toBe(was[0]?.dose);
+    expect(await live(device)).toEqual([{ name: "Aspirin", status: "current" }]);
+
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-updated]"));
+    expect(toast.textContent).toContain("1 added, 1 updated");
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(async () => read(await lisinoprils(device))).toEqual(read(was));
+    expect(await live(device)).toEqual([]);
+  });
+
+  test("a row that says nothing new is folded away; one with new directions that say the same number of doses keeps its times", async () => {
+    const device = await open();
+    const was = await lisinoprils(device);
+    const metformin = () =>
+      device.query<{ directions: string; schedule: string }>(
+        "SELECT directions, schedule FROM medication WHERE deleted_at IS NULL AND name = 'Metformin'",
+        [],
+      );
+    const times = await metformin();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "10 mg", "Once every morning, with or without food."],
+      ["Metformin", "500 mg", "Take 1 tablet two times a day with food"],
+    );
+    await pickPhoto();
+    await expect.poll(() => updateRows().length).toBe(1);
+    // Metformin: twice a day before and after, so only its directions change.
+    expect(changesOf(updateRows()[0])).toEqual(["directions"]);
+    expect(updateRows()[0]?.querySelector("[data-scan-update-stays]")).not.toBeNull();
+    // Lisinopril, as the group has it: under the fold, saying so, and not among the updates.
+    const fold = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-here]"));
+    expect(fold.querySelectorAll("[data-scan-row]")).toHaveLength(1);
+    expect(fold.querySelector('[data-scan-update="0"]')).not.toBeNull();
+    // It has no tick of its own: "Add as a new one" is its one way in.
+    expect(fold.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(fold.querySelector('[data-scan-as="new"]')).not.toBeNull();
+
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Metformin/ }));
+    await userEvent.click(page.getByRole("button", { name: "Update 1" }));
+    await expect
+      .poll(async () => (await metformin()).map((one) => one.directions))
+      .toEqual(["Take 1 tablet two times a day with food"]);
+    expect(read(await metformin()).map((one) => one.schedule)).toEqual(
+      read(times).map((one) => one.schedule),
+    );
+    expect(read(await lisinoprils(device))).toEqual(read(was));
+  });
+
+  test("Add as a new one adds a second beside the one the group has, and can be turned back", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "20 mg", "Once every morning, with or without food."],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    await expect.poll(() => changesOf(updateRows()[0])).toEqual(["strength"]);
+    await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
+    await expect.element(page.getByRole("checkbox", { name: /^Add Lisinopril/ })).toBeChecked();
+    // Back: it stands as an update again, unticked, for its lines are only now in view. Then a second medicine.
+    await userEvent.click(page.getByRole("button", { name: "Update the one you have" }));
+    await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).not.toBeChecked();
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(async () => (await lisinoprils(device)).map((one) => one.strength))
+      .toEqual(["10 mg", "20 mg"]);
+  });
+
+  test("a row of every so many hours, new or an update, says the clock time its first dose is saved with", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "10 mg", "Take 1 tablet every 8 hours"],
+      ["Aspirin", "81 mg", "Take 1 tablet every 12 hours"],
+    );
+    await pickPhoto();
+    await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
+    const update = updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent;
+    const added = underDirections("Aspirin");
+    // The review stays open past the minute it was read in: what it said is still what is saved.
+    vi.setSystemTime(Date.now() + 3 * 60_000);
+    onTestFinished(() => void vi.useRealTimers());
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    const aspirin = page.getByRole("checkbox", { name: /^Add Aspirin/ });
+    if (!(aspirin.element() as HTMLInputElement).checked) await userEvent.click(aspirin);
+    await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
+    const starts = async (name: string) =>
+      (await saved(device, name))
+        .map((one) => JSON.parse(String(one.schedule)) as { type: string; startsAt?: string })
+        .find((one) => one.type === "interval")?.startsAt;
+    await expect.poll(() => starts("Aspirin")).toBeTruthy();
+    expect(added).toContain(formatTime((await starts("Aspirin"))!));
+    expect(update).toContain(formatTime((await starts("Lisinopril"))!));
+  });
+
+  test("only a row added with directions that give no times says none were read", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = {
+      ...listOf(
+        ["Carvedilol", "25 mg", "Take 1 tablet four times a day"],
+        ["Ibuprofen", "200 mg", "Take 1 tablet as needed"],
+        ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+      ),
+    };
+    capture.still.lines = [
+      ...capture.still.lines,
+      { text: "Warfarin 5 mg tablet\t5 mg\tTake 1 tablet four times a day\tDiscontinued" },
+    ];
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(4);
+    const none = textOf(scanText)("list.noTimes");
+    expect(underDirections("Carvedilol")).toBe(none);
+    expect(underDirections("Ibuprofen")).not.toBe(none);
+    expect(underDirections("Aspirin")).not.toBe(none);
+    expect(underDirections("Warfarin")).toBeNull();
+  });
+
+  test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {
+    await open({
+      fixtures: [
+        world(),
+        fx.medication({ name: "Lisinopril", strength: "40 mg", schedule: { type: "asNeeded" } }),
+      ],
+    });
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "20 mg", "Take 1 tablet by mouth twice daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    await expect.poll(reviewRows).toContainEqual(["unticked", "here"]);
+    expect(updateRows()).toEqual([]);
+    expect(document.querySelector("[data-scan-update]")).toBeNull();
   });
 
   // m405 (b): "Read as" opened the other check from the page again, and what the person had done here was gone.
@@ -1077,7 +1314,7 @@ describe("a whole list", () => {
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
     await expect.poll(reviewRows).toEqual([
-      ["unticked", "here"],
+      ["unticked"],
       // Its doubt is named: the mark stands where the directions would, so no "Check this row".
       ["unticked"],
       ["unticked", "stopped"],

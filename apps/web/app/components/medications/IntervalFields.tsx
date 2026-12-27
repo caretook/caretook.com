@@ -2,7 +2,7 @@ import type { IntervalAnchor, IntervalRule } from "@caretook/data/schema";
 import type { FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { medications } from "@caretook/data/i18n";
 import { INTERVAL_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field } from "~/components/ui";
@@ -42,6 +42,7 @@ export function IntervalFields({
   anchors,
   zone,
   issues,
+  onSettled,
 }: {
   /** The stored rule, or null for a first one. */
   initial: IntervalRule | null;
@@ -52,8 +53,12 @@ export function IntervalFields({
   /** The recipient's zone: Next dose at is read in it. */
   zone: string;
   issues: FieldIssue[];
+  /** As `ScheduleFields`'. */
+  onSettled?: () => void;
 }) {
   const t = useText(medications);
+  // After every render: what the fields post stands in the form by then.
+  useEffect(() => onSettled?.());
   const [hours, setHours] = useState(initial ? String(initial.everyMinutes / HOUR) : "");
   const [from, setFrom] = useState<IntervalAnchor>(initial?.from ?? "due");
   // Null until changed: it follows the rule.

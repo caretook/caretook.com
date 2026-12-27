@@ -14,10 +14,10 @@
 // The asks together: a number is given as sure only when every answer names it the same. Some are given with
 // a mark to look at them, each for a reason of its own (B-3913: a mark on every number teaches people to pass
 // over it): a temperature whose point the answer did not write where it is placed (placed here, a digit
-// dropped, or no digit after it), a weight with no decimal, and an oximeter's two numbers where each could be
-// the other, no printed word tells them apart, and the one named oxygen is the lower (on the kept photos every
-// such pair was the wrong way round, and no pair with the oxygen the higher was). Anything else is left
-// empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
+// dropped, or no digit after it), a weight with no decimal, and a cuff's numbers where the answer holds a digit
+// that is none of them. Anything else is left empty for the person, never guessed: an oximeter's two numbers too,
+// where each could be the other, no printed word tells them apart, and the first is the lower (on the kept photos
+// every such pair showed the pulse first, and no pair with the higher first did). Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
 // A display is not a page: it has no text read, so it is no scan target and no reader (whatIsIt.ts).
@@ -78,9 +78,11 @@ type Row = { digits: string; text: string; label: Label | null; fraction: boolea
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
 const TIME = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
+const CUT_OFF = /cut\s*off/i;
+const MEMORY = /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i;
 const LABELS: readonly (readonly [Label, RegExp])[] = [
-  ["cutoff", /cut\s*off/i],
-  ["memory", /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i],
+  ["cutoff", CUT_OFF],
+  ["memory", MEMORY],
   ["systolic", /sys/i],
   ["diastolic", /dia/i],
   ["spo2", /sp\s*[o0]\s*2|%|[o0]2/i],
@@ -161,45 +163,117 @@ const reads = (row: Row) => row.label !== "memory" && row.label !== "time" && ro
  * the person's to fill, never chosen here).
  */
 export function nameAnswer(kind: DisplayKind, text: string): Named {
+  const pair = kind === "cuff" ? namePair(text) : null;
+  if (pair) return pair;
   const kept = rowsOf(text).filter(reads);
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
   // which is which rests on their order alone. With the one named oxygen the lower, that order is likely the
-  // other way round (a screen that shows the pulse first): both are for the person to look at.
+  // other way round (a screen that shows the pulse first): neither is named. On the kept photos (2026-12-27)
+  // it was so every time (2 of 2); turned round instead, a truly low oxygen level would show as a good one.
   const { spo2, heartRate } = named.values;
   const told = kept.some((row) => row.label === "spo2" || row.label === "heartRate");
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
-    return { ...named, unsure: ["spo2", "heartRate"] };
-  // A cuff's answer that lists more than a cuff shows (an older reading's row beside this one, two readings
-  // side by side): which numbers are this reading's is not sure, so every one named is for the person to look
-  // at. On the kept cuffs (2026-12-26, 37) it marked both that were sure and wrong, and two that were right.
-  // A clock, a date and a memory's row are no reading: they are not counted.
-  if (kind === "cuff" && listsTooMuch(text)) return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
+    return { values: {}, several: [] };
+  if (kind === "cuff" && isAlone(kept, named.values)) return { values: {}, several: [] };
+  if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, named.values))
+    return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
 
 /**
- * Two numbers with a slash between that are a top and a bottom pressure ("135/85"), which no day and month can be:
- * a whole reading a cuff writes on one line, an older one beside this one's.
+ * The pairs in an answer, wherever they stand, several on one line too: two numbers with a slash between that are a
+ * top and a bottom pressure ("135/85") and no day and month, a whole reading written in one. `fits` is false for one
+ * outside the ranges a cuff's numbers must lie in ("65/38"), or the wrong way up ("85/135"): no date either, so it
+ * is never dropped as one (B-4187).
  */
-const isPair = (line: string) => {
-  const [, top, bottom] = /(?<!\d)(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/])/.exec(line) ?? [];
-  return inside(whole(top), "systolic") && inside(whole(bottom), "diastolic") && whole(top) > whole(bottom);
+const pairsIn = (answer: string) =>
+  answer.split(/\n+/).flatMap((line) =>
+    [...line.matchAll(/(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/g)].flatMap(([found, ...parts]) => {
+      const [top, bottom] = [whole(parts[0]), whole(parts[1])];
+      // Every month is 12 or under.
+      if (!(top > 12 && bottom > 12)) return [];
+      const fits = top > bottom && inside(top, "systolic") && inside(bottom, "diastolic");
+      return [{ line, found, top, bottom, fits }];
+    }),
+  );
+
+/**
+ * A cuff's answer whose reading is one pair, with at most the pulse beside it (B-4186): the pair is the top and the
+ * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). Nothing is
+ * named, the number beside it least of all, by a pair outside the ranges, by one whose own line says it wasn't
+ * read whole ("?", "cut off") or that it is a memory's, or where there are several: which is this reading's, nobody
+ * can say. Null for any other answer.
+ */
+function namePair(text: string): Named | null {
+  const [pair, second] = pairsIn(text);
+  if (!pair) return null;
+  const nothing: Named = { values: {}, several: [] };
+  if (second) return nothing;
+  const { line, found, top, bottom, fits: inRange } = pair;
+  const unfit = !inRange || line.includes("?") || CUT_OFF.test(line) || MEMORY.test(line);
+  const others = rowsOf(text.replace(unfit ? line : found, " ")).filter(reads);
+  const beside = others.filter((row) => !row.unread);
+  if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
+  if (unfit) return nothing;
+  // A "?" before it holds the pulse's place: the number after it is the pulse only by its own word (B-4235).
+  const [other] = beside;
+  const its = other && !other.fraction && (other === others[0] || other.label === "heartRate");
+  const pulse = whole(its ? other.digits : undefined);
+  return {
+    values: {
+      systolic: top,
+      diastolic: bottom,
+      ...(inside(pulse, "heartRate") ? { heartRate: pulse } : {}),
+    },
+    several: [],
+    unsure: [...DISPLAY_FIELDS.cuff],
+  };
+}
+
+/**
+ * The last word on a cuff's numbers, whichever rule named them: sure only where every digit the answer holds is one
+ * of them, or in a line positively known for something else: a clock, a day and month, a memory's row. Any other
+ * digit left over (a second reading's row, a pair, a number half read or cut off, one that fits no name) means the
+ * screen held something nobody understood, so which numbers are this reading's is for the person to look at. On the
+ * kept cuffs (2026-12-26, 37) it marks both that were sure and wrong, and three whole ones that were right.
+ */
+const isAccounted = (answer: string, values: Values) => {
+  // A top with no bottom may be another number. A row the photo cut off over a number may be this
+  // reading's own.
+  if (pairsIn(answer).length || values.diastolic === undefined || /cut\s*off[^]*\d/i.test(answer))
+    return false;
+  const left = answer
+    .split(/\n+/)
+    .filter((line) => !MEMORY.test(line))
+    .join("\n")
+    .replace(/(?<!\d)\d{1,2} ?: ?\d{2}(?: ?: ?\d{2})?(?!\d)/g, " ")
+    .replace(/(?<!\d)\d{1,4}(?: ?[-/] ?\d{1,4}){1,2}(?!\d)/g, (said) => (isDate(said) ? " " : said));
+  return left.replace(/\D/g, "").length === Object.values(values).join("").length;
+};
+/** A month and a day in either order, and a year (two digits, or four) beside them or not. */
+const isDate = (said: string) => {
+  const parts = said.split(/[-/]/).map(Number);
+  const month = parts.findIndex((part) => part >= 1 && part <= 12);
+  const rest = parts.filter((_, at) => at !== month);
+  const day = rest.findIndex((part) => part >= 1 && part <= 31);
+  const year = rest.filter((_, at) => at !== day);
+  return month >= 0 && day >= 0 && year.every((part) => part < 100 || (part >= 2000 && part < 2100));
 };
 
 /**
- * A cuff shows three numbers, nine digits at most: whether an answer lists more of either, or a reading written as
- * a pair, whose numbers are named nowhere (B-4180).
+ * Whether a cuff's top is a number that stands alone, with no word beside it and no row under it that holds the
+ * bottom one's place: the pulse, as likely as the top, so it is named neither (B-4224).
  */
-const listsTooMuch = (answer: string) => {
-  if (answer.split(/\n+/).some(isPair)) return true;
-  const text = answer
-    .split(/\n+/)
-    .filter((line) => rowsOf(line).every(reads))
-    .join("\n");
-  return text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
+const isAlone = (kept: readonly Row[], values: Values) => {
+  if (values.systolic === undefined || values.diastolic !== undefined) return false;
+  // A row that can be none of a cuff's numbers (a stray digit, a decimal) is no company.
+  const numbers = kept.filter(
+    (row) => !row.fraction && DISPLAY_FIELDS.cuff.some((name) => inside(whole(row.digits), name as Whole)),
+  );
+  return numbers.length === 1 && !numbers[0]?.label && !kept.some((row) => row.unread);
 };
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */

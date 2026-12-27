@@ -24,6 +24,11 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
+ * A mistaken stop doesn't split a medication's own from-given rule: restarted
+ * less than an interval after, with no other schedule in between, it reads as
+ * never stopped, so a dose that came due meanwhile is still due. After a longer
+ * one, and in a Med time (whose rounds are shared), it starts again. Once a Med
+ * time is deleted, its past reads as the medication's own, short stops included.
  */
 export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
 
@@ -163,6 +168,8 @@ const parseChange = (
     };
   }
   if (d.medicationId !== medicationId || typeof d.change !== "string") return null;
+  // A refill alone changes no schedule and no dose.
+  if (d.change === "refilled") return null;
   const was = record(d.before);
   const before = was?.schedule;
   const own = {
@@ -351,6 +358,8 @@ export function scheduleHistory({
       : Number.POSITIVE_INFINITY;
   const intervals: IntervalSpan[] = [];
   const oldestFirst = [...spans].reverse();
+  // The state the last interval ends with.
+  let lastState = -1;
   for (const [i, { from: spanFrom, state: s, by }] of oldestFirst.entries()) {
     const rule = s.taking ? readSchedule(s) : null;
     if (rule?.type !== "interval") continue;
@@ -358,7 +367,17 @@ export function scheduleHistory({
     const end = Math.min(oldestFirst[i + 1]?.from ?? Number.POSITIVE_INFINITY, stopMs);
     if (start >= end) continue;
     const last = intervals.at(-1);
-    if (last && last.to === start && sameRule(last.rule, rule)) {
+    const isShortStop =
+      !!last &&
+      by?.type === "own" &&
+      by.change === "resumed" &&
+      rule.from === "given" &&
+      !last.rule.passId &&
+      !rule.passId &&
+      start - last.to < rule.everyMinutes * MINUTE &&
+      oldestFirst.slice(lastState + 1, i).every((between) => !between.state.taking);
+    lastState = i;
+    if (last && (last.to === start || isShortStop) && sameRule(last.rule, rule)) {
       intervals[intervals.length - 1] = { ...last, rule, to: end };
     } else {
       // Not after another rule (added, switched from clock slots or as needed,

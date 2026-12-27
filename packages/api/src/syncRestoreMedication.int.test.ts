@@ -1,6 +1,7 @@
 import type { KeptSummary } from "@caretook/data/domain";
 
 import {
+  FILL_UNDO_METADATA,
   getDb,
   medicationPassService,
   medicationService,
@@ -313,6 +314,26 @@ describe("sync.upload: an Undo of one's own medication delete", () => {
       name: "Metformin",
     });
     expect((await entriesOf(medication.id)).every((e) => Object.keys(e.details).length === 2)).toBe(true);
+  });
+
+  it("records no refill for an Undo's flagged write of a fill, and one for the same write unflagged", async () => {
+    const w = await createWorld();
+    const caretaker = clientFor(w.u.caretaker.ctx.authUser);
+    const medication = await medicationWithHistory(w, "Metformin");
+    const kinds = async () =>
+      (await entriesOf(medication.id)).map((entry) => (entry.details as { change: string }).change);
+    const base = await kinds();
+    const fill = (day: string, at: string, metadata?: string) => ({
+      ...patchOp("medication", medication.id, { last_filled_on: day, updated_at: at }),
+      ...(metadata && { metadata }),
+    });
+    // The first day a fill has is a refill by its values: flagged as an Undo's, it is none.
+    expect(await outcomes(caretaker, [fill("2026-11-20", sqliteTime(), FILL_UNDO_METADATA)])).toEqual([
+      "applied",
+    ]);
+    expect(await kinds()).toEqual(base);
+    expect(await outcomes(caretaker, [fill("2026-12-20", sqliteTime(60_000))])).toEqual(["applied"]);
+    expect(await kinds()).toEqual([...base, "refilled"]);
   });
 
   it("still drops a pass rewrite's schedule", async () => {

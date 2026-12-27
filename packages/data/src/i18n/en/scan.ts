@@ -62,10 +62,10 @@ export const scan = defineNamespace("scan", {
     label: "Label",
     page: "List or report",
     // The one line over the small outline, whatever is shown; and the line once a page is seen.
-    show: "Hold it back to fit the outline",
-    flat: "Fill the outline, then take a photo",
+    show: "Hold it back to fit the box",
+    flat: "Fill the box, then take a photo",
     // Under the picture as it opens: what the camera is for. No kind is asked.
-    forWhat: "A label, a list or report.",
+    forWhat: "A label, a list or a report.",
     // Where devices' screens are read too.
     forWhatDevice: "Hold a label in view. For a device, a list or a report, take a photo.",
     // The scan saw a device by the words round its screen.
@@ -73,8 +73,8 @@ export const scan = defineNamespace("scan", {
     device: "Device",
     // The line while an example drawing shows in the outline, naming what is drawn.
     example: {
-      device: "A device: fill the outline with its screen",
-      bottle: "A bottle or label: fit it inside the outline",
+      device: "A device: fill the box with its screen",
+      bottle: "A bottle or label: fit it inside the box",
       list: "A list or report: fill the picture",
     },
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
@@ -159,6 +159,10 @@ export const scan = defineNamespace("scan", {
     found_other: "{{count}} found. Compare each with the original, then tick what to add.",
     save: "Add",
     here: "Already here",
+    // On a row the group has: its tick updates that one, and this adds a second instead (and back).
+    addNew: "Add as a new one",
+    updateIt: "Update the one you have",
+    tickUpdate: "Update {{name}}",
     twice: "Listed twice",
     stopped: "Stopped",
     check: "Check this",
@@ -171,8 +175,8 @@ export const scan = defineNamespace("scan", {
     source: "It says:",
     // Lines of the page that went into no row and say nothing of stopping or changing: shown word for word over
     // the rows, with the one tap that says so. Until it, none of the page's rows is ticked.
-    aside_one: "This line on the page wasn't read:",
-    aside_other: "These lines on the page weren't read:",
+    aside_one: "This line wasn't read:",
+    aside_other: "These lines weren't read:",
     asideNone: "Doesn't change these medications",
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
@@ -232,6 +236,7 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
+    updateChanged: "This changed. Look at it again.",
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {
@@ -248,6 +253,7 @@ export const scan = defineNamespace("scan", {
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",
+    changedSince: "This medicine changed since the scan. Scan the label again.",
     refillNone: "{{name}} is already in your medications, and this label says nothing new about it.",
     update: "Update",
     addNew: "Add as a new one",
@@ -262,7 +268,7 @@ export const scan = defineNamespace("scan", {
     title: "Scan a label or a list",
     sheet: "Add from a list or a label",
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
-    how: "Hold it back to fit the outline. You don't need to read it.",
+    how: "Hold it back to fit the box. You don't need to read it.",
     // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
     howStill: "Take a photo of a medication list, or pick one you have.",
     nothing: "No medications found in this.",
@@ -275,10 +281,30 @@ export const scan = defineNamespace("scan", {
     otherStrength: "Another strength is here",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
-    printed: "On the page: {{text}}",
+    printed: "It says: {{text}}",
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
+    updatedOne: "{{name}} updated",
+    updated_one: "{{count}} medication updated",
+    updated_other: "{{count}} medications updated",
+    addedUpdated: "{{added}} added, {{updated}} updated",
+    changedSince: "This medicine changed since the scan. Scan the list again.",
+    // Every so many hours starts at once: the clock time is the one that is saved, so a wrong one is seen.
+    firstNow: "{{schedule}}. First dose due now, {{time}}.",
+    // Under directions that give no times: the medication is saved with its schedule unknown.
+    noTimes: "No dose times read. Nothing will show as due.",
+    // A row of a medicine the group has: what the list says anew of it, ticked to update it.
+    updates: "New for medicines you have",
+    updateNote: "{{name}} is in your medications. This list would change:",
+    nothingNew: "{{name}} is in your medications, and this list says nothing new about it.",
+    hereMore_one: "{{count}} you already have, with nothing new",
+    hereMore_other: "{{count}} you already have, with nothing new",
+    doseTimes: "Dose times",
+    timesStay: "Dose times stay as they are",
+    doseStays: "Dose stays {{dose}}",
+    addUpdate: "Add {{added}}, update {{updated}}",
+    updateOnly: "Update {{count}}",
   },
   // A page of contacts, from Add contact.
   contact: {
@@ -429,10 +455,10 @@ export const scan = defineNamespace("scan", {
     title: "Scan a reading",
     // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
     // lcd seemed to work well").
-    far: "Fill the outline with the device's screen",
+    far: "Fill the box with the device's screen",
     got: "Got it",
     notRead: "Not read",
-    better: "Closer and straight on reads better.",
+    better: "Straight on reads better.",
     which: "Which reading?",
     noPhoto: "Couldn't take the photo. Try again.",
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
@@ -469,7 +495,6 @@ export const scan = defineNamespace("scan", {
       optional: "Not read. Type it, or leave it out.",
       point: "Check the decimal point against the photo.",
       check: "Check this number against the photo.",
-      swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },
   },

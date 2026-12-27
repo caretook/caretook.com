@@ -20,7 +20,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { addScannedMedications } from "~/lib/medications/addScannedMedications";
+import { addScannedMedications, holds } from "~/lib/medications/addScannedMedications";
 import {
   acceptChecked,
   checkedInput,
@@ -29,7 +29,7 @@ import {
   namePicks,
   unlinked,
 } from "~/lib/medications/labelCheck";
-import { updateMedication } from "~/lib/medications/medications.sync";
+import { liveMedication, updateMedication } from "~/lib/medications/medications.sync";
 import { refillUpdate } from "~/lib/medications/refillUpdate";
 import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
@@ -121,10 +121,8 @@ export function MedicationLabelCheck({
         update: (row) => {
           const refill = refillUpdate(checked(row), current, providers);
           if (!refill) return null;
-          const name = medicationTitle({
-            name: refill.name,
-            strength: current.find((one) => one.id === refill.id)?.strength ?? null,
-          });
+          const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
+          const name = medicationTitle({ name: refill.name, strength });
           const say = (field: RefillField, value: string) =>
             field === "lastFilledOn" ? sayDay(value) : value;
           return {
@@ -142,11 +140,25 @@ export function MedicationLabelCheck({
                     : said("check.changeHeard", { label, from: was, to: now }),
               };
             }),
+            by: ["strength"],
+            // A label with no strength read, for a medicine that has one: looked at before it updates.
+            needs: strength ? ["strength"] : [],
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
             save: async () => {
               const db = getSync();
+              // Written only over what the check showed as the old values: one changed since is left alone.
+              const live = await liveMedication(db, refill.id);
+              // Nor one stopped or renamed since: it may be another medicine now.
+              if (
+                !live ||
+                live.status !== "current" ||
+                live.name !== refill.name ||
+                (live.strength ?? null) !== strength ||
+                !holds(live, refill.before)
+              )
+                return { failed: said("check.changedSince") };
               const written = await updateMedication(db, refill.id, refill.patch);
               if (!written.ok) return { failed: written.error };
               // The edit page's Undo: the same columns, back to what they were.
@@ -156,7 +168,7 @@ export function MedicationLabelCheck({
                 key: `medication:${refill.id}`,
                 before: refill.before,
                 after: refill.patch,
-                write: (prior) => updateMedication(db, refill.id, prior),
+                write: (prior) => updateMedication(db, refill.id, prior, {}, true),
                 quiet: !!shown,
               });
               if (action) shown?.(action);
