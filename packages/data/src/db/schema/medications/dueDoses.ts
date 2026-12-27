@@ -375,7 +375,8 @@ type AnswerName = DoseSlotName & { isOffClock?: boolean };
  * the same hour as a dose naming it, though this morning's is nearer. So a
  * 20:00 medicine logged at 00:45 from a plain choice is last night's; by day,
  * none, nor once its schedule is another kind (`isOffClock`): on an interval,
- * that one's round.
+ * that one's round. None either when one of today's came due since (00:00, for
+ * a dose at 02:30): the dose may be for that one.
  */
 const lastNightSlot = (
   own: readonly Working[],
@@ -389,7 +390,8 @@ const lastNightSlot = (
   const lastNights = own.filter(
     (w) => w.slot.day === yesterday && isForNightBefore(ms, w.slot.time, timeZone),
   );
-  return nearest(lastNights, ms);
+  const slot = nearest(lastNights, ms);
+  return slot && own.some((w) => w.ms > slot.ms && w.ms <= ms) ? null : slot;
 };
 
 /**
