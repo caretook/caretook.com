@@ -143,6 +143,15 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
+/** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"): no word of what someone can't take. */
+const ALLERGY_REASON =
+  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray)(?![\p{L}])/giu;
+/** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
+const NO_ALLERGY =
+  /^\W*(?:(?:drug\s+|food\s+)?(?:allerg(?:y|ies)|alergias?)\s*[:–—-]?\s*(?:none(?:\s+known)?|no|nkda|nka|ninguna(?:\s+conocida)?)|(?:no|denies(?:\s+any)?)\s+(?:known\s+)?(?:(?:drug|food|medication|medicine|environmental)\s+)?allerg(?:y|ies)|(?:sin|niega)\s+alergias?(?:\s+conocidas?)?)\W*$/i;
+/** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
+const speaksAllergy = (line: string) =>
+  /allerg|al[eé]rgi/i.test(line.normalize("NFC").replace(ALLERGY_REASON, " ")) && !NO_ALLERGY.test(line);
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -1481,7 +1490,18 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) &&
     page.allergens.some(({ said, holds }) => holds && said.trim() === source) &&
     stay.some((row) => row.source.split("\n").includes(source));
-  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row) && !isShown(row))];
+  // Nor any line that speaks of an allergy, with no strength to it, where the rows it holds show it ("She had an
+  // allergic reaction to Lipitor").
+  const isAllergy = ({ reading, source }: ScanRow<ListedField>) =>
+    !reading.values.strength &&
+    speaksAllergy(source) &&
+    stay.some((row) => row.why?.lines.includes(source) || row.source.split("\n").includes(source));
+  return [
+    ...stay,
+    ...missedRows([...untaken], lists, stay).filter(
+      (row) => !isRead(row) && !isShown(row) && !isAllergy(row),
+    ),
+  ];
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */
@@ -4143,7 +4163,7 @@ export function medicationPage(
   {
     const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
     let begun = false;
-    let whose: { of: string; line: string } | null = null;
+    let whose = null as { of: string; line: string } | null;
     for (const row of rows) {
       const line = row.text.trim();
       const first = firsts.has(line);
@@ -4191,6 +4211,13 @@ export function medicationPage(
         firm.add(on);
         barred.add(on);
       }
+  // A held line that speaks of an allergy ("Alérgico a penicilina", "Not allergic to latex"): who may not take what
+  // is never asked about, and never waved off. The whole of a line that says there is none at all may be.
+  for (const [page, { lines }] of untied)
+    if (lines.some(speaksAllergy)) {
+      firm.add(page);
+      barred.add(page);
+    }
   // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
   // over the second page's rows), and a note alone on a page speaks of the rows there are.
   for (const [page, why] of [...untied]) {

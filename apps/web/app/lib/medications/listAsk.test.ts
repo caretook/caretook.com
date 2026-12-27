@@ -475,3 +475,44 @@ describe("a line that is offered as a row to add is not asked about as well", ()
     expect(question(page)).toEqual(["Printed by the front desk"]);
   });
 });
+
+describe("a line that speaks of an allergy is never asked about nor offered", () => {
+  const LIST = [...DASHED, "Amoxicillin 500 mg - 1 capsule daily"];
+  const LINES = [
+    ["Alérgico a penicilina"],
+    ["No es alérgico a la penicilina"],
+    ["Not allergic to latex."],
+    ["Not allergic to latex.", "Allergic to statins."],
+    ["Allergic to statins.", "Not allergic to latex."],
+    ["She had an allergic reaction to Lipitor"],
+    ["Allergic to something in her heart pills"],
+    ["Mom is allergic to Lipitor"],
+  ];
+  it.each(
+    LINES.flatMap((lines) => [
+      [...lines, ...LIST],
+      [...LIST, ...lines],
+    ]).map((page) => [page]),
+  )("%j", (page) => {
+    expect(question(page)).toBeNull();
+    const rows = read(asking, page);
+    expect(rows.filter(({ doubt }) => doubt === "missed")).toEqual([]);
+    // Every line of it is shown with a row it holds.
+    for (const line of page.filter((one) => !LIST.includes(one)))
+      expect(rows.some(({ source, why }) => source.includes(line) || why?.lines.includes(line))).toBe(true);
+  });
+
+  it.each(["No known drug allergies", "Allergies: none", "NKDA", "Sin alergias conocidas"])(
+    "%s says there is none: it may be asked about",
+    (line) => {
+      expect(question([...LIST, line])).toEqual([line]);
+    },
+  );
+
+  it.each(["Zyrtec for allergies", "Zyrtec for seasonal allergies", "Zyrtec para la alergia"])(
+    "%s gives a reason: the medicine is still offered",
+    (line) => {
+      expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
+    },
+  );
+});
