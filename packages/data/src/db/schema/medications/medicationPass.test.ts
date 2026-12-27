@@ -112,10 +112,21 @@ describe("withoutPass", () => {
     });
   });
 
-  it("keeps a time of its own already at that time", () => {
-    expect(
-      withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00", amount: "1" }), morning),
-    ).toEqual({ type: "scheduled", slots: [{ time: "08:00", amount: "1" }] });
+  it("joins its amount with a time of its own already at that time, as one dose", () => {
+    const joined = (passAmount: string | undefined, amount: string, dose: string | null) => {
+      const slot = passAmount ? { passId: MORNING, amount: passAmount } : { passId: MORNING };
+      return withoutPass(scheduled(slot, { time: "08:00", amount }), morning, dose);
+    };
+    const at8 = (amount: string) => ({ type: "scheduled", slots: [{ time: "08:00", amount }] });
+    expect(joined("2 tablets", "1 tablet", null)).toEqual(at8("2 tablets + 1 tablet"));
+    // The Med time's slot has no amount: it is the usual dose.
+    expect(joined(undefined, "2 tablets", "1 tablet")).toEqual(at8("1 tablet + 2 tablets"));
+    expect(joined(undefined, "2 tablets", null)).toEqual(at8("2 tablets"));
+    // The same amount twice is one.
+    expect(joined("1 Tablet", "1 tablet", null)).toEqual(at8("1 Tablet"));
+  });
+
+  it("gives a time of its own with no amount the pass's", () => {
     expect(withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00" }), morning)).toEqual({
       type: "scheduled",
       slots: [{ time: "08:00", amount: "2" }],

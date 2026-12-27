@@ -31,10 +31,12 @@ import { intervalText } from "./intervalText";
 import {
   isIntervalTiming,
   isPassSlot,
+  MEDICATION_LIMITS,
   medicationScheduleZSchema,
   passTimingZSchema,
   sameSchedule,
   scheduleTimeZSchema,
+  slotAmount,
   toChangeTime,
 } from "./medication";
 import { uuidV5 } from "../../../domain/core/uuidV5";
@@ -294,17 +296,26 @@ export const scheduleWithPasses = (
 
 /**
  * Slots with a clock pass's slot made a time of its own at the pass's time,
- * the amount kept. A slot already at that time stays (keeping its amount,
- * else taking the pass's). Never parses, so slots still being edited (a time
+ * the amount kept. A slot already at that time joins it as one dose, as the
+ * two read at one time before ("1 tablet + 2 tablets"), a slot with no amount
+ * having the usual `dose`; joined past what an amount holds, that slot stays
+ * as it is. Never parses, so slots still being edited (a time
  * twice) are safe here, unlike in `withoutPass`.
  */
 export const withOwnTime = (
   slots: readonly ScheduleSlot[],
   pass: Pick<PassLike, "id" | "time">,
+  dose: string | null = null,
 ): ScheduleSlot[] => {
   const own = slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
   const passSlot = slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
-  const amount = own?.amount ?? passSlot?.amount;
+  // Neither has one of its own: still the usual dose, whatever it becomes.
+  const isUsual = !own?.amount && !passSlot?.amount;
+  const each = [passSlot, own].flatMap((slot) => (slot && slotAmount({ dose }, slot)) || []);
+  const joined = each.filter((a, i) => each.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i);
+  const whole = joined.join(" + ");
+  const fits = joined.length < 2 || whole.length <= MEDICATION_LIMITS.doseAmount;
+  const amount = isUsual ? null : fits ? whole : own?.amount;
   return [
     ...slots.filter((slot) => slot !== own && slot !== passSlot),
     amount ? { time: pass.time, amount } : { time: pass.time },
@@ -313,7 +324,7 @@ export const withOwnTime = (
 
 /**
  * A schedule with one pass taken out: its slot becomes a time of its own
- * (`withOwnTime`), and the result is parsed, so it throws on slots the schema
+ * (`withOwnTime`, with the medication's usual `dose`), and the result is parsed, so it throws on slots the schema
  * refuses.
  * A timed pass's slot becomes the medication's own interval schedule instead,
  * with the pass's rule, or its own as-needed one with the pass's limits (no
@@ -324,6 +335,7 @@ export const withOwnTime = (
 export const withoutPass = (
   schedule: MedicationSchedule,
   pass: Pick<PassLike, "id" | "time" | "timing">,
+  dose: string | null = null,
 ): MedicationSchedule => {
   if (!scheduleHasPass(schedule, pass.id) || schedule.type !== "scheduled") return schedule;
   if (pass.timing) {
@@ -331,7 +343,10 @@ export const withoutPass = (
     const { passId: _passId, ...own } = asPassSchedule(schedule, pass.id, pass.timing);
     return medicationScheduleZSchema.parse(own);
   }
-  return medicationScheduleZSchema.parse({ type: "scheduled", slots: withOwnTime(schedule.slots, pass) });
+  return medicationScheduleZSchema.parse({
+    type: "scheduled",
+    slots: withOwnTime(schedule.slots, pass, dose),
+  });
 };
 
 /**
