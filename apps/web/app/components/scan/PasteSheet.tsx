@@ -5,6 +5,8 @@ import { ClipboardPaste, FileUp } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { pasteRow } from "~/lib/scan/scanRow";
+import { ScanFoot } from "./ScanFoot";
 
 /**
  * Which files the sheet takes: a PDF alone (the website), a photo or a PDF (a phone that scans), or none.
@@ -28,7 +30,9 @@ export function PasteSheet({
   busy,
   status,
   children,
-  foot,
+  other,
+  onCancel,
+  onDone,
   onText,
   onFile,
 }: {
@@ -44,8 +48,11 @@ export function PasteSheet({
   status: ReactNode;
   /** What was read and still shows here (a label's fields). */
   children?: ReactNode;
-  /** The sheet's buttons, Cancel among them. */
-  foot: ReactNode;
+  /** Another way in, in the area (the camera): the row under it is the sheet's own (`pasteRow`). */
+  other?: ReactNode;
+  onCancel: () => void;
+  /** With it, a record was read and shows: Done hands it over. */
+  onDone?: () => void;
   onText: (text: string) => void;
   onFile: (file: File) => void;
 }) {
@@ -151,15 +158,17 @@ export function PasteSheet({
                 data-scan-file=""
                 onChange={(e) => picked(e.target)}
               />
-              <Button
-                variant={typed ? undefined : "primary"}
-                icon={FileUp}
-                disabled={busy}
-                className="w-full max-w-xs"
-                onClick={() => input.current?.click()}
-              >
-                {t(files.pdfOnly ? "paste.choosePdf" : "paste.choose")}
-              </Button>
+              {/* The row's primary, until something typed or read takes that place. */}
+              {(typed || onDone) && (
+                <Button
+                  icon={FileUp}
+                  disabled={busy}
+                  className="w-full max-w-xs"
+                  onClick={() => input.current?.click()}
+                >
+                  {t(files.pdfOnly ? "paste.choosePdf" : "paste.choose")}
+                </Button>
+              )}
             </>
           )}
           <Field label={t("paste.here")} labelHidden kind="textarea" className="w-full max-w-xs text-start">
@@ -179,24 +188,24 @@ export function PasteSheet({
               />
             )}
           </Field>
-          {typed && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              className="w-full max-w-xs"
-              data-scan-read=""
-              onClick={read}
-            >
-              {t("paste.read")}
-            </Button>
-          )}
+          {other}
         </div>
         <p className="text-muted text-sm" data-scan-privacy="">
           {privacy}
         </p>
         {children}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">{foot}</div>
+      <ScanFoot
+        ways={pasteRow({ typed: typed || !files, read: !!onDone, pdfOnly: !!files?.pdfOnly })}
+        working={busy}
+        onWay={{
+          cancel: onCancel,
+          read,
+          done: onDone,
+          pdf: () => input.current?.click(),
+          choose: () => input.current?.click(),
+        }}
+      />
     </div>
   );
 }

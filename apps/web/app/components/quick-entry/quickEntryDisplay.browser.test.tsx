@@ -344,7 +344,8 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
   // Nothing was kept of it as words, the camera runs on, and its picture is not held.
   expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
   await expect.poll(() => capture.running && !capture.held).toBe(true);
-  await expect.element(inScan("Take a photo")).toBeEnabled();
+  // Kept, and the cuff still in view is not asked for again.
+  await expect.element(inScan("Done, scan another")).toBeEnabled();
 });
 
 test("a cuff's words in view say a device at once, and 20 taps of the shutter are 20 photos with the camera live (B-4036, B-4037)", async () => {
@@ -368,6 +369,7 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
     await userEvent.click(inScan("Take a photo"));
     await expect.poll(() => taken(SCANNER)).toBe(tap);
     expect([capture.running, capture.held]).toEqual([true, false]);
+    await userEvent.click(inScan("Done, scan another"));
   }
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
