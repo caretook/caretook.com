@@ -454,7 +454,7 @@ function Screen<Kind extends string>({
     <Button
       variant="ghost"
       // No taller a line for it: a short phone's ten fields need the room.
-      className={scan.resting ? "bg-base-100" : "text-primary -my-2 ml-auto min-h-10"}
+      className={scan.resting ? "bg-base-100" : "text-primary -my-2.5 ml-auto min-h-10"}
       data-scan-start-over=""
       onClick={() => {
         fromTheStart();
