@@ -95,7 +95,7 @@ describe("a lone H beside a value", () => {
 
   it.each(Object.keys(PLACES))("is the flag after a whole unit and never a unit's hour: %s", (place) => {
     for (const unit of UNITS_BEFORE)
-      for (const letter of ["", "H", "(H)", "[H]", "(H]"]) {
+      for (const letter of ["", "H", "(H)", "[H]", "(H]", "[H)"]) {
         const printed = `${unit} ${letter}`.trim();
         // A unit with spaces round its stroke is three words: more than some places take for one. Never high there.
         const unread =
@@ -110,6 +110,15 @@ describe("a lone H beside a value", () => {
           unread || `140 | ${unit} | ${letter && "high"} | ${asks ? "asks" : "ticked"}`,
         );
       }
+  });
+
+  it("is no flag after a unit with half a bracket: the other half may stand before the unit's hours", () => {
+    for (const place of Object.keys(PLACES))
+      for (const unit of UNITS_BEFORE.filter(Boolean))
+        for (const letter of ["[H", "H)"])
+          expect(gridRead(place, `${unit} ${letter}`.trim()), `${place}: ${unit} ${letter}`).not.toMatch(
+            /high|ticked/,
+          );
   });
 
   it("leaves an L as it was read before H was told from a unit, for an L may be a litre", () => {
