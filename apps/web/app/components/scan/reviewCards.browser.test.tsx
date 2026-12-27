@@ -305,6 +305,23 @@ test("a reopened answer that folds for another keeps nothing typed: Save writes 
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "trio", top: "120", low: "80", beat: "64" }]);
 });
 
+test("Save that takes one typed number still goes to a reopened one the row refuses", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120" }, ["top", "low"])]);
+  await tapAnswer(0, "top", "120");
+  await page.elementLocator((await wait(() => answered(0, "top"))).querySelector("button")!).click();
+  await tapOther(0, "top");
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "13");
+  // Shortened, a number is not taken by itself: it waits for Save.
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "806");
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => otherBox(0, "low")?.value).toBe("80");
+  await button("Save").click();
+  await expect.poll(() => ask(0, "top")?.textContent).toContain("Top is 50 to 250.");
+  await expect.poll(() => ask(0, "top")?.contains(document.activeElement)).toBe(true);
+  await expect.poll(() => answered(0, "low")?.textContent).toContain("80");
+  expect(save).not.toHaveBeenCalled();
+});
+
 test("a sure number typed over and refused beside another stands once the other lets it", async () => {
   const { save } = await open([row({ kind: "pair", top: "121", low: "80" })]);
   const tap = (key: Key) =>

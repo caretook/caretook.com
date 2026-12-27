@@ -257,7 +257,10 @@ export function CardItem<Key extends string>({
           setJudged((now) => [...now, key]);
           no ??= key;
         } else {
-          answer(key, value);
+          // Never `answer`, which folds the question opened again: refused here, it is the one Save goes to.
+          take(key, value);
+          drop(key);
+          if (reopened === key) setReopened(null);
           values[key] = value;
         }
       }
