@@ -18,6 +18,7 @@ import {
   startsDirections as labelStartsDirections,
   strengthIn as strengthAlone,
 } from "./medicationRules";
+import { isOfMore, leftOfDose, opensOnMass } from "./doseWords";
 import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { isPartsOwn, partKind, type PartKind } from "./partWords";
@@ -4130,6 +4131,17 @@ export function medicationPage(
         [SENTENCE, TELLS, WARY, STATE_WORD].some((kind) => kind.test(values.nameRead ?? "")))
     )
       untie(on, "unread", ...one.entry.map((row) => row.text));
+    // A medicine's name and words that point, with no strength, no form and nothing of how it is taken ("Tylenol
+    // for that instead"), speak of another row.
+    if (
+      !stopped &&
+      !values.strength &&
+      !values.form &&
+      values.directions &&
+      TELLS.test(values.directions) &&
+      !holdsHow(values.directions)
+    )
+      untie(on, "unread", ...one.entry.map((row) => row.text));
     const doubted = new Set(block.unsureOf);
     if (oddClause(values.directions ?? "") || saysTwoWays(values.directions ?? "") || bareNumber)
       doubted.add("directions");
@@ -4183,10 +4195,19 @@ export function medicationPage(
     )
       doubted.add("directions");
     const unitOf = (text: string) => /^\s*\d[\d.,/]*\s*([\p{L}µ%/]+)/u.exec(text)?.[1]?.toLowerCase();
-    if (values.strength && unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) {
+    if (
+      values.strength &&
+      ((unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) ||
+        opensOnMass(values.strength, how))
+    ) {
       doubted.add("strength");
       doubted.add("directions");
     }
+    // One strength for one medicine, one for each part of a combination.
+    if (values.strength && values.name && isOfMore(values.strength, key(values.name).split("-").length))
+      doubted.add("strength");
+    // Every word and number of the directions belongs to a known way of saying a dose.
+    if (leftOfDose(values.directions ?? "", formOf).length) doubted.add("directions");
     // Under a heading that says when ("PRN medications", "Weekly"), a row that says so itself ("… as needed",
     // "if dizzy", "… weekly") is whole as printed. Any other waits, as printed, the heading shown with its line:
     // whether the heading is still its own the page doesn't prove, and nothing is written into its directions.
