@@ -164,6 +164,7 @@ const NAMED_MINUTES = 180;
 const BED_MINUTES = 240;
 /** A group's evening is often its supper, well before the usual time. */
 const EVENING_FROM = "17:00";
+const NIGHT_UNTIL = "05:00";
 /** A clock time proposed beside a med time this near would be one round twice. */
 const ROUND_MINUTES = 60;
 /** The least between two doses a day, between three or more, and the longest a day of three may leave without one. */
@@ -207,16 +208,58 @@ const MEAL_NAMED: Record<string, RegExp> = {
 const NIGHT_SAID = /\b(?:at night|(?:every|each) night|nightly|and night)\b/;
 const BED_SAID = /\bbedtime\b/;
 
+/** A schedule directions propose. `near`: a dose stands at a med time near the one said, for the person to check. */
+export type ProposedSchedule = { schedule: MedicationSchedule; near?: true };
+
+/** A med time of the evening or the night, by its hour or its name: where it isn't the one said, the person is asked. */
+const isLate = (pass: SchedulePass) =>
+  pass.time >= EVENING_FROM ||
+  pass.time < NIGHT_UNTIL ||
+  [EVENING, BEDTIME].some((time) => time === namedTime(pass));
+
+/** A med time that may be the one said, where none surely is. */
+type Near = { pass: SchedulePass; sure?: boolean };
+/** Bedtime in a group with none: its last med time of the evening, surely where that is late enough. */
+const nearBedtime = (own: readonly SchedulePass[]): Near | undefined => {
+  const [pass] = own
+    .filter(
+      (one) => one.time >= EVENING_FROM && ![MORNING, AFTERNOON].some((time) => time === namedTime(one)),
+    )
+    .sort((a, b) => minutesOf(b.time) - minutesOf(a.time));
+  return pass && { pass, sure: pass.time >= EVENING };
+};
 /**
- * The group's med times for these usual times. In a group with none for the evening or bedtime the person is asked;
- * for a morning or an afternoon the usual time itself is proposed, but not right beside another med time, nor where
- * one of that name is at another part of the day.
+ * Any other time of day: the med time named for it at an hour somewhat off, then, for the evening, the one at
+ * supper's hour under another name, or bedtime's. A meal is never bedtime's.
+ */
+const nearTime = (own: readonly SchedulePass[], said: string, atMeals: boolean): Near | undefined => {
+  const nearest = (among: readonly SchedulePass[]) =>
+    [...among].sort((a, b) => apart(a.time, said) - apart(b.time, said))[0];
+  const pass =
+    nearest(own.filter((one) => namedTime(one) === said && apart(one.time, said) < BED_MINUTES)) ??
+    (said === EVENING
+      ? nearest(
+          own.filter((one) =>
+            atMeals
+              ? usualOf(one) === EVENING
+              : usualOf(one) === BEDTIME && apart(one.time, said) <= NAMED_MINUTES,
+          ),
+        )
+      : undefined);
+  return pass && { pass };
+};
+
+/**
+ * The group's med times for these usual times. Where none is surely the one said, a near one is
+ * proposed to be checked (`near`). With none near, the usual time itself is proposed, but the person is asked where
+ * the group has an evening's or a night's med time that doesn't fit an evening or bedtime word, or, for a morning
+ * or an afternoon, one right beside it or one of that name at another part of the day.
  */
 const slotsFor = (
   text: string,
   times: readonly string[],
   passes: readonly SchedulePass[],
-): MedicationSchedule | null => {
+): ProposedSchedule | null => {
   const own = passes.filter((pass) => !pass.deletedAt && !pass.timing);
   const atMeals = AT_MEALS.test(text);
   const passFor = (time: string) => {
@@ -242,14 +285,15 @@ const slotsFor = (
   const chosen = times.map((said) => {
     // "At night" is the group's Night or Bedtime, else its evening where that is late enough.
     const night = NIGHT_SAID.test(text) && !BED_SAID.test(text) && said === times.at(-1);
-    const late = night ? passFor(EVENING) : undefined;
     const pass = night
-      ? (passFor(BEDTIME) ?? (late && (said === EVENING || late.time >= EVENING) ? late : undefined))
+      ? (passFor(BEDTIME) ?? (said === EVENING ? passFor(EVENING) : undefined))
       : passFor(said);
     if (pass) return { slot: { passId: pass.id }, time: pass.time };
+    const near = night || said === BEDTIME ? nearBedtime(own) : nearTime(own, said, atMeals);
+    if (near) return { slot: { passId: near.pass.id }, time: near.pass.time, near: !near.sure };
     const asks =
       said === EVENING || said === BEDTIME
-        ? own.length > 0
+        ? own.some(isLate)
         : own.some((one) => apart(one.time, said) < ROUND_MINUTES || namedTime(one) === said);
     return asks ? null : { slot: { time: said }, time: said };
   });
@@ -261,7 +305,10 @@ const slotsFor = (
   const minutes = slots.map((one) => minutesOf(one.time)).sort((a, b) => a - b);
   const waits = minutes.map((at, i) => (minutes[i + 1] ?? minutes[0]! + DAY_MINUTES) - at);
   if (slots.length > 2 && !atMeals && waits.some((wait) => wait > LONGEST)) return null;
-  return { type: "scheduled", slots: slots.map(({ slot }) => slot) };
+  return {
+    schedule: { type: "scheduled", slots: slots.map(({ slot }) => slot) },
+    ...(slots.some((one) => one.near) && { near: true }),
+  };
 };
 
 /**
@@ -270,11 +317,15 @@ const slotsFor = (
  * often or for how long gives null, never a guess. `now`: when an every-few-hours
  * schedule starts, as the form's own does.
  */
-export function scheduleFrom(
+export const scheduleFrom = (directions: string, passes: readonly SchedulePass[], now: Date) =>
+  proposedSchedule(directions, passes, now)?.schedule ?? null;
+
+/** `scheduleFrom`, with whether a dose stands at a med time only near the one said. */
+export function proposedSchedule(
   directions: string,
   passes: readonly SchedulePass[],
   now: Date,
-): MedicationSchedule | null {
+): ProposedSchedule | null {
   // "1-3 times daily", "2 to 3 times a day": how often is the person's to choose, and no time is proposed.
   if (
     /(?:\d|\b(?:one|two|three|una|dos|tres))\s*(?:[-–—]|to|or|a|o)\s*(?:\d+|two|three|four|dos|tres|cuatro)\s*(?:times|x\b|veces)/i.test(
@@ -302,11 +353,13 @@ export function scheduleFrom(
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
     if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
     if (!needed && reasonIn(without(EVERY)).some((word) => !LASTING.has(word))) return null;
-    return needed
-      ? { type: "asNeeded", minMinutes: hours * 60 }
-      : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() };
+    return {
+      schedule: needed
+        ? { type: "asNeeded", minMinutes: hours * 60 }
+        : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() },
+    };
   }
-  if (needed) return saysMore(without(AS_NEEDED)) ? null : { type: "asNeeded" };
+  if (needed) return saysMore(without(AS_NEEDED)) ? null : { schedule: { type: "asNeeded" } };
 
   const rule = RULES.find(({ say }) => say.test(text));
   if (rule) return saysMore(without(rule.say)) ? null : slotsFor(text, rule.times, passes);
