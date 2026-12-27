@@ -580,6 +580,7 @@ describe("medicationService: change entries", () => {
       stopStatus: "discontinued",
       stopReason: "sideEffects",
       stopNote: "Cough",
+      stoppedOn: "2026-11-18",
     });
     expect(changes.find((c) => c.id === medicationChangeId(medication.id, resumedAt))?.details).toEqual({
       medicationId: medication.id,
