@@ -591,3 +591,18 @@ describe("a cut end of some directions", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
+
+describe("a line that opens with a medicine's other name", () => {
+  const LIST = [
+    "Furosemide 20 mg - 1 tablet daily",
+    "Lisinopril 10 mg tablet",
+    "Take 1 tablet by mouth daily",
+  ];
+  it.each(["Lasix is done with", "Lasix - see Dr. Lee first"])("%s holds the rows", (line) => {
+    for (const page of [
+      [...LIST, line],
+      [line, ...LIST],
+    ])
+      expect(read(asking, page).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});

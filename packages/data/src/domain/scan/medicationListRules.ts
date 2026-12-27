@@ -757,10 +757,14 @@ const FOR_KIN = [
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
+/** Something to eat, opening the line: what is for someone is that ("El pan dulce es para los nietos"). */
+const FOOD_FOR =
+  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])/iu;
 /** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
 const kinOf = (said: string): string | null => {
   const line = said.normalize("NFD").replace(/\p{M}/gu, "");
-  if (words(line).length > 14 || strengthIn(line) !== null || startsDirections(line)) return null;
+  if (words(line).length > 14 || strengthIn(line) !== null || startsDirections(line) || FOOD_FOR.test(line))
+    return null;
   for (const way of [...FOR_KIN, KIN_ALONE]) {
     const kin = way.exec(line)?.[1];
     if (kin) return foldSearchText(kin).replace(/s$/, "");
@@ -1493,23 +1497,28 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
       ? [name, lists.genericOf(name) ?? ""].flatMap((one) => medicineKey(one, lists.genericOf).split("-"))
       : [];
   };
-  const near = new Map(
+  const sources = page.rows.map(({ source }) => source.split("\n").map((one) => one.trim()));
+  const meantBy = new Map(
     [...offered].map((line) => {
-      const sources = page.rows.map(({ source }) => source.split("\n").map((one) => one.trim()));
       const meant = words(line).flatMap(partsOf).filter(Boolean);
       const taken = page.rows.some(({ reading: { values } }) => {
         const own = medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf).split("-");
-        return (
-          !values.name || meant.some((part) => own.some((one) => one.includes(part) || part.includes(one)))
+        return meant.some((part) =>
+          own.some((one) => one !== "" && (one.includes(part) || part.includes(one))),
         );
       });
-      return [line, taken || !meant.length ? null : besideCut(text, sources, line)] as const;
+      const unnamed = page.rows.some(({ reading }) => !reading.values.name);
+      const near = taken || unnamed || !meant.length ? null : besideCut(text, sources, line);
+      return [line, { taken, near }] as const;
     }),
   );
   const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
     const whole = endsWhole(row.reading.values.directions ?? "");
     const lines = [...offered].filter(
-      (line) => !(whole && opensNamed(line)) && (near.get(line)?.includes(at) ?? true),
+      (line) =>
+        // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
+        !(whole && opensNamed(line) && !meantBy.get(line)?.taken) &&
+        (meantBy.get(line)?.near?.includes(at) ?? true),
     );
     if (!lines.length) return row;
     const { byField: _, ...rest } = row;
