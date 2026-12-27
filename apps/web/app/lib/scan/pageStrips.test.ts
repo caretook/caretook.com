@@ -10,6 +10,7 @@ const rows = (count: number, height: number, from = 0): ScanLine[] =>
   }));
 const cut = {
   longer: 2000,
+  scale: 1,
   bands: [0, 1].map((at) => ({ data: `band ${at}`, top: at * 900, height: 1100 })),
 };
 
@@ -34,12 +35,15 @@ describe("a page's small print, read again in bands", () => {
     expect(read.mock.calls).toEqual([["band 0"], ["band 1"]]);
     // The second band stands 900 down: its rows are put back there.
     expect(joined?.map(({ box }) => box?.y).slice(-4)).toEqual([1040, 1090, 1140, 1190]);
+    // The bands were drawn twice as large as the picture kept: their lines are placed in that picture.
+    const kept = await joinBands({ ...cut, scale: 0.5 }, rows(10, 20), read);
+    expect(kept?.at(-1)?.box).toEqual({ x: 50, y: 595, width: 150, height: 10 });
   });
 
   it("lets the first reading stand for a label, a picture cut into nothing, a band unread, or bands that saw less", async () => {
     const read = vi.fn(() => Promise.resolve<ScanLine[] | null>(rows(3, 20)));
     expect(await joinBands(cut, rows(13, 30), read)).toBeNull();
-    expect(await joinBands({ longer: 2000, bands: [] }, rows(10, 20), read)).toBeNull();
+    expect(await joinBands({ longer: 2000, scale: 1, bands: [] }, rows(10, 20), read)).toBeNull();
     expect(await joinBands(null, rows(10, 20), read)).toBeNull();
     expect(read).not.toHaveBeenCalled();
     expect(await joinBands(cut, rows(10, 20), read)).toBeNull();

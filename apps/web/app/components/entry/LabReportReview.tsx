@@ -3,7 +3,8 @@ import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabFlag, LabResult } from "@caretook/data/schema";
 import type { ReviewQuestion, ReviewSaved } from "~/components/scan";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
+import type { LabQuestionWords } from "~/lib/timeline/labQuestions";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
 import { labDaySaid } from "@caretook/data/domain";
@@ -14,6 +15,7 @@ import { ScanReview } from "~/components/scan";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { labQuestions } from "~/lib/timeline/labQuestions";
 import { numberMarks } from "~/lib/timeline/labResultsForm";
 import {
   asksDay,
@@ -27,17 +29,16 @@ import {
   labEdited,
   labReviewFields,
   labScanKey,
-  numberPicks,
-  numberReadings,
   offeredDay,
   planLabSave,
-  unreadNumbers,
 } from "~/lib/timeline/labScan";
 
 /** A scanned report's rows, with what the group has already: each test on each day (`labsHere`). */
 export type ListedLabs = {
   found: readonly ScanRow[];
   pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
   onDays: ReadonlySet<string>;
   /** What the group has couldn't be read: the review says nothing was checked against it. */
   unchecked?: boolean;
@@ -95,6 +96,13 @@ export function LabReportReview({
   const isNew = into?.isNew ?? true;
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   const { onDays } = listed;
+  const askWords: LabQuestionWords = {
+    ask: (key) => said(`labs.asks.${key}`),
+    label: (key) => t(`labResults.${key === "name" ? "test" : key}`),
+    flag: flagWord,
+    noFlag: t("labResults.noFlag"),
+    leaveOut: said("labs.leaveOut"),
+  };
 
   type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[] };
   // The page's days as its rows stand, for the save and for what is here already. Whether it has rows with none
@@ -240,6 +248,13 @@ export function LabReportReview({
           };
         },
       }}
+      // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
+      // thousands) is never taken on a plain yes, nor one the entry's own form would refuse (`labQuestions`).
+      rowQuestions={{
+        of: (row) => labQuestions(row, marks, askWords),
+        pictures: listed.pictures,
+        fold: true,
+      }}
       words={{
         title: said("labs.found"),
         lead: answered,
@@ -247,25 +262,6 @@ export function LabReportReview({
         reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
-        // thousands) is never taken on a plain yes: both are offered. A number the entry's own form would refuse
-        // can't be kept as it is: the one it can only be is offered, and with none it can only be retyped.
-        ask: (key, values) => {
-          const value = values[key];
-          if (!value) return null;
-          const picks = numberPicks(key, values, marks);
-          if (picks.length) return { said: said("labs.askWhich", { value }), picks };
-          if (!unreadNumbers(values, marks).includes(key))
-            return { said: said("labs.ask", { value }), yes: said("labs.yes", { value }) };
-          const likely = numberReadings(value, marks)[0];
-          return likely
-            ? {
-                said: said("labs.askLikely", { value, likely: likely.label }),
-                yes: said("labs.yes", { value: likely.label }),
-                value: likely.value,
-              }
-            : { said: said("labs.askRead", { value }) };
-        },
         hereMore: (count) => said("labs.here", { count }),
       }}
       day={

@@ -63,16 +63,16 @@ export default function LabReportScan({
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
     grows: labReportGrows,
-    onOne: ({ readings, pages }) => {
+    onOne: ({ readings, pages, pictures }) => {
       const first = readings[0];
       if (first?.rows !== "many") return onDone();
       setWaiting(true);
       void labsHere(getSync(), groupId, entry.id).then(
-        (onDays) => setListed({ found: first.found, pages, onDays }),
+        (onDays) => setListed({ found: first.found, pages, pictures, onDays }),
         (error: unknown) => {
           // The review opens all the same, and says nothing was checked against what is here.
           console.error("Couldn't read the group's lab results for a scan", error);
-          setListed({ found: first.found, pages, onDays: new Set(), unchecked: true });
+          setListed({ found: first.found, pages, pictures, onDays: new Set(), unchecked: true });
         },
       );
     },

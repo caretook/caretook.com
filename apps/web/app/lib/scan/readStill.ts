@@ -1,7 +1,15 @@
-import type { ScanText } from "@caretook/data/domain";
+import type { ScanLine, ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { StillText } from "~/lib/native/textCapture";
-import type { ManyReader, OneReader, PagesRead, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
+import type {
+  ManyReader,
+  OneReader,
+  PagesRead,
+  ScanFound,
+  ScanMatch,
+  ScanPicture,
+  ScreenReader,
+} from "./scanFound";
 
 import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } from "@caretook/data/domain";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
@@ -47,8 +55,8 @@ export type StillRefusal =
   | { kind: "noReader" }
   | { kind: "refused"; refusal: FileRefusal };
 
-/** `photo`: it is a picture's text, whose edge may have cut a label's rows. */
-export type Still = { text: StillText; photo: boolean };
+/** `photo`: it is a picture's text, whose edge may have cut a label's rows. `picture`: that photo, for the check. */
+export type Still = { text: StillText; photo: boolean; picture?: ScanPicture };
 
 export const hasText = ({ text }: Still) => text.lines.length > 0 || text.barcodes.length > 0;
 
@@ -116,13 +124,23 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
         if ("text" in own) return { text: own.text, photo: false };
         pictures = own.pictures;
       }
-      // A page's small print is read again in bands cut from the photo as it was taken (`picked`).
+      // A page's small print is read again in bands cut from the photo as it was taken (`picked`). The lines that
+      // stand are kept as they lie in the photo: turned level, they'd no longer say where to cut it.
+      let lines: readonly ScanLine[] = [];
       const still = await (pdf
         ? readPdf(file, false, pictures)
-        : readPicture(file, false, (first) =>
-            readBands(picked, first, async (data) => (await readPictureLines(data))?.lines ?? null),
-          ));
-      return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
+        : readPicture(file, false, async (first) => {
+            lines = first;
+            const bands = await readBands(
+              picked,
+              first,
+              async (data) => (await readPictureLines(data))?.lines ?? null,
+            );
+            if (bands) lines = bands;
+            return bands;
+          }));
+      if (!("text" in still)) return { kind: "unreadable" };
+      return { text: still.text, photo: !pdf, ...(!pdf && { picture: { photo: file, lines } }) };
     })
     .catch((): StillRefusal => ({ kind: "unreadable" }));
 
@@ -177,10 +195,16 @@ export const pagesOf = ({ pagesRead, pages, unread }: StillText): PagesRead | un
 
 /** Everything the readers find in a still, the surest first. */
 export async function readStill<Kind extends string>(
-  still: Still,
+  { picture, ...still }: Still,
   readers: readonly ScreenReader<Kind>[],
 ): Promise<ScanFound<Kind>> {
   const pages = pagesOf(still.text);
   const readings = await readingsOf(still, whatIsIt(still.text, readers));
-  return { text: scanLinesText(still.text), readings, still, ...(pages && { pages }) };
+  return {
+    text: scanLinesText(still.text),
+    readings,
+    still,
+    ...(picture && { pictures: [picture] }),
+    ...(pages && { pages }),
+  };
 }

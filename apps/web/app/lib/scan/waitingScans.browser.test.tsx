@@ -114,3 +114,54 @@ it("grows a line by another page: rows of a kind join, and a kind only the later
     ],
   });
 });
+
+it("keeps both photos of a grown line, each row saying which it is from, until the line or its person goes", async () => {
+  const hook = await renderHook(() => useWaitingScans("ours", "ana"));
+  const photo = (name: string) => ({ photo: new Blob([name]), lines: [] });
+  const [first, second] = [photo("first"), photo("second")];
+  const page = (text: string, photos: object[], ...names: string[]) =>
+    ({
+      text,
+      readings: [{ kind: "labResults", rows: "many", found: names.map((source) => ({ source })) }],
+      ...(photos.length && { pictures: photos }),
+    }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  const shown = () => {
+    const found = scansNow().find((one) => one.id === id)?.found;
+    const reading = found?.readings[0];
+    return {
+      pictures: found?.pictures,
+      rows: reading?.rows === "many" ? reading.found.map(({ source, photo }) => [source, photo]) : [],
+    };
+  };
+  // A page of a PDF has no photo: none of the others is taken for its own.
+  keepScan(id, page("typed", [], "chloride"));
+  growScan(id, page("one", [first], "sodium"));
+  growScan(id, page("two", [second], "potassium"));
+  expect(shown()).toEqual({
+    pictures: [first, second],
+    rows: [
+      ["chloride", -1],
+      ["sodium", 0],
+      ["potassium", 1],
+    ],
+  });
+  // Added, its Undo opens the check again: they go as that does, when Jot closes.
+  markAdded(id, { id: "a", label: "Added" });
+  expect(shown().pictures).toHaveLength(2);
+  endSitting();
+  expect(scansNow()).toEqual([]);
+
+  // Taken away, its Undo gives the photo back until Jot closes.
+  const removed = startScan("ours", "ana");
+  keepScan(removed, page("one", [first], "sodium"));
+  removeScan(removed, true);
+  expect(scansNow()[0]?.found?.pictures).toEqual([first]);
+  endSitting();
+  expect(scansNow()).toEqual([]);
+
+  keepScan(startScan("ours", "ana"), page("one", [first], "sodium"));
+  void forgetUserData();
+  await expect.poll(scansNow).toEqual([]);
+  await hook.unmount();
+});

@@ -1,7 +1,7 @@
 import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
-import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
+import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
@@ -209,6 +209,8 @@ export function useScan<Kind extends string>({
   const pdf = useRef<File | null>(null);
   /** The photo a still was read from, for whoever reads the picture itself. */
   const shot = useRef<Blob | null>(null);
+  /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
+  const pictures = useRef<readonly ScanPicture[]>([]);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
   const [lacks, setLacks] = useState<readonly string[]>([]);
@@ -239,6 +241,7 @@ export function useScan<Kind extends string>({
     file.current = null;
     pdf.current = null;
     shot.current = null;
+    pictures.current = [];
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -534,6 +537,7 @@ export function useScan<Kind extends string>({
         text: scanLinesText(text),
         readings,
         still: { text, photo },
+        ...(pictures.current.length > 0 && { pictures: pictures.current }),
         ...(pages && { pages }),
         ...(pdf.current && { file: pdf.current }),
       };
@@ -623,6 +627,7 @@ export function useScan<Kind extends string>({
     // A picked PDF goes with what it gave, for Jot's "Keep the PDF" (B-3723): never a picture.
     pdf.current = picked instanceof File && !read.photo ? picked : null;
     shot.current = read.photo ? picked : null;
+    pictures.current = read.picture ? [read.picture] : [];
     park(read.text, read.photo);
   };
 
@@ -655,6 +660,7 @@ export function useScan<Kind extends string>({
           text: scanLinesText(text),
           readings,
           still: { text, photo },
+          ...(pictures.current.length > 0 && { pictures: pictures.current }),
           ...(pdf.current && { file: pdf.current }),
         },
         again ? { seen: text, record: {} } : undefined,
