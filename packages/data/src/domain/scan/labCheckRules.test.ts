@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { at } from "./labPages.fixture";
 import { readLabReport } from "./labRules";
-import { weighLabs } from "./labTarget";
 
 // What the check asks of a report that prints little (B-4468). Every page here is made up.
 
@@ -28,8 +27,6 @@ const read = (...lines: string[]) =>
   );
 const RANGED = "Test | Result | Reference Range";
 const UNITS = "Test | Result | Units | Reference Range";
-const SODIUM = "Sodium | 140 mmol/L | 135 - 145";
-const SODIUM_READ = "Sodium | 140 | mmol/L | 135-145 |  | ticked";
 
 describe("a lone H or L beside a value", () => {
   it("is the flag, and the unit comes from the range's end", () => {
@@ -38,12 +35,12 @@ describe("a lone H or L beside a value", () => {
         RANGED,
         "Potassium | 3.1 L | 3.5-5.1 mmol/L",
         "Glucose | 112 [H] | 70-99 mg/dL",
-        "Zinc | 80 | 60-120",
+        "Zinc | 80 ug/dL | 60-120",
       ),
     ).toEqual([
       "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
-      "Zinc | 80 |  | 60-120 |  | ticked",
+      "Zinc | 80 | ug/dL | 60-120 |  | ticked",
     ]);
     // Under the units' heading, before a unit there, and after the range's unit.
     expect(read(UNITS, "Potassium | 3.1 | L | 3.5-5.1 mmol/L", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
@@ -52,6 +49,33 @@ describe("a lone H or L beside a value", () => {
     ]);
     expect(read(RANGED, "Potassium | 3.1 | 3.5-5.1 mmol/L L")).toEqual([
       "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
+    ]);
+  });
+
+  it("in a bracket after a word or a grade is the flag too, and the litre of a spaced unit is none", () => {
+    expect(
+      read(
+        RANGED,
+        "Nitrite | Positive [H] | Negative",
+        "Protein | 2+ [H] | Negative",
+        "Sodium | 131 L mmol / L | 135-145",
+      ).map((row) => row.split(" | ")[4]),
+    ).toEqual(["high", "high", "low"]);
+    expect(read(UNITS, "Sodium | 140 | mmol / L | 135-145")[0]).toMatch(
+      /^Sodium \| 140 \| mmol \/ L \| 135-145 \| {2}\|/,
+    );
+  });
+
+  it("beside two results of one row may be either's: for a look", () => {
+    const rows = readLabReport(
+      page(
+        "Test | Result | 12/01/2025 | Units | Reference Range",
+        "Potassium | 3.1 | 4.0 | L | 3.5-5.1 mmol/L",
+      ),
+    );
+    expect(rows.map(({ reading, doubt }) => [reading.values.flag, !!doubt])).toEqual([
+      [undefined, true],
+      [undefined, true],
     ]);
   });
 
@@ -79,54 +103,26 @@ describe("a lone H or L beside a value", () => {
   });
 });
 
-describe("a report's own explanatory table", () => {
-  it("is probably no result: its lines and its two headings are kept, last and unasked", () => {
+describe("a result with no unit read", () => {
+  it("is asked for one, for it may be lost in the reading, unless its name says a ratio that has none", () => {
     expect(
       read(
         RANGED,
-        SODIUM,
-        "Risk Category | LDL Target",
-        "Very high risk | <55",
-        "High risk | <70",
-        "Low risk | <116",
+        "Chol/HDL Ratio | 3.1 | <5.0",
+        "BUN/Creatinine Ratio | 15 | 9-23",
+        "Albumin/Creatinine Ratio | 25 | 0-30",
+        "AST/SGOT | 31 | 0-40",
+        "Hematocrit | 41 | 36-46",
       ),
     ).toEqual([
-      SODIUM_READ,
-      "Risk Category | LDL Target |  |  |  | missed",
-      "Very high risk | <55 |  |  |  | missed",
-      "High risk | <70 |  |  |  | missed",
-      "Low risk | <116 |  |  |  | missed",
+      "Chol/HDL Ratio | 3.1 |  | <5.0 |  | ticked",
+      "BUN/Creatinine Ratio | 15 |  | 9-23 |  | ticked",
+      // Some print it in mg/g.
+      "Albumin/Creatinine Ratio | 25 |  | 0-30 |  | unsure unit",
+      // One test by two names.
+      "AST/SGOT | 31 |  | 0-40 |  | unsure unit",
+      "Hematocrit | 41 |  | 36-46 |  | unsure unit",
     ]);
-    expect(read(RANGED, SODIUM, "Low risk | <90", "High risk | >130").slice(1)).toEqual([
-      "Low risk | <90 |  |  |  | missed",
-      "High risk | >130 |  |  |  | missed",
-    ]);
-    // Two bounds of one side, each with the words that say when it holds.
-    expect(
-      read(
-        RANGED,
-        SODIUM,
-        "Risk Group | Desired Level",
-        "Lower | <100 (if no other risk)",
-        "Higher | <70 (if two or more)",
-      )
-        .slice(1)
-        .every((row) => row.endsWith("missed")),
-    ).toBe(true);
-    // None of them shows the page to be a lab report.
-    expect(weighLabs(readLabReport(page(RANGED, SODIUM, "Low risk | <90", "High risk | >130")))).toBe(1);
-  });
-
-  it("is never what may be a result: a test's own word, one bound for all, one line alone, a unit", () => {
-    for (const lines of [
-      ["LDL | <70", "HDL | >40"],
-      ["Oat | <0.35", "Rye | <0.35", "Plum | <0.35"],
-      ["Oat | <0.35", "Rye | <0.50"],
-      ["Low risk | <90"],
-      ["Low risk | <90 mg/dL", "High risk | >130 mg/dL"],
-      ["Culture | Staph aureus", "Oat | <0.35"],
-    ])
-      expect(read(RANGED, SODIUM, ...lines).join(), lines.join()).not.toContain("missed");
   });
 });
 
@@ -186,22 +182,8 @@ describe("a report whose flag's letter stands in a cell of its own, printed last
     );
 
   it("High beside < N is High where the page's legend says H = Above high", () => {
-    expect(
-      placed(
-        "Examplin B",
-        "Examplin B | 120 | < 90 mg/dL | 01 > H",
-        "Desirable | < 90",
-        "Borderline High | 90 - 99",
-        "High | 100 - 130",
-        "Very High | >130",
-        "H = Above high",
-      ),
-    ).toEqual([
+    expect(placed("Examplin B", "Examplin B | 120 | < 90 mg/dL | 01 > H", "H = Above high")).toEqual([
       "Examplin B | 120 | high | ticked",
-      "Desirable | < 90 |  | missed",
-      "Borderline High | 90 |  | missed",
-      "High | 100 |  | missed",
-      "Very High | >130 |  | missed",
     ]);
   });
 

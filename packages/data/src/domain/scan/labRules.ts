@@ -586,7 +586,7 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> 
 
 /** A mark a report prints straight after a value: capital letters or stars only, so that no word is taken for one. */
 const MARK =
-  /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
+  /^[([]?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)[)\]]?$/;
 
 /** A flag's whole word after a value, in any case: never a unit. */
 const FLAG_WORD =
@@ -594,6 +594,8 @@ const FLAG_WORD =
 
 /** An H or an L alone beside a value, in a box or a bracket or in none: a flag, never a unit (no litre). */
 const LONE_FLAG = /^[([]?[HL][)\]]?$/;
+/** Whether the word at `k` is the litre of a unit printed with spaces round its stroke ("mmol / L"). */
+const litre = (words: readonly string[], k: number) => words[k] === "L" && !!words[k - 1]?.endsWith("/");
 /**
  * What is printed where a unit stands, parted from an H or an L alone there ("L mmol/L", "H"): the unit, and the
  * flag the letter says. `clash` for two letters that say two things.
@@ -603,11 +605,12 @@ function partFlag(
   spanish: boolean,
 ): { unit: string; flag?: ReturnType<typeof labFlagOf>; clash?: true } {
   const words = printed.trim().split(/\s+/);
-  const flags = new Set(words.filter((word) => LONE_FLAG.test(word)).map((word) => labFlagOf(word, spanish)));
+  const isFlag = (word: string, k: number) => LONE_FLAG.test(word) && !litre(words, k);
+  const flags = new Set(words.filter(isFlag).map((word) => labFlagOf(word, spanish)));
   if (!flags.size) return { unit: printed };
   const [flag] = flags;
   return {
-    unit: words.filter((word) => !LONE_FLAG.test(word)).join(" "),
+    unit: words.filter((word, k) => !isFlag(word, k)).join(" "),
     flag,
     ...(flags.size > 1 && { clash: true as const }),
   };
@@ -707,11 +710,12 @@ function resultOf(text: string, spanish: boolean): ResultRead {
   const unit: string[] = [];
   const phrase = flagPhrase(words, spanish);
   if (phrase && phrase.flag !== "none") read.flag = phrase.flag;
-  for (const word of phrase ? phrase.rest : words) {
-    const marked = MARK.test(word) || LONE_FLAG.test(word);
-    const flag = !read.flag && !phrase && marked ? labFlagOf(word, spanish) : undefined;
+  for (const [k, word] of (phrase ? phrase.rest : words).entries()) {
+    const all = phrase ? phrase.rest : words;
+    const flag =
+      !read.flag && !phrase && !litre(all, k) && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
     if (flag && flag !== "none") read.flag = flag;
-    else if (LONE_FLAG.test(word)) {
+    else if (LONE_FLAG.test(word) && !litre(all, k)) {
       // The flag said again, or another one: for a look, and no unit either way.
       if (labFlagOf(word, spanish) !== read.flag) read.over = true;
     } else unit.push(word);
@@ -1145,9 +1149,11 @@ const nearKnown = (name: string) => {
 
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
-/** A ratio to creatinine has a unit of its own (mg/g): unitless by no nature. */
+/** A ratio to creatinine has a unit of its own (mg/g), unitless by no nature; urea's (BUN's) to it has none. */
 const isUnitless = (name: string | undefined) =>
-  !!name && UNITLESS_TEST.test(foldHead(name)) && !/\bcreat/.test(foldHead(name));
+  !!name &&
+  UNITLESS_TEST.test(foldHead(name)) &&
+  (!/\bcreat/.test(foldHead(name)) || /\b(?:bun|urea)\b/.test(foldHead(name)));
 
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
@@ -1367,7 +1373,7 @@ function tableRow(
       );
     // So is a letter alone beside the unit or the range.
     const mine = dated.length < 2 && !one.past;
-    const lone = mine ? beside[0] : undefined;
+    const lone = mine && current.length + dated.length < 2 ? beside[0] : undefined;
     const printedFlag = flagged && mine ? labFlagOf(flagged, spanish) : result.flag;
     const flag = flagged && mine ? printedFlag : (printedFlag ?? lone ?? (out ? "abnormal" : "none"));
     // One that says another flag than the row's, or that could be any date's, is for a look.
@@ -1546,18 +1552,18 @@ function tailOf(
     flagged = true;
     if (phrase.flag !== "none") values.flag = phrase.flag;
   }
-  for (const word of phrase ? phrase.rest : [...before, ...afterWords]) {
+  const all = phrase ? phrase.rest : [...before, ...afterWords];
+  for (const [k, word] of all.entries()) {
     // A flag's mark, or its word in brackets in any case: "(high)".
     const marked =
       MARK.test(word) ||
-      LONE_FLAG.test(word) ||
       FLAG_WORD.test(word) ||
       (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
-    const flag = !values.flag && !flagged && marked ? labFlagOf(word, spanish) : undefined;
+    const flag = !values.flag && !flagged && marked && !litre(all, k) ? labFlagOf(word, spanish) : undefined;
     if (flag) {
       flagged = true;
       if (flag !== "none") values.flag = flag;
-    } else if (LONE_FLAG.test(word)) {
+    } else if (LONE_FLAG.test(word) && !litre(all, k)) {
       // The flag said again, or another one: for a look, and no unit either way.
       clash ||= labFlagOf(word, spanish) !== values.flag;
     } else unit.push(word);
@@ -2650,20 +2656,6 @@ const SAYS_NOTHING = new Set(
 /** A unit's word a lab prints that has no mark of its shape. */
 const UNIT_WORD =
   /^(?:g|mg|mcg|ug|ng|pg|fl|l|dl|ml|u|iu|miu|uiu|meq|mmol|umol|nmol|pmol|mosm|mm|sec|secs|seconds|segundos|s|ratio|index|titer|units?|copies|cells|thou|million|mmhg|years?|score)$/i;
-/**
- * Whether a row's lines print a unit anywhere: a word of a unit's shape or name after the test's name, or in the
- * name one of a lab's shape ("Glucose mg/dL"), for "Chol/HDL" and "Ratio" are a name's own words.
- */
-const printsUnit = (source: string, name: string) => {
-  const words = (text: string) => text.split(/[\s()[\],;:]+/).filter((word) => /[\p{L}%]/u.test(word));
-  return (
-    words(name).some((word) => /^%$/.test(word) || (PER_VOLUME.test(word) && !/^a\/g$/i.test(word))) ||
-    words(source.replace(name, " ")).some(
-      // The word "Units" labels one and is none, and "N/A" says nothing.
-      (word) => !/^units?$/i.test(word) && !EMPTY.test(word) && !LONE_FLAG.test(word) && isSureUnit(word),
-    )
-  );
-};
 /** A unit a row may be sure of: each word a lab's by its shape or by name. */
 const isSureUnit = (unit: string) =>
   unit.length <= 20 &&
@@ -4068,13 +4060,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
         ? ["unit" as const]
         : []),
-      // A number with no unit read asks for one only where its line prints one that nothing took: where the
-      // report prints none (a ratio, a portal that leaves it out), there is nothing to ask.
+      // A number with no unit read is never sure, unless its test has none by its nature (a ratio, pH): the
+      // unit may stand on the page where nobody looked (a "%" the reader never saw).
       ...(!values.unit &&
       !more.past &&
       new RegExp(`^${COMPARED}$`).test((values.result ?? "").trim()) &&
-      !isUnitless(values.name) &&
-      printsUnit(source, values.name ?? "")
+      !isUnitless(values.name)
         ? ["unit" as const]
         : []),
       ...(values.rangeText &&
@@ -5066,86 +5057,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         delete row.byField;
       }
   }
-  // A line of the report's own explanatory table is probably no result: kept, and never asked about (`missed`).
-  const levels = levelLines(rows);
-  for (const row of found) {
-    // A unit read there is the bracket's words: the line's shape leaves no room for another.
-    const { unit: _, ...values } = row.reading.values;
-    if (
-      row.doubt === "past" ||
-      !levels.has(row.at) ||
-      values.low !== undefined ||
-      values.rangeText ||
-      values.flag
-    )
-      continue;
-    row.doubt = "missed";
-    delete row.byField;
-    // Its day is still the page's to say, for a person who adds the row.
-    row.reading = { ...row.reading, values, unsure: row.reading.unsure.filter((key) => key === "day") };
-  }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
     .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
-}
-
-/**
- * A line of words, then a bare bound or two numbers, and nothing else but words in a bracket that say when it
- * holds: "High risk <70", "Near optimal 100-129", "Target <70 (if at high risk)".
- */
-const LEVEL = new RegExp(
-  `^(\\p{L}[^\\d<>≤≥]*?)[\\s:|]+(?:([<>≤≥])\\s?=?\\s?(${NUMBER})|(${NUMBER})\\s*[-–—]\\s*(${NUMBER}))(\\s*\\(\\p{L}+\\s[^()]+\\))?$`,
-  "u",
-);
-/**
- * The lines of a report's own explanatory tables (what a level means, a target for each risk), by their shape: a
- * run of lines of one page, each words that name no known test and a bare bound, whose numbers only climb or only
- * fall. Two lines are enough where they part the values between them ("<90" and ">130", "<100" and "100-129");
- * bounds all of one side ("<55", "<70", "<100") take three, for two tests may each be under their own limit, or
- * two that each say when they hold. The
- * two headings side by side right over a run ("Risk Category | LDL Target") are its own.
- */
-function levelLines(rows: readonly PageRow[]): ReadonlySet<number> {
-  const lines = new Set<number>();
-  // "High" and "level" stand in tests' names ("High Sensitivity CRP") and in a level's as well: they show neither.
-  const mayBeTest = (name: string) => holdsTestWord(name.replace(/\b(?:high|levels?)\b/gi, " "));
-  const levelAt = (k: number) => {
-    const said = LEVEL.exec(rows[k]?.text.trim() ?? "");
-    if (!said || mayBeTest(said[1]!)) return null;
-    return {
-      side: said[2] ? (/[<≤]/.test(said[2]) ? "under" : "over") : "between",
-      from: plain(said[3] ?? said[4]),
-      when: !!said[6],
-    };
-  };
-  for (let at = 0; at < rows.length; at++) {
-    const run: NonNullable<ReturnType<typeof levelAt>>[] = [];
-    for (let level = levelAt(at); level; level = levelAt(at + run.length)) {
-      if (run.length && pageOn(rows[at + run.length]) !== pageOn(rows[at])) break;
-      run.push(level);
-    }
-    const steps = run.slice(1).map(({ from }, i) => Math.sign(from - run[i]!.from));
-    // "<100" and "100-129" share a number: they part the values all the same.
-    const oneWay = steps.every((step) => step >= 0) || steps.every((step) => step <= 0);
-    const sides = new Set(run.map(({ side }) => side));
-    const two = sides.size > 1 || (run.every(({ when }) => when) && !steps.includes(0));
-    if (oneWay && (two ? run.length >= 2 : run.length >= 3 && !steps.includes(0))) {
-      run.forEach((_, i) => lines.add(at + i));
-      const over = rows[at - 1];
-      if (
-        over?.cells.length === 2 &&
-        pageOn(over) === pageOn(rows[at]) &&
-        !/\d/.test(over.text) &&
-        !mayBeTest(over.cells[0]!.text) &&
-        !isResultWords(over.cells[1]!.text) &&
-        !SEEN_WORDS.test(fold(over.cells[1]!.text))
-      )
-        lines.add(at - 1);
-    }
-    at += Math.max(run.length - 1, 0);
-  }
-  return lines;
 }
 
 const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|laboratorio)\b/;
