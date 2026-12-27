@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { medCountText, medicationStrip, medicationStripText } from "./medicationStrip";
+import { medCountText, medicationStrip, medicationStripText, tomorrowPasses } from "./medicationStrip";
 import type { DueDose, DueMedication } from "@caretook/data/schema";
 import { dueDoses, duePasses } from "@caretook/data/schema";
 
@@ -44,7 +44,7 @@ const MEDS = [
 
 const stripAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
   const due = dueDoses({ lastAnswers: [], medications, passes: PASSES, doses, now: at(now), timeZone: LA });
-  return medicationStrip(duePasses(due, PASSES), duePasses({ slots: due.tomorrow }, PASSES));
+  return medicationStrip(duePasses(due, PASSES), tomorrowPasses(due, PASSES));
 };
 const textAt = (now: string, doses: DueDose[] = [], medications = MEDS) => {
   const strip = stripAt(now, doses, medications);
@@ -97,6 +97,20 @@ describe("medicationStrip", () => {
     ];
     expect(stripAt("21:00", all)).toMatchObject({ state: "next", tomorrow: true, pass: { passId: MORNING } });
     expect(textAt("21:00", all)).toBe("Next: Morning · tomorrow 8:00 · 2 meds");
+  });
+
+  it("a medicine added today after its morning time: tomorrow morning's is next", () => {
+    const added = { createdAt: at("10:00").toISOString() };
+    const both = { ...med("n", [{ passId: MORNING }, { passId: EVENING }]), ...added };
+    expect(textAt("20:30", [given("n", "20:05", EVENING)], [both])).toBe(
+      "Next: Morning · tomorrow 8:00 · 1 med",
+    );
+    // A new morning medicine beside an old evening one.
+    const morning = { ...med("n", [{ passId: MORNING }]), ...added };
+    const old = med("o", [{ passId: EVENING }]);
+    expect(textAt("20:30", [given("o", "20:05", EVENING)], [morning, old])).toBe(
+      "Next: Morning · tomorrow 8:00 · 1 med",
+    );
   });
 
   describe("an interval medication", () => {
