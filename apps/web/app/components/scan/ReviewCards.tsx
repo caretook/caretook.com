@@ -10,9 +10,9 @@ import { flushSync } from "react-dom";
 import { Button, ChipGroup } from "~/components/ui";
 import { KEYBOARD_SHRINK } from "~/lib/app-shell/keyboard";
 import { useText } from "~/lib/i18n/useText";
+import { standingValues } from "~/lib/scan/reviewRows";
 import { PhotoFull } from "./PhotoFull";
-import { NUMBER } from "./reviewParts";
-import { StripQuestion } from "./StripQuestion";
+import { NUMBER, StripQuestion } from "./StripQuestion";
 
 /**
  * The check's rows drawn as cards, a photo each (`ScanReview`'s third way, beside its ticked rows and its short
@@ -152,9 +152,7 @@ export function CardItem<Key extends string>({
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   /** The values a number is judged beside: one still asked about is nobody's yet, so nothing is refused by it. */
-  const standing = Object.fromEntries(
-    Object.entries(row.values).filter(([key]) => !row.unsure.includes(key as Key)),
-  ) as Partial<Record<Key, string>>;
+  const standing = standingValues(row);
   const refusal = (key: Key, value: string, values = standing) =>
     value.trim() ? cards.refuse(key, value.trim(), { ...values, [key]: value.trim() }) : null;
   /**
@@ -207,6 +205,19 @@ export function CardItem<Key extends string>({
       onEdit(other, waits);
     }
   };
+  /** What a question's box held is gone, and its judgement with it. */
+  const drop = (key: Key) => {
+    setDrafts(({ [key]: _dropped, ...rest }) => rest as Partial<Record<Key, string>>);
+    setJudged((now) => now.filter((one) => one !== key));
+  };
+  /**
+   * One answered question at a time stands open again. The one that folds for it keeps nothing typed: what the
+   * card shows is what Save writes.
+   */
+  const reopen = (key: Key | null) => {
+    if (reopened !== null && reopened !== key) drop(reopened);
+    setReopened(key);
+  };
   /** A question's answer, tapped or typed: judged as any typed number is. False for one the row refuses. */
   const answer = (key: Key, value: string) => {
     if (refusal(key, value)) {
@@ -214,9 +225,8 @@ export function CardItem<Key extends string>({
       return false;
     }
     take(key, value);
-    setReopened(null);
-    setDrafts(({ [key]: _taken, ...rest }) => rest as Partial<Record<Key, string>>);
-    setJudged((now) => now.filter((one) => one !== key));
+    reopen(null);
+    drop(key);
     return true;
   };
   /** At each key in a question's box: a whole number that is full is taken, and the next open box goes on. */
@@ -242,7 +252,7 @@ export function CardItem<Key extends string>({
       const values = { ...standing };
       for (const { key } of questions) {
         const value = drafts[key]?.trim();
-        if (!value) continue;
+        if (!value || !isOpen(key)) continue;
         if (refusal(key, value, values)) {
           setJudged((now) => [...now, key]);
           no ??= key;
@@ -369,7 +379,7 @@ export function CardItem<Key extends string>({
                     first={waitsFor === key && isOpen(key)}
                     disabled={disabled}
                     onAnswer={(one) => answer(key, one.value)}
-                    onOpen={() => setReopened(key)}
+                    onOpen={() => reopen(key)}
                     onTyped={(typed) => draft(field, typed)}
                     refused={(text && judged.includes(key) && refusal(key, text)) || undefined}
                     above={photo}

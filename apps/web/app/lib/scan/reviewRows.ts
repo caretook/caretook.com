@@ -45,6 +45,15 @@ export type ReviewRow<Key extends string = string> = {
   seen?: string;
 };
 
+/** A row's values that stand: one still in doubt is nobody's yet, so nothing is judged or offered by it. */
+export const standingValues = <Key extends string>({
+  values,
+  unsure,
+}: Pick<ReviewRow<Key>, "values" | "unsure">) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !unsure.includes(key as Key))) as Partial<
+    Record<Key, string>
+  >;
+
 /** What a kind of row says of itself. */
 export type ReviewRules<Key extends string> = {
   /** The field no row is saved without. */

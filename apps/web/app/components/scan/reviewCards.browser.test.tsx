@@ -283,6 +283,43 @@ test("a low number refused beside one top is judged again once the top is anothe
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "140", low: "130" }]);
 });
 
+test("a reopened answer that folds for another keeps nothing typed: Save writes what the card shows", async () => {
+  const { save } = await open([row({ kind: "trio", top: "120", low: "80", beat: "64" }, ["top", "beat"])]);
+  const reopen = async (key: Key) =>
+    page.elementLocator((await wait(() => answered(0, key))).querySelector("button")!).click();
+  await tapAnswer(0, "top", "120");
+  await tapAnswer(0, "beat", "64");
+  // One the row refuses, folded by another line's tap: it holds Save no more.
+  await reopen("top");
+  await tapOther(0, "top");
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "9");
+  await reopen("beat");
+  await expect.poll(() => answered(0, "top")?.textContent).toContain("120");
+  // One it would take, folded by another question's answer: never written unseen.
+  await tapOther(0, "beat");
+  await userEvent.fill(await wait(() => otherBox(0, "beat")), "7");
+  await reopen("top");
+  await tapAnswer(0, "top", "120");
+  await expect.poll(() => answered(0, "beat")?.textContent).toContain("64");
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "trio", top: "120", low: "80", beat: "64" }]);
+});
+
+test("a sure number typed over and refused beside another stands once the other lets it", async () => {
+  const { save } = await open([row({ kind: "pair", top: "121", low: "80" })]);
+  const tap = (key: Key) =>
+    page.elementLocator(card(0).querySelector<HTMLElement>(`[data-scan-value="${key}"]`)!).click();
+  await tap("low");
+  await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "130");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="low"]')).not.toBeNull();
+  await expect.element(button("Save")).toBeDisabled();
+  await tap("top");
+  await userEvent.keyboard("140");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="low"]')).toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "140", low: "130" }]);
+});
+
 test("a removed card's refused value no longer holds Save off", async () => {
   const found = [row({ kind: "pair", top: "120" }, ["low"]), row({ kind: "one", level: "98" })];
   const { removed, again, save } = await open(found);
@@ -408,8 +445,12 @@ test("a card with no kind asks which, a bin takes a card out, and Take another l
 });
 
 test("a choice among a few is asked with no Other, counted, and Save goes to it; read clearly it stands answered", async () => {
-  const { save } = await open([row({ kind: "weighed" }, ["unit"]), row({ kind: "weighed", unit: "a" })]);
-  expect(toCheck()).toBe("1");
+  const { save } = await open([
+    row({ kind: "weighed" }, ["unit"]),
+    row({ kind: "weighed", unit: "a" }),
+    row({ kind: "trio", top: "120", low: "80" }),
+  ]);
+  expect(toCheck()).toBe("2");
   expect(ask(0, "unit")?.querySelector("[data-scan-other]")).toBeNull();
   await button("Save").click();
   await expect.poll(() => ask(0, "unit")?.contains(document.activeElement)).toBe(true);
@@ -426,7 +467,9 @@ test("a choice among a few is asked with no Other, counted, and Save goes to it;
     .toEqual([
       { kind: "weighed", unit: "b" },
       { kind: "weighed", unit: "a" },
+      { kind: "trio", top: "120", low: "80" },
     ]);
+  expect(otherBox(2, "beat")?.disabled).toBe(true);
   expect(ask(1, "unit")?.querySelector<HTMLButtonElement>("[data-scan-answer]")?.disabled).toBe(true);
   land({ ok: true });
 });

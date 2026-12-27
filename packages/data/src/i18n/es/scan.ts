@@ -224,6 +224,7 @@ export default {
       cut: "Recortado de tu foto",
       other: "Otro",
       useThis: "Usar esto",
+      leaveOut: "Omitir",
       back: "Volver",
       none: "Ninguno",
       answerFirst: "Responde esto primero.",

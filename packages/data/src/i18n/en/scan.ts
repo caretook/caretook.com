@@ -236,6 +236,8 @@ export const scan = defineNamespace("scan", {
     cut: "Cut from your photo",
     other: "Other",
     useThis: "Use this",
+    // The same with the box empty, where there may be no value.
+    leaveOut: "Leave out",
     back: "Back",
     none: "None",
     answerFirst: "Answer this first.",

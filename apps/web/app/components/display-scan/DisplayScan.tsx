@@ -44,6 +44,7 @@ import {
   holdDisplays,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
+import { standingValues } from "~/lib/scan/reviewRows";
 import { DisplayCamera } from "./DisplayCamera";
 
 /** One photo's checked reading: what it saves, and when the photo was taken. */
@@ -374,36 +375,27 @@ export function DisplayScan({
       return key === "weight" ? unit : undefined;
     },
     questions: (row) => {
-      // Beside a number, only those nobody asks about count: a bottom one is not refused by a doubted top.
-      const standing = Object.fromEntries(
-        Object.entries(row.values).filter(([key]) => !row.unsure.includes(key as CheckKey)),
-      ) as CheckValues;
-      const unit = {
-        key: "unit" as const,
-        ask: t("display.ask.unit"),
-        label: t("display.unit"),
-        answers: [{ value: "lb" }, { value: "kg" }],
-        only: true as const,
-        needed: true as const,
-      };
-      const numbers = CHECK_FIELDS.filter((key) => hasField(row.values, key)).map((key) => {
-        const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
-        return {
+      const standing = standingValues(row);
+      return fields.flatMap(({ key, label, maxLength, options, shows }) => {
+        if (key === "kind" || !shows?.(row.values)) return [];
+        const asked = {
           key,
           ask: t(`display.ask.${key}`),
-          label:
-            key === "systolic" || key === "diastolic"
-              ? labelWords({ vitalField }, `bloodPressure_${key}`, words)
-              : labelWords({ vital }, key, words),
+          label: typeof label === "string" ? label : label(row.values),
+          maxLength,
+        };
+        if (options || key === "unit")
+          return { ...asked, answers: options ?? [], only: true as const, needed: true as const };
+        const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
+        return {
+          ...asked,
           answers: answers.map((value) => ({ value })),
           ...(!answers.length && { typed: true as const }),
           inputMode: "decimal" as const,
-          maxLength: 6,
           // A device may show no heart rate: its reading stands without one.
           ...(key === "heartRate" ? { none: t("display.leaveOut") } : { needed: true as const }),
         };
       });
-      return kindOf(row.values) === "scale" ? [...numbers, unit] : numbers;
     },
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);

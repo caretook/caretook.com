@@ -4,7 +4,7 @@ import { scan as scanText } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { LINE, NUMBER, NUMBER_TAP, TAP } from "./reviewParts";
+import { LINE, TAP } from "./reviewParts";
 
 /** One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's id, or "" for a new one. */
 export type StripAnswer = { value: string; label?: string; under?: string; pick?: string };
@@ -31,6 +31,12 @@ export type StripAsk = {
   /** The keys the box asks for. */
   inputMode?: "decimal";
 };
+
+/** A number a device showed, on its line in a card. */
+export const NUMBER = "text-end text-[1.625rem] font-semibold tabular-nums";
+/** That line as one button, as wide as the card's others. */
+export const NUMBER_TAP =
+  "rounded-field motion-colors hover:bg-base-300 flex min-h-13 w-full items-center gap-2 pe-1 text-start";
 
 /** Room round the box in use, for its ring, in pixels. */
 const RING = 8;
@@ -249,13 +255,13 @@ export function StripQuestion({
       data-scan-ask={name}
     >
       <h3 id={`scan-ask-${name}`} className="font-semibold">
-        {asked.ask}{" "}
+        {asked.ask}
         {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
         {says && (
           <span
             id={`scan-ask-${name}-says`}
             role={refused || first ? "alert" : undefined}
-            className={`text-sm font-normal ${refused ? "text-error-ink" : first ? "text-warning-ink" : "text-muted"}`}
+            className={`block text-sm font-normal ${refused || first ? "text-error-ink" : "text-muted"}`}
           >
             {says}
           </span>
@@ -280,7 +286,7 @@ export function StripQuestion({
           )}
         </div>
       )}
-      {first && !above && <Message tone="warning">{t("review.answerFirst")}</Message>}
+      {first && !above && <Message tone="error">{t("review.answerFirst")}</Message>}
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
         // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
@@ -294,6 +300,8 @@ export function StripQuestion({
                 maxLength={asked.maxLength}
                 enterKeyHint="done"
                 inputMode={asked.inputMode}
+                // What is typed during a Save would show and not be in it.
+                disabled={disabled}
                 value={other}
                 onChange={(e) => type(e.target.value)}
                 onKeyDown={(e) => {
@@ -325,7 +333,8 @@ export function StripQuestion({
               data-scan-use=""
               onClick={() => answer({ value: typed })}
             >
-              {t("review.useThis")}
+              {/* An empty box is an answer where there may be none: the button says what it does. */}
+              {t(!typed && asked.none ? "review.leaveOut" : "review.useThis")}
             </Button>
           </div>
         </div>
