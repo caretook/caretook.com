@@ -208,6 +208,16 @@ describe("how often alone under a medicine that may say it itself", () => {
     [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet"]],
     [
       [
+        "Losartan 50 mg",
+        "Once daily",
+        "Metformin 500 mg",
+        "At bedtime -",
+        "Trazodone 50 mg",
+        "Every evening",
+      ],
+    ],
+    [
+      [
         "Losartan 50 mg - 1 tablet daily",
         "Metformin 500 mg",
         "At bedtime:",
@@ -326,6 +336,8 @@ describe("doses and days are sure only when proved", () => {
     "Tiotropium 18 mcg - Take 2 capsules from 1 capsule daily",
     "Lisinopril 5 mg 1 tablet daily tablet",
     "Metformin 500 mg 2 tablets with supper tablet",
+    "Metoprolol 25 mg - Take 1 capsule after the first meal, 2 capsules after each meal",
+    "Amoxicillin 250 mg/5 mL - Take 5 mL with 1 glass 10 mL milk daily",
     "Methotrexate 2.5 mg - 1 tablet weekly Monday and Thursday",
     "Methotrexate 2.5 mg - 1 tablet 3 times weekly Monday and Thursday",
     "Methotrexate 2.5 mg - 1 tablet daily on Monday and Friday",

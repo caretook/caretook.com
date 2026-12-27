@@ -95,7 +95,7 @@ const NO_DOSE = [
   `(?<!\\p{L})(?:max(?:imum)?|maximo|up to|hasta|(?:no |not )?(?:more|less|greater) than|not (?:to )?exceed|mas de|menos de)(?: of| de)? ${N}(?: ?(?:${FORMS}))?(?!\\p{L})`,
   `(?<!\\p{L})(?:over|above|below|under) ${N}(?!\\p{L})${NO_FORM}`,
   // "1 full glass (8 oz) of water" is one.
-  `(?:${N} ${GLASS} )?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap) )?(?:water|juice|milk|agua|jugo|leche)`,
+  `(?:${N} ${GLASS} (?=${N} ?(?:oz|ounces?)(?!\\p{L})))?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap) )?(?:water|juice|milk|agua|jugo|leche)`,
   // "Mixed in 4 ounces of liquid"; "5 mL of liquid", or in mL, may be the medicine.
   `(?<!\\p{L})(?:in|with|en|con) ${N} ?${VESSEL} (?:(?:of|de) )?(?:liquid|fluid|liquido)`,
   `(?<!\\p{L})(?:q|x) ?${N}(?: ?(?:h|hrs?|hours?|d|days?|weeks?))?(?!\\p{L})${NO_FORM}`,
@@ -107,7 +107,7 @@ const NO_DOSE = [
   `${N} (?:nostrils?|eyes?|ears?|sides?|ojos?|oidos?)(?!\\p{L})`,
   "(?<=(?:puffs?|inhalations?) (?:daily )?)from 1 cap(?:sule)?(?!\\p{L})",
   // "2 capsules after the first loose stool, then 1 after each".
-  `(?<=after (?:the |your )?(?:first|1st) [^\\d]{0,40})${N}(?: ?(?:${FORMS}))?(?= after (?:each|every)(?!\\p{L}))`,
+  `(?<=after (?:the |your )?(?:first|1st) (?:loose|unformed|bowel|bm|stool|diarrhea)[^\\d]{0,40})${N}(?: ?(?:${FORMS}))?(?= after (?:each|every)(?!\\p{L}))`,
 ].map((one) => new RegExp(one, "gu"));
 /** A time of the clock, as the part of the day it is: each dose at its own is two, both at 8 pm are one. */
 const CLOCK =

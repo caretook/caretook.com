@@ -3682,8 +3682,8 @@ export function medicationPage(
         return startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" "));
       // Straight under it, with no heading between them.
       if (strength === null || rows.indexOf(next) !== rows.indexOf(over!) + 1) return false;
-      // "At bedtime:" heads what is under it, and so may "AT BEDTIME" where the medicine isn't printed in capitals.
-      if (/:\s*$/.test(next.text)) return false;
+      // "At bedtime:", or with a dash, heads what is under it, and so may "AT BEDTIME" where the medicine isn't printed in capitals.
+      if (/[:–—-]\s*$/.test(next.text)) return false;
       if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
       // So may a page's last line head the next page's first medicine, where that one doesn't say when itself.
       const below = rows[rows.indexOf(next) + 1];
