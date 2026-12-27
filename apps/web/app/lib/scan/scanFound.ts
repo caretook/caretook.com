@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
+import type { RowStrips } from "./rowStrip";
 import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
 
 // What a scan's screen is given to read with, and what it hands back. Every
@@ -53,4 +54,9 @@ export type ScanFound<Kind extends string = ScanKind> = {
   pages?: PagesRead;
   /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture. */
   file?: File;
+  /**
+   * The rows a live scan's values were read from, by field, cut out of a still (`cutRows`). In memory only, for the
+   * check that opens next: a line that waits in Jot keeps none.
+   */
+  strips?: RowStrips;
 };

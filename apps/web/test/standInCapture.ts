@@ -49,6 +49,8 @@ export const capture = {
   photoFails: false,
   /** Whether each still was asked of the phone's own camera session (a device in view). */
   photosOwn: [] as boolean[],
+  /** How many were the scanner's own or none, taken with the scan running on (`takeQuickStill`). */
+  photosQuick: 0,
   /** What a picture's reading waits for, or null. */
   readWait: null as Promise<void> | null,
   reset: () => {
@@ -68,6 +70,7 @@ export const capture = {
       photoWait: null,
       photoFails: false,
       photosOwn: [],
+      photosQuick: 0,
       readWait: null,
     });
     Object.assign(capture, {
@@ -151,11 +154,14 @@ const PLUGIN = {
     if (!capture.running) tell("ended", { why: "failed" });
     return Promise.resolve();
   },
-  photo: async (options?: { own?: boolean }) => {
-    capture.photos++;
-    capture.photosOwn.push(options?.own === true);
+  photo: async (options?: { own?: boolean; quick?: boolean }) => {
+    if (options?.quick) capture.photosQuick++;
+    else {
+      capture.photos++;
+      capture.photosOwn.push(options?.own === true);
+    }
     await capture.photoWait;
-    capture.photosGiven++;
+    if (!options?.quick) capture.photosGiven++;
     if (capture.photoFails) return { failed: "failed" } as const;
     return capture.running && capture.photo
       ? { data: capture.photo, ...capture.photoSize }

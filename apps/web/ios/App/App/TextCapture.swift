@@ -217,6 +217,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
         // session at once, with no moment lost on a call that won't answer.
         let ownFirst = call.getBool("own") == true
+        // `quick`: the scanner's own still or none at all. The scan is never stopped for it.
+        let quickOnly = call.getBool("quick") == true
         Task { @MainActor in
             let clock = ContinuousClock()
             let began = clock.now
@@ -246,6 +248,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     "before": before
                 ])
             }
+            if quickOnly { return call.resolve(["failed": "none", "times": times, "before": before]) }
             guard mine == self.turn, host.scanner != nil else {
                 return call.resolve(["failed": "failed", "times": times, "before": before])
             }

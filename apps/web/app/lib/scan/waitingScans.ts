@@ -117,7 +117,7 @@ export function startNamed(groupId: string, userId: string, found: ScanFound<Sca
 }
 
 /** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
-export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
+export const keepScan = (id: number, { strips: _, ...found }: ScanFound<ScanKind>) =>
   change(id, ({ given, ...one }) => {
     // Only a file that was picked, in Jot's box or on the scan's screen, and a PDF: never a picture.
     const file = given && "file" in given && given.file instanceof File ? given.file : found.file;

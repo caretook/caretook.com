@@ -75,7 +75,10 @@ type TextCapturePlugin = {
   hold(): Promise<void>;
   resume(): Promise<void>;
   /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
-  photo(options: { own: boolean }): Promise<{ data: string; width: number; height: number } | Failed>;
+  photo(options: {
+    own: boolean;
+    quick?: true;
+  }): Promise<{ data: string; width: number; height: number } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -215,6 +218,9 @@ export async function holdCapture(held: boolean): Promise<void> {
 /** How long a still may take. The phone's own stages each end sooner (TextCapture.swift), so this is the last guard. */
 export const STILL_LIMIT_MS = 8000;
 
+const jpegOf = (data: string) =>
+  new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });
+
 /** A still: the photo and how many pixels it holds. */
 export type Still = { picture: Blob; pixels: number };
 
@@ -245,14 +251,37 @@ export async function takeStill(own = false): Promise<Still | "again" | null> {
       return "again";
     }
     if (!taken.data) return "again";
-    const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
     return {
-      picture: new Blob([bytes], { type: "image/jpeg" }),
+      picture: jpegOf(taken.data),
       pixels: taken.width * taken.height,
     };
   } catch (error) {
     // A phone that has no such call (an older app) answers by throwing: no still here, as `none`.
     console.warn("The camera gave no still", errorKind(error));
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long the scanner's own still may take: the phone gives up on it a moment sooner. */
+export const QUICK_STILL_MS = 1500;
+
+/**
+ * The scanner's own still or none: the scan is never stopped for it, as `takeStill` may. Null where it failed, came
+ * late, or this phone has none.
+ */
+export async function takeQuickStill(): Promise<Blob | null> {
+  if (!isNativeApp()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const taken = await Promise.race([
+      loadCapture().then(({ TextCapture }) => TextCapture.photo({ own: false, quick: true })),
+      new Promise<Failed>((late) => (timer = setTimeout(() => late({ failed: "timeout" }), QUICK_STILL_MS))),
+    ]);
+    return "failed" in taken || !taken.data ? null : jpegOf(taken.data);
+  } catch {
+    // A phone that has no such call: no still, and the words are shown in its place.
     return null;
   } finally {
     clearTimeout(timer);
@@ -292,6 +321,10 @@ export async function readPictureLines(data: string, fast = false): Promise<Seen
     return null;
   }
 }
+
+/** `readPictureLines` of a picture as it is, its rows placed in its own pixels as it stands upright. */
+export const linesInPicture = async (picture: Blob): Promise<ScanLine[] | null> =>
+  (await readPictureLines(await base64Of(picture).catch(() => "")))?.lines ?? null;
 
 /**
  * A photo's text, read on the phone; nothing is kept. `again`: given the first reading's lines, it may answer

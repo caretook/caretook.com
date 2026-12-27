@@ -18,12 +18,13 @@ import {
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { buzz, holdCapture } from "~/lib/native/textCapture";
+import { buzz, holdCapture, linesInPicture, takeQuickStill } from "~/lib/native/textCapture";
 import { errorKind } from "./barcode";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
+import { cutRows, type RowStrips } from "./rowStrip";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
 
@@ -129,7 +130,7 @@ const turnCue = (
         : Object.keys(values).length
           ? "turn"
           : null;
-  return { cued: null, shows, stops: phase !== "turning" && shows !== was, lacks: [...asks] };
+  return { cued: null, shows, stops: phase !== "turning" && shows !== was, lacks: asks.slice(0, 1) };
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -216,10 +217,43 @@ export function useScan<Kind extends string>({
    * (B-3834: "it jammed up after 5 readings and wouldn't scan anymore").
    */
   const atRest = useRef(false);
-  const rest = (on: boolean) => {
-    if (atRest.current !== on) void holdCapture(on);
+  /** The rows of what a turn decided, cut out of a still once it came (`keepStrips`). */
+  const strips = useRef<RowStrips>({});
+  /** `after`: what the running camera still gives first; it is held once that is done, if the scan still rests. */
+  const rest = (on: boolean, after?: Promise<unknown>) => {
+    const was = atRest.current;
     atRest.current = on;
     setResting(on);
+    if (was === on) return;
+    if (!on || !after) return void holdCapture(on);
+    const of = live.current;
+    void after.then(() => {
+      if (atRest.current && live.current === of) void holdCapture(true);
+    });
+  };
+  /**
+   * A still of what is in view as a turn decides, and the rows its values were read from, cut out of it. Nothing
+   * waits for it: Done before it came hands over none.
+   */
+  const keepStrips = () => {
+    const of = live.current;
+    const from = of.turn()?.from ?? {};
+    const doubt = of.final().doubt ?? [];
+    // Only what the check asks about: the lesser fields keep their "?" and are never questions.
+    const { vital = [], links = [] } = followed?.target.turn ?? {};
+    const asked = Object.entries(from).filter(
+      ([key]) => doubt.includes(key) && [...vital, ...links].includes(key),
+    );
+    if (!asked.length) return undefined;
+    const still = takeQuickStill();
+    void still
+      .then((picture) =>
+        picture && live.current === of ? cutRows(picture, Object.fromEntries(asked), linesInPicture) : {},
+      )
+      .then((cut) => {
+        if (live.current === of) strips.current = cut;
+      });
+    return still;
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
@@ -262,6 +296,7 @@ export function useScan<Kind extends string>({
   const forget = () => {
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
+    strips.current = {};
     file.current = null;
     pdf.current = null;
     shot.current = null;
@@ -288,6 +323,7 @@ export function useScan<Kind extends string>({
   /** A reading from nothing but what is in view now: what was gathered before is no part of it. */
   const clean = () => {
     live.current = liveReading<string>(followed?.target.knowsWord);
+    strips.current = {};
     ticks.current = 0;
     cued.current = NOT_CUED;
     turnSaid.current = null;
@@ -460,7 +496,7 @@ export function useScan<Kind extends string>({
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
-      rest(true);
+      rest(true, turning ? keepStrips() : undefined);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
     }
@@ -724,6 +760,7 @@ export function useScan<Kind extends string>({
             draft: shown.target.toDraft(sorted, text, live.current.turn() ?? undefined),
           },
         ],
+        ...(Object.keys(strips.current).length > 0 && { strips: strips.current }),
       },
       again ? { seen: text, record: sorted.values } : undefined,
     );
