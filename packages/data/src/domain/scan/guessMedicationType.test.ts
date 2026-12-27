@@ -23,6 +23,18 @@ describe("a medication's guessed type", () => {
     expect(guessMedicationType({ words: ["Rx 0000000", "Qty 30"] })).toBeNull();
   });
 
+  it.each([
+    [["ASK YOUR DOCTOR BEFORE USING OVER THE COUNTER PAIN RELIEVERS"]],
+    [["DO NOT TAKE WITH", "OVER THE COUNTER COLD MEDICINE"]],
+    [["Check with your pharmacist before taking any OTC product"]],
+    [["No se vende sin receta"]],
+    [["Consulte antes de tomar medicamentos de venta libre"]],
+  ])("takes advice about other medicines for no type: %j (B-4022)", (words) => {
+    expect(guessMedicationType({ words })).toBeNull();
+    expect(guessMedicationType({ words, rxNumber: "0000000" })).toBe("prescription");
+    expect(guessMedicationType({ words: [...words, "Drug Facts"] })).toBe("otc");
+  });
+
   it("takes a prescription number, or a pharmacy's label with a prescriber, as a prescription", () => {
     expect(guessMedicationType({ rxNumber: "0000000" })).toBe("prescription");
     expect(guessMedicationType({ pharmacyName: "Corner Pharmacy", prescriberName: "Dr. Ana Sample" })).toBe(

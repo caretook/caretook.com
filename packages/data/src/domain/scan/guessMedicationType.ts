@@ -30,9 +30,13 @@ const fold = (text: string) =>
     .replace(/[^a-z0-9℞]+/g, " ")
     .trim();
 
+/** A package's own panel, which no advice names. */
+const OTC_PANEL = /\bdrug facts\b/;
 // "Sin receta" and "non-prescription" are tried before "receta" and "prescription".
-const OTC =
-  /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bdrug facts\b|\bventa libre\b|\bsin receta\b/;
+const OTC = /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bventa libre\b|\bsin receta\b/;
+/** Advice on other medicines ("Ask your doctor before using over the counter pain relievers"), or a "not". */
+const ADVICE =
+  /\b(?:ask|avoid|consult|check|tell|talk|do not|don t|not|never|no|before|with|without|while|unless|other|any|may|including|doctor|pharmacist|prescriber|physician|medicines|medications|drugs|products|relievers|remedies|antes|evite|con|otr[oa]s?|cualquier|consulte|pregunte|hable|mientras|medico|farmaceutico|medicamentos|medicinas|productos|prohibida)\b/;
 const SUPPLEMENT =
   /\b(?:dietary|herbal|nutritional) supplement\b|\bsupplement facts\b|\bsuplemento (?:dietetico|alimenticio|nutricional)\b|\bdatos del suplemento\b/;
 const PRESCRIPTION =
@@ -41,11 +45,19 @@ const PRESCRIPTION =
 const HEADING_SUPPLEMENT = /\bvitamins?\b|\bsupplements?\b|\bvitaminas?\b|\bsuplementos?\b/;
 const HEADING_PRESCRIPTION = /\bprescriptions?\b|\bprescribed\b|\brecetad[oa]s?\b|\bcon receta\b/;
 
+/**
+ * Whether a label's rows say what is in hand is sold over the counter, not that some other medicine is. The row
+ * before is read with each: a label breaks its advice over rows.
+ */
+const saysOtc = (rows: readonly string[]) =>
+  rows.some((row, at) => OTC.test(row) && !ADVICE.test(`${rows[at - 1] ?? ""} ${row}`));
+
 /** The one type the words say; null when they say none, or two. */
 function said(words: readonly string[], heading = false): MedicationType | null {
-  const text = words.map(fold).join(" \n ");
+  const rows = words.map(fold);
+  const text = rows.join(" \n ");
   const types: MedicationType[] = [];
-  if (OTC.test(text)) types.push("otc");
+  if (OTC_PANEL.test(text) || (heading ? OTC.test(text) : saysOtc(rows))) types.push("otc");
   if (SUPPLEMENT.test(text) || (heading && HEADING_SUPPLEMENT.test(text))) types.push("supplement");
   if (PRESCRIPTION.test(text) || (heading && !types.includes("otc") && HEADING_PRESCRIPTION.test(text)))
     types.push("prescription");
