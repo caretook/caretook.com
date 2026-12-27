@@ -78,9 +78,10 @@ type Row = { digits: string; text: string; label: Label | null; fraction: boolea
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
 const TIME = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
+const MEMORY = /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i;
 const LABELS: readonly (readonly [Label, RegExp])[] = [
   ["cutoff", /cut\s*off/i],
-  ["memory", /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i],
+  ["memory", MEMORY],
   ["systolic", /sys/i],
   ["diastolic", /dia/i],
   ["spo2", /sp\s*[o0]\s*2|%|[o0]2/i],
@@ -161,6 +162,8 @@ const reads = (row: Row) => row.label !== "memory" && row.label !== "time" && ro
  * the person's to fill, never chosen here).
  */
 export function nameAnswer(kind: DisplayKind, text: string): Named {
+  const pair = kind === "cuff" ? namePair(text) : null;
+  if (pair) return pair;
   const kept = rowsOf(text).filter(reads);
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
@@ -181,20 +184,55 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
 }
 
 /**
- * Two numbers with a slash between that are a top and a bottom pressure ("135/85"), which no day and month can be:
- * a whole reading a cuff writes on one line, an older one beside this one's.
+ * Two numbers with a slash between that are a top and a bottom pressure ("135/85") and no day and month: a whole
+ * reading on one line. `fits` is false for one outside the ranges a cuff's numbers must lie in ("65/38"): no date
+ * either, so it is never dropped as one (B-4187). `rest` is the line without it.
  */
-const isPair = (line: string) => {
-  const [, top, bottom] = /(?<!\d)(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/])/.exec(line) ?? [];
-  return inside(whole(top), "systolic") && inside(whole(bottom), "diastolic") && whole(top) > whole(bottom);
+const pairIn = (line: string) => {
+  const found = /(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/.exec(line);
+  const [top, bottom] = [whole(found?.[1]), whole(found?.[2])];
+  // Every month is 12 or under; a top pressure is always over the bottom one.
+  if (!found || !(top > bottom && bottom > 12)) return null;
+  return {
+    top,
+    bottom,
+    fits: inside(top, "systolic") && inside(bottom, "diastolic"),
+    rest: line.replace(found[0], " "),
+  };
 };
+
+/**
+ * A cuff's answer whose reading is one pair, with at most the pulse beside it (B-4186): the pair is the top and the
+ * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). A pair outside
+ * the ranges names nothing: the number beside it is not the top. Null for any other answer, a
+ * memory's row among them.
+ */
+function namePair(text: string): Named | null {
+  const lines = text.split(/\n+/);
+  const pairs = lines.map(pairIn);
+  const [pair, second] = pairs.filter((one) => one !== null);
+  if (!pair || second || MEMORY.test(pair.rest)) return null;
+  const beside = rowsOf(lines.map((line, at) => pairs[at]?.rest ?? line).join("\n")).filter(reads);
+  if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
+  if (!pair.fits) return { values: {}, several: [] };
+  const pulse = whole(beside[0]?.fraction ? undefined : beside[0]?.digits);
+  return {
+    values: {
+      systolic: pair.top,
+      diastolic: pair.bottom,
+      ...(inside(pulse, "heartRate") ? { heartRate: pulse } : {}),
+    },
+    several: [],
+    unsure: [...DISPLAY_FIELDS.cuff],
+  };
+}
 
 /**
  * A cuff shows three numbers, nine digits at most: whether an answer lists more of either, or a reading written as
  * a pair, whose numbers are named nowhere (B-4180).
  */
 const listsTooMuch = (answer: string) => {
-  if (answer.split(/\n+/).some(isPair)) return true;
+  if (answer.split(/\n+/).some((line) => pairIn(line))) return true;
   const text = answer
     .split(/\n+/)
     .filter((line) => rowsOf(line).every(reads))

@@ -233,6 +233,41 @@ describe("a cuff's screen that shows more than one reading", () => {
     }
   });
 
+  it("names a reading written as one pair, the number beside it the pulse, each to look at (B-4186)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    for (const text of ["135/85\n67", "67\n135/85", "135/85 67", "135 / 85\n♥ 67"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85, heartRate: 67 },
+        look: all,
+      });
+    // The pulse unread, or not there: its box stands empty.
+    for (const text of ["135/85", "135/85\n?"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85 },
+        look: all,
+      });
+    // Two pairs: which is this reading's, nobody can say. A memory's pair is an older reading, not this one.
+    for (const text of ["135/85\n120/80", "M 135/85\n67"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // Another device has no such pair.
+    expect(nameDisplay("oximeter", ["135/85\n97\n64", "135/85\n97\n64"]).values).toEqual({
+      spo2: 97,
+      heartRate: 64,
+    });
+  });
+
+  it("never drops a pair out of the ranges as a date: nothing is named by it, and a reading beside it is to look at (B-4187)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    // The number beside it is its pulse, never the top.
+    for (const text of ["65/38\n85", "65/38"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    const beside = "65/38\n128\n82\n67";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 128, diastolic: 82, heartRate: 67 },
+      look: all,
+    });
+  });
+
   it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
     expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72"]).look).toEqual([]);
     const digits = "1\n2\n0\n8\n0\n7\n2";
