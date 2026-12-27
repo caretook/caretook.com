@@ -19,6 +19,8 @@ import {
   fx,
   hoursAgo,
   newId,
+  recipientDocument,
+  recipientDocumentText,
   recipientHomeAddress,
   TEST_GROUP,
   TEST_USER,
@@ -364,6 +366,21 @@ describe("the care recipient's home", () => {
     await open("?q=home");
     await showing("home");
     expect(homeRow()).toBeNull();
+  });
+});
+
+describe("the text read from an entry's file", () => {
+  test("an entry found only by it shows the words around the match", async () => {
+    const file = recipientDocument({ kind: "entry", entryId: visit.id, name: "Visit report" });
+    const text = `${"Rest at home and drink water. ".repeat(8)}Try marigold tea.`;
+    await open("?q=marigold", {
+      fixtures: [...world(), file, recipientDocumentText({ id: file.row.id, text })],
+    });
+    const snippet = await found(() => result("entry", visit.id)?.querySelector('[data-snippet="file"]'));
+    expect(snippet.querySelector("mark")?.textContent).toBe("marigold");
+    await searchFor("checkup");
+    await found(() => result("entry", visit.id)?.querySelector("mark"));
+    expect(result("entry", visit.id)?.querySelector('[data-snippet="file"]')).toBeNull();
   });
 });
 

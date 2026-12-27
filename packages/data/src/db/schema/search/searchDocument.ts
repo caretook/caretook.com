@@ -44,6 +44,8 @@ export type EntrySearchSource = {
   /** A note's or event's live document text, including edits not compacted yet. */
   documentText?: Text;
   authorName?: Text;
+  /** The texts read from its live files, those this member sees. */
+  fileTexts?: Text[];
   /** Every linked provider's name. */
   providerNames?: Text[];
   /** The dose's or change's medication. */
@@ -169,6 +171,7 @@ export const entrySearchDocument = (entry: EntrySearchSource): SearchDocument | 
       entry.kind === "paperwork" ? str(details?.summary) : null,
       entry.place,
       entry.authorName,
+      ...(entry.fileTexts ?? []),
     ]),
   };
 };

@@ -168,6 +168,9 @@ export const profilePages = defineNamespace("profilePages", {
       keep: "Keep on this device",
       keepHelp: "It opens with no connection.",
       onDevice: "On this device",
+      readText: "Text read from this file",
+      pagesRead: "{{read}} of its {{pages}} pages were read.",
+      textCut: "The text is long: only its first part is kept.",
     },
     // Files removed in the last 30 days, which an owner or admin can bring back.
     removed: {

@@ -7,6 +7,7 @@ import {
   fileStore,
   getDb,
   recipientDocumentTextModel,
+  searchService,
   timelineEntryService,
   writeLocal,
 } from "@caretook/data";
@@ -180,6 +181,24 @@ describe("a text and its file", () => {
     );
     await documentPurgeService.purge({ store: fileStore() });
     expect(await stored(id)).toBeUndefined();
+  });
+
+  it("finds its entry for a member who sees the file, and never for a connected assistant", async () => {
+    const w = await world();
+    const { id, entryId } = await w.add();
+    await w.api("owner").documents.setText({ id, ...read("Rest at home, with marigold tea") });
+    const q = { groupId: w.groupId, q: "marigold" };
+    const by = async (who: "viewer" | "caretaker") => (await w.api(who).search.query(q)).entries;
+    expect(await by("viewer")).toMatchObject([
+      { id: entryId, title: "Visit report", snippet: "Rest at home, with marigold tea" },
+    ]);
+    // What the assistant's tool asks: the texts aren't asked for, so they aren't there.
+    expect(ok(await searchService.search(w.u.owner.ctx, q)).entries).toEqual([]);
+    await w.api("owner").documents.update({ id, audience: "writers" });
+    expect(await by("viewer")).toEqual([]);
+    expect(await by("caretaker")).toHaveLength(1);
+    await w.api("owner").documents.remove({ id });
+    expect(await by("caretaker")).toEqual([]);
   });
 
   it("is never part of what a connected assistant is told of the file", async () => {

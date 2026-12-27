@@ -4,6 +4,7 @@ import type {
   FileAudience,
   FileNoteSubject,
   FileOwner,
+  FileText,
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
@@ -91,6 +92,8 @@ export type DocumentStore = {
   documents: StoredDocument[];
   objects: Map<string, Uint8Array<ArrayBuffer>>;
   refusePuts?: number;
+  /** The texts sent beside the documents, by id. */
+  texts?: Map<string, FileText>;
   entries?: { id: string; createdBy: string }[];
   audiences: GroupFileAudiences;
 };
@@ -371,6 +374,13 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       found.state = "ready";
       await push();
       return apiDocument(found);
+    },
+    "documents.setText": (input: unknown) => {
+      const found = find(input);
+      if (!found || found.state !== "ready") return refusal("documentService:notFound");
+      const { id, ...text } = input as { id: string } & FileText;
+      (store.texts ??= new Map()).set(id, text);
+      return { id };
     },
     "documents.remove": async (input: unknown) => {
       const refused = writers();

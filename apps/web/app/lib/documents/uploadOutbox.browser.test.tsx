@@ -17,7 +17,7 @@ import { openTestDatabase } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addDocument } from "./addDocument";
-import { forgetDeviceFiles, markConfirmed, wait, waiting } from "./deviceFiles";
+import { forgetDeviceFiles, markConfirmed, wait, waiting, waitingCount } from "./deviceFiles";
 import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
@@ -91,7 +91,7 @@ const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const begins: string[] = [];
-  const server = { slowDown: false, holdRows: false, noEntry: false };
+  const server = { slowDown: false, holdRows: false, noEntry: false, failText: 0 };
   const handlers = documentHandlers(store, ROLE, async () => {
     if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -104,6 +104,10 @@ const start = async () => {
         begins.push((input as { id: string }).id);
         if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
+      },
+      "documents.setText": (input: unknown) => {
+        if (server.failText === 0) return handlers["documents.setText"](input);
+        return new Response("", { status: server.failText });
       },
     },
   });
@@ -129,6 +133,66 @@ const addOffline = async (device: Device, target: { kind: "other" } | { entryId:
 };
 
 const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
+
+describe("the text read from a file", () => {
+  const READ = { text: "Drink plenty of water.", pages: 2, pagesRead: 2, cut: false };
+  const add = async (device: Device, hold: boolean) => {
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional visit report",
+      file: new File([await drawnJpeg()], "page.jpg", { type: "image/jpeg" }),
+      text: READ,
+      forUser: TEST_USER.id,
+      hold,
+    });
+    if (!added.ok) throw new Error("It wasn't added");
+    return added.id;
+  };
+
+  test("goes after its file, online and from the outbox, where it waits sealed", async () => {
+    const { device, store } = await start();
+    const online = await add(device, false);
+    expect(store.texts?.get(online)).toEqual(READ);
+    const held = await add(device, true);
+    const [entry] = await waiting(TEST_USER.id);
+    expect(new TextDecoder().decode(entry?.text)).not.toContain("water");
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts?.get(held)).toEqual(READ);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a failed send is tried again alone, though the file's row has arrived", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, begins, ready } = await start();
+    for (const hold of [true, false]) {
+      server.failText = 503;
+      const id = await add(device, hold);
+      await drainOutbox(device.db, device.user.id);
+      expect(await ready(id)).toEqual([{ id }]);
+      await settleArrived(TEST_USER.id, new Set([id]));
+      expect(await waitingIds()).toEqual([id]);
+      // Uploaded: signing out loses no file.
+      expect(await waitingCount(TEST_USER.id)).toBe(0);
+      server.failText = 0;
+      await drainOutbox(device.db, device.user.id);
+      expect(store.texts?.get(id)).toEqual(READ);
+      expect(begins.filter((begun) => begun === id)).toHaveLength(1);
+      expect(await waitingIds()).toEqual([]);
+    }
+  });
+
+  test("a refused text is let go, its file kept", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    server.failText = 400;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(store.texts?.get(id)).toBeUndefined();
+    expect(await waitingIds()).toEqual([]);
+  });
+});
 
 describe("the outbox", () => {
   test("offline it waits on the device, counted for sign-out; back online it uploads and goes", async () => {

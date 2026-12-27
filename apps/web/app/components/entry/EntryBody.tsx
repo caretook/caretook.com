@@ -9,6 +9,7 @@ import { entryKind } from "@caretook/data/labels/timeline";
 import { isConditionChangeDetails } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Highlight, TEXT_CAP } from "~/components/ui";
+import { useEntryFileText } from "~/lib/documents/documentText.sync";
 import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
 import { RichText } from "~/lib/i18n/RichText";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -23,7 +24,7 @@ import { MedicationHeading } from "./MedicationEntryText";
 import { NoteRichText } from "./NoteRichText";
 import { SeverityBadge } from "./SeverityBadge";
 import type { HighlightRange, ParsedSearch } from "@caretook/data/domain";
-import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
+import { highlightRanges, notesSnippet, snippetIfHidden } from "@caretook/data/domain";
 
 /** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
 export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
@@ -49,7 +50,7 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  *
  * With `search` (a parsed `?q=`), matched words are marked, and a clamped
  * note's or event's text whose match is past the clamp gets a snippet line
- * around it (`snippetIfHidden`). A lab report's matched tests come first.
+ * around it (`snippetIfHidden`), and a match that is only in the text read from its files gets one from there. A lab report's matched tests come first.
  */
 export function EntryBody({
   entry,
@@ -162,6 +163,17 @@ export function EntryBody({
         <Highlight text={snippet.text} ranges={snippet.ranges} />
       </p>
     ),
+    search && clamp && (
+      <FileSnippet
+        key="file-snippet"
+        entryId={entry.id}
+        search={search}
+        shown={[heading, summary, body, people, medication?.what, medication?.note, ...readings].concat(
+          condition ? [condition.heading, ...condition.lines] : [],
+          providers?.map((p) => p.name) ?? [],
+        )}
+      />
+    ),
   ].filter(Boolean);
   // A reading stays on one line, so where the widest has no room beside `aside`, `aside` takes a line of its
   // own below. Other text wraps beside it.
@@ -189,6 +201,26 @@ export function EntryBody({
       {rest}
       {footer}
     </div>
+  );
+}
+
+/** The words around a match that is only in the text read from the entry's files, where nothing `shown` has it. */
+function FileSnippet({
+  entryId,
+  search,
+  shown,
+}: {
+  entryId: string;
+  search: ParsedSearch;
+  shown: readonly (string | null | undefined)[];
+}) {
+  const snippet = notesSnippet(shown, useEntryFileText(entryId), search);
+  return (
+    snippet && (
+      <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-snippet="file">
+        <Highlight text={snippet.text} ranges={snippet.ranges} />
+      </p>
+    )
   );
 }
 

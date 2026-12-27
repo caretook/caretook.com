@@ -1,4 +1,4 @@
-import type { FileOwner } from "@caretook/data/domain";
+import type { FileOwner, FileText } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { AddDocumentResult } from "./addDocument";
 
@@ -38,6 +38,7 @@ export async function addEntryFile(
     owner,
     name,
     file,
+    text,
     forUser,
     hold = false,
     onUnreachable,
@@ -47,6 +48,8 @@ export async function addEntryFile(
     owner: FileOwner;
     name: string;
     file: Blob;
+    /** What was read of it (`addDocument`'s `text`). */
+    text?: FileText;
     forUser: string;
     /** Store it first, online with nothing to send too, so closing the tab can't lose it. */
     hold?: boolean;
@@ -60,6 +63,7 @@ export async function addEntryFile(
     target: owner,
     name,
     file,
+    text,
     forUser,
     whenOffline: "wait",
     hold: hold || (await ownerOnItsWay(db, owner)),
@@ -74,7 +78,7 @@ export async function addEntryFile(
         if (known || reached) return;
         // This one may have gone up before the connection went.
         const entry = await waitingFile(forUser, added.id);
-        if (entry && !entry.confirmed && !entry.refused) onUnreachable?.();
+        if (entry && !entry.confirmed && !entry.uploaded && !entry.refused) onUnreachable?.();
       })
       .catch((error: unknown) => console.warn("Couldn't tell whether a stored file went up", error));
   return added;

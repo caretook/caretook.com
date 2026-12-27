@@ -1,4 +1,4 @@
-import type { FileOwner } from "@caretook/data/domain";
+import type { FileOwner, FileText } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { WaitingFile } from "./deviceFiles";
 import type { WaitingEntry } from "./waitingFiles";
@@ -15,9 +15,11 @@ import {
   markConfirmed,
   markRefused,
   markStoreForbidden,
+  markUploaded,
   restoreWaiting,
   settle,
   settleConfirmed,
+  TEXT_AAD,
   waiting,
   waitingFile,
   waitingFileKey,
@@ -36,7 +38,9 @@ import { isNetworkError } from "../sync/networkError";
 // still shown, until its ready row is on the device (or a day has passed): the
 // kept-files runner's watch on ready rows settles it as the row arrives
 // (`settleArrived`), a drain does too as a fallback, and never begins a
-// confirmed entry again. An entry keeps its id however long it waits (the server
+// confirmed entry again. One with a text (what was read from the file) sends it between
+// `confirm` and that mark; while it can't, the entry is `uploaded`, never settled, and
+// the next drain sends the text alone. A refused text is let go, its file kept. An entry keeps its id however long it waits (the server
 // holds an unfinished one anew on a repeat `begin`), so a note can place it before
 // it uploads. One answered `exists` asks `confirm`, so one whose
 // mark failed after its confirm is known to be uploaded; else it's refused. A file on
@@ -122,6 +126,34 @@ const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<bo
  */
 type Outcome = "unreachable" | "stop" | "next";
 
+/** A failed send that is no refusal: the file waits as it is, and the drain goes on or ends. */
+const waits = (id: string, error: unknown): Outcome => {
+  console.warn(`Outbox: document ${id} waits for the next drain`, error);
+  // No connection, no session or a "slow down": nothing else gets through either.
+  if (isNetworkError(error)) return "unreachable";
+  return asksToWait(error) ? "stop" : "next";
+};
+
+/** The server has the file: its text is sent where it has one, and only then is it done (`uploaded`). */
+const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
+  const { userId, closing } = drain;
+  const { id } = entry;
+  if (entry.text)
+    try {
+      if (!entry.uploaded) await markUploaded(userId, id);
+      const opened = await open(await waitingFileKey(entry), entry.text, TEXT_AAD(id));
+      const text = JSON.parse(new TextDecoder().decode(opened)) as FileText;
+      await rpc.documents.setText({ id, ...text }, { context: { forUser: userId } });
+    } catch (error) {
+      if (closing.aborted) return "stop";
+      const code = refusalCode(error);
+      if (!code) return waits(id, error);
+      console.warn(`Outbox: the text of document ${id} was refused (${code})`);
+    }
+  await uploaded(drain, id);
+  return "next";
+};
+
 const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   const { db, userId, closing } = drain;
   const { id, groupId } = entry;
@@ -147,8 +179,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     await rpc.documents.confirm({ id }, context);
-    await uploaded(drain, id);
-    return "next";
+    return await finish(drain, entry);
   } catch (error) {
     // Whatever failed, the file waits as it is; a refusal is answered again next time.
     if (closing.aborted) return "stop";
@@ -168,22 +199,15 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       return "next";
     }
     const code = refusalCode(error);
-    if (!code) {
-      // No connection, no session or a "slow down": nothing else gets through either.
-      console.warn(`Outbox: document ${id} waits for the next drain`, error);
-      if (isNetworkError(error)) return "unreachable";
-      return asksToWait(error) ? "stop" : "next";
-    }
+    if (!code) return waits(id, error);
     if (code === "documentService:exists") {
-      if (await settleOnDevice(drain, id)) return "next";
+      const here = await documentOnDevice(db, id);
       if (closing.aborted) return "stop";
+      if (here) return finish(drain, entry);
       // The server may have it ready: a confirm that went through, its mark failing after.
       const ready = await readyOnServer(drain, id);
       if (ready === null) return "next";
-      if (ready) {
-        await uploaded(drain, id);
-        return "next";
-      }
+      if (ready) return finish(drain, entry);
       // Removed there, or not this upload's: refused, below.
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
@@ -214,12 +238,12 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
       continue;
     }
     if (entry.refused) continue;
-    if (await ownerWaits(db, entry)) continue;
+    if (!entry.uploaded && (await ownerWaits(db, entry))) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
     if (closing.aborted) return true;
-    const outcome = await uploadOne(drain, current);
+    const outcome = await (current.uploaded ? finish : uploadOne)(drain, current);
     if (outcome !== "next") return outcome !== "unreachable";
   }
   return true;
@@ -303,7 +327,7 @@ export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id">) 
   await clearRefused(userId, entry.id);
   await drainOutbox(db, userId);
   const now = await waitingFile(userId, entry.id);
-  return !!now && !now.refused && !now.confirmed;
+  return !!now && !now.refused && !now.confirmed && !now.uploaded;
 };
 
 /** The Undo of `discardWaiting`: the file waits again, as it was. False once its user's files were wiped. */

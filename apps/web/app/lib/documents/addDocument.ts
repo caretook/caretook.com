@@ -1,10 +1,11 @@
-import type { DocumentKind, FileAudience, FileOwner } from "@caretook/data/domain";
+import type { DocumentKind, FileAudience, FileOwner, FileText } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { FileRefusal } from "./documentFile";
 
 import { ownerFileKind } from "@caretook/data/domain";
+import { refusalCode } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
-import { wait, wipesBegun } from "./deviceFiles";
+import { TEXT_AAD, wait, wipesBegun } from "./deviceFiles";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
 import { waitForDocument } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
@@ -19,7 +20,8 @@ import { isNetworkError } from "../sync/networkError";
 // ask for the group key or `begin` finds no connection, stores the sealed
 // file in the outbox instead (`deviceFiles`' `wait`), and the outbox's drain
 // (`uploadOutbox`) uploads it later. With `hold` it goes there without the
-// server being asked at all.
+// server being asked at all. The text read from a file, where there is one,
+// goes after it is confirmed; one that can't go then waits in the outbox.
 
 export type AddDocumentResult =
   /** `arrived`: the ready row reached this device in time (false: it shows once the device catches up). */
@@ -92,7 +94,7 @@ export const beginFields = ({
  * sealed and uploaded, then confirmed and waited for until it syncs back.
  * Each refusal is returned; nothing is stored on a refusal before `begin`.
  * With `whenOffline: "wait"`, no connection stores it to upload later; with
- * `hold`, it is stored to upload later, online too.
+ * `hold`, it is stored to upload later, online too. `text` is stored beside it.
  */
 export async function addDocument(
   db: SyncDb,
@@ -101,6 +103,7 @@ export async function addDocument(
     target,
     name,
     file,
+    text,
     forUser,
     audience,
     whenOffline,
@@ -111,6 +114,8 @@ export async function addDocument(
     target: DocumentTarget;
     name: string;
     file: Blob;
+    /** What was read of the file, stored beside it once it is uploaded. */
+    text?: FileText;
     forUser: string;
     /** Who can see it; left out, the server's default for the target. */
     audience?: FileAudience;
@@ -132,9 +137,18 @@ export async function addDocument(
   const sealedPreview = prepared.preview ? await seal(fileKey, prepared.preview, PREVIEW_AAD(id)) : null;
   // Set once `begin` is asked, so a stored file repeats it with the same wrapped key.
   let begun: { at: number; wrappedKey: string } | undefined;
-  const toOutbox = async (): Promise<AddDocumentResult> => {
+  /** Into the outbox; `uploaded`: the server has the file, and only its text is still to send. */
+  const keepWaiting = async (uploaded?: true) => {
     const entry = { userId: forUser, id, groupId, mime: prepared.mime, target, name, audience, fileKey };
-    const stored = await wait({ ...entry, file: sealedFile, preview: sealedPreview }, { begun, since });
+    const sealedText =
+      text && (await seal(fileKey, new TextEncoder().encode(JSON.stringify(text)), TEXT_AAD(id)));
+    return wait(
+      { ...entry, file: sealedFile, preview: sealedPreview, ...(sealedText && { text: sealedText }) },
+      { begun, since, uploaded },
+    );
+  };
+  const toOutbox = async (): Promise<AddDocumentResult> => {
+    const stored = await keepWaiting();
     if (!stored) return { ok: false, refusal: "failed", error: new Error("Signed out before it was stored") };
     return { ok: true, id, arrived: false, waiting: true };
   };
@@ -168,6 +182,17 @@ export async function addDocument(
     if (e instanceof UploadFailed) return { ok: false, refusal: "uploadFailed", id, status: e.status };
     return { ok: false, refusal: "failed", error: e };
   }
+  if (text)
+    // The file is stored whatever becomes of its text.
+    try {
+      await rpc.documents.setText({ id, ...text }, context);
+    } catch (error) {
+      console.warn(`Couldn't send the text read from document ${id}`, error);
+      if (!refusalCode(error))
+        await keepWaiting(true).catch((e: unknown) =>
+          console.warn(`Couldn't keep the text read from document ${id}`, e),
+        );
+    }
   const arrived = await waitForDocument(db, id);
   return { ok: true, id, arrived };
 }

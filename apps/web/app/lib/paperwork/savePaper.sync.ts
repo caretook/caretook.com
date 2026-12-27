@@ -460,7 +460,7 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   for (let id = saved.files[0]; id; id = saved.files[0]) {
     const waited = await discardWaiting(id);
     // A new paper's uploaded files go with its entry; one that stood there is left without them.
-    if (saved.onto && (!waited || waited.confirmed)) {
+    if (saved.onto && (!waited || waited.confirmed || waited.uploaded)) {
       try {
         await rpc.documents.remove({ id }, { context: { forUser: db.userId } });
       } catch (error) {

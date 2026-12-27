@@ -2,7 +2,7 @@ import { profilePages } from "@caretook/data/i18n";
 import { describe, expect, test, afterEach, beforeEach } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { recipientDocumentText, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { openProfile, rowsFor } from "../profileWorld";
 import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
@@ -47,6 +47,33 @@ describe("document disturbing", () => {
       await expect.poll(reasonShown).toBe(NEW_REASON);
       expect(image()).toBeNull();
     });
+  });
+});
+
+describe("the text read from a file", () => {
+  const PAPER = { id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f91", kind: "other", name: "Visit report" } as const;
+  const text = profilePages.text.documents.view;
+  const read = () => document.querySelector<HTMLDetailsElement>("[role=dialog] [data-document-text]");
+  const words = () => read()?.querySelector("[data-document-words]");
+  const part = () => read()?.querySelector("[data-document-text-part]")?.textContent;
+
+  test("nothing without one; then it stands closed under the file, and says when it is a part", async () => {
+    const device = await openProfile({ url: appUrls.document(TEST_GROUP.id, PAPER.id), documents: [PAPER] });
+    await found(() => document.querySelector("[role=dialog] [data-document-image]"));
+    expect(read()).toBeNull();
+
+    const row = { id: PAPER.id, text: "Rest at home.", pages: 34, pagesRead: 20 };
+    await device.sync(recipientDocumentText(row));
+    await expect.poll(() => read()?.open).toBe(false);
+    await userEvent.click(page.getByText(text.readText));
+    await expect.element(words() as HTMLElement).toBeVisible();
+    expect(words()?.textContent).toBe("Rest at home.");
+    expect(part()).toBe("20 of its 34 pages were read.");
+
+    await device.sync(recipientDocumentText({ ...row, pages: 2, pagesRead: 2 }));
+    await expect.poll(part).toBeUndefined();
+    await device.sync(recipientDocumentText({ ...row, pages: 2, pagesRead: 2, cut: 1 }));
+    await expect.poll(part).toBe(text.textCut);
   });
 });
 

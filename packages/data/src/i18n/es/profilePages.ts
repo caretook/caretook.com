@@ -165,6 +165,9 @@ export default {
         keep: "Guardar en este dispositivo",
         keepHelp: "Se abre sin conexión.",
         onDevice: "En este dispositivo",
+        readText: "Texto leído de este archivo",
+        pagesRead: "Se leyeron {{read}} de sus {{pages}} páginas.",
+        textCut: "El texto es largo: solo se guarda la primera parte.",
       },
       removed: {
         title: "Archivos quitados",

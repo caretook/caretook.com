@@ -3,10 +3,11 @@ import type { Still, StillRefusal } from "../scan/readStill";
 import type { ScanPicture } from "../scan/scanFound";
 
 import { paperPages } from "@caretook/data/domain";
+import { holdText } from "../documents/fileText";
 import { stillFrom } from "../scan/readStill";
 
-// A paper's files as one text to read: a PDF, or several photos kept as one paper. Nothing here is kept, sent
-// or logged.
+// A paper's files as one text to read: a PDF, or several photos kept as one paper. Nothing here is sent or
+// logged; each file's own text is held in memory for when that file is stored (`holdText`).
 
 /**
  * A paper's files, read: `still` is all their words as one text, each file's pages numbered on from the one
@@ -27,7 +28,10 @@ const reads = new WeakMap<Blob, Promise<Still | StillRefusal>>();
 export const stillOnce = (file: Blob, canCapture: boolean) => {
   const held = reads.get(file);
   if (held) return held;
-  const read = stillFrom(file, canCapture);
+  const read = stillFrom(file, canCapture).then((still) => {
+    if ("text" in still) holdText(file, still);
+    return still;
+  });
   reads.set(file, read);
   return read;
 };

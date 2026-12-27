@@ -9,6 +9,7 @@ import { common, profile as profileText, profilePages } from "@caretook/data/i18
 import { FileText, Pencil, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField, DisturbingWarning } from "~/components/documents";
+import { DocumentText } from "~/components/documents/DocumentText";
 import { RenameDocument } from "~/components/documents/RenameDocument";
 import { Button, Field, IconButton, Loading, Message, ToggleField } from "~/components/ui";
 import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
@@ -170,6 +171,7 @@ export function DocumentView({
           />
         </ShownUnlessMarked>
       )}
+      <DocumentText documentId={document.id} />
       {canRemove && isImageMime(document.mime) && (
         // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
         <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />
