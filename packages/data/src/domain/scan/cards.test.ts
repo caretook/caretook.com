@@ -88,11 +88,14 @@ const HELDOUT: Record<string, readonly [points: number, more: number]> = {
   moreWyndham: [5, 4],
   moreSummerlin: [5, 4],
 };
-/** Those of them that come ticked, with nothing to look at. */
+/**
+ * Those of them that come ticked, with nothing to look at. (moreQuintanar and moreSummerlin wait: their slogans
+ * hold no word that says they are one, and such a line may be a title, a place or a note.)
+ */
 const TICKED = new Set(
   (
     "heldoutFamilyDoctor heldoutPharmacist heldoutSocialWorker heldoutNursePhoto heldoutSpanish heldoutSleepClinic " +
-    "morePellandine moreIbbotson moreOkonjara moreQuintanar moreThistlewood moreSummerlin"
+    "morePellandine moreIbbotson moreOkonjara moreThistlewood"
   ).split(" "),
 );
 

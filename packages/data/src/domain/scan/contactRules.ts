@@ -235,10 +235,21 @@ const emailOf = (text: string): string | undefined => {
 
 /** Words that tell of a change or a "not so": a note about the contact, which someone should see. */
 const NOTE_WORDS = set(
-  "no not never nor longer cannot dont doesnt isnt stop stops stopped quit moved left retired former formerly until " +
-    "only before after unless except must solo solamente despues excepto " +
-    "instead closed replaced avoid ya nunca jamas dejo jubilado jubilada antes cerrado",
+  "no not never nor longer cannot dont doesnt isnt stop stops stopped quit moved left retired former " +
+    "formerly until only before after unless except must solo solamente despues excepto wrong number " +
+    "message call text leave leaves leaving moving moves vacation away through till starting ending " +
+    "daughter son wife husband mother father sister brother hija hijo esposa esposo madre padre hermana " +
+    "hermano equivocado mensaje llamar llame vacaciones hasta desde instead closed replaced avoid ya " +
+    "nunca jamas dejo jubilado jubilada antes cerrado",
 );
+/** What a card says to its reader, or of itself: words that make running words a slogan. */
+const SLOGAN_MARK = set(
+  "your yours you our ours we us me my every everyone caring care cared better best quality trusted compassionate " +
+    "gentle healthy healthier smile smiles life lives together excellence dedicated commitment committed " +
+    "su sus nuestro nuestra nuestros nuestras tu usted cuidamos cuidado cuidando calidad vida sonrisa sonrisas juntos",
+);
+/** What else a slogan says round the specialty it names. */
+const SLOGAN_WORDS = set("all for with to close home modern expert experts family families para con");
 /**
  * Plain running words, lower case after the first: a card's slogan. A name or a field is printed in capitals or
  * holds a number, and what may be a note about the contact is none.
@@ -259,7 +270,14 @@ const isSlogan = (text: string) => {
 // ---------------------------------------------------------------------------
 
 const STREET_WORD =
-  /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|hwy|highway|cir|circle|ter|terrace|sq|square|trl|trail|loop|plaza|pike|row|bend|run|ridge|crossing|hill|hills|view|alley|path|walk|park|trace|cove|glen|grove|heights|hollow|landing|meadow|meadows|mill|pass|point|springs|turnpike|valley|vista|green|crescent|commons|causeway|route|rte|calle|avenida|av|carretera|paseo|camino)\b/;
+  /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|hwy|highway|cir|circle|ter|terrace|sq|square|trl|trail|loop|plaza|pike|row|calle|avenida|av|carretera|paseo|camino)\b/;
+/** Words a street may end in and a sentence may hold ("30 years of smiles in the valley"). */
+const STREET_WORD_TOO =
+  /\b(?:bend|run|ridge|crossing|hill|hills|view|alley|path|walk|park|trace|cove|glen|grove|heights|hollow|landing|meadow|meadows|mill|pass|point|springs|turnpike|valley|vista|green|crescent|commons|causeway|route|rte)\b/;
+/** A number that counts time, and the small words of a sentence. */
+const COUNTS_TIME =
+  /^\d{1,6}\s*(?:am|pm|a\.m|p\.m|years?|yrs?|months?|weeks?|days?|hours?|hrs?|minutes?|anos?|meses|semanas?|dias?|horas?)\b/;
+const IN_SENTENCE = /\s(?:of|in|on|at|to|for|with|and|by|from|a|an|our|your|en|para|con|y|su)\s/;
 const UNIT_WORD = String.raw`(?:suite|ste|unit|apt|apartment|floor|fl|room|rm|bldg|building|piso|oficina|local|depto|int)`;
 /** A floor or a part of a building said in words, or by a word that needs its number: "Second Floor", "Tower B". */
 const UNIT_SAID =
@@ -273,7 +291,9 @@ const UNIT = new RegExp(
 const isStreet = (text: string) => {
   const said = fold(text).trim();
   return (
-    (/^\d{1,6}[a-z]?\s+\p{L}/u.test(said) && STREET_WORD.test(said)) ||
+    (/^\d{1,6}[a-z]?\s+\p{L}/u.test(said) &&
+      !COUNTS_TIME.test(said) &&
+      (STREET_WORD.test(said) || (STREET_WORD_TOO.test(said) && !IN_SENTENCE.test(said)))) ||
     /^p\.?\s*o\.?\s*box\s*\d/.test(said) ||
     /^(?:calle|avenida|av\.?|carretera|paseo|camino)\s+\p{L}.*\d/u.test(said)
   );
@@ -474,6 +494,11 @@ const isTitle = (text: string) => {
   );
 };
 
+/** Running words that name a specialty and say nothing else of a slogan's: "Ginecología y obstetricia". */
+const maybeSpecialty = (text: string) => {
+  const said = words(text);
+  return said.length <= 6 && !said.some((word) => SLOGAN_MARK.has(word) || SLOGAN_WORDS.has(word));
+};
 /**
  * Running words that are a specialty or a role and no slogan that names one ("Quality cardiology close to home"):
  * all of them known ones ("Family medicine"), two words ("Breast oncology"), or who does it ("Memory care nurse").
@@ -576,8 +601,9 @@ const isCredential = (word: string) => {
       /^(?:AuD|DrNP|EdD|CPhT)$/.test(word))
   );
 };
-/** Two to seven capitals and nothing else, as a credential is printed. */
-const isLetters = (word: string) => /^(?=.{2,8}$)\p{Lu}+(?:-\p{Lu}+)?$/u.test(word.replace(/\./g, ""));
+/** Two to seven capitals and nothing else, as a credential is printed; "ENT" or "PCP" is what they do. */
+const isLetters = (word: string) =>
+  /^(?=.{2,8}$)\p{Lu}+(?:-\p{Lu}+)?$/u.test(word.replace(/\./g, "")) && !isSpecialty(word);
 const NAME_PARTICLE = set("de del la las los van von der den da di du bin al el y st");
 const NAME_WORD = /^\p{Lu}(?:[\p{L}'’-]*\p{L})?\.?$/u;
 /** Words printed with a capital that are no part of anyone's name. */
@@ -1144,6 +1170,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     let overTown = false;
     /** The row under this one is a number and nothing else. */
     let overNumber = false;
+    /** A card's running words, taken for a slogan. */
+    const passed: string[] = [];
 
     /** Only the numbers put `phone2` in doubt, so that a card's can be let go of once it is known for one. */
     const phone = (
@@ -1473,7 +1501,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         // "Nurse line 555-0100": words of a label, not of a role.
         if (isFormLabel(words(line).join(" ")) && !kindNamed(line)) return labelled(line, phones, at);
         // "Robin Example 555-0150": the name stands with its own number.
-        stranger ||= !!personOf(line);
+        stranger ||= !isLabelWords(words(line).join(" ")) && !!personOf(line);
         for (const found of phones) if (!found.fax) phone(found, at);
         if (onlyPhoneWords(line)) return;
         // "555-0100 (Nurse) 555-0101 (Mobile)": labels still, and which is whose can't be told.
@@ -1512,9 +1540,16 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       const slogan = !phones.length && isSlogan(line);
       // On a page of several, running words may be how to reach someone: a doubt, whatever they say.
       // Nor is one over a further number with no label of its own: it may say whose that is ("Meals on wheels").
-      const passes = slogan && !!card && !(numbers.length > 0 && overNumber);
+      // On a card they pass only where they read as a slogan: any others may be a title, a place or a note.
+      const passes =
+        slogan &&
+        !!card &&
+        !(numbers.length > 0 && overNumber) &&
+        words(line).some((word) => SLOGAN_MARK.has(word));
       const named = isSpecialty(line);
-      if (named && !(slogan && !isPlainSpecialty(line))) {
+      const plainly = !slogan || isPlainSpecialty(line);
+      if (named && (plainly || maybeSpecialty(line))) {
+        if (!plainly && card) unsureOf.add("specialty");
         const over = saidAt === step - 1 && values.specialty;
         const plain = line.replace(/[\s,;:–—-]+$/, "");
         if (before && values.specialty && isNameLine(line)) return void loose.push({ said: line, step });
@@ -1531,7 +1566,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         return specialty(line, at);
       }
       // Running words that name a specialty nothing else gave: a slogan, or the one place it is said.
-      if (!passes || (named && !values.specialty)) left(line, !phones.length);
+      if (!passes || (named && !values.specialty)) return left(line, !phones.length);
+      passed.push(line);
     };
 
     if (start.role) {
@@ -1637,6 +1673,9 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         address.some(isStreet) &&
         !named;
       // (A title beside a name, and no practice or address: there is nothing to mix up.)
+      // Running words may be the title or the practice that nothing else on the card gave ("Médico internista").
+      if (passed.length > 0 && start.kind === "clinician" && !values.specialty) unsure = true;
+      if (!values.placeName && passed.some((line) => kindNamed(line))) unsure = true;
       const contested = !!values.placeName || address.length > 0 || named;
       if (contested && !proven && isSideBySide(rows))
         for (const key of ["placeName", "specialty"] as const) if (values[key]) unsureOf.add(key);

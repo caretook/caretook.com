@@ -861,6 +861,92 @@ describe("a contact's lines", () => {
       expect(doubt(line)).toBe("unsure");
   });
 
+  it("keeps a specialty in capitals after the letters out of the name, on a card and on a page", () => {
+    const people = ["Mira Lark, MD, PCP", "555-555-0100", "Jon Oak, DO - OBGYN", "555-555-0101"];
+    expect(
+      rowsOf(typed(...people)).map(({ reading: { values }, doubt }) => [
+        values.name,
+        values.specialty,
+        doubt,
+      ]),
+    ).toEqual([
+      ["Mira Lark, MD", "PCP", undefined],
+      ["Jon Oak, DO", "OBGYN", undefined],
+    ]);
+    expect(one("Mira Lark, MD (ENT)", "555-555-0100")).toMatchObject([
+      { values: { name: "Mira Lark, MD", specialty: "ENT" }, doubt: null },
+    ]);
+    // Letters no list has still belong to the name.
+    expect(one("Mira Lark, MD, FXYZ", "Cardiology", "555-555-0100")[0]?.values.name).toBe(
+      "Mira Lark, MD, FXYZ",
+    );
+  });
+
+  it("takes no slogan and no hours that start with a number for an address", () => {
+    for (const line of [
+      "30 years of smiles in the valley",
+      "25 Years of Caring in the Valley",
+      "8 am to 5 pm on the hill",
+      "2 locations in the valley",
+    ])
+      expect(
+        one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.values.address,
+        line,
+      ).toBeUndefined();
+    for (const line of ["12 Maple Hill", "340 Fox Run", "7 Avenue of the Elms"])
+      expect(one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.values.address, line).toBe(line);
+  });
+
+  it("keeps a card waiting where running words may be the title, the practice or a note", () => {
+    for (const line of ["Médico internista", "Ear, nose and throat", "Kidney doctor"])
+      expect(one("Dr. Jon Oak", line, "555-555-0100")[0]?.doubt, line).toBe("unsure");
+    expect(one("Mira Lark, MD", "Cardiology", "Maple family clinic", "555-555-0100")[0]?.doubt).toBe(
+      "unsure",
+    );
+    for (const line of [
+      "wrong number",
+      "on vacation through june",
+      "please leave message with daughter",
+      "moving to a new building",
+      // In no list: words that don't read as a slogan are shown.
+      "back in october",
+      "gate code is on the door",
+    ])
+      expect(one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.doubt, line).toBe("unsure");
+  });
+
+  it("reads a specialty in several small words, sure on a page and shown with a mark on a card", () => {
+    const page = [
+      "Dra. Mira Lark",
+      "Ginecología y obstetricia",
+      "555-555-0100",
+      "Dr. Jon Oak",
+      "555-555-0101",
+    ];
+    const [first] = rowsOf(typed(...page));
+    expect(first?.reading.values.specialty).toBe("Ginecología y obstetricia");
+    expect(first?.doubt).toBeUndefined();
+    for (const line of ["Traumatología y ortopedia", "Foot and ankle specialist"])
+      expect(one("Dra. Mira Lark", line, "555-555-0100")).toMatchObject([
+        { values: { specialty: line }, doubt: "unsure" },
+      ]);
+  });
+
+  it("takes the label words left between two numbers for nobody's name", () => {
+    const card = one(
+      "Mira Lark, MD",
+      "Cardiology",
+      "Main 555-555-0100 Direct 555-555-0101",
+      "mira@maple.example",
+    );
+    expect(card[0]?.values).toMatchObject({
+      phoneLabel: "Main",
+      phone2: "555-555-0101",
+      phone2Label: "Direct",
+      email: "mira@maple.example",
+    });
+  });
+
   it("reads a title under a clinician's name by its ending, and no name and no practice", () => {
     const said = (name: string, line: string) => {
       const values = one(name, line, "555-555-0100")[0]?.values;
