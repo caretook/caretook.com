@@ -16,11 +16,16 @@ const NOTHING = "no none known nkda nka nkfa my drug food environmental other an
 const ALLERGENS =
   "allergy latex peanut nut tree shellfish shrimp fish egg milk dairy lactose soy wheat gluten sesame strawberry " +
   "banana kiwi pollen ragweed grass dust mite mold cat dog dander bee wasp sting venom insect adhesive tape iodine " +
-  "contrast dye nickel fragrance perfume penicillin pcn sulfa codeine antibiotic";
+  "contrast dye nickel fragrance perfume penicillin pcn sulfa codeine antibiotic seasonal natural hay avocado melon tomato " +
+  "citrus mango pineapple corn chocolate cinnamon mustard garlic pork beef wool feather steri strip bandage silicone " +
+  "rubber detergent soap ivy oak crab lobster scallop almond cashew walnut pecan pistachio hazelnut oat barley rye " +
+  "red yellow blue";
 const REACTIONS =
   "reaction rash hive itching itchy itch swelling anaphylaxis anaphylactic nausea vomiting diarrhea cough wheezing " +
   "angioedema redness blister dizziness headache fainting confusion drowsiness upset stomach mild moderate severe " +
-  "severity unknown intolerance sensitivity of the lip face tongue throat difficulty trouble breathing";
+  "severity unknown intolerance sensitivity of the lip face tongue throat difficulty trouble breathing skin irritation " +
+  "peeling dermatitis contact shortness breath sneezing runny nose watery eye congestion closing swollen welt burning " +
+  "flushing fever noted reported since childhood onset";
 const CONDITIONS =
   "hypertension hypotension diabetes mellitus prediabetes hyperlipidemia hypercholesterolemia high low blood " +
   "pressure cholesterol sugar heart failure disease attack congestive coronary artery atrial fibrillation afib chf " +
