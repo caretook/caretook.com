@@ -145,7 +145,10 @@ const lookAt = (look: readonly Row[], words: readonly string[], rules: GateRules
       words,
     ),
   );
-  const isOther = text.some(({ row, said }) => showsOther(row, said, words, rules));
+  // Two words shared are enough here: a misreading that ran words together ("TAKE 180 MOUTH") lacks most of the right row's.
+  const isOther = rows.some(
+    ({ row, said, isTheirs, shared }) => isTheirs && shared > 1 && showsOther(row, said, words, rules),
+  );
   return { whole: words.every((_, k) => shown.has(k)), lacks: lacks || isOther };
 };
 

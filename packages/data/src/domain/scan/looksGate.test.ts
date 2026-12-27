@@ -71,6 +71,16 @@ describe("the last gate on a live scan's directions", () => {
     expect(asks(text, look(text), look(text, "QTY: 30"))).toBe(false);
   });
 
+  it("asks where another look showed the row whose words a misread number swallowed", () => {
+    const wrong = look("TAKE 180 MOUTH", "THREE TIMES DAILY");
+    const right = look("TAKE 1 TABLET BY MOUTH", "THREE TIMES DAILY");
+    expect(asks("TAKE 180 MOUTH THREE TIMES DAILY", wrong)).toBe(false);
+    expect(asks("TAKE 180 MOUTH THREE TIMES DAILY", wrong, right)).toBe(true);
+    expect(asks("TAKE 1 TABLET BY MOUTH THREE TIMES DAILY", right, look("TAKE 1 TABLET BY MOUTH"))).toBe(
+      false,
+    );
+  });
+
   it("takes a number the edge of view cut for no other one", () => {
     const cut = [box("CHEW 1 TABLET EVERY 1", 0, 0, { cutRight: true })];
     expect(asks("CHEW 1 TABLET EVERY 12 HOURS", look("CHEW 1 TABLET EVERY 12 HOURS"), cut)).toBe(false);
