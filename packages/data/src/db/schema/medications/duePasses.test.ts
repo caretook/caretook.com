@@ -355,6 +355,22 @@ describe("slot and round ids", () => {
       doseSlotId(M, "2026-11-19", EVENING, "given"),
     );
   });
+
+  it("a retry of a dose keeps its id when its Med time moves in between", () => {
+    const M = "55555555-5555-4555-8555-555555555555";
+    // 20:05, 23:50 and 00:45 in Los Angeles, each naming 20:00 or 23:30 as it was logged.
+    for (const [occurredAt, scheduledFor] of [
+      ["2026-11-20T04:05:00.000Z", "20:00"],
+      ["2026-11-20T07:50:00.000Z", "23:30"],
+      ["2026-11-20T08:45:00.000Z", "20:00"],
+    ] as const) {
+      const night = { medicationId: M, status: "given" as const, passId: EVENING, occurredAt, scheduledFor };
+      for (const passTime of ["20:00", "23:30", "16:00", "08:00", "01:00", null])
+        expect(doseSlotIdFor(night, { timeZone: LA, passTime })).toBe(
+          doseSlotId(M, "2026-11-19", EVENING, "given"),
+        );
+    }
+  });
 });
 
 describe("interval doses", () => {
