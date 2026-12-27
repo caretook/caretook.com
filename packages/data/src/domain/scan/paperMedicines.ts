@@ -847,7 +847,9 @@ export function restOf(
       if (
         !row.reading.values.strength ||
         THERE.test(row.source) ||
-        paperMoments(row.source, {}).some(({ time }) => time)
+        paperMoments(row.source, {}).some(({ time }) => time) ||
+        // A record's line of a dose refused or held, by a 24-hour clock ("1400 heparin 5,000 units Refused").
+        (CLOCK.test(row.source) && notGiven(foldHead(row.source)))
       )
         return [];
       if (key ? has.has(key) : rows.some((other) => sameLine(other.source, row.source))) return [];
@@ -1214,6 +1216,7 @@ const NOT_GIVEN =
 /** The same as a sentence says it: a dose offered and not taken, or one nobody gave. */
 const NOT_GIVEN_SAID =
   /\b(?:offered|ofreci\w*|no se (?:administr|aplic)\w+|no (?:lo |la )?(?:preciso|necesito|quiso|tomo)|no tomarl[oa])\b/;
+const CLOCK = /(?:^|\s)(?:[01]\d|2[0-3])[0-5]\d(?=\s|$)/;
 /** Whether folded words say that a dose wasn't given. */
 const notGiven = (folded: string) =>
   NOT_GIVEN.test(folded) || NOT_GIVEN_SAID.test(folded) || NO_DOSE.test(folded);

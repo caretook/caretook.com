@@ -116,6 +116,15 @@ describe("what is no medicine at all", () => {
     expect(rowsOf([title("Laboratory Results"), h("Drug Levels"), table, h("Chemistry"), lines])).toEqual([]);
   });
 
+  it("makes no medicine for home of a dose refused, in a record by the clock", () => {
+    const record = t(
+      ["Time", "Medicine", "Dose", "Route", "Outcome"],
+      ["0900", "furosemide", "40 mg", "IV", "Given"],
+      ["1400", "heparin", "5,000 units", "subq", "Refused"],
+    );
+    expect(rowsOf([title("Medication Administration Record"), record])).toEqual(["given Furosemide"]);
+  });
+
   it("makes no dose of the next page's top line, the person's name and record number", () => {
     const given = t(
       ["Medication", "Dose", "Route", "Given"],
