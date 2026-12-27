@@ -249,7 +249,9 @@ describe("as needed", () => {
     await expect.poll(() => row().textContent).toContain("1 of 1 in the last 24 hours");
     await expect.element(undoToast("Ondansetron logged")).toBeVisible();
     await userEvent.click(await found(() => row().querySelector("[data-log-as-needed]")));
-    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("1 of 1 already given in the last 24 hours");
+    await expect
+      .poll(() => OPEN_DIALOG()?.textContent ?? "")
+      .toContain("1 of 1 already given in the last 24 hours");
     expect(await doses(device)).toHaveLength(1);
     await userEvent.click(await found(() => dialogButton("Log anyway")));
     await expect.poll(() => row().textContent).toContain("2 of 1 in the last 24 hours");

@@ -5,7 +5,7 @@ import {
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
-import { addDays, dayInZone, startOfDay, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { addDays, dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { doseWarningText } from "@caretook/data/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
