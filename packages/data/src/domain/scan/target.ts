@@ -1,4 +1,5 @@
 import type { KnowsWord, ScanText } from "./scanText";
+import type { TurnLook, TurnReading, TurnSpec } from "./turn";
 
 /** One thing a target looks for. */
 export type ScanField<Key extends string = string> = {
@@ -95,8 +96,16 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   read(text: ScanText): Reading<Key>;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
-  /** `text`: what the reading was read from, where the draft says which printed row each value came from. */
-  toDraft(reading: Reading<Key>, text?: ScanText): Draft;
+  /** A live scan counts its looks over one turn, and decides once at its end (`turnStep`), in place of filling as it reads. */
+  turn?: TurnSpec<Key> & {
+    /** What one view, `reading` read from it alone, says for the count. */
+    look(text: ScanText, reading: Reading<Key>): TurnLook<Key>;
+  };
+  /**
+   * `text`: what the reading was read from, where the draft says which printed row each value came from. `turned`:
+   * what a turn has beside its reading.
+   */
+  toDraft(reading: Reading<Key>, text?: ScanText, turned?: Pick<TurnReading<Key>, "others" | "from">): Draft;
 };
 
 /**

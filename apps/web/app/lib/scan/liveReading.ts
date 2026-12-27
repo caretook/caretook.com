@@ -10,6 +10,8 @@ import type {
   ScanTarget,
   ScanText,
   Settled,
+  TurnReading,
+  TurnState,
 } from "@caretook/data/domain";
 
 import {
@@ -23,28 +25,44 @@ import {
   level,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
+  NOT_TURNED,
   rowsApart,
   scanTokens,
+  scanWords,
   settle,
   settledReading,
+  turnReading,
+  turnStep,
   withIds,
 } from "@caretook/data/domain";
 import { mayBeOne, oneRecord } from "./oneRecord";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
-  Partial<Pick<ScanTarget<Key>, "fields">>;
+  Partial<Pick<ScanTarget<Key>, "fields" | "turn">>;
+
+/** How far a target's one turn is (`turnStep`), and what it has beside its reading. */
+export type LiveTurn<Key extends string> = Pick<TurnState<Key>, "phase" | "why"> &
+  Pick<TurnReading<Key>, "others" | "from"> & {
+    /** What its one ask names, while it asks. */
+    asks: readonly Key[];
+    /** It has asked. */
+    asked: boolean;
+  };
 
 /** One scan so far, in memory only: what the camera saw over time, and the fields it settled on. */
 export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
-  read(target: LiveTarget<Key>, at: number): Reading<Key>;
+  /** `known`: it is known for a label; until it is, a target's one turn counts its looks and runs no clock. */
+  read(target: LiveTarget<Key>, at: number, known?: boolean): Reading<Key>;
   /** The reading to end with: what never settled is unsure. */
   final(): Reading<Key>;
   /** All the label's lines and barcodes so far. */
   text(): ScanText;
+  /** Where the target's turn is; null for a target with none, or before the first read. Once it decided nothing seen or read changes anything. */
+  turn(): LiveTurn<Key> | null;
 };
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
@@ -194,12 +212,61 @@ export function liveReading<Key extends string>(
     }
   };
   const barcodes = new Map<string, ScanBarcode>();
+  // A target with a turn: each view with other rows than the one before is one look, however long it is held.
+  let turned: TurnState<Key> = NOT_TURNED;
+  let looks: ScanText[] = [];
+  let lastLook = "";
+  let turnOf: LiveTarget<Key>["turn"];
+  /** What the gathered rows say of what the turn doesn't count: the directions, the type, the name as read. */
+  let beneath: Reading<Key> = { values: {}, unsure: [] };
+  /** The same by a look alone, the longest said: a turn over at once has gathered too little to say it. */
+  const aloneSaid: Partial<Record<Key, string>> = {};
+  const nextLook = (lines: readonly ScanLine[], codes: readonly ScanBarcode[]) => {
+    const rows = lines
+      .map((line) => line.text)
+      .sort()
+      .join("\n");
+    const fresh = codes.filter((code) => !barcodes.has(`${code.kind} ${code.value}`));
+    if (rows === lastLook && !fresh.length) return;
+    lastLook = rows;
+    if (lines.length || fresh.length) looks = [...looks, { lines, barcodes: codes }].slice(-MOST_VIEWS);
+  };
+  const countLooks = (target: LiveTarget<Key>, at: number, known: boolean) => {
+    const spec = target.turn;
+    if (!spec) return;
+    turnOf = spec;
+    const words = known ? scanWords({ lines: views.at(-1) ?? [] }).length : 0;
+    for (const text of looks) {
+      const reading = text.barcodes.length ? target.read(text) : readAlone(target, text.lines);
+      for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
+        if (value.length > (aloneSaid[key]?.length ?? 0)) aloneSaid[key] = value;
+      turned = turnStep(spec, turned, { at, words, look: spec.look(text, reading) });
+    }
+    if (!looks.length) turned = turnStep(spec, turned, { at, words });
+    looks = [];
+  };
+  /** The turn's reading, with what it doesn't count laid in from the rows gathered. */
+  const turnSays = (spec: NonNullable<LiveTarget<Key>["turn"]>): Reading<Key> => {
+    const { reading } = turnReading(spec, turned);
+    const counted: readonly Key[] = [...spec.vital, ...spec.links, ...spec.filled];
+    const rest = lookedFor
+      .map(({ key }) => key)
+      .filter((key) => !counted.includes(key) && (beneath.values[key] ?? aloneSaid[key]) !== undefined);
+    const values = { ...reading.values };
+    for (const key of rest) values[key] = beneath.values[key] ?? aloneSaid[key];
+    const doubt = [
+      ...(reading.doubt ?? []),
+      ...rest.filter((key) => beneath.values[key] === undefined || beneath.doubt?.includes(key)),
+    ];
+    return { ...reading, values, ...(doubt.length && { doubt }) };
+  };
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
     barcodes: [...barcodes.values()],
   });
   return {
     see(seen, at) {
+      if (turned.phase === "decided") return;
       const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
@@ -209,10 +276,12 @@ export function liveReading<Key extends string>(
       if (fillFirst) {
         views = seenSince ? [...views, numbered.lines].slice(-MOST_VIEWS) : [numbered.lines];
         seenSince = true;
+        nextLook(numbered.lines, seen.barcodes);
       }
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
-    read(target, at) {
+    read(target, at, known = true) {
+      if (target.turn && turned.phase === "decided") return turnSays(target.turn);
       // What is in view now counts up to this moment.
       const inView = Object.entries(gathered.now);
       if (inView.length) {
@@ -246,12 +315,30 @@ export function liveReading<Key extends string>(
         }
         lookedFor = fields;
         const reading = asked(fields);
+        if (target.turn) {
+          beneath = reading;
+          countLooks(target, at, known);
+          return turnSays(target.turn);
+        }
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? asked(lookedFor) : finalReading(settled)),
+    final: () => (turnOf ? turnSays(turnOf) : fillFirst ? asked(lookedFor) : finalReading(settled)),
     text,
+    turn: () => {
+      if (!turnOf) return null;
+      const { others, from } = turnReading(turnOf, turned);
+      const { phase, why, asks } = turned;
+      return {
+        phase,
+        ...(why && { why }),
+        others,
+        from,
+        asks: phase === "asking" ? (asks?.fields ?? []) : [],
+        asked: !!asks,
+      };
+    },
   };
 }

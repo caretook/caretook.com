@@ -13,6 +13,8 @@ export type TurnSpec<Key extends string = string> = {
   vital: readonly Key[];
   /** Links to other records: a guess is enough, and always asked. */
   links: readonly Key[];
+  /** Looks that must give a link for the turn to wait for it no more: one, left out, for a tap always confirms it. */
+  linkLooks?: number;
   /** Filled when seen, never waited for or asked. */
   filled: readonly Key[];
   /** Those of `filled` that may ever stand with no "?": the rest always carry one. */
@@ -118,13 +120,25 @@ const wins = (values: readonly TurnValue[], more: TurnSpec["more"]) => {
   );
 };
 
+/** Whether two values are of one thing: the same but for a letter or two, or one a part of the other. */
+const alike = (a: TurnValue, b: TurnValue) => partOf(idOf(a.words), idOf(b.words)) || near(a.words, b.words);
+
 /** Whether another record's first vital value (a second bottle's name) was read as well as a value can be. */
 const mixed = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
   const [leader, ...rivals] = spec.vital[0] ? ranked(state, spec.vital[0]) : [];
-  return (
-    !!leader &&
-    rivals.some(({ clean, words }) => clean >= TURN_LOOKS && !partOf(idOf(words), idOf(leader.words)))
-  );
+  return !!leader && rivals.some((rival) => rival.clean >= TURN_LOOKS && !alike(rival, leader));
+};
+
+/**
+ * Whether the name that leads came after another one: a bottle was shown for a look, then a second for many. What
+ * is counted since is as likely the second one's, so none of it is sure. A barcode's name is its own proof.
+ */
+const overtook = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
+  const [name] = spec.vital;
+  const leader = name && ranked(state, name)[0];
+  if (!leader || leader.coded) return false;
+  const values = state.counts[name]!;
+  return values.slice(0, values.indexOf(leader)).some((one) => !alike(one, leader));
 };
 
 function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): boolean {
@@ -135,15 +149,11 @@ function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, 
   const leader = values[0]!;
   const first = state.first[key];
   if (first !== undefined && first !== idOf(leader.words)) return false;
-  // Read only beside another name than the one that leads: that one's strength, not this one's.
+  if (overtook(spec, state)) return false;
+  // Never read in one look with the name that leads: it may be another bottle's.
   const [name] = spec.vital;
   const named = name && name !== key ? ranked(state, name)[0] : undefined;
-  return (
-    !!leader.coded ||
-    !named ||
-    !leader.beside.length ||
-    leader.beside.some((one) => partOf(one, idOf(named.words)))
-  );
+  return !!leader.coded || !named || leader.beside.some((one) => partOf(one, idOf(named.words)));
 }
 
 /** Whether a label with links is in view: a package has none, and a bottle that shows no sign of them is none. */
@@ -162,7 +172,10 @@ const allGuessed = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Ke
   const linked = !state.package && (!coded || hasLinks(spec, state));
   return [...spec.vital, ...(linked ? spec.links : [])].every((key) => {
     const leader = ranked(state, key)[0];
-    return !!leader && (!!leader.coded || leader.looks >= TURN_LOOKS);
+    return (
+      !!leader &&
+      (!!leader.coded || leader.looks >= (spec.links.includes(key) ? (spec.linkLooks ?? 1) : TURN_LOOKS))
+    );
   });
 };
 
@@ -208,7 +221,7 @@ function counted<Key extends string>(
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
  * however long). `words`: how many are in view.
  *
- * It ends when each field that matters has a guess seen in `TURN_LOOKS` looks, or when none of those guesses has
+ * It ends when each field that matters has a guess (a vital one's seen in `TURN_LOOKS` looks), or when none of those guesses has
  * changed for `TURN_QUIET_MS` with words in view. What is missing then is asked for, once, with the counts carried
  * on; that ends when nothing is missing, by the same quiet, or after `TURN_ASK_MS`. Decided, it changes no more.
  */

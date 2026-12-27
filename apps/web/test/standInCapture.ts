@@ -81,6 +81,12 @@ export const capture = {
   /** Puts a label, a barcode or both in front of the camera. */
   show: (label?: Shown, ...barcodes: ScanBarcode[]) =>
     capture.running && tell("text", textOf(label, ...barcodes)),
+  /**
+   * A label held and turned a little: one row by its edge goes and comes back, call after call, so each is another
+   * look at it (a scan counts its looks, and one held still is one). `at` is the call's number.
+   */
+  turn: (label: Shown, at: number, ...barcodes: ScanBarcode[]) =>
+    capture.show(at % 2 ? { lines: label.lines.slice(0, -1) } : label, ...barcodes),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
     capture.running = capture.held = false;

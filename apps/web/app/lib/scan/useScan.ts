@@ -1,6 +1,7 @@
 import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
+import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
 
 import {
@@ -106,6 +107,29 @@ const against = (
   if (told.some(({ key }) => alike(next[key], was[key]))) return "same";
   if (told.length) return "new";
   return both("marks").some(({ key }) => !alike(next[key], was[key])) ? "new" : null;
+};
+
+/**
+ * What the band says of a target's one turn: turn it, what its one ask is for, or that it is over, with all the
+ * record needs in hand (`enough`) or not (`ready`: Done all the same).
+ */
+const turnCue = (
+  { phase, asks }: LiveTurn<string>,
+  { values }: Words,
+  vital: readonly string[],
+  was: ScanCue | null,
+): { cued: null; shows: ScanCue | null; stops: boolean; lacks: string[] } => {
+  const shows: ScanCue | null =
+    phase === "asking"
+      ? "missing"
+      : phase === "decided"
+        ? vital.every((key) => values[key] !== undefined)
+          ? "enough"
+          : "ready"
+        : Object.keys(values).length
+          ? "turn"
+          : null;
+  return { cued: null, shows, stops: phase !== "turning" && shows !== was, lacks: [...asks] };
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -214,6 +238,8 @@ export function useScan<Kind extends string>({
   const [lacks, setLacks] = useState<readonly string[]>([]);
 
   const cued = useRef<Cued>(NOT_CUED);
+  /** What the band last said of a target's one turn: a buzz comes with its ask, and with its end. */
+  const turnSaid = useRef<ScanCue | null>(null);
   /**
    * A still's text on its way to the readers. It goes through a render, never straight from the call that read
    * the file: that call began before the readers it would use were the ones there are now, and it waits here
@@ -243,6 +269,7 @@ export function useScan<Kind extends string>({
     setHolding(false);
     ticks.current = 0;
     cued.current = NOT_CUED;
+    turnSaid.current = null;
     setCue(null);
     setReading(NOTHING);
     setLines([]);
@@ -263,6 +290,7 @@ export function useScan<Kind extends string>({
     live.current = liveReading<string>(followed?.target.knowsWord);
     ticks.current = 0;
     cued.current = NOT_CUED;
+    turnSaid.current = null;
     setCue(null);
     setReading(NOTHING);
     wordsFrom.current = null;
@@ -375,7 +403,13 @@ export function useScan<Kind extends string>({
         return clean();
       }
     }
-    const next = live.current.read(followed.target, at);
+    // Where the scan sorts what it sees, a value or two of a page starts no turn's clock.
+    const known = !sorts || !!kind || Object.keys(reading.values).length >= LABEL_FIELDS;
+    const next = live.current.read(followed.target, at, known);
+    const isPage = () => {
+      const most = whatIsIt(live.current.text(), readers)[0];
+      return !!most && !isOne(most);
+    };
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
     // again; what reads as another starts clean, from the next tick; and until something tells, nothing shows,
     // for a moment only (`OPEN_MS`).
@@ -394,7 +428,9 @@ export function useScan<Kind extends string>({
         setNext(false);
       }
     }
-    setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    // While it turns a value is only its best guess so far, and has no mark: what is sure is said at the end.
+    const shows = live.current.turn()?.phase === "turning" ? { ...next, doubt: undefined } : next;
+    setReading((was) => (JSON.stringify(was) === JSON.stringify(shows) ? was : shows));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
     const seen = view.current ? scanWords(view.current) : [];
@@ -405,14 +441,23 @@ export function useScan<Kind extends string>({
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, seen);
+    const turning = live.current.turn();
+    const step = turning
+      ? turnCue(turning, next, followed.target.turn?.vital ?? [], turnSaid.current)
+      : unseen
+        ? null
+        : cueStep(followed.target.fields, next, cued.current, at, seen);
     if (step) {
-      cued.current = step.cued;
+      if (step.cued) cued.current = step.cued;
+      else turnSaid.current = step.shows;
       if (step.stops) void buzz();
       setCue(step.shows);
       setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
-    if (step?.shows === "enough") {
+    // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
+    const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
+    if (over && sorts && !kind) setKind({ is: "label", byHand: false });
+    if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
       rest(true);
@@ -422,7 +467,7 @@ export function useScan<Kind extends string>({
     // Two of its fields read: a label, surely enough to show them. It never goes dark again by itself.
     if (sorts && !kind && Object.keys(next.values).length >= LABEL_FIELDS)
       setKind({ is: "label", byHand: false });
-    if (page || kind?.byHand || ticks.current++ % WEIGH_EVERY) return;
+    if (page || kind?.byHand || (turning?.phase !== "decided" && ticks.current++ % WEIGH_EVERY)) return;
     const most = whatIsIt(live.current.text(), readers)[0];
     if (!most) return;
     if (isOne(most)) return void (sorts && !kind && setKind({ is: "label", byHand: false }));
@@ -672,7 +717,13 @@ export function useScan<Kind extends string>({
     hand(
       {
         text: scanLinesText(text),
-        readings: [{ kind: shown.kind, rows: "one", draft: shown.target.toDraft(sorted, text) }],
+        readings: [
+          {
+            kind: shown.kind,
+            rows: "one",
+            draft: shown.target.toDraft(sorted, text, live.current.turn() ?? undefined),
+          },
+        ],
       },
       again ? { seen: text, record: sorted.values } : undefined,
     );
@@ -723,9 +774,11 @@ export function useScan<Kind extends string>({
     readOn: () => {
       const { since, stood } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
+      rest(false);
+      // Its one turn is over: the person wants another, which counts afresh.
+      if (live.current.turn()) return clean();
       cued.current = readOn(cued.current, reading, now());
       setCue("turn");
-      rest(false);
     },
     note,
     readFile,

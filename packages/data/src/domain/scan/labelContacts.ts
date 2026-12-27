@@ -56,6 +56,19 @@ const CHAINS = [
   "Amazon Pharmacy",
   "Genoa Healthcare",
 ] as const;
+/** Words of a label's notes that stand where a name would: "REFILLS: DR. AUTH REQUIRED", "PHARMACY ADVICE". */
+const NOTES = [
+  "required",
+  "authorization",
+  "authorize",
+  "auth",
+  "advice",
+  "important",
+  "information",
+  "bedtime",
+];
+/** A maker's word ("… PHARMACEUTICALS"), whole or cut: a letter from "pharmacy", and no shop. */
+const MAKER = /\bpharmac[eo]/i;
 /** Plain words a letter from a chain's name. */
 const NO_CHAIN = new Set(["public", "publics", "costo"]);
 
@@ -106,6 +119,10 @@ function rulesOf(W: ScanWords) {
     ...directions,
   ]);
 
+  /** A letter or two off as well: a camera garbles them as it does a label's words. */
+  const isNote = (word: string) =>
+    word.length >= 4 && NOTES.some((note) => reads(word, note) || lettersApart(word, note, 1) <= 1);
+
   /** A person's name at the start of a text: up to a digit or another field's word, without the letters after it. */
   const nameAt = (text: string): string | null => {
     const name = upper(
@@ -114,12 +131,15 @@ function rulesOf(W: ScanWords) {
         .replace(/^[^\p{L}]+/u, "")
         .replace(/[\s:.,#(&/-]+$/u, ""),
     ).replace(credentials, "");
+    // "Common brand(s): …" heads something else.
+    if (/[:(]/.test(name)) return null;
     const own = wordsIn(name).filter((word) => !W.doctorTitle.includes(word));
     const isName =
       own.length > 0 &&
       own.length <= 4 &&
       own.some((word) => word.length >= 3) &&
-      own.every((word) => /^\p{L}+$/u.test(word) && !(word.length > 2 && known.has(word)));
+      own.every((word) => /^\p{L}+$/u.test(word) && !(word.length > 2 && known.has(word))) &&
+      !own.some(isNote);
     return isName ? name : null;
   };
 
@@ -159,8 +179,10 @@ function rulesOf(W: ScanWords) {
   const shopWord = new RegExp(`\\b${any(W.shopWords)}\\b|\\p{L}\\s+${any(W.mailShop)}\\W*$`, "iu");
   const noOnes = new RegExp(`^(?:${W.noOnes.join("|") || "(?!)"})$`);
   const saysShop = (row: string) =>
-    shopWord.test(row) ||
-    wordsIn(row).some((word) => W.shopWords.some((shop) => shop.length >= 8 && reads(word, shop)));
+    !MAKER.test(row) &&
+    !wordsIn(row).some(isNote) &&
+    (shopWord.test(row) ||
+      wordsIn(row).some((word) => W.shopWords.some((shop) => shop.length >= 8 && reads(word, shop))));
   /** A shop's name on its row: with more than a word any pharmacy has. */
   const shopAt = (row: string): string | null => {
     const name = upper(row.slice(0, stop.exec(row)?.index).replace(/^[^\p{L}]+|[\s:.,#(-]+$/gu, ""));

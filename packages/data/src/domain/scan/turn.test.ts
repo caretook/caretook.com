@@ -44,11 +44,11 @@ const NAME = { name: "Lisinopril", strength: "10 mg" };
 const LINKS = { prescriberName: "Dr. A. Placeholder", pharmacyName: "Maple Example Pharmacy" };
 
 describe("a bottle's turn", () => {
-  it("ends at once when all four were seen twice, and changes no more", () => {
+  it("ends at once when name and strength were seen twice and both links guessed, and changes no more", () => {
     const turn = scan();
-    turn.see(look(NAME), look({ ...NAME, ...LINKS }));
+    turn.see(look({ ...NAME, ...LINKS }));
     expect(turn.now().phase).toBe("turning");
-    expect(turn.see(look(LINKS))).toMatchObject({ phase: "decided", why: "all" });
+    expect(turn.see(look(NAME))).toMatchObject({ phase: "decided", why: "all" });
     const said = turn.read();
     expect(said.reading).toEqual({ values: { ...NAME, ...LINKS }, unsure: [], doubt: Object.keys(LINKS) });
     turn.see(look({ name: "Atenolol", strength: "50 mg" }), look({ name: "Atenolol" }));
@@ -132,6 +132,14 @@ describe("a bottle's turn", () => {
     const turn = scan();
     turn.see(look(NAME), look(NAME), ...Array.from({ length: 6 }, () => second));
     expect(turn.read().reading.doubt).toEqual(expect.arrayContaining(["name", "strength", "quantity"]));
+    // The first one seen for one look only, and its strength read in no look that says its name.
+    const glimpsed = scan();
+    glimpsed.see(look(NAME), ...Array.from({ length: 5 }, () => second));
+    expect(glimpsed.read().reading.doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    const nameless = scan();
+    nameless.see(look({ name: NAME.name }), look({ name: NAME.name }), look({ strength: "50 mg" }));
+    nameless.see(look({ strength: "50 mg" }));
+    expect(nameless.read().reading.doubt).toEqual(["strength"]);
     // The first one's strength never read: the second's isn't lent to it.
     const lent = scan();
     lent.see(...Array.from({ length: 5 }, () => look({ name: NAME.name })), second, second);

@@ -18,6 +18,7 @@ import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
+import { fieldsRead, scanCue, turnLabel } from "../../../test/turnLabel";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
@@ -119,12 +120,10 @@ const aspirinTick = () => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg
 const inReview = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 /** A label held before the camera until its fields are read, then Done. */
-const scanLabel = async (label: Parameters<typeof capture.show>[0] = LABEL, fields = 9) => {
+const scanLabel = async (label: Parameters<typeof turnLabel>[1] = LABEL, fields = 8) => {
   await userEvent.click(scanButton());
   await expect.poll(() => capture.running).toBe(true);
-  await expect
-    .poll(() => (capture.show(label), document.querySelectorAll('[data-scan-field="read"]').length))
-    .toBe(fields);
+  await turnLabel(fields, label);
   // Jot's full screen has a Done of its own under the scan's.
   await userEvent.click(
     page
@@ -161,7 +160,6 @@ const scanPage = async (lines: readonly { text: string }[]) => {
   await found(() => document.querySelector("[data-scan-kept]"));
   await userEvent.click(inScan("Done"));
 };
-const read = () => document.querySelectorAll('[data-scan-field="read"]').length;
 const fieldSays = (label: string) =>
   [...document.querySelectorAll("[data-scan-field]")].find((one) => one.textContent.startsWith(label))
     ?.textContent ?? "";
@@ -200,7 +198,7 @@ describe("Jot's lines", () => {
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     await expect
-      .poll(() => (capture.show({ lines: [{ text: "ASPIRIN" }, { text: "QTY: 30" }] }), read()))
+      .poll(() => (capture.show({ lines: [{ text: "ASPIRIN" }, { text: "QTY: 30" }] }), fieldsRead()))
       .toBeGreaterThan(0);
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
@@ -397,7 +395,7 @@ describe("Jot's lines", () => {
   test("More details saved with nothing beside the medication has its Undo on its line", async () => {
     const device = await open();
     // The label without its pharmacy's rows: the save makes the medication and its entry alone.
-    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 8);
+    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 7);
     await check();
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     await userEvent.click(
@@ -417,7 +415,7 @@ describe("Jot's lines", () => {
   // The save's own tags and conditions go back with it (B-3769): named to the server, never deleted here.
   test("More details saved with a tag has its Undo on its line, which takes the medication back", async () => {
     const device = await open();
-    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 8);
+    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 7);
     await check();
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     const form = await found(FORM);
@@ -543,7 +541,7 @@ describe("Jot's lines", () => {
     // The label as printed, but for its strength.
     await scanLabel(
       { lines: LABEL.lines.map((line) => ({ ...line, text: line.text.replace(" 10 MG", "") })) },
-      8,
+      7,
     );
     await expect.poll(lines).toEqual(["medicationLabel"]);
     await check();
@@ -746,7 +744,7 @@ describe("one scan after another", () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await turnLabel(8, LABEL);
     const starts = capture.starts;
     await userEvent.click(inScan("Done, scan another"));
     // It waits in Jot, the camera's screen stays, and the camera was never stopped.
@@ -761,12 +759,12 @@ describe("one scan after another", () => {
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Label kept.");
     expect(capture.running).toBe(true);
     expect(capture.starts).toBe(starts);
-    expect(read()).toBe(0);
+    expect(fieldsRead()).toBe(0);
     // The same bottle, still in view or seen again: nothing of it is read.
     capture.show(LABEL);
     capture.show({ lines: LABEL.lines.slice(2) });
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(read()).toBe(0);
+    expect(fieldsRead()).toBe(0);
     expect(document.querySelector("[data-scan-band]")?.textContent).toContain("kept.");
     // Another side of it, with words not seen before, still says its own prescription number.
     await expect
@@ -778,11 +776,13 @@ describe("one scan after another", () => {
             { text: "STORE AT ROOM TEMPERATURE" },
           ],
         });
-        return document.querySelector("[data-scan-band]")?.textContent.includes("kept.") && read() === 0;
+        return (
+          document.querySelector("[data-scan-band]")?.textContent.includes("kept.") && fieldsRead() === 0
+        );
       })
       .toBe(true);
     // The next bottle reads, with nothing of the last one in it.
-    await expect.poll(() => (capture.show(OTHER), read())).toBeGreaterThan(5);
+    await expect.poll(() => (capture.show(OTHER), fieldsRead())).toBeGreaterThan(5);
     expect(fieldSays("Name")).toContain("Metformin");
     expect(fieldSays("Rx number")).not.toContain("6104427");
     await userEvent.click(inScan("Done"));
@@ -807,7 +807,7 @@ describe("one scan after another", () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await turnLabel(8, LABEL);
     await userEvent.click(inScan("Done, scan another"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
   };
@@ -822,7 +822,7 @@ describe("one scan after another", () => {
   ])("the next bottle reads though most of its words were on the last: %s", async (_, drug, name) => {
     await keepFirst();
     const next = sibling(drug, "6104555");
-    await expect.poll(() => (capture.show(next), read())).toBe(9);
+    await turnLabel(8, next);
     expect(fieldSays("Name")).toContain(name);
     expect(fieldSays("Strength")).toContain(drug.includes("20") ? "20 mg" : "500 mg");
     expect(fieldSays("Rx number")).toContain("6104555");
@@ -834,27 +834,23 @@ describe("one scan after another", () => {
     await keepFirst();
     capture.show(LABEL);
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(read()).toBe(0);
+    expect(fieldsRead()).toBe(0);
     await userEvent.click(inScan("Scan this one"));
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await turnLabel(8, LABEL);
   });
 
   // The iPhone starts a scan that reads on as a new one, and says at once that nothing is in view yet.
-  test("Keep scanning at the stop keeps the bottle's values while it reads on", async () => {
+  test("Keep scanning at the stop is another turn, over in its own time", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await turnLabel(8, LABEL);
     await found(() => document.querySelector("[data-scan-resting]"));
     await userEvent.click(inScan("Keep scanning"));
     await expect.poll(() => capture.held).toBe(false);
-    capture.show();
-    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(read()).toBe(9);
+    await expect.poll(scanCue).not.toBe("enough");
+    await turnLabel(8, LABEL);
     expect(fieldSays("Name")).toContain("Lisinopril");
-    capture.show({ lines: LABEL.lines.slice(0, 4) });
-    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(read()).toBe(9);
   });
 
   // The user, 2026-12-26: "photos should always go straight to more scanning for lists, like devices" (B-4041).
@@ -1060,7 +1056,7 @@ describe("a label or a page", () => {
 
   test("List or report by hand reads nothing; Label by hand reads what is in view; Start over forgets the choice", async () => {
     await start();
-    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await turnLabel(8, LABEL);
     await say("page");
     expect(named()).toBe("page");
     expect(outline()).toBe("page");
@@ -1070,7 +1066,7 @@ describe("a label or a page", () => {
     expect(inScan("Done, scan another").query()).toBeNull();
     // The bottle held still says nothing new: what is in view is read all the same.
     await say("label");
-    await expect.poll(read).toBe(9);
+    await expect.poll(fieldsRead).toBeGreaterThan(5);
     capture.end("failed");
     await userEvent.click(inScan("Start over"));
     await found(quiet);

@@ -51,6 +51,8 @@ describe("who prescribed it", () => {
     "DR 20 MG CAPSULE",
     "DR CAPSULE",
     "PREGUNTE A SU MEDICO",
+    "DR. AUTH REQUIRED",
+    "PRESCRIBER INFORMATION",
   ])("finds nobody in %s", (row) => {
     expect(findPrescriber(rows(row), [])).toBeNull();
   });
@@ -86,6 +88,8 @@ describe("which pharmacy filled it", () => {
     "PHARMACIST: A WEGMANS",
     "PATIENT: C COSTCO",
     "OUTPATIENT PHARMACY",
+    "MAPLE EXAMPLE PHARMACEUTICALS",
+    "PHARMACY ADVICE",
     "TAKE 1 TABLET BY MOUTH",
     "KEEP OUT OF PUBLIC REACH",
     "LLAME A SU FARMACIA",
