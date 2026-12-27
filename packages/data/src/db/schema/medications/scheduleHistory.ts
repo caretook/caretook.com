@@ -3,6 +3,7 @@ import type { PassLike, PassTiming, TimedSlot } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { isForNightBefore } from "../../../domain/medications/slotDay";
 import { intervalWindowMinutes } from "./intervalRule";
 import { normalizeSchedule, passTimingZSchema } from "./medication";
 import { scheduleHasPass, scheduleWithPasses, slotTimes } from "./medicationPass";
@@ -312,15 +313,20 @@ export function scheduleHistory({
     });
   };
 
-  /** Whether a day around `ms` really had a slot at `time` (in `passId`, when given) within the window. */
+  /**
+   * Whether a day around `ms` really had a slot at `time` (in `passId`, when given) within the window, or it's last night's.
+   * Never last night's once on an interval: that dose is the interval's, or its card stays overdue once given.
+   */
   const hadSlotNear = (ms: number, time: string, passId: string | null, windowMinutes: number) => {
     const day = dayInZone(new Date(ms), timeZone);
+    const isLastNight = readSchedule(stateAt(ms)).type !== "interval" && isForNightBefore(ms, time, timeZone);
     return [addDays(day, -1), day, addDays(day, 1)].some((d) =>
       slotsOn(d).some(
         (s) =>
           s.time === time &&
           (!passId || s.passId === passId) &&
-          Math.abs(zonedInstant(d, time, timeZone).getTime() - ms) <= windowMinutes * MINUTE,
+          (Math.abs(zonedInstant(d, time, timeZone).getTime() - ms) <= windowMinutes * MINUTE ||
+            (d === addDays(day, -1) && isLastNight)),
       ),
     );
   };

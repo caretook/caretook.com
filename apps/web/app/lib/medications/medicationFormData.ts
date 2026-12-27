@@ -13,7 +13,6 @@ import type { NewMedicationPass, NewWithMedication } from "./medications.sync";
 
 import {
   currentRound,
-  doseSlotDay,
   intervalWindowMinutes,
   isIntervalPassSlot,
   isIntervalTiming,
@@ -22,7 +21,7 @@ import {
   normalizeSchedule,
   passKeyOf,
 } from "@caretook/data/schema";
-import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
+import { dayInZone, doseSlotDay, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
 
