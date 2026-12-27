@@ -39,6 +39,8 @@ export function PhotoFull({
     return () => own?.close();
   }, []);
   const [view, setView] = useState(WHOLE);
+  /** Where the line lies on the screen before anything is enlarged. */
+  const [mark, setMark] = useState<ScanBox | null>(null);
   /** The fingers down, by pointer id, each where it last was. */
   const down = useRef(new Map<number, { x: number; y: number }>());
   const held = (box: HTMLElement, next: View): View => {
@@ -52,12 +54,18 @@ export function PhotoFull({
   };
   /** The line in the middle, as wide as the screen where that is no more than fingers could enlarge it. */
   const toLine = (image: HTMLImageElement) => {
-    const box = image.parentElement;
+    const box = image.parentElement?.parentElement;
     const own = { width: image.naturalWidth, height: image.naturalHeight };
     if (!at || !box || !own.width) return;
     const shown = Math.min(box.clientWidth / own.width, box.clientHeight / own.height);
     const each = shown * readScale(own);
     const scale = Math.min(MOST, Math.max(1, (box.clientWidth * 0.95) / (at.width * each)));
+    setMark({
+      x: (box.clientWidth - own.width * shown) / 2 + at.x * each,
+      y: (box.clientHeight - own.height * shown) / 2 + at.y * each,
+      width: at.width * each,
+      height: at.height * each,
+    });
     setView(
       held(box, {
         scale,
@@ -113,14 +121,26 @@ export function PhotoFull({
         onPointerCancel={up}
         onDoubleClick={() => setView((now) => (now.scale > 1 ? WHOLE : { ...WHOLE, scale: DOUBLE_TAP }))}
       >
-        <img
-          src={url}
-          alt={alt}
-          draggable={false}
-          onLoad={(e) => toLine(e.currentTarget)}
-          className="size-full object-contain select-none"
+        <div
+          className="relative size-full"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-        />
+        >
+          <img
+            src={url}
+            alt={alt}
+            draggable={false}
+            onLoad={(e) => toLine(e.currentTarget)}
+            className="size-full object-contain select-none"
+          />
+          {mark && (
+            <div
+              aria-hidden="true"
+              className="outline-primary pointer-events-none absolute rounded-xs outline-2 outline-offset-2"
+              style={{ left: mark.x, top: mark.y, width: mark.width, height: mark.height }}
+              data-scan-photo-mark=""
+            />
+          )}
+        </div>
       </div>
       <Button
         variant="ghost"
