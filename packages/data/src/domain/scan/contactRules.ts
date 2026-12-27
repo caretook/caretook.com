@@ -821,6 +821,19 @@ type Guess = { place?: ContactKind; said?: string };
 const CARD_ROWS = 20;
 /** Nothing but digits as a phone number has them. */
 const DIGITS_ALONE = /^[\d\s().+x-]+$/i;
+/**
+ * Told a page's lines in order, whether each is the word "Fax" alone or the number under it: that number is
+ * nobody's phone. `alone`: the line stands in no column and shares its row with nothing.
+ */
+const faxReader = () => {
+  let under = false;
+  return (text: string, alone: boolean): "word" | "number" | null => {
+    const was = under;
+    under = alone && FAX_ALONE.test(text);
+    if (under) return "word";
+    return was && alone && DIGITS_ALONE.test(text) ? "number" : null;
+  };
+};
 
 export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
   const rows = captioned(pageRows(text, (line) => (startOf(line) ? "contact" : false)));
@@ -944,20 +957,15 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
   {
     let header: Header | null = null;
     let patient = false;
-    /** The line before was the word "Fax" alone: a number under it is nobody's phone. */
-    let underFax = false;
+    const faxAt = faxReader();
     for (const [i, row] of rows.entries()) {
       const table = headerOf(row);
       const heading = !table && headingOf(row);
-      const faxed =
-        underFax &&
-        row.cells.length === 1 &&
-        DIGITS_ALONE.test(row.text) &&
-        phonesIn(row.text, true).length < 2;
-      underFax = row.cells.length === 1 && FAX_ALONE.test(row.text);
+      const fax = faxAt(row.text, row.cells.length === 1);
       // Words over a number are the number's label, and end nothing: among the patient's lines, it is theirs.
-      const labels = heading && !underFax && numberAlone(rows[i + 1]);
-      if (faxed) nobody(row);
+      const labels = heading && fax !== "word" && numberAlone(rows[i + 1]);
+      // (Two numbers under one "Fax" are read below, in doubt.)
+      if (fax === "number" && phonesIn(row.text, true).length < 2) nobody(row);
       else if (labels) {
         dropped.add(row);
         if (patient) nobodys.add(row);
@@ -1054,8 +1062,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     let saidAt = -2;
     const address: string[] = [];
     let addressOpen = false;
-    /** The line before was the word "Fax" alone. */
-    let faxNext = false;
+    const faxAt = faxReader();
     /** The line before was a number's label alone, with no colon ("Front desk"). */
     let labelNext = "";
     /** A number under a label that doesn't say whose it is: the phone only where no other is read. */
@@ -1237,24 +1244,21 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         if (email && !phonesIn(line).length) {
           step++;
           addressOpen = false;
-          faxNext = false;
+          faxAt(line, false);
           return;
         }
       }
       if (column === "unread") return;
       if (over !== undefined && !column) {
-        faxNext = false;
+        faxAt(line, false);
         addressOpen = false;
         step++;
         return labelled(over, phonesIn(line, true, over), at);
       }
-      // "Fax:" over its number: the number is nobody's phone.
-      const underFax = faxNext;
-      faxNext = !column && FAX_ALONE.test(line);
-      if (faxNext) return;
-      if (underFax && !column && DIGITS_ALONE.test(line)) {
+      const fax = faxAt(line, !column);
+      if (fax) {
         // Two numbers under one "Fax": one may be a phone.
-        if (phonesIn(line, true).length > 1) unsure = true;
+        if (fax === "number" && phonesIn(line, true).length > 1) unsure = true;
         return;
       }
       const overIt = /\p{L}/u.test(line) ? "" : labelNext;
