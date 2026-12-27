@@ -1449,8 +1449,9 @@ const rulesOf = (W: ScanWords) => {
   const mayBeArticle = (line: string) => articlesIn(line).some(({ is }) => is !== "sure");
   /**
    * Whether a row has a "la" that isn't surely the article: a name read without it may have lost its release. On a row
-   * with no name or strength (`bare`) only one that follows the medicine's own words: "24 HORAS LA CAPSULA", never
-   * "AGITE BIEN LA SUSPENSION" or a place's.
+   * with no name or strength (`bare`) only one that follows the medicine's own words ("24 HORAS LA CAPSULA",
+   * "CLORHIDRATO LA CAPSULA") or stands before a form's English word, where no article does; never "AGITE BIEN LA
+   * SUSPENSION" or a place's.
    */
   const leavesLa = (row: string, bare: boolean) => {
     const line = row.slice(0, titleIn(row)?.at);
@@ -1458,13 +1459,22 @@ const rulesOf = (W: ScanWords) => {
     return [...line.matchAll(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])(?!\W+\d{5}\b)/giu)].some(({ index }) => {
       if (said.some((one) => one.index === index && one.is === "sure")) return false;
       const last = words(line.slice(0, index)).at(-1);
+      const next = words(line.slice(index + 2))[0] ?? "";
       return (
-        !bare || !last || /^(?:\d+|horas?)$/.test(last) || !!formOf(last) || ofItsUse(last) || isRelease(last)
+        !bare ||
+        !last ||
+        /^(?:tablets?|capsules?|caplets?|softgels?)$/.test(next) ||
+        /^(?:\d+|h|horas?)$/.test(last) ||
+        !!formOf(last) ||
+        ofItsUse(last) ||
+        // A salt, in Spanish by its ending: "CLORHIDRATO", "CLORURO".
+        isNamePart(last) ||
+        /...(?:ato|uro)$/.test(last)
       );
     });
   };
   /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
-  const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^(?:hr|hrs|hour|hours)$/.test(word);
+  const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^\d*(?:hr|hrs|hour|hours)$/.test(word);
   const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
 
   /**
@@ -2283,6 +2293,20 @@ const rulesOf = (W: ScanWords) => {
         );
         return (isRelease(one) && !!formOf(two)) || (!!formOf(one) && isRelease(two));
       };
+      // Or a release anywhere on it, right beside a form's word or after how long it lasts: "FILM-COATED ER TABLET",
+      // "24 HR LA". Spanish's article stands by a form's word too, and has its own rule (`leavesLa`).
+      const releaseByForm = (line: string) => {
+        const said = words(withoutTitle(line));
+        return (
+          !isPlaceRow(line, isName) &&
+          said.some((word, at) => {
+            const [last = "", next = ""] = [said[at - 1], said[at + 1]];
+            return (
+              isRelease(word) && (ofItsUse(last) || (word !== "la" && (!!formOf(last) || !!formOf(next))))
+            );
+          })
+        );
+      };
       const own = (line: string, release: string) =>
         words(nameOn(line, matchName).text).some((word) => word === release) &&
         !(release === "la" && mayBeArticle(line)) &&
@@ -2305,6 +2329,7 @@ const rulesOf = (W: ScanWords) => {
         : rest.some(
             (line, i) =>
               opensWithRelease(line) ||
+              releaseByForm(line) ||
               // A "Dr." alone under the medicine's row, its surname unread or on a piece of its own.
               (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
               ((isName(line) || !!strengthIn(line) || words(line).some(formOf)) &&

@@ -1854,8 +1854,29 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       const [name, asks] = nameOf(...rows);
       expect(/ LA$/.test(name as string) || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
     }
+    // A release on the row under the medicine's, after other words of it.
+    for (const row of [
+      "FILM-COATED ER TABLET",
+      "COATED TABLET ER",
+      "ENTERIC COATED DR CAPSULE",
+      "24 HR ER",
+      "24HR ER",
+      "ORAL ER",
+      "24 HR LA",
+      "24 HR LA CAPSULE",
+      "COATED LA TABLET",
+      "ONCE-DAILY LA CAPSULE",
+      "CLORHIDRATO LA CAPSULA",
+      "12 H LA CAPSULA",
+    ]) {
+      const [name, asks] = nameOf("METOPROLOL 60 MG", row, "TAKE 1 TABLET DAILY");
+      expect(name !== "Metoprolol" || asks, `${row}: ${name}`).toBe(true);
+    }
     // A row of directions or a place's, under the medicine's.
     for (const row of [
+      "NO TRITURE LA TABLETA",
+      "TAKE 1 TABLET BY MOUTH EVERY 24 HOURS",
+      "DR. PLACEHOLDER 24 HR PHARMACY",
       "UNA TABLETA POR LA BOCA AL DIA",
       "AGITE BIEN LA SUSPENSION",
       "TOME 5 ML POR LA BOCA CADA DIA",
