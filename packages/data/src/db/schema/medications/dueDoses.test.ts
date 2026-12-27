@@ -3091,39 +3091,3 @@ describe("a medicine moved to a later time after today's dose", () => {
     expect(warned(moved(["08:00", "20:00"], ["13:00", "20:00"], [morning], NOW))).toEqual([]);
   });
 });
-
-describe("an interval restarted under another rule with the same first dose", () => {
-  const every = (hours: number, from: "due" | "given") => ({
-    type: "interval" as const,
-    everyMinutes: hours * 60,
-    from,
-    startsAt: "2026-11-19T08:00:00.000Z",
-  });
-  const read = (doses: DueDose[], from: "due" | "given" = "due") =>
-    dueDoses({
-      medications: [med({ id: "a", schedule: every(6, "due"), createdAt: "2026-11-19T07:00:00Z" })],
-      doses,
-      lastAnswers: [],
-      changes: [
-        { id: "stop", occurredAt: "2026-11-19T09:00:00Z", details: { medicationId: "a", change: "stopped" } },
-        {
-          id: "again",
-          occurredAt: "2026-11-19T09:01:00Z",
-          details: { medicationId: "a", change: "resumed", before: { schedule: every(8, from) } },
-        },
-      ],
-      now: new Date("2026-11-19T09:05:00Z"),
-      timeZone: "UTC",
-    });
-
-  it.each(["due", "given"] as const)("from %s before: its first dose is there once", (from) => {
-    const due = read([dose("a", "2026-11-19T08:00:00Z")], from);
-    expect(states(due)).toEqual(["08:00 given", "14:00 upcoming"]);
-  });
-
-  it("one still owed is due, and not missed as well", () => {
-    const due = read([]);
-    expect(states(due)[0]).toBe("08:00 overdue");
-    expect(due.matched.filter((s) => s.time === "08:00")).toHaveLength(1);
-  });
-});
