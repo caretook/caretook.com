@@ -25,11 +25,11 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
- * A mistaken stop doesn't split a medication's own from-given rule: restarted
- * less than an interval after, with no other schedule in between, it reads as
- * never stopped, so a dose that came due meanwhile is still due. After a longer
- * one, and in a Med time (whose rounds are shared), it starts again. Once a Med
- * time is deleted, its past reads as the medication's own, short stops included.
+ * A mistaken stop doesn't split a from-given rule: restarted less than an
+ * interval after, with no other schedule in between, on its own rule or in the
+ * same Med time as before, it reads as never stopped, so a dose that came due
+ * meanwhile is still due. After a longer one it starts again. Once a Med time
+ * is deleted, its past reads as the medication's own.
  */
 export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
 
@@ -109,6 +109,8 @@ export type ScheduleHistory = {
    * missed where none does. Never before the restart ahead of that stop.
    */
   isStoppedAsOf: (ms: number) => boolean;
+  /** Whether it was being taken at a moment (ms), a short stop that splits no interval left out too. */
+  isTakenAt: (ms: number) => boolean;
   /** The usual dose at a moment (ms): the medication's dose then, as its change entries undo it. */
   doseAt: (ms: number) => string | null;
   /**
@@ -376,6 +378,7 @@ export function scheduleHistory({
     return [{ from: Math.max(zonedInstant(stoppedOn, "00:00", timeZone).getTime(), restart), to: ms }];
   });
   const isStoppedAsOf = (ms: number) => setBack.some(({ from, to }) => ms >= from && ms < to);
+  const isTakenAt = (ms: number) => stateAt(ms).taking;
 
   // Oldest first, each state from its change to the next; a stop with no entry ends at `stoppedOn`.
   const stopMs =
@@ -398,8 +401,7 @@ export function scheduleHistory({
       by?.type === "own" &&
       by.change === "resumed" &&
       rule.from === "given" &&
-      !last.rule.passId &&
-      !rule.passId &&
+      (last.rule.passId ?? null) === (rule.passId ?? null) &&
       start - last.to < rule.everyMinutes * MINUTE &&
       oldestFirst.slice(lastState + 1, i).every((between) => !between.state.taking);
     lastState = i;
@@ -427,5 +429,5 @@ export function scheduleHistory({
   const intervalsBetween = (fromMs: number, toMs: number) =>
     intervals.filter((span) => span.to > fromMs && span.from < toMs);
 
-  return { takenOn, slotsOn, doseName, doseAt, isOnClock, isStoppedAsOf, intervalsBetween };
+  return { takenOn, slotsOn, doseName, doseAt, isOnClock, isStoppedAsOf, isTakenAt, intervalsBetween };
 }
