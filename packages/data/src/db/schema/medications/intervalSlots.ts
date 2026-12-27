@@ -26,7 +26,7 @@ export type RoundDose = IntervalDose & {
 export type IntervalRound<D extends RoundDose = RoundDose> = {
   /** The moment it's due, in ms. */
   ms: number;
-  /** When the earliest dose answered it (ms), or null while none has. */
+  /** When a dose first answered it (ms), one replaced since too, or null while none has. */
   answeredMs: number | null;
   /** Each medication's dose in it, by medication id. */
   answers: ReadonlyMap<string, D>;
@@ -249,7 +249,7 @@ export function intervalSlots<D extends IntervalDose>(input: IntervalSlotsInput<
  * medication's dose is its own answer in the same round and moves nothing. A
  * medication's second dose in a round answers nothing, but a given one after its
  * own skip or refusal replaces that, and the next round is counted from the
- * earliest answer left. The last is unanswered.
+ * round's earliest given dose; one that reaches the next round answers that. The last is unanswered.
  */
 export function intervalRounds<D extends RoundDose>({
   rule,
@@ -278,13 +278,17 @@ export function intervalRounds<D extends RoundDose>({
     const answer = r.answers.get(details.medicationId);
     return !!answer && !(details.status === "given" && isReplacedBy(answer, ms));
   };
-  /** The dose as its medication's answer in an earlier round; one replaced moves the next round while it's open. */
+  /**
+   * The dose as its medication's answer in an earlier round. One replacing a
+   * skip or refusal moves the next round, while that's open, to an interval
+   * after the earliest given one.
+   */
   const answerEarlier = (r: ReturnType<typeof round>, dose: D) => {
     const replaces = r.answers.has(dose.details.medicationId);
     r.answers.set(dose.details.medicationId, dose);
     if (!replaces) return;
-    r.answeredMs = Math.min(...[...r.answers.values()].map(msOf));
-    if (r === rounds.at(-2)) rounds[rounds.length - 1] = round(r.answeredMs + everyMs);
+    const given = [...r.answers.values()].filter((d) => d.details.status === "given").map(msOf);
+    if (r === rounds.at(-2)) rounds[rounds.length - 1] = round(Math.min(...given) + everyMs);
   };
   for (const dose of ordered(doses, null)) {
     const ms = msOf(dose);
@@ -296,7 +300,7 @@ export function intervalRounds<D extends RoundDose>({
       .filter(
         (r, i) =>
           r.time === scheduledFor &&
-          !isAnswered(r, dose, ms) &&
+          !(reaches ? r.answers.has(medicationId) : isAnswered(r, dose, ms)) &&
           ms >= r.ms - windowMs &&
           ms < (rounds[i + 1]?.ms ?? -Infinity),
       )

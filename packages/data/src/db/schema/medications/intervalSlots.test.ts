@@ -116,15 +116,12 @@ describe("intervalSlots: from given", () => {
     expect(states(result)).toEqual(["08:00 skipped", "12:10 refused", "16:20 upcoming"]);
   });
 
-  it("goes on from a given dose after a refusal, the last answer before the range too", () => {
+  it("goes on from a given dose after a refusal", () => {
     const refused = dose(EIGHT, "refused");
     const given = dose(at(EIGHT, 60));
     const now = at(EIGHT, 90);
     expect(states(run({ rule: every4("given"), doses: [refused, given], now }))).toEqual([
       "08:00 given",
-      "13:00 upcoming",
-    ]);
-    expect(states(run({ rule: every4("given"), doses: [given], lastAnswer: refused, now }))).toEqual([
       "13:00 upcoming",
     ]);
     // A window short of the next, it answers that one.

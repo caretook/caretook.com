@@ -241,6 +241,8 @@ type Working = {
   ms: number;
   dose: DueDose | null;
   extra?: DueDose[];
+  /** Skipped or refused answers a given dose replaced: still this slot's, never another's. */
+  replaced?: DueDose[];
 };
 
 /**
@@ -445,7 +447,8 @@ const answerSlots = (
     }
     if (dose.details.status !== "given") continue;
     const refused = slotToReplace(own, nameFor(dose), ms, windowMinutes, timeZone);
-    if (refused) {
+    if (refused?.dose) {
+      refused.replaced = [...(refused.replaced ?? []), refused.dose];
       refused.dose = dose;
       continue;
     }
@@ -805,9 +808,9 @@ const intervalDoseSlots = (medications: readonly DueMedication[], input: Interva
   ...sharedRoundSlots(medications, input),
 ];
 
-/** The doses answering a clock slot. */
+/** The doses answering a clock slot, or that did until a given one replaced them. */
 const clockAnswers = (working: readonly Working[]) =>
-  new Set(working.flatMap((w) => (w.dose ? [w.dose.id] : [])));
+  new Set(working.flatMap((w) => [...(w.dose ? [w.dose] : []), ...(w.replaced ?? [])].map((d) => d.id)));
 
 /**
  * Today's slots and yesterday's, each with its state; the as-needed counts.
