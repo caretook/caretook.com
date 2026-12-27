@@ -35,6 +35,7 @@ const MEETING =
   "appointment visit follow up followup checkup annual physical exam md do np pa clinic office with at on am pm " +
   "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun";
 
+const ALLERGEN_WORDS = set(ALLERGENS);
 const ALLERGY_WORDS = set(NOTHING, ALLERGENS, REACTIONS);
 const CONDITION_WORDS = set("no none known and or", CONDITIONS);
 const MONTH_WORDS = set(MONTHS);
@@ -72,6 +73,9 @@ const DOCTOR = /(?<![\p{L}])Dra?\.?((?:\s+\p{Lu}[\p{L}'’-]*){1,3})/u;
 const DAY = /(?<![\p{L}])(\p{L}{3,9})\.? \d{1,2}(?:st|nd|rd|th)?(?![\d:])/u;
 
 const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether a word is a thing people are allergic to ("latex"). */
+export const isAllergenWord = (word: string) => holds(ALLERGEN_WORDS, word);
 
 /** Whether every word of a line is known to be such a part's own. `isMedicine`: a listed medicine's name. */
 export function isPartsOwn(kind: PartKind, line: string, isMedicine: (word: string) => boolean): boolean {

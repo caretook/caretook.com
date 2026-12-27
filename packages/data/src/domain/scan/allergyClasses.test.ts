@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allergyClassMembers } from "./allergyClasses";
+import { allergyClassMembers, allergyRelatives } from "./allergyClasses";
 
 describe("the kinds of medicine a line under allergies names", () => {
   it.each([
@@ -87,5 +87,13 @@ describe("the kinds of medicine a line under allergies names", () => {
   ])("%j and %j are one kind", (english, spanish) => {
     expect(allergyClassMembers(spanish).size).toBeGreaterThan(0);
     expect(allergyClassMembers(spanish)).toEqual(allergyClassMembers(english));
+  });
+});
+
+describe("allergyRelatives", () => {
+  it("holds every penicillin and cephalosporin among the beta-lactams", () => {
+    const all = allergyRelatives("Beta-lactams", []);
+    for (const kind of ["penicillins", "cephalosporins"])
+      for (const member of allergyClassMembers(kind)) expect(all).toContain(member);
   });
 });

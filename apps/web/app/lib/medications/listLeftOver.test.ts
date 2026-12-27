@@ -672,3 +672,95 @@ describe("how often beside days of the week, or in brackets", () => {
     "on Monday, Wednesday and Friday 1 hour before breakfast",
   ])("ticks: %j", (directions) => expect(ticks(directions)).toBe(true));
 });
+
+describe("an allergy to one medicine asks about the others of its kind", () => {
+  const taken = (name: string) => `${name} - Take 1 tablet by mouth once daily`;
+  const held = (allergy: string, ...medicines: string[]) => {
+    const list = ["Losartan 50 mg", ...medicines].map(taken);
+    const waiting = [
+      ["Allergies", allergy, "Medications", ...list],
+      [`Allergies: ${allergy}`, "Medications", ...list],
+    ].map((page) =>
+      read(page)
+        .filter(({ doubt }) => doubt)
+        .map(({ reading }) => reading.values.name),
+    );
+    expect(waiting[1]).toEqual(waiting[0]);
+    return waiting[0];
+  };
+
+  it.each([
+    ["Codeine - rash", "Tramadol"],
+    ["Percocet - itching", "Tramadol"],
+    ["MS Contin - rash", "Tramadol"],
+    ["Amoxicillin - hives", "Ampicillin"],
+    ["Lisinopril - cough", "Benazepril"],
+    ["Aspirin", "Naproxen"],
+    ["Omeprazole - rash", "Pantoprazole"],
+    ["Beta-lactams", "Amoxicillin"],
+    ["Denies latex allergy; codeine - rash", "Tramadol"],
+  ])("%j makes %j wait, and no other", (allergy, relative) => {
+    expect(held(allergy, `${relative} 50 mg`, "Metformin 500 mg")).toEqual([relative]);
+  });
+
+  it.each([
+    "Allergic to codeine: rash",
+    "Allergies codeine: rash",
+    "Allergies - codeine: rash",
+    "Allergies: codeine (rash)",
+  ])("%j makes Tramadol wait, before the list and after it", (allergy) => {
+    const list = ["Losartan 50 mg", "Tramadol 50 mg"].map(taken);
+    for (const page of [
+      [allergy, "Medications", ...list],
+      ["Medications", ...list, allergy],
+    ])
+      expect(
+        read(page)
+          .filter(({ doubt }) => doubt)
+          .map(({ reading }) => reading.values.name),
+      ).toEqual(["Tramadol"]);
+  });
+
+  // One penicillin asks about the penicillins, not about every beta-lactam; a denial asks about none.
+  it.each([
+    ["Amoxicillin - hives", "Cephalexin 500 mg"],
+    ["Azithromycin", "Doxycycline 100 mg"],
+    ["Denies penicillin allergy", "Amoxicillin 500 mg"],
+    ["Denies codeine allergy", "Tramadol 50 mg"],
+    ["Denies latex or codeine allergy", "Tramadol 50 mg"],
+    ["Denies MS Contin allergy", "Tramadol 50 mg"],
+    ["Denies beta blockers allergy", "Metoprolol tartrate 25 mg"],
+    ["Denies beta blockers", "Metoprolol tartrate 25 mg"],
+    ["SMZ/TMP - rash", "Metformin 500 mg"],
+  ])("%j costs %j nothing", (allergy, medicine) => expect(held(allergy, medicine)).toEqual([]));
+
+  it.each([
+    ["Known allergies: denies codeine", []],
+    ["Allergies/Intolerances: Denies codeine allergy", []],
+    ["Allergy list: denies codeine", []],
+    ["Known allergies: denies latex allergy; codeine - rash", ["Tramadol"]],
+    ["Known allergies: codeine", ["Tramadol"]],
+  ])("%j, a label of its own, makes %j wait", (allergy, waiting) => {
+    const page = [allergy, "Medications", ...["Losartan 50 mg", "Tramadol 50 mg"].map(taken)];
+    expect(
+      read(page)
+        .filter(({ doubt }) => doubt)
+        .map(({ reading }) => reading.values.name),
+    ).toEqual(waiting);
+  });
+
+  it("shows the allergy with the row, and hides no medicine offered beside it", () => {
+    const rows = read([
+      ...["Losartan 50 mg", "Tramadol 50 mg"].map(taken),
+      "Allergies",
+      "Codeine - rash",
+      "Benadryl - itching",
+    ]);
+    expect(rows.find(({ reading }) => reading.values.name === "Tramadol")?.source).toContain(
+      "Codeine - rash",
+    );
+    expect(rows.some(({ source, doubt }) => source === "Benadryl - itching" && doubt === "missed")).toBe(
+      true,
+    );
+  });
+});
