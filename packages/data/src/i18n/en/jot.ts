@@ -13,6 +13,8 @@ export const jot = defineNamespace("jot", {
   box: {
     placeholder: "Jot down what happened…",
     label: "What happened?",
+    /** The box itself didn't load; what was typed is still in its field. */
+    failed: "Jot couldn't load. Check your connection and try again.",
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     scan: "Scan a label, a list or a report",
     pdf: "PDF",
