@@ -536,4 +536,16 @@ describe("a stop set back to an earlier day, then a restart", () => {
     );
     expect(counts.map((c) => c > 0)).toEqual([true, false, false, true, true, true, true]);
   });
+
+  it.each(["due", "given"] as const)("keeps a morning taken before it that day, from %s", (from) => {
+    const m = med({ name: "Tylenol", schedule: interval(from) });
+    // Stopped 10:00 to 15:00 on the 17th, then the stop set back to that day.
+    const paused = [
+      { id: "s0", occurredAt: "2026-11-17T18:00:00Z", details: { medicationId: m.id, change: "stopped" } },
+      { id: "r0", occurredAt: "2026-11-17T23:00:00Z", details: { medicationId: m.id, change: "resumed" } },
+    ];
+    const s = sheet([m], "2026-11-16", later, [...paused, ...changesOf(m.id)]);
+    const has = (d: number) => s.intervals.some((row) => row.lines.some((line) => line[d] !== null));
+    expect([1, 2].map(has)).toEqual([true, false]);
+  });
 });

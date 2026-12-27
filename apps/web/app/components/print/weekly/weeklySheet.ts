@@ -255,8 +255,9 @@ const intervalRows = (
       const perDay = days.map((d, i): string[] => {
         const day = bounds[i]!;
         if (span.to <= day.from || span.from >= day.to) return [];
-        // A day a stop was set back over, to its end.
-        if (histories.get(m.id)?.isStoppedAsOf(day.to - 1)) return [];
+        // Its whole time on this day is one a stop was set back over: a part taken before keeps its lines.
+        const ends = [Math.max(day.from, span.from), Math.min(day.to, span.to) - 1];
+        if (ends.every((ms) => histories.get(m.id)?.isStoppedAsOf(ms))) return [];
         if (rule.from === "given")
           return d.day < firstDay
             ? []
