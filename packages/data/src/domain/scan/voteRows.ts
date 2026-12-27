@@ -39,8 +39,9 @@ type Piece = {
 /** `votes`: the looks that said it. `weight`: what they count for. `inner`: those that said it between other words, `last` as a row's last. */
 type Tally = { votes: number; weight: number; inner: number; last: number; mid: number; raw: string };
 type Place = Map<string, Tally>;
-/** `extra`: words some looks said between two of the row's own, where it has no place for them, and their weight. */
-type Row = { places: Place[]; pieces: Set<Piece>; height: number; extra: Map<string, number> };
+type Weighed = Pick<Tally, "votes" | "weight">;
+/** `extra`: by the place before them, words some looks said where the row has no place for them. */
+type Row = { places: Place[]; pieces: Set<Piece>; height: number; extra: Map<Place, Map<string, Weighed>> };
 
 /** What a word at a piece's end counts for: the edge of view cut it for sure, or it only stands there. */
 const CUT_WEIGHT = 0.4;
@@ -187,12 +188,21 @@ const add = (row: Row, piece: Piece, fit: Pick<Fit, "at">, rules: RowRules) => {
       raw: was?.raw ?? raw,
     });
   };
+  const placeAt = (k: number) => row.places[k + before];
   const taken = new Set<number>();
   at.forEach((k, i) => {
     if (k === null) {
       const { said, weight } = piece.words[i]!;
-      if (i > 0 && i < piece.words.length - 1 && piece.kind !== "skip")
-        row.extra.set(said, (row.extra.get(said) ?? 0) + weight * share);
+      const before = at.slice(0, i).reduce((last, one) => one ?? last, null);
+      const place = before === null ? undefined : placeAt(before);
+      if (!place || i === piece.words.length - 1 || piece.kind === "skip") return;
+      const extras = row.extra.get(place) ?? new Map<string, Weighed>();
+      const was = extras.get(said);
+      row.extra.set(place, extras);
+      extras.set(said, {
+        votes: (was?.votes ?? 0) + piece.votes,
+        weight: (was?.weight ?? 0) + weight * share,
+      });
       return;
     }
     taken.add(k + before);
@@ -238,6 +248,10 @@ const build = (seeds: readonly Piece[], others: readonly Piece[], rules: RowRule
 /** What another number or plain word must weigh for a word to be in question, and its share of the word's own. */
 const RIVAL_WEIGHT = 1.4;
 const RIVAL_SHARE = 1 / 3;
+/** Whether another reading of a dose is enough to ask: a share of the looks, so that where only a few saw the row, one
+ * of them is. One at a flagged cut end alone is not. */
+const doubts = (other: Weighed | undefined, won: Weighed) =>
+  !!other && other.weight > CUT_WEIGHT && other.votes >= RIVAL_SHARE * won.votes;
 
 const NO_LETTER = /(?![a-záéíóúüñ])\p{L}/iu;
 
@@ -264,7 +278,8 @@ const saysOf = (row: Row, rules: RowRules, isFirst: boolean) => {
   const kept = won.slice(from, to).filter(([word]) => word);
   const text = kept.map(([, { raw }]) => raw).join(" ");
   const split = row.places.slice(from, to).some((place, k) => {
-    const [word, { weight, votes, raw }] = won[from + k]!;
+    const [word, tallied] = won[from + k]!;
+    const { weight, votes, raw } = tallied;
     // Letters no label here prints: a glare read as words.
     if (NO_LETTER.test(raw)) return true;
     // An unlisted word only one look has said may be a misreading.
@@ -272,20 +287,24 @@ const saysOf = (row: Row, rules: RowRules, isFirst: boolean) => {
     if (word !== "" && (!known(word) || (isNumber(word) && k === to - from - 1)) && votes < 2) return true;
     const rivals = (other: number) => other >= RIVAL_WEIGHT && other >= RIVAL_SHARE * weight;
     // Some looks have a word here and others none: "1" and "1 1/2" are two doses.
-    if (known(word) && isDose(word) && rivals(place.get("")?.weight ?? 0)) return true;
+    if (known(word) && isDose(word) && doubts(place.get(""), tallied)) return true;
     return [...place].some(
       ([other, tally]) =>
         other !== word &&
         other !== "" &&
         known(other) &&
         (word === "" ? isDose(other) : !cutOf(other, word, "left") && !cutOf(other, word, "right")) &&
-        rivals(tally.weight),
+        (rivals(tally.weight) || ((isDose(word) || isDose(other)) && doubts(tally, tallied))),
     );
   });
-  const most = Math.max(0, ...kept.map(([, { weight }]) => weight));
-  const more = [...row.extra].some(
-    ([word, weight]) => known(word) && isDose(word) && weight >= RIVAL_WEIGHT && weight >= RIVAL_SHARE * most,
-  );
+  const more = [...row.extra].some(([place, words]) => {
+    const beside = winner(place, rules)[1];
+    // The looks that say it stand among those that saw the word beside it.
+    return [...words].some(
+      ([word, tally]) =>
+        known(word) && isDose(word) && doubts(tally, { ...beside, votes: beside.votes - tally.votes }),
+    );
+  });
   return { text, split: split || more };
 };
 

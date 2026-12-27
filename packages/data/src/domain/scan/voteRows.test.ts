@@ -71,6 +71,23 @@ describe("directions by the votes of every look", () => {
     expect(read(b, b, b, a, a)?.split).toBe(true);
   });
 
+  it.each([
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2 1/2 TABLETS NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 3 TABLETS NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2 TABLETS TWICE NIGHTLY WITH FOOD"],
+  ])("asks on one look's word where few looks saw the row, not where many did: %s, %s", (one, other) => {
+    const [a, b] = [look(one), look(other)];
+    for (const looks of [
+      [a, b],
+      [b, a],
+      [a, a, b],
+      [b, b, a],
+      [a, a, a, b],
+    ])
+      expect(read(...looks)?.split).toBe(true);
+    expect(read(...new Array<typeof a>(12).fill(a), b)?.split).toBe(false);
+  });
+
   it("reads no note under the directions as more of them", () => {
     const seen = look("Chew 3 tablets every evening", "- Shake well before each use");
     expect(read(seen, seen, seen)).toEqual({ text: "Chew 3 tablets every evening", split: false });
