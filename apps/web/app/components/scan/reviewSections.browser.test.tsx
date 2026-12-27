@@ -1,5 +1,6 @@
-import type { ScanRow } from "@caretook/data/domain";
+import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { ComponentProps } from "react";
 import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
 import { expect, test, vi } from "vitest";
@@ -7,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { blankPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
 // The check in its three sections (`ReviewRowQuestions.sections`), with made-up rows that have a day.
@@ -189,6 +191,56 @@ test("a day turned down or erased is saved for no row: the button goes to the qu
       ["Alpha", "2026-05-07"],
       ["Bravo", "2026-05-07"],
     ]);
+});
+
+/** A lab result as read, on a day in doubt unless `sure`. */
+const result = (name: string, day: string, sure = false): ScanRow<LabKey> => ({
+  reading: {
+    values: { name, result: "90", unit: "mg/dL", low: "70", high: "99", day },
+    unsure: sure ? [] : ["day"],
+  },
+  source: `${name} 90 mg/dL 70 - 99`,
+  ...(!sure && { doubt: "unsure" as const, byField: true as const }),
+});
+const ENTRY_DAY = "2026-03-05";
+test.each([
+  ["a new entry, one date", false, false],
+  ["a new entry, two dates", false, true],
+  ["a stored entry, one date", true, false],
+  // It holds Glucose on its own day: the page's, of another day, is no such row while two dates stand.
+  ["a stored entry, two dates", true, true],
+])("after Another day left empty no lab row is saved or dropped: %s", async (_, stored, two) => {
+  const save = vi.fn<ComponentProps<typeof LabReportReview>["save"]>().mockResolvedValue({ ok: true });
+  const rows = [
+    result("Glucose", DAY),
+    result("Calcium", DAY),
+    ...(two ? [result("Sodium", ENTRY_DAY, true)] : []),
+  ];
+  await render(
+    <LabReportReview
+      listed={{ found: rows, onDays: new Set() }}
+      into={{
+        isNew: !stored,
+        results: stored ? [{ name: two ? "Glucose" : "Albumin", value: 80 }] : [],
+        day: ENTRY_DAY,
+      }}
+      today={ENTRY_DAY}
+      save={save}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  await press(`[data-scan-answer='${DAY}']`);
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press("[data-scan-answer=other]");
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(ticks()).toEqual(rows.map(() => "ticked"));
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe(`Add ${rows.length} results`);
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(rows.length);
 });
 
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {
