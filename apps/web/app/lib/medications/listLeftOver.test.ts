@@ -15,6 +15,8 @@ import { listedNames, nameLists } from "./drugNames";
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
 );
+const read = (page: string[]) =>
+  target.readRows({ lines: page.map((text) => ({ text, page: 0 })), barcodes: [] });
 const target = medicationListTarget({
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
@@ -64,5 +66,59 @@ describe("a line that says two strengths, or more than a dose", () => {
 
   it("a medicine's name with words that point holds the rows beside it", () => {
     expect(ticked("Tylenol for that instead")).toEqual([]);
+  });
+});
+
+describe("ordinary ways to say how a medicine is taken", () => {
+  it.each([
+    "Furosemide 20 mg - 1 tablet Monday, Wednesday and Friday",
+    "Gabapentin 300 mg - 1 in the morning and 2 at bedtime",
+    "Gabapentin 100 mg - 1 capsule in the morning, 2 capsules at bedtime",
+    "Lactulose 10 g/15 mL - take 15 mL in the morning and 30 mL at bedtime",
+    "Amoxicillin 250 mg/5 mL - give 7.5 mL twice daily",
+  ])("%j is sure", (line) => {
+    expect(ticked(line)).toHaveLength(3);
+  });
+
+  it.each([
+    "Gabapentin 100 mg - 1 capsule at bedtime and 2 capsules at bedtime",
+    "Metformin 500 mg - 2 tablets daily, 1 tablet daily",
+    "Gabapentin 100 mg - 2 capsules at bedtime, 1 capsule in the morning, 3 capsules at bedtime",
+  ])("%j says two doses for one time, and waits", (line) => {
+    expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
+  });
+
+  it("how often alone, on the line under each medicine, is its directions", () => {
+    for (const page of [
+      [
+        "Losartan 50 mg",
+        "once daily",
+        "Metformin 500 mg",
+        "twice daily with meals",
+        "Trazodone 50 mg",
+        "every night at bedtime",
+      ],
+      [
+        "Losartán 50 mg",
+        "una vez al día",
+        "Metformina 500 mg",
+        "dos veces al día",
+        "Trazodona 50 mg",
+        "al acostarse",
+      ],
+    ])
+      expect(read(page).map(({ doubt, reading }) => [doubt, reading.values.directions])).toEqual(
+        [page[1], page[3], page[5]].map((how) => [undefined, how]),
+      );
+  });
+
+  it.each([
+    [["Once daily", "Losartan 50 mg", "Twice daily", "Metformin 500 mg", "At bedtime", "Trazodone 50 mg"]],
+    [["Losartan 50 mg", "Once daily", "Metformin 500 mg", "Twice daily", "Trazodone 50 mg"]],
+    [["Losartan 50 mg", "Metformin 500 mg", "Once daily", "Trazodone 50 mg", "Twice daily"]],
+    [["Losartan 50 mg", "At bedtime", "Trazodone 50 mg", "Metformin 500 mg"]],
+    [["Losartan 50 mg", "once daily", "twice daily", "Metformin 500 mg", "twice daily"]],
+  ])("may head the medicines under it, so all wait: %j", (page) => {
+    expect(read(page).filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
