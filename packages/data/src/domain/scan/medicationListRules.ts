@@ -3292,8 +3292,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         // a line may be the medicine's end. Where its directions end as directions do, only a line that may go
         // on from them is: one in a small letter or a number, one that tells of a medicine or of how one is
         // taken, one that speaks of the rows. A name written large that says none of it ("Sam Example, MD") is
-        // the next page's own. Under the name of a part that lists no medicines, only a line in a small letter
-        // is ("Allergies" over "Penicillin" is that part's; "for 7 days" may still be the medicine's).
+        // the next page's own. Under the name of a part that lists no medicines, a medicine's own word is that
+        // part's ("Allergies" over "Penicillin"); "for 7 days" or "Twice daily" may still be the medicine's.
         if (!own && watch.cut) {
           const whole = endsWhole(found.at(-1)?.reading.values.directions ?? "");
           const small = goesOn(lineText);
@@ -3549,7 +3549,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       if (pageOf(one.entry[0]) !== before)
         stands = { page: stands.page, cut: true, ...(stands.parted && { parted: true }) };
       // Under that part's own name it is the part's, as a line there is: but where the medicine's directions
-      // end on no word directions end on, or it opens in a small letter.
+      // end on no word directions end on, or the line may go on from them (a small letter, a number, how one
+      // is taken, a word on the medicines).
       const parts =
         stands.parted &&
         endsWhole(found.at(-1)?.reading.values.directions ?? "") &&
@@ -3991,11 +3992,20 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     const name = personOver(said);
     if (name && !heads.has(said.trim()) && !words(name).some(listed)) people.set(name, said.trim());
   }
-  // One person written two ways is one: "Sam Sample" and "Sam J Sample".
+  // One person written two ways is one: "Sam Sample" and "Sam J Sample". Only a single letter may be the
+  // difference: "Sam Sample Jr" and "Mary Ann Sample" beside "Ann Sample" are someone else.
   for (const name of [...people.keys()]) {
-    const mine = new Set(name.split(" "));
+    const mine = name.split(" ");
     if (
-      [...people.keys()].some((other) => other !== name && other.split(" ").every((word) => mine.has(word)))
+      [...people.keys()].some((other) => {
+        const theirs = new Set(other.split(" "));
+        return (
+          other !== name &&
+          theirs.size < mine.length &&
+          [...theirs].every((word) => mine.includes(word)) &&
+          mine.every((word) => theirs.has(word) || word.length === 1)
+        );
+      })
     )
       people.delete(name);
   }

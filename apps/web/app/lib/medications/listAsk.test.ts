@@ -288,6 +288,31 @@ describe("two pages labelled as two patients", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
     expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
   });
+
+  const labelled = (first: string, second: string) =>
+    asking.readRows({
+      lines: [
+        ...[first, ...DASHED.slice(0, 2)].map((text) => ({ text, page: 0 })),
+        ...[second, DASHED[2]!].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+
+  it.each([
+    ["Patient: Sam Sample", "Patient: Sam Sample Jr"],
+    ["Patient: Ann Sample", "Patient: Mary Ann Sample"],
+    ["Patient: Sam Sample", "Patient: Ann Sample"],
+  ])("are two people where more than a letter differs: %s, %s", (first, second) => {
+    const rows = labelled(first, second);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
+
+  it("are one person where only a middle initial differs, so the question is asked", () => {
+    const rows = labelled("Patient: Sam Sample", "Patient: Sam J. Sample");
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toHaveLength(3);
+  });
 });
 
 describe("a list that gives no directions at all", () => {
