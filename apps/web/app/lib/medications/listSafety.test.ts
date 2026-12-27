@@ -400,6 +400,7 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     ["Allergies: NSAIDs", "Naproxen 500 mg - 1 tablet twice daily"],
     ["Allergies: opioids", "Tramadol 50 mg - 1 tablet every 6 hours as needed"],
     ["Allergies: cephalosporins", "Cephalexin 500 mg - 1 capsule twice daily"],
+    ["Allergies: sulfonylureas", "Glipizide 5 mg - 1 tablet daily"],
     ["Allergies: acetaminophen", "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed"],
   ])("%j leaves unticked %j", (allergy, line) => {
     const plain = ["Metformin 500 mg - 1 tablet twice daily", line];
