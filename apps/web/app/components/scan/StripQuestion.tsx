@@ -17,6 +17,8 @@ export type StripAsk = {
   /** The row it was read from: as a picture, and in words, which stand where there is no picture. */
   strip?: Blob;
   printed?: string;
+  /** Those words as other looks read them, each apart from the one before, where another answer comes from one. */
+  printedToo?: readonly string[];
   /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
   /** At most three. None is chosen beforehand. */
@@ -293,6 +295,15 @@ export function StripQuestion({
             <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
               <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
               <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
+              {asked.printedToo?.map((words) => (
+                <p
+                  key={words}
+                  className="border-base-300 mt-2 border-t pt-2 font-medium wrap-anywhere whitespace-pre-line"
+                  data-scan-printed-too=""
+                >
+                  {words}
+                </p>
+              ))}
             </div>
           )}
         </div>

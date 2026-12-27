@@ -135,14 +135,15 @@ export function MedicationLabelCheck({
           ...(look && { under: said("check.otherLook") }),
         };
       });
+    /** The rows the label's own reading came from, then each other answer's, whole. */
     const rowsOf = (key: (typeof ASKED)[number], answers: readonly { value: string }[]) => {
-      const rows = [...(scanned.from?.[SCANNED[key]] ?? [])];
+      const all = [scanned.from?.[SCANNED[key]]?.join("\n") ?? ""];
       if (key === "name" || key === "strength")
         for (const { value } of answers) {
           const from = answerFrom(scanned, key, value);
-          if (from && typeof from === "object") rows.push(...from.rows);
+          if (from && typeof from === "object") all.push(from.rows.join("\n"));
         }
-      return [...new Set(rows)].join("\n");
+      return [...new Set(all.filter(Boolean))];
     };
     return ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
       const answers =
@@ -153,7 +154,7 @@ export function MedicationLabelCheck({
             : contacts(key);
       // A pharmacy the group doesn't have is nothing an Update can write.
       if (refill && key === "pharmacy" && !answers.length) return [];
-      const printed = rowsOf(key, answers);
+      const [printed, ...printedToo] = rowsOf(key, answers);
       return [
         {
           key,
@@ -164,6 +165,7 @@ export function MedicationLabelCheck({
           ...(!answers.length && { typed: true as const }),
           ...(pictures?.[SCANNED[key]] && { strip: pictures[SCANNED[key]] }),
           ...(printed && { printed }),
+          ...(printedToo.length > 0 && { printedToo }),
           ...(key === "name"
             ? scanned.nameRead && { read: nameAsRead(scanned) }
             : { none: said("check.none") }),
