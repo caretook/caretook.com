@@ -416,6 +416,7 @@ describe("a paper's check", () => {
     );
     if (!(await ticked("Ondansetron", GIVEN))) await tick("Ondansetron", GIVEN);
     expect((await saveButton()).textContent).toBe("Save and add 1");
+    expect((await row("Ondansetron", GIVEN)).textContent).toContain("Saved as stopped.");
     await save();
     expect((await medications(device)).filter(({ name }) => name === "Ondansetron")).toMatchObject([
       { status: "discontinued" },

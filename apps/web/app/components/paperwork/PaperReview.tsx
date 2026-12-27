@@ -340,11 +340,16 @@ export function PaperReview({
           ? [t("paper.stopOther", { paper: paper!, was: yours! })]
           : [];
       });
-      const does = differs.length
-        ? [...differs, t("paper.hereStays")].join(". ").replaceAll("..", ".")
-        : t(values.said === "change" ? "paper.hereStays" : "paper.hereLine");
+      const does = t(differs.length || values.said === "change" ? "paper.hereStays" : "paper.hereLine");
       // The review itself marks a row nothing tells from yours.
-      return here ? does : ofOurs(does);
+      if (!differs.length) return here ? does : ofOurs(does);
+      return (
+        <>
+          {!here && ofOurs(null)}
+          <p>{`${differs.join(". ")}.`.replaceAll("..", ".")}</p>
+          <p>{does}</p>
+        </>
+      );
     }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
@@ -359,6 +364,8 @@ export function PaperReview({
     const goesOn = act.goesOn && (to === "new" || !("row" in to) || !!rows[to.row]?.ticked);
     const last = goesOn && draftOf(row).doses.length > 0;
     const onto = act.onto !== "new" && "id" in act.onto ? titleOf(act.onto.id) : "";
+    // Nothing at home takes it: a tick adds it to the group's list as stopped, and the row says so.
+    if (row.ticked && (to === "new" || ("row" in to && !rows[to.row]?.ticked))) return t("paper.stoppedNew");
     if (!last && !onto) return null;
     return (
       <>
