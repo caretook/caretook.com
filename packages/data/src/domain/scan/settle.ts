@@ -128,6 +128,8 @@ export type Filled<Key extends string = string> = Partial<
       rival?: boolean;
       /** The last reading that said it read it off the edge of view: a mark, which no rule here weighs. */
       edge?: boolean;
+      /** The label says it over another value of its own (`Reading.beats`): only another such takes its place. */
+      beats?: boolean;
       /** It stood clean, whole in view and with no rival: nothing seen later changes or doubts it (`fill`). */
       locked?: boolean;
     }
@@ -162,6 +164,9 @@ const rivalled = (said: Record<string, number>, stands: string) =>
  * own row seen whole after a part of it, and a value more readings have said than said it (on a real bottle a
  * misread date stood clean for 18 readings, and the right one for 42 after it).
  *
+ * A value the label says over another of its own (`Reading.beats`) takes the other's place at once, locked or not, and
+ * a reading of the other takes nothing from it, but asks about it until it has stood clean.
+ *
  * `marks`: the fields that tell one record from another (a medicine's name, its strength, its number). They are never
  * locked: a lock would hide a second bottle's.
  */
@@ -172,7 +177,15 @@ export function fill<Key extends string>(
 ): Filled<Key> {
   const next = { ...state };
   for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
-    const field = next[key];
+    const beats = !!reading.beats?.includes(key);
+    const before = next[key];
+    if (before?.beats && !beats && !same(value, before.value)) {
+      next[key] = { ...before, ...(!before.sure && { doubt: true }) };
+      continue;
+    }
+    // What stood before it was another value, not a misreading of this one: it starts anew.
+    const field = beats && before && !before.beats && !same(value, before.value) ? undefined : before;
+    const over = (beats || !!before?.beats) && { beats: true };
     // A value off the edge of view and in no other doubt weighs as one read clean: the edge is marked beside.
     const offEdge = !!reading.edge?.includes(key);
     const doubted = !offEdge && !!reading.doubt?.includes(key);
@@ -190,7 +203,7 @@ export function fill<Key extends string>(
     const saidMore = !!field && said[value]! > (said[field.value] ?? 0);
     if (field?.locked) {
       const takes = !same(value, field.value) && !doubted && !offEdge && (grows || (saidMore && !shrinks));
-      next[key] = { ...field, said, last, ...(takes && { value }) };
+      next[key] = { ...field, said, last, ...(takes && { value }), ...over };
       continue;
     }
     const inARow = last.times >= FILL_CHANGES_AFTER && !(field?.sure && doubted);
@@ -228,6 +241,7 @@ export function fill<Key extends string>(
         ...(rival && { rival }),
         ...(edge && { edge }),
         ...(locked && { locked }),
+        ...over,
       };
       continue;
     }
@@ -246,6 +260,7 @@ export function fill<Key extends string>(
       ...(!doubted && { clean: 1 }),
       ...(rival && { rival }),
       ...(offEdge && { edge: true }),
+      ...over,
     };
   }
   return next;

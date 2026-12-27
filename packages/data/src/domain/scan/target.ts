@@ -78,6 +78,11 @@ export type Reading<Key extends string = string> = {
    * more to it (a release after the name that can't be told from a doctor's title).
    */
   asks?: readonly Key[];
+  /**
+   * Those the label says over another value of its own (refills "left", beside a plain count of them): a live scan
+   * gives such a value the place of the other, however long that one stood, and never the other way.
+   */
+  beats?: readonly Key[];
   /** The `wanted` fields this one hasn't, by what it says of itself (a box sold over the counter has no refills). */
   absent?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */

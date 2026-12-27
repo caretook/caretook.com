@@ -246,6 +246,7 @@ export function medicationTarget({
       let cut: ScannedField[] = [];
       const guessed: ScannedField[] = [];
       const asking: ScannedField[] = [];
+      const beating: ScannedField[] = [];
       let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(
@@ -256,11 +257,21 @@ export function medicationTarget({
         ),
       ) as [
         LabelField,
-        { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true; asks?: true },
+        {
+          value?: string;
+          unsure?: true;
+          doubt?: true;
+          cut?: true;
+          guess?: true;
+          edge?: true;
+          asks?: true;
+          beats?: true;
+        },
       ][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
+          if (answer.beats) beating.push(key);
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
           if (answer.doubt && answer.asks) asking.push(key);
@@ -337,6 +348,7 @@ export function medicationTarget({
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
         ...(asks.length && { asks }),
+        ...(beating.length && { beats: beating }),
         ...(edge.length && { edge }),
         // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
         ...(isPackage({ lines }) &&

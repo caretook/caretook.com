@@ -18,6 +18,7 @@ import { ALL_WORDS, any, SCAN_LANGUAGES, wordsFor } from "./words";
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
+/** `beats`: the label says it over another count: refills "left", beside a plain count of them. */
 /** `edge`: the value was read off the edge of view (`offEdge`): a mark of its own, which changes nothing else. */
 type Answer = {
   value?: string;
@@ -27,6 +28,7 @@ type Answer = {
   guess?: true;
   edge?: true;
   asks?: true;
+  beats?: true;
 };
 
 type Found = { text: string; at: number; end: number };
@@ -243,6 +245,25 @@ const rulesOf = (W: ScanWords) => {
     "i",
   );
   const SAYS_LEFT = new RegExp(`\\b${any(W.refillLeft)}\\b`, "i");
+  const SAYS_ALLOWED = new RegExp(`(?<!\\p{L})${any(W.refillAllowed)}(?!\\p{L})`, "iu");
+  /** What is left alone on its row, the refills' word on another or out of view ("REMAINING: 2"). */
+  const LEFT_ALONE = new RegExp(`^\\W*${any(W.refillLeft)}\\W*\\d{1,2}\\W*$`, "i");
+  const HAS_REFILL = new RegExp(`\\b${REFILL_WORD}\\b`, "i");
+  /** A sentence about running out, or a limit in time ("CALL WHEN 1 REFILL IS LEFT", "NO REFILLS LEFT AFTER"): no count. */
+  const LEFT_SENTENCE = new RegExp(`\\b${any(W.refillLeftIf)}\\b`, "i");
+  /** "Left" as a heading whose number isn't read yet ("REFILLS: 5 LEFT:"): the number before it is another's. */
+  const LEFT_UNREAD = new RegExp(`\\b${any(W.refillLeft)}\\s*[:;=][\\s.:;=]*$`, "i");
+  /**
+   * What a row says of the refills left: `count` where its number (`count`, as `refillsIn` read it) is theirs, `open`
+   * where it says "left" and its number isn't read.
+   */
+  const leftIn = (line: string, count: string | undefined): "count" | "open" | undefined => {
+    const text = noQuantity(line);
+    if (LEFT_ALONE.test(text)) return "open";
+    if (!SAYS_LEFT.test(text) || !HAS_REFILL.test(text) || LEFT_SENTENCE.test(text)) return undefined;
+    if (count === undefined) return REFILLS_ALONE.exec(text) ? "open" : undefined;
+    return LEFT_UNREAD.test(text) && /\d/.test(text) ? "open" : "count";
+  };
   /** Where a row says its count of refills. "No" right before the word is the count, whatever follows it. */
   const refillsMatch = (line: string) => {
     const text = ofRefills(line);
@@ -332,18 +353,11 @@ const rulesOf = (W: ScanWords) => {
     );
   };
 
-  /** The same with one letter of one word misread ("DAQE FILLED"): its date is shown, and always asked about. */
-  const mayNameFill = (said: string) => {
-    if (namesFill(said)) return true;
-    const label = dateLabel(said);
-    const [odd, ...more] = label.filter((word) => !FILL_HEAD.test(word));
-    if (!odd || more.length || NOT_FILLED.test(odd)) return false;
-    return W.fillSpelled.some(
-      (known) =>
-        lettersApart(odd.toLowerCase(), known, 1) <= 1 &&
-        namesFill(label.map((word) => (word === odd ? known : word)).join(" ")),
-    );
-  };
+  const OTHER_DATE = new RegExp(`(?<!\\p{L})${any([...W.notFilled, ...W.otherDate])}(?!\\p{L})`, "iu");
+  const BARE_REFILL = new RegExp(`^\\W*${REFILL_WORD}\\W*$`, "i");
+  /** Whether a label names another date than the fill's ("NEXT FILL", "DISCARD 1 YEAR AFTER FILL", "REFILL DATE"). */
+  const namesOther = (said: string) =>
+    OTHER_DATE.test(said.replace(FIELD_DONE, (done) => (BARE_REFILL.test(done) ? done : " ")));
 
   const PRESCRIBER_WORDS = W.prescriberWords;
   const PHARMACY_WORDS = [...W.shopWords, ...W.pharmacistWords];
@@ -1426,41 +1440,39 @@ const rulesOf = (W: ScanWords) => {
     return { found, rows, answer: days.size > 1 ? { unsure: true as const } : { value: found[0] } };
   };
 
-  const REFILL_COUNT = new RegExp(
-    `\\b\\d{1,2}\\s+${any(W.refillSpelled)}\\b(?=\\s+\\d)|\\b${any(W.refillSpelled)}\\s*:?\\s*\\d{1,2}\\b(?=\\s+\\d)`,
-    "i",
-  );
   /** How old a date no word names may be and still be when a bottle was filled: older ones are births and the like. */
   const OLDEST_YEARS = 2;
   /**
-   * Fill first: with no date named as the fill date, the first that isn't named as another, on its row or over it,
-   * isn't to come and isn't old. A guess, and marked as one.
+   * Fill first: with no date named as the fill date, the first whose own label doesn't name another, isn't to come and
+   * isn't old; one with a fill's word before the rest. A guess, and marked as one: a likely date with a "?" is worth
+   * more than an empty box, so a label not fully known or read ("DAQE FILLED") keeps its date.
    */
   const anyDateIn = (lines: readonly (string | Row)[], today: string) => {
     const rows = lines.map(rowOf);
     const oldest = `${Number(today.slice(0, 4)) - OLDEST_YEARS}${today.slice(4)}`;
+    let guess: string | undefined;
     for (const [i, { text }] of rows.entries()) {
-      // A count of refills right before the date names no other date ("2 refills 8-18-26").
-      // A row that has its own value already ("REFILLS: 2") heads nothing.
-      // Nor does a maker's name ("MFR: EXAMPLOR").
-      const named = /\p{L}/u.test(text)
-        ? text
-        : headingOf(rows, i).replace(
-            /^.*\d\W*$|^\W*(?:mfr|mfg)\b(?!.*\b(?:date|fill(?:ed)?|dispensed)\b)\W*\p{L}.*$/iu,
-            "",
-          );
-      if (NOT_FILLED.test(named.replace(REFILL_COUNT, ""))) continue;
-      // Nor is one the fill date whose label has a fill's word and another, or on its own row any other word.
-      if (FILLS.test(named) && !mayNameFill(named.replace(DATE, " "))) continue;
       let from = 0;
       for (const match of text.matchAll(DATE)) {
         const before = text.slice(from, match.index);
         from = match.index + match[0].length;
-        if (dateLabel(before).length && !mayNameFill(before)) continue;
+        // A row over it that has its own value already ("REFILLS: 2") heads nothing, nor does a maker's name.
+        const label = /\p{L}/u.test(before)
+          ? before
+          : /\p{L}/u.test(text)
+            ? text
+            : headingOf(rows, i).replace(
+                /^.*\d\W*$|^\W*(?:mfr|mfg)\b(?!.*\b(?:date|fill(?:ed)?|dispensed)\b)\W*\p{L}.*$/iu,
+                "",
+              );
+        if (namesOther(label)) continue;
         const day = printedDay(match[0]);
-        if (day && day <= today && day >= oldest) return match[0];
+        if (!day || day > today || day < oldest) continue;
+        if (FILLS.test(label)) return match[0];
+        guess ??= match[0];
       }
     }
+    return guess;
   };
 
   const NAME_STOP = new RegExp(`\\d|\\b(?:${any(W.nameStop)}|rx)\\b`, "i");
@@ -2393,6 +2405,14 @@ const rulesOf = (W: ScanWords) => {
     };
     const fillDates = fillDateIn(restLines, today);
     const refills = refillsIn(restLines);
+    const saysLeft = refills.map((count, i) => leftIn(rest[i]!, count));
+    // What is left, before what was allowed; and in doubt beside it (B-4261).
+    const leftCounts = refills.map((count, i) => (saysLeft[i] === "count" ? count : undefined));
+    const left = longest(leftCounts);
+    const leftOpen = !left && saysLeft.includes("open");
+    // A count called authorized, total or original is never what is left: shown only where nothing else says, and asked.
+    const allowedOnly =
+      !left && refills.some(Boolean) && refills.every((count, i) => !count || SAYS_ALLOWED.test(rest[i]!));
     // The strength on the name's row first, then one on a row that says only a medicine, then any other; within
     // each, the row seen longest. Never one from a place's row.
     const heldFor = (text: string) =>
@@ -2631,9 +2651,7 @@ const rulesOf = (W: ScanWords) => {
         longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])) ??
         longest(rest.map(countSigned)),
       // What a row says is left, before what was allowed.
-      refillsLeft:
-        longest(refills.map((count, i) => (SAYS_LEFT.test(noQuantity(rest[i]!)) ? count : undefined))) ??
-        longest(refills),
+      refillsLeft: longest(leftCounts) ?? longest(refills),
       rxNumber:
         longest(rxNumbers(restLines)) ??
         longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
@@ -2747,7 +2765,7 @@ const rulesOf = (W: ScanWords) => {
       const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
       if (key === "name" && small > 0 && large > small)
         return [key, { value: listed.find((name) => printOf(name) === large) }];
-      const value = careful[key].value ?? found[key];
+      const value = key === "refillsLeft" && left ? left : (careful[key].value ?? found[key]);
       // Filled as read, and marked: a wrong direction must not stand as sure.
       const doubt =
         (key === "directions" &&
@@ -2768,6 +2786,8 @@ const rulesOf = (W: ScanWords) => {
           !!value &&
           (new Set(refills.filter(Boolean)).size > 1 ||
             rest.some(refillsTwice) ||
+            leftOpen ||
+            allowedOnly ||
             Number(value) > MOST_REFILLS ||
             oddly("refillsLeft", value))) ||
         // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
@@ -2787,7 +2807,8 @@ const rulesOf = (W: ScanWords) => {
         !!value &&
         (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
       const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
-      const asks = key === "name" && !!value && looseRelease(value);
+      const asks =
+        (key === "name" && !!value && looseRelease(value)) || (key === "refillsLeft" && !!value && leftOpen);
       return [
         key,
         {
@@ -2796,6 +2817,7 @@ const rulesOf = (W: ScanWords) => {
           ...(cut && { cut: true as const }),
           ...(guess && { guess: true as const }),
           ...(asks && { asks: true as const }),
+          ...(key === "refillsLeft" && !!left && value === left && { beats: true as const }),
         },
       ];
     });

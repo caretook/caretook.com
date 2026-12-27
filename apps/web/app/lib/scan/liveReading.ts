@@ -84,10 +84,16 @@ export function liveReading<Key extends string>(
   const record = oneRecord<Key>();
   /** By a field with `views`: how many readings of the view alone said each value. */
   const byView: Partial<Record<Key, Record<string, number>>> = {};
+  /** The fields some view read a value of that beats the others (`Reading.beats`): only such views count for one. */
+  const beaten = new Set<Key>();
   const wordsOf = (value: string) => scanTokens(value).join(" ");
-  const countViews = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
+  const countViews = (fields: readonly ScanField<Key>[], { values, beats }: Reading<Key>) => {
     for (const { key, views: needs } of fields) {
       if (!needs || values[key] === undefined) continue;
+      if (beats?.includes(key)) {
+        if (!beaten.has(key)) byView[key] = {};
+        beaten.add(key);
+      } else if (beaten.has(key)) continue;
       const said = (byView[key] ??= {});
       const value = wordsOf(values[key]);
       said[value] = (said[value] ?? 0) + 1;

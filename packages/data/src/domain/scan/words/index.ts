@@ -64,6 +64,10 @@ export type ScanWords = {
   refillNone: Words;
   /** What may stand between the heading and a zero read as the letter O: "refills LEFT: O". */
   refillLeft: Words;
+  /** Beside a count, words that say it is what was allowed at first, not what is left. */
+  refillAllowed: Words;
+  /** Beside "left", words of a sentence about running out, or of a limit in time. */
+  refillLeftIf: Words;
   /** What may stand after a zero read as the letter O. */
   refillAfterO: Words;
   /** After a count that is one of several: "1 OF 3". */
@@ -83,8 +87,8 @@ export type ScanWords = {
   filled: Words;
   /** Those only the fill date has. */
   fills: Words;
-  /** Its longer words, spelled out: one with a single letter misread is still known, and asks. */
-  fillSpelled: Words;
+  /** Beside `notFilled`, words that make a date another's though a fill's word stands with them. */
+  otherDate: Words;
   /** Every word a fill date's label may have: with any other, the date is another's. */
   fillHead: Words;
   /** What names another day. */

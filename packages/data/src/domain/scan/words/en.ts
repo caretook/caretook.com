@@ -38,6 +38,8 @@ export const en: ScanWords = {
   refillNot: ["by", "before", "until", "after", "expires?", "of"],
   refillNone: ["none", "zero", "no\\b(?=\\W*$)"],
   refillLeft: ["left", "remaining"],
+  refillAllowed: ["auth\\w*", "\\w*ized", "allowed", "total", "orig(?:inal)?", "ordered"],
+  refillLeftIf: ["when", "if", "once", "until", "before", "after", "unless", "by"],
   refillAfterO: ["refills?", "left", "remaining", "times?", "before", "by", "until", "after"],
   refillOf: ["of"],
   refillNoneBefore: ["no", "zero"],
@@ -49,7 +51,7 @@ export const en: ScanWords = {
   months: ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
   filled: ["fill(?:ed)?", "dispensed", "date"],
   fills: ["fill(?:ed)?", "dispensed"],
-  fillSpelled: ["date", "filled", "dispensed"],
+  otherDate: ["next", "first", "1st", "prior", "initial", "earliest", "from", "past", "within", "due"],
   fillHead: ["date", "dt", "last", "fill(?:ed)?", "dispensed", "on", "was", "rx", "prescription"],
   notFilled: [
     "discard(?:ed)?",

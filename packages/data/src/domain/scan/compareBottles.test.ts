@@ -101,6 +101,28 @@ const NOT_FILL = [
   "SURTIDO ANTERIOR:",
 ];
 const FILL = ["DATE FILLED:", "FILLED", "FILL DATE", "DISPENSED ON", "FECHA DE SURTIDO:", "SURTIDO"];
+/** Five refills allowed, and two or none of them left, in the row's own words. */
+const ALLOWED = [
+  "REFILLS: 5",
+  "REFILLS 5",
+  "5 REFILLS",
+  "REFILLS AUTHORIZED: 5",
+  "ORIG REFILLS: 5",
+  "RESURTIDOS: 5",
+];
+const LEFT: [row: string, refills: Truth][] = [
+  ["REFILLS LEFT: 2", "2"],
+  ["REFILLS REMAINING: 2", "2"],
+  ["2 REFILLS LEFT", "2"],
+  ["2 REFILLS REMAINING", "2"],
+  ["LEFT: 2", "2"],
+  ["(2 LEFT)", "2"],
+  ["REMAINING 2", "2"],
+  ["NO REFILLS LEFT", "0"],
+  ["REFILLS LEFT: 0", "0"],
+  ["RESURTIDOS RESTANTES: 2", "2"],
+  ["QUEDAN 2 RESURTIDOS", "2"],
+];
 
 const NAMES = drugNames(["Lisinopril (Zestril)"]);
 const KEYS = ["refillsLeft", "quantity", "lastFilledOn"] as const;
@@ -169,6 +191,23 @@ it.skipIf(!DIR)(
           }
         }
         look([`${row} ${label}`.trim(), wrong], [refills, quantity, null]);
+      }
+    for (const allowed of ALLOWED)
+      for (const [left, count] of LEFT) {
+        look([`${allowed} ${left}`], [count, null, null]);
+        look([allowed, left], [count, null, null]);
+        // On a row of its own first, "LEFT: 2" may be anything's.
+        const own = /REFILL|RESURT/.test(left);
+        if (own) look([left, allowed], [count, null, null]);
+        for (const [row, quantity, filled] of BESIDE) {
+          const truth = [count, quantity, filled];
+          look([`${allowed} ${left} ${row}`], truth);
+          look([`${row} ${allowed} ${left}`], truth);
+          look([allowed, left, row], truth);
+          look([allowed, `${left} ${row}`], truth);
+          look([`${allowed} ${row}`, left], truth);
+          if (own) look([row, left, allowed], truth);
+        }
       }
     console.log(
       `${labels} labels; wrong with no "?": ${both} by both, ${mended} mended, ${worse.length} new`,

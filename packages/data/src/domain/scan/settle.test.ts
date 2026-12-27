@@ -294,6 +294,22 @@ describe("fill", () => {
       });
     });
 
+    it("gives way at once, locked too, to one the label says over it, and never takes the place back", () => {
+      const plain = times(10, "5");
+      const left = { ...said("2"), beats: ["directions" as const] };
+      expect(after(...plain, left).values.directions).toBe("2");
+      expect(after(...plain, left, left, left, ...times(20, "5"))).toEqual({
+        values: { directions: "2" },
+        unsure: [],
+      });
+      // Read once, and the other after it: asked about.
+      expect(after(left, ...times(20, "5"))).toEqual({
+        values: { directions: "2" },
+        unsure: [],
+        doubt: ["directions"],
+      });
+    });
+
     // The hard case: a second bottle coming into view must not pass as the first.
     it("gives way, where it marks the record, to another read clean three times, with a doubt until more say it", () => {
       const after = (...readings: ReturnType<typeof said>[]) =>

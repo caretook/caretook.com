@@ -559,6 +559,40 @@ describe("a value the views by themselves bear out", () => {
     );
   });
 
+  // A count said to be left beats a plain one, however long the plain one stood (B-4261).
+  it.each([
+    ["REFILLS: 5", "REFILLS LEFT: 2"],
+    ["REFILLS AUTHORIZED: 5", "REFILLS REMAINING: 2"],
+    ["RESURTIDOS: 5", "QUEDAN 2 RESURTIDOS"],
+  ])("takes the refills left over the plain count, whichever is seen first (%s, %s)", (plain, left) => {
+    const PLAIN: [string, number] = [plain, 3];
+    const LEFT: [string, number] = [left, 4];
+    for (const views of [
+      [...times(20, [NAME, PLAIN]), ...times(4, [NAME, PLAIN, LEFT])],
+      [...times(20, [NAME, PLAIN]), ...times(4, [NAME, LEFT])],
+      [...times(4, [NAME, LEFT]), ...times(20, [NAME, PLAIN])],
+    ]) {
+      expect(read(...views).values.refillsLeft).toBe("2");
+    }
+  });
+
+  it("asks about refills authorized however long they are seen, and gives their place to those left", () => {
+    const ALLOWED: [string, number] = ["REFILLS AUTHORIZED: 5", 3];
+    const LEFT: [string, number] = ["REFILLS REMAINING: 2", 4];
+    const alone = read(...times(20, [NAME, ALLOWED]));
+    expect(alone.values.refillsLeft).toBe("5");
+    expect(alone.doubt).toContain("refillsLeft");
+    expect(read(...times(20, [NAME, ALLOWED]), [NAME, ALLOWED, LEFT]).values.refillsLeft).toBe("2");
+    expect(read([NAME, ALLOWED, LEFT], ...times(20, [NAME, ALLOWED])).values.refillsLeft).toBe("2");
+  });
+
+  it("asks about a plain count while the row of those left is not read whole", () => {
+    const PLAIN: [string, number] = ["REFILLS: 5", 3];
+    const cut = read(...times(20, [NAME, PLAIN]), ...times(2, [NAME, PLAIN, ["REFILLS LEFT:", 4]]));
+    expect(cut.values.refillsLeft).toBe("5");
+    expect(cut.doubt).toContain("refillsLeft");
+  });
+
   it("asks about directions put together from two views, and not once one view has them whole", () => {
     const apart = [
       ...times(5, [NAME, TAKE]),
