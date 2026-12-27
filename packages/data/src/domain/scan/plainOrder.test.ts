@@ -75,6 +75,10 @@ describe("a paper read as a list", () => {
     "IV push",
     "oral once",
     "finished",
+    "hold until seen",
+    "do not take",
+    "reduced to 10 mg",
+    "PO 0815 R. Sample RN",
   ])("still marks one on a plain list that tells of a dose given, ended or changed: %s", (words) => {
     const rows = read(
       title("My medications"),

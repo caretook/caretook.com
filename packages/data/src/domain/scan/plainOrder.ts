@@ -68,7 +68,7 @@ const CLOCK = /\b(?:[01]\d|2[0-3])[0-5]\d\b(?!\s*\p{L})/u;
 
 /** What a plain list's line says where it is a dose somebody gave, or one that ended or changed. */
 const TOLD_HERE =
-  /\b(?:given|gave|administered|received|completed?|finished|old|previous|former|iv|ivpb|intravenous(?:ly)?|push|bolus|infusion|drip|administrad[oa]|aplicad[oa]|dad[oa]|dio|dimos|anterior|terminado|intravenos[oa]|skipped|didn t|omitio|rechazo|no (?:la |lo )?tomo)\b/;
+  /\b(?:given|gave|administered|received|completed?|finished|old|previous|former|iv|ivpb|intravenous(?:ly)?|push|bolus|infusion|drip|administrad[oa]|aplicad[oa]|dad[oa]|dio|dimos|anterior|terminado|intravenos[oa]|rn|lpn|skipped|didn t|stop(?:ped)?|hold|do not (?:take|start|restart)|not started|reduced|suspend\w+|no tom[ea]|omitio|rechazo|no (?:la |lo )?tomo)\b/;
 
 /**
  * Whether a row's printed lines hold nothing but a plain current order. `own`: the row's own name. What the row
