@@ -124,7 +124,16 @@ describe("a second person's medicines on one list", () => {
   it.each([
     ...["Their meds:", "Their medications", "His meds:", "Her medicines", "Their list", "Her pills"],
     ...["For him:", "For her", "Meds for them", "Las pastillas de él:", "Las medicinas de él", "LAS DE ÉL:"],
-    ...["Para él:", "Pastillas de el", "Medicinas para ellos"],
+    ...["Para él:", "Pastillas de el", "Medicinas para ellos", "Las tabletas de él:", "Gotas para él:"],
+    ...["Para él por la noche:", "Para él con comida:", "Pastillas de la noche de él:", "Estas son para él"],
+    ...[
+      "For him only",
+      "For her only:",
+      "These are for him",
+      "Rx for him:",
+      "His other meds:",
+      "Her tablets:",
+    ],
   ])("ticks none at open or by a No after %j", (line) => {
     for (const target of [today, asking])
       for (const title of [["My Medicines"], []]) {
@@ -133,6 +142,13 @@ describe("a second person's medicines on one list", () => {
         expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
       }
   });
+
+  it.each(["para dormir", "with food"])(
+    "takes %j for how a medicine is taken, and no one's heading",
+    (line) => {
+      expect(ticked(read(today, [...MINE, line, ...THEIRS]))).toEqual(ALL);
+    },
+  );
 
   // Ella is a medicine's name too, and shows as a row.
   it("ticks none by a No after a heading of hers in Spanish", () => {

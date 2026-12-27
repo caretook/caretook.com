@@ -879,17 +879,35 @@ const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "
  * A heading of someone's, with no word who: "Their meds:", "Her medicines". Among the rows it turns the list to another
  * person, and so do "For him:" and "Las pastillas de él"; "sus medicinas" may be "your medicines".
  */
-const THIRD_PERSON = new RegExp(
-  `^\\W*(?:(his|her|their)\\s+(?:own\\s+|current\\s+|daily\\s+)?(?:${NOUN}|pills|vitamins|supplements|list|ones)(?:\\s+list)?|` +
-    `(?:(?:${NOUN}|pills|vitamins|supplements|list|ones)\\s+)?for\\s+(him|her|them)|` +
-    `(?:(?:las?|los|el)\\s+)?(?:(?:${NOUN}|pastillas?|medicinas?|medicamentos?|vitaminas?|suplementos?|listas?)\\s+)?(?:de|para)\\s+([eé]l|ell[ao]s?))\\W*$`,
-  "iu",
-);
+const THIRD_PERSON = (() => {
+  const things = `(?:${NOUN}|pills|tablets|capsules|drops|inhalers|creams|vitamins|supplements|list|ones)`;
+  const cosas = `(?:${NOUN}|p[ií]ldoras?|pastillas?|tabletas?|c[aá]psulas?|gotas|vitaminas?|suplementos?|listas?|recetas?)`;
+  return [
+    `^\\W*(his|her|their)\\s+(?:own\\s+|other\\s+|current\\s+|daily\\s+)?${things}(?:\\s+list)?\\W*$`,
+    // "For him:", "Inhalers for them", "These are for her only"; "for her heart" says what one is for.
+    "^\\W*(?:(?:these|those|the\\s+rest|the\\s+next)\\s+(?:are|is)\\s+|(?:the\\s+)?\\p{L}+\\s+)?for\\s+(him|them|her(?=\\s*(?:[^\\p{L}\\s]|$)|\\s+(?:only|alone|too|also|at|in|every|daily|as)(?![\\p{L}])))(?![\\p{L}])",
+    // With its accent it is always a person: "Las tabletas de él", "Para él por la noche". "Una de ellas" is some of them.
+    "(?<!(?:m[aá]s|un[oa]s?|algun[oa]s?|ningun[oa]|cada|dos|despu[eé]s|antes|\\d) )(?<![\\p{L}])(?:de|para)\\s+(él|ell[ao]s?)(?![\\p{L}])",
+    // Without it, "para el" may go on in the next line.
+    `^\\W*(?:(?:las?|los|el)\\s+)?${cosas}\\s+(?:de|para)\\s+(el)\\W*$|^\\W*(?:(?:las?|los)\\s+de|para)\\s+(el)\\s*:\\W*$`,
+  ].map((said) => new RegExp(said, "iu"));
+})();
 /** Whose such a heading says they are, or null. */
-const thirdPerson = (line: string): string | null => {
-  const [, ...said] = THIRD_PERSON.exec(line.normalize("NFC")) ?? [];
-  return said.find((word) => word !== undefined)?.toLowerCase() ?? null;
+const thirdPerson = (said: string): string | null => {
+  const line = said.normalize("NFC");
+  if (words(line).length > 8 || strengthIn(line) !== null || startsDirections(line) || ASKED_FOR.test(line))
+    return null;
+  for (const way of THIRD_PERSON) {
+    const whom = way.exec(line)?.slice(1).find(Boolean);
+    if (whom) return whom.toLowerCase();
+  }
+  return null;
 };
+/** "At bedtime:", "**At bedtime:**": a line that heads what is under it. */
+const ENDS_IN_COLON = /[:：][^\p{L}\d]*$/u;
+/** "1 tablet in the morning:" is how the medicine over it is taken, whatever ends it. */
+const OWN_DOSE =
+  /^\W*(?:(?:\d[\d.,/]*|½|one|two|half|una?|dos|media)\s+(?:tab|cap|pill|puff|drop|spray|patch|unit|pastilla|c[aá]psula|gota|comprimido)|(?:take|give|tom[ae]r?|dar)\s+(?:\d|½|one|two|half|una?\s|dos|media))/iu;
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
@@ -4373,7 +4391,9 @@ export function medicationPage(
     const doubted = new Set(block.unsureOf);
     // "Take 1 tablet at bedtime" / "Las pastillas de la tarde:": a line that ends in a colon heads what is under
     // it. Read into the directions over it, neither those nor how the next medicine is taken is sure.
-    const tookHeading = one.entry.length > 1 && /:\s*$/.test(values.directions ?? "");
+    const under = one.entry.length > 1 ? one.entry.at(-1)!.text : "";
+    const tookHeading =
+      ENDS_IN_COLON.test(under) && !OWN_DOSE.test(under) && holdsHow(values.directions ?? "");
     if (tookHeading || underTaken) doubted.add("directions");
     underTaken = tookHeading;
     if (oddClause(values.directions ?? "") || saysTwoWays(values.directions ?? "") || bareNumber)

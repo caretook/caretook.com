@@ -716,6 +716,8 @@ describe("an allergy that names no medicine by its own name", () => {
 describe("a heading read into the directions over it", () => {
   it.each([
     "At bedtime:",
+    "**At bedtime:**",
+    "At bedtime: ---",
     "Por la noche:",
     "Evening pills:",
     "Eye drops:",
@@ -730,6 +732,14 @@ describe("a heading read into the directions over it", () => {
     ]);
     expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false, false, true]);
     expect(rows[1]!.reading.unsure).toContain("directions");
+  });
+
+  it("costs nothing where a medicine's own dose ends in a colon", () => {
+    const rows = read([
+      ...["Losartan 50 mg", "1 tablet in the morning:"],
+      ...["Citalopram 20 mg", "Take 1 tablet by mouth once a day"],
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, true]);
   });
 
   it("costs nothing where the directions only go on", () => {
