@@ -34,7 +34,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - `gatherLines` joins what each row showed over time: only words that lasted count, a mark at a seam stays ("2" + "2.5 MG" is no 25), a view sharing no words goes below.
 - **Directions** (`medicationRules.ts`) stop at the next field's line, a person's, a pharmacy's or a medicine's (misread ones too), a phone, a date, or a line that isn't plain words (`directionsWords.ts`); a "do not take" sentence is theirs.
 - **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, a letter or two off, when one listed name is that near (`nearDrug`). A salt or release after the strength or on the next line is part of it (`nameFrom`), a doctor's "Dr." never (`titleIn`); when some can't be told, the name is unsure, a shorter one already ticked goes. Else the name box takes what was read, near names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
-- **A schedule** is proposed only when every word is plain (`scheduleFrom`), else unknown; the form's follows corrected directions till set by hand.
+- **A schedule** needs every word plain (`scheduleFrom`), else unknown; a near med time puts "?" on them; in the form it follows them till set by hand.
 - **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled no field the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Always on the phone, never a cloud.
 - Text and pictures stay in memory, till the scan ends or the app is left.
 
