@@ -516,3 +516,25 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     },
   );
 });
+
+describe("a label of what is bought without a prescription", () => {
+  it.each(["OTC: Tylenol", "Supplements: melatonin", "Vitamins: melatonin", "Sin receta: Tylenol"])(
+    "%s keeps the list's ticks and is offered",
+    (line) => {
+      const rows = read(asking, [...DASHED, line]);
+      expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined, "missed"]);
+    },
+  );
+
+  it.each(["With: aspirin", "Avoid: aspirin", "Not with: aspirin", "OTC: avoid aspirin"])(
+    "%s is no such label: every row waits",
+    (line) => {
+      expect(read(asking, [...DASHED, line]).filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
+
+  it("holds a row whose directions end open", () => {
+    const rows = read(asking, ["Oxycodone 5 mg - 1 tablet every 6 hours as needed for", "OTC: Tylenol"]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});

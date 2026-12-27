@@ -152,6 +152,9 @@ const NO_ALLERGY =
 /** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
 const speaksAllergy = (line: string) =>
   /allerg|al[eé]rgi/i.test(line.normalize("NFC").replace(ALLERGY_REASON, " ")) && !NO_ALLERGY.test(line);
+/** What may stand before a medicine's name on a line that opens with it. */
+const NAMED_LEAD =
+  /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -1442,8 +1445,9 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // with Lasix"). Which one no place on the page tells for sure (a line of directions printed under several, a
   // table's cell, two columns), so every row waits, the line shown. One that opens with its medicine's name
   // ("Ibuprofen for headaches", "also gabapentin") is surely no end of directions that end whole.
-  const opensNamed = (line: string) =>
-    lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+  // So is one under a label of what is bought without a prescription ("OTC: Tylenol"), and under no other
+  // ("Avoid: aspirin").
+  const opensNamed = (line: string) => lists.matchName(words(line.replace(NAMED_LEAD, ""))[0] ?? "") !== null;
   const waiting = page.rows.map((row): ScanRow<ListedField> => {
     const whole = endsWhole(row.reading.values.directions ?? "");
     const lines = [...offered].filter((line) => !(whole && opensNamed(line)));
