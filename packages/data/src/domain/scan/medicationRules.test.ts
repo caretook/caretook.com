@@ -1240,10 +1240,18 @@ describe("medicationTarget's rules, filling first", () => {
       // What is left, beside what was allowed.
       ["REFILLS: 5 REMAINING: 2", "2?", "-"],
       ["REFILLS REMAINING: 2", "2", "-"],
+      ["REFILLS 5 / 2 LEFT", "2?", "-"],
+      ["QTY 30 REFILLS 5 LEFT", "5", "30"],
+      // A letter read for a number's first digit, and more refills than there are.
+      ["REFILLS: l0", "0?", "-"],
+      ["REFILLS: 3l", "3?", "-"],
+      ["DAYS SUPPLY 30 REFILLS", "30?", "-"],
+      ["REFILLS: 11", "11", "-"],
     ] as const)
       expect(counts(row), row).toEqual([refills, quantity]);
     expect(counts("REFILLS AUTHORIZED: 5", "REFILLS REMAINING: 2")).toEqual(["2?", "-"]);
     expect(counts("REFILLS LEFT: 2", "REFILLS: 5")).toEqual(["2?", "-"]);
+    expect(counts("REFILLS REMAINING", "2")[0]).toBe("2");
     expect(counts("REFILLS: 2", "NO REFILLS")[0]).toMatch(/\?$/);
     expect(counts("REFILLS: 3", "REFILLS: 2")[0]).toMatch(/\?$/);
     expect(counts("REFILLS: 2", "2 REFILLS LEFT")).toEqual(["2", "-"]);

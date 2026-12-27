@@ -162,13 +162,19 @@ const rulesOf = (W: ScanWords) => {
     `\\b${REFILL_WORD}\\b.*?\\b${any(W.refillLeft)}\\b\\W{0,3}(\\d{1,2})(?![\\d/-])`,
     "i",
   );
+  /** The same said after its number ("REFILLS 5 / 2 LEFT"). */
+  const REFILLS_LEFT_AFTER = new RegExp(
+    `\\b${REFILL_WORD}\\b.*(?<![\\d/-])\\b(\\d{1,2})\\s+${any(W.refillLeft)}\\b(?!\\W*\\d)`,
+    "i",
+  );
   const SAYS_LEFT = new RegExp(`\\b${any(W.refillLeft)}\\b`, "i");
   /** Where a row says its count of refills. "No" right before the word is the count, whatever follows it. */
   const refillsMatch = (line: string) => {
     const text = ofRefills(line);
     const before = REFILLS_BEFORE.exec(text);
     if (before && !/^\d/.test(before[1]!)) return before;
-    return (W.refillLeft.length ? REFILLS_LEFT.exec(text) : null) ?? REFILLS_AFTER.exec(text) ?? before;
+    const left = W.refillLeft.length ? (REFILLS_LEFT_AFTER.exec(text) ?? REFILLS_LEFT.exec(text)) : null;
+    return left ?? REFILLS_AFTER.exec(text) ?? before;
   };
   /** The count a row says of refills, as printed. */
   const refillsSaid = (line: string) => refillsMatch(line)?.[1];
@@ -178,7 +184,12 @@ const rulesOf = (W: ScanWords) => {
     const [left, first] = [refillsSaid(line), REFILLS_AFTER.exec(text)?.[1]];
     return !!left && !!first && /^\d/.test(left) && /^\d/.test(first) && Number(left) !== Number(first);
   };
-  const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
+  const REFILLS_ALONE = new RegExp(
+    `\\b${REFILL_WORD}\\b${W.refillLeft.length ? `(?:\\s+${any(W.refillLeft)})?` : ""}\\W*$()`,
+    "i",
+  );
+  /** More refills than a prescription has: the number is another field's ("DAYS SUPPLY 30 REFILLS"). */
+  const MOST_REFILLS = 12;
 
   const DATE = new RegExp(
     `(?<![\\d/-])\\d{1,2}[/-]\\d{1,2}[/-](?:\\d{4}|\\d{2})(?![\\d/-])|\\b${any(W.months)}[a-z]*\\.?\\s+\\d{1,2},?\\s+\\d{4}\\b`,
@@ -1168,10 +1179,14 @@ const rulesOf = (W: ScanWords) => {
   };
   /** What may stand against a count's number: what is counted, or a measure. */
   const COUNTS_OF = new RegExp(`^(?:x|ml|g|gm|oz|${any(W.countedAlone)}|${any(W.shortCount)})$`, "i");
-  /** Whether a count was printed with a letter in it ("3O", "3B"), or in two parts ("3 0"): it may be another. */
+  /**
+   * Whether a count was printed with a letter in it ("3O", "3B"), with one read for its first digit ("l0"), or in
+   * two parts ("3 0"): it may be another.
+   */
   const isOdd = (key: "quantity" | "refillsLeft", text: string) => {
     const at = countAt(key, text)?.at ?? (/^\s*\d/.test(text) ? text.search(/\d/) : -1);
     if (at < 0) return false;
+    if (/(?<![\p{L}\d])[li|]{1,2}$/iu.test(text.slice(0, at))) return true;
     const printed = text.slice(at);
     const letters = (/^\d[\p{L}\d]*/u.exec(printed)?.[0] ?? "").replace(/^\d+/, "");
     return (!!letters && !COUNTS_OF.test(letters) && !formOf(letters)) || /^\d \d\W*$/.test(printed);
@@ -2566,6 +2581,7 @@ const rulesOf = (W: ScanWords) => {
           !!value &&
           (new Set(refills.filter(Boolean)).size > 1 ||
             rest.some(refillsTwice) ||
+            Number(value) > MOST_REFILLS ||
             oddly("refillsLeft", value))) ||
         // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
         // With its address or phone on the row under it, it is the label's shop (B-3721).
