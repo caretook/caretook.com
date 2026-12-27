@@ -572,6 +572,27 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
   });
 
+  test("Start over stands beside Keep scanning once the scan has stopped, and lets the camera run on from nothing", async () => {
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(later).toBe("enough");
+    await expect.poll(() => capture.held).toBe(true);
+    // One of them, whichever place it stands in.
+    expect(button("Start over").elements()).toHaveLength(1);
+    expect(button("Start over").element().parentElement).toBe(
+      button("Keep scanning").element().parentElement,
+    );
+
+    await button("Start over").click();
+    await expect.poll(() => capture.held).toBe(false);
+    // The thing the picture was held over may be gone: nothing of it is read again unless the camera says it.
+    await expect.poll(ticked).toEqual([]);
+    expect(button("Start over").query()).toBeNull();
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+  });
+
   // The band stands in the camera's picture: a cue that made it taller or shorter would jump under the eye.
   test("keeps the band's height on a narrow phone, in Spanish too", async () => {
     await page.viewport(360, 740);

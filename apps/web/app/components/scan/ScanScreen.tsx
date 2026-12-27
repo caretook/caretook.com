@@ -449,12 +449,12 @@ function Screen<Kind extends string>({
     scan.startOver();
   };
   // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
-  // a field is read; else by the message that names it, or over what a photo gave.
+  // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by the message that names it, or over what a photo gave.
   const emptying = running && has && !busy && !shooting && (
     <Button
       variant="ghost"
       // No taller a line for it: a short phone's ten fields need the room.
-      className="text-primary -my-2 ml-auto min-h-10"
+      className={scan.resting ? "bg-base-100" : "text-primary -my-2 ml-auto min-h-10"}
       data-scan-start-over=""
       onClick={() => {
         fromTheStart();
@@ -465,14 +465,15 @@ function Screen<Kind extends string>({
       {t("startOver")}
     </Button>
   );
-  const counted = emptying ? (
-    <div className="flex items-center gap-2">
-      {status}
-      {emptying}
-    </div>
-  ) : (
-    status
-  );
+  const counted =
+    emptying && !scan.resting ? (
+      <div className="flex items-center gap-2">
+        {status}
+        {emptying}
+      </div>
+    ) : (
+      status
+    );
   const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
     <Button className="min-h-11" onClick={fromTheStart}>
       {live ? t("startOver") : t("camera")}
@@ -753,17 +754,20 @@ function Screen<Kind extends string>({
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
                 {scan.resting && (
-                  <Button
-                    variant="ghost"
-                    className="bg-base-100"
-                    data-scan-on=""
-                    onClick={() => {
-                      scan.readOn();
-                      foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
-                    }}
-                  >
-                    {t("page.keep")}
-                  </Button>
+                  <div className="flex items-center justify-center gap-3 px-4">
+                    {emptying}
+                    <Button
+                      variant="ghost"
+                      className="bg-base-100"
+                      data-scan-on=""
+                      onClick={() => {
+                        scan.readOn();
+                        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+                      }}
+                    >
+                      {t("page.keep")}
+                    </Button>
+                  </div>
                 )}
                 {/* Never a dead end: what it takes for the last one is read on the person's word. */}
                 {scan.next && !scan.resting && (
