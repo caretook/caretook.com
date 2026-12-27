@@ -439,8 +439,25 @@ describe("dueDoses with passes", () => {
     expect(slots("2 tablets")[0]?.amount).toBe("1 tablet + 2 tablets");
     expect(slots("1 tablet")[0]?.amount).toBe("1 tablet");
     expect(slots("2 tablets", undefined, null)[0]?.amount).toBe("2 tablets");
+    expect(slots("1 Tablet")[0]?.amount).toBe("1 tablet");
     // Too long together for a dose to hold: none, never a part.
     expect(slots("a".repeat(70), "b".repeat(70))[0]?.amount).toBeNull();
+  });
+
+  it("once given, a slot of two amounts reads as the amount its dose recorded", () => {
+    const m = med({
+      id: "a",
+      schedule: { type: "scheduled", slots: [{ time: "08:00", amount: "2 tablets" }, { passId: MORNING }] },
+    });
+    const amountOf = (amount?: string | null, status: "given" | "refused" = "given") => {
+      const base = passDose("a", plus(AM, 5).toISOString(), MORNING, "08:00");
+      const answered = { ...base, details: { ...base.details, status, amount } };
+      return runWith([m], [answered], plus(AM, 10)).slots[0]?.amount;
+    };
+    expect(amountOf("1 tablet")).toBe("1 tablet");
+    expect(amountOf("1 tablet + 2 tablets")).toBe("1 tablet + 2 tablets");
+    expect(amountOf(null)).toBe("1 tablet + 2 tablets");
+    expect(amountOf(null, "refused")).toBe("1 tablet + 2 tablets");
   });
 
   it("holds pass slots on the spring-forward day", () => {

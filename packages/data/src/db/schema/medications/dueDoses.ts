@@ -43,6 +43,7 @@ export type DueDose = {
     passId?: DoseDetails["passId"];
     /** The round it was logged in (`duePasses`, Given all). */
     passLogId?: DoseDetails["passLogId"];
+    amount?: DoseDetails["amount"];
   };
   /** Who logged it (the user id), when known. */
   createdBy?: string | null;
@@ -240,6 +241,8 @@ type Working = {
   slot: Omit<DoseSlot, "state" | "dose" | "extra">;
   ms: number;
   dose: DueDose | null;
+  /** Its amount is several joined (`slotAtTime`). */
+  isJoined?: boolean;
   extra?: DueDose[];
   /** Skipped or refused answers a given dose replaced: still this slot's, never another's. */
   replaced?: DueDose[];
@@ -255,9 +258,12 @@ const slotAtTime = (all: readonly TimedSlot[], time: string, dose: string | null
   const here = all.filter((s) => s.time === time);
   const first = here.find((s) => s.passId) ?? here[0];
   const amounts = [...(first ? [first] : []), ...here].flatMap((s) => slotAmount({ dose }, s) ?? []);
-  const amount = [...new Set(amounts)].join(" + ");
+  const byText = new Map([...amounts].reverse().map((a) => [a.toLowerCase(), a]));
+  const each = [...new Set(amounts.map((a) => byText.get(a.toLowerCase())!))];
+  const amount = each.join(" + ");
   return {
     passId: first?.passId ?? null,
+    isJoined: each.length > 1,
     amount: amount && amount.length <= MEDICATION_LIMITS.doseAmount ? amount : null,
   };
 };
@@ -277,7 +283,7 @@ const expandSlots = (
       const slots = slotsOn(medication, d);
       for (const time of new Set(slots.map((s) => s.time))) {
         const at = zonedInstant(d, time, timeZone);
-        const { passId, amount } = slotAtTime(slots, time, doseAt(medication, at.getTime()));
+        const { passId, amount, isJoined } = slotAtTime(slots, time, doseAt(medication, at.getTime()));
         working.push({
           slot: {
             medication,
@@ -289,6 +295,7 @@ const expandSlots = (
           },
           ms: at.getTime(),
           dose: null,
+          ...(isJoined && { isJoined }),
         });
       }
     }
@@ -472,6 +479,8 @@ const settle = (
   return working
     .map((w): DoseSlot => ({
       ...w.slot,
+      // Given of two amounts at one time, maybe one alone: what the dose says.
+      ...(w.isJoined && w.dose?.details.amount && { amount: w.dose.details.amount }),
       state: stateOf(w),
       dose: w.dose,
       extra: [...(w.extra ?? [])].sort(byTime),
@@ -1096,8 +1105,8 @@ export type PlannedDose = {
  * answer nothing because its slot was already given (a double dose; the same
  * lookup as the matching), an as-needed medication is at its maximum on
  * the dose's own day, or a given dose of one with a least gap is closer to it than the gap,
- * before or after (`tooSoon`, the nearest, the earlier on a tie; only doses
- * fed are checked, so from yesterday's start on). Only a dose that's given can
+ * before or after (`tooSoon`, the nearest, the earlier on a tie). Both check
+ * only the doses fed, so from yesterday's start on. Only a dose that's given can
  * be any of them. A medication whose schedule now has no slot (`slotless`) is
  * never already given, on a day before that change too: its dose is written
  * to no slot.
