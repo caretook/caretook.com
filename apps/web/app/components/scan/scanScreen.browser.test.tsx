@@ -291,6 +291,19 @@ describe("the camera", () => {
     expect(capture.settingsOpened).toBe(1);
   });
 
+  test("a refused camera offers no photo: a file is the primary, and stays it after a file that gave nothing", async () => {
+    capture.refuses = "cameraDenied";
+    await open();
+    await expect.poll(alert).toContain("Caretook can't use the camera.");
+    await expect.poll(primary).toBe("file");
+    expect(button("Take a photo").query()).toBeNull();
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(pdf());
+    await expect.poll(alert).toContain("No words found in that file.");
+    expect(primary()).toBe("file");
+    expect(button("Take a photo").query()).toBeNull();
+  });
+
   test("Start over asks for the camera again after it failed to start", async () => {
     capture.refuses = "cameraDenied";
     await open();
@@ -581,8 +594,12 @@ describe("the cue to turn it on", () => {
     }
     expect(capture.held).toBe(false);
     expect(ticked()).toEqual([]);
+    // One field of what nothing names is no label in hand: the ways in stay.
+    expect(primary()).toBe("photo");
+    await expect.element(button("Photo or PDF")).toBeEnabled();
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(2);
+    expect(primary()).toBe("done");
   });
 
   test("is not for a target that needs no field", async () => {

@@ -60,9 +60,10 @@ export type ScanRowSet = {
 
 const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
   if (now.filled) return "label";
-  if (now.stopped || !was) return null;
-  // The page just photographed is still in view, and would be "seen" again at once: only a tap ends this one.
-  if (was === "photo") return was;
+  // The page just photographed is still in view, and would be "seen" again at once; and the phone's own camera
+  // may have taken it, this one stopped: only a tap ends this one.
+  if (!was || was === "photo") return was;
+  if (now.stopped) return null;
   if (now.working) return was;
   return now.running && now.seen !== "page" && now.seen !== "device" ? was : null;
 };

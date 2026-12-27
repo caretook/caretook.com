@@ -228,7 +228,14 @@ export function DisplayCamera({
                   </Button>
                 )}
                 {!refused && (
-                  <Button className="min-h-11" data-display-again="" onClick={() => setAgain((n) => n + 1)}>
+                  <Button
+                    className="min-h-11"
+                    data-display-again=""
+                    onClick={() => {
+                      setHold(null);
+                      setAgain((n) => n + 1);
+                    }}
+                  >
                     {t("camera")}
                   </Button>
                 )}

@@ -30,6 +30,12 @@ describe("the set each moment shows", () => {
     ["D: a device's photo waits where one scan is all", { running: true, kept: true }, "photo", KEPT],
     ["E: a photo just kept", { ...JOT, kept: true }, "photo", FINISH],
     ["E: with no camera", { another: true, kept: true }, "photo", FINISH],
+    [
+      "E: taken with the phone's own camera, this one stopped",
+      { ...JOT, stopped: true, kept: true },
+      "photo",
+      FINISH,
+    ],
     ["E: its row taken away again", JOT, "photo", START],
     ["F: a photo being read", { ...JOT, running: false, working: true }, null, START],
     ["F: with something kept", { ...JOT, working: true, kept: true }, null, KEPT],

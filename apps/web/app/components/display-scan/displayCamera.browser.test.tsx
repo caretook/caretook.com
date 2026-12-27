@@ -57,7 +57,7 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   onPhone();
   capture.refuses = "failed";
   const onPhoto = vi.fn<(picture: Blob) => void>();
-  await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
+  await render(<DisplayCamera onPhoto={onPhoto} onDone={() => {}} onCancel={() => {}} />);
   await expect.element(page.getByRole("alert")).toBeVisible();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
@@ -71,6 +71,8 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
   const [whole] = onPhoto.mock.calls[0]!;
   expect(await sizeOf(whole)).toEqual(STILL);
+  // Kept, though the live camera is still down: Done, or on to the next.
+  await expect.element(button("Done, scan another")).toBeEnabled();
 });
 
 test("a live camera that gives no photo says so, and the next tap opens the phone's own camera", async () => {

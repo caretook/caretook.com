@@ -917,6 +917,17 @@ describe("one scan after another", () => {
       await expect.poll(lines).toEqual(["medicationList", "medicationList"]);
     });
 
+    test("taken with the phone's own camera once this one stopped, it is just kept all the same", async () => {
+      await start(TABLE.lines);
+      capture.end("failed");
+      await expect.element(page.getByText(/^The camera stopped/)).toBeVisible();
+      await pick();
+      await expect.poll(rows).toEqual(["read"]);
+      await expect.element(inScan("Done, scan another")).toBeEnabled();
+      const lead = document.querySelector("[data-scan-primary]");
+      expect(lead?.getAttribute("data-scan-way")).toBe("done");
+    });
+
     test("read after Done, its check never opens over what the person opened since", async () => {
       const go = hold();
       await start(TABLE.lines);

@@ -207,6 +207,8 @@ function Screen<Kind extends string>({
   const [inHand, setInHand] = useState<Blob | null>(null);
   /** What the row of buttons holds on to (`scanRow`): it never flaps. */
   const [hold, setHold] = useState<ScanHold>(null);
+  /** The phone refused the app its camera. */
+  const [refused, setRefused] = useState(false);
   /** The hand-over under way is by "Done, scan another": the next starts, with nothing just kept to be done with. */
   const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
@@ -349,10 +351,12 @@ function Screen<Kind extends string>({
   const sorts = live && scan.kind !== undefined;
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
-  // Something of a label is read and shows. A page's photo is kept already: nothing of it is in hand. Nor is
+  // Something of a label is read and shows: where the scan sorts, only once it has named it a label. A page's photo is kept already: nothing of it is in hand. Nor is
   // anything of a label only named by hand (B-3927).
   const has =
-    !scan.taken && scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label"));
+    !scan.taken &&
+    scan.canFinish &&
+    (!live || (note.kind === "read" && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
   // The example drawings: one full turn as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
@@ -416,6 +420,11 @@ function Screen<Kind extends string>({
   const listed = another?.kept ?? [];
   /** What is kept and still there: a row the x took away stands in the list a while, and counts no more. */
   const kept = listed.filter((one) => !one.gone);
+  // The phone keeps the camera from the app, its own camera screen with it: no photo is offered till one runs.
+  const refusedNow =
+    note.kind === "stopped" && (note.why === "cameraDenied" || note.why === "cameraRestricted");
+  if (refusedNow && !refused) setRefused(true);
+  if (running && refused) setRefused(false);
   const row = scanRow(
     {
       filled: has,
@@ -427,6 +436,7 @@ function Screen<Kind extends string>({
       kept: kept.length > 0 || devicesTaken,
       another: !!another,
       pdfFirst,
+      noPhoto: refused || refusedNow,
     },
     hold,
   );
@@ -436,9 +446,7 @@ function Screen<Kind extends string>({
     <Button
       className="min-h-11"
       onClick={() => {
-        // A still on its way is of what was started over from: dropped when it comes.
-        turn.current++;
-        setShooting(false);
+        setHold(null);
         scan.startOver();
       }}
     >
@@ -647,6 +655,7 @@ function Screen<Kind extends string>({
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
             if (another) setPasting(false);
+            onward.current = false;
             setGiven("pasted");
             setInHand(null);
             void scan.readPasted(text);
