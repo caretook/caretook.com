@@ -232,3 +232,30 @@ describe("a table of doses", () => {
     ).toEqual([DOSES[0]]);
   });
 });
+
+describe("a list under a heading of information", () => {
+  it.each(["About your medicines", "Medicines brought from home", "Medication safety sheet"])(
+    "is offered for a look, its stop too: %s",
+    (heading) => {
+      const { rows } = paperOf(
+        {
+          lines: level(
+            paper([
+              [
+                ...TOP,
+                h(heading),
+                p("losartan 50 mg - 1 tablet daily", "STOP furosemide 40 mg", "Pills can roll."),
+              ],
+            ]),
+          ),
+          barcodes: [],
+        },
+        LISTS,
+      );
+      expect(rows.map(({ doubt, reading }) => [reading.values.name, !!doubt])).toEqual([
+        ["Losartan", true],
+        ["Furosemide", true],
+      ]);
+    },
+  );
+});

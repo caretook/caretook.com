@@ -118,6 +118,25 @@ export function paperActs(
       if (alike) return { act: "here", id: alike.id };
     }
     const [one, another] = current;
+    // Another row is the one the group has, at its own strength: this is a second of it ("warfarin 5 mg, 2 mg").
+    if (
+      !another &&
+      !stops(row) &&
+      !changes &&
+      !picks.has(at) &&
+      rows.some(
+        (other) =>
+          other !== row &&
+          !isGiven(other) &&
+          !stops(other) &&
+          !!strengthKey(other.values.strength) &&
+          !!strengthKey(row.values.strength) &&
+          strengthKey(other.values.strength) === strengthKey(one!.strength) &&
+          strengthKey(row.values.strength) !== strengthKey(one!.strength) &&
+          same(nameOf(other), nameOf(row)),
+      )
+    )
+      return { act: "add", beside: one!.id };
     if (another) return { act: "pick", ids: current.map(({ id }) => id) };
     const was = dosing(one!);
     if (stops(row)) return { act: "stop", id: one!.id, was, line: row.source };

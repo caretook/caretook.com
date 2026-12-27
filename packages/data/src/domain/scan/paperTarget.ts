@@ -53,7 +53,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       ),
       parts,
       lists,
-      mixesPapers(text.lines.map((line) => line.text)),
+      { mixed: mixesPapers(text.lines.map((line) => line.text)), until: stay.to ?? stay.from },
     ),
   };
 }

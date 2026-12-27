@@ -282,6 +282,7 @@ const DOMAIN_EXPORTS = [
   "isHolding",
   "isImageMime",
   "isNoRole",
+  "isOtherForm",
   "isOwnTodoClaim",
   "isPastVisit",
   "isPlaceContact",

@@ -190,7 +190,8 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
 
   const doses: PaperPlan["doses"][number][] = [];
   for (const { ref, rows, goesOn } of targets.values()) {
-    const taken = new Set("id" in ref ? (context.given[ref.id] ?? []).map(minuteOf) : []);
+    const logged = new Set("id" in ref ? (context.given[ref.id] ?? []).map(minuteOf) : []);
+    const taken = new Set<string>();
     const printed = rows.flatMap((row) =>
       row.draft.doses.map((moment) => ({
         row,
@@ -200,9 +201,11 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
     const last = Math.max(...printed.map(({ occurredAt }) => minuteOf(occurredAt)));
     for (const { row, occurredAt } of printed) {
       const minute = minuteOf(occurredAt);
-      if (taken.has(minute)) continue;
-      taken.add(minute);
       const amount = row.draft.amount?.trim() || null;
+      // Two amounts at one minute are two doses (insulin for the meal, and to correct), each its own row's.
+      const dose = `${minute} ${strengthKey(amount)}`;
+      if (logged.has(minute) || taken.has(dose)) continue;
+      taken.add(dose);
       doses.push({
         row: row.key,
         medication: ref,

@@ -10,6 +10,7 @@ import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
+import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
 import { pagesOf } from "../scan/readStill";
 import { tagsQuery } from "../tags/tags.sync";
@@ -247,10 +248,19 @@ export function carriedOver(
 ): ReviewRow<CheckField>[] {
   const left = [...before];
   return now.map((row) => {
-    const at = left.findIndex((one) => one.source === row.source && one.values.part === row.values.part);
+    const alike = (one: ReviewRow<CheckField>) =>
+      one.source === row.source && one.values.part === row.values.part;
+    // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
+    const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
+    const at = left.findIndex(
+      (one) => alike(one) && (!several || isSameName(one.values.name, row.values.name)),
+    );
     const [was] = at < 0 ? [] : left.splice(at, 1);
     const worked = was && (was.edited || was.own || was.unticked);
-    return worked ? { ...was, id: row.id } : row;
+    if (!worked) return row;
+    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
+    const turned = row.doubt && !was.doubt && !was.checked && !was.own;
+    return { ...was, id: row.id, ...(turned && { doubt: row.doubt, ticked: false }) };
   });
 }
 

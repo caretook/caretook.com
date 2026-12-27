@@ -1789,7 +1789,7 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: ["given · Fentanyl · 25 mcg · 2026-12-17T10:00", "given · Vancomycin · 1 g · 2026-12-18T21:00"],
+    sure: ["given · Vancomycin · 1 g · 2026-12-18T21:00"],
   },
   {
     id: "7-10 ordered/verified",

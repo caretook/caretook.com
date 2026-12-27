@@ -12,7 +12,8 @@ import {
 } from "@caretook/data/domain";
 import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
-import { checkRows } from "./paperCheck";
+import { carriedOver, checkRows, type CheckField } from "./paperCheck";
+import { reviewRows } from "../scan/reviewRows";
 import { planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
 import { paperActs } from "./paperRows";
@@ -230,6 +231,19 @@ describe("paperActs", () => {
     });
   });
 
+  it("adds a second strength beside the one the group has, and changes neither", () => {
+    const row = (strength: string) => ({
+      values: { part: "home", name: "Warfarin", strength } as const,
+      source: strength,
+    });
+    const warfarin = [medication("five", "Warfarin", "5 mg")];
+    expect(paperActs([row("5 mg"), row("2 mg")], warfarin)).toEqual([
+      { act: "here", id: "five" },
+      { act: "add", beside: "five" },
+    ]);
+    expect(paperActs([row("2 mg")], warfarin)).toMatchObject([{ act: "change", id: "five" }]);
+  });
+
   it("never offers a medicine the paper stops as a current one", () => {
     const { acts, named } = read("DischargeTable");
     expect(acts[named("Lisinopril").key]).toEqual({ act: "addStopped" });
@@ -255,7 +269,48 @@ describe("checkRows", () => {
   });
 });
 
+describe("carriedOver", () => {
+  const row = (name: string, source: string, more: object = {}) => ({
+    ...reviewRows<CheckField>([{ reading: { values: { part: "home", name }, unsure: [] }, source }], {
+      name: "name",
+      isHere: () => false,
+      same: () => "",
+    })[0]!,
+    ...more,
+  });
+
+  it("keeps a row's work on its own medicine where one line names several", () => {
+    const line = "STOP: ibuprofen, naproxen";
+    const before = [row("Ibuprofen", line, { ticked: true, own: true }), row("Naproxen", line)];
+    const now = [row("Ibuprofen", `${line}\nibuprofen 200 mg`), row("Naproxen", line)];
+    expect(carriedOver(before, now).map(({ values }) => values.name)).toEqual(["Ibuprofen", "Naproxen"]);
+  });
+
+  it("holds an edited row that the new page puts in doubt, but not one the person looked at", () => {
+    const now = [row("Losartan", "losartan 50 mg", { doubt: "unsure", ticked: false })];
+    const kept = (more: object) =>
+      carriedOver([row("Losartan", "losartan 50 mg", { edited: true, ...more })], now)[0];
+    expect(kept({})).toMatchObject({ doubt: "unsure", ticked: false });
+    expect(kept({ checked: true })).toMatchObject({ doubt: null, ticked: true });
+  });
+});
+
 describe("planPaper", () => {
+  it("logs both of two amounts printed at one minute, and neither again", () => {
+    const { named } = read("DischargeTable", [medication("ceftriaxone", "Ceftriaxone", "1 g")]);
+    const given = named("Ceftriaxone", "given");
+    const of = (amount: string, key: number) => ({
+      ...given,
+      key,
+      draft: { ...given.draft, amount, doses: ["2026-12-18T08:00"] },
+    });
+    const rows = [of("6 units", 1), of("2 units", 2), of("2 units", 3)];
+    const amounts = (before: string[] = []) =>
+      planPaper(rows, context({ given: { ceftriaxone: before } })).doses.map(({ dose }) => dose.amount);
+    expect(amounts()).toEqual(["6 units", "2 units"]);
+    expect(amounts(["2026-12-18T14:00:00.000Z"])).toEqual([]);
+  });
+
   it("puts a home medicine's hospital doses on the home medicine, the last one noted", () => {
     const { all, named } = read("DischargeTable");
     const plan = planPaper(all, context());

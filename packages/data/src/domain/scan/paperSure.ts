@@ -87,6 +87,10 @@ export const saysNotThere = (heading: string) => NOT_THERE.test(foldHead(heading
 // ---------------------------------------------------------------------------
 
 const UNIT = new RegExp(`\\d[\\d.,/]*\\s?-?(?:${STRENGTH_UNITS})(?![\\p{L}])(?:/\\S+)?`, "giu");
+const BY_WHAT = new RegExp(
+  `\\d\\s?-?(?:${STRENGTH_UNITS})\\s?(?:/\\s?(?!\\d[\\d.,]*\\s?(?:mg|mcg|g)\\b)\\S|(?:an?|per|por|a la) (?:hour|hr|minute|min|kg|hora|minuto)\\b)`,
+  "iu",
+);
 /** Words that go with a dose given and say nothing against it. */
 const DOSE_WORDS = set(
   `given administered yes gave received at on the a an of and in by via with over once dose doses
@@ -128,6 +132,8 @@ export function onlyGiven(text: string, own: string = ""): boolean {
   // From one moment to another: what was given between them, and at the end of it, isn't said.
   if (/\bdel?\b.*\d.*\bal\b.*\d/iu.test(text)) return false;
   if (/\d\s+[HAPMR]\b(?!\.?\s?m\b)/u.test(text.replace(/\d{1,2}:\d{2}\s*[AP]\b/g, " "))) return false;
+  // By weight, by the hour or as mixed ("15 mg/kg", "12 units/hr", "10 mg/mL"): how much went in isn't said.
+  if (BY_WHAT.test(text)) return false;
   const bare = text
     .replace(UNIT, " \uE001 ")
     .replace(BY_NAME, " ")
@@ -149,7 +155,7 @@ export const WHY = set(
   `pain fever nausea vomiting infection pneumonia uti sepsis cellulitis blood pressure high low potassium sugar heart failure
    edema swelling cough allergy allergic reaction itching anxiety sleep clot clots prevention dvt prophylaxis constipation reflux
    heartburn diabetes seizure seizures fluid fluids dehydration anemia asthma copd wheezing breathing afib rate control and
-   severe mild moderate breakthrough postop surgical headache dolor fiebre nauseas infeccion neumonia presion alta alergia`,
+   severe mild moderate breakthrough postop surgical headache kidney kidneys protect protects prevent prevents stroke cholesterol thyroid acid stomach gout depression bone bones dolor fiebre nauseas infeccion neumonia presion alta alergia`,
 );
 /**
  * Columns that say nothing of whether a dose was given, each with what its cells may say: a person's name or
@@ -258,7 +264,7 @@ const SOME_MEDICINE =
   "(?:medications?|medicines?|meds|pills?|tablets?|drugs?|nsaids?|blood thinners?|anticoagulants?|diuretics?|water pills?|blood pressure (?:pills?|medicines?)|pain (?:pills?|medicines?)|insulin|these|them|this|medicamentos?|medicinas?|pastillas?|tabletas?|anticoagulantes?|diureticos?|est[ao]s?)";
 /** Words of stopping, said of medicines nobody named ("Do not take any of the medicines below"). */
 const STOPS_SOME = new RegExp(
-  `\\b(?:stop|hold|pause|quit|off|do not (?:take|restart|resume|use|continue)|don t take|not (?:take|taking)|no longer (?:take|need)|deje(?: de tomar)?|dejar(?: de tomar)?|suspenda|suspender|no tom[ea]r?|ya no tom[ea])(?: (?:taking|using|all|any|of|the|your|my|these|following|other|todos?|todas?|los|las|el|la|sus?|siguientes))* ${SOME_MEDICINE}\\b|\\b${SOME_MEDICINE} (?:\\w+ )?(?:is|are|was|were|have been|has been) (?:on hold|stopped|held|paused|discontinued)\\b`,
+  `\\b(?:stop|hold|pause|quit|off|do not (?:take|start|begin|restart|resume|use|continue)|don t (?:take|start)|not (?:take|taking)|no longer (?:take|need)|deje(?: de tomar)?|dejar(?: de tomar)?|suspenda|suspender|no tom[ea]r?|ya no tom[ea])(?: (?:taking|using|all|any|of|the|your|my|these|following|other|todos?|todas?|los|las|el|la|sus?|siguientes))* ${SOME_MEDICINE}\\b|\\b${SOME_MEDICINE} (?:\\w+ )?(?:is|are|was|were|have been|has been) (?:on hold|stopped|held|paused|discontinued)\\b`,
 );
 /** Whether a note tells to stop medicines it doesn't name, so that any row of the list may be meant. */
 export const stopsSome = (text: string) => STOPS_SOME.test(foldHead(text).replace(NO_TURN, " "));

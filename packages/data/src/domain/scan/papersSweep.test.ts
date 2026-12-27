@@ -7,6 +7,16 @@ import { dosesOf } from "./paperMedicines";
 import { PAPER_DRUGS, paper } from "./papers.fixture";
 import { papers as columns } from "./papersSweep/columns.fixture";
 import { papers as doses } from "./papersSweep/doses.fixture";
+import { papers as wholeList } from "./papersSweep/wholeList.fixture";
+import { papers as asides } from "./papersSweep/asides.fixture";
+import { papers as cells } from "./papersSweep/cells.fixture";
+import { papers as people } from "./papersSweep/people.fixture";
+import { papers as twoLists } from "./papersSweep/twoLists.fixture";
+import { papers as nursing } from "./papersSweep/nursing.fixture";
+import { papers as rates } from "./papersSweep/rates.fixture";
+import { papers as sheets } from "./papersSweep/sheets.fixture";
+import { papers as later } from "./papersSweep/later.fixture";
+import { papers as visits } from "./papersSweep/visits.fixture";
 import { papers as home } from "./papersSweep/home.fixture";
 import { papers as marks } from "./papersSweep/marks.fixture";
 import { papers as names } from "./papersSweep/names.fixture";
@@ -17,19 +27,29 @@ import { SWEEP_DRUGS } from "./papersSweep/sweep";
 import { paperOf } from "./paperTarget";
 import { level } from "./scanText";
 
-// 555 made-up papers a fresh reader wrote to find a row that opens ticked and is wrong. The law: none does, as
+// The made-up papers two fresh readers wrote to find a row that opens ticked and is wrong. The law: none does, as
 // printed and as a photo may give it. How many right rows open ticked is held as a floor, so that no rule keeps
 // the law by ticking nothing.
 
 const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   doses: [doses(), 32],
-  home: [home(), 20],
+  home: [home(), 23],
   notes: [notes(), 125],
   names: [names(), 180],
   places: [places(), 28],
   pageHeads: [pageHeads(), 28],
   marks: [marks(), 16],
   columns: [columns(), 9],
+  wholeList: [wholeList(), 38],
+  asides: [asides(), 21],
+  cells: [cells(), 59],
+  people: [people(), 35],
+  twoLists: [twoLists(), 4],
+  nursing: [nursing(), 42],
+  rates: [rates(), 26],
+  sheets: [sheets(), 34],
+  later: [later(), 8],
+  visits: [visits(), 14],
 };
 
 const LISTS = paperListsOf([...PAPER_DRUGS, ...SWEEP_DRUGS]);

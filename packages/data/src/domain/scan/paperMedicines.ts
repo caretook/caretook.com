@@ -550,6 +550,26 @@ function twoForms(a: Found, b: Found, lists: PaperLists): boolean {
   return (!!one && !!other) || said.every(Boolean);
 }
 
+/** Words of directions that say nothing of how much or how often. */
+const WAY_FILLER =
+  /\b(?:take|use|by|mouth|oral|orally|po|the|a|an|of|at|your|with|water|tome|tomar|por|via|boca|la|el|una?|each|every|cada|al|tablets?|tabs?|capsules?|caps?|tabletas?|pastillas?|comprimidos?)\b/g;
+const wayWords = (text: string) =>
+  foldHead(text)
+    .replace(/\bonce (?:a day|daily)\b|\bevery day\b|\ba day\b/g, " daily ")
+    .replace(WAY_FILLER, " ")
+    .split(" ")
+    .filter(Boolean);
+/** Whether one of two directions says all that the other does, so that they are one way to take a medicine. */
+function sameWay(one: string, other: string): boolean {
+  const [a, b] = [wayWords(one), wayWords(other)];
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return (
+    short.every((word) => long.includes(word)) &&
+    !(long.some((word) => HOW_MANY.has(word)) && !short.some((word) => HOW_MANY.has(word)))
+  );
+}
+const HOW_MANY = new Set("twice three four half bid tid qid dos tres cuatro veces media".split(" "));
+
 /** One medicine said in two parts, as one row: the change's word, the fuller directions. */
 function joined(a: Found, b: Found): Found {
   const old = [a, b].find(({ row }) => row.reading.values.said === "stop");
@@ -586,9 +606,11 @@ function joined(a: Found, b: Found): Found {
     (theirs.directions?.length ?? 0) > (mine.directions?.length ?? 0) && other.part.kind !== "medicineChanges"
       ? theirs.directions
       : (mine.directions ?? (other.part.said ? theirs.directions : undefined));
+  // Two ways to take it: the paper's own two parts disagree, and the change's word is the newer.
+  const ways = !!mine.directions && !!theirs.directions && !sameWay(mine.directions, theirs.directions);
   const row = withValues(list.row, {
     said,
-    directions,
+    directions: (ways && changes?.directions) || directions,
     strength: mine.strength ?? theirs.strength,
     form: mine.form ?? theirs.form,
     was: mine.was ?? theirs.was,
@@ -600,9 +622,11 @@ function joined(a: Found, b: Found): Found {
     row: judged(
       differ
         ? { ...plain, doubt: "unsure", reading: { ...plain.reading, unsure: ["strength"] } }
-        : said === (mine.said as PaperSaid | undefined)
-          ? row
-          : both,
+        : ways
+          ? { ...plain, doubt: "unsure", reading: { ...plain.reading, unsure: ["directions"] } }
+          : said === (mine.said as PaperSaid | undefined)
+            ? row
+            : both,
     ),
   };
 }
@@ -810,6 +834,9 @@ const READ_WHOLE: ReadonlySet<PaperPart["kind"]> = new Set([
 /** A strength only a medicine has: a number of milliliters or percent may be a drink, or a vital sign. */
 const SOLID = /(?:mg|mcg|µg|g|units?|unidades|iu|ui|meq)(?:\/\S+)?$/i;
 
+/** A line that says how to take its medicine, or to stop it. */
+const TOLD_TO =
+  /\b(?:daily|a day|every|twice|at bedtime|as needed|al d[ií]a|cada|veces)\b|^\W*(?:stop|hold|do not take|suspend\p{L}*|deje|no tome)\b/iu;
 /**
  * What the list's reader finds in the whole paper that is in none of its rows, for home or given: offered for a
  * look, whichever part it stands in and whatever that part was taken for. Never from a leaflet, and from a line
@@ -833,8 +860,13 @@ export function restOf(
     rows.flatMap(({ doubt, reading }) => (doubt === "missed" ? [] : [keyOf(reading.values.name)])),
   );
   const lines = parts
-    .filter((part) => !isAbout(part.heading) && !part.orders)
-    .flatMap((part) => printed(part.text).lines)
+    .filter((part) => !part.orders)
+    // Under a heading of information a line of its own with a dose and how to take it is the person's all the same.
+    .flatMap((part) =>
+      printed(part.text).lines.filter(
+        ({ text }) => !isAbout(part.heading) || (STRENGTH.test(text) && !isProse(text) && TOLD_TO.test(text)),
+      ),
+    )
     .filter((line) => line.text.trim());
   // Only where a dose is printed on a line that no row holds: a second reading of the paper costs its time.
   if (
@@ -1299,6 +1331,8 @@ type GivenRecord = {
   loose?: true;
   /** Its heading, a column or its own words say that it was given. */
   told?: true;
+  /** What its last row's column of what became of it said ("given", "stopped"). */
+  state?: string;
   source: string[];
 };
 
@@ -1636,6 +1670,17 @@ export function givenMedicines(
         // Two columns read as one ("Ordered Given"): which moment is whose, nobody can tell.
         if (columns.some(({ head }) => GIVEN_HEAD.test(foldHead(head)) && OTHER_TIME.test(foldHead(head))))
           record.loose = true;
+        // How strong it is mixed, in its name, beside the amount given in a column of its own.
+        const mixed = (text: string) => (much ? text.replace(/(?<=\p{L})\s?\/\s?\d*\s?mL\b/giu, "") : text);
+        // What became of a drip has a time of its own, and is no other dose.
+        const state = cells.find(({ at }) => at && ORDER_STATE.test(foldHead(at.head)))?.text;
+        if (state && cells.some(({ at, text }) => text && at?.kind === "time")) {
+          const now = foldHead(state);
+          const turned = !!record.state && record.state !== now;
+          if (now === "stopped" || (turned && [now, record.state!].some((one) => ORDER_SAYS.test(one))))
+            record.loose = true;
+          record.state = now;
+        }
         const plainly = cells.every(
           ({ text, at }) =>
             !text ||
@@ -1643,7 +1688,7 @@ export function givenMedicines(
             (at && saysAside(at.head, text)) ||
             (said && at && ORDER_STATE.test(foldHead(at.head)) && ORDER_SAYS.test(foldHead(text))) ||
             notGiven(foldHead(text)) ||
-            onlyGiven(withoutLater(text), nameWords(text, record, lists)),
+            onlyGiven(withoutLater(at?.kind === "name" ? mixed(text) : text), nameWords(text, record, lists)),
         );
         // A column the row leaves blank: "Given" with nothing under it is no giving.
         const blank =

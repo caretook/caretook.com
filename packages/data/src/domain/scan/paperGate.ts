@@ -39,13 +39,28 @@ const NOT_MEDICINES =
   /\b(?:(?:family|internal|hospital|emergency|sports|general|community) medicine|medicina (?:interna|familiar|general|de urgencias)|medical\w*|medic[oa]s? (?:residente|tratante|responsable|de cabecera)|(?:su|un|el|al|la|a) medic[oa]|medic[oa]|medicion|medir)\b/g;
 /** What a sentence may call medicines without a name. */
 const OF_MEDICINES =
-  /\b(?:medic\w+|meds?|pills?|tablets?|capsules?|drugs?|prescriptions?|lists?|nsaids?|\w*thinners?|\w*blockers?|inhibitors?|anticoagulants?|antibiotics?|diuretics?|arbs?|steroids?|statins?|insulin|pastillas?|tabletas?|comprimidos?|recetas?|listas?|anticoagulantes?|antibioticos?|diureticos?|farmacos?)\b/;
+  /\b(?:medic\w+|meds?|pills?|tablets?|capsules?|drugs?|prescriptions?|lists?|nsaids?|\w*thinners?|\w*blockers?|inhibitors?|anticoagulants?|antibiotics?|diuretics?|arbs?|steroids?|statins?|insulin|anti(?:hypertensiv|coagulant|biotic|depressant|epileptic|psychotic|platelet)\w*|hypoglycemics?|pastillas?|tabletas?|comprimidos?|recetas?|listas?|anticoagulantes?|antibioticos?|diureticos?|farmacos?)\b/;
 /** … as the person's own, or the ones of this paper: whatever it says of them may be said of any row. */
 const THESE =
   /\b(?:your|these|this|the|my|any|all|sus?|est[ao]s?|el|la|los|las|mis?) (?:\w+ ){0,4}(?:medic\w+|meds?|pills?|tablets?|capsules?|drugs?|prescriptions?|lists?|thinners?|\w*blockers?|anticoagulants?|antibiotics?|diuretics?|insulin|pastillas?|tabletas?|comprimidos?|recetas?|listas?|anticoagulantes?|antibioticos?|diureticos?)\b/;
 /** Somebody else's paper, or one that is wrong. */
 const NOT_THIS_ONE =
-  /\b(?:in error|by mistake|another (?:patient|person)|wrong|belongs?|out of date|por error|otr[oa] pacien\w+|equivocad[oa])\b/;
+  /\b(?:in error|by mistake|another (?:patient|person)|wrong|belongs?|out of date|por error|otr[oa] pacien\w+|equivocad[oa])\b|^(?:draft|void|borrador|anulad[oa])\b|\b(?:not (?:yet )?(?:been )?(?:reviewed|verified|final|signed|confirmed)|unverified|preliminary|superseded|(?:sin|no) (?:revisar|verificad[oa]))\b|\bwhat you (?:told|said)\b|\byou told us\b|\blo que (?:nos )?dijo\b/;
+/**
+ * A sentence that speaks of what stands over it, or of all there is, and names nothing: "Everything above is on
+ * hold", "Both are on hold until 12/26".
+ */
+const OF_WHAT_STANDS =
+  /\b(?:(?:the|any of the|all of the|everything|anything|nothing|all|none of the) above|everything (?:below|here|on this)|nothing (?:below|here|on this)|lo de arriba|todo lo de|both (?:of|are|were|is|should|will|need|must)|neither|all of (?:these|them|this)|any of (?:these|them|this)|none of (?:these|them|this)|(?:the )?(?:first|last|second|third) (?:one|two)|items? \d|ambos|ambas|ningun[oa]s? de|held|on hold|en pausa)\b/;
+/** … or tells when to begin and leaves out what: "Wait for the lab results before starting". */
+const WHEN_TO_START =
+  /^(?:(?:please |do not |don t |only |not |no )*(?:start|begin|resume|restart|hold|pause|pending|until)|(?:only|not) (?:once|after|when|if)|espere|empiece|comience|reanude|pendiente|hasta)\b|\b(?:before|after|until|when|once|time) (?:you |we |to )*(?:start\w*|begin\w*|resum\w*|restart\w*|tak(?:e|ing))(?: (?:it|them|these|this|any))?$|\bwait\b|\bpending\b/;
+/** … where it is of something one does and no medicine. */
+const TO_DO =
+  /\b(?:walk\w*|activit\w+|exercis\w*|shower\w*|bath\w*|driv\w+|lift\w*|work|school|diet|eat\w*|drink\w*|pressure|sports|swim\w*|therapy|foods?|solid|bandage|dressing|caminar|ejercicio|actividad\w*|comer|beber|manejar|trabaj\w+|dieta)\b/;
+/** The last day a medicine is taken: it ends there, whatever its directions say. */
+const LAST_DAY =
+  /\b(?:last|final) (?:dose|day)(?: \w+){0,2} (?:is|will be)\b|\bultim[oa] (?:dosis|dia) (?:es|sera)\b/;
 /** Sentences many papers print, known whole: each leaves every row as it stands. */
 const KNOWN_WHOLE: readonly RegExp[] = [
   /^sin alergias\b/,
@@ -74,12 +89,53 @@ const KNOWN_WHOLE: readonly RegExp[] = [
   /^every dose (?:recorded|given) (?:\w+ ){0,4}is listed$/,
   /^times (?:shown |listed )?are (?:when each dose was given|(?:shown )?in 24 hour format|local)$/,
   /^all times are local$/,
+  /^(?:your |the |all )?(?:new )?prescriptions? (?:was|were|have been|has been) (?:sent|faxed|called in|e prescribed) (?:electronically )?to\b/,
+  /^(?:please )?(?:keep|store) (?:all |your |these |the )*(?:medic\w+|pills) (?:out of|away from|in a (?:cool|safe|locked))\b/,
+  /^(?:mantenga|guarde) (?:todos |todas |sus |los |las )*(?:medic\w+|pastillas) fuera\b/,
+  /^(?:please )?(?:throw (?:away|out)|dispose of|get rid of) (?:any |all |old |unused |expired )*(?:medic\w+|pills)(?: (?:that )?you no longer need| safely)?$/,
+  /^(?:do not|don t|avoid) (?:drink(?:ing)? )?(?:any )?alcohol (?:while|when) (?:you are )?(?:taking|on) (?:your |these |this |any )?(?:pain )?(?:medic\w+|pills)$/,
+  /^(?:ask|talk to|check with|tell) (?:\w+ ){1,5}before (?:you )?(?:tak(?:e|ing)|start(?:ing)?|us(?:e|ing)) (?:any )?(?:\w+ ){0,2}(?:over the counter|new|other|otc|herbal)\b/,
+  /^use a pill ?box\b/,
+  /^(?:if you have |any |have )?(?:any )?questions(?: about (?:your |these |any )*(?:medic\w+|pills|prescriptions?))?(?: (?:please )?(?:call|ask|talk to|contact)\b(?: (?:\w+ ){0,6}\w+)?)?$/,
+  /^(?:please )?bring (?:this |your |all |the |of )*(?:medic\w+|pills|pill bottles|lists?)(?: \w+){0,4} (?:to|when|with)\b/,
 ];
 /** … and what a sentence calls the doses a record tells, or says of all of them. */
 const OF_DOSES =
-  /\b(?:doses?|dosis|administered|administrad\w+|refused|declined|missed|charted|not (?:be )?given|never given|times (?:shown|listed|above|below|are)|orders|error|wrong|another patient|no se (?:dio|dieron|administr\w+)|rechaz\w+)\b/;
+  /\b(?:doses?|dosis|administered|administrad\w+|refused|declined|missed|charted|not (?:be )?given|never given|entr(?:y|ies)|(?:doses|ones|rows|times) above|above (?:are|is|was|were|belongs?)|de arriba|planned|programad\w+|bed \d+|times (?:shown|listed|above|below|are)|orders|error|wrong|another patient|no se (?:dio|dieron|administr\w+)|rechaz\w+)\b/;
 /** The key to a record's marks: a row that carries one is held by its mark. */
 const LEGEND = /^\S{1,12}(?: \S+)?\s*=/;
+
+/** What may stand in a sentence that names one medicine and leaves when, or whether, to take it to something else. */
+const LEAVES_OPEN = set(
+  `if when ask call start next talk come about visit doctor appointment have has questions question time morning evening night bedtime
+   si cuando pregunte llame venga proxima medico doctora visita cita tiene manana noche`,
+);
+const DIRECTED =
+  /\b(?:exactly )?(?:as )?(?:directed|prescribed)(?: by (?:your|the) (?:doctor|provider|nurse|pharmacist))?\b|\bseg?un (?:lo )?indicado\b/g;
+/** Whether it does, but for what the medicine's own row says too. */
+const leavesOpen = (text: string, own: string) => {
+  const mine = new Set(foldHead(own).split(" "));
+  return foldHead(foldHead(text).replace(KEEPS, " ").replace(DIRECTED, " "))
+    .split(" ")
+    .some((word) => LEAVES_OPEN.has(word) && !mine.has(word));
+};
+/** Words by which a sentence may take a dose back, in whole or in part, or give it another hour or another person. */
+const TAKES_BACK =
+  /\b(?:not|no|never|only|half|part\w*|none|wasn t|didn t|stopp?\w*|wast\w*|spil\w*|sp[iau]t|thr[eo]w|vomit\w*|full|leak\w*|infiltrat\w*|really|actually|instead|entry|entries|bed|roommate|for another|mistak\w*|error|held|hold|until|pulled|before|cancel\w*|delay\w*|late|early|nunca|solo|mitad|suspend\w*|realidad|cama)\b/;
+/** Words that tell how a dose went and take nothing back. */
+const WENT_WELL =
+  "tolerated well without no any reaction reactions problem problems side effects while here during stay you were was given got received gave antibiotic antibiotics fluids we hospital treated infection pneumonia nausea fever emergency department room was started vein iv through";
+/** Words by which a sentence about medicines leaves them to somebody, or to something still to come. */
+const LEFT_TO =
+  /\b(?:if|when|wait|pending|ask|call|start|next|talk|come|si|cuando|pregunte|llame|venga|proxima|espere)\b/;
+/** Whether two words are one but for a letter: a name spelled another way. */
+const oneOff = (a: string, b: string) => {
+  if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 6) return false;
+  let from = 0;
+  while (from < Math.min(a.length, b.length) && a[from] === b[from]) from++;
+  const [restA, restB] = [a.slice(from), b.slice(from)];
+  return restA.slice(1) === restB.slice(1) || restA.slice(1) === restB || restA === restB.slice(1);
+};
 
 const plain = (text: string, own: string) => {
   const mine = new Set(foldHead(own).split(" "));
@@ -123,21 +179,39 @@ const WAS_HOW_OFTEN = /\bwas (?:once|twice|three times) (?:a day|daily)\b/iu;
 const SAID_FIRST =
   /^\s*(?:new|added|changed?|increased?|decreased?|adjusted|dose|dosis|nuev[oa]|cambi\p{L}+|modificad[oa]|ajustad[oa]|agregad[oa]|no change|unchanged|same|continued?|continu\p{L}+|resume|sin cambios?|igual|reanud\p{L}+|seguir|(?:start(?:ed)?|inici\p{L}+|empezar)(?=\s*$))(?!\p{L})/iu;
 /** Words by which a cell puts a medicine off, or leaves it to somebody ("ask first", "when your visit is over"). */
-const PUTS_OFF = /\b(?:if|when|ask|call|start|next|talk|come|si|cuando|pregunte|llame|venga|proxima)\b/;
+const PUTS_OFF =
+  /\b(?:if|when|once|after|wait|pending|per|ask|call|start|next|talk|come|si|cuando|pregunte|llame|venga|proxima|espere|segun)\b/;
 /** When a dose is next due, or was last given. */
 const WHEN_HEAD = /\b(?:next|last|proxima|ultima) (?:dose|dosis)\b|\bnext due\b/;
 const WHEN_SAYS =
   /^(?:(?:today|tonight|tomorrow|this|at|in|the|morning|afternoon|evening|noon|night|bedtime|as needed|hoy|manana|esta|la|por|noche|tarde|\d+|am|pm|a m|p m)(?: |$))+$/;
 /** A heading over the row's own dose and how to take it, which are judged as its values. */
 const HOW_HEAD = /\b(?:dose|dosis|directions?|instructions?|how|indicaciones)\b/;
+const START_HEAD = /^(?:start\w*|begin\w*|first dose|date|inicio|empezar|comenzar|fecha)\b/;
+const END_HEAD =
+  /^(?:stop|end|ends|ended|until|through|finish|hasta|fin|termina)(?: (?:date|on|day|taking))?$/;
+const dayAfter = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 /** Whether a cell beside a medicine for home may turn it round: under each heading only what is known does not. */
-function turnsRow({ text, head, kind }: TableCell, own: string): boolean {
+function turnsRow({ text, head, kind }: TableCell, own: string, until: string | undefined): boolean {
   if (!text || listAside(head, text)) return false;
+  if (END_HEAD.test(head)) return true;
   const folded = foldHead(text);
   if (SOMEBODY.test(folded)) return true;
-  if (kind === "reason") return /^(?:for|para)$/.test(head) ? !ofReason(text) : mayTurn(text);
-  if (kind === "when" || kind === "given" || kind === "time" || WHEN_HEAD.test(head))
+  if (kind === "reason") return !ofReason(text) || PUTS_OFF.test(folded) || mayTurn(text);
+  if (
+    kind === "when" ||
+    kind === "given" ||
+    kind === "time" ||
+    WHEN_HEAD.test(head) ||
+    START_HEAD.test(head)
+  ) {
+    // A day after the paper's own: it isn't taken yet.
+    const days = paperMoments(text).flatMap(({ day }) => day ?? []);
+    if (days.some((day) => (until ? day > dayAfter(until) : START_HEAD.test(head)))) return true;
+    // An hour to take it that its directions may not have.
+    if (kind === "time" && /[a-z]{3}/.test(folded)) return true;
     return !onlyGiven(text) && !WHEN_SAYS.test(folded);
+  }
   if (kind ? kind !== "action" : HOW_HEAD.test(head)) return false;
   const said = statusOf(text);
   if (said === "stop") return true;
@@ -150,33 +224,38 @@ function turnsRow({ text, head, kind }: TableCell, own: string): boolean {
 
 /** A few words on a line of their own among medicines that belong to the one over them. */
 const OF_THE_ONE_OVER =
-  /^(?:commonly known as|also known as|brand|generic|quantity|qty|refills?|what changed|reason|for|last|next|ordered by|prescribed by|given by|rx|pharmacy|take|use|inject|inhale|apply|give|conocid[oa] como|cantidad|motivo|para|tome|use|aplique|inyecte|indicaciones|instructions?|directions?)\b/;
+  /^(?:commonly known as|also known as|brand|generic|quantity|qty|refills?|what changed|(?:last|next) (?:dose|time|given|taken|filled|refill)|ordered by|prescribed by|given by|rx|pharmacy|conocid[oa] como|cantidad|indicaciones|instructions?|directions?)\b|^(?:for|para|take|use|inject|inhale|apply|give|tome|aplique|inyecte) (?:\d|one|two|half|a|una?|dos|media|with|con)\b(?!.*\b(?:if|only|when|si|solo|cuando)\b)/;
 const HEAD_WORDS = 6;
 /** Whether a line may head the medicines under it in words nobody here knows ("Husband", "Held for now"). */
 const mayHead = (text: string, lists: PaperLists) =>
   /\p{L}{2}/u.test(text) &&
   !/^\p{Ll}|[.!?;]$/u.test(text) &&
-  text.split(/\s+/).length <= HEAD_WORDS &&
+  text.split(/\s+/).length <= (/\b(?:only|if|when|solo|si|cuando)\b/i.test(text) ? 2 : 1) * HEAD_WORDS &&
   !OF_THE_ONE_OVER.test(foldHead(text)) &&
   !onlyGiven(text) &&
-  !plain(text, "") &&
+  (!ofReason(text.replace(/^(?:reason|motivo|indication)\b/i, "")) || PUTS_OFF.test(foldHead(text))) &&
   !mentionsIn(text, lists).length;
 
 const AT_HOME: ReadonlySet<PaperPart["kind"]> = new Set(["homeMedicines", "medicineChanges", "allergies"]);
 
-/** The rows, each that the paper leaves open marked for a look. `mixed`: it holds two people's pages, or two stays'. */
+/**
+ * The rows, each that the paper leaves open marked for a look. `mixed`: it holds two people's pages, or two stays'.
+ * `until`: the last day of the stay or visit it tells.
+ */
 export function gated(
   rows: readonly ScanRow<PaperField>[],
   parts: readonly PaperPart[],
   lists: PaperLists,
-  mixed = false,
+  { mixed = false, until }: { mixed?: boolean; until?: string | undefined } = {},
 ): ScanRow<PaperField>[] {
   const notes = parts.flatMap(({ kind, text }) => {
     const cells = pageRows({
       lines: text.lines.filter((line) => line.text.trim() && line.text !== NO_CHOICE),
     }).map((row) => row.cells.map((cell) => cell.text.trim()));
+    const table = kind !== "given" && homeTableRows(text).length > 0;
     return sentencesOf(cells.flatMap((row) => (row.length === 1 ? row : []))).map((said) => ({
       kind,
+      table,
       said,
       folded: foldHead(said),
       names: mentionsIn(said, lists).map(({ key, from, to }) => ({ key, word: said.slice(from, to) })),
@@ -204,20 +283,42 @@ export function gated(
   const ofRow = (said: string) =>
     /^(?:take|inject|apply|use|inhale|tome|tomar|inyecte|aplique) \d/i.test(said) &&
     !THESE.test(foldHead(said));
-  const unnamed = (all: typeof notes) => all.filter((one) => !one.names.length && !plain(one.said, ""));
+  const unnamed = (all: typeof notes) =>
+    all.filter(
+      (one) =>
+        !one.names.length &&
+        (!plain(one.said, "") ||
+          (OF_MEDICINES.test(one.folded) && LEFT_TO.test(one.folded.replace(KEEPS, " ")))),
+    );
   const known = (one: (typeof notes)[number]) =>
     LEGEND.test(one.said) || KNOWN_WHOLE.some((words) => words.test(one.folded));
   // What a sentence says of the whole list it says of every row, though one row took it for its own.
   const ofAll = notes.filter(
     (one) =>
       !forHome.includes(one) &&
-      (NOT_THIS_ONE.test(one.folded) || (THESE.test(one.folded) && !/\d/.test(one.said))),
+      (NOT_THIS_ONE.test(one.folded) ||
+        OF_WHAT_STANDS.test(one.folded) ||
+        // Under a table a sentence that stands in a column may be the last row's, or the whole table's.
+        (one.table && /^\p{Lu}.*\.$/u.test(one.said) && WHEN_TO_START.test(one.folded)) ||
+        (THESE.test(one.folded) && (!/\d/.test(one.said) || /^this (?:list|page|paper)\b/.test(one.folded)))),
   );
-  const homeWide = unnamed([...forHome, ...ofAll]).some((one) => {
-    const said = one.folded.replace(KEEPS, " ").replace(NOT_MEDICINES, " ").replace(/ +/g, " ").trim();
-    if (one.kind === "allergies" || known(one) || ofRow(one.said)) return false;
-    return NOT_THIS_ONE.test(said) || (OF_MEDICINES.test(said) && (THESE.test(said) || mayTurn(said)));
-  });
+  /** A medicine's last day, on a line under it: what stands over it ends, and its directions don't say so. */
+  const ends = notes.some(
+    ({ kind, said, folded }) =>
+      AT_HOME.has(kind) &&
+      (LAST_DAY.test(folded) ||
+        (/^(?:last|final|ultim[oa]) (?:dose|day|dosis|dia)\b/.test(folded) &&
+          paperMoments(said).some(({ day }) => !!day && !!until && day > until))),
+  );
+  const homeWide =
+    ends ||
+    unnamed([...forHome, ...ofAll]).some((one) => {
+      const said = one.folded.replace(KEEPS, " ").replace(NOT_MEDICINES, " ").replace(/ +/g, " ").trim();
+      if (one.kind === "allergies" || known(one) || ofRow(one.said)) return false;
+      if (NOT_THIS_ONE.test(one.folded) || OF_WHAT_STANDS.test(said)) return true;
+      if (WHEN_TO_START.test(said) && !TO_DO.test(said)) return true;
+      return OF_MEDICINES.test(said) && (THESE.test(said) || mayTurn(said) || LEFT_TO.test(said));
+    });
   const dosesWide = unnamed(forGiven).some(
     (one) =>
       !AT_HOME.has(one.kind) &&
@@ -230,12 +331,24 @@ export function gated(
     .flatMap(({ text }) => homeTableRows(text))
     .map((cells) => {
       const name = cells.find(({ kind }) => kind === "name")?.text ?? cells[0]!.text;
-      return { name: flat(name), odd: cells.some((cell) => turnsRow(cell, name)) };
+      return { name: flat(name), odd: cells.some((cell) => turnsRow(cell, name, until)) };
     })
     .filter(({ odd }) => odd)
     .map(({ name }) => name);
+  // One medicine at one minute in two amounts: two doses, or one printed twice, nobody can tell.
+  const givenAt = new Map<string, Set<string>>();
+  const momentsOf = ({ reading: { values } }: ScanRow<PaperField>) =>
+    values.part !== "given" || !values.name
+      ? []
+      : [values.first, values.last, ...(values.times ?? "").split(" ")]
+          .filter(Boolean)
+          .map((moment) => `${medicineKey(values.name!, lists.genericOf)} ${moment}`);
+  for (const row of rows)
+    for (const at of momentsOf(row))
+      givenAt.set(at, (givenAt.get(at) ?? new Set()).add(foldHead(row.reading.values.amount ?? "")));
   return rows.map((row) => {
     if (row.doubt) return row;
+    if (momentsOf(row).some((at) => givenAt.get(at)!.size > 1)) return { ...row, doubt: "unsure" as const };
     if (mixed) return { ...row, doubt: "unsure" as const };
     const { values } = row.reading;
     const key = values.name ? medicineKey(values.name, lists.genericOf) : null;
@@ -251,20 +364,31 @@ export function gated(
     if (headedOff.some((one) => one.given === given && source.includes(one.opens)))
       return { ...row, doubt: "unsure" as const };
     const own = `${Object.values(values).join(" ")} ${alsoSaid(values)}`;
+    const called = foldHead(`${values.name ?? ""} ${values.nameRead ?? ""}`).split(" ");
+    const misspelt = notes.some(
+      (one) =>
+        !one.names.length &&
+        !source.includes(flat(one.said)) &&
+        (!given || TAKES_BACK.test(one.folded)) &&
+        one.folded.split(" ").some((word) => called.some((name) => oneOff(word, name))),
+    );
     const held = given
       ? dosesWide ||
         about.some(
           (one) =>
-            OF_DOSES.test(one.folded) &&
+            !/^(?:next dose|proxima dosis)\b/.test(one.folded) &&
+            (OF_DOSES.test(one.folded) || (!AT_HOME.has(one.kind) && TAKES_BACK.test(one.folded))) &&
             !onlyGiven(withoutLater(one.said), names(one)) &&
-            !plain(one.said, names(one)),
-        )
+            !plain(one.said, `${names(one)} ${WENT_WELL}`),
+        ) ||
+        misspelt
       : homeWide ||
         turned.some((name) => source.includes(name)) ||
         MARK.test(row.source) ||
+        misspelt ||
         about.some(
           (one) =>
-            !plain(one.said, `${own} ${names(one)}`) &&
+            (!plain(one.said, `${own} ${names(one)}`) || leavesOpen(one.said, `${own} ${names(one)}`)) &&
             // A dose of the stay ("losartan 50 mg by mouth 12/18 9:00 AM") says nothing of what to take at home.
             !(
               paperMoments(one.said).some(({ time }) => time) && onlyGiven(withoutLater(one.said), names(one))
