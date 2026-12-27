@@ -130,7 +130,7 @@ function HelpDialog({
           {title}
         </h2>
         {children}
-        <div className="modal-action">
+        <div className="modal-action flex-wrap">
           {/* Closing the <dialog> runs onClose, as Escape does. */}
           <Button onClick={() => ref.current?.close()}>{words.done}</Button>
         </div>

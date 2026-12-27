@@ -567,6 +567,7 @@ type Kind =
   | "stopped"
   | "unread"
   | "route"
+  | "needed"
   | "unknown";
 const HEADS: readonly [Kind, RegExp][] = [
   [
@@ -607,6 +608,9 @@ const HEADS: readonly [Kind, RegExp][] = [
 
 /** A column's name for how a medicine is taken. */
 const HOW_HEAD = HEADS.find(([kind]) => kind === "directions")![1];
+/** A column's name that asks whether a medicine is taken only as needed ("PRN", "As needed?"). No heading: see `whenHeads`. */
+const NEEDED_HEAD =
+  /^(?:prn|p r n|(?:as|if|when) needed|as required|si es necesario|cuando sea necesario|segun (?:sea )?necesari[oa])$/;
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
   /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm|a m|p m)|[012]?\d \d{2}|[012]\d{3}|am|pm|a m|p m|day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
@@ -635,7 +639,8 @@ const headerOf = (row: PageRow): Header | null => {
     const kind =
       (/^(?:times?|hora)$/.test(said) && i < nameAt) || several
         ? ("directions" as const)
-        : HEADS.find(([, pattern]) => pattern.test(said))?.[0];
+        : (HEADS.find(([, pattern]) => pattern.test(said))?.[0] ??
+          (NEEDED_HEAD.test(said) ? ("needed" as const) : undefined));
     if (!kind && TIME_HEAD.test(said))
       return { place: row.places[i]!, kind: "directions" as const, time: cell.text.trim() };
     return { place: row.places[i]!, kind, schedule: said === "schedule" };
@@ -644,7 +649,8 @@ const headerOf = (row: PageRow): Header | null => {
   // without it: the medicine's column, or two that are read, and most of its cells known.
   const known = header.filter(({ kind }) => kind);
   const read = known.filter(
-    ({ kind }) => kind !== "unread" && kind !== "route" && kind !== "unknown" && kind !== "reason",
+    ({ kind }) =>
+      kind !== "unread" && kind !== "route" && kind !== "unknown" && kind !== "reason" && kind !== "needed",
   );
   // A top that names only whether it is taken and what isn't read ("Active | Refills") is a screen's tabs.
   const tells = read.some(({ kind }) => kind !== "status" && kind !== "stopped");
@@ -687,7 +693,7 @@ const runsInto = (place: PagePlace, header: Header) => {
   );
   return (
     under.length > 1 &&
-    under.some(({ kind }) => kind === "unknown" || kind === "unread" || kind === "route" || kind === "reason")
+    under.some(({ kind }) => ["unknown", "unread", "route", "reason", "needed"].includes(kind))
   );
 };
 
@@ -1485,28 +1491,28 @@ const nameShaped = (text: string) => {
 /** How a medicine looks, which a line may tell it by with no word for what it is: "small white 25 mg". */
 const LOOKS =
   /(?<![\p{L}])(?:white|yellow|orange|pink|red|blue|green|purple|brown|gr[ae]y|beige|round|oval|oblong|little|small|big|blanc[oa]s?|amarill[oa]s?|naranjas?|anaranjad[oa]s?|rosad[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|morad[oa]s?|caf[eé]s?|gris(?:es)?|redond[oa]s?|ovalad[oa]s?|peque[ñn][oa]s?|chiquit[oa]s?|grandes?)(?![\p{L}])(?!\s+(?:sips?|amounts?|sorbos?|cantidad(?:es)?)(?![\p{L}]))/iu;
+/** Those of them that only say how big it is. */
+const SIZE = /^(?:little|small|big|peque[ñn][oa]s?|chiquit[oa]s?|grandes?)$/iu;
 /** The words for the thing itself, which there say nothing of how much is taken. */
 const THING =
   /(?<![\p{L}])(?:one|pill|tablet|tab|capsule|cap|pastilla|tableta|p[ií]ldora|c[aá]psula|comprimido)s?(?![\p{L}])/giu;
 /** Words between a count and what is counted: "one or two tablets of", "una o dos tabletas de". */
 const COUNT_JOINS = new Set("and or to of y o a de".split(" "));
+/** What may stand before the count and say nothing itself: "then two tablets of", "la mitad de una tableta de". */
+const COUNT_LEAD = /^\W*(?:(?:and|then|y|luego|despu[eé]s)\s+)*(?:(?:la\s+)?mitad\s+de\s+)?/iu;
 /**
- * Whether a line opens by counting what is taken: "dos tabletas de 20 mg", "and one tablet 20 mg". Where it also
- * says how the thing looks, only with how it is taken after it ("one small 25 mg tablet at bedtime"): "one blue
- * pill 25 mg" may be another medicine.
+ * Whether a line opens by counting what is taken: "dos tabletas de 20 mg", "then one tablet 20 mg". Where it also
+ * says how big the thing is, only with how it is taken after it ("one small 25 mg tablet at bedtime"). A colour or
+ * a shape tells one medicine from another: "one blue pill 25 mg at night" may be another's.
  */
 const countsPills = (head: string, rest: string) => {
-  const said = words(head);
-  const from = said.findIndex((word) => word !== "and" && word !== "y");
+  const said = words(head.replace(COUNT_LEAD, ""));
   return (
-    from >= 0 &&
-    NUMBER_WORD.test(said[from]!) &&
-    said
-      .slice(from)
-      .every(
-        (word) =>
-          NUMBER_WORD.test(word) || COUNT_JOINS.has(word) || LOOKS.test(word) || !word.replace(THING, ""),
-      ) &&
+    NUMBER_WORD.test(said[0] ?? "") &&
+    said.every(
+      (word) =>
+        NUMBER_WORD.test(word) || COUNT_JOINS.has(word) || SIZE.test(word) || !word.replace(THING, ""),
+    ) &&
     (!LOOKS.test(head) || holdsHow(rest.replace(THING, " ")))
   );
 };
@@ -2167,6 +2173,8 @@ export function medicationPage(
 
   /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
   const heldEnd = new Set<PageRow>();
+  /** The rows under one whose last column asks whether it is taken as needed. */
+  const neededEnd = new Set<PageRow>();
   /** A typed table's top lines, each with the words of it that name no column anyone knows. */
   const typedTops = new Map<PageRow, string>();
   const read = (rows: readonly PageRow[], header: Header | null): Block => {
@@ -2342,6 +2350,11 @@ export function medicationPage(
         continue;
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
+      // Under "PRN" a yes says it is taken as needed, and a no only that it isn't: never that it was stopped.
+      if (kind === "needed" && (YES_NO.test(whole.trim()) || NEEDED_HEAD.test(words(whole).join(" ")))) {
+        ignored.push(whole);
+        continue;
+      }
       // Words lost from a row are never sure: the way in is said, and no value took it.
       if (kind === "route" && /\p{L}/u.test(whole)) unsure = true;
       if (kind === "unread" || kind === "route" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
@@ -2416,7 +2429,7 @@ export function medicationPage(
         continue;
       }
       const aside = ASIDE_LABEL.exec(whole);
-      if (kind === "unknown" || aside) {
+      if (kind === "unknown" || kind === "needed" || aside) {
         if (statusOf(aside ? whole.slice(aside[0].length) : whole, true) === "stopped")
           said("stopped", false);
         continue;
@@ -2458,14 +2471,21 @@ export function medicationPage(
       // A state set off at the line's end by a gap, as a list with a Status column pastes: "…   EXPIRED".
       const atEnd = /\s{2,}(\p{L}+)\s*$/u.exec(text);
       // Under a last column headed "On hold", a yes is the stop and a no is none.
+      const asksNeeded = rows.some((row) => neededEnd.has(row));
       const asked = atEnd && rows.some((row) => heldEnd.has(row)) && YES_NO.test(atEnd[1]!);
       if (asked && strengthIn(text) !== null) excused.push(atEnd[1]!);
       if (
         atEnd &&
         strengthIn(text) !== null &&
+        !(asksNeeded && YES_NO.test(atEnd[1]!)) &&
         said(asked ? (isAnswer(atEnd[1]!) ? "stopped" : "active") : statusOf(atEnd[1]!, true), false)
       )
         text = text.slice(0, atEnd.index).trim();
+      // Under a last column headed "PRN", a yes is as needed and a no is a plain no: neither says stopped.
+      if (atEnd && asksNeeded && YES_NO.test(atEnd[1]!) && strengthIn(text) !== null) {
+        excused.push(atEnd[1]!);
+        text = text.slice(0, atEnd.index).trim();
+      }
       const inBrackets = IN_BRACKETS.exec(text);
       if (inBrackets && (PLAINLY.test(inBrackets[1]!) || ONLY_A_DAY.test(inBrackets[2]!))) {
         said("stopped", false);
@@ -2665,7 +2685,13 @@ export function medicationPage(
         !!whenAfterName(text) ||
         verbAfterName(text) ||
         (strength && (isGarbled(words(text)[0] ?? "") || startsUnknown(text)));
-      if (startsDirections(text) || !medicine) continue;
+      // ("luego dos tabletas de 20 mg" under the directions: their next line, whatever word joins it on.)
+      const counts =
+        i > 0 &&
+        !!strength &&
+        strength !== "open" &&
+        countsPills(text.slice(0, strength.at), text.slice(strength.at + strength.text.length));
+      if (startsDirections(text) || !medicine || counts) continue;
       let done = false;
       if (marked) {
         if (marked.says === "stopped") said("stopped", false);
@@ -3385,6 +3411,7 @@ export function medicationPage(
   // under it answer that at their end.
   {
     let held = false;
+    let needed = false;
     for (const row of rows) {
       const heads = row.cells.length === 1 ? row.text.trim().split(/\s{2,}/) : [];
       const kinds = heads.map(
@@ -3392,9 +3419,11 @@ export function medicationPage(
       );
       if (kinds.length >= 3 && kinds.includes("name") && kinds.filter(Boolean).length * 2 >= kinds.length) {
         held = kinds.at(-1) === "stopped";
+        needed = !kinds.at(-1) && NEEDED_HEAD.test(words(heads.at(-1)!).join(" "));
         typedTops.set(row, heads.filter((_, i) => !kinds[i]).join(" "));
-      } else if (tableOf(row) || headingOf(row) !== null) held = false;
+      } else if (tableOf(row) || headingOf(row) !== null) held = needed = false;
       else if (held) heldEnd.add(row);
+      else if (needed) neededEnd.add(row);
     }
   }
   // Under the heading of a part that lists no medications, every row is that part's.

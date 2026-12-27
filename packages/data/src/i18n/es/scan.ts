@@ -270,6 +270,7 @@ export default {
       otherStrength: "Aquí hay otra concentración",
       asStopped: "Dice que se suspendió, así que se agrega como suspendido.",
       schedule: "Horario: {{schedule}}",
+      scheduleNear: "Horario: {{schedule}}. Revísalo: las indicaciones podrían decir otra cosa.",
       printed: "Dice: {{text}}",
       addedOne: "Se agregó {{name}}",
       added_one: "{{count}} medicamento agregado",

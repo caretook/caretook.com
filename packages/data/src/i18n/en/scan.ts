@@ -284,6 +284,8 @@ export const scan = defineNamespace("scan", {
     otherStrength: "Another strength is here",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
+    // Only near what the directions say: the group's med time nearest to the one said, or hours that may be only while there is pain.
+    scheduleNear: "Schedule: {{schedule}}. Check it: the directions may mean something else.",
     printed: "It says: {{text}}",
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
