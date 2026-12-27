@@ -353,7 +353,7 @@ describe("what a view reads whole, over a longer look at less of it", () => {
       const below: Placed[] = [["EXAMPLOR LABORATORIES"], ["DR PLACEHOLDER"], ["QTY: 30"]];
       const last = readings(
         ...times(10, [[row]] as Placed[]),
-        ...times(10, [[`${row} ${end}`], ...below]),
+        ...times(10, [[`${row} ${end}`], ...below] as Placed[]),
       ).at(-1)!;
       expect(last.values.name).toBe("Lisinopril");
       expect(last.doubt).toContain("name");
