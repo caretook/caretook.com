@@ -352,7 +352,7 @@ export default {
       directionsAll_one: "Las indicaciones son correctas ({{count}})",
       directionsAll_many: "Las indicaciones son correctas ({{count}})",
       directionsAll_other: "Las indicaciones son correctas ({{count}})",
-      directionsRight: "Dijiste que son correctas",
+      directionsRight: "Dijiste que las indicaciones son correctas",
       directionsLeft_one: "{{count}} sin indicaciones",
       directionsLeft_many: "{{count}} sin indicaciones",
       directionsLeft_other: "{{count}} sin indicaciones",
@@ -595,7 +595,7 @@ export default {
     keepDocument: "Guardar este documento",
     paper: {
       title: "Revisa estos papeles",
-      lead: "Responde lo que se pregunta y marca lo que quieres agregar.",
+      lead: "Revisa lo que está marcado y responde lo que se pregunta.",
       leadNone: "No se leyó nada para agregar. El papel se guarda tal como está.",
       photosKept_one: "{{count}} foto se guarda sin leerse: las fotos se leen en la aplicación del teléfono.",
       photosKept_other:

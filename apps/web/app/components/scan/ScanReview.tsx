@@ -157,9 +157,15 @@ export type ReviewRowQuestions<Key extends string> = {
   /**
    * The check in three sections, each with its count and none where it is empty: what was read clearly, a line
    * each; what is to check, the page's own questions first; and, closed, the other lines seen, which ask nothing.
-   * The shape every kind is to have (the user, 2026-12-27); lab reports have it so far.
+   * The shape every kind is to have (the user, 2026-12-27); lab reports and papers have it so far. With
+   * `ReviewGroups.whole`, each section's rows stand under their headings.
    */
   sections?: boolean;
+  /**
+   * With `sections`: a row the group has that is to be seen all the same, though nothing is asked of it (the page
+   * says something else of it than the group does). It stands among what is to check, never folded away.
+   */
+  seen?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean;
   /**
    * What is asked of the value a row's tick doesn't stand for (`ReviewRules.apart`): under it on every row, over the
    * line it was read from. `all`: under the rows, one tap that says it is right in each with no mark.
@@ -489,6 +495,7 @@ export function ScanReview<Key extends string>({
   onCancel,
   readAs,
   extra,
+  first,
   about,
   saveNone,
   onRows,
@@ -535,6 +542,8 @@ export function ScanReview<Key extends string>({
   readAs?: ReadAsChoice;
   /** The caller's own choice about the page as a whole, under "Read as" (a lab report's "Keep the PDF"). */
   extra?: ReactNode;
+  /** Over the rows, scrolling with them: the page's own file and what it belongs to (a paper's). */
+  first?: ReactNode;
   /** Under the rows, scrolling with them: what the page as a whole is saved with (a paper's title, day, summary). */
   about?: ReactNode;
   /**
@@ -845,12 +854,18 @@ export function ScanReview<Key extends string>({
   /** The lines over the list that hold its rows, or the one question asked over them: a look, not one a row. */
   const listAsks =
     !!(ask?.ids.length && !askAnswer) || (!one && askAnswer !== "one" && rows.some(heldByPage));
+  /** Those the group has that stand in sight all the same (`ReviewRowQuestions.seen`). */
+  const [inSight] = useState(
+    () =>
+      new Set(sectioned ? opened.filter((row) => rowQuestions?.seen?.(row, opened)).map(({ id }) => id) : []),
+  );
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   // Where the kind says what a row would change, only one with nothing new folds.
   const folds = (row: ReviewRow<Key>) =>
     !!words.hereMore &&
     !!opened[row.id]?.here &&
     !groupOf(row.id) &&
+    !inSight.has(row.id) &&
     (!words.update || stood.get(row.id) === 0);
   /** The rows that opened as updates of what the group has: a part of their own, under the rows to add. */
   const updating = one || cards ? [] : rows.filter((row) => !!stood.get(row.id));
@@ -949,7 +964,8 @@ export function ScanReview<Key extends string>({
       dated.filter(headAsks).length +
       (listAsks ? 1 : 0) +
       (dayAsks ? 1 : 0) +
-      (shareLooks ? 1 : 0);
+      // With sections the count is of what stands under "to check": the foot says this one by itself.
+      (shareLooks && !sectioned ? 1 : 0);
   // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
   // those with no doubt of their own before those with one. An answered row stays where it is.
   const [order] = useState(() => {
@@ -1010,13 +1026,14 @@ export function ScanReview<Key extends string>({
             return {
               key,
               rows: under(sure),
-              rest: whole ? [...under(plain), ...under(doubted)] : [],
-              plain: whole ? under(plain) : [],
+              rest: whole && !sectioned ? [...under(plain), ...under(doubted)] : [],
+              plain: whole && !sectioned ? under(plain) : [],
             };
           })
           // What stands beside a heading is about all its rows, those that stand among the questions too.
           .filter(
-            (section) => section.rows.length + section.rest.length > 0 || !!whole?.beside?.(section.key),
+            (section) =>
+              section.rows.length + section.rest.length > 0 || (!sectioned && !!whole?.beside?.(section.key)),
           )
       : [{ key: "", rows: sure, rest: [], plain: [] }];
   const asked = headings.flatMap((group) => byId(group.ids.filter((id) => !checks.includes(id))));
@@ -1029,11 +1046,26 @@ export function ScanReview<Key extends string>({
   const unticked = [...asked, ...plain, ...doubted];
   /** What still wants the person's look as the check opened, with no question of its own to ask for it. */
   const [toTick] = useState(() =>
-    opened.filter((row) => order.doubted.includes(row.id) && looks(row)).map(({ id }) => id),
+    opened
+      .filter(
+        (row) =>
+          (order.doubted.includes(row.id) && (looks(row) || inSight.has(row.id))) ||
+          // What its page holds waits for what is asked of the page.
+          (order.plain.includes(row.id) && heldByPage(row)),
+      )
+      .map(({ id }) => id),
   );
   const loose = sectioned ? byId(toTick) : [];
   /** The third section: what asks nothing and is not the app's to tick, then the lines that gave no result. */
-  const others = [...plain, ...doubted.filter((row) => !loose.includes(row)), ...missed];
+  const others = [...[...plain, ...doubted].filter((row) => !loose.includes(row)), ...missed];
+  /** The headings of a section's rows, where a page's headings are kinds of thing: each kind is looked for under its own. */
+  const kindsOf = (rows: readonly ReviewRow<Key>[]) =>
+    whole && groups
+      ? [...new Set(rows.map((row) => groups.of(row.values)))]
+          .sort()
+          .reverse()
+          .map((key) => ({ key, rows: rows.filter((row) => groups.of(row.values) === key) }))
+      : [];
   /** Open from the start where the page has nothing else. */
   const [othersOpen] = useState(
     () => !sure.length && !checks.length && !dated.length && !dayAsks && !loose.length,
@@ -1158,7 +1190,7 @@ export function ScanReview<Key extends string>({
     const id = answeredRow.current;
     const at =
       checkList.current?.children[checks.indexOf(id)] ??
-      scroller.current?.querySelector(`[data-scan-line="${id}"]`);
+      scroller.current?.querySelector(`[data-scan-check="${id}"], [data-scan-line="${id}"]`);
     answeredRow.current = null;
     (
       at?.querySelector<HTMLElement>(`[data-scan-ask] ${ANSWERS}`) ?? at?.querySelector<HTMLElement>(ANSWERS)
@@ -1751,12 +1783,12 @@ export function ScanReview<Key extends string>({
     );
   };
   /** A row that asks, with the question it is at; answered or left out, a line like any other. */
-  const checkItem = (row: ReviewRow<Key>) => {
+  const checkItem = (row: ReviewRow<Key>, tag = tagOf(row)) => {
     const [asked] = open?.id === row.id ? [] : rowAsks(row);
     // What it says of itself is what was answered: "Checked" is for a look among rows nobody asked about.
-    if (!asked) return item({ ...row, checked: undefined }, tagOf(row));
+    if (!asked) return item({ ...row, checked: undefined }, tag);
     const name = `${row.id}-${asked.key}`;
-    const about = [words.summary(row.values), tagOf(row)].filter(Boolean).join(" · ");
+    const about = [words.summary(row.values), tag].filter(Boolean).join(" · ");
     // Asked about whole, it says what would be added, as its line does.
     const reads =
       asked.key !== WHOLE
@@ -1818,9 +1850,9 @@ export function ScanReview<Key extends string>({
   /** Said before Save: how many rows nobody answered it leaves out. */
   const waiting = forDay(rows).length;
   /** While a row waits for the day, or nothing is to add yet: the primary goes on to what is left to check. */
-  const leads = sectioned && toLook > 0 && (waiting > 0 || !chosen.length);
-  /** Nothing to add and nothing to ask: the primary closes the check. */
-  const ends = sectioned && !toLook && !chosen.length && !waiting;
+  const leads = sectioned && toLook > 0 && (waiting > 0 || (!chosen.length && !saveNone));
+  /** Nothing to add and nothing to ask: the primary closes the check, unless the page itself is there to save. */
+  const ends = sectioned && !toLook && !chosen.length && !waiting && !saveNone;
   const leftOut = chosen.length || saveNone ? unsettled(rows) : 0;
   /** And how many of those it adds go without the value nobody said is right: one the group has keeps its own. */
   const apartLeft = chosen.filter(
@@ -1981,7 +2013,7 @@ export function ScanReview<Key extends string>({
           {unanswered ? t("review.toCheck", { count: unanswered }) : t("review.checked")}
         </h3>
       )}
-      <ul ref={checkList}>{checking.map(checkItem)}</ul>
+      <ul ref={checkList}>{checking.map((row) => checkItem(row))}</ul>
     </section>
   );
   const headingRows =
@@ -2054,9 +2086,71 @@ export function ScanReview<Key extends string>({
         </section>
       );
     });
+  /** Where a heading stands first: what stands beside it is there, once. */
+  const firstAt = (key: string) =>
+    sections.some((section) => section.key === key && section.rows.length > 0)
+      ? "ticked"
+      : [...checking, ...loose].some((row) => groups?.of(row.values) === key)
+        ? "to-check"
+        : "others";
+  /** A section's rows under the headings of their kinds. */
+  const kindRows = (part: "to-check" | "others", rows: readonly ReviewRow<Key>[]) =>
+    kindsOf(rows).map((kind) => (
+      <section key={kind.key} data-scan-group={kind.key}>
+        <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            {groups!.title(kind.key)}
+            {firstAt(kind.key) === part && whole?.beside?.(kind.key)}
+          </span>
+          {/* Its title has the section's count: here only what was ticked since. */}
+          {kind.rows.some((row) => row.ticked) && (
+            <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
+              {groups!.count(kind.rows.filter((row) => row.ticked).length)}
+            </span>
+          )}
+        </h4>
+        <ul className="divide-base-300 divide-y">
+          {kind.rows.map((row) => (checks.includes(row.id) ? checkItem(row, null) : item(row, null, true)))}
+        </ul>
+      </section>
+    ));
+  /**
+   * The last thing under the rows it takes, as "Tick all" is: with `sections`, under those read clearly, or under
+   * their kind's heading (`sayAllUnder`).
+   */
+  const sayAllRow = apart && (sharesApart || allSaid) && (
+    <div
+      className="flex items-center gap-3 py-3"
+      data-scan-look={shareLooks && !sectioned ? "" : undefined}
+      data-scan-shared=""
+    >
+      {allSaid && (
+        <span className="text-muted min-w-0 grow text-sm" role="status">
+          {apart.right}
+        </span>
+      )}
+      {/* One button in one place, so the focus stays on what takes the tap back. */}
+      <Button
+        key="say-all"
+        {...(allSaid ? { size: "sm" as const } : { icon: CheckCheck })}
+        className={allSaid ? "min-h-11" : "w-full"}
+        disabled={saving}
+        data-scan-say-all={allSaid ? "off" : "on"}
+        onClick={sayAll}
+      >
+        {allSaid ? kit("kit.undo") : apart.all(sharing.length)}
+      </Button>
+    </div>
+  );
+  const sayAllUnder =
+    sectioned && whole && groups
+      ? sections.find(({ rows: own }) =>
+          own.some((row) => sharing.includes(row) || saidAll.some(({ id }) => id === row.id)),
+        )?.key
+      : undefined;
   const sureRows = (
     <ReadClearly fold={folding} count={sure.length} open={unfolded} onOpen={setUnfolded}>
-      {(sectioned || (checks.length > 0 && !folding)) && sure.length > 0 && !whole && (
+      {(sectioned || (checks.length > 0 && !folding && !whole)) && sure.length > 0 && (
         <h3 className="pt-4 pb-1 font-semibold" data-scan-part="ticked">
           {t("review.clearly", { count: sure.length })}
         </h3>
@@ -2072,12 +2166,14 @@ export function ScanReview<Key extends string>({
             <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 {groups.title(section.key)}
-                {whole?.beside?.(section.key)}
+                {(!sectioned || firstAt(section.key) === "ticked") && whole?.beside?.(section.key)}
               </span>
               <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
                 {groups.count(
-                  rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
-                    .length || (whole ? 0 : section.rows.length),
+                  whole && sectioned
+                    ? section.rows.filter((row) => row.ticked).length
+                    : rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
+                        .length || (whole ? 0 : section.rows.length),
                 )}
               </span>
             </h4>
@@ -2101,6 +2197,7 @@ export function ScanReview<Key extends string>({
               />
             )}
           </ul>
+          {sayAllUnder === section.key && sayAllRow}
         </section>
       ))}
     </ReadClearly>
@@ -2187,6 +2284,11 @@ export function ScanReview<Key extends string>({
           {!sectioned && dayPick}
         </div>
         <div ref={scroller} className="min-h-0 grow overflow-y-auto px-4">
+          {first && (
+            <fieldset disabled={saving} className="min-w-0">
+              {first}
+            </fieldset>
+          )}
           <div data-scan-look={listAsks ? "" : undefined}>
             {seen ? (
               <ReviewSeen lines={seen.lines} changes={seen.changes} />
@@ -2233,6 +2335,7 @@ export function ScanReview<Key extends string>({
           {sectioned && (
             <>
               {sureRows}
+              {sayAllUnder === undefined && sayAllRow}
               {(checking.length > 0 ||
                 headings.length > 0 ||
                 confirmed.length > 0 ||
@@ -2245,8 +2348,12 @@ export function ScanReview<Key extends string>({
                   {day && <div data-scan-look={dayAsks ? "" : undefined}>{dayPick}</div>}
                   {dayQuestions}
                   {headingRows}
-                  {checkRows}
-                  {loose.length > 0 && (
+                  {whole ? (
+                    <div data-scan-part="check">{kindRows("to-check", [...checking, ...loose])}</div>
+                  ) : (
+                    checkRows
+                  )}
+                  {!whole && loose.length > 0 && (
                     <ul className="divide-base-300 divide-y">
                       {loose.map((row) => item(row, tagOf(row), true))}
                     </ul>
@@ -2268,9 +2375,13 @@ export function ScanReview<Key extends string>({
                       {words.reason}
                     </p>
                   )}
-                  <ul className="divide-base-300 divide-y">
-                    {others.map((row) => item(row, isMissed(row) ? null : tagOf(row), true))}
-                  </ul>
+                  {whole ? (
+                    kindRows("others", others)
+                  ) : (
+                    <ul className="divide-base-300 divide-y">
+                      {others.map((row) => item(row, isMissed(row) ? null : tagOf(row), true))}
+                    </ul>
+                  )}
                 </details>
               )}
             </>
@@ -2452,31 +2563,7 @@ export function ScanReview<Key extends string>({
               </ul>
             </section>
           )}
-          {/* The last thing under the rows it takes, as "Tick all" is. */}
-          {apart && (sharesApart || allSaid) && (
-            <div
-              className="flex items-center gap-3 py-3"
-              data-scan-look={shareLooks ? "" : undefined}
-              data-scan-shared=""
-            >
-              {allSaid && (
-                <span className="text-muted min-w-0 grow text-sm" role="status">
-                  {apart.right}
-                </span>
-              )}
-              {/* One button in one place, so the focus stays on what takes the tap back. */}
-              <Button
-                key="say-all"
-                {...(allSaid ? { size: "sm" as const } : { icon: CheckCheck })}
-                className={allSaid ? "min-h-11" : "w-full"}
-                disabled={saving}
-                data-scan-say-all={allSaid ? "off" : "on"}
-                onClick={sayAll}
-              >
-                {allSaid ? kit("kit.undo") : apart.all(sharing.length)}
-              </Button>
-            </div>
-          )}
+          {!sectioned && sayAllRow}
           {about && (
             // Off while a Save is on its way: what it shows is what that Save took.
             <fieldset disabled={saving} className="min-w-0 pt-4" data-scan-about="">

@@ -190,8 +190,8 @@ describe("a paper's check", () => {
     const change = (await row("Furosemide", HOME)).querySelector("[data-scan-note]")?.textContent;
     expect(change).toContain("40 mg");
     expect(change).toContain("20 mg");
-    // Those two and what isn't sure, and the three contacts the paper names.
-    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("7");
+    // Those two and the strength in doubt, and the three contacts the paper names: what stands under "to check".
+    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("6");
     // The stop is said on its own row, not once more over them all.
     expect(document.querySelector("[data-scan-held]")).toBeNull();
     // Taken off and put back by "Tick all": still never the ones that wait.
@@ -204,6 +204,39 @@ describe("a paper's check", () => {
     // The paper's own day, and nothing written yet.
     expect(postedDay("paper-day")).toBe("2026-12-21");
     expect(await papers(device)).toEqual([]);
+  });
+
+  test("what was read clearly stands first, then what is to check, each under its kind; with nothing ticked the paper is still saved", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")].map((group) => [
+      group.closest<HTMLElement>('[data-scan-part="to-check"], [data-scan-part="others"]')?.dataset.scanPart,
+      group.dataset.scanGroup,
+    ]);
+    expect(groups).toEqual([
+      [undefined, HOME],
+      [undefined, GIVEN],
+      ["to-check", HOME],
+      ["to-check", "0contact"],
+      // A contact the paper names twice.
+      ["others", "0contact"],
+    ]);
+    expect(document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]')?.open).toBe(false);
+    // A stop is never among the lines left out: it stands in sight, to be ticked.
+    expect((await row("Lisinopril", HOME)).closest('[data-scan-part="to-check"]')).not.toBeNull();
+    // The hospital's tag stands by its heading once.
+    expect(document.querySelectorAll("[data-paper-tag]")).toHaveLength(1);
+    for (const box of document.querySelectorAll<HTMLElement>(
+      '[data-scan-row="ticked"] input[type="checkbox"]',
+    ))
+      await userEvent.click(page.elementLocator(box));
+    await expect.poll(() => document.querySelectorAll('[data-scan-row="ticked"]').length).toBe(0);
+    // Things are still to check, and the paper alone is saved.
+    expect(document.querySelector("[data-scan-need-look]")).not.toBeNull();
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect((await medications(device)).map(({ name }) => name)).toEqual(["Furosemide", "Lisinopril"]);
   });
 
   test("the contacts it names stand last, the group's own marked; one Save adds and links them", async () => {
@@ -223,12 +256,17 @@ describe("a paper's check", () => {
       ]),
     ]);
     const CONTACT = "0contact";
-    const theirs = await row("Mira Lark, MD", CONTACT);
+    // The one the group has is folded away with nothing new; its tick still links it.
+    const here = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-here]"));
+    expect(here.open).toBe(false);
+    await userEvent.click(page.elementLocator(await found(() => here.querySelector("summary"))));
+    const theirs = await row("Mira Lark, MD");
+    expect(here.contains(theirs)).toBe(true);
     expect(theirs.textContent).toContain("Already here");
     const fresh = await row("Ola Fenn, NP", CONTACT);
     const medicine = await row("Metoprolol", HOME);
     expect(medicine.compareDocumentPosition(fresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    if (theirs.dataset.scanRow !== "ticked") await tick("Mira Lark, MD", CONTACT);
+    await userEvent.click(page.elementLocator(theirs).getByRole("checkbox"));
     if ((await row("Ola Fenn, NP", CONTACT)).dataset.scanRow !== "ticked")
       await tick("Ola Fenn, NP", CONTACT);
     await save();

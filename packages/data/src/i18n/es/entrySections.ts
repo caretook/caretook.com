@@ -104,6 +104,7 @@ export default {
       camera: "Tomar una foto",
       photos: "Elegir fotos",
       pdfBetter: "Un PDF se lee mejor.",
+      another: "Agregar un archivo",
       chosen: "Archivos elegidos",
       removed: "Quitado: {{name}}",
     },

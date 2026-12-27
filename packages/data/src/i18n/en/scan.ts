@@ -377,7 +377,7 @@ export const scan = defineNamespace("scan", {
     directionsYes: "Yes",
     directionsAll_one: "The directions are right ({{count}})",
     directionsAll_other: "The directions are right ({{count}})",
-    directionsRight: "You said these are right",
+    directionsRight: "You said the directions are right",
     // By Add: these are added without the directions the page prints, for nobody said they are right.
     directionsLeft_one: "{{count}} will have no directions",
     directionsLeft_other: "{{count}} will have no directions",
@@ -612,7 +612,7 @@ export const scan = defineNamespace("scan", {
   keepDocument: "Keep this document",
   paper: {
     title: "Check this paperwork",
-    lead: "Answer what is asked, then tick what to add.",
+    lead: "Look over what is ticked, then answer what is asked.",
     leadNone: "Nothing to add was read. The paper is kept as it is.",
     photosKept_one: "{{count}} photo is kept without being read: photos are read in the phone app.",
     photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",

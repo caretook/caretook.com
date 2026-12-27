@@ -392,6 +392,17 @@ export function PaperReview({
       ).length,
     };
   };
+  /** What a paper says otherwise of a medicine the group has. */
+  const differsFrom = (id: string, values: CheckValues) => {
+    const was = medications.find((one) => one.id === id);
+    return (["strength", "directions"] as const).flatMap((key) => {
+      const [paper, yours] = [values[key], was?.[key]];
+      const keyOf = key === "strength" ? strengthKey : directionsKey;
+      return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
+        ? [t("paper.stopOther", { paper: paper!, was: yours! })]
+        : [];
+    });
+  };
   /** What ticking a home row does, where it is more than adding it. */
   const homeNote = (act: PaperAct, { values, unsure, here }: ReviewRow<CheckField>): ReactNode => {
     if (act.act === "stop") {
@@ -432,14 +443,7 @@ export function PaperReview({
     if (act.act === "pick") return t("paper.pick");
     if (act.act === "here") {
       // Linked and never changed: what the paper says otherwise is said all the same, and that yours stays.
-      const was = medications.find((one) => one.id === act.id);
-      const differs = (["strength", "directions"] as const).flatMap((key) => {
-        const [paper, yours] = [values[key], was?.[key]];
-        const keyOf = key === "strength" ? strengthKey : directionsKey;
-        return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
-          ? [t("paper.stopOther", { paper: paper!, was: yours! })]
-          : [];
-      });
+      const differs = differsFrom(act.id, values);
       const does = t(
         !head.keep
           ? "paper.hereNothing"
@@ -548,6 +552,49 @@ export function PaperReview({
 
   const saved = useRef<{ entry: string | null } | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
+  /** First of all: the file itself and whether it is kept, then whom the paper is about and its visit. */
+  const first = (
+    <div className="space-y-3 pb-2">
+      <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
+        <PaperFiles
+          files={picked}
+          onChange={change}
+          undoHere={fileGone}
+          beside={
+            mayLeave &&
+            !onto && (
+              <KeepDocument
+                keep={head.keep}
+                help={head.keep ? undefined : t("paper.notKept")}
+                onChange={(keep) => say({ keep })}
+              />
+            )
+          }
+        />
+        <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
+          {[
+            reading && t("paper.reading"),
+            !reading && checked.unread > 0 && t("paper.photosKept", { count: checked.unread }),
+            !reading && checked.failed > 0 && t("paper.notRead", { count: checked.failed }),
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      </section>
+      {canWrite && head.keep && (
+        <PaperLinks
+          entryId={onto?.id}
+          // Today alone is the day of a paper that says none: no visit is told by it.
+          day={read.day || stood || head.day !== today ? head.day : null}
+          suggested={suggested}
+          contacts={contacts}
+          about={head.about}
+          event={head.event}
+          onChange={say}
+        />
+      )}
+    </div>
+  );
   const about = (
     <div ref={aboutRef} className="space-y-3 pb-3">
       {head.keep && (
@@ -592,26 +639,6 @@ export function PaperReview({
           )}
         </Field>
       )}
-      <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
-        <h3 className="text-sm font-medium">{t("paper.files")}</h3>
-        <PaperFiles files={picked} onChange={change} undoHere={fileGone} />
-        <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
-          {[
-            reading && t("paper.reading"),
-            !reading && checked.unread > 0 && t("paper.photosKept", { count: checked.unread }),
-            !reading && checked.failed > 0 && t("paper.notRead", { count: checked.failed }),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        </p>
-        {mayLeave && !onto && (
-          <KeepDocument
-            keep={head.keep}
-            help={head.keep ? undefined : t("paper.notKept")}
-            onChange={(keep) => say({ keep })}
-          />
-        )}
-      </section>
     </div>
   );
 
@@ -821,23 +848,15 @@ export function PaperReview({
       pages={checked.pages}
       rules={rules}
       about={about}
-      extra={
-        canWrite &&
-        head.keep && (
-          <PaperLinks
-            entryId={onto?.id}
-            // Today alone is the day of a paper that says none: no visit is told by it.
-            day={read.day || stood || head.day !== today ? head.day : null}
-            suggested={suggested}
-            contacts={contacts}
-            about={head.about}
-            event={head.event}
-            onChange={say}
-          />
-        )
-      }
+      first={first}
       rowQuestions={{
         of: askedOf,
+        sections: true,
+        // One the group has, of which the paper says something else: never folded away as nothing new.
+        seen: (row, rows) => {
+          const act = isMedicine(row.values) ? actOf(row, rows) : null;
+          return act?.act === "here" && differsFrom(act.id, row.values).length > 0;
+        },
         pictures: checked.pictures,
         whole: (row, rows) =>
           !isMedicine(row.values) || ["add", "addStopped", "given"].includes(actOf(row, rows)?.act ?? ""),
@@ -934,6 +953,7 @@ export function PaperReview({
       }}
       words={{
         title: t("paper.title"),
+        hereMore: (count) => t("list.hereMore", { count }),
         lead: t(found.length ? "paper.lead" : "paper.leadNone"),
         add: (_count, _updates, chosen = [], rows = []) => {
           const { added, updated } = tally(chosen, rows);

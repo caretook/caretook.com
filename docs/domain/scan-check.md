@@ -8,15 +8,19 @@
 
 ## The three sections
 
-The shape every kind of check is to have (the user, 2026-12-27: "it feels better to see the good before the questions"). ✅ Lab reports (`rowQuestions.sections`); 🟡 lists, contacts and papers, which still put the questions first.
+The shape every kind of check is to have (the user, 2026-12-27: "it feels better to see the good before the questions"). ✅ Lab reports and papers (`rowQuestions.sections`); 🟡 lists and contacts, which still put the questions first. With `groups.whole` (a paper) each section has its rows under their kinds' headings.
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off.
 2. **To check:** the page's own questions first (its day), then a card a row, then a row that wants a look with no question for it. Amber only here.
 3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`; 🟡 the lab reader marks none yet). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
+A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`) stand in the second, never the third.
+
+What one tap says of every sure row (a list's directions) stands right under them, outside the count: the foot says what goes unsaid.
+
 Each has its count, under the title too, where a tap goes to it; an empty one isn't there. A row stays in the section it opened in.
 
-**The one primary is never dead:** while a row waits for a day, or nothing is to add yet, it reads "n to check" and goes to the first question; then it adds, with its count, and "n to check" stands beside it; with nothing to add or ask it is Done.
+**The one primary is never dead:** while a row waits for a day, or nothing is to add yet, it reads "n to check" and goes to the first question; then it adds, with its count, and "n to check" stands beside it; with nothing to add or ask it is Done. A paper is something to save by itself (`saveNone`): its primary is always Save.
 
 ## A page of rows
 
