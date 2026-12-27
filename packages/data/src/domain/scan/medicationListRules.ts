@@ -1088,16 +1088,32 @@ const SET_OFF = /(\s+[-–—]+\s+|\s*[,;]\s+|\s*\(|\)\s*|\.\s+(?=\p{L}[\p{L} ]{
 /** How often or when, and not a word more: "once daily", "at bedtime", "every 8 hours as needed", "dos veces al día". */
 const OFTEN_ALONE = (() => {
   const day = "(?:(?:a|per|each|every)\\s+day|daily)";
-  const time = "(?:morning|afternoon|evening|night|bedtime|noon|day)";
-  const meal = "(?:(?:each|every|the)\\s+)?(?:food|meals?|breakfast|lunch|dinner|supper|bed)";
+  const every = "(?:in\\s+the|each|every)\\s+";
+  const morning = `(?:${every}morning|q\\s?am)`;
+  const evening = `(?:${every}evening|q\\s?pm)`;
+  const night = `(?:nightly|${every}night|at\\s+(?:bedtime|night)|${every}bedtime|qhs)`;
+  const noon = `(?:at\\s+noon|${every}(?:afternoon|noon))`;
+  // Once a day says no time, so a time of day or one meal may follow; twice a day may not end "at bedtime".
+  const once = `(?:once\\s+${day}|1\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|daily|every\\s+day|qd)`;
+  // Weekly may be "in the morning", never "every morning".
+  const seldom = `(?:once\\s+(?:a|per)\\s+week|once\\s+weekly|weekly|every\\s+(?:other\\s+day|week))(?:,?\\s+(?:in\\s+the\\s+(?:morning|evening)|at\\s+(?:bedtime|night|noon)))?`;
+  const more = `(?:(?:twice|(?:two|three|four|[2-4])\\s+times)\\s+${day}|[2-4]\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|every\\s+\\d{1,2}\\s+hours|q\\s?\\d{1,2}\\s?h(?:rs?|ours?)?|bid|tid|qid)`;
+  const at = (meals: string) => `(?:with|before|after)\\s+(?:(?:each|every|the)\\s+)?(?:${meals})`;
+  const food = at("food|meals?");
+  const time = (said: string, meals: string) => `${said}(?:,?\\s+${at(meals)})?`;
+  const times = `(?:${time(morning, "breakfast")}|${time(evening, "dinner|supper")}|${time(noon, "lunch")}|${time(night, "bed")})`;
   const often =
-    `(?:(?:once|twice|(?:two|three|four|\\d)\\s+times)\\s+${day}|daily|nightly|every\\s+(?:other\\s+day|${time}|\\d{1,2}\\s+hours)|` +
-    `(?:in\\s+the|each)\\s+${time}|at\\s+(?:bedtime|night|noon)|bid|tid|qid|qd|qhs|once\\s+(?:a|per)\\s+week|weekly)`;
-  const veces = "(?:una\\s+vez|(?:dos|tres|cuatro|\\d)\\s+veces)\\s+(?:al|por)\\s+d[ií]a";
-  const cuando = `(?:${veces}|diari(?:o|a|amente)|cada\\s+(?:d[ií]a|noche|ma[ñn]ana|\\d{1,2}\\s+horas)|al\\s+acostarse|(?:por|en)\\s+la\\s+(?:noche|ma[ñn]ana)|antes\\s+de\\s+dormir)`;
-  const more = `(?:,?\\s+(?:${often}|(?:with|before|after)\\s+${meal}|at\\s+(?:bedtime|night)|as\\s+needed|prn))?`;
-  const mas = "(?:,?\\s+(?:con\\s+(?:comidas?|alimentos)|si\\s+es\\s+necesario|al\\s+acostarse))?";
-  return new RegExp(`^(?:${often}${more}|${cuando}${mas})\\W*$`, "iu");
+    `(?:${once}(?:,?\\s+(?:${times}|${at("breakfast|lunch|dinner|supper|bed")}))?|${seldom}|${more}|${times}|nightly,?\\s+at\\s+bedtime|every\\s+night,?\\s+at\\s+bedtime|` +
+    `(?:(?:twice\\s+${day}|bid),?\\s+)?${morning}\\s+and\\s+(?:${evening}|${night}|evening|night|bedtime))`;
+  const una = "(?:una\\s+vez\\s+(?:al|por)\\s+d[ií]a|diari(?:o|a|amente)|cada\\s+d[ií]a)";
+  const noche = "(?:cada\\s+noche|(?:por|en)\\s+la\\s+noche|al\\s+acostarse|antes\\s+de\\s+dormir)";
+  const manana = "(?:cada\\s+ma[ñn]ana|(?:por|en)\\s+la\\s+ma[ñn]ana)";
+  const cuando = `(?:${una}(?:,?\\s+(?:${noche}|${manana}))?|${noche}|${manana}|(?:dos|tres|cuatro|[2-4])\\s+veces\\s+(?:al|por)\\s+d[ií]a|cada\\s+\\d{1,2}\\s+horas)`;
+  return new RegExp(
+    `^(?:${often}(?:,?\\s+${food})?(?:,?\\s+(?:as\\s+needed|prn))?|` +
+      `${cuando}(?:,?\\s+con\\s+(?:las\\s+)?(?:comidas?|alimentos))?(?:,?\\s+si\\s+es\\s+necesario)?)\\W*$`,
+    "iu",
+  );
 })();
 /**
  * How many doses directions give, each at a time of day of its own ("1 tablet in the morning and 2 tablets at

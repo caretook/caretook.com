@@ -123,6 +123,52 @@ describe("ordinary ways to say how a medicine is taken", () => {
   });
 });
 
+describe("how often alone under a medicine", () => {
+  const under = (how: string) =>
+    read(["Losartan 50 mg", "Once daily", "Metformin 500 mg", how, "Atorvastatin 20 mg", "At bedtime"]);
+
+  it.each([
+    "Nightly every morning",
+    "Once daily twice a day",
+    "Every morning at bedtime",
+    "Twice daily at bedtime",
+    "Weekly every morning",
+    "At bedtime with breakfast",
+    "Every 8 hours daily",
+    "Dos veces al día al acostarse",
+    "Cada mañana al acostarse",
+    "Every other day nightly",
+    "Once a week daily",
+  ])("%j says two things, so no row is sure", (how) => {
+    expect(under(how).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it.each([
+    "BID",
+    "TID",
+    "QHS",
+    "q8h",
+    "2x daily",
+    "1x/day",
+    "QAM",
+    "Once daily",
+    "Twice daily with meals",
+    "Every morning with breakfast",
+    "Every morning and at bedtime",
+    "In the morning and evening",
+    "Once daily at bedtime",
+    "Nightly at bedtime",
+    "Every 6 hours as needed",
+    "Weekly in the morning",
+    "Una vez al día",
+    "Cada noche",
+    "Dos veces al día con comidas",
+    "Every evening with dinner",
+  ])("%j says one, so its row is sure", (how) => {
+    expect(under(how).map(({ doubt }) => !doubt)).toEqual([true, true, true]);
+  });
+});
+
 describe("two known ways to say a dose that can't both be meant", () => {
   it.each([
     "Amoxicillin 250 mg/5 mL - take 5 mL at bedtime, 10 mL at bedtime",
