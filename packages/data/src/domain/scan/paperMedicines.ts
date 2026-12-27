@@ -1650,6 +1650,14 @@ const againTimed = (text: string) =>
     // Two times in what is of later ("peak 1000 2100"): one of them may be the next dose.
     return timed.length > 1 || (MAY_BE_GIVEN.test(folded) && timed.some(({ day }) => day || !later));
   });
+/**
+ * Whether what tells of a medicine prints more times than it says were held or refused: a dose of it was given
+ * then, whatever became of the others. A piece that says so ("9:00 PM held") speaks of one time, not of two.
+ */
+const givenBeside = (texts: readonly string[], times: number) => {
+  const held = texts.flatMap(piecesOf).filter((piece) => notGiven(foldHead(piece)));
+  return times > Math.max(held.filter((piece) => clockTimes(piece) > 0).length, held.length ? 1 : 0);
+};
 /** The moments with a time a record holds so far. */
 const timesOf = ({ first, last, times }: GivenRecord) =>
   [...first, ...last, ...times].filter(({ time }) => time).length;
@@ -1924,7 +1932,11 @@ export function givenMedicines(
             timed.splice(i, 2, { ...moment, time: next.time, ...(next.doubt && { doubt: next.doubt }) });
         });
         record.times.push(...onDay(timed));
-        if (timesOf(record) - had < printedTimes) record.loose = true;
+        if (timesOf(record) - had < printedTimes) {
+          record.loose = true;
+          const said = cells.filter(({ at }) => at?.kind !== "name").map(({ text }) => text);
+          record.unread ||= givenBeside(said, printedTimes) || undefined;
+        }
         continue;
       }
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.
@@ -1985,9 +1997,10 @@ export function givenMedicines(
         else record.times.push(...onDay(moments));
       }
       // Counted as printed, whatever stands between: a time that became no dose makes the row wait.
-      if (timesOf(record) - had < clockTimes(text, given)) {
+      const printedTimes = clockTimes(text, given);
+      if (timesOf(record) - had < printedTimes) {
         record.loose = true;
-        record.unread ||= wasGiven(text) || undefined;
+        record.unread ||= wasGiven(text) || givenBeside([text], printedTimes) || undefined;
       }
     }
     if (adrift) for (const record of doses.slice(before)) record.loose = true;

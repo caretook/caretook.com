@@ -442,6 +442,37 @@ describe("medicines given during the stay", () => {
       expect(rows[0]![0]).toBe(false);
     });
 
+    it("keeps a medicine with one dose given and one held, in a table and a line", () => {
+      const row = (heads: string[], ...cells: string[]) =>
+        rowsOf(
+          paper([
+            [
+              title("Discharge Summary"),
+              p("Patient: Pia Fictional", "Admission Date: 12/14/2026", "Discharge Date: 12/19/2026"),
+              h("Medications given during your stay"),
+              t(heads, cells, ["heparin", "5,000 units", ...cells.slice(2).map(() => "12/18/2026 1400")]),
+            ],
+          ]),
+        )
+          .filter(({ reading }) => reading.values.name === "Ceftriaxone")
+          .map(({ doubt }) => !!doubt);
+      const heads = ["Medication", "Dose", "Given"];
+      for (const when of [
+        "12/18/2026 9:00 AM, 9:00 PM held",
+        "12/18/2026 0900, 2100 held",
+        "12/18/2026 9:00 AM, 12/18/2026 9:00 PM refused",
+      ])
+        expect(row(heads, "ceftriaxone", "1 g", when)).toEqual([true]);
+      expect(row([...heads, "Comments"], "ceftriaxone", "1 g", "12/18/2026 0900", "2100 held")).toEqual([
+        true,
+      ]);
+      expect(read("ceftriaxone 1 g IV 12/18/2026 9:00 AM, 9:00 PM held").map(([sure]) => sure)).toEqual([
+        false,
+      ]);
+      // Never given: no row at all.
+      expect(row(heads, "ceftriaxone", "1 g", "12/18/2026 9:00 PM held")).toEqual([]);
+    });
+
     it("takes the first and the last with nothing between them", () => {
       expect(read("ceftriaxone 2 g IV first 12/18/2026 0900 last 12/19/2026 2100")).toEqual([
         [true, ["2026-12-18T09:00", "2026-12-19T21:00"]],

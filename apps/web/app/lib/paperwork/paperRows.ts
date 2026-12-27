@@ -123,8 +123,9 @@ export function paperActs(
     if (current.length === 1 && !stops(row) && row.told) return { act: "here", id: current[0]!.id };
     const changes = row.values.said === "change";
     if (!stops(row) && !changes) {
-      const alike = current.find((one) => isAlike(row, one));
-      if (alike) return { act: "here", id: alike.id };
+      // Two that fit as well as each other ("Continue metoprolol") are the person's to tell apart.
+      const [alike, other] = current.filter((one) => isAlike(row, one));
+      if (alike && !other) return { act: "here", id: alike.id };
     }
     const [one, another] = current;
     // Another row is the one the group has, at its own strength: this is a second of it ("warfarin 5 mg, 2 mg").

@@ -39,6 +39,17 @@ const ENTRY = {
 /** The plan's rows: Furosemide is new, Lisinopril stops, Acetaminophen changes, Cefazolin was given in the hospital. */
 const [FUROSEMIDE, STOP, CHANGE, CEFAZOLIN, GIVEN] = [0, 1, 2, 4, 5];
 
+/** Another phone's edit, synced down as the `nth` write from now is about to begin. */
+const lands = (db: Db, nth: number, edit: string, params: string[]) => {
+  const write = db.drizzle.transaction.bind(db.drizzle);
+  let begun = 0;
+  vi.spyOn(db.drizzle, "transaction").mockImplementation(async (...args: Parameters<typeof write>) => {
+    begun += 1;
+    if (begun === nth) await db.powersync.execute(edit, params);
+    return write(...args);
+  });
+};
+
 const given = (row: number, medication: PaperPlan["doses"][number]["medication"], occurredAt: string) => ({
   row,
   medication,
@@ -367,6 +378,17 @@ describe("a paper stored before its files, by its title", () => {
     expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08", details: null }]);
   });
 
+  test("a title that lands while the Undo is on its way stays", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    const only = plan({ medications: [], changes: [], links: [], doses: [], tag: null });
+    const result = await savePaper(db, GROUP, only, [], { onto: id });
+    if (!result.ok) throw new Error(result.error);
+    lands(db, 1, "UPDATE timeline_entry SET title = 'Renamed' WHERE id = ?", [id]);
+    expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08" }]);
+  });
+
   test("a day set since the save stays all day at its Undo, never at the old day's hour", async () => {
     const { db } = await device();
     const id = await titled(db);
@@ -475,17 +497,27 @@ describe("undoPaper", () => {
     expect(await medication(db, LISINOPRIL.id)).toMatchObject({ status: "current" });
   });
 
+  test("leaves a stop's reason somebody gave since, and says so", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    // Putting the status back would clear it.
+    await db.powersync.execute("UPDATE medication SET stop_note = 'Made them dizzy' WHERE id = ?", [
+      LISINOPRIL.id,
+    ]);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({
+      ok: true,
+      stays: { medications: ["Lisinopril"] },
+    });
+    expect(await medication(db, LISINOPRIL.id)).toMatchObject({ status: "discontinued" });
+    expect(
+      await db.powersync.getAll("SELECT stop_note FROM medication WHERE id = ?", [LISINOPRIL.id]),
+    ).toEqual([{ stop_note: "Made them dizzy" }]);
+  });
+
   test("leaves a change that lands while the Undo is on its way", async () => {
     const { db } = await device();
     const result = await saved(db);
-    // Synced down after the Undo looked, and before it writes.
-    const write = db.drizzle.transaction.bind(db.drizzle);
-    vi.spyOn(db.drizzle, "transaction").mockImplementation(async (...args) => {
-      await db.powersync.execute("UPDATE medication SET strength = '325 mg' WHERE id = ?", [
-        ACETAMINOPHEN.id,
-      ]);
-      return write(...args);
-    });
+    lands(db, 4, "UPDATE medication SET strength = '325 mg' WHERE id = ?", [ACETAMINOPHEN.id]);
     expect(await undoPaper(db, GROUP, result)).toMatchObject({
       ok: true,
       stays: { medications: ["Acetaminophen"] },

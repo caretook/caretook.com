@@ -94,6 +94,18 @@ describe("the days of a stay", () => {
       paperParts({ lines: ["Discharge Instructions", ...lines].map((text) => ({ text })), barcodes: [] }),
     );
 
+  it("reads a time with its seconds whole, and begins none inside another", () => {
+    const stay = { from: "2026-12-14", to: "2026-12-19" };
+    for (const [words, time] of [
+      ["12/18/2026 9:15:00 PM", "21:15"],
+      ["12/18/2026 11:05:30 p. m.", "23:05"],
+      ["12/18/2026 9:15:00 AM", "09:15"],
+      ["12/18/2026 21:15:00", "21:15"],
+      ["12/18/2026 Time:9:15 PM", "21:15"],
+    ] as const)
+      expect(paperMoments(words, { stay }), words).toEqual([{ day: "2026-12-18", time }]);
+  });
+
   it("reads where the person arrived and left, on one line or two", () => {
     expect(stayOf("Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM")).toEqual({
       came: "21:47",

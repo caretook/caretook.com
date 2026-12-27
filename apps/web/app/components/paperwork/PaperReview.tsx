@@ -239,7 +239,9 @@ export function PaperReview({
       if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
       if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
         return { values, unsure: ["times"] };
-      return { values, unsure: actsOnGroup(act) ? [key] : [] };
+      // Corrected directions whose dose times are only near ask, as the first reading's do.
+      const near = key === "directions" && !!draftOf({ values, unsure: [] }).medication.scheduleNear;
+      return { values, unsure: near || actsOnGroup(act) ? [key] : [] };
     },
   };
 
@@ -727,11 +729,14 @@ export function PaperReview({
               ? t("list.printed", { text: values.nameRead })
               : null;
           if (key !== "directions") return null;
-          const { schedule } = draftOf({ values, unsure: [] }).medication;
+          const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
           const act = homeAct(values, medications, same)?.act;
           // One stopped has no times, and one every so many hours says its first dose in the row's own note.
           if (act === "stop" || act === "addStopped") return null;
-          if (schedule) return t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) });
+          if (schedule)
+            return t(scheduleNear ? "list.scheduleNear" : "list.schedule", {
+              schedule: scheduleText(schedule, passes, null, words),
+            });
           return act === "add" ? t("list.noTimes") : null;
         },
         // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.

@@ -5,10 +5,11 @@ import type {
 } from "@caretook/data/schema";
 import type { PickedPaper } from "../../components/paperwork/PaperFiles";
 import type { Refusal } from "../core/api";
-import type { MedicationRow } from "../medications/medications.sync";
+import type { MedicationRow, SyncTx } from "../medications/medications.sync";
 import type { UndoStays } from "../medications/undoStays";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
+import type { EntryRow } from "../timeline/timeline.sync";
 import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperPlan } from "./paperPlan";
 
@@ -25,6 +26,7 @@ import { discardWaiting } from "../documents/uploadOutbox";
 import {
   claimDoseIds,
   doseRows,
+  liveMedicationIn,
   medicationQuery,
   newMedicationDoseRow,
   newMedicationRows,
@@ -54,7 +56,8 @@ import {
   readIn,
   readRows,
   removeEntry,
-  updateEntry,
+  toLocalTimestamp,
+  toTimelineEntry,
 } from "../timeline/timeline.sync";
 
 // A read paper's save on this device, and its Undo. One save is one local transaction, so the group never
@@ -76,7 +79,7 @@ export type SavedPaper = {
   medications: { row: number; id: string; entry: string | null; tagged: boolean }[];
   /**
    * The medications changed or stopped, by the plan's row: the fields the save changed as they were before
-   * (`prior`) and as it wrote them (`wrote`). One the save left as it was is not here.
+   * (`prior`) and as it wrote them (`wrote`, with what a stop says beside its status). One the save left as it was is not here.
    */
   changes: { row: number; id: string; prior: MedicationUpdateInput; wrote: MedicationUpdateInput }[];
   /** The doses logged, in the plan's order. */
@@ -103,6 +106,9 @@ const changedTwice = refuse("Two rows change that medication. Untick one of them
 const paperGone = refuse("That paper was deleted meanwhile. Save again to add it as a new one.");
 const tagGone = refuse("That tag is gone. It may have been deleted.");
 const noRecipient = refuse("This care group has no care recipient yet");
+
+/** What says why and when a medication stopped: cleared with it as its status goes back to current. */
+const STOP_FIELDS = ["stoppedOn", "stopReason", "stopNote"];
 
 type Judged = PaperPlan["changes"][number]["judged"];
 
@@ -224,6 +230,7 @@ export const savePaper = async (
     id: string;
     judged: Judged;
     prior: MedicationUpdateInput;
+    guarded: string[];
     wrote: MedicationUpdateInput;
     write: NonNullable<Extract<Awaited<ReturnType<typeof planMedicationUpdate>>, { ok: true }>["write"]>;
   }[] = [];
@@ -245,10 +252,9 @@ export const savePaper = async (
     if (!planned.ok) return { ...planned, row };
     if (!planned.write) continue;
     const prior = changedPrior(before, patch) as MedicationUpdateInput;
-    const wrote = Object.fromEntries(
-      Object.keys(prior).map((key) => [key, (patch as Record<string, unknown>)[key]]),
-    ) as MedicationUpdateInput;
-    changes.push({ row, id, judged, prior, wrote, write: planned.write });
+    // Putting the status back clears why and when it stopped: those too must still be as this save left them.
+    const guarded = [...Object.keys(prior), ...("status" in prior ? STOP_FIELDS : [])];
+    changes.push({ row, id, judged, prior, guarded, wrote: {}, write: planned.write });
   }
 
   const now = nowTimestamp();
@@ -329,6 +335,8 @@ export const savePaper = async (
         if (!stored || stored.deletedAt || !asJudged(stored, change.judged))
           throw new ChangedMeanwhile(change.row);
         await change.write(tx);
+        const after = (await liveMedicationIn(tx, change.id)) as Record<string, unknown> | null;
+        change.wrote = Object.fromEntries(change.guarded.map((key) => [key, after?.[key] ?? null]));
       }
       if (before) {
         const { title, occurredAt, timeZone, allDay, details, updatedAt, updatedBy } = entry;
@@ -401,6 +409,37 @@ export const savePaper = async (
   };
 };
 
+/** A live entry's fields that a paper's save writes, read inside a write. */
+const entryIn = async (tx: SyncTx, id: string) => {
+  const [row] = await readIn<EntryRow>(tx, {
+    sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
+    params: [id],
+  });
+  const entry = row && toTimelineEntry(row);
+  return entry ? fieldsOf(entry) : null;
+};
+
+/**
+ * The one way an Undo here puts a record back: read (`read`) and judged in the transaction that writes it, so an
+ * edit that a sync brings in at any moment before is somebody's, and stays. `same`: whether a field still is as
+ * the save wrote it (`wrote`). False: gone, or left as it is.
+ */
+const putBack = (
+  db: SyncDb,
+  wrote: object,
+  read: (tx: SyncTx) => Promise<object | null>,
+  write: (tx: SyncTx, same: (key: string) => boolean) => Promise<boolean>,
+): Promise<boolean> =>
+  db.drizzle.transaction(async (tx) => {
+    const now = await read(tx);
+    return (
+      !!now &&
+      write(tx, (key) =>
+        sameValue((now as Record<string, unknown>)[key], (wrote as Record<string, unknown>)[key]),
+      )
+    );
+  });
+
 /**
  * Undo `savePaper`, as one action, taking back exactly what it wrote (`saved`):
  * 1. its files still waiting to upload are dropped; its doses go, each with its tag link (a dose is always
@@ -447,21 +486,18 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     const now = await liveMedication(db, groupId, id);
     if (!now) continue;
     const planned = await planMedicationUpdate(db, id, prior);
-    // Judged on the row the write goes over: an edit that a sync brought in meanwhile is somebody's, and stays.
     const back =
       planned.ok &&
-      (await db.drizzle.transaction(async (tx) => {
-        const [row] = await readIn<MedicationRow>(tx, medicationQuery(id));
-        const stored = row ? toMedication(row) : null;
-        const asWritten =
-          !!stored &&
-          !stored.deletedAt &&
-          Object.keys(prior).every((key) =>
-            sameValue((stored as Record<string, unknown>)[key], (wrote as Record<string, unknown>)[key]),
-          );
-        if (asWritten) await planned.write?.(tx);
-        return asWritten;
-      }));
+      (await putBack(
+        db,
+        wrote,
+        (tx) => liveMedicationIn(tx, id),
+        async (tx, same) => {
+          if (!Object.keys(wrote).every(same)) return false;
+          await planned.write?.(tx);
+          return true;
+        },
+      ));
     if (!back) left.push(now.name);
   }
 
@@ -487,22 +523,40 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   }
 
   if (saved.onto) {
-    const now = await existingEntry(db, saved.entry);
+    const { entry } = saved;
     const { prior, wrote } = saved.onto;
-    // A field somebody changed since is left as they put it.
-    const same = (key: string) =>
-      !!now && sameValue(fieldsOf(now)[key as keyof PaperFields], wrote[key as keyof PaperFields]);
-    // Its day and its time are one: a new day never gets the old one's clock.
-    const day = ["occurredAt", "timeZone", "allDay"];
-    const back = Object.fromEntries(
-      Object.entries(changedPrior(prior, wrote)).filter(([key]) =>
-        day.includes(key) ? day.every(same) : same(key),
-      ),
+    const [now, group] = [await existingEntry(db, entry), await groupFor(db, groupId)];
+    if (now && !canChangeEntry({ role: group?.role, userId: db.userId, entry: now }))
+      return forbidden as Refusal;
+    await putBack(
+      db,
+      wrote,
+      (tx) => entryIn(tx, entry),
+      async (tx, same) => {
+        // Its day and its time are one: a new day never gets the old one's clock.
+        const day = ["occurredAt", "timeZone", "allDay"];
+        const back = Object.fromEntries(
+          // A field somebody changed since is left as they put it.
+          Object.entries(changedPrior(prior, wrote)).filter(([key]) =>
+            day.includes(key) ? day.every(same) : same(key),
+          ),
+        ) as PaperFields;
+        if (!Object.keys(back).length) return false;
+        const { occurredAt, allDay, details, ...rest } = back;
+        await tx
+          .update(timelineEntries)
+          .set({
+            ...rest,
+            ...(occurredAt && { occurredAt: toLocalTimestamp(occurredAt) }),
+            ...(allDay !== undefined && { allDay: allDay ? 1 : 0 }),
+            ...(details !== undefined && { details: details && JSON.stringify(details) }),
+            updatedAt: nowTimestamp(),
+            updatedBy: db.userId,
+          })
+          .where(eq(timelineEntries.id, entry));
+        return true;
+      },
     );
-    if (Object.keys(back).length) {
-      const put = await updateEntry(db, saved.entry, back);
-      if (!put.ok) return put;
-    }
   } else {
     const removed = await removeEntry(db, saved.entry);
     if (!removed.ok) return removed;

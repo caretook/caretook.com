@@ -169,6 +169,16 @@ describe("paperActs", () => {
     expect(paperActs(row, zoloft, undefined, sameMedicine)).toMatchObject([{ act: "stop", id: "zoloft" }]);
   });
 
+  it("asks which of two medications a row that fits both means, and takes the one it fits alone", () => {
+    const two = [medication("low", "Metoprolol", "25 mg"), medication("high", "Metoprolol", "50 mg")];
+    const row = (strength?: string) => ({
+      values: { part: "home", name: "Metoprolol", said: "continue", ...(strength && { strength }) } as const,
+      source: "",
+    });
+    expect(paperActs([row()], two)).toEqual([{ act: "pick", ids: ["low", "high"] }]);
+    expect(paperActs([row("50 mg")], two)).toEqual([{ act: "here", id: "high" }]);
+  });
+
   describe("two forms of one medicine", () => {
     const { sameMedicine } = medicationReaders({
       labelWords: { label: (key) => key, value: (_key, value) => value },

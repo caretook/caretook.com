@@ -66,11 +66,13 @@ function yearIn(month: number, day: number, stay: PaperStay | undefined): number
   return fits.length === 1 ? fits[0] : undefined;
 }
 
-const TIME_12 = /\b(\d{1,2})(?:[:.h](\d{2}))?\s*([ap])\.?\s?m\b\.?|\b(\d{1,2}):(\d{2})\s*([ap])\b\.?/iu;
+/** With its seconds, if printed ("9:15:00 PM"), and never begun inside another time (that one's "15:00 PM"). */
+const TIME_12 =
+  /(?<![\p{L}\d]|\d[:.h])(\d{1,2})(?:[:.h](\d{2})(?::\d{2})?)?\s*([ap])\.?\s?m\b\.?|(?<![\p{L}\d]|\d[:.h])(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\b\.?/iu;
 /** The half of the day said in words after a time ("9:15 de la noche", "12:00 midnight"). */
 const HALF_SAID =
   /^\s*(?:h(?:rs?|oras)?\.?\s*)?(?:(?:de|en|por|in|at)\s+(?:la\s+|the\s+)?)?(tarde|noche|afternoon|evening|night|midnight|medianoche|noon|mediod[ií]a)\b/iu;
-const TIME_24 = /\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/u;
+const TIME_24 = /(?<![\p{L}\d]|\d[:.h])([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/u;
 /** What stands in the place of a date or a time already read. */
 const READ = "\u0001";
 const NO_UNIT = `(?!\\s?(?:${STRENGTH_UNITS}|ml|cc|%|tab|cap|puff|drop|gota)(?!\\p{L}))(?!\\s?%)`;
