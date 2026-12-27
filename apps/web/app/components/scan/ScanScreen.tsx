@@ -444,15 +444,37 @@ function Screen<Kind extends string>({
     hold,
   );
   if (row.hold !== hold) setHold(row.hold);
-  // By the message that names it, or over what a photo gave, never in the row: only while the camera isn't on.
-  const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
+  const fromTheStart = () => {
+    setHold(null);
+    scan.startOver();
+  };
+  // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
+  // a field is read; else by the message that names it, or over what a photo gave.
+  const emptying = running && has && !busy && !shooting && (
     <Button
-      className="min-h-11"
+      variant="ghost"
+      // No taller a line for it: a short phone's ten fields need the room.
+      className="text-primary -my-2 ml-auto min-h-10"
+      data-scan-start-over=""
       onClick={() => {
-        setHold(null);
-        scan.startOver();
+        fromTheStart();
+        // It goes with what it emptied: the focus goes where Keep scanning puts it.
+        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
       }}
     >
+      {t("startOver")}
+    </Button>
+  );
+  const counted = emptying ? (
+    <div className="flex items-center gap-2">
+      {status}
+      {emptying}
+    </div>
+  ) : (
+    status
+  );
+  const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
+    <Button className="min-h-11" onClick={fromTheStart}>
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -852,7 +874,7 @@ function Screen<Kind extends string>({
                   ? note.kind === "read" || note.kind === "looking"
                     ? null
                     : status
-                  : status}
+                  : counted}
               {startOver}
               {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
               {!sorts && another && scan.taken && saidHere(t("another.taken"))}

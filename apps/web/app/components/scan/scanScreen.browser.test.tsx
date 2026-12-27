@@ -168,7 +168,6 @@ describe("the camera", () => {
     // The bottle turned away: Done stays where it is, and nothing else is offered beside it.
     capture.show();
     expect(primary()).toBe("done");
-    expect(button("Start over").query()).toBeNull();
     await button("Cancel").click();
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
@@ -397,6 +396,22 @@ describe("the cue to turn it on", () => {
   };
   const cue = () => document.querySelector("[data-scan-cue]")?.getAttribute("data-scan-cue");
   const NUMBER_ONLY = { lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) };
+
+  test("Start over empties what was read while the camera runs, and reads on from what is in view", async () => {
+    const { drafts } = await open();
+    await expect.poll(() => capture.running).toBe(true);
+    // Nothing read, nothing to empty.
+    expect(button("Start over").query()).toBeNull();
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    // Another thing in view, which says one of the two: the other one's value goes with Start over.
+    capture.show(NUMBER_ONLY);
+    await button("Start over").click();
+    await expect.poll(() => ticked().length).toBe(1);
+    expect(capture.starts).toBe(1);
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+  });
   // A stand-in clock: the cue waits seconds of the scanner's own time (`performance.now`), which each look at
   // it here moves on by one, so no test waits them out.
   let ahead = 0;
