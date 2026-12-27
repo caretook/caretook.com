@@ -548,15 +548,23 @@ const isOfItsDay = (
 const answeredIn = (slots: readonly DoseSlot[]) =>
   slots.flatMap((slot) => (slot.dose ? [{ slot, doseMs: msOf(slot.dose.occurredAt) }] : []));
 
-/** The clock times a pass was moved from since yesterday began: last night's round may have been at one. */
+/**
+ * The clock times a pass was moved from since yesterday began: last night's
+ * round may have been at one. None once today's round has come (moved past
+ * midnight, 23:30 to 00:30): that one is the round, given or not, and
+ * yesterday's at the new time was never due.
+ */
 const movedFrom = (due: DueDoses, passId: string, changes: DueDosesInput["changes"] = []) => {
+  const nowMs = msOf(due.now);
+  const hasCome = due.slots.some((s) => s.passId === passId && !isIntervalPassSlot(s) && msOf(s.at) <= nowMs);
+  if (hasCome) return [];
   const fromMs = startOfDay(addDays(due.day, -1), due.timeZone).getTime();
   return changes.flatMap(({ occurredAt, details }) => {
     const moved = details as
       { change?: unknown; passId?: unknown; beforeTime?: unknown; beforeTiming?: unknown } | null | undefined;
     const isOurs = moved?.change === "passMoved" && moved.passId === passId && !moved.beforeTiming;
     const ms = msOf(occurredAt);
-    return isOurs && typeof moved.beforeTime === "string" && ms >= fromMs && ms <= msOf(due.now)
+    return isOurs && typeof moved.beforeTime === "string" && ms >= fromMs && ms <= nowMs
       ? [moved.beforeTime]
       : [];
   });

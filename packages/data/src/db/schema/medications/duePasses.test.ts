@@ -1499,6 +1499,17 @@ describe("a Med time given after midnight or late in the evening", () => {
     },
   );
 
+  it("moved past midnight, 23:30 to 00:30: the one round is given once, never yesterday's too", () => {
+    const world = { was: "23:30", time: "00:30", movedAt: "2026-11-18T23:50:00Z" };
+    const byName = (now: string, doses: DueDose[]) =>
+      givenByName(inputAt(now, { ...world, doses }), [passAt("00:30")], EVENING).writes;
+    const given = dose("a", "2026-11-18T23:35:00Z", { passId: EVENING, scheduledFor: "23:30" });
+    expect(byName("2026-11-19T04:30:00Z", [given])).toEqual([]);
+    const first = pressed("2026-11-19T04:30:00Z", world);
+    expect(first.days).toEqual(["2026-11-19"]);
+    expect(byName("2026-11-19T04:31:00Z", first.doses)).toEqual([]);
+  });
+
   it("moved the day before yesterday: 16:00 is today's, as without a move", () => {
     const world = { was: "20:00", time: "16:00", movedAt: "2026-11-17T10:00:00Z" };
     expect(pressed("2026-11-19T00:45:00Z", world).days).toEqual(["2026-11-19"]);
