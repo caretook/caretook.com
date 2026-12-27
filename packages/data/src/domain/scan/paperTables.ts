@@ -85,7 +85,12 @@ export function medicineTable(row: PageRow, within?: string): "homeMedicines" | 
   // Among what was given only a table that says how to take each, and no time of any, is another list.
   const times = kinds.some((kind) => kind === "given" || kind === "time" || kind === "when");
   if (within === "given" && (times || !kinds.includes("how"))) return null;
-  if (kinds.includes("given") && !kinds.includes("action")) return "given";
+  // The day to start and the day to stop, beside how to take it, are a list's: nobody gave it then.
+  const span = columns
+    .filter(({ kind }) => kind === "given")
+    .every(({ head }) => /^(?:start|stop)\b/.test(head));
+  if (kinds.includes("given") && !kinds.includes("action") && !(span && kinds.includes("how")))
+    return "given";
   // An amount and a time and no word of how to take it: a dose somebody gave.
   if (
     kinds.includes("time") &&
@@ -99,10 +104,17 @@ const ORDER_START =
   /^(?:order )?(?:start(?:ed)?|begin|began|inicio|fecha de inicio)(?: (?:date|time|date time|date and time|on))?$/;
 const ORDER_END =
   /^(?:order )?(?:stop(?:ped)?|end(?:ed)?|discontinued|fin|fecha de fin|suspendid[oa])(?: (?:date|time|date time|date and time|on))?$/;
-/** Whether a row heads a table of orders: each with when it began and when it ended. */
+/** How to take each, said to the one who takes it: a list for home may print its days too. */
+const TO_TAKE =
+  /^(?:directions?|instructions?|how to (?:take|use)(?: it)?|sig|indicaciones|instrucciones|como tomar(?:lo|la)?)$/;
+/** Whether a row heads a table of orders: each with when it began and when it ended, and no way to take it. */
 export const headsOrders = (row: PageRow): boolean => {
   const heads = row.cells.map((cell) => foldHead(cell.text));
-  return heads.some((head) => ORDER_START.test(head)) && heads.some((head) => ORDER_END.test(head));
+  return (
+    heads.some((head) => ORDER_START.test(head)) &&
+    heads.some((head) => ORDER_END.test(head)) &&
+    !heads.some((head) => TO_TAKE.test(head))
+  );
 };
 
 /** Put where a row's choices were printed and none or several are ticked: nobody knows what it says to do. */

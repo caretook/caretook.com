@@ -1,3 +1,4 @@
+import type { PaperField, ScanRow } from "@caretook/data/domain";
 import type { PaperContext, PaperPlan, PaperTicked } from "./paperPlan";
 import type { PaperMedication } from "./paperRows";
 
@@ -11,7 +12,9 @@ import {
 } from "@caretook/data/domain";
 import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
+import { checkRows } from "./paperCheck";
 import { planPaper } from "./paperPlan";
+import { medicationReaders } from "../medications/medicationReaders";
 import { paperActs } from "./paperRows";
 
 // The acts of a paper's rows and the plan of its save, over the made-up papers. Nobody here is real.
@@ -142,12 +145,39 @@ describe("paperActs", () => {
     });
   });
 
+  it("knows a brand the group has for the generic the paper says", () => {
+    const row = [{ values: { part: "home", name: "Sertraline", said: "stop" } as const, source: "" }];
+    const zoloft = [medication("zoloft", "Zoloft", "50 mg")];
+    const { sameMedicine } = medicationReaders({
+      labelWords: { label: (key) => key, value: (_key, value) => value },
+      names: drugNames([...PAPER_DRUGS, "Sertraline (Zoloft)"]),
+      passes: [],
+    });
+    expect(paperActs(row, zoloft, undefined, sameMedicine)).toMatchObject([{ act: "stop", id: "zoloft" }]);
+  });
+
   it("never offers a medicine the paper stops as a current one", () => {
     const { acts, named } = read("DischargeTable");
     expect(acts[named("Lisinopril").key]).toEqual({ act: "addStopped" });
     // The paper stops the one the group has: its hospital doses go on it, and it doesn't go on at home.
     const stopping = read("AltaHospital", [medication("furosemide", "Furosemide (Lasix)", "40 mg")]);
     expect(stopping.acts[stopping.named("Furosemide").key]).toMatchObject({ act: "stop", id: "furosemide" });
+  });
+});
+
+describe("checkRows", () => {
+  it("holds a medicine's hospital doses where its row for home waits for a look", () => {
+    const row = (part: "home" | "given", doubt?: "unsure"): ScanRow<PaperField> => ({
+      reading: { values: { part, name: "Metoprolol" }, unsure: [] },
+      source: part,
+      ...(doubt && { doubt }),
+    });
+    const doubts = (rows: ScanRow<PaperField>[], group: PaperMedication[] = []) =>
+      checkRows(rows, group).map(({ doubt }) => doubt);
+    // Alone they would save it as a stopped medicine.
+    expect(doubts([row("home", "unsure"), row("given")])).toEqual(["unsure", "unsure"]);
+    expect(doubts([row("home"), row("given")])).toEqual([undefined, undefined]);
+    expect(doubts([row("given")])).toEqual([undefined]);
   });
 });
 

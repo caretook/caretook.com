@@ -1,6 +1,6 @@
 import type { ScannedPaperRow } from "@caretook/data/domain";
 import type { MedicationContentInput, MedicationUpdateInput } from "@caretook/data/schema";
-import type { PaperAct, PaperDosing } from "./paperRows";
+import type { PaperAct, PaperDosing, SameMedicine } from "./paperRows";
 
 import { zonedInstant } from "@caretook/data/domain";
 import { MEDICATION_LIMITS, tagKey } from "@caretook/data/schema";
@@ -30,6 +30,8 @@ export type PaperContext = {
   hospitalTag: { name: string; names: readonly string[] } | null;
   /** The note of a medicine's last hospital dose where it is taken at home after, in the person's language. */
   lastDoseNote: string;
+  /** Whether two names are one medicine's (`paperActs`' own). */
+  same?: SameMedicine;
 };
 
 /** A medication of the group, or one this save adds (by the row that adds it: `PaperPlan.medications`). */
@@ -102,7 +104,7 @@ type Hospital = { row: number; name: string; from: PaperTicked[] };
  * paper saved twice doubles nothing.
  */
 export function planPaper(ticked: readonly PaperTicked[], context: PaperContext): PaperPlan {
-  const { timeZone } = context;
+  const { timeZone, same = isSameName } = context;
   const entry = { ...context.paper, timeZone };
   if (!context.canWrite) return { entry, medications: [], changes: [], doses: [], tag: null, links: [] };
 
@@ -149,7 +151,7 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
     if (act.onto !== "new" && "id" in act.onto) ref = act.onto;
     else if (act.onto !== "new" && added.has(act.onto.row)) ref = { row: act.onto.row };
     else {
-      let made = hospital.find((one) => isSameName(one.name, name));
+      let made = hospital.find((one) => same(one.name, name));
       if (!made) hospital.push((made = { row: row.key, name, from: [] }));
       made.from.push(row);
       ref = { row: made.row };

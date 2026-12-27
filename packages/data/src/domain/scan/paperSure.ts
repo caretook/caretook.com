@@ -1,0 +1,198 @@
+import { foldHead } from "./pageColumns";
+import { STRENGTH_UNITS } from "../medications/medicationWords";
+
+// The last word on whether a paper's row may open ticked. The rules before this one find rows; here a row is
+// sure only where the paper positively says so in words all known: a heading that says "for home" or "given",
+// and no word anywhere about the medicine that nobody understood. Unknown words mean a look, never a tick, so
+// a paper no rule has seen asks once too often and never says a wrong thing as if it were certain.
+
+const set = (words: string) => new Set(words.split(/\s+/).filter(Boolean));
+
+/** Words a heading over what to take now may be made of; one more, and nobody knows what it says. */
+const HOME_WORDS = set(
+  `medication medications medicine medicines meds med prescription prescriptions rx drug drugs list lists reconciliation summary schedule plan orders
+   your my the a an these this that following all other new and or of to for at in on with when how what which is are be
+   you should must need needs will can take taking use using home discharge discharged after leave leaving go going get
+   start starting begin beginning continue continuing keep same unchanged change changed changes dose doses current
+   active updated daily regular usual instructions today now sent pharmacy pick up from paper visit stay hospital
+   resume prescribed over counter outpatient routine as often go reported by patient january february march april may june july august
+   september october november december
+   medicamento medicamentos medicina medicinas medicacion receta recetas tratamiento lista plan horario indicaciones
+   su sus mi mis el la los las lo un una estos estas este esta siguientes que de del al a en para con y o cuando como debe usted
+   tomar tome tomando seguir siga sigue continuar continue empezar empiece comenzar comience iniciar inicie cambiar cambie
+   cambios cambiados cambiadas modificados modificadas nuevo nueva nuevos nuevas mismo misma mismos mismas sin dosis casa alta egreso
+   actual actuales diario diarios diaria diarias habitual habituales hoy ambulatorio farmacia domicilio hogar despues salir`,
+);
+/** … and those of which it holds one: medicines, or what to do with them. */
+const HOME_SAYS =
+  /\b(?:medications?|medicines?|meds?|prescriptions?|rx|drugs?|take|taking|home|start|begin|continue|keep|medicamentos?|medicinas?|medicacion|recetas?|tratamiento|tom[ae]r?|tomando|casa|domicilio|siga|seguir|continuar|empiece|empezar|comience|comenzar|inici\w+)\b/;
+/** A list as it is to be from now on, which outranks one that only says what somebody takes. */
+const FROM_NOW =
+  /\b(?:discharge|discharged|after|leav\w+|going|to take|should take|take these|alta|egreso|para tomar)\b/;
+
+const allIn = (words: readonly string[], known: ReadonlySet<string>) =>
+  words.every((word) => known.has(word) || /^\d+$/.test(word));
+
+/**
+ * How plainly a heading says that what stands under it is to be taken: 2, from now on ("Discharge medications");
+ * 1, now ("Your medications"); 0, nobody knows ("Previous medications", "On pause", no heading at all).
+ */
+export function saysHome(heading: string): 0 | 1 | 2 {
+  const folded = foldHead(heading);
+  if (!folded || !HOME_SAYS.test(folded) || !allIn(folded.split(" "), HOME_WORDS)) return 0;
+  return FROM_NOW.test(folded) ? 2 : 1;
+}
+
+/**
+ * Whether a heading of changes says in so many words to take what stands under it, whatever else it says of it
+ * ("CAMBIE la forma de tomar", "Medications you took before admission - KEEP TAKING").
+ */
+export const saysToTake = (heading: string) =>
+  heading
+    .split(/\s[-–—:]\s/)
+    .some((words) =>
+      /^(?:keep|continue|continued (?:med\w*|prescriptions?)|start|begin|resume|change|new|siga|sigue|continue|empiece|comience|inicie|cambie|nuev[oa]s?)\b/.test(
+        foldHead(words),
+      ),
+    ) && !TURNS_OFF.test(foldHead(heading));
+
+/** Words a heading over what was given may be made of. */
+const GIVEN_WORDS = set(
+  `medication medications medicine medicines meds drug drugs treatment treatments injection injections shot shots infusion infusions
+   vaccine vaccines dose doses administration record records summary mar what the your you we i were was have had been did done
+   given gave got received administered provided to by us in at during for on this that these today tonight last past
+   hours hour h hrs days day while here stay visit hospital hospitalization admission emergency department room ed er clinic office
+   urgent care icu unit procedure surgery operation recovery anesthesia sedation dialysis and with inpatient
+   medicamento medicamentos medicina medicinas medicacion dosis tratamiento tratamientos inyeccion inyecciones vacunas
+   administrado administrados administrada administradas administracion registro recibido recibidos recibidas recibio
+   dado dados dadas dimos dieron aplicado aplicados aplicadas aplicamos le les se lo que los las el la su sus durante en de
+   del al por hoy aqui ultimas horas hospitalizacion hospitalaria hospital estancia ingreso internacion urgencias emergencias
+   guardia visita consulta consultorio clinica sala procedimiento cirugia infusion y hicimos usted
+   history final used transfer s`,
+);
+const GIVEN_SAYS =
+  /\b(?:given|gave|got|received|administered|administration|mar|done|did|used|treatments? in|hicimos|administrad[oa]s?|administracion|recibid[oa]s?|recibio|dad[oa]s?|dimos|dieron|aplicad[oa]s?|aplicamos)\b/;
+/** Whether a heading says plainly that what stands under it was given there. */
+export function saysGiven(heading: string): boolean {
+  const folded = foldHead(heading);
+  return GIVEN_SAYS.test(folded) && allIn(folded.split(" "), GIVEN_WORDS);
+}
+/** A heading over doses that are not, or not yet, or not there: whatever its table's columns say. */
+const NOT_THERE =
+  /\b(?:next|schedul\w*|plan\w*|upcoming|future|order(?:s|ed)?|due|home|take|before|prior|arriv\w*|will|brought|proxim[oa]s?|horario|futur[oa]s?|ordenes|ordenad[oa]s?|casa|tomar|antes|previ[oa]s?|llegada|pendientes?)\b/;
+export const saysNotThere = (heading: string) => NOT_THERE.test(foldHead(heading));
+
+// ---------------------------------------------------------------------------
+// What a line says beside a dose
+// ---------------------------------------------------------------------------
+
+const UNIT = new RegExp(`\\d[\\d.,/]*\\s?-?(?:${STRENGTH_UNITS})(?![\\p{L}])(?:/\\S+)?`, "giu");
+/** Words that go with a dose given and say nothing against it. */
+const DOSE_WORDS = set(
+  `given administered done complete completed yes gave received at on the a an of and in by via with over once dose doses
+   first last total final started time date am pm a m p noon midnight h hr hrs hour hours min mins minute minutes
+   iv im po sc sq subq subcut subcutaneous subcutaneously intravenous intravenously intramuscular oral orally mouth
+   topical inhaled nebulized nebulizer sublingual rectal under skin tongue into vein muscle arm left right push bolus infusion drip
+   injection tablet tablets tab tabs capsule capsules cap caps solution suspension syrup patch cream ointment drops spray
+   ec er xr sr dr ir extended release delayed mix premix bag vial each every daily nightly twice three four times day bid tid qid
+   prn needed as q bedtime units unit you were deltoid thigh abdomen for para pain dolor nausea nauseas fever fiebre
+   monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun
+   january february march april may june july august september october november december
+   jan feb mar apr jun jul aug sep sept oct nov dec
+   administrado administrada aplicado aplicada dado dada si completo completa se le dio dimos hora horas fecha el la las los de del
+   y por via boca oral cada dia dias vez veces una dos tres cuatro primera ultima dosis tableta tabletas comprimido comprimidos
+   capsula capsulas inyeccion inyectable bajo piel subcutanea subcutaneo intravenosa intravenoso intramuscular en
+   enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre ene abr ago dic
+   vo unica unico tarde manana mediodia
+   lunes martes miercoles jueves viernes sabado domingo unidad unidades noche diario diaria`,
+);
+/** Who gave it, by name and calling: "by T. Mockridge, MA". */
+const BY_NAME =
+  /\b(?:by|por)\s+(?:\p{Lu}[\p{L}.'’-]*\s+){0,2}\p{Lu}[\p{L}.'’-]*,\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT)\b/gu;
+/**
+ * Whether every word a line or a cell of one giving says is known: the medicine's own (`own`), its amount, its
+ * route, its moments, or that it was given. "Missed", "(0900)" and "2100 H" say something else.
+ */
+export function onlyGiven(text: string, own: string = ""): boolean {
+  if (/\(\s*\d{3,4}\s*\)|\d\s*[*†‡?]|\d\s+H\b/u.test(text)) return false;
+  // From one moment to another: what was given between them, and at the end of it, isn't said.
+  if (/\bdel?\b.*\d.*\bal\b.*\d/iu.test(text)) return false;
+  const mine = new Set(foldHead(own).split(" "));
+  const words = foldHead(text.replace(UNIT, " ").replace(BY_NAME, " ")).split(" ").filter(Boolean);
+  return words.every((word) => {
+    const letters = word.replace(/^\d+|\d+$/g, "");
+    return !letters || mine.has(word) || DOSE_WORDS.has(letters);
+  });
+}
+
+/** Columns whose cells say nothing of whether a dose was given: who gave it, where, what for. */
+export const ASIDE_HEAD =
+  /^(?:(?:given |administered |documented |ordered |entered )?by|nurse|rn|initials|staff|provider|prescriber|site|location|indication|for|used for|what (?:it s|its) for|why given|lot(?: number)?|enfermer[oa]|iniciales|sitio|para que|indicacion|dosis totales|(?:total|number of|no of)? ?doses|treatment|tratamiento|unit|room|order date|documented|charted|recorded)$/;
+
+/** A column of what became of the order, and what it may say of a medicine whose doses are printed as given. */
+export const ORDER_STATE = /^(?:order )?(?:status|action)$/;
+export const ORDER_SAYS = /^(?:continued?|stopped|completed?)$/;
+
+/** A cell or a line that says no dose was given then, in the words a record of doses uses. */
+export const NO_DOSE =
+  /\b(?:missed|skipped|npo|nil by mouth|asleep|sleeping|unavailable|off unit|not (?:done|available|charted|taken|on unit)|unable|cancel(?:l?ed)?|overdue|pending|scheduled|due|to be given|not yet|vomited|spit out|no iv access|pendiente|programad[oa]|ausente|dormid[oa]|cancelad[oa]|atrasad[oa]|perdid[oa]|no (?:dad[oa]|disponible|realizad[oa])|en ayunas)\b|^0(?: (?:units?|mg|ml|unidades))?$/;
+
+/**
+ * A line of one giving without what it says of a later one, or of something else with a time of its own
+ * ("Next at 10:15 PM", "removed 9:00 PM", "Do not take ibuprofen until 3:05 PM"): from such a word to the end of
+ * its clause.
+ */
+const LATER =
+  /[\s([–—-]*\b(?:(?:you )?(?:may|can)\b|ok to|okay to|again|repeat|next|until|do not|don[’']?t|due|removed|remove by|change|trough|peak|level|blood sugar|glucose|observed|(?:se )?puede|pueden|repetir|hasta|pr[oó]xim[oa]|siguiente|no tom[ae]r?|retirad[oa])\b[^.;,)]*(?:[.;,)]|$)/giu;
+export const withoutLater = (text: string) =>
+  text
+    .replace(LATER, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+// ---------------------------------------------------------------------------
+// What else the paper says of a medicine for home
+// ---------------------------------------------------------------------------
+
+/** Words by which a sentence may say not to take a medicine a list has, whatever the rest of it says. */
+const TURNS_OFF =
+  /\b(?:not|no|never|none|nor|without|stop\w*|discontinu\w*|hold|held|holding|paus\w*|quit|avoid\w*|wean\w*|taper\w*|off|longer|until|till|unless|except|skip\w*|finish\w*|complet\w*|end|ended|ends|remov\w*|temporar\w*|allerg\w*|caus\w*|throw|refus\w*|ya|nunca|sin|dej\w+|suspend\w*|evit\w*|retir\w*|quit[eo]\w*|hasta|alergi\w*|termin\w*)\b/;
+/** … and by which it may say another way to take it, or another medicine in its place. */
+const TURNS_HOW =
+  /\b(?:switch\w*|replac\w*|substitut\w*|swap\w*|instead|only|chang\w*|increas\w*|decreas\w*|reduc\w*|rais\w*|lower\w*|half|double|two|three|more|less|adjust\w*|restart\w*|resum\w*|go to|goes|went|up|down|now|cambi\w*|reemplaz\w*|sustitu\w*|solo|solamente|mitad|doble|aument\w*|disminu\w*|baj[eo]\w*|sub[ea]\w*|reduj\w*|ajust\w*|reinici\w*|en lugar|en vez)\b/;
+/** … and the same words where they say that nothing changes. */
+const NO_TURN =
+  /\b(?:(?:no|without|sin) (?:dose )?(?:changes?|cambios?)|not? chang\w+|do not (?:stop|skip|miss|run out)|don t (?:stop|skip|miss)|no (?:deje|suspenda))\b/g;
+/** `told`: the row itself says that the medicine is new or changed, so a sentence that says so too adds nothing. */
+export const mayTurn = (text: string, told = false) => {
+  const folded = foldHead(text).replace(NO_TURN, " ");
+  return TURNS_OFF.test(folded) || (!told && TURNS_HOW.test(folded));
+};
+
+/** What a note may call the person's medicines without their names. */
+const SOME_MEDICINE =
+  "(?:medications?|medicines?|meds|pills?|tablets?|drugs?|nsaids?|blood thinners?|anticoagulants?|diuretics?|water pills?|blood pressure (?:pills?|medicines?)|pain (?:pills?|medicines?)|insulin|these|them|this|medicamentos?|medicinas?|pastillas?|tabletas?|anticoagulantes?|diureticos?|est[ao]s?)";
+/** Words of stopping, said of medicines nobody named ("Do not take any of the medicines below"). */
+const STOPS_SOME = new RegExp(
+  `\\b(?:stop|hold|pause|quit|off|do not (?:take|restart|resume|use|continue)|don t take|not (?:take|taking)|no longer (?:take|need)|deje(?: de tomar)?|dejar(?: de tomar)?|suspenda|suspender|no tom[ea]r?|ya no tom[ea])(?: (?:taking|using|all|any|of|the|your|my|these|following|other|todos?|todas?|los|las|el|la|sus?|siguientes))* ${SOME_MEDICINE}\\b|\\b${SOME_MEDICINE} (?:\\w+ )?(?:is|are|was|were|have been|has been) (?:on hold|stopped|held|paused|discontinued)\\b`,
+);
+/** Whether a note tells to stop medicines it doesn't name, so that any row of the list may be meant. */
+export const stopsSome = (text: string) => STOPS_SOME.test(foldHead(text).replace(NO_TURN, " "));
+
+/** … and one medicine that is off, told without its name: accounted for where a row of the paper is the one. */
+export const stopsOne = (text: string) =>
+  /\b(?:one of (?:your|the) \w+ (?:is|was|has been)|una? de sus \w+ (?:esta|fue|ha sido))\b/.test(
+    foldHead(text),
+  );
+
+/** Lines of running words as sentences: a line goes on from the one over it only where it plainly does. */
+export function sentencesOf(lines: readonly string[]): string[] {
+  const runs: string[] = [];
+  for (const line of lines.map((one) => one.trim()).filter(Boolean)) {
+    const over = runs.at(-1);
+    if (over && !/[.!?:;]$/.test(over) && /^[\p{Ll}(]/u.test(line) && !line.match(UNIT))
+      runs[runs.length - 1] = `${over} ${line}`;
+    else runs.push(line);
+  }
+  return runs.flatMap((run) => run.split(/(?<=[.!?;])\s+(?=[\p{Lu}¿¡])/u));
+}

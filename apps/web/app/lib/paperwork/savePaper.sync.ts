@@ -213,6 +213,9 @@ export const savePaper = async (
   const now = nowTimestamp();
   const doses: (typeof timelineEntries.$inferInsert)[] = [];
   for (const { row, medication, dose } of plan.doses) {
+    // The server takes no dose ahead of now, and by then the rest of the paper would stand without it.
+    const ahead = futureRefusal("dose", dose.occurredAt);
+    if (ahead) return { ...(ahead as Refusal), row };
     if ("id" in medication) {
       const planned = await doseRows(db, groupId, [{ ...dose, medicationId: medication.id }]);
       if (!planned.ok) return { ...planned, row };

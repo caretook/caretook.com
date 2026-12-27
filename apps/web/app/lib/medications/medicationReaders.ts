@@ -17,6 +17,7 @@ import {
   genericOfDrug,
   nearDrug,
   nearestDrugs,
+  medicineKey,
   paperOf,
   paperTarget,
   scanMemo,
@@ -25,6 +26,7 @@ import {
   weighPaper,
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
+import { isSameName } from "./scannedMedications";
 
 /** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
 const remembered = <Answer>(look: (text: string) => Answer) => {
@@ -68,6 +70,8 @@ export function medicationReaders({
   /** The paper's own target, for its check: a row's draft. */
   paperTarget: ScanListTarget<PaperField, ScannedPaperRow>;
   paperOf: (text: ScanText) => PaperRead;
+  /** Whether two names are one medicine's: as written, or a brand and its generic ("Lasix", "furosemide"). */
+  sameMedicine: (one: string | null | undefined, other: string | null | undefined) => boolean;
 } {
   // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
   // near (`nearDrug`), else what was read is shown with the nearest names to pick.
@@ -101,5 +105,8 @@ export function medicationReaders({
     paper: { kind: "paperwork", target: papers, weigh: weighPaper },
     paperTarget: papers,
     paperOf: (text) => paperOf(text, listLists),
+    sameMedicine: (one, other) =>
+      isSameName(one, other) ||
+      (!!one?.trim() && !!other?.trim() && medicineKey(one, genericOf) === medicineKey(other, genericOf)),
   };
 }

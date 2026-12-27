@@ -1,0 +1,125 @@
+import type { TurnedPaper } from "./papersTurned.fixture";
+
+import { describe, expect, it } from "vitest";
+import { paperListsOf } from "./paperLists.fixture";
+import { dosesOf } from "./paperMedicines";
+import { mayTurn, onlyGiven, saysGiven, saysHome, stopsSome, withoutLater } from "./paperSure";
+import { paperOf } from "./paperTarget";
+import { h, p, paper, PAPER_DRUGS, t, title } from "./papers.fixture";
+import { NOT_TAKEN_HEADS, PAPERS_TURNED, TURNED_DRUGS } from "./papersTurned.fixture";
+import { level } from "./scanText";
+
+// What may open ticked: a wrong row ticked is a wrong medicine or a dose nobody gave, saved unseen.
+
+const LISTS = paperListsOf([...PAPER_DRUGS, ...TURNED_DRUGS]);
+
+const sureOf = ({ pages, head, foot }: Pick<TurnedPaper, "pages" | "head" | "foot">) =>
+  paperOf({ lines: level(paper(pages, head, foot)), barcodes: [] }, LISTS)
+    .rows.filter(({ doubt }) => !doubt)
+    .map(({ reading }) => {
+      const { part, said, name, strength, amount, directions } = reading.values;
+      return [part, said, name, strength ?? amount, ...(part === "given" ? dosesOf(reading) : [directions])]
+        .filter(Boolean)
+        .join(" · ");
+    });
+
+describe("the rows that open ticked", () => {
+  it.each(PAPERS_TURNED.map((one) => [one.id, one] as const))("ticks only what is sure on %s", (_, one) => {
+    expect(sureOf(one)).toEqual(one.sure);
+  });
+
+  it.each(NOT_TAKEN_HEADS)("ticks nothing under “%s”", (heading) => {
+    const list = (...rows: string[][]) => t(["Medicine", "Dose", "How to take"], ...rows);
+    const sure = sureOf({
+      pages: [
+        [
+          title("Discharge Instructions"),
+          p("Patient: Pia Fictional", "Admission Date: 12/14/2026", "Discharge Date: 12/19/2026"),
+          h("Medicines to take at home"),
+          list(["carvedilol", "6.25 mg", "1 tablet twice a day"]),
+          h(heading),
+          list(
+            ["losartan", "50 mg", "1 tablet once a day"],
+            ["glipizide", "5 mg", "1 tablet before breakfast"],
+          ),
+        ],
+      ],
+    });
+    expect(sure.filter((row) => /Losartan|Glipizide/.test(row))).toEqual([]);
+  });
+});
+
+describe("a medicine on hold that no name is given for", () => {
+  const paperOn = (...rows: string[][]) => ({
+    pages: [
+      [
+        title("Discharge Instructions"),
+        h("Why you were in the hospital"),
+        p("Your blood pressure ran low, so one of your medicines is on hold."),
+        h("Your medication list"),
+        t(["Medicine", "Dose", "How to take it", "Status"], ...rows),
+      ],
+    ],
+  });
+  const losartan = ["losartan", "50 mg", "1 tablet daily", "Continue"];
+
+  it("leaves the whole list for a look where no row is the one", () => {
+    expect(sureOf(paperOn(losartan))).toEqual([]);
+  });
+
+  it("is accounted for by the row the list stops", () => {
+    expect(sureOf(paperOn(losartan, ["lisinopril", "10 mg", "", "STOPPED"]))).toEqual([
+      "home · continue · Losartan · 50 mg · 1 tablet daily",
+    ]);
+  });
+});
+
+describe("the words of a heading or a line", () => {
+  it.each([
+    ["Discharge medications", 2],
+    ["Your medications", 1],
+    ["Medicinas para tomar en casa", 2],
+    ["Previous medications", 0],
+    ["Medicines on pause", 0],
+    ["", 0],
+  ])("reads “%s” as %i, how plainly it is to be taken", (heading, how) => {
+    expect(saysHome(heading)).toBe(how);
+  });
+
+  it.each([
+    ["Medications given during your stay", true],
+    ["Medicamentos administrados", true],
+    ["Medications to be given at your next visit", false],
+    ["Active orders", false],
+  ])("reads whether “%s” heads doses that were given", (heading, given) => {
+    expect(saysGiven(heading)).toBe(given);
+  });
+
+  it.each([
+    ["40 mg IV given 12/18/2026 9:00 AM by T. Mockridge, RN", true],
+    ["0900 due", false],
+    ["2100 H", false],
+    ["(0900)", false],
+    ["del 09/03/2027 20:00 al 11/03/2027 20:00", false],
+  ])("reads whether “%s” says a dose and nothing else", (text, only) => {
+    expect(onlyGiven(text)).toBe(only);
+  });
+
+  it("leaves out what a line says of a later dose", () => {
+    expect(withoutLater("given 4:15 PM, next at 10:15 PM")).toBe("given 4:15 PM,");
+  });
+
+  it.each([
+    ["Your doctor wants you off this for now", true],
+    ["Losartan: go to 100 mg once a day", true],
+    ["There are no changes to this medicine", false],
+    ["Do not stop this medicine", false],
+  ])("reads whether “%s” may turn a row round", (text, turns) => {
+    expect(mayTurn(text)).toBe(turns);
+  });
+
+  it("finds a stop said of medicines it doesn't name", () => {
+    expect(stopsSome("Do not take any of the medicines below")).toBe(true);
+    expect(stopsSome("Take your medicines with food")).toBe(false);
+  });
+});

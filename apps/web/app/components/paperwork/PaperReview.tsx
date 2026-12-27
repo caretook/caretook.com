@@ -122,6 +122,7 @@ export function PaperReview({
   onCancel: (worked?: boolean) => void;
 } & Pick<ComponentProps<typeof ScanReview<CheckField>>, "step" | "onSkip" | "readAs">) {
   const t = useText(scan);
+  const same = readers.sameMedicine;
   const med = useText(medicationWords);
   const words = useWords();
   const { id: groupId, canWrite, recipient } = useGroup();
@@ -136,7 +137,7 @@ export function PaperReview({
     // A row the app ticked as a new medicine, whose name the group has got since, would change that one now:
     // it waits for the person's look, as it would have from the start.
     kept: keptRows?.map((row) =>
-      row.ticked && !row.own && !row.checked && actsOnGroup(homeAct(row.values, opened.medications))
+      row.ticked && !row.own && !row.checked && actsOnGroup(homeAct(row.values, opened.medications, same))
         ? { ...row, ticked: false, doubt: "unsure" as const, byField: false }
         : row,
     ),
@@ -165,7 +166,7 @@ export function PaperReview({
     setTouched(true);
   };
 
-  const found = canWrite ? checkRows(checked.read?.rows ?? [], medications) : [];
+  const found = canWrite ? checkRows(checked.read?.rows ?? [], medications, same) : [];
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
@@ -202,18 +203,18 @@ export function PaperReview({
 
   const rules: ReviewRules<CheckField> = {
     name: "name",
-    isHere: (values) => (homeAct(values, medications)?.act === "here" ? "here" : false),
+    isHere: (values) => (homeAct(values, medications, same)?.act === "here" ? "here" : false),
     same: (values) => (isGiven(values) ? "" : sameMedication(values)),
     // Which medication of several is meant is answered, never looked away.
     // A moment short of its day or time logs nothing: it is given whole, or taken out.
     holds: (key, values) =>
       key === "which"
-        ? homeAct(values, medications)?.act === "pick"
+        ? homeAct(values, medications, same)?.act === "pick"
         : key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
     // tick, so it waits for their look again.
     edited: (values, key) => {
-      const act = homeAct(values, medications);
+      const act = homeAct(values, medications, same);
       if (act?.act === "pick") return { values, unsure: ["which"] };
       if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
         return { values, unsure: ["times"] };
@@ -272,14 +273,14 @@ export function PaperReview({
   };
   const note = (row: ReviewRow<CheckField>): ReactNode => {
     if (!isGiven(row.values)) {
-      const act = homeAct(row.values, medications);
+      const act = homeAct(row.values, medications, same);
       return act && homeNote(act);
     }
     // Where its doses go hangs on the paper's other rows: those as they opened, with this one as it stands.
     const rows = found.map(({ reading, source }, id) =>
       id === row.id ? { values: row.values, source } : { values: reading.values, source },
     );
-    const act = actsOf(rows, medications)[row.id];
+    const act = actsOf(rows, medications, same)[row.id];
     if (act?.act !== "given") return null;
     const last = act.goesOn && draftOf(row).doses.length > 0;
     const onto = act.onto !== "new" && "id" in act.onto ? titleOf(act.onto.id) : "";
@@ -316,7 +317,7 @@ export function PaperReview({
         );
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
-        const fresh = reviewRows(checkRows(again.read?.rows ?? [], again.medications), rules);
+        const fresh = reviewRows(checkRows(again.read?.rows ?? [], again.medications, same), rules);
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
         gone.current = [...rowsNow.current, ...gone.current].filter(
@@ -415,7 +416,7 @@ export function PaperReview({
           key: "which",
           label: t("paper.which"),
           options: (values) => {
-            const act = homeAct({ ...values, which: undefined }, medications);
+            const act = homeAct({ ...values, which: undefined }, medications, same);
             const ids = act?.act === "pick" ? act.ids : [];
             return medications
               .filter((one) => ids.includes(one.id))
@@ -424,7 +425,7 @@ export function PaperReview({
                 label: [one.title, one.directions].filter(Boolean).join(", "),
               }));
           },
-          shows: (values) => homeAct({ ...values, which: undefined }, medications)?.act === "pick",
+          shows: (values) => homeAct({ ...values, which: undefined }, medications, same)?.act === "pick",
         },
         {
           key: "strength",
@@ -572,7 +573,7 @@ export function PaperReview({
         // What is being read may add rows nobody has seen yet.
         if (reading) return { failed: t("paper.stillReading") };
         const db = getSync();
-        const ticked = tickedOf(rows, all, medications).map(({ key, act, row }) => ({
+        const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
           key,
           act,
           draft: draftOf(row),
@@ -586,6 +587,7 @@ export function PaperReview({
           tags: checked.tags,
           hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
           lastDoseNote: t("paper.lastDose"),
+          same,
         });
         const result = await savePaper(db, groupId, plan, files.current);
         if (!result.ok) {

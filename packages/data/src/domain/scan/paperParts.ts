@@ -158,7 +158,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   ],
   [
     "visit",
-    /^(?:(?:emergency department |emergency room |ed |er |hospital |inpatient |patient )?(?:discharge|after visit|aftercare|after care|visit|encounter|admission)(?: care)? (?:instructions|summary|information|details|paperwork|papers)|(?:doctor s |physician s |provider s |physician |nursing |medical |provider )?orders(?: and requisitions)?|hospital stay|about (?:your |this )?(?:stay|visit)|stay|admission and discharge)$/,
+    /^(?:(?:emergency department |emergency room |ed |er |hospital |inpatient |patient )?(?:discharge|after visit|aftercare|after care|visit|encounter|admission)(?: care)? (?:instructions|summary|information|details|paperwork|papers)|(?:doctor s |physician s |provider s |physician |nursing |medical |provider )?orders(?: and requisitions)?|(?:[a-z]+ )?(?:office|clinic|outpatient|telehealth|video) visit (?:summary|notes?|report)|hospital stay|about (?:your |this )?(?:stay|visit)|stay|admission and discharge)$/,
   ],
   [
     "visit",
@@ -701,5 +701,14 @@ export function weighPaper(text: ScanText): number {
     parts.flatMap((part) => (part.text.lines.length && FAMILY[part.kind] ? [FAMILY[part.kind]!] : [])),
   );
   if (held.size < 2) return letter ? 2 : 0;
+  // A list of medicines with its diagnoses, a lab's report with its next steps and a sheet of a care team's
+  // appointments hold two things too, and are read by the readers that know them. A paper says what it is, tells
+  // what was given or what to do with each medicine, or holds three things and medicines among them.
+  const tells = parts.some(
+    ({ kind, said, text: own }) =>
+      own.lines.length && (kind === "given" || (kind === "medicineChanges" && said)),
+  );
+  const paper = held.has("visit") || tells || (held.size > 2 && held.has("medicines"));
+  if (!paper) return letter ? 2 : 0;
   return ["medicines", "given", "followUp"].some((family) => held.has(family)) ? held.size : 0;
 }

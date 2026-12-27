@@ -10,7 +10,7 @@ export const paperListsOf = (drugs: readonly string[]) => {
     genericOf: (name: string) => genericOfDrug(name, names),
     nearName: (text: string) => nearDrug(text, names),
     passes: [],
-    now: () => new Date("2026-12-23T18:00:00Z"),
+    now: () => new Date("2027-12-23T18:00:00Z"),
   };
 };
 

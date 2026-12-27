@@ -63,7 +63,7 @@ export const PAPER_DRUGS: readonly string[] = [
   "Vancomycin",
 ];
 
-type Item =
+export type Item =
   | { title: string }
   | { h: string }
   | { p: readonly string[] }

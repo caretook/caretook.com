@@ -7,7 +7,7 @@ import type { TagRow } from "../tags/tags.sync";
 import type { PickedPaper } from "../../components/paperwork/PaperFiles";
 import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperStill } from "./readPaper";
-import type { PaperAct, PaperMedication, PaperRow } from "./paperRows";
+import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
@@ -114,13 +114,18 @@ const picksOf = (rows: readonly { values: CheckValues }[]) =>
 export const actsOf = (
   rows: readonly { values: CheckValues; source: string }[],
   medications: readonly PaperMedication[],
-): PaperAct[] => paperActs(rows.map(asPaperRow), medications, picksOf(rows));
+  same?: SameMedicine,
+): PaperAct[] => paperActs(rows.map(asPaperRow), medications, picksOf(rows), same);
 
 /** A home row's act by itself: what the group has decides it, no other row does. */
-export const homeAct = (values: CheckValues, medications: readonly PaperMedication[]): PaperAct | null =>
+export const homeAct = (
+  values: CheckValues,
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): PaperAct | null =>
   values.part === "given"
     ? null
-    : (paperActs([{ values, source: "" }], medications, picksOf([{ values }]))[0] ?? null);
+    : (paperActs([{ values, source: "" }], medications, picksOf([{ values }]), same)[0] ?? null);
 
 /** An act that changes what the group has, or can't yet say which of it: never the app's to tick. */
 export const actsOnGroup = (act: PaperAct | null) =>
@@ -171,12 +176,27 @@ const saidOnce = (found: readonly ScanRow<PaperField>[]) => {
 export function checkRows(
   found: readonly ScanRow<PaperField>[],
   medications: readonly PaperMedication[],
+  same?: SameMedicine,
 ): ScanRow<CheckField>[] {
+  // Its hospital doses alone would save a medicine as stopped that the paper may well say to take at home.
+  const acts = paperActs(
+    found.map(({ reading, source }) => ({ values: reading.values, source })),
+    medications,
+    undefined,
+    same,
+  );
+  const homeOpen = (at: number) => {
+    const act = acts[at];
+    if (act?.act !== "given" || act.onto === "new" || !("row" in act.onto)) return false;
+    const home = found[act.onto.row]!;
+    return !!home.doubt && acts[act.onto.row]?.act === "add";
+  };
   return found
+    .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
     .map(saidOnce(found))
     .map(printedName)
     .map((row): ScanRow<CheckField> => {
-      const act = homeAct(row.reading.values, medications);
+      const act = homeAct(row.reading.values, medications, same);
       if (!actsOnGroup(act)) return row;
       if (act?.act === "pick")
         return {
@@ -213,8 +233,9 @@ export const tickedOf = <Row extends Pick<ReviewRow<CheckField>, "id" | "values"
   ticked: readonly Row[],
   all: readonly Row[],
   medications: readonly PaperMedication[],
+  same?: SameMedicine,
 ) => {
-  const acts = actsOf(all, medications);
+  const acts = actsOf(all, medications, same);
   return ticked.flatMap((row) => {
     const at = all.findIndex((one) => one.id === row.id);
     const act = acts[at];

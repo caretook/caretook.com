@@ -5,7 +5,7 @@ import { LAB_HELDOUT } from "./labHeldout.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { CONTACT_PAGES, MEDICATION_PAGES } from "./pages.fixture";
 import { paperPages, paperParts, weighPaper } from "./paperParts";
-import { PAPERS } from "./papers.fixture";
+import { h, p, paper, PAPERS, t, title } from "./papers.fixture";
 import { PAPERS_REACH } from "./papersReach.fixture";
 import { level } from "./scanText";
 
@@ -84,5 +84,40 @@ describe("how surely a text is a paper", () => {
       .filter((page) => weighPaper(textOf(page.lines)) > 0)
       .map((page) => page.id);
     expect(heavy).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a lab's report with a diagnosis and next steps",
+      [
+        title("Laboratory Report"),
+        t(["Test", "Result", "Reference"], ["Potassium", "4.1 mmol/L", "3.5-5.1"]),
+        h("Diagnosis"),
+        p("Heart failure"),
+        h("Next Steps"),
+        p("Repeat the test in 2 weeks."),
+      ],
+    ],
+    [
+      "a care team's sheet with appointments",
+      [
+        title("Care Team"),
+        t(["Name", "Role", "Phone"], ["Dana Fictional, MD", "Cardiology", "312-555-0101"]),
+        h("Appointments"),
+        p("Dana Fictional, MD 1/4/2027 9:00 AM"),
+      ],
+    ],
+    [
+      "a medication list with its diagnoses",
+      [
+        title("Medication List"),
+        h("Medications"),
+        t(["Medicine", "Dose", "How to take"], ["losartan", "50 mg", "1 tablet daily"]),
+        h("Diagnoses"),
+        p("High blood pressure"),
+      ],
+    ],
+  ])("leaves %s to the reader that knows it", (_, items) => {
+    expect(weighPaper(textOf(paper([items])))).toBe(0);
   });
 });

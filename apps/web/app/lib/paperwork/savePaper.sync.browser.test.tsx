@@ -200,6 +200,13 @@ describe("savePaper", () => {
     expect(await queued(db)).toEqual([]);
   });
 
+  test("a dose still to come is refused on its row, with nothing written", async () => {
+    const { db } = await device();
+    const doses = [given(GIVEN, { id: METFORMIN.id }, "2099-06-06T16:00:00.000Z")];
+    expect(await savePaper(db, GROUP, plan({ doses }))).toMatchObject({ ok: false, row: GIVEN });
+    expect(await queued(db)).toEqual([]);
+  });
+
   test("a medication changed since its row was judged stops the save on that row", async () => {
     const { db } = await device();
     // Another caregiver's edit, as a sync brings it in after the paper was read.
