@@ -19,7 +19,14 @@ import { zonedIso } from "../time";
 import { DAY_MS, entriesBetween, LIST_PAGE_MAX } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds, idSuffix } from "./textIds";
-import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, startOfDay } from "@caretook/data/domain";
+import {
+  addDays,
+  dateTimeFormat,
+  dayInZone,
+  dueFeedWindow,
+  isDueFeedMedication,
+  startOfDay,
+} from "@caretook/data/domain";
 
 /** `past_doses` reads this many days by default (ending today), and at most MAX. */
 export const PAST_DOSES_DEFAULT_DAYS = 7;
@@ -54,7 +61,7 @@ const input = z.object({
 
 /** "Friday", for a "YYYY-MM-DD" day. */
 const weekdayOf = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  dateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 /** Whole days from `a` to `b`, both "YYYY-MM-DD". */
 const daysBetween = (a: string, b: string) =>

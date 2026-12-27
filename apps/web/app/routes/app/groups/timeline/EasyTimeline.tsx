@@ -4,6 +4,7 @@ import type { EasyModeState } from "~/lib/assistant/useEasyMode";
 import type { TimelineData } from "./useTimelineData";
 import type { TimelineEntryListFilters } from "./TimelineEntryList";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { isManagerRole } from "@caretook/data/permissions";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { Page, TITLE_PAGE } from "~/components/ui";
@@ -21,7 +22,7 @@ import { EASY_BLOCK } from "./layout";
 
 /** "Thursday, November 19": today, the page's title, so it starts with a capital in every language. */
 export const easyTodayText = (now: Date, locale?: string) => {
-  const text = now.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
+  const text = dateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric" }).format(now);
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 };
 

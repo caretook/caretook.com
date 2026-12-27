@@ -245,6 +245,16 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         expiresIn: LINK_SECONDS,
       };
     },
+    "documents.previewLinks": (input: unknown) => {
+      installFileStore(store);
+      const previews = (input as { ids: string[] }).ids.flatMap((id) => {
+        const found = visible({ id });
+        return found?.state === "ready" && found.previewKey && !found.deletedAt
+          ? [{ id, previewUrl: `${STORE_ORIGIN}/${found.previewKey}` }]
+          : [];
+      });
+      return { previews, expiresIn: LINK_SECONDS };
+    },
     "documents.begin": (input: unknown) => {
       installFileStore(store);
       const v = input as Input &
@@ -429,7 +439,7 @@ const owns = (store: DocumentStore, key: string) =>
  * Answer the links' PUT and GET from the store's objects, in front of the
  * device's own fetch (until the device closes and puts it back). Once per
  * device and store: the calls that hand out links do it, so it is in place
- * before any link is used. A test can end with a preview's `links` call still
+ * before any link is used. A test can end with a preview's `previewLinks` call still
  * on its way, whose answer then puts that test's store in front of the next
  * device: each store takes only its own documents' keys, so the next test's
  * uploads still reach theirs.

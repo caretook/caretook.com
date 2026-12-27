@@ -1,3 +1,5 @@
+import { dateTimeFormatOf } from "./dateFormat";
+
 // The wall clock in an IANA time zone. Intl's answer is slow (microseconds an
 // instant, and the due-dose core asks for the same days thousands of times),
 // so a UTC day on which the zone's offset never changes is asked for once and
@@ -5,25 +7,15 @@
 // device runs this too. Off the `domain` index: `zonedDay` is its way in.
 
 // A machine format: en-US only to read its parts, whatever the language.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-const formatterFor = (timeZone: string) => {
-  let formatter = formatters.get(timeZone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    formatters.set(timeZone, formatter);
-  }
-  return formatter;
-};
+const wallFormat = dateTimeFormatOf({
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
 
 export type ZoneParts = {
   /** "YYYY-MM-DD". */
@@ -37,7 +29,7 @@ export type ZoneParts = {
 /** `zoneParts` as Intl gives it, nothing remembered. */
 export const intlZoneParts = (date: Date, timeZone: string): ZoneParts => {
   const parts = Object.fromEntries(
-    formatterFor(timeZone)
+    wallFormat("en-US", timeZone)
       .formatToParts(date)
       .map((p) => [p.type, p.value]),
   );
