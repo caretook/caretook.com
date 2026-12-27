@@ -59,7 +59,7 @@ export function scoreHome(
       misses.push(`wrong ${wrong.join(",")}: want ${JSON.stringify(row)} got ${JSON.stringify(values)}`);
   }
   for (const extra of left) {
-    misses.push(`invented ${JSON.stringify(extra.reading.values)}`);
+    misses.push(`invented ${JSON.stringify(extra.reading.values)} from ${JSON.stringify(extra.source)}`);
     if (
       !extra.doubt &&
       paper.home.some((row) => row.said === "stop" && one(row.name) === one(extra.reading.values.name))

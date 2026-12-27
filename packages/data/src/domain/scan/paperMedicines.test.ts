@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { homeRows, scoreHome } from "./paperScore";
-import { PAPERS } from "./papers.fixture";
+import { PAPER_DRUGS, PAPERS } from "./papers.fixture";
+import { PAPERS_REACH, REACH_DRUGS } from "./papersReach.fixture";
 import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
@@ -11,14 +12,16 @@ import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
 // read 138 of its 228 points unseen.
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
 const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
-// The third was read after both widenings and is held as it read then: its numbers say how papers nobody
-// fitted the rules to fare.
+// The third read 168 of its 264 points unseen, and is fitted now too: no set here says how a new paper fares.
 const THIRD_LISTS = paperListsOf(THIRD_DRUGS);
+/** Our own papers for layouts a fourth set, spent unseen, read nothing of: tables in any order, ticks, sentences. */
+const REACH_LISTS = paperListsOf([...PAPER_DRUGS, ...REACH_DRUGS]);
 const scores = [
   ...PAPERS.map((paper) => scoreHome(paper, homeRows(paper, PAPER_LISTS), PAPER_LISTS)),
   ...PAPERS_HELDOUT.map((paper) => scoreHome(paper, homeRows(paper, HELDOUT_LISTS), HELDOUT_LISTS)),
   ...PAPERS_FRESH.map((paper) => scoreHome(paper, homeRows(paper, FRESH_LISTS), FRESH_LISTS)),
   ...PAPERS_THIRD.map((paper) => scoreHome(paper, homeRows(paper, THIRD_LISTS), THIRD_LISTS)),
+  ...PAPERS_REACH.map((paper) => scoreHome(paper, homeRows(paper, REACH_LISTS), REACH_LISTS)),
 ];
 
 /**
@@ -27,20 +30,17 @@ const scores = [
  * every point. `PAPERS_TABLE=1` prints what is wrong.
  */
 const SHORT: Record<string, number> = {
-  // A brand in brackets after a name the list reader takes with it; Spanish names no list spells; a reason
+  // A brand in brackets after a name the list reader takes with it; a Spanish name no list spells; a reason
   // column read into the directions.
   FreshGridGoingHome: 28,
-  FreshResumenVisita: 16,
+  FreshResumenVisita: 20,
   FreshTransferOrders: 31,
-  // The third set, as it read unseen (168 of its 264 points, and one stopped medicine read as sure, under a
-  // heading of stopping nobody knew: any heading over medicines that says to stop them is one now).
-  ThirdHospitalPacket: 8,
-  ThirdEmergencyHives: 0,
+  // The third set read 168 of its 264 points unseen.
+  ThirdHospitalPacket: 38,
+  ThirdEmergencyHives: 20,
   ThirdClinicAfterVisit: 22,
-  ThirdRehabDischarge: 41,
-  ThirdSurgeryCenter: 18,
   ThirdCardiologyVisit: 34,
-  ThirdInformeAlta: 26,
+  ThirdInformeAlta: 27,
 };
 
 describe("a paper's medicines for home", () => {

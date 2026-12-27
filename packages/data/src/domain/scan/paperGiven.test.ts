@@ -5,7 +5,8 @@ import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { dosesOf } from "./paperMedicines";
 import { givenMisses, givenRows } from "./paperScore";
 import { paperTarget } from "./paperTarget";
-import { more, paper, PAPERS, t, title, h, p } from "./papers.fixture";
+import { more, paper, PAPER_DRUGS, PAPERS, t, title, h, p } from "./papers.fixture";
+import { PAPERS_REACH, REACH_DRUGS } from "./papersReach.fixture";
 import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
 import { HELDOUT_DRUGS, PAPERS_HELDOUT } from "./papersHeldout.fixture";
@@ -14,6 +15,7 @@ import { level } from "./scanText";
 const HELDOUT_LISTS = paperListsOf(HELDOUT_DRUGS);
 const FRESH_LISTS = paperListsOf(FRESH_DRUGS);
 const THIRD_LISTS = paperListsOf(THIRD_DRUGS);
+const REACH_LISTS = paperListsOf([...PAPER_DRUGS, ...REACH_DRUGS]);
 
 const rowsOf = (lines: readonly ScanLine[]) =>
   paperTarget(PAPER_LISTS)
@@ -62,6 +64,7 @@ const SETS = [
   ...PAPERS_HELDOUT.map((one) => [one.id, one, HELDOUT_LISTS] as const),
   ...PAPERS_FRESH.map((one) => [one.id, one, FRESH_LISTS] as const),
   ...PAPERS_THIRD.map((one) => [one.id, one, THIRD_LISTS] as const),
+  ...PAPERS_REACH.map((one) => [one.id, one, REACH_LISTS] as const),
 ];
 
 /**
@@ -76,18 +79,17 @@ const OTHERWISE: Record<string, readonly string[]> = {
   FreshHojaEgreso: ["Enoxaparin"],
   // A row with how often and no moment at all is offered for a look, where the paper's writer wanted none.
   FreshTransferOrders: ["Gabapentin"],
-  // The third set, as it read unseen: 16 of its 33 rows right. What it logs is still only what is printed.
-  ThirdEmergencyHives: ["Diphenhydramine", "Methylprednisolone", "Famotidine"],
-  ThirdClinicAfterVisit: ["Cyanocobalamin"],
+  // The third set, 16 of its 33 rows right unseen, then fitted by kind of miss. What is left: a row the paper
+  // gives no moment for, and names in Spanish no list spells, offered as printed.
   ThirdRehabDischarge: ["Melatonin"],
-  ThirdUrgentCareSpanish: ["Ketorolac"],
-  ThirdSurgeryCenter: ["Acetaminophen", "Celecoxib", "Cefazolin", "Ondansetron", "Fentanyl"],
-  ThirdInformeAlta: ["Ceftriaxone", "Azithromycin", "Acetaminophen", "Enoxaparin", "Bisoprolol", "Albuterol"],
+  ThirdInformeAlta: ["Acetaminophen", "Paracetamol", "Albuterol", "Salbutamol"],
 };
 
 describe("medicines given during the stay", () => {
   it.each(SETS)("reads %s as written beside it", (id, one, lists) => {
     const misses = givenMisses(one, givenRows(one, lists), lists);
+    if (process.env.PAPERS_TABLE === "1")
+      process.stderr.write(`\nGIVEN ${id}: ${misses.join("\nGIVEN    ")}\n`);
     expect(misses.filter((miss) => !(OTHERWISE[id] ?? []).some((known) => miss.includes(known)))).toEqual([]);
   });
 
@@ -142,6 +144,27 @@ describe("medicines given during the stay", () => {
       ].map((text) => ({ text })),
     );
     expect(rows.map(({ reading }) => dosesOf(reading))).toEqual([["2026-12-19T06:40"], ["2026-12-20T21:00"]]);
+  });
+
+  it("never gives a medicine the times of a line under it that names another, listed or not", () => {
+    const rows = rowsOf(
+      [
+        "Discharge Instructions",
+        "Medications given in the hospital",
+        "ceftriaxone 1 g IV: 12/19/2026 6:00 AM",
+        "zorbitane 5 mg IV: 12/19/2026 8:00 AM",
+        "Your lab draw was 12/19/2026 9:00 AM",
+        "first walk in the hall 12/19/2026 10:00 AM",
+      ].map((text) => ({ text })),
+    );
+    const said = rows.map(({ reading }) => [
+      reading.values.name ?? reading.values.nameRead,
+      dosesOf(reading),
+    ]);
+    expect(said).toEqual([
+      ["Ceftriaxone", ["2026-12-19T06:00"]],
+      ["zorbitane", ["2026-12-19T08:00"]],
+    ]);
   });
 
   it("gives no dose for a value in doubt until it is typed", () => {

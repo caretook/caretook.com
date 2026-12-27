@@ -6,18 +6,22 @@ import { LAB_PAGES } from "./labPages.fixture";
 import { CONTACT_PAGES, MEDICATION_PAGES } from "./pages.fixture";
 import { paperPages, paperParts, weighPaper } from "./paperParts";
 import { PAPERS } from "./papers.fixture";
+import { PAPERS_REACH } from "./papersReach.fixture";
 import { level } from "./scanText";
 
 const textOf = (lines: readonly ScanLine[]): ScanText => ({ lines: level(lines), barcodes: [] });
 const said = (text: ScanText) => text.lines.map((line) => line.text.toLowerCase()).join("\n");
 
 describe("a paper's parts", () => {
-  it.each(PAPERS.map((paper) => [paper.id, paper] as const))("parts %s by its headings", (_, paper) => {
-    const parts = paperParts(textOf(paper.lines))
-      .filter((part) => part.heading)
-      .map((part) => `${part.kind}${part.said ? `/${part.said}` : ""}: ${part.heading}`);
-    expect(parts).toEqual(paper.parts);
-  });
+  it.each([...PAPERS, ...PAPERS_REACH].map((paper) => [paper.id, paper] as const))(
+    "parts %s by its headings",
+    (_, paper) => {
+      const parts = paperParts(textOf(paper.lines))
+        .filter((part) => part.heading)
+        .map((part) => `${part.kind}${part.said ? `/${part.said}` : ""}: ${part.heading}`);
+      expect(parts).toEqual(paper.parts);
+    },
+  );
 
   it.each(PAPERS.flatMap((paper) => (paper.leaflet ? [[paper.id, paper] as const] : [])))(
     "keeps %s's leaflet medicines out of every medicine part",
@@ -66,11 +70,14 @@ describe("a paper's parts", () => {
 });
 
 describe("how surely a text is a paper", () => {
-  it.each(PAPERS.map((paper) => [paper.id, paper] as const))("weighs %s", (_, paper) => {
-    const weight = weighPaper(textOf(paper.lines));
-    if (paper.about === "none") expect(weight).toBe(0);
-    else expect(weight).toBeGreaterThan(0);
-  });
+  it.each([...PAPERS, ...PAPERS_REACH].map((paper) => [paper.id, paper] as const))(
+    "weighs %s",
+    (_, paper) => {
+      const weight = weighPaper(textOf(paper.lines));
+      if (paper.about === "none") expect(weight).toBe(0);
+      else expect(weight).toBeGreaterThan(0);
+    },
+  );
 
   it("weighs nothing on a medication list, a page of contacts or a lab report", () => {
     const heavy = [...MEDICATION_PAGES, ...CONTACT_PAGES, ...LAB_PAGES, ...LAB_HELDOUT]

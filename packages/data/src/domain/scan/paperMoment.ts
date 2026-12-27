@@ -192,8 +192,16 @@ export function paperMoments(
     }
     return found;
   };
-  // A time stands after its date; what stands before the first date is a time alone.
-  const before = timesIn(rest.slice(0, dates[0]?.at ?? rest.length)).map((time) => ({ time }));
+  // A time stands after its date; what stands before the first date is a time alone, but for one tied to it by
+  // a word ("at 3:40 PM on 02/18/2027"), where no time follows.
+  const [only] = dates;
+  const ahead = rest.slice(0, only?.at ?? rest.length);
+  if (only?.day && dates.length === 1 && !timesIn(rest.slice(only.at + only.length)).length) {
+    const tied = timeIn(ahead);
+    if (tied && /^[\s,]*(?:on|del?|el)\s+$/iu.test(ahead.slice(tied.at + tied.length)))
+      return [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }];
+  }
+  const before = timesIn(ahead).map((time) => ({ time }));
   return [
     ...before,
     ...dates.flatMap((date, i): PaperMoment[] => {
@@ -219,7 +227,7 @@ const TO = new RegExp(
   `(?:^| )(?:(?:date of |fecha de |fecha y hora de )?(?:discharged?|departed|departure|left|transfer(?:red)?|alta|egreso|salida|traslado)${WHEN})$`,
 );
 const VISIT =
-  /(?:^| )(?:visit date|date of visit|date of service|order date|encounter date|appointment date|date|fecha|fecha de la visita|fecha de la consulta|fecha de la orden)$/;
+  /(?:^| )(?:visit date|date of visit|date of (?:service|surgery|(?:the |your )?procedure)|(?:surgery|procedure|service) date|order date|encounter date|appointment date|date|fecha|fecha de la visita|fecha de la consulta|fecha de la orden|fecha de(?: la| el|l)? (?:cirugia|procedimiento|atencion))$/;
 
 /**
  * The days the paper's stay ran, read from its `visit` part: where it says the person arrived and left, or the
