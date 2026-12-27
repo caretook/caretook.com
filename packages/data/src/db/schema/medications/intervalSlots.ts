@@ -133,14 +133,12 @@ const dueGrid = <D extends IntervalDose>(
  * it. The chain ends at an open one, or past the range.
  */
 const givenChain = <D extends IntervalDose>(
-  startsAt: Date,
-  lastAnswer: D | null,
-  toMs: number,
+  { rule, lastAnswer, to }: IntervalSlotsInput<D>,
   all: readonly D[],
   everyMs: number,
   windowMs: number,
 ): Working<D>[] => {
-  const startMs = startsAt.getTime();
+  const startMs = new Date(rule.startsAt).getTime();
   /** The answer that stands: a given dose too early for the next one replaces a skip or refusal. */
   const standing = (answer: D) =>
     all.find((d) => {
@@ -155,7 +153,7 @@ const givenChain = <D extends IntervalDose>(
   let ms = lastMs >= startMs - windowMs ? lastMs + everyMs : startMs;
   let after = Number.isNaN(lastMs) ? -Infinity : lastMs;
   const chain: Working<D>[] = [];
-  while (ms < toMs) {
+  while (ms < to.getTime()) {
     const dueMs = ms;
     const first = all.find((d) => {
       const doseMs = msOf(d);
@@ -168,20 +166,6 @@ const givenChain = <D extends IntervalDose>(
     ms = after + everyMs;
   }
   return chain;
-};
-
-/**
- * When the dose after these is due (ms), from given: their chain walked from
- * the earliest, so an extra one moves nothing. Null with none.
- */
-export const nextAfterDoses = (doses: readonly IntervalDose[], everyMinutes: number): number | null => {
-  const all = ordered(doses, null);
-  const [first] = all;
-  if (!first || !(everyMinutes > 0)) return null;
-  const everyMs = everyMinutes * MINUTE;
-  const windowMs = intervalWindowMinutes(everyMinutes) * MINUTE;
-  const chain = givenChain(new Date(msOf(first)), null, Number.POSITIVE_INFINITY, all, everyMs, windowMs);
-  return chain.at(-1)!.ms;
 };
 
 /**
@@ -208,7 +192,7 @@ export function intervalSlots<D extends IntervalDose>(input: IntervalSlotsInput<
   const fromDue = rule.from === "due";
   const working = fromDue
     ? dueGrid(input, all, everyMs, windowMs)
-    : givenChain(new Date(startMs), lastAnswer, input.to.getTime(), all, everyMs, windowMs);
+    : givenChain(input, all, everyMs, windowMs);
   const shown = fromDue
     ? working.filter((w) => w.ms >= from.getTime() && w.ms < input.to.getTime())
     : working;

@@ -24,7 +24,7 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
- * `resumed` on one a restart began: its chain may go on from the doses before.
+ * `resumed` on one a restart began: a short stop may have changed nothing.
  */
 export type IntervalSpan = {
   rule: IntervalSchedule;
@@ -230,7 +230,7 @@ export const unreadSchedule = (
  * pass aside too: a deleted interval pass leaves its medications its rule, and
  * their next dose stays when it was.
  */
-const sameRule = (a: IntervalSchedule, b: IntervalSchedule) =>
+export const sameRule = (a: IntervalSchedule, b: IntervalSchedule) =>
   a.everyMinutes === b.everyMinutes && a.from === b.from && Date.parse(a.startsAt) === Date.parse(b.startsAt);
 
 const sameSlot = (a: TimedSlot, b: TimedSlot) => a.time === b.time || (!!a.passId && a.passId === b.passId);
