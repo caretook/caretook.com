@@ -31,6 +31,8 @@ export function saysTwoWays(directions: string): boolean {
   return rates.some((rate, i) => {
     const next = rates[i + 1];
     if (!next || next.perDay === rate.perDay) return false;
+    // "Twice daily, every day", "every 12 hours daily": how often in the day, then on which days.
+    if (rate.perDay > 1 && /^(?:every day|daily)$/.test(said.slice(next.at, next.end))) return false;
     const between = said.slice(rate.end, next.at).trim();
     // "Every day, three times a day" is how people talk: with the comma it says one thing.
     return !between || (between === "," && !said.slice(rate.at, rate.end).startsWith("every d"));

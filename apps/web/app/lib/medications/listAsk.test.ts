@@ -509,6 +509,16 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     "NKDA",
     "Sin alergias conocidas",
     "Asthma and allergy plan for K. Pretendo",
+    "Allergies: No known drug allergies",
+    "ALLERGIES: NO KNOWN ALLERGIES",
+    "No Known Allergies (NKA)",
+    "Allergies: None reported",
+    "No drug allergies reported",
+    "Drug allergies: No known",
+    "Allergies/Intolerances: none",
+    "No allergies on file",
+    "Allergies: Not on file",
+    "Pretendo Allergy Associates",
   ])("%s says there is none, or titles the list: it may be asked about", (line) => {
     expect(question([...LIST, line])).toEqual([line]);
   });
@@ -522,76 +532,33 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
 });
 
 describe("a label of what is bought without a prescription", () => {
-  it.each(["OTC: Tylenol", "Supplements: melatonin", "Vitamins: melatonin", "Sin receta: Tylenol"])(
-    "%s keeps the list's ticks and is offered",
-    (line) => {
-      const rows = read(asking, [...DASHED, line]);
-      expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined, "missed"]);
-    },
-  );
+  it.each([
+    "OTC: Tylenol",
+    "OTC: Tylenol for headaches",
+    "Supplements: melatonin",
+    "Vitamins: melatonin",
+    "Sin receta: Tylenol",
+  ])("%s keeps the list's ticks and is offered", (line) => {
+    const rows = read(asking, [...DASHED, line]);
+    expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined, "missed"]);
+  });
 
-  it.each(["With: aspirin", "Avoid: aspirin", "Not with: aspirin", "OTC: avoid aspirin"])(
-    "%s is no such label: every row waits",
-    (line) => {
-      expect(read(asking, [...DASHED, line]).filter(({ doubt }) => !doubt)).toEqual([]);
-    },
-  );
+  it.each([
+    "With: aspirin",
+    "Avoid: aspirin",
+    "Not with: aspirin",
+    "OTC: avoid aspirin",
+    "OTC: Tylenol took the place of it",
+    "OTC: Tylenol, none of these",
+    "OTC: Tylenol only, nothing else",
+    "Vitamins: melatonin and nothing above",
+    "Tylenol took the place of it",
+  ])("%s is no such label: every row waits", (line) => {
+    expect(read(asking, [...DASHED, line]).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
 
   it("holds a row whose directions end open", () => {
     const rows = read(asking, ["Oxycodone 5 mg - 1 tablet every 6 hours as needed for", "OTC: Tylenol"]);
-    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
-  });
-});
-
-describe("a cut end of some directions", () => {
-  const PAGE = [
-    ["Losartan 50 mg tablet", "Take 1 tablet by mouth every morning"],
-    ["Metformin 500 mg tablet", "Take 1 tablet by mouth twice daily"],
-    ["Sertraline 50 mg tablet", "Take 1 tablet by mouth daily"],
-    ["Amlodipine 5 mg tablet", "Take 1 tablet by mouth daily"],
-  ];
-  const waits = (lines: readonly string[]) =>
-    read(asking, lines)
-      .filter(({ doubt }) => doubt && doubt !== "missed")
-      .map(nameOf);
-  const under = (at: number, end: string, page = PAGE) =>
-    page.flatMap((lines, one) => (one === at ? [...lines, end] : lines));
-
-  it.each(["or codeine", "no aspirin", "or codeine or aspirin"])(
-    "%s holds the medicine over it and the one under it, no other",
-    (end) => {
-      expect(waits(under(0, end))).toEqual(["Losartan", "Metformin"]);
-      // Where two medicines have the same line of directions too.
-      expect(waits(under(2, end))).toEqual(["Sertraline", "Amlodipine"]);
-      expect(waits(under(3, end))).toEqual(["Amlodipine"]);
-    },
-  );
-
-  it.each([
-    "We're done with Lasix",
-    "no more Lasix",
-    "no longer Lasix",
-    "no Glucophage",
-    "or Zoloft",
-    "no Hyzaar",
-    "avoid aspirin while on this list",
-  ])("%s may be of any medicine: every row waits", (line) => {
-    expect(waits(under(3, line))).toHaveLength(4);
-  });
-
-  it("holds every row where the page doesn't prove whose it is", () => {
-    // Over the first medicine, printed twice, and with a medicine printed twice.
-    expect(waits(["or codeine", ...PAGE.flat()])).toHaveLength(4);
-    expect(waits([...under(0, "or codeine"), "or codeine"])).toHaveLength(4);
-    expect(waits([...under(0, "or codeine"), ...PAGE[2]!]).length).toBeGreaterThanOrEqual(4);
-  });
-
-  it("holds every row beside a second column", () => {
-    const lines = under(0, "or codeine").map((text, at) => ({
-      text,
-      box: { x: at > 4 ? 0.55 : 0.05, y: 0.1 + (at > 4 ? at - 5 : at) * 0.03, width: 0.35, height: 0.02 },
-    }));
-    const rows = asking.readRows({ lines, barcodes: [] });
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });

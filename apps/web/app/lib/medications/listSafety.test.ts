@@ -545,9 +545,7 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
             const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
             expect(row.doubt).toBeTruthy();
             expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
-            // Nor does the one under it open, which the line may head.
-            const next = rows.find(({ reading }) => reading.values.name === NAMES[cut + 1]);
-            if (reader === asking && next) expect(next.doubt).toBeTruthy();
+            if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
           }
         }
       });
@@ -616,6 +614,21 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
           expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
           if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
         }
+      });
+
+      it("in two columns set half a line apart, holds the medicine over it in its own", () => {
+        const page: [string, number, number][] = [
+          ["Oxycodone 5 mg - 1 tablet at bedtime", 0.05, 0.2],
+          ["Metformin 500 mg - 1 tablet daily", 0.55, 0.215],
+          [end, 0.05, 0.23],
+        ];
+        const lines = page.map(([text, x, y]) => ({ text, box: { x, y, width: 0.36, height: 0.018 } }));
+        for (const reader of [target, asking])
+          expect(
+            reader
+              .readRows({ lines, barcodes: [] })
+              .find(({ reading }) => reading.values.name === "Oxycodone")!.doubt,
+          ).toBeTruthy();
       });
 
       it.each([0.42, 0.45, 0.5])(

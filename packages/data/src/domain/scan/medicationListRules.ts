@@ -145,10 +145,19 @@ const ALLERGIES = new RegExp(
 );
 /** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season)(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
-const NO_ALLERGY =
-  /^\W*(?:(?:drug\s+|food\s+)?(?:allerg(?:y|ies)|alergias?)\s*[:–—-]?\s*(?:none(?:\s+known)?|no|nkda|nka|ninguna(?:\s+conocida)?)|(?:no|denies(?:\s+any)?)\s+(?:known\s+)?(?:(?:drug|food|medication|medicine|environmental)\s+)?allerg(?:y|ies)|(?:sin|niega)\s+alergias?(?:\s+conocidas?)?)\W*$/i;
+const NO_ALLERGY = (() => {
+  const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
+  const denied = `(?:(?:no|denies(?:\\s+any)?)\\s+(?:known\\s+)?${of}allerg(?:y|ies)|(?:sin|niega)\\s+alergias?(?:\\s+conocidas?)?)`;
+  const none = "(?:none|no(?:\\s+known)?|nkda|nka|not\\s+on\\s+file|ninguna(?:\\s+conocida)?)";
+  const label = `(?:${of}(?:allerg(?:y|ies)|alergias?)(?:\\s*/\\s*intolerances?)?)`;
+  const end = "(?:\\s+(?:known|reported|on\\s+file|\\(?(?:nkda|nka)\\)?))?";
+  return new RegExp(
+    `^\\W*(?:(?:${label}\\s*[:–—-]?\\s*)?(?:${denied}|nkda|nka)|${label}\\s*[:–—-]?\\s*${none})${end}\\W*$`,
+    "i",
+  );
+})();
 /** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
 const speaksAllergy = (line: string) =>
   /allerg|al[eé]rgi/i.test(
@@ -160,43 +169,9 @@ const speaksAllergy = (line: string) =>
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
   /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
-/** How the end of some directions opens, cut from them: "or codeine", "not with aspirin", "no aspirin". */
-const CUT_END =
-  /^\W*(?:or|and|nor|with|without|not with|no|never with|avoid|o|y|ni|con|sin|no con)\s+\p{L}[\p{L}-]*(?:\s+(?:or|and|o|y)\s+\p{L}[\p{L}-]*)?\W*$/iu;
-/**
- * The medicines a cut end may belong to, by their place among `rows`: the one it stands under, and the one that
- * opens right below it. Null where the page doesn't prove that, and any may be meant: two lines side by side (a
- * table, two columns), a line of these printed twice, a line between that isn't the medicine's over it.
- */
-const besideCut = (text: ScanText, sources: readonly (readonly string[])[], cut: string): number[] | null => {
-  if (!CUT_END.test(cut) || saysChange(cut.replace(/^\W*no\b/i, ""))) return null;
-  const lines = text.lines.map((line) => ({ ...line, text: line.text.trim() })).filter((line) => line.text);
-  const boxed = lines.filter(({ box }) => box);
-  if (boxed.length > 0 && boxed.length < lines.length) return null;
-  const sideBySide = boxed.some((one, at) =>
-    boxed.slice(at + 1).some((two) => {
-      if ((one.page ?? 0) !== (two.page ?? 0)) return false;
-      const over = Math.min(one.box!.y + one.box!.height, two.box!.y + two.box!.height);
-      return over - Math.max(one.box!.y, two.box!.y) > 0.3 * Math.min(one.box!.height, two.box!.height);
-    }),
-  );
-  if (sideBySide || new Set(lines.map(({ page }) => page ?? 0)).size > 1) return null;
-  const placeOf = (said: string) => {
-    const places = [...lines.keys()].filter((at) => lines[at]!.text === said);
-    return places.length === 1 ? places[0]! : null;
-  };
-  const at = placeOf(cut);
-  const opens = sources.map((source) => placeOf(source[0]!));
-  if (at === null || opens.some((one) => one === null) || new Set(opens).size < opens.length) return null;
-  const over = opens.reduce<number | null>(
-    (best, one, row) => (one! < at && (best === null || one! > opens[best]!) ? row : best),
-    null,
-  );
-  if (over === null) return null;
-  if (!lines.slice(opens[over]!, at).every((line) => sources[over]!.includes(line.text))) return null;
-  const under = opens.indexOf(at + 1);
-  return under < 0 && at + 1 < lines.length ? null : under < 0 ? [over] : [over, under];
-};
+/** What a medicine is for or when it is taken, ending its line, and nothing that points at another. */
+const REASON_END =
+  /\s+(?:(?:for|para)\s+(?:(?!(?:it|them|that|this|these|those|now|instead|all|eso|esto|ahora)(?![\p{L}]))[\p{L}-]+\s*){1,3}|(?:as needed|if needed|prn|daily|sometimes))\W*$/iu;
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -762,9 +737,9 @@ const FOR_KIN = [
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
-/** Something to eat, opening the line: what is for someone is that ("El pan dulce es para los nietos"). */
+/** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
-  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])/iu;
+  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for(?![\p{L}])|(?<![\p{L}])child(?:ren)?\s+under\s+\d/iu;
 /** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
 const kinOf = (said: string): string | null => {
   const line = said.normalize("NFD").replace(/\p{M}/gu, "");
@@ -991,7 +966,7 @@ const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
-  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)|(?:an)?other|different) (?:patient|person|chart|record|list|name)|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)|(?<!(?:share|shared|sharing) with )(?<!(?:from|see) the )(?:an)?other|different) (?:patient|person|chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1489,42 +1464,39 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   if (!same) offered.clear();
   // An offered line may be the end of some medicine's directions ("not with aspirin"), or speak of any ("We're done
   // with Lasix"). Which one no place on the page tells for sure (a line of directions printed under several, a
-  // table's cell, two columns), so every row waits, the line shown. One that opens with its medicine's name
-  // ("Ibuprofen for headaches", "also gabapentin") is surely no end of directions that end whole.
+  // table's cell, two columns half a line apart), so every row waits, the line shown. One that says no more than
+  // its medicine's name and what it is for ("Ibuprofen for headaches", "also gabapentin") is surely no end of
+  // directions that end whole.
   // So is one under a label of what is bought without a prescription ("OTC: Tylenol"), and under no other
   // ("Avoid: aspirin").
-  const opensNamed = (line: string) => lists.matchName(words(line.replace(NAMED_LEAD, ""))[0] ?? "") !== null;
-  // The end of some directions ("or codeine") is a neighbour's where the page proves its place: only those wait,
-  // and every row where it names a medicine that is, or is in, one of another row's.
+  const opensNamed = (line: string) => {
+    const said = line.replace(NAMED_LEAD, "").replace(REASON_END, "");
+    const isListed = (word: string) => lists.matchName(word) !== null;
+    // The first is a name: "or codeine" is the end of something.
+    return (
+      words(said).every((word, at) => isListed(word) || (at > 0 && /^(?:and|or|y|o)$/.test(word))) &&
+      /\p{L}/u.test(said)
+    );
+  };
   const partsOf = (said: string) => {
     const name = lists.matchName(said);
     return name
       ? [name, lists.genericOf(name) ?? ""].flatMap((one) => medicineKey(one, lists.genericOf).split("-"))
       : [];
   };
-  const sources = page.rows.map(({ source }) => source.split("\n").map((one) => one.trim()));
-  const meantBy = new Map(
-    [...offered].map((line) => {
-      const meant = words(line).flatMap(partsOf).filter(Boolean);
-      const taken = page.rows.some(({ reading: { values } }) => {
-        const own = medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf).split("-");
-        return meant.some((part) =>
-          own.some((one) => one !== "" && (one.includes(part) || part.includes(one))),
-        );
-      });
-      const unnamed = page.rows.some(({ reading }) => !reading.values.name);
-      const near = taken || unnamed || !meant.length ? null : besideCut(text, sources, line);
-      return [line, { taken, near }] as const;
-    }),
-  );
-  const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
-    const whole = endsWhole(row.reading.values.directions ?? "");
-    const lines = [...offered].filter(
-      (line) =>
-        // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
-        !(whole && opensNamed(line) && !meantBy.get(line)?.taken) &&
-        (meantBy.get(line)?.near?.includes(at) ?? true),
+  // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
+  const isOfRow = (line: string) => {
+    const meant = words(line).flatMap(partsOf).filter(Boolean);
+    return page.rows.some(({ reading: { values } }) =>
+      medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf)
+        .split("-")
+        .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
     );
+  };
+  const ownLines = new Set([...offered].filter((line) => opensNamed(line) && !isOfRow(line)));
+  const waiting = page.rows.map((row): ScanRow<ListedField> => {
+    const whole = endsWhole(row.reading.values.directions ?? "");
+    const lines = [...offered].filter((line) => !(whole && ownLines.has(line)));
     if (!lines.length) return row;
     const { byField: _, ...rest } = row;
     return {
