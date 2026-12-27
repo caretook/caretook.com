@@ -32,6 +32,11 @@ export type ReviewRow<Key extends string = string> = {
   unticked?: boolean;
   /** The person opened it and said Done: their look at all of it. */
   checked?: boolean;
+  /**
+   * What its tick means where the group has the entry: `update` changes the one it has, `new` adds a second.
+   * Only the person's own tap sets it; with none, a ticked row is added.
+   */
+  as?: "update" | "new";
 };
 
 /** What a kind of row says of itself. */
@@ -320,6 +325,68 @@ export const tickRow = <Key extends string>(
   );
 
 export const canTick = named;
+
+/**
+ * What keeps a row from being ticked as an update, to be looked at first: the first of the values it would
+ * write (`writes`) that is still in doubt, or its `lines` where they are; null when nothing does.
+ */
+export const updateHeldBy = <Key extends string>(
+  row: ReviewRow<Key>,
+  rules: ReviewRules<Key>,
+  writes: readonly Key[],
+): Key | "lines" | null => {
+  const holds = holdsOf(row, rules);
+  return writes.find((key) => holds.includes(`value:${key}`)) ?? (holds.includes("lines") ? "lines" : null);
+};
+
+/**
+ * The rows with one's tick turned as an update of the entry the group has: the person's own tick. It isn't
+ * ticked while a value it would write, or its lines, are in doubt (`updateHeldBy`): then it only stands as an
+ * update again, unticked. Ticked as an update already, the tick comes off.
+ */
+export const tickUpdate = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+  writes: readonly Key[],
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    if (row.id !== id) return row;
+    const { as: _as, own: _own, ...rest } = row;
+    const off = row.ticked && row.as === "update";
+    if (off || !named(row, rules) || updateHeldBy(row, rules, writes) !== null)
+      return { ...rest, ticked: false, ...(off && { unticked: true }) };
+    return { ...rest, ticked: true, unticked: false, own: true as const, as: "update" as const };
+  });
+
+/** The rows with one ticked as a new entry beside the one the group has: the person's own tick, as `tickRow`'s. */
+export const tickNew = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] =>
+  rows.map((row) =>
+    row.id === id && named(row, rules)
+      ? { ...row, ticked: true, unticked: false, own: true as const, as: "new" as const }
+      : row,
+  );
+
+/**
+ * The rows after any change, and rows kept from an earlier look: one ticked as an update that has none now
+ * (`updates` says whether a row would still change the entry the group has) loses its tick, so an edit never
+ * turns an update into an addition. A row ticked as new stays.
+ */
+export const settleUpdates = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  updates: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean,
+): ReviewRow<Key>[] => {
+  if (!rows.some((row) => row.as === "update" && !updates(row, rows))) return rows as ReviewRow<Key>[];
+  return rows.map((row) => {
+    if (row.as !== "update" || updates(row, rows)) return row;
+    const { as: _as, own: _own, ...rest } = row;
+    return { ...rest, ticked: false };
+  });
+};
 
 /** "Tick all" is there from this many rows to tick: with fewer, the taps are fewer than the reading. */
 export const TICK_ALL_FROM = 5;
