@@ -86,9 +86,11 @@ type TextCapturePlugin = {
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
   step(options: { name: ScanStep }): Promise<void>;
+  light(options: { on: boolean }): Promise<{ on: boolean }>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
+  addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
 };
 
 /** TRY ONLY, dropped before this lands: the scan's own steps, for the try's log. A name from here, never what was read. */
@@ -109,6 +111,34 @@ const loadCapture = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
     TextCapture: registerPlugin<TextCapturePlugin>("TextCapture"),
   })));
+
+/** TRY ONLY: the phone's own light beside the running scan, on or off. Answers whether it is on. */
+export async function setLight(on: boolean): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    return (await (await loadCapture()).TextCapture.light({ on })).on;
+  } catch (error) {
+    // An app with no such call.
+    console.warn("The phone's light didn't answer", errorKind(error));
+    return false;
+  }
+}
+/** TRY ONLY: told when the light goes out by itself (the camera is held, taken or let go). Gives back its end. */
+export function watchLight(told: (on: boolean) => void): () => void {
+  let over = false;
+  let handle: Handle | undefined;
+  if (isNativeApp())
+    loadCapture()
+      .then(({ TextCapture }) => TextCapture.addListener("light", ({ on }) => !over && told(on)))
+      .then(
+        (added) => (over ? void added.remove() : void (handle = added)),
+        (error: unknown) => console.warn("The phone's light isn't heard", errorKind(error)),
+      );
+  return () => {
+    over = true;
+    void handle?.remove();
+  };
+}
 
 const FAILURES: readonly string[] = [
   "cameraDenied",

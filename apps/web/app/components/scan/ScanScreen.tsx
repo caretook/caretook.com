@@ -23,6 +23,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
+import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
@@ -754,6 +755,7 @@ function Screen<Kind extends string>({
             )}
             {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
+            {running && !scan.resting && <ScanLight />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

@@ -50,6 +50,7 @@ export const scan = defineNamespace("scan", {
       photo: "Got it. Show the next one.",
     },
   },
+  light: "Light",
   startOver: "Start over",
   cancel: "Cancel",
   file: "Photo or PDF",

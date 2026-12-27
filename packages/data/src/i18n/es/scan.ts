@@ -47,6 +47,7 @@ export default {
         photo: "Foto tomada. Muestra el siguiente.",
       },
     },
+    light: "Luz",
     startOver: "Reiniciar",
     cancel: "Cancelar",
     file: "Foto o PDF",

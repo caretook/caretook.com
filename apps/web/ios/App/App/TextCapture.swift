@@ -25,7 +25,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "step", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "step", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor weak var host: CaptureHostController? {
@@ -70,6 +71,85 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // MARK: The light (TRY ONLY)
+
+    /// The camera whose light is on. Every way the scanner loses its camera puts it out (`lightOut`).
+    @MainActor private var lit: AVCaptureDevice?
+    private static let lightQueue = DispatchQueue(label: "com.caretook.light")
+
+    /// The phone's own light, on or off, beside the scan: nothing here stops or starts the scanner. Answers whether
+    /// it is on. "light" tells the page when it went out by itself.
+    @objc func light(_ call: CAPPluginCall) {
+        let on = call.getBool("on") == true
+        Task { @MainActor in
+            guard on else {
+                self.lightOut("tapped")
+                return call.resolve(["on": false])
+            }
+            guard let scanner = self.scanner, scanner.isScanning, !self.holding, !self.shooting else {
+                TrySteps.say("light refused: no scan runs")
+                return call.resolve(["on": false])
+            }
+            let (camera, by) = Self.camera(of: scanner)
+            guard let camera, camera.hasTorch, camera.isTorchAvailable else {
+                TrySteps.say("light refused: none by=\(by)")
+                return call.resolve(["on": false])
+            }
+            // Before it is waited for: a stop that comes meanwhile puts it out after it.
+            self.lit = camera
+            let went = await Self.within(.seconds(2), else: false) { await Self.torch(camera, on: true) }
+            TrySteps.say("light on ok=\(went) by=\(by) runs=\(scanner.isScanning)")
+            guard self.lit === camera else { return call.resolve(["on": false]) }
+            if !went { self.lightOut("failed") }
+            call.resolve(["on": went])
+            guard went else { return }
+            try? await Task.sleep(for: .seconds(2))
+            TrySteps.say("light 2 s on: lit=\(camera.isTorchActive) runs=\(self.scanner?.isScanning ?? false)")
+        }
+    }
+
+    @MainActor private func lightOut(_ why: String) {
+        guard let camera = lit else { return }
+        lit = nil
+        TrySteps.say("light off \(why)")
+        Task { _ = await Self.torch(camera, on: false) }
+        notifyListeners("light", data: ["on": false])
+    }
+
+    /// Off the main thread, in turn: the camera may keep whoever asks waiting.
+    private static func torch(_ camera: AVCaptureDevice, on: Bool) async -> Bool {
+        await withCheckedContinuation { said in
+            lightQueue.async {
+                guard (try? camera.lockForConfiguration()) != nil else { return said.resume(returning: false) }
+                defer { camera.unlockForConfiguration() }
+                let mode: AVCaptureDevice.TorchMode = on ? .on : .off
+                guard camera.isTorchModeSupported(mode) else { return said.resume(returning: false) }
+                camera.torchMode = mode
+                said.resume(returning: true)
+            }
+        }
+    }
+
+    /// The camera the scanner itself has. Any other camera's light stops the scanner's picture, developers say
+    /// (developer.apple.com/forums/thread/717017), so it is asked of the scanner's own session where that is found.
+    @MainActor private static func camera(of scanner: DataScannerViewController) -> (AVCaptureDevice?, String) {
+        func session(in layer: CALayer) -> AVCaptureSession? {
+            if let found = (layer as? AVCaptureVideoPreviewLayer)?.session { return found }
+            for one in layer.sublayers ?? [] {
+                if let found = session(in: one) { return found }
+            }
+            return nil
+        }
+        let inputs = session(in: scanner.view.layer)?.inputs ?? []
+        if let own = inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first(where: { $0.hasTorch }) {
+            return (own, "session")
+        }
+        if #available(iOS 17, *), let preferred = AVCaptureDevice.userPreferredCamera, preferred.position == .back {
+            return (preferred, "preferred")
+        }
+        return (AVCaptureDevice.default(for: .video), "default")
+    }
+
     // MARK: The live scanner
 
     /// Answers `ok` once the camera runs, or `failed` with the kind.
@@ -82,6 +162,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let mine = self.turn
             self.holding = false
             TrySteps.say("start")
+            self.lightOut("start")
             self.forget()
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return call.resolve(["failed": "unsupported"])
@@ -179,6 +260,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             TrySteps.say("hold")
             self.gate.drop()
             self.scanner?.stopScanning()
+            self.lightOut("hold")
             call.resolve()
         }
     }
@@ -219,6 +301,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let mine = turn
         host.scanner?.delegate = nil
         host.scanner?.stopScanning()
+        lightOut("a fresh scanner")
         let scanner = newScanner(way.quality, way.languages)
         host.show(scanner)
         defer { TrySteps.say("fresh runs=\(scanner.isScanning)") }
@@ -256,6 +339,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             self.turn += 1
             TrySteps.say("stop")
+            self.lightOut("stop")
             self.way = nil
             self.forget()
             self.host?.removeScanner()
@@ -320,6 +404,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.gate.drop()
             host.scanner?.delegate = nil
             host.scanner?.stopScanning()
+            self.lightOut("our own camera")
             // The app may lie on its side: the photo and the picture shown stand as the screen does.
             let angle: CGFloat
             switch host.view.window?.windowScene?.interfaceOrientation {
@@ -446,6 +531,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private func ended(_ why: String) {
         turn += 1
         TrySteps.say("ended \(why)")
+        lightOut("ended")
         forget()
         notifyListeners("ended", data: ["why": why])
     }

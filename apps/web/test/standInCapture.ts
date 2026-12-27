@@ -36,6 +36,8 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** The phone's own light. */
+  light: false,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
@@ -61,6 +63,7 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      light: false,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
       photos: 0,
@@ -143,8 +146,16 @@ const PLUGIN = {
     return Promise.resolve({ ok: true });
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
-  stop: () => Promise.resolve(void (capture.running = false)),
-  hold: () => Promise.resolve(void (capture.held = true)),
+  stop: () => {
+    capture.light = false;
+    return Promise.resolve(void (capture.running = false));
+  },
+  light: ({ on }: { on: boolean }) =>
+    Promise.resolve({ on: (capture.light = on && capture.running && !capture.held) }),
+  hold: () => {
+    if (capture.light) tell("light", { on: (capture.light = false) });
+    return Promise.resolve(void (capture.held = true));
+  },
   resume: () => {
     capture.held = false;
     // As the phone: with no camera there is nothing to run on, and it says so.
