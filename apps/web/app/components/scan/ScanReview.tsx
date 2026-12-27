@@ -163,9 +163,14 @@ export type ReviewWords<Key extends string> = {
   summary: (values: Partial<Record<Key, string>>) => string;
   /**
    * A line under one of a row's values: what follows from it, said so it is checked with it. `asUpdate`: the
-   * row stands as an update of an entry the group has, which says what it writes in its own lines.
+   * row stands as an update of an entry the group has, which says what it writes in its own lines. `doubt`:
+   * the row's own (`ReviewRow.doubt`), for one the page says was stopped.
    */
-  under?: (key: Key, values: Partial<Record<Key, string>>, asUpdate?: boolean) => string | null;
+  under?: (
+    key: Key,
+    values: Partial<Record<Key, string>>,
+    row: { asUpdate: boolean; doubt: ReviewRow<Key>["doubt"] },
+  ) => string | null;
   /** The badge on a row the group has under the same name, with something else said. */
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
@@ -378,7 +383,7 @@ export const valuesToLook = <Key extends string>(
 /** A printed line no row took that looks like one, offered as a row to add: it asks nothing and is counted nowhere. */
 const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row.doubt === "missed";
 
-/** A foot of three buttons on the narrowest phone: each a little less wide, so they share one row. */
+/** The foot's buttons on the narrowest phone: each a little less wide, so three, or two with long words, share one row. */
 const NARROW = "max-[22rem]:px-2.5";
 
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
@@ -983,6 +988,7 @@ export function ScanReview<Key extends string>({
           words={words}
           one={one}
           held={open}
+          asUpdate={!!drawn && row.as !== "new"}
           tag={tag}
           error={error}
           note={boxed && words.note?.(boxed, boxedRows)}
@@ -1509,12 +1515,12 @@ export function ScanReview<Key extends string>({
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
               {(!(allHere && !chosen.length) || !!saveNone) && !(update && !update.changes.length) && (
-                <Button disabled={saving} className={cards ? NARROW : undefined} onClick={cancel}>
+                <Button disabled={saving} className={NARROW} onClick={cancel}>
                   {t("cancel")}
                 </Button>
               )}
               {onSkip && (
-                <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                <Button disabled={saving} className={NARROW} data-scan-skip="" onClick={skip}>
                   {t("review.skip")}
                 </Button>
               )}
@@ -1542,7 +1548,7 @@ export function ScanReview<Key extends string>({
                   (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
                 }
                 busy={saving}
-                className={cards ? NARROW : undefined}
+                className={NARROW}
                 data-scan-save=""
                 data-scan-update={update?.changes.length ? "" : undefined}
                 onClick={() =>
@@ -1814,7 +1820,9 @@ function ReviewItem<Key extends string>({
   /** One field's line. */
   const line = (field: ReviewField<Key>) => {
     const value = row.values[field.key];
-    const under = value ? words.under?.(field.key, row.values, standing) : null;
+    const under = value
+      ? words.under?.(field.key, row.values, { asUpdate: standing, doubt: row.doubt })
+      : null;
     const heads = field.key === rules.name && !!value;
     return (
       <div key={field.key} data-scan-row-field={field.key}>
@@ -2241,6 +2249,7 @@ function OpenRow<Key extends string>({
   words,
   one,
   held,
+  asUpdate,
   tag,
   error,
   note,
@@ -2249,6 +2258,8 @@ function OpenRow<Key extends string>({
   onBack,
 }: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error" | "note"> & {
   held: Open<Key>;
+  /** It stands as an update of the entry the group has. */
+  asUpdate: boolean;
   onDraft: (key: Key, value: string) => void;
   onDone: () => void;
   onBack: () => void;
@@ -2369,7 +2380,7 @@ function OpenRow<Key extends string>({
             key === rules.name && (one || !canTick(row, rules))
               ? words.picks?.(one ? { ...row, values } : row)
               : null;
-          const under = value ? words.under?.(key, values) : null;
+          const under = value ? words.under?.(key, values, { asUpdate, doubt: row.doubt }) : null;
           const last = at === shown.length - 1;
           return (
             <div key={key} className={`${LINE} items-start`} data-scan-row-field={key}>

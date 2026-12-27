@@ -422,6 +422,37 @@ describe("a paper's check", () => {
     ]);
   });
 
+  test("a medicine every so many hours says its first dose with the time it is saved with, and one with no times says so", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("hours.pdf", [
+        "Discharge Instructions",
+        "Medications to take at home",
+        "Ondansetron 4 mg tablet - 1 tablet every 8 hours",
+        "Metformin 500 mg tablet - as directed",
+      ]),
+    ]);
+    const under = async (name: string) => {
+      const rest = (await row(name, HOME)).querySelector("[data-scan-rest]");
+      await userEvent.click(page.elementLocator(await found(() => rest)));
+      const opened = await found(() => document.querySelector<HTMLElement>("[data-scan-open]"));
+      const text = opened.textContent;
+      await userEvent.click(
+        page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+      );
+      return text;
+    };
+    expect(await under("Ondansetron")).toMatch(/First dose due now, \d+:\d\d [AP]M/);
+    expect(await under("Metformin")).toContain("No dose times read");
+    if (!(await ticked("Ondansetron", HOME))) await tick("Ondansetron", HOME);
+    // Read once, to the minute, when the check opened: never the moment of the save.
+    await save();
+    const [{ startsAt }] = await device.query<{ startsAt: string }>(
+      "SELECT json_extract(schedule, '$.startsAt') AS startsAt FROM medication WHERE name = 'Ondansetron'",
+    );
+    expect(startsAt).toMatch(/:00\.000Z$/);
+  });
+
   test("a stop of another strength than the group's says both", async () => {
     await open();
     await pick("pdf", [

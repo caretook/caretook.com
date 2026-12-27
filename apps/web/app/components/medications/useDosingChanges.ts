@@ -5,8 +5,41 @@ import type { ReviewChange } from "../scan/ReviewUpdates";
 
 import { medications, scan } from "@caretook/data/i18n";
 import { scheduleText } from "@caretook/data/schema";
+import { useState } from "react";
+import { useGroup } from "~/lib/app-shell/group";
+import { formatTime, formatTimeInZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+
+/**
+ * A read schedule of every so many hours, started at one moment for as long as the check is open, to the minute:
+ * what a row says is what is saved.
+ */
+export function useOneStart() {
+  const [startsAt] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  return <S extends MedicationSchedule | null | undefined>(schedule: S): S =>
+    schedule?.type === "interval" ? { ...schedule, startsAt } : schedule;
+}
+
+/** The dose times a row would write, in words: one every so many hours starts now, said with its clock time. */
+export function useNewTimes(passes: readonly LocalPass[]) {
+  const said = useText(scan);
+  const words = useWords();
+  const { recipient } = useGroup();
+  return (schedule: MedicationSchedule) => {
+    const times = scheduleText(schedule, passes, null, words);
+    return schedule.type === "interval"
+      ? said("list.firstNow", {
+          schedule: times,
+          // Spanish ends a time in a full stop of its own ("p.m."): the sentence has one.
+          time: (formatTimeInZone(schedule.startsAt, recipient) ?? formatTime(schedule.startsAt)).replace(
+            /\.$/,
+            "",
+          ),
+        })
+      : times;
+  };
+}
 
 /**
  * What a scanned page would change in a medication the group has, in words: a line a change, old → new
@@ -17,9 +50,7 @@ export function useDosingChanges(passes: readonly LocalPass[]) {
   const said = useText(scan);
   const words = useWords();
   const times = (schedule: MedicationSchedule) => scheduleText(schedule, passes, null, words);
-  /** The times an update would write: one every so many hours starts now, which is said. */
-  const newTimes = (schedule: MedicationSchedule) =>
-    schedule.type === "interval" ? said("list.firstNow", { schedule: times(schedule) }) : times(schedule);
+  const newTimes = useNewTimes(passes);
   return (
     update: Pick<DosingUpdate, "changes" | "timesStay" | "doseStays">,
   ): { changes: ReviewChange<"strength" | "directions">[]; after: string[] } => ({

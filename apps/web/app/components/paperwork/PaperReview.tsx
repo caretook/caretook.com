@@ -20,7 +20,7 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { useRef, useState } from "react";
-import { useDosingChanges } from "~/components/medications/useDosingChanges";
+import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { ScanReview, useCanScan } from "~/components/scan";
 import { ChangeLines } from "~/components/scan/ReviewUpdates";
 import { Badge, Button, Field, toast } from "~/components/ui";
@@ -133,6 +133,8 @@ export function PaperReview({
   const med = useText(medicationWords);
   const words = useWords();
   const saidOf = useDosingChanges(passes);
+  const newTimes = useNewTimes(passes);
+  const oneStart = useOneStart();
   const { id: groupId, canWrite, recipient } = useGroup();
   const allergyTo = useAllergyWarning();
   const canScan = useCanScan();
@@ -200,8 +202,10 @@ export function PaperReview({
       : momentWord(moment);
   };
   const formWord = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
-  const draftOf = ({ values, unsure }: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
-    readers.paperTarget.toDraft({ values, unsure: unsure.filter((key) => key !== "which") });
+  const draftOf = ({ values, unsure }: Pick<ReviewRow<CheckField>, "values" | "unsure">) => {
+    const draft = readers.paperTarget.toDraft({ values, unsure: unsure.filter((key) => key !== "which") });
+    return { ...draft, medication: { ...draft.medication, schedule: oneStart(draft.medication.schedule) } };
+  };
 
   const rules: ReviewRules<CheckField> = {
     name: "name",
@@ -612,10 +616,14 @@ export function PaperReview({
             return values.nameRead && values.name && values.name !== values.nameRead
               ? t("list.printed", { text: values.nameRead })
               : null;
-          const schedule = key === "directions" ? draftOf({ values, unsure: [] }).medication.schedule : null;
-          return schedule
-            ? t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
-            : null;
+          if (key !== "directions") return null;
+          const { schedule } = draftOf({ values, unsure: [] }).medication;
+          // Only a row that adds a medicine to take writes these times: a change says its own in its lines.
+          if (homeAct(values, medications, same)?.act !== "add")
+            return schedule
+              ? t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
+              : null;
+          return schedule ? t("list.schedule", { schedule: newTimes(schedule) }) : t("list.noTimes");
         },
         // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.
         warn: (values) => (isGiven(values) || values.said === "stop" ? null : allergyTo(values.name)),
