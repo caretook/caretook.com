@@ -63,6 +63,7 @@ export function contactQuestions(
         : key === "phone" || key === "phone2"
           ? phonesIn(source).filter((one) => !same(one, value) && !same(one, taken))
           : [];
+    const labelled = key === "phone" ? "phoneLabel" : key === "phone2" ? "phone2Label" : null;
     // An email no save would take is shown in its line, and typed right.
     const kept = value && (key !== "email" || providerEmailZSchema.safeParse(value).success) ? [value] : [];
     const offered = [...kept, ...others].slice(0, MOST);
@@ -71,7 +72,14 @@ export function contactQuestions(
     return {
       ...asked,
       printed: lines.length ? lines.slice(0, MOST).join("\n") : printedFor(source, value),
-      answers: offered.map((one) => (job ? { value: one, label: words.job.yes } : { value: one })),
+      answers: offered.map((one) =>
+        job
+          ? { value: one, label: words.job.yes }
+          : // Another number is not the one the label was printed beside.
+            labelled && values[labelled] && others.includes(one)
+            ? { value: one, values: { [key]: one, [labelled]: "" } }
+            : { value: one },
+      ),
       ...(job && { ask: words.job.ask(job) }),
       ...(!offered.length && { typed: true as const }),
       ...(CONTACT_LONGEST[key] && { maxLength: CONTACT_LONGEST[key] }),

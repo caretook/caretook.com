@@ -227,11 +227,14 @@ export function StripQuestion({
     moved.current = false;
     (open ? root : line).current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [open]);
+  /** One of a page's rows: others may stand open too, so its box takes neither the focus nor the view by itself. */
+  const quoted = !!asked.quoted;
   // The row stays in view over the keys while the person types what it says.
   useEffect(() => {
     if (!typing) return;
     const show = () => {
       const own = box.current;
+      if (quoted && document.activeElement !== own) return;
       if (!above?.current) return row.current?.scrollIntoView({ block: "start" });
       // The box right under what stands over it (which is held at the top while the box is in use).
       if (!own || document.activeElement !== own) return;
@@ -240,9 +243,9 @@ export function StripQuestion({
       own.scrollIntoView({ block: "start" });
     };
     const own = box.current;
-    if (tapped.current || !above) own?.focus({ preventScroll: true });
+    if (tapped.current || (!above && !quoted)) own?.focus({ preventScroll: true });
     tapped.current = false;
-    if (above) own?.addEventListener("focus", show);
+    if (above || quoted) own?.addEventListener("focus", show);
     show();
     const view = window.visualViewport;
     // Once more when the page is drawn anew for the keys: the picture is smaller then.
@@ -255,7 +258,7 @@ export function StripQuestion({
       own?.removeEventListener("focus", show);
       view?.removeEventListener("resize", again);
     };
-  }, [typing, above]);
+  }, [typing, above, quoted]);
 
   const answer = (to: StripAnswer) => {
     moved.current = true;

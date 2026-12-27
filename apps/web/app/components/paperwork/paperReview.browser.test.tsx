@@ -552,6 +552,25 @@ describe("a paper's check", () => {
     ]);
   });
 
+  test("the focus stays on a row whose directions were said right", async () => {
+    await open("owner", [
+      fx.medication({ name: "Metformin", strength: "500 mg", directions: "1 tablet daily" }),
+    ]);
+    await pick("pdf", [
+      typed("said.pdf", [
+        "Discharge Instructions",
+        "Medications to take at home",
+        "Metformin 500 mg tablet - 1 tablet twice a day",
+        "Atorvastatin 40 mg tablet - 1 tablet daily",
+        "Amlodipine 10 mg tablet - 1 tablet daily",
+      ]),
+    ]);
+    await sayRight("Metformin");
+    await expect
+      .poll(() => document.activeElement?.closest("[data-scan-row]")?.textContent)
+      .toContain("Metformin");
+  });
+
   test("a stop of another strength than the group's says both", async () => {
     await open();
     await pick("pdf", [

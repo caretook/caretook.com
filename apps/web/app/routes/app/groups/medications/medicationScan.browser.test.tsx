@@ -1407,6 +1407,26 @@ describe("a whole list", () => {
       .toEqual(["Take 1 tablet by mouth twice daily"]);
   });
 
+  test("directions put right by hand tick such an update as a Yes does, and are what is written", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "10 mg", "Take 1 tablet by mouth twice daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    const other = await found(() => updateRows()[0]?.querySelector<HTMLElement>("[data-scan-fix]"));
+    await userEvent.click(page.elementLocator(other));
+    const box = await found(() => document.querySelector<HTMLElement>('[data-scan-box="directions"]'));
+    await userEvent.fill(page.elementLocator(box), "Take 2 tablets by mouth twice daily");
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-done]"))));
+    await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).toBeChecked();
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-save]"))));
+    await expect
+      .poll(async () => (await lisinoprils(device)).map((one) => one.directions))
+      .toEqual(["Take 2 tablets by mouth twice daily"]);
+  });
+
   test("the one tap for all ticks an update of nothing but directions, and its Undo takes the tick off", async () => {
     await open();
     await userEvent.click(scanButton());

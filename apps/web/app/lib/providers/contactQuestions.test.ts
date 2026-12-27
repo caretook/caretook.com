@@ -68,6 +68,18 @@ describe("a scanned contact's questions", () => {
     ).toEqual([]);
   });
 
+  it("gives another number without the label printed beside the first", () => {
+    const { asks } = made(
+      { name: "Dr. Lark", phone: "555-555-0100", phoneLabel: "Office" },
+      ["phone"],
+      "Dr. Lark\nOffice 555-555-0100\nCell 555-555-0123",
+    );
+    expect(asks[0]?.answers).toEqual([
+      { value: "555-555-0100" },
+      { value: "555-555-0123", values: { phone: "555-555-0123", phoneLabel: "" } },
+    ]);
+  });
+
   it("offers the entry's other numbers for one in doubt, not its second phone nor a fax", () => {
     const source = "Dr. Lark\nOffice 555-555-0100\nCell (555) 555-0123\nDesk 555.555.0144\nFax 555-555-0199";
     const { asks } = made(

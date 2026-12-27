@@ -19,7 +19,7 @@ import {
   scheduleText,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { ScanReview, useCanScan } from "~/components/scan";
 import { ChangeLines } from "~/components/scan/ReviewUpdates";
@@ -188,9 +188,12 @@ export function PaperReview({
     setTouched(true);
   };
 
-  const found = canWrite
-    ? inPhotos(checkRows(checked.read?.rows ?? [], medications, same), checked.pictures)
-    : [];
+  // Kept between draws: each row is looked for in every photo.
+  const found = useMemo(
+    () =>
+      canWrite ? inPhotos(checkRows(checked.read?.rows ?? [], medications, same), checked.pictures) : [],
+    [canWrite, checked, medications, same],
+  );
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
@@ -452,7 +455,10 @@ export function PaperReview({
         );
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
-        const fresh = reviewRows(checkRows(again.read?.rows ?? [], again.medications, same), rules);
+        const fresh = reviewRows(
+          inPhotos(checkRows(again.read?.rows ?? [], again.medications, same), again.pictures),
+          rules,
+        );
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
         gone.current = [...rowsNow.current, ...gone.current].filter(
@@ -537,7 +543,7 @@ export function PaperReview({
     </div>
   );
 
-  const write: Save = async (rows, _left, all) => {
+  const write: Save = async (rows, left, all) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
@@ -586,16 +592,17 @@ export function PaperReview({
       return { failed: result.error, ...(at >= 0 && { row: at }) };
     }
     saved.current = result.entry;
+    const label = updated
+      ? added
+        ? t("paper.savedAddedUpdated", { added, updated })
+        : t("paper.savedUpdated", { count: updated })
+      : added
+        ? t("paper.savedAdded", { count: added })
+        : t("paper.saved");
     const action = recordAction({
       groupId,
       quiet: !!shown,
-      label: updated
-        ? added
-          ? t("paper.savedAddedUpdated", { added, updated })
-          : t("paper.savedUpdated", { count: updated })
-        : added
-          ? t("paper.savedAdded", { count: added })
-          : t("paper.saved"),
+      label: left ? `${label} · ${t("labs.notAdded", { count: left })}` : label,
       toastData: { "data-paper-saved": result.entry },
       undo: async () => {
         const undone = await undoPaper(db, groupId, result);

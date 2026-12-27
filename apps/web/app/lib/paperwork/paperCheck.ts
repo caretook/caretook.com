@@ -210,11 +210,12 @@ export const momentsOf = ({ times, first, last }: CheckValues) => [
 
 /**
  * A given row without the doubt of a moment short of its day or its time: no dose is logged at it, the row says so,
- * and nobody at home can answer for a time the paper doesn't print. One read whole and doubted is still asked about.
+ * and nobody at home can answer for a time the paper doesn't print. One read whole and doubted is still asked about,
+ * with the short ones beside it: which of a cell's times is in doubt isn't said.
  */
 const unlogged = <Key extends string>(row: ScanRow<Key>): ScanRow<Key> => {
   const values: CheckValues = row.reading.values;
-  const short = MOMENTS.filter((key) => !values[key]?.split(/\s+/).every(isWholeMoment)) as readonly string[];
+  const short = MOMENTS.filter((key) => !values[key]?.split(/\s+/).some(isWholeMoment)) as readonly string[];
   const unsure = row.reading.unsure.filter((key) => !short.includes(key));
   if (values.part !== "given" || unsure.length === row.reading.unsure.length) return row;
   const { doubt, byField, ...rest } = row;
@@ -360,7 +361,7 @@ export function carriedOver(
     if (!worked) return row;
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
     const turned = row.doubt && !was.doubt && !was.checked && !was.own;
-    return { ...was, id: row.id, ...(turned && { doubt: row.doubt, ticked: false }) };
+    return { ...was, id: row.id, photo: row.photo, ...(turned && { doubt: row.doubt, ticked: false }) };
   });
 }
 

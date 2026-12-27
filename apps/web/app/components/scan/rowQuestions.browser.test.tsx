@@ -5,7 +5,7 @@ import type { ReviewDay, ReviewSaved } from "./ScanReview";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { reviewRows, tickRows } from "~/lib/scan/reviewRows";
+import { leaveRow, reviewRows, tickRows } from "~/lib/scan/reviewRows";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -23,7 +23,15 @@ const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ na
 
 const open = async (
   rows: readonly Row[],
-  { day, kept }: { day?: ReviewDay<Key>; kept?: readonly ReviewRow<Key>[] } = {},
+  {
+    day,
+    kept,
+    has,
+  }: {
+    day?: ReviewDay<Key>;
+    kept?: readonly ReviewRow<Key>[];
+    /** What the group has under this name: a row of it would change its size. */ has?: string;
+  } = {},
 ) => {
   const save =
     vi.fn<
@@ -38,7 +46,7 @@ const open = async (
         { key: "size", label: "Size" },
         { key: "color", label: "Color" },
       ]}
-      rules={RULES}
+      rules={has ? { ...RULES, isHere: ({ name }) => (name === has ? "other" : false) } : RULES}
       rowQuestions={{
         of: ({ values, unsure, source }) =>
           (["name", "size"] as const)
@@ -56,6 +64,12 @@ const open = async (
         title: "What the page held",
         add: (count) => `Add ${count} things`,
         summary: ({ name }) => name ?? "",
+        ...(has && {
+          update: ({ values: { name, size = "" } }) =>
+            name === has
+              ? { note: `${has} is here`, changes: [{ key: "size", label: "Size", text: size, heard: size }] }
+              : null,
+        }),
       }}
       day={day}
       kept={kept}
@@ -205,4 +219,45 @@ test("a half-typed day holds Save and says so; rows that don't need the day don'
     .poll(() => document.querySelector("[data-scan-day]")?.textContent)
     .toMatch(/finish|complete|full/i);
   expect(save).not.toHaveBeenCalled();
+});
+
+test("words left in Other go with Save; a row they don't finish holds it, for its next question", async () => {
+  const save = await open([row("Alpha"), row("Bravo", ["size", "color"]), row("Charlie", ["size"])]);
+  await press("[data-scan-ask='2-size'] [data-scan-other]");
+  await userEvent.keyboard("15");
+  await press("[data-scan-ask='1-size'] [data-scan-other]");
+  await userEvent.keyboard("14");
+  await press("[data-scan-save]");
+  // Both are taken, and Bravo still asks: nothing is saved without it unsaid.
+  await expect.poll(asks).toEqual(["1-row"]);
+  expect(save).not.toHaveBeenCalled();
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "12"],
+      ["Charlie", "15"],
+    ]);
+});
+
+test("a row left out at an earlier look asks again at its tick", async () => {
+  const rows = [row("Alpha"), row("Bravo", ["size"])];
+  await open(rows, { kept: leaveRow(reviewRows(rows, RULES), 1, true) });
+  expect(asks()).toEqual([]);
+  await userEvent.click(page.getByRole("checkbox", { name: "Add Bravo" }));
+  await expect.poll(asks).toEqual(["1-size"]);
+  expect(names("[data-scan-part=check]")).toEqual([]);
+});
+
+test("Add as a new one takes no value still in doubt: its question comes first", async () => {
+  const save = await open([row("Alpha"), row("Bravo", ["size"])], { has: "Bravo" });
+  await press("[data-scan-as=new]");
+  await expect
+    .poll(() => document.activeElement?.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk)
+    .toBe("1-size");
+  expect(names("").map(([, tick]) => tick)).toEqual(["ticked", "unticked"]);
+  await press("[data-scan-ask='1-size'] [data-scan-answer='120']");
+  await press("[data-scan-as=new]");
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)).toContainEqual(["Bravo", "120"]);
 });
