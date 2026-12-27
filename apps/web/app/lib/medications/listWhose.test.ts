@@ -121,6 +121,34 @@ describe("a second person's medicines on one list", () => {
     expect(ticked(read(asking, ["My husband's medicines", ...MINE, "My medicines", ...THEIRS]))).toEqual([]);
   });
 
+  it.each(["Their meds:", "Their medications", "His meds:", "Her medicines", "Their list", "Her pills"])(
+    "ticks none at open or by a No after %j",
+    (line) => {
+      for (const target of [today, asking])
+        for (const title of [["My Medicines"], []]) {
+          const rows = read(target, [...title, ...MINE, line, ...THEIRS]);
+          expect(ticked(rows)).toEqual([]);
+          expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
+        }
+    },
+  );
+
+  it.each([
+    ["Mom's medications", "His medicines"],
+    ["Dad's meds", "Her meds"],
+    ["My husband's medications", "Her medicines"],
+    ["Mom's medications", "Their medicines"],
+  ])("ticks none where %j turns to %j", (title, line) => {
+    for (const target of [today, asking])
+      expect(ticked(read(target, [title, ...MINE, line, ...THEIRS]))).toEqual([]);
+  });
+
+  it("leaves a list that is all hers as it was, headed again on its second page", () => {
+    expect(ticked(read(asking, ["Her medications", ...MINE], ["Her medications", ...THEIRS]))).toEqual(ALL);
+    // A pharmacy's "your" says nothing new.
+    expect(ticked(read(asking, [...MINE, "Your medications", ...THEIRS]))).toEqual(ALL);
+  });
+
   it.each(["Mom's medications", "My medicines", "Medicinas de mi mamá"])(
     "leaves a list that is all one person's as it was, under %j",
     (title) => {
@@ -240,6 +268,45 @@ describe("a line that says the page is someone else's", () => {
         // And no aside to wave off.
         expect(rows.some(({ why }) => why?.kind === "aside" || why?.kind === "ask")).toBe(false);
       }
+  });
+});
+
+describe("a caution not to share them", () => {
+  const PLAIN = ["Losartan 50 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"];
+  const CAUTIONS = [
+    "Never give another person these medicines",
+    "Not for another person",
+    "Do not share these with another person",
+    "No dar a otra persona",
+  ];
+
+  it.each(CAUTIONS.flatMap((line) => [true, false].map((ask) => ({ line, ask }))))(
+    "$line holds nothing (the question on: $ask)",
+    ({ line, ask }) => {
+      const target = medicationListTarget(ask ? { ...lists, ask: true } : lists);
+      for (const page of [
+        ["My medicines", ...PLAIN, line],
+        [line, ...PLAIN],
+        [PLAIN[0]!, line, PLAIN[1]!],
+      ])
+        expect(read(target, page).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+    },
+  );
+
+  it.each([
+    "Not mine, another person's",
+    "Do not use, another patient's list",
+    "For another person",
+    "Not for him but another person",
+    "Not for use different patient",
+    "Not for your use another patient",
+    "Do not give meds different patient list",
+    "No dar otro paciente",
+    "No dar es de otra persona",
+  ])("%j still holds it", (line) => {
+    const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
+    expect(ticked(rows)).toEqual([]);
+    expect(rows.every(({ why }) => why?.kind === "unread")).toBe(true);
   });
 });
 
