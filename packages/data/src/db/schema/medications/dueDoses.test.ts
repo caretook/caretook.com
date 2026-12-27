@@ -2402,14 +2402,22 @@ describe("dueDoses: an interval medication stopped and restarted", () => {
     expect(open(due)).toEqual(["10:00 due"]);
   });
 
-  describe("in a shared Med time, a restart still starts again at once", () => {
-    it("after a mistaken stop and after a pause of days", () => {
-      expect(open(restarted([given("a", 0)], { ...mistake, shared: true }))).toEqual(["09:01 due"]);
+  describe("in a shared Med time", () => {
+    it("a mistaken stop changes nothing: the next is an interval after the last dose, and an early one warns", () => {
+      const due = restarted([given("a", 0)], { ...mistake, shared: true });
+      expect(open(due)).toEqual(["16:00 upcoming"]);
+      expect(warnings(due, 65)).toEqual(["alreadyGiven"]);
+      // One that came due while it was stopped is still due, not due anew.
+      const passed = { stop: 60, restart: 180, now: 185, shared: true };
+      expect(open(restarted([given("a", -360)], passed))).toEqual(["10:00 overdue"]);
+    });
+
+    it("after a pause of days it starts again at once", () => {
       const paused = { stop: -2 * 1440, restart: 60, now: 65, shared: true };
       expect(open(restarted([given("a", 0)], paused))).toEqual(["09:00 due"]);
     });
 
-    it("and never moves the rounds or drops the warning of one that never stopped", () => {
+    it("a restart never moves the rounds or drops the warning of one that never stopped", () => {
       // b, never stopped: 02:00, then late at 17:00. a, stopped for days: 12:00 while stopped, back at 18:00.
       const doses = [given("b", -360), given("a", 240), given("b", 540)];
       const back = { id: "r", occurredAt: iso(600), details: { medicationId: "a", change: "resumed" } };

@@ -17,8 +17,8 @@ import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
-  PROVIDER_UNDO_ADD_MANY_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
+  providerUndoAddManyMetadata,
 } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -194,9 +194,10 @@ describe("sync.upload: provider", () => {
   );
 
   // One device adds a page of contacts, a person at a new place, and undoes it: the link it made
-  // itself is part of the add, and another writer's edit, which it hasn't synced, keeps what it touches.
-  it.each(["nothing", "an edit"])(
-    "an Undo of adding a person at a new place, after another writer made %s",
+  // itself is part of the add; another writer's edit, or a place the same member gave them from another
+  // device, neither synced here, keeps what it touches.
+  it.each(["nothing", "an edit", "another place"])(
+    "an Undo of adding a person at a new place, after somebody made %s",
     async (since) => {
       const owner = await createUser("owner");
       const other = await createUser("other");
@@ -211,12 +212,19 @@ describe("sync.upload: provider", () => {
       expect(await outcomes(own, made)).toEqual(Array(3).fill("applied"));
       if (since === "an edit")
         await outcomes(clientFor(other.ctx.authUser), [patchOp("provider", dee, { specialty: "Neurology" })]);
+      if (since === "another place") {
+        const second = randomUUID();
+        await outcomes(clientFor(owner.ctx.authUser), [
+          putOp("provider", second, providerRow(group.id, { type: "practice", name: "Cedar Clinic" })),
+          placeOp(group.id, dee, second),
+        ]);
+      }
 
       const gone = { name: "", deleted_at: "2026-11-17T21:00:00.000000Z" };
-      const undo = [dee, clinic].map((id) => ({
-        ...patchOp("provider", id, gone),
-        metadata: PROVIDER_UNDO_ADD_MANY_METADATA,
-      }));
+      const undo = [
+        { id: dee, metadata: providerUndoAddManyMetadata(providerPlaceId(dee, clinic)) },
+        { id: clinic, metadata: providerUndoAddManyMetadata() },
+      ].map(({ id, metadata }) => ({ ...patchOp("provider", id, gone), metadata }));
       // The place a kept person is at is refused as any place in use is.
       expect((await outcomes(own, undo))[0]).toBe("applied");
       const left = async (id: string) => ok(await providerService.getById(owner.ctx, id))?.name ?? null;

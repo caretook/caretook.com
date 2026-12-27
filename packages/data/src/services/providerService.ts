@@ -465,27 +465,28 @@ export const remove = (ctx: ServiceContext, id: string) =>
  * Whether the live provider `id` was changed, or anything live names it, since
  * it was made: an Undo of making it then leaves it. Its row is locked until
  * `ctx.tx` ends, so a new link to it waits. One gone, or the actor can't see: false.
- * `withPlaces`: the places the member who made it gave it came with it (a page
- * of contacts added at once), so they are no change.
+ * `withPlace`: the link to the place it was made with (a page of contacts added
+ * at once), which is no change; any other place it is at is.
  */
 export const isUsedSinceAdded = (
   ctx: ServiceContext & { tx: Tx },
   id: string,
-  { withPlaces = false }: { withPlaces?: boolean } = {},
+  { withPlace = null }: { withPlace?: string | null } = {},
 ) =>
   withTransaction(async (tx) => {
     const row = await providerModel.getById(id, { ...ctx, tx });
     if (isError(row)) return row;
     if (!row) return false;
     const times = [row.createdAt];
-    if (withPlaces) {
+    if (withPlace) {
       const places = await providerPlaceModel.list({
         authUser: SYSTEM_USER,
         tx,
         filter: { groupId: { type: "eq", value: row.groupId }, providerId: { type: "eq", value: id } },
       });
       if (isError(places)) return places;
-      for (const link of places.data) if (link.createdBy === row.createdBy) times.push(link.updatedAt);
+      for (const link of places.data)
+        if (link.id === withPlace && link.createdBy === row.createdBy) times.push(link.updatedAt);
     }
     const uses = await connectorImportUseModel.useOf(row.groupId, "provider", [row.id], times, tx);
     if (isError(uses)) return uses;

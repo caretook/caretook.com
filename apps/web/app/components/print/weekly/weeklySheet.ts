@@ -244,6 +244,7 @@ const intervalRows = (
     to,
     timeZone: zone,
   });
+  const changedAt = changes.map((change) => Date.parse(change.occurredAt));
   const bounds = days.map((d) => ({
     from: startOfDay(d.day, zone).getTime(),
     to: startOfDay(addDays(d.day, 1), zone).getTime(),
@@ -255,9 +256,14 @@ const intervalRows = (
       const perDay = days.map((d, i): string[] => {
         const day = bounds[i]!;
         if (span.to <= day.from || span.from >= day.to) return [];
-        // Its whole time on this day is one a stop was set back over: a part taken before keeps its lines.
-        const ends = [Math.max(day.from, span.from), Math.min(day.to, span.to) - 1];
-        if (ends.every((ms) => histories.get(m.id)?.isStoppedAsOf(ms))) return [];
+        // Lines only for a day with some moment it was taken, and no stop set back over it. Such a stretch
+        // begins as the day or the span does, or at a change.
+        const [start, end] = [Math.max(day.from, span.from), Math.min(day.to, span.to)];
+        const history = histories.get(m.id);
+        const isTaken = (ms: number) =>
+          // A first dose set in the past opens the span before the change that set it.
+          !history?.isStoppedAsOf(ms) && (history?.isTakenAt(ms) || (!!span.setAt && ms < span.setAt));
+        if (![start, ...changedAt.filter((ms) => ms > start && ms < end)].some(isTaken)) return [];
         if (rule.from === "given")
           return d.day < firstDay
             ? []
