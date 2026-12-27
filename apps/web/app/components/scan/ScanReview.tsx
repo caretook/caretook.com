@@ -140,6 +140,11 @@ export type ReviewRowQuestions<Key extends string> = {
    * change what the group has says so on its row, and its tick is the answer to that.
    */
   whole?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean;
+  /**
+   * The printed words a row shows as it stands though nothing is asked of it: what it would do, or can't, is read off
+   * them. `fix`: with "Fix it" under them, which opens the row at this value.
+   */
+  shows?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => { printed: string; fix?: Key } | null;
   /** While some row asks, those read clearly fold into one line, from `FOLD_FROM` of them. */
   fold?: boolean;
   /**
@@ -162,6 +167,8 @@ export type ReviewRowQuestions<Key extends string> = {
     left: (count: number) => string;
   };
 };
+/** The strip of what a row shows unasked (`ReviewRowQuestions.shows`). */
+const SHOWN = "shown";
 /** With fewer rows to say it of, each row's own answer is as near. */
 const SAY_ALL_FROM = 2;
 /** With fewer the fold saves no room. */
@@ -243,6 +250,8 @@ export type ReviewWords<Key extends string> = {
    * tick holds only for what its `note` said as the person gave it (`settleUpdates`).
    */
   acts?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
+  /** Said on an unticked row whose tick does more than add it, in place of "Check this row" ("Tick to stop it"). */
+  tickSays?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
   /** The value without which a row's tick would write nothing: a tap on its tick opens the row there. */
   needs?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => Key | null;
   /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
@@ -469,7 +478,7 @@ export function ScanReview<Key extends string>({
   onCancel,
   readAs,
   extra,
-  top,
+  about,
   saveNone,
   onRows,
 }: {
@@ -515,8 +524,8 @@ export function ScanReview<Key extends string>({
   readAs?: ReadAsChoice;
   /** The caller's own choice about the page as a whole, under "Read as" (a lab report's "Keep the PDF"). */
   extra?: ReactNode;
-  /** Over the rows, scrolling with them: what the page as a whole is saved with (a paper's title, day, summary). */
-  top?: ReactNode;
+  /** Under the rows, scrolling with them: what the page as a whole is saved with (a paper's title, day, summary). */
+  about?: ReactNode;
   /**
    * With it, Save goes with no row ticked too, and says this then: the page itself is something to save (a
    * paper kept with none of its rows). `save` is given no rows.
@@ -848,6 +857,7 @@ export function ScanReview<Key extends string>({
           ...(apart && apartOpen(row, rules) && !isMissed(row)
             ? [{ key: rules.apart!, printed: apart.printed(row) }]
             : []),
+          ...(isMissed(row) ? [] : [{ key: SHOWN, printed: rowQuestions?.shows?.(row, opened)?.printed }]),
         ].flatMap(({ key, printed }) =>
           printed ? [{ name: `${row.id}-${key}`, printed, photo: row.photo }] : [],
         ),
@@ -1403,7 +1413,9 @@ export function ScanReview<Key extends string>({
           held={open}
           asUpdate={!!drawn && row.as !== "new"}
           asked={checks.includes(row.id) || (!!apart && open.focus === rules.apart)}
-          strip={strips[`${row.id}-${WHOLE}`] ?? strips[`${row.id}-${open.focus}`]}
+          strip={
+            strips[`${row.id}-${WHOLE}`] ?? strips[`${row.id}-${open.focus}`] ?? strips[`${row.id}-${SHOWN}`]
+          }
           tag={tag}
           error={error}
           note={boxed && words.note?.(boxed, boxedRows)}
@@ -1415,6 +1427,7 @@ export function ScanReview<Key extends string>({
     }
     const Item = compact ? CompactItem : ReviewItem;
     const [doubt] = !one && row.here && !checks.includes(row.id) ? rowAsks(row) : [];
+    const shown = !one && !isMissed(row) ? rowQuestions?.shows?.(row, rows) : null;
     const rowAsk = doubt ? (
       <StripQuestion
         key={`${doubt.key}-${tries[row.id] ?? 0}`}
@@ -1462,6 +1475,15 @@ export function ScanReview<Key extends string>({
         <Check aria-hidden="true" className="size-4 shrink-0" />
         {apart.right}
       </p>
+    ) : shown ? (
+      <SharedPiece
+        name={`${row.id}-${SHOWN}`}
+        printed={shown.printed}
+        strip={strips[`${row.id}-${SHOWN}`]}
+        kept={!!rowQuestions?.pictures?.length}
+        onFix={shown.fix && (() => openRow(row.id, shown.fix!))}
+        disabled={saving}
+      />
     ) : null;
     return (
       <Item
@@ -1490,7 +1512,8 @@ export function ScanReview<Key extends string>({
         tag={tag}
         toLook={looks(row) || looksApart(row)}
         rowAsk={rowAsk}
-        asking={!!doubt || asksApart(row)}
+        tickSays={words.tickSays?.(row, rows)}
+        asking={!!doubt || asksApart(row) || !!shown}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
         aside={dayOnly(row)}
@@ -1766,12 +1789,6 @@ export function ScanReview<Key extends string>({
           )}
         </div>
         <div ref={scroller} className="min-h-0 grow overflow-y-auto px-4">
-          {top && (
-            // Off while a Save is on its way: what it shows is what that Save took.
-            <fieldset disabled={saving} className="min-w-0" data-scan-top="">
-              {top}
-            </fieldset>
-          )}
           <div data-scan-look={listAsks ? "" : undefined}>
             {seen ? (
               <ReviewSeen lines={seen.lines} changes={seen.changes} />
@@ -2146,6 +2163,12 @@ export function ScanReview<Key extends string>({
               </Button>
             </div>
           )}
+          {about && (
+            // Off while a Save is on its way: what it shows is what that Save took.
+            <fieldset disabled={saving} className="min-w-0 pt-4" data-scan-about="">
+              {about}
+            </fieldset>
+          )}
           {missed.length > 0 && (
             <section data-scan-part="missed">
               <h3
@@ -2180,7 +2203,7 @@ export function ScanReview<Key extends string>({
               {toLook > 0 && countButton}
               {(leftOut > 0 || apartLeft > 0) && (
                 <div className="text-muted ms-auto text-end text-sm">
-                  {leftOut > 0 && <p data-scan-left-out="">{t("review.notAnswered", { count: leftOut })}</p>}
+                  {leftOut > 0 && <p data-scan-left-out="">{t("review.notChecked", { count: leftOut })}</p>}
                   {apart && apartLeft > 0 && (
                     <p data-scan-apart-left={String(apartLeft)}>{apart.left(apartLeft)}</p>
                   )}
@@ -2401,6 +2424,7 @@ type ItemProps<Key extends string> = {
    */
   rowAsk?: ReactNode;
   asking?: boolean;
+  tickSays?: string | null;
 };
 
 /**
@@ -2431,6 +2455,8 @@ function badgesOf<Key extends string>(
   /** Its one doubt is asked once for the page (the day): no badge sends the eye to the row. */
   aside: boolean,
   words: ReviewWords<Key>,
+  /** What its tick does to what the group has (`ReviewWords.tickSays`). */
+  tick: string | null | undefined,
   t: (
     key:
       | "review.here"
@@ -2446,14 +2472,17 @@ function badgesOf<Key extends string>(
   if (row.here && !alone)
     badges.push({ id: "here", tone: "neutral", text: HERE_BADGE(row.here, t, words.hereOther) });
   if (row.twice) badges.push({ id: "twice", tone: "neutral", text: t("review.twice") });
-  if (row.doubt === "stopped") badges.push({ id: "stopped", tone: "neutral", text: t("review.stopped") });
+  const says = tickable && !row.ticked && !row.left ? tick : null;
+  if (row.doubt === "stopped" && !says)
+    badges.push({ id: "stopped", tone: "neutral", text: t("review.stopped") });
   // A line offered as a row asks for nothing: its name's own "+ Add" is the way to give it one.
   if (!tickable && !isMissed(row)) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
   // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here)
-    badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
+  // A tick that does more than add the row says what, whatever its doubt.
+  if (says || (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here))
+    badges.push({ id: "check", tone: "warning", text: says ?? t("review.checkRow") });
   if (row.left) badges.push({ id: "left", tone: "neutral", text: t("review.leftOut") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;
@@ -2497,6 +2526,7 @@ function ReviewItem<Key extends string>({
   note,
   rowAsk,
   asking: asked,
+  tickSays,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const name = words.summary(row.values);
@@ -2722,6 +2752,7 @@ function ReviewItem<Key extends string>({
             !!one || standing || same,
             !!aside,
             words,
+            tickSays,
             t,
           )}
         />
@@ -2834,6 +2865,7 @@ function CompactItem<Key extends string>({
   note,
   rowAsk,
   asking,
+  tickSays,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const tickable = canTick(row, rules);
@@ -2957,7 +2989,16 @@ function CompactItem<Key extends string>({
         )}
         <div className="empty:hidden pb-2">
           <Badges
-            badges={badgesOf(row, tickable, shown.some(doubted) || !!tagDoubt, false, !!aside, words, t)}
+            badges={badgesOf(
+              row,
+              tickable,
+              shown.some(doubted) || !!tagDoubt,
+              false,
+              !!aside,
+              words,
+              tickSays,
+              t,
+            )}
           />
         </div>
         {note && (

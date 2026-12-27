@@ -1343,7 +1343,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
           count: (count) => `${count} ticked`,
           whole: { tickFrom: 2, beside: (key) => key === "1late" && <span data-beside="">A choice</span> },
         }}
-        top={<p data-page-itself="">The page itself</p>}
+        about={<p data-page-itself="">The page itself</p>}
         saveNone="Save the page"
         save={save}
         onSaved={vi.fn()}

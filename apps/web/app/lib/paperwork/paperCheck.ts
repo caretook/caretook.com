@@ -10,6 +10,7 @@ import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
+import { isWholeMoment, saysStop } from "@caretook/data/domain";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
@@ -201,6 +202,46 @@ export const inPhotos = <Key extends string>(
   });
 };
 
+const MOMENTS = ["first", "last", "times"] as const;
+/** The moments a given row prints, whole or not, in their order. */
+export const momentsOf = ({ times, first, last }: CheckValues) => [
+  ...new Set(times ? times.split(/\s+/) : [first, last].filter((one) => one !== undefined)),
+];
+
+/**
+ * A given row without the doubt of a moment short of its day or its time: no dose is logged at it, the row says so,
+ * and nobody at home can answer for a time the paper doesn't print. One read whole and doubted is still asked about.
+ */
+const unlogged = <Key extends string>(row: ScanRow<Key>): ScanRow<Key> => {
+  const values: CheckValues = row.reading.values;
+  const short = MOMENTS.filter((key) => !values[key]?.split(/\s+/).every(isWholeMoment)) as readonly string[];
+  const unsure = row.reading.unsure.filter((key) => !short.includes(key));
+  if (values.part !== "given" || unsure.length === row.reading.unsure.length) return row;
+  const { doubt, byField, ...rest } = row;
+  const gone = byField && !unsure.length;
+  return {
+    ...rest,
+    reading: { ...row.reading, unsure },
+    ...(doubt && !gone && { doubt }),
+    ...(byField && !gone && { byField }),
+  };
+};
+
+/**
+ * The printed words that say to stop a medicine: its own lines, or where they don't say it the nearest line over them
+ * that does (a heading), with them.
+ */
+export const stopWords = (source: string, lines: readonly { text: string }[]) => {
+  const own = source.split("\n").filter((line) => line.trim());
+  if (own.some(saysStop)) return own.join("\n");
+  const at = lines.findIndex(({ text }) => plain(text) === plain(own[0] ?? ""));
+  const heading = lines
+    .slice(0, Math.max(0, at))
+    .filter(({ text }) => saysStop(text))
+    .at(-1);
+  return [...(heading ? [heading.text.trim()] : []), ...own].join("\n");
+};
+
 /** What one tick writes of a home row where nobody said its directions are right: the group's own stand. */
 export const actAsSaid = (act: PaperAct, { said }: Pick<ReviewRow<CheckField>, "said">): PaperAct =>
   act.act !== "change" || said ? act : { ...act, now: { ...act.now, directions: act.was.directions } };
@@ -265,6 +306,7 @@ export function checkRows(
       .map((row) => (row.reading.values.part === "given" ? row : checkListed<PaperField>([row])[0]!))
       .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
       .map(saidOnce(found))
+      .map(unlogged)
       .map(printedName)
       .map((row, at): ScanRow<CheckField> => {
         const act = acts[at]!;

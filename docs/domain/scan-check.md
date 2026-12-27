@@ -31,14 +31,14 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 ## A paper's rows
 
-`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means; when a dose was given.
+`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given.
 
-- **When:** a day and time read whole is an answer. One short of its day or time is none: "Don't log this dose" keeps the medicine without it, and "Other" opens the row's own boxes (`RowAsk.opens`). A paper that prints only a last dose is asked about the last.
-- **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, and the tick is the person's. Only a change of nothing but directions is ticked by the yes to them.
+- **When:** a day and time read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
+- **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, shows the printed words that say so (`stopWords`) and names the tick ("Tick to stop it"), which is the person's. Only a change of nothing but directions is ticked by the yes to them.
 - **Several photos** (`inPhotos`): a row's piece is cut from the one photo its lines stand in; in none, or in two, its words show.
 
 ## The photo
 
 - `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or a live scan. **In memory only:** it goes with the line, the check or the person, and is never stored, logged, sent or kept with an entry.
 - A row says which photo it is from (`ScanRow.photo`): a second page adds its own (`growScan`).
-- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); the words' place keeps its size, so nothing moves.
+- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long to be read at a phone's width is parted at a gap between words. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); the words' place keeps its size, so nothing moves.

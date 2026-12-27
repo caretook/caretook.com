@@ -3,7 +3,6 @@ import type { RowAsk } from "../scan/rowAsks";
 import type { ReviewRow } from "../scan/reviewRows";
 import type { CheckField, CheckValues } from "./paperCheck";
 
-import { isWholeMoment } from "@caretook/data/domain";
 import { LIST_ASKED, listQuestions } from "../medications/listQuestions";
 import { printedFor } from "../scan/rowAsks";
 
@@ -21,14 +20,11 @@ export type PaperQuestionWords = ListQuestionWords & {
   whenLabel: (key: Moment) => string;
   /** Moments as they are kept, in words. */
   moments: (value: string) => string;
-  /** The answer that logs no dose for moments not printed whole. `count`: how many it leaves out. */
-  noDose: (count: number) => string;
 };
 
 /**
  * What a paper's row asks, one value after the other, over its printed line. A day and time read whole but in
- * doubt is an answer to tap; one short of its day or its time is none, for no dose is logged at a made-up moment.
- * "Other" opens the row at its own boxes of a day and a time.
+ * doubt is an answer to tap. "Other" opens the row at its own boxes of a day and a time.
  */
 export function paperQuestions(
   { values, unsure, source }: Pick<ReviewRow<CheckField>, "values" | "unsure" | "source">,
@@ -59,41 +55,22 @@ export function paperQuestions(
   ];
 }
 
-const isWhole = (value: string | undefined) => !!value && value.split(/\s+/).every(isWholeMoment);
-
+/** A moment not printed whole is never asked about (`unlogged`): its row says that no dose is logged at it. */
 const whenAsks = (
   values: CheckValues,
   unsure: readonly CheckField[],
   source: string,
   words: PaperQuestionWords,
-): RowAsk<CheckField>[] => {
-  // The one the paper prints first: a last dose alone is asked about as the last.
-  const open = MOMENTS.filter((key) => unsure.includes(key)).sort(
-    (a, b) => Number(!values[a]) - Number(!values[b]),
-  );
-  const short = open.filter((key) => !isWhole(values[key]));
-  return open.map((key): RowAsk<CheckField> => {
+): RowAsk<CheckField>[] =>
+  MOMENTS.flatMap((key) => {
     const value = values[key];
-    // Neither its first nor its last is whole: one answer leaves both out.
-    const gone = short.length > 1 ? short : [key];
-    const count =
-      key === "times" ? (value?.split(/\s+/).length ?? 1) : gone.filter((one) => values[one]).length || 1;
+    if (!value || !unsure.includes(key)) return [];
     return {
       key,
       ask: words.when(key, key === "first" && !values.last),
       label: words.whenLabel(key),
       printed: printedFor(source, values.name ?? values.nameRead),
-      opens: true,
-      answers:
-        value && isWhole(value)
-          ? [{ value, label: words.moments(value) }]
-          : [
-              {
-                value: "",
-                label: words.noDose(count),
-                values: Object.fromEntries(gone.map((one) => [one, ""])),
-              },
-            ],
+      opens: true as const,
+      answers: [{ value, label: words.moments(value) }],
     };
   });
-};

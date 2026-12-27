@@ -42,20 +42,23 @@ import {
   homeAct,
   HOSPITAL_TAGS,
   inPhotos,
+  momentsOf,
   paperChecked,
   paperGiven,
   paperMedications,
   paperTags,
   pickOf,
+  stopWords,
   tickedOf,
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
-import { directionsKey } from "~/lib/paperwork/paperRows";
+import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { reviewRows } from "~/lib/scan/reviewRows";
+import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { PaperFiles } from "./PaperFiles";
@@ -72,11 +75,6 @@ export type PaperKept = {
 const HOME = "2home";
 const GIVEN = "1given";
 const isGiven = ({ part }: CheckValues) => part === "given";
-/** The moments a given row prints, whole or not, in their order. */
-const momentsOf = ({ times, first, last }: CheckValues) => [
-  ...new Set(times ? times.split(/\s+/) : [first, last].filter((one) => one !== undefined)),
-];
-
 /** Whether what is short of these moments is their day alone: every one has its time. */
 const isDayless = (values: CheckValues) => {
   const short = momentsOf(values).filter((moment) => !isWholeMoment(moment));
@@ -95,11 +93,11 @@ const headRead = ({ read }: PaperChecked, today: string) => {
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
 
 /**
- * A paper's check, before anything is saved: the paper itself over the rows (its title, day, summary and
- * files), then the medicines it lists for home and those it says were given in the hospital, each kind under
- * its heading (`ScanReview`). A new medicine opens ticked where it read clearly; one that would stop or change
+ * A paper's check, before anything is saved: what is asked first, then the medicines it lists for home and those it
+ * says were given in the hospital, each kind under its heading (`ScanReview`), and under them the paper itself (its
+ * title, day, summary and files). A new medicine opens ticked where it read clearly; one that would stop or change
  * a medicine of the group's opens unticked, as a row to look at, and says what its tick does. A dose the paper
- * prints no whole time for is asked for, never made up. With no row ticked, the paper alone is saved. One Save
+ * prints no whole time for isn't logged, and its row says so. With no row ticked, the paper alone is saved. One Save
  * writes all of it (`savePaper`) and one Undo takes it back. What was read in doubt is asked over its printed line
  * (`paperQuestions`), and a medicine for home is saved with its directions only once they are said right, as a
  * scanned list's is. Who may add the paper but no medication (an Easy
@@ -235,17 +233,11 @@ export function PaperReview({
     isHere: (values) => (homeAct(values, medications, same)?.act === "here" ? "here" : false),
     same: (values) => (isGiven(values) ? "" : sameMedication(values)),
     // Which medication of several is meant is answered, never looked away.
-    // A moment short of its day or time logs nothing: it is given whole, or taken out.
-    holds: (key, values) =>
-      key === "which"
-        ? waitsForPick(values, medications, same)
-        : key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment),
+    holds: (key, values) => key === "which" && waitsForPick(values, medications, same),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
     // tick, and the review takes the tick off (`ReviewWords.acts`).
     edited: (values, key) => {
       if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
-      if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
-        return { values, unsure: ["times"] };
       // Corrected directions whose dose times are only near ask, as the first reading's do.
       const near = key === "directions" && !!draftOf({ values, unsure: [] }).medication.scheduleNear;
       return { values, unsure: near ? [key] : [] };
@@ -255,26 +247,28 @@ export function PaperReview({
   const given = (values: CheckValues) => {
     const moments = momentsOf(values);
     const whole = moments.filter(isWholeMoment);
-    if (!whole.length || whole.length < moments.length)
+    const short = moments.filter((moment) => !whole.includes(moment)).map(momentWord);
+    if (!whole.length)
       return [
-        t(isDayless(values) ? "paper.noDay" : "paper.noTime"),
-        [...moments.map(momentWord), values.every].filter(Boolean).join(" · "),
+        t(isDayless(values) ? "paper.unloggedDay" : "paper.unlogged"),
+        [...short, values.every].filter(Boolean).join(" · "),
       ]
         .filter(Boolean)
         .join("\n");
+    const unlogged = short.length ? `\n${t("paper.someUnlogged", { at: short.join(", ") })}` : "";
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
     if (whole.length === 1)
       return values.every
-        ? [t("paper.doses", { count: 1 }), first, values.every].join(" · ")
-        : t("paper.once", { at: first });
-    return [
+        ? `${[t("paper.doses", { count: 1 }), first, values.every].join(" · ")}${unlogged}`
+        : `${t("paper.once", { at: first })}${unlogged}`;
+    return `${[
       // A first and a last are the two doses it prints, however many there were between them.
       values.times && t("paper.doses", { count: whole.length }),
       t("paper.firstLast", { first, last }),
       values.every,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(" · ")}${unlogged}`;
   };
 
   const ofOurs = (does: string | null): ReactNode => (
@@ -429,9 +423,13 @@ export function PaperReview({
   /** The group's medicines a row may mean, each with its directions to tell it by. */
   const whichOf = (values: CheckValues) => {
     const ids = pickOf(values, medications, same) ?? [];
-    return medications
-      .filter((one) => ids.includes(one.id))
-      .map((one) => ({ value: one.id, label: [one.title, one.directions].filter(Boolean).join(", ") }));
+    return (
+      medications
+        .filter((one) => ids.includes(one.id))
+        .map((one) => ({ value: one.id, label: [one.title, one.directions].filter(Boolean).join(", ") }))
+        // What the paper stops is one they have.
+        .concat(values.said === "stop" ? [] : { value: NEW_ONE, label: t("paper.asks.another") })
+    );
   };
 
   const [reading, setReading] = useState(false);
@@ -482,9 +480,9 @@ export function PaperReview({
   };
 
   const saved = useRef<string | null>(null);
-  const topRef = useRef<HTMLDivElement>(null);
-  const top = (
-    <div ref={topRef} className="space-y-3 pb-3">
+  const aboutRef = useRef<HTMLDivElement>(null);
+  const about = (
+    <div ref={aboutRef} className="space-y-3 pb-3">
       <Field label={t("paper.name")} kind="input">
         {(control) => (
           <input
@@ -542,7 +540,7 @@ export function PaperReview({
   const write: Save = async (rows, _left, all) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
-    if (unfinishedDay(topRef.current) || noDay.current) return { failed: t("review.pickDay") };
+    if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
     const db = getSync();
     // Written only as it was shown: where the group's medications have changed since the paper was read and
     // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
@@ -623,7 +621,6 @@ export function PaperReview({
       when: (key, alone) => t(alone ? "paper.asks.once" : `paper.asks.${key}`),
       whenLabel: (key) => t(`paper.${key}`),
       moments: (value) => value.split(/\s+/).map(momentWord).join("; "),
-      noDose: (count) => t("paper.asks.noDose", { count }),
     });
 
   return (
@@ -636,11 +633,26 @@ export function PaperReview({
       held={touched || now.version > 0}
       pages={checked.pages}
       rules={rules}
-      top={top}
+      about={about}
       rowQuestions={{
         of: askedOf,
         pictures: checked.pictures,
         whole: (row, rows) => ["add", "addStopped", "given"].includes(actOf(row, rows)?.act ?? ""),
+        shows: (row, rows) => {
+          const act = actOf(row, rows)?.act;
+          const printed = printedFor(row.source, row.values.name ?? row.values.nameRead);
+          // The gravest thing a tick does here: the words that say it are in sight.
+          if (act === "stop" || act === "addStopped")
+            return { printed: stopWords(row.source, checked.still?.text.lines ?? []) };
+          if (act === "change") return directionsIn(row, rows).asks ? null : { printed };
+          if (!isGiven(row.values) || act === "pick") return null;
+          if (momentsOf(row.values).length && momentsOf(row.values).every(isWholeMoment)) return null;
+          const { times, first, last } = row.values;
+          return {
+            printed,
+            fix: times ? "times" : last && (!first || isWholeMoment(first)) ? "last" : "first",
+          };
+        },
         apart: {
           ask: t("list.askDirections"),
           label: med("form.directions"),
@@ -703,7 +715,6 @@ export function PaperReview({
           label: t("paper.first"),
           input: "moment",
           say: momentWord,
-          doubt: (values) => t(isDayless(values) ? "paper.noDay" : "paper.noTime"),
           shows: (values) => isGiven(values) && !values.times,
         },
         {
@@ -711,8 +722,6 @@ export function PaperReview({
           label: t("paper.last"),
           input: "moment",
           say: momentWord,
-          // Said once, under the first, where neither has its whole time.
-          doubt: ({ first }) => (first && isWholeMoment(first) ? t("paper.noTime") : ""),
           shows: (values) => isGiven(values) && !values.times,
         },
         {
@@ -721,10 +730,6 @@ export function PaperReview({
           long: true,
           say: (value) => value.split(/\s+/).map(momentWord).join("; "),
           typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
-          doubt: (values) =>
-            isDayless(values)
-              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
-              : t("paper.noTime"),
           shows: (values) => isGiven(values) && !!values.times,
         },
       ]}
@@ -788,6 +793,16 @@ export function PaperReview({
             return values.nameRead && values.name && values.name !== values.nameRead
               ? t("list.printed", { text: values.nameRead })
               : null;
+          // A moment short of its day or its time: what is missing, under its box.
+          if (key === "first" || key === "last" || key === "times") {
+            if (values[key]!.split(/\s+/).every(isWholeMoment)) return null;
+            // Said once, under the first, where neither has its whole time.
+            if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
+            if (!isDayless(values)) return t("paper.noTime");
+            return key === "times"
+              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
+              : t("paper.noDay");
+          }
           if (key !== "directions") return null;
           const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
           const act = homeAct(values, medications, same)?.act;
@@ -812,6 +827,10 @@ export function PaperReview({
               }
             : null,
         note,
+        tickSays: (row, rows) => {
+          const act = actOf(row, rows)?.act;
+          return act === "stop" ? t("paper.tickStop") : act === "change" ? t("paper.tickChange") : null;
+        },
         needs: (row, rows) => (actOf(row, rows)?.act === "pick" ? "which" : null),
         acts: (row, rows) => {
           const act = actOf(row, rows);

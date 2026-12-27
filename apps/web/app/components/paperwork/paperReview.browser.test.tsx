@@ -90,6 +90,12 @@ const answer = async (key: string, value: string) =>
       await found(() => asked(key)?.querySelector<HTMLElement>(`[data-scan-answer="${value}"]`)),
     ),
   );
+/** A tap on "Fix it" under what a row shows. */
+const fix = async (name: string) => {
+  const own = await row(name, GIVEN);
+  const button = page.elementLocator(own).getByRole("button", { name: /Fix it/ });
+  await userEvent.click(button);
+};
 /** A tap on "Yes" under a row's directions. */
 const sayRight = async (name: string) => {
   const own = await row(name, HOME);
@@ -127,7 +133,7 @@ afterEach(async () => {
 });
 
 describe("a paper's check", () => {
-  test("new medicines and whole doses open ticked; a stop, a change and a dose with no time wait for a look, and Tick all passes over them", async () => {
+  test("new medicines and whole doses open ticked; a stop and a change wait for a look, and Tick all passes over them", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
     expect(await ticked("Metoprolol", HOME)).toBe(true);
@@ -138,29 +144,39 @@ describe("a paper's check", () => {
       ["Furosemide", HOME],
     ] as const)
       expect(await ticked(name, group)).toBe(false);
-    // What wasn't read surely is asked over its printed line: a strength, by the list's own rules, and the time of a
-    // dose, where only its day was read.
+    // What wasn't read surely is asked over its printed line: a strength, by the list's own rules.
     expect(asked("strength")?.textContent).toContain("Acetaminophen");
-    expect(asked("first")?.textContent).toContain("Heparin");
-    expect(asked("first")?.querySelector("[data-scan-strip]")?.textContent).toContain("eparin");
+    // A dose with only its day printed is no question: the row says that it isn't logged, over the words.
+    expect(asked("first")).toBeNull();
+    const heparin = await row("Heparin", GIVEN);
+    expect(heparin.dataset.scanRow).toBe("ticked");
+    expect(heparin.textContent).toContain("Doses not logged: no time was read");
+    expect(heparin.querySelector("[data-scan-strip]")?.textContent).toContain("eparin");
+    // What the paper itself is saved with stands under what is asked and the rows.
+    const about = document.querySelector("[data-scan-about]")!;
+    expect(heparin.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // What the stop and the change would do is said on the row, with the paper's own words at rest.
     expect((await row("Lisinopril", HOME)).querySelector("[data-scan-note]")?.textContent).toContain(
       "Dec 21",
     );
-    expect((await row("Lisinopril", HOME)).querySelector("[data-scan-source]")?.textContent).toContain(
+    const stop = await row("Lisinopril", HOME);
+    expect(stop.querySelector('[data-scan-badge="check"]')?.textContent).toContain("Tick to stop it");
+    expect(stop.querySelector("[data-scan-strip]")?.textContent).toContain(
       "STOP taking until your follow-up visit",
+    );
+    expect((await row("Furosemide", HOME)).querySelector('[data-scan-badge="check"]')?.textContent).toContain(
+      "Tick to change it",
     );
     const change = (await row("Furosemide", HOME)).querySelector("[data-scan-note]")?.textContent;
     expect(change).toContain("40 mg");
     expect(change).toContain("20 mg");
-    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("5");
+    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("4");
     // The stop is said on its own row, not once more over them all.
     expect(document.querySelector("[data-scan-held]")).toBeNull();
     // Taken off and put back by "Tick all": still never the ones that wait.
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-scan-tick-all="on"]'))
       button.click();
     expect(await ticked("Lisinopril", HOME)).toBe(false);
-    expect(asked("first")).not.toBeNull();
     // The metoprolol given last goes on at home.
     expect((await row("Metoprolol", GIVEN)).querySelector("[data-paper-last-dose]")).not.toBeNull();
     expect((await row("Ceftriaxone", GIVEN)).querySelector("[data-paper-last-dose]")).toBeNull();
@@ -196,7 +212,8 @@ describe("a paper's check", () => {
     expect(of("Furosemide")).toEqual([["20 mg", "current"]]);
     expect(of("Metoprolol")).toEqual([["25 mg", "current"]]);
     expect(of("Ceftriaxone")).toEqual([["1 g", "discontinued"]]);
-    expect(of("Heparin")).toEqual([]);
+    // Kept, with no dose at a time nobody read.
+    expect(of("Heparin")).toEqual([["5,000 units", "discontinued"]]);
     // Two of ceftriaxone, one of ondansetron, two of metoprolol: each printed, none between them made up.
     const logged = await doses(device);
     expect(logged).toHaveLength(5);
@@ -213,12 +230,11 @@ describe("a paper's check", () => {
   test("a missing time is typed and its doses are logged; with the tag switched off nothing is tagged", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
-    // "Other" opens the row's own boxes of a day and a time, never a box of words.
-    await answer("first", "opens");
-    // What is missing is said once, under the first, and in the row's own words.
-    const said = await found(() => document.querySelector('[data-scan-open] [data-scan-said="first"]'));
+    // "Fix it" opens the row's own boxes of a day and a time, never a box of words.
+    await fix("Heparin");
+    // What is missing is said under its box.
+    const said = await found(() => document.querySelector('[data-scan-row-field="first"] [data-scan-under]'));
     expect(said.textContent).toContain("No whole time was read");
-    expect(document.querySelector('[data-scan-open] [data-scan-said="last"]')).toBeNull();
     for (const [box, at] of [
       ["first", "2026-12-18T22:00"],
       ["last", "2026-12-20T14:00"],
@@ -237,10 +253,10 @@ describe("a paper's check", () => {
     expect(await device.query("SELECT id FROM tag")).toEqual([]);
   });
 
-  test("a paper that prints no day opens on the day it was added on, and its times wait for their days", async () => {
+  test("a paper that prints no day opens on the day it was added on, and its times are logged once their days are given", async () => {
     const device = await open("owner", [], "2026-12-14T18:00:00.000Z");
     await pick("pdf", [noDay()]);
-    const given = await found(() => asked("times"));
+    const given = await row("Ketorolac");
     expect(postedDay("paper-day")).toBe("2026-12-14");
     const box = async () =>
       page.elementLocator(await found(() => document.querySelector('[data-scan-box="times"]')));
@@ -250,21 +266,20 @@ describe("a paper's check", () => {
       );
     // The day the paper was added on is the entry's alone: a dose never takes it.
     expect(given.textContent).not.toContain("Dec 14");
-    // Times with no day are no answer to tap: none of them is logged, or their days are given.
-    expect([...given.querySelectorAll("[data-scan-answer]")].map((one) => one.textContent)).toEqual([
-      "Don't log these doses",
-      "Other",
-    ]);
-    // Looked at and left without its days, it still logs nothing: it asks again.
-    await answer("times", "opens");
+    expect(given.textContent).toContain("Doses not logged: the day is missing");
+    // Looked at and left without its days, it still logs nothing, and says so.
+    await fix("Ketorolac");
     await done();
-    await answer("times", "opens");
+    await expect.poll(async () => (await row("Ketorolac")).textContent).toContain("Doses not logged");
+    await fix("Ketorolac");
     // The box holds the times as the row says them, and takes a moment as its example writes one.
     const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
     expect(plain(document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value)).toBe(
       "9:15 PM, 11:15 PM",
     );
-    const said = plain(document.querySelector('[data-scan-open] [data-scan-said="times"]')?.textContent);
+    const said = plain(
+      document.querySelector('[data-scan-row-field="times"] [data-scan-under]')?.textContent,
+    );
     const example = /like (.*), or leave/.exec(said)?.[1];
     expect(example).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} 9:15 PM$/);
     await userEvent.fill(await box(), `Dec 13, 2026 9:15 PM, 12/13/2026 11:15 PM`);
@@ -287,7 +302,7 @@ describe("a paper's check", () => {
       [...which.querySelectorAll<HTMLElement>("[data-scan-answer]")]
         .map((one) => one.dataset.scanAnswer)
         .sort(),
-    ).toEqual([day.id, night.id].sort());
+    ).toEqual([day.id, "new", night.id].sort());
     await answer("which", night.id);
     await answer("strength", "500 mg");
     // It says what it would change in that one now, and waits for the tick.
@@ -301,6 +316,19 @@ describe("a paper's check", () => {
     const now = await medications(device);
     expect(now.find(({ id }) => id === night.id)?.strength).toBe("500 mg");
     expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
+  });
+
+  test("one that is none of the two the group has is added beside them, and theirs stay as they are", async () => {
+    const tylenol = (directions: string) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
+    const device = await open("owner", [tylenol("1 in the morning"), tylenol("1 at night")]);
+    await pick("pdf", [pdf()]);
+    await answer("which", "new");
+    await answer("strength", "500 mg");
+    await expect.poll(() => ticked("Acetaminophen")).toBe(true);
+    await save();
+    const now = (await medications(device)).filter(({ name }) => name === "Acetaminophen");
+    expect(now.map(({ strength }) => strength).sort()).toEqual(["325 mg", "325 mg", "500 mg"]);
   });
 
   test("a pick that makes the row a change never ticks it: the row says what it would change, and Save leaves it", async () => {
@@ -437,16 +465,9 @@ describe("a paper's check", () => {
       page.elementLocator(await found(() => asked("row")?.querySelector("[data-scan-leave-out]"))),
     );
     // Its last day alone was printed: no dose is logged at a time nobody read, and the medicine is kept.
-    const when = await found(() => asked("last"));
-    expect(when.querySelector("h3")?.textContent).toBe("When was the last dose?");
-    expect(when.querySelector("[data-scan-answer]")?.textContent).toBe("Don't log this dose");
-    await answer("last", "");
+    expect((await row("Ondansetron", GIVEN)).textContent).toContain("Doses not logged: no time was read");
     expect((await saveButton()).textContent).toBe("Save and add 1");
-    expect(
-      [...document.querySelectorAll('[data-scan-part="check"] [data-scan-row]')]
-        .map((one) => one.textContent)
-        .join(),
-    ).toContain("Saved as stopped.");
+    expect((await row("Ondansetron", GIVEN)).textContent).toContain("Saved as stopped.");
     await save();
     expect((await medications(device)).filter(({ name }) => name === "Ondansetron")).toMatchObject([
       { status: "discontinued" },

@@ -92,3 +92,25 @@ test("a row that isn't in the photo has no strip, beside one that has", async ()
   });
   expect(Object.keys(strips)).toEqual(["there"]);
 });
+
+test("a printed line too long to read on one line of the strip goes on to a second", async () => {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [1400, 200];
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#efe9dc";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#222";
+  context.font = "30px serif";
+  context.textBaseline = "middle";
+  const text =
+    "Heparin 5,000 units under the skin first given 12/18/2026, last given 12/20/2026 by the night nurse";
+  context.fillText(text, 40, 100);
+  const width = context.measureText(text).width;
+  const photo = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+  const picture = { photo, lines: [{ text, box: { x: 40, y: 84, width, height: 32 } }] };
+  const { long } = await cutPrinted(picture, { long: text });
+  const strip = await createImageBitmap(long!);
+  // Two lines of it: nowhere near the forty times as wide as high that the printed line is.
+  expect(strip.width / strip.height).toBeLessThan(12);
+  expect(strip.height).toBeGreaterThan(70);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cutOf, findPieces, findRow, layOut } from "./rowStrip";
+import { cutOf, findPieces, findRow, layOut, partsAt, wordGaps } from "./rowStrip";
 
 // Which row of a still is the one a value was read from, and how much of the picture is cut for it. All words
 // here are made up.
@@ -113,5 +113,20 @@ describe("a strip of a page's rows", () => {
       { tilt: 0, pieces: [box(0, 50)] },
     ]);
     expect(two.height).toBe(2 * 28);
+  });
+});
+
+describe("a printed line too long for one line of a strip", () => {
+  test("is parted at the gap between words nearest its middle, and stays whole where there is none", () => {
+    // Ink, with paper 8 wide a little past the middle and 3 wide (between two letters) before it.
+    const columns = Array.from({ length: 200 }, (_, x) =>
+      (x >= 110 && x < 118) || (x >= 60 && x < 63) ? 240 : 40,
+    );
+    const gaps = wordGaps([...columns, ...Array.from({ length: 40 }, () => 240)], 32);
+    expect(gaps[0]!.from * 240).toBeCloseTo(110);
+    expect(gaps[0]!.to * 240).toBeCloseTo(118);
+    expect(partsAt(gaps, 2)).toEqual([gaps[0]]);
+    expect(partsAt([], 2)).toEqual([]);
+    expect(partsAt([{ from: 0.02, to: 0.04 }], 2)).toEqual([]);
   });
 });

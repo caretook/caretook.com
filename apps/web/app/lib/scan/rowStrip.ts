@@ -138,13 +138,13 @@ const GAP = 0.8;
 /** A strip's line is at most this many times as wide as it is high: on a phone its words are still read at a glance. */
 const LONGEST = 16;
 
-type Laid = { box: ScanBox; tilt: number; x: number; y: number };
+type Laid = { box: Piece; tilt: number; x: number; y: number };
 
 /**
  * How printed rows are laid out as one strip: each row's pieces drawn close, side by side, and on to a line more
  * where they are too many for one. Sizes are in the photo's pixels, `scale` what the strip is drawn at.
  */
-export const layOut = (rows: readonly PrintedRow[]) => {
+export const layOut = (rows: readonly { pieces: readonly Piece[]; tilt: number }[]) => {
   const tall = Math.max(...rows.flatMap(({ pieces }) => pieces.map(({ height }) => height)));
   const room = tall * ROOM;
   const laid: Laid[] = [];
@@ -167,6 +167,88 @@ export const layOut = (rows: readonly PrintedRow[]) => {
   return { laid, room, width, height, scale: Math.min(1, WIDEST / width) };
 };
 
+/** A piece as it is laid; `beside`: the most of the photo shown left and right of it, where it was cut from a longer one. */
+type Piece = ScanBox & { beside?: readonly number[] };
+
+/** How high a piece is drawn to look for its gaps, and how wide a gap between words is at least, in that height. */
+const [LOOK, SPACE] = [32, 0.16];
+
+/** Where a piece's words part, each gap from and to as a share of its width: columns of nothing but paper. */
+export const wordGaps = (columns: readonly number[], high: number) => {
+  const paper = [...columns].sort((a, b) => a - b)[Math.floor(columns.length * 0.9)] ?? 0;
+  const ink = Math.min(...columns);
+  const blank = columns.map((light) => light > paper - (paper - ink) * 0.25);
+  const gaps: { from: number; to: number }[] = [];
+  let from = -1;
+  blank.forEach((is, at) => {
+    if (is && from < 0) from = at;
+    if (from >= 0 && (!is || at === blank.length - 1)) {
+      if (at - from >= high * SPACE) gaps.push({ from: from / columns.length, to: at / columns.length });
+      from = -1;
+    }
+  });
+  return gaps;
+};
+
+type Gap = { from: number; to: number };
+
+/**
+ * Where a piece too long to be read on one line of a strip is parted: the gap between two words nearest to each
+ * even part. A part with no gap near it stays with the next: no word is cut.
+ */
+export const partsAt = (gaps: readonly Gap[], parts: number): Gap[] =>
+  Array.from({ length: parts - 1 }, (_, i) => (i + 1) / parts).flatMap((even) => {
+    const off = ({ from, to }: Gap) => Math.abs((from + to) / 2 - even);
+    const [near] = [...gaps].sort((a, b) => off(a) - off(b));
+    return near && off(near) < 0.3 / parts ? [near] : [];
+  });
+
+/** A piece as it is, or in as many parts as its length asks for. */
+const parted = (image: ImageBitmap, box: ScanBox, tilt: number): Piece[] => {
+  const parts = Math.ceil(box.width / (box.height * LONGEST));
+  if (parts < 2) return [box];
+  const scale = LOOK / box.height;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [Math.max(1, Math.round(box.width * scale)), LOOK];
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return [box];
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate(-tilt);
+  context.scale(scale, scale);
+  context.drawImage(image, -(box.x + box.width / 2), -(box.y + box.height / 2));
+  const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+  canvas.width = canvas.height = 0;
+  const columns = Array.from({ length: width }, (_, x) => {
+    let darkest = 255;
+    for (let y = 0; y < height; y++) {
+      const at = (y * width + x) * 4;
+      darkest = Math.min(darkest, (data[at]! + data[at + 1]! + data[at + 2]!) / 3);
+    }
+    return darkest;
+  });
+  const cuts = partsAt(wordGaps(columns, LOOK), parts);
+  return [...cuts, null].map((after, i) => {
+    const before = cuts[i - 1];
+    const [from, to] = [before?.to ?? 0, after?.from ?? 1];
+    const wide = (to - from) * box.width;
+    // Its middle, along the row's own lean.
+    const along = ((from + to) / 2 - 0.5) * box.width;
+    const [x, y] = [
+      box.x + box.width / 2 + along * Math.cos(tilt),
+      box.y + box.height / 2 + along * Math.sin(tilt),
+    ];
+    // Half the gap at most is shown beside a cut: past it stands the next word's first letter.
+    const half = (gap: Gap | null | undefined) => (gap ? ((gap.to - gap.from) * box.width) / 2 : Infinity);
+    return {
+      x: x - wide / 2,
+      y: y - box.height / 2,
+      width: wide,
+      height: box.height,
+      beside: [half(before), half(after)],
+    };
+  });
+};
+
 /**
  * The printed words of a page's questions, each cut out of the photo they were read from. `wanted`: by question, its
  * printed row or rows. One whose rows aren't all found has none, and nothing here throws: the words stand then.
@@ -186,7 +268,12 @@ export async function cutPrinted(
     const image = await createImageBitmap(photo, { imageOrientation: "from-image" });
     try {
       for (const { name, rows } of found) {
-        const { laid, room, width, height, scale } = layOut(rows);
+        const { laid, room, width, height, scale } = layOut(
+          rows.map(({ pieces, tilt }) => ({
+            tilt,
+            pieces: pieces.flatMap((box) => parted(image, box, tilt)),
+          })),
+        );
         const size = {
           width: Math.max(1, Math.round(width * scale)),
           height: Math.max(1, Math.round(height * scale)),
@@ -200,7 +287,11 @@ export async function cutPrinted(
           for (const { box, tilt, x: left, y: top } of laid) {
             context.save();
             context.beginPath();
-            context.rect(left - room, top - room, box.width + 2 * room, box.height + 2 * room);
+            const [before, after] = [0, 1].map((side) => Math.min(room, box.beside?.[side] ?? room)) as [
+              number,
+              number,
+            ];
+            context.rect(left - before, top - room, box.width + before + after, box.height + 2 * room);
             context.clip();
             context.translate(left + box.width / 2, top + box.height / 2);
             context.rotate(-tilt);
