@@ -735,7 +735,7 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
   const spans = input.intervalsOf(medication, input.from, input.to).filter((span) => !inSharedRounds(span));
   if (!spans.length) return [];
   const { recent, earlier } = intervalDoses(medication, input);
-  return spans.flatMap((span) => {
+  const bySpan = spans.map((span) => {
     const rule = ruleFrom(span.rule, span.from);
     const ended = span.to <= input.now.getTime();
     const slots = intervalSlots({
@@ -767,6 +767,15 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
       }));
     addExtras(slots, rule, recent.filter(inSpan(span)));
     return slots;
+  });
+  // A restart whose first dose was the old rule's too has it once: the new
+  // rule's, unless only the old one's was answered.
+  return bySpan.flatMap((slots, i) => {
+    const later = new Map(bySpan.slice(i + 1).flatMap((next) => next.map((s) => [s.at, s] as const)));
+    return slots.filter((s) => {
+      const again = later.get(s.at);
+      return !again || (!!s.dose && s.dose.id !== again.dose?.id);
+    });
   });
 };
 
