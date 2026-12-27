@@ -12,7 +12,7 @@ The shape every kind of check is to have (the user, 2026-12-27: "it feels better
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off.
 2. **To check:** the page's own questions first (its day), then a card a row, then a row that wants a look with no question for it. Amber only here.
-3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
+3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`; 🟡 the lab reader marks none yet). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
 Each has its count, under the title too, where a tap goes to it; an empty one isn't there. A row stays in the section it opened in.
 
