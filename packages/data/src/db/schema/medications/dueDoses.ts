@@ -615,7 +615,7 @@ const inSpan = (span: IntervalSpan) => (d: DueDose) => {
 };
 
 /** The rule from a span's start on: a from-given chain never starts before it. */
-const ruleFrom = ({ rule, from }: Pick<IntervalSpan, "rule" | "from">) =>
+const ruleFrom = (rule: IntervalSpan["rule"], from: number) =>
   rule.from === "given" && Date.parse(rule.startsAt) < from
     ? { ...rule, startsAt: new Date(from).toISOString() }
     : rule;
@@ -624,7 +624,8 @@ const ruleFrom = ({ rule, from }: Pick<IntervalSpan, "rule" | "from">) =>
  * A from-given rule a restart began, from the last dose before it when the
  * next after that is still to come (given while stopped, its stop not known, or
  * the rule changed with the restart), so it isn't due too soon after it; else
- * the span as it is. A given dose goes before a later refusal or skip.
+ * the span as it is. Only for a medication on its own interval: a shared chain
+ * starts at the restart. A given dose goes before a later refusal or skip.
  */
 const fromLastDose = (span: IntervalSpan, doses: readonly DueDose[]): IntervalSpan => {
   const { rule, from, resumed } = span;
@@ -655,16 +656,19 @@ const asRead = (medication: DueMedication, rule: IntervalSpan["rule"]) =>
  */
 const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): DoseSlot[] => {
   const fromMs = input.from.getTime();
-  const known = input.intervalsOf(medication, new Date(0), input.to).filter((span) => !inSharedRounds(span));
+  const held = input.intervalsOf(medication, new Date(0), input.to);
+  const known = held.filter((span) => !inSharedRounds(span));
   if (!known.some((span) => span.to > fromMs)) return [];
   const { recent, earlier } = intervalDoses(medication, input);
   const all = [...earlier, ...recent];
-  const spans = known.map((span) => fromLastDose(span, all));
+  // One from a shared Med time's rounds isn't gone on from.
+  const own = all.filter((d) => !held.some((span) => inSharedRounds(span) && inSpan(span)(d)));
+  const spans = known.map((span) => fromLastDose(span, own));
   return spans.flatMap((span, i) => {
     if (span.to <= fromMs) return [];
     // Its first round may be an earlier rule's too, when it goes on from that one's last dose.
     const isEarlier = (d: DueDose) => known.slice(0, i).some((s) => inSpan(s)(d));
-    const rule = ruleFrom(span);
+    const rule = ruleFrom(span.rule, span.from);
     const ended = span.to <= input.now.getTime();
     const slots = intervalSlots({
       ...input,
@@ -699,27 +703,11 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
   });
 };
 
-type RoundMember = {
-  medication: DueMedication;
-  span: IntervalSpan;
-  /** When it goes on from a dose an earlier rule already shows (ms): no slot of its own for it. */
-  shownMs?: number | null;
-};
+type RoundMember = { medication: DueMedication; span: IntervalSpan };
 
 /** Earliest first (an open start is -Infinity, so no subtraction). */
 const byStart = (a: RoundMember, b: RoundMember) =>
   Number(a.span.from > b.span.from) - Number(a.span.from < b.span.from);
-
-/** A member from its last dose when a restart began it (`fromLastDose`). */
-const memberFromLastDose = ({ medication, span }: RoundMember, input: IntervalInput): RoundMember => {
-  const { recent, earlier } = intervalDoses(medication, input);
-  const doses = [...earlier, ...recent];
-  const from = fromLastDose(span, doses);
-  if (from === span) return { medication, span };
-  const spans = input.intervalsOf(medication, new Date(0), input.to);
-  const isShown = doses.some((d) => msOf(d.occurredAt) === from.from && spans.some((s) => inSpan(s)(d)));
-  return { medication, span: from, shownMs: isShown ? from.from : null };
-};
 
 /**
  * Who shares each chain of a from-given interval pass: one per rule it had,
@@ -732,7 +720,7 @@ const sharedChains = (input: IntervalInput): RoundMember[][] => {
     for (const span of spans) {
       const { passId, everyMinutes, startsAt } = span.rule;
       const key = `${passId}|${everyMinutes}|${Date.parse(startsAt)}`;
-      byRule.set(key, [...(byRule.get(key) ?? []), memberFromLastDose({ medication, span }, input)]);
+      byRule.set(key, [...(byRule.get(key) ?? []), { medication, span }]);
     }
   }
   return [...byRule.values()].flatMap((members) => {
@@ -764,7 +752,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
       const { recent, earlier } = intervalDoses(medication, input);
       return [...earlier, ...recent].filter(inSpan(span));
     });
-    const rule = ruleFrom(members[0]!.span);
+    const rule = ruleFrom(members[0]!.span.rule, members[0]!.span.from);
     // Each round's moment is read once, not again for every medication in it.
     const rounds = intervalRounds({ rule, doses: doses.flat(), timeZone: input.timeZone }).map((round) => {
       const at = new Date(round.ms);
@@ -775,7 +763,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
         time: timeInZone(at, input.timeZone),
       };
     });
-    return members.flatMap(({ medication, span, shownMs }, m) => {
+    return members.flatMap(({ medication, span }, m) => {
       if (!shown.has(medication.id)) return [];
       const ended = span.to <= nowMs;
       const slots: DoseSlot[] = [];
@@ -783,7 +771,6 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
         if (round.ms >= Math.min(input.to.getTime(), span.to)) continue;
         const answer = round.answers.get(medication.id);
         const dose = answer && inSpan(span)(answer) ? answer : null;
-        if (dose && msOf(dose.occurredAt) === shownMs) continue;
         // Due before it joined: its own only once it's in the pass, and the round still open then.
         const closedMs = Math.min(nowMs, round.answeredMs ?? Number.POSITIVE_INFINITY);
         if (!dose && round.ms < span.from && closedMs < span.from) continue;

@@ -24,7 +24,8 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
- * A mistaken stop doesn't split a from-given rule either: restarted less than an
+ * A mistaken stop doesn't split a medication's own from-given rule either (a
+ * Med time's, shared, it does): restarted less than an
  * interval after, with no other schedule in between, it reads as never stopped,
  * so a dose that came due meanwhile is still due. `resumed` on one a restart
  * began after a longer pause: due at once.
@@ -377,7 +378,8 @@ export function scheduleHistory({
       !!last &&
       isResumed &&
       rule.from === "given" &&
-      last.rule.passId === rule.passId &&
+      !last.rule.passId &&
+      !rule.passId &&
       start - last.to < rule.everyMinutes * MINUTE &&
       oldestFirst.slice(lastState + 1, i).every((between) => !between.state.taking);
     lastState = i;
