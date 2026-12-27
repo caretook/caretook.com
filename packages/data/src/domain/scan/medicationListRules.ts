@@ -685,6 +685,40 @@ const OWNER = new RegExp(
   "iu",
 );
 
+/** Anyone a list may be of beside the person: family, a friend, whoever shares the house. */
+const KIN = [
+  ...FAMILY_WORDS,
+  ...(
+    "husband wife spouse partner sister brother son daughter child kid baby twin parent mother-in-law father-in-law " +
+    "stepmom stepdad stepson stepdaughter grandmother grandfather grandson granddaughter aunt uncle auntie cousin " +
+    "niece nephew boyfriend girlfriend friend roommate neighbou?r " +
+    "madre padre esposo esposa marido mujer pareja hermano hermana hijo hija bebe nino nina hijastro hijastra tio tia " +
+    "primo prima sobrino sobrina suegro suegra nieto nieta novio novia amigo amiga vecino vecina"
+  ).split(" "),
+].join("|");
+const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|nuestr[oa])";
+/**
+ * A line that says whose the medicines by it are, by who that is to the writer: "My husband's medicines", "The next
+ * medicines are for my sister", "These are Dad's", "Las medicinas de mi esposo". A bare name tells nothing here.
+ */
+const FOR_KIN = [
+  `(${KIN})(?:['’]?s)?\\s+(?:\\p{L}+\\s+){0,2}(?:${NOUN}|pills?|vitamins?|supplements?|list|ones)(?![\\p{L}])`,
+  `(?:for|belongs? to|de|para)\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})(?:['’]?s)?(?![\\p{L}])`,
+  `(?:is|are)\\s+(?:${WHOSE}\\s+)?(${KIN})['’]?s\\W*$`,
+].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
+/** The person alone on the line, as a heading: "My sister", "Dad:". */
+const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
+/** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
+const kinOf = (said: string): string | null => {
+  const line = said.normalize("NFD").replace(/\p{M}/gu, "");
+  if (words(line).length > 14 || strengthIn(line) !== null || startsDirections(line)) return null;
+  for (const way of [...FOR_KIN, KIN_ALONE]) {
+    const kin = way.exec(line)?.[1];
+    if (kin) return foldSearchText(kin).replace(/s$/, "");
+  }
+  return null;
+};
+
 /**
  * The watch kept past a medicine for the rest of its directions: its page, whether that page has ended (`cut`),
  * and the part that lists no medicines opened since, with whether its name stands past the page's end.
@@ -897,6 +931,9 @@ const saysState = (text: string) =>
 /** A word that says a list is in doubt, in any capitals: never a name's. */
 const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
+/** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
+const NOT_THEIRS =
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)|(?:an)?other|different) (?:patient|person|chart|record|list|name)|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -2152,8 +2189,12 @@ export function medicationPage(
           said("stopped", false);
         continue;
       }
+      // "Stop taking: Warfarin 5 mg", "Stopped: Glipizide 5 mg": the line is the medicine, stopped, and no day.
+      const stopLead = STOP_LEAD.exec(whole);
+      const led = stopLead ? clean(whole.slice(stopLead[0].length)) : "";
+      const stopsOne = !!stopLead && (isName(led) || startsUnknown(led));
       const endLabel = END_LABEL.exec(whole);
-      if (endLabel) {
+      if (endLabel && !stopsOne) {
         if (isAnswer(whole.slice(endLabel[0].length))) said("stopped", false);
         continue;
       }
@@ -2168,10 +2209,7 @@ export function medicationPage(
         else if (/[\p{L}\d]/u.test(whole)) statusUnread = true;
         continue;
       }
-      // "Stop taking: Warfarin 5 mg": the line is the medicine, stopped.
-      const stopLead = STOP_LEAD.exec(whole);
-      const led = stopLead ? clean(whole.slice(stopLead[0].length)) : "";
-      if (stopLead && (isName(led) || startsUnknown(led))) said("stopped", false);
+      if (stopsOne) said("stopped", false);
       // Alone and nothing but the word, it may head what follows too; with a date it is this medicine's only.
       else if (
         !GOES_ON.test(before) &&
@@ -4100,6 +4138,28 @@ export function medicationPage(
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
   if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners.values());
+  // Another person's medicines, told by a line among the rows ("My husband's medicines"): the rows after it are
+  // theirs, and no answer to the question lifts that. A title over the first row says whose the whole list is.
+  {
+    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
+    let begun = false;
+    let whose: { of: string; line: string } | null = null;
+    for (const row of rows) {
+      const line = row.text.trim();
+      const first = firsts.has(line);
+      begun ||= first;
+      const kin = first ? null : kinOf(line);
+      const of = kin ?? (MEDICINES.test(line) && OWNER.test(line) && isPlainHeading(line) ? "own" : null);
+      if (of === null || of === whose?.of) continue;
+      if (begun && (whose || kin))
+        for (const page of new Set(foundOn)) {
+          untie(page, "unread", ...(whose ? [whose.line] : []), line);
+          firm.add(page);
+          barred.add(page);
+        }
+      whose = { of, line };
+    }
+  }
   // "Patient: Sam Sample" on one page and "Patient: Pat Example" on another: two people's lists, wherever the
   // labels stand (one straight under a medicine reads as that row's line). No answer to the list's question
   // lifts it: whose each row is, is no line's to say.
@@ -4123,6 +4183,14 @@ export function medicationPage(
       untie(page, "unread", ...people.values());
       barred.add(page);
     }
+  // "Wrong patient", a short line anywhere: none of it is this person's, and no answer to the question lifts it.
+  for (const { text: said, page = 0 } of text.lines)
+    if (NOT_THEIRS.test(said) && words(said).length <= 6)
+      for (const on of new Set([...foundOn, page])) {
+        untie(on, "unread", said);
+        firm.add(on);
+        barred.add(on);
+      }
   // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
   // over the second page's rows), and a note alone on a page speaks of the rows there are.
   for (const [page, why] of [...untied]) {

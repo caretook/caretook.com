@@ -1,0 +1,147 @@
+import {
+  genericOfDrug,
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { listedNames, nameLists } from "./drugNames";
+
+// Whose the medicines on a list are, and a medicine the list itself says was stopped. Another person's rows never
+// tick by a "No" to the list's question. Read with the names the app has. Every page is made up.
+
+const { names } = nameLists(
+  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
+);
+const lists = {
+  matchName: (text: string) => matchDrug(text, names),
+  nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
+  nearName: (text: string) => nearDrug(text, names),
+  passes: [],
+  now: () => new Date("2026-12-26T18:00:00Z"),
+};
+const today = medicationListTarget(lists);
+const asking = medicationListTarget({ ...lists, ask: true });
+/** Each entry a page's lines. */
+const read = (target: typeof asking, ...pages: string[][]) =>
+  target.readRows({
+    lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
+    barcodes: [],
+  });
+type Rows = ReturnType<typeof read>;
+const nameOf = ({ reading }: Rows[number]) => reading.values.name ?? reading.values.nameRead;
+/** The rows ticked at open, and those a "No" to the question would tick. */
+const ticked = (rows: Rows) =>
+  rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")).map(nameOf);
+
+const MINE = [
+  "Losartan 50 mg",
+  "Take 1 tablet by mouth once daily",
+  "Omeprazole 20 mg",
+  "Take 1 capsule by mouth before breakfast",
+];
+const THEIRS = [
+  "Warfarin 5 mg",
+  "Take 1 tablet by mouth every evening",
+  "Digoxin 0.125 mg",
+  "Take 1 tablet by mouth once daily",
+];
+const ALL = ["Losartan", "Omeprazole", "Warfarin", "Digoxin"];
+
+describe("a second person's medicines on one list", () => {
+  it.each([
+    "My husband's medicines",
+    "The next medicines are for my sister.",
+    "For Dad",
+    "Dad's:",
+    "These are my wife's",
+    "My sister",
+    "Medicines for my daughter",
+    "My neighbor's pills",
+    "The ones below belong to my brother",
+    "Las medicinas de mi esposo",
+    "Los siguientes son para mi hermana",
+    "Para mi mamá",
+  ])("ticks none by a No after %j, and shows the line", (line) => {
+    for (const title of [["My Medicines"], []]) {
+      const rows = read(asking, [...title, ...MINE, line, ...THEIRS]);
+      expect(rows.map(nameOf)).toEqual(ALL);
+      expect(ticked(rows)).toEqual([]);
+      expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
+    }
+  });
+
+  it("ticks none where the list turns back to the writer's own", () => {
+    expect(ticked(read(asking, ["My husband's medicines", ...MINE, "My medicines", ...THEIRS]))).toEqual([]);
+  });
+
+  it.each(["Mom's medications", "My medicines", "Medicinas de mi mamá"])(
+    "leaves a list that is all one person's as it was, under %j",
+    (title) => {
+      expect(ticked(read(asking, [title, ...MINE, ...THEIRS]))).toEqual(ALL);
+      expect(ticked(read(asking, [title, ...MINE], [title, ...THEIRS]))).toEqual(ALL);
+    },
+  );
+
+  it.each(["Call my daughter with questions", "My daughter fills the box on Sunday"])(
+    "still asks of %j, which says whose no medicine is",
+    (line) => {
+      const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
+      expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
+    },
+  );
+});
+
+describe("a line that says the page is someone else's", () => {
+  it.each([
+    "Wrong patient",
+    "WRONG LIST",
+    "Not the right patient",
+    "Another patient's list",
+    "Otro paciente",
+  ])("ticks nothing for %j, whatever is answered", (line) => {
+    for (const target of [today, asking])
+      for (const pages of [
+        [[...MINE, ...THEIRS], [line]],
+        [MINE, [line, ...THEIRS]],
+        [[line, ...MINE, ...THEIRS]],
+        [[...MINE, "Appointments", line], THEIRS],
+      ]) {
+        const rows = read(target, ...pages);
+        expect(rows.length).toBeGreaterThan(0);
+        expect(ticked(rows)).toEqual([]);
+        // And no aside to wave off.
+        expect(rows.some(({ why }) => why?.kind === "aside" || why?.kind === "ask")).toBe(false);
+      }
+  });
+});
+
+describe("a medicine after the word that stops it", () => {
+  it.each(["Stopped: Glipizide 5 mg", "Discontinued: Glipizide 5 mg", "Suspendido: Glipizide 5 mg"])(
+    "reads %j as a stopped row, with what stands under it",
+    (line) => {
+      const rows = read(asking, [
+        "Medication List",
+        ...MINE,
+        line,
+        "Take 1 tablet by mouth before breakfast",
+        ...THEIRS,
+      ]);
+      expect(rows.map(nameOf)).toEqual(["Losartan", "Omeprazole", "Glipizide", "Warfarin", "Digoxin"]);
+      expect(rows[2]).toMatchObject({
+        doubt: "stopped",
+        reading: { values: { strength: "5 mg", directions: "Take 1 tablet by mouth before breakfast" } },
+      });
+      expect(ticked(rows)).toEqual([]);
+    },
+  );
+
+  it.each(["Stopped: 3/4/2026", "Stopped: March 4, 2026"])("keeps %j the medicine's over it", (line) => {
+    const rows = read(asking, [...MINE, line, ...THEIRS]);
+    expect(rows.map(nameOf)).toEqual(ALL);
+    expect(rows[1]!.doubt).toBe("stopped");
+  });
+});
