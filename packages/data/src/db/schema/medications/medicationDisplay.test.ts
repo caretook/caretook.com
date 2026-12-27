@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   asNeededCountText,
   changeText,
+  refillBeforeText,
   doseWarningText,
   extraDoseText,
   overMaxText,
@@ -296,6 +297,67 @@ describe("dose wording", () => {
 });
 
 describe("change wording", () => {
+  it("says a refill, the fill before it, and what isn't known left out, in both languages", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const before = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "1234567",
+    };
+    const after = { lastFilledOn: "2026-12-20", quantity: "30 tablets", refillsLeft: 2, rxNumber: "1234567" };
+    const refill = { medicationId: MED, change: "refilled" as const, before, after };
+    const SAVED = "2026-12-20T18:00:00.000Z";
+    expect(changeText(refill, [], undefined, SAVED)).toBe("Refilled Dec 20: 30 tablets, 2 refills left");
+    expect(refillBeforeText(refill, undefined, SAVED)).toBe(
+      "Before: filled Nov 20, 30 tablets, 3 refills left, Rx 1234567",
+    );
+    expect(changeText(refill, [], SPANISH, SAVED)).toBe(
+      "Se resurtió el 20 dic: 30 tablets, quedan 2 resurtidos",
+    );
+    expect(refillBeforeText(refill, SPANISH, SAVED)).toBe(
+      "Antes: surtido el 20 nov, 30 tablets, quedan 3 resurtidos, receta 1234567",
+    );
+    // A day of another year than the save's says its year; a calendar day, whatever the zone.
+    expect(changeText(refill, [], undefined, "2027-01-02T03:00:00.000Z")).toBe(
+      "Refilled Dec 20, 2026: 30 tablets, 2 refills left",
+    );
+
+    // The day wasn't read: the stored one is the fill before's, never said as this one's.
+    const noDay = { ...refill, after: { ...before, refillsLeft: 2, rxNumber: "7654321" } };
+    expect(changeText(noDay, [], undefined, SAVED)).toBe(
+      "Refilled, date not known: 30 tablets, 2 refills left",
+    );
+    expect(changeText(noDay, [], SPANISH, SAVED)).toBe(
+      "Se resurtió, fecha desconocida: 30 tablets, quedan 2 resurtidos",
+    );
+
+    const bare = { lastFilledOn: null, quantity: null, refillsLeft: null, rxNumber: null };
+    const first = { ...refill, before: bare, after: { ...bare, lastFilledOn: "2026-12-20" } };
+    expect(changeText(first, [], undefined, SAVED)).toBe("Refilled Dec 20");
+    expect(refillBeforeText(first, undefined, SAVED)).toBeNull();
+    expect(refillBeforeText({ medicationId: MED, change: "resumed" })).toBeNull();
+
+    // Saved with an edit, the refill is one more part after it.
+    expect(
+      changeText(
+        {
+          medicationId: MED,
+          change: "changed",
+          fields: ["dose"],
+          before: { dose: "1 tablet", ...before },
+          after: { dose: "2 tablets", ...after },
+        },
+        [],
+        undefined,
+        SAVED,
+      ),
+    ).toBe("Changed dose 1 tablet → 2 tablets; refilled Dec 20: 30 tablets, 2 refills left");
+    // Its medication deleted, the fill is stripped: it still says what it was.
+    expect(changeText({ medicationId: MED, change: "refilled", before: {}, after: {} })).toBe(
+      "Refilled, date not known",
+    );
+  });
   it("says started and resumed", () => {
     expect(changeText({ medicationId: MED, change: "started", after: { name: "Lisinopril" } })).toBe(
       "Started",

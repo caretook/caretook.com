@@ -2,6 +2,7 @@ import type {
   AsNeededTiming,
   DoseDetails,
   MedicationChangeDetails,
+  MedicationFill,
   MedicationForm,
   MedicationSchedule,
   MedicationStatus,
@@ -16,7 +17,7 @@ import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
-import { isIntervalTiming, isPassSlot, slotKey } from "./medication";
+import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -375,22 +376,85 @@ const stopOrRestart = (details: MedicationChangeDetails, words: Words): string |
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** A fill's day as it reads in a change: "Dec 20", with its year unless it is `year` (the save's). A calendar day: no zone moves it. */
+const fillDay = (day: string, year: string | undefined, words: Words) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  return dateTimeFormat(words.locale, {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: day.slice(0, 4) === year ? undefined : "numeric",
+  }).format(date);
+};
+
+/** What is known of a fill, in order: its quantity, the refills left and (`rx`) its Rx number. */
+const fillFacts = (fill: MedicationFill, words: Words, rx = false) => [
+  ...(fill.quantity?.trim() ? [fill.quantity.trim()] : []),
+  ...(fill.refillsLeft === null ? [] : [say(words)("change.refillsLeft", { count: fill.refillsLeft })]),
+  ...(rx && fill.rxNumber?.trim() ? [say(words)("change.rx", { number: fill.rxNumber.trim() })] : []),
+];
+
+/**
+ * A refill's own words, mid-sentence: "refilled Dec 20: 30 tablets, 2 refills
+ * left", what isn't known left out, and "refilled, date not known: …" where
+ * the day wasn't read. Null for a change with no refill.
+ */
+const refillText = (details: MedicationChangeDetails, savedAt: string | undefined, words: Words) => {
+  const refill = refillOf(details);
+  if (!refill) return null;
+  const t = say(words);
+  const refilled = refill.day
+    ? t("change.refilled", { date: fillDay(refill.day, savedAt?.slice(0, 4), words) })
+    : t("change.refilledUnknown");
+  const facts = fillFacts(refill.after, words);
+  return facts.length ? t("change.refillFacts", { refilled, facts: facts.join(", ") }) : refilled;
+};
+
+/**
+ * The fill a refill replaced, as the line under it in the history: "Before:
+ * filled Nov 20, 30 tablets, 3 refills left, Rx 1234567". Null for a change
+ * with no refill, or when the fill before had none of the four.
+ */
+export const refillBeforeText = (
+  details: MedicationChangeDetails,
+  words: Words = ENGLISH,
+  savedAt?: string,
+): string | null => {
+  const before = refillOf(details)?.before;
+  if (!before) return null;
+  const t = say(words);
+  const facts = [
+    ...(before.lastFilledOn
+      ? [t("change.filledOn", { date: fillDay(before.lastFilledOn, savedAt?.slice(0, 4), words) })]
+      : []),
+    ...fillFacts(before, words, true),
+  ];
+  return facts.length ? t("change.refillBefore", { facts: facts.join(", ") }) : null;
+};
+
 /**
  * What a change entry says: "Started", "Changed dose 1 tablet → 2 tablets",
  * "Added to Evening", "Morning amount 500 mg → 1000 mg", "Discontinued: side
  * effects", "Completed", "Resumed". A stop or restart saved with field edits
  * adds them ("Resumed; changed dose …"). `passes` (deleted ones too) name the
- * passes a schedule edit touched.
+ * passes a schedule edit touched. A refill reads "Refilled Dec 20: 30 tablets,
+ * 2 refills left", and is the last part of a change that did more. `savedAt`
+ * is the entry's time (ISO): a refill's day in its year reads without the year.
  */
 export const changeText = (
   details: MedicationChangeDetails,
   passes: readonly SchedulePass[] = [],
   words: Words = ENGLISH,
+  savedAt?: string,
 ): string => {
   if (details.change === "started") return say(words)("change.started");
   const edits = editsText(details, passes, words);
   const lead = stopOrRestart(details, words);
-  const parts = lead ? [lead, ...edits] : edits;
+  const refill =
+    refillText(details, savedAt, words) ??
+    (details.change === "refilled" ? say(words)("change.refilledUnknown") : null);
+  const parts = [...(lead ? [lead] : []), ...edits, ...(refill ? [refill] : [])];
   return parts.length ? capitalized(parts.join("; ")) : say(words)("change.changed");
 };
 

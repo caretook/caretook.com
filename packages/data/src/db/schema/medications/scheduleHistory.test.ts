@@ -176,6 +176,23 @@ describe("scheduleHistory", () => {
     expect(other.doseAt(Date.parse("2026-11-17T16:00:00.000Z"))).toBe("2 tablets");
   });
 
+  it("a refill changes no slot of any day, before or after it", () => {
+    const fill = { lastFilledOn: "2026-10-20", quantity: "30 tablets", refillsLeft: 3, rxNumber: "RX 1" };
+    const refill = entry("2026-11-15T18:00:00.000Z", {
+      medicationId: MED,
+      change: "refilled",
+      before: fill,
+      after: { ...fill, lastFilledOn: "2026-11-15", refillsLeft: 2 },
+    });
+    const edit = edited("2026-11-18T18:00:00.000Z", timed("08:00"), timed("08:00", "20:00"));
+    const [plain, withRefill] = [[edit], [refill, edit]].map((changes) =>
+      scheduleHistory({ medication: med(), changes, timeZone: LA }),
+    );
+    for (const day of ["2026-11-14", "2026-11-15", "2026-11-16", "2026-11-19"])
+      expect(times(withRefill!, day)).toEqual(times(plain!, day));
+    expect(times(withRefill!, "2026-11-14")).toEqual(["08:00"]);
+  });
+
   it("reads a change entry deleted from the timeline like any other", () => {
     const change = {
       ...edited("2026-11-18T18:00:00.000Z", timed("08:00"), timed("08:00", "20:00")),

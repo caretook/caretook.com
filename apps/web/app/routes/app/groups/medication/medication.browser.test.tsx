@@ -12,7 +12,7 @@ import {
   medicationStatus as STATUS_LABELS,
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
-import { changeText } from "@caretook/data/schema";
+import { changeText, refillBeforeText } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
@@ -125,6 +125,46 @@ describe("the page", () => {
     // The prescriber's name opens their page.
     await userEvent.click(getByCss('main li[data-medication-provider="prescriber"] a[data-provider-name]'));
     await expect.poll(device.location).toBe(`/app/groups/${GROUP}/contacts/${LARK.id}`);
+  });
+
+  test("the history keeps each refill, with the fill before it under it", async () => {
+    const fill = (filledOn: string, refillsLeft: number) => ({
+      lastFilledOn: filledOn,
+      quantity: "60 tablets",
+      refillsLeft,
+      rxNumber: "RX 4410-2291",
+    });
+    const fills = [fill("2026-10-20", 3), fill("2026-11-20", 2), fill("2026-12-20", 1)];
+    const refills = [1, 2].map((n) => ({
+      medicationId: METFORMIN.id,
+      change: "refilled" as const,
+      before: fills[n - 1],
+      after: fills[n],
+    }));
+    const at18 = (day: string) => `${day}T18:00:00.000Z`;
+    await open(medicationUrl(METFORMIN.id), {
+      fixtures: [
+        world(),
+        ...refills.map((details) =>
+          fx.medicationChange({
+            medicationId: METFORMIN.id,
+            occurredAt: at18(details.after!.lastFilledOn),
+            details: JSON.stringify(details),
+          }),
+        ),
+      ],
+    });
+    await waitUntil(onPage, "the page");
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>(
+        'main [data-medication-history] li[data-kind="medicationChange"]',
+      ),
+    ].map((li) => li.textContent ?? "");
+    for (const details of refills) {
+      const saved = at18(details.after!.lastFilledOn);
+      const line = lines.find((text) => text.includes(changeText(details, [], undefined, saved)));
+      expect(line).toContain(refillBeforeText(details, undefined, saved));
+    }
   });
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
