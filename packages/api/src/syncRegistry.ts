@@ -29,6 +29,7 @@ import {
   recipientAllergyService,
   recipientConditionService,
   seriesRoleService,
+  FILL_UNDO_METADATA,
   STARTED_MOVE_METADATA,
   undoAddOf,
   symptomTypeService,
@@ -227,6 +228,8 @@ type SoftDeleteSpec = {
    * without one treats that PATCH as an ordinary update.
    */
   restore?(ctx: Ctx, id: string, content: Record<string, unknown>): Promise<unknown>;
+  /** More of an update's options, read from the op's flag (with `changedAt`). */
+  flags?: (op: CrudOp) => Record<string, unknown>;
   /** A PATCH, after the column checks, in place of the generic one. */
   patch?: (ctx: Ctx, op: CrudOp, writes: Writes) => Promise<Outcome>;
   /**
@@ -242,7 +245,8 @@ type SoftDeleteSpec = {
 const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
   const { service } = spec;
   const code = (suffix: "immutable" | "notFound") => `${spec.errors}:${suffix}` as ErrorCode;
-  const opts = (op: CrudOp) => (spec.changedAt ? { changedAt: text(op.data?.updated_at) } : undefined);
+  const opts = (op: CrudOp) =>
+    spec.changedAt ? { changedAt: text(op.data?.updated_at), ...spec.flags?.(op) } : undefined;
   const own = (ctx: Ctx): Ctx => (spec.inline && ctx.tx ? { ...ctx, inline: ctx.tx } : ctx);
   const columns = columnsOf({
     content: Object.keys(spec.content),
@@ -431,6 +435,8 @@ const medication = softDelete({
   errors: "medicationService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
+  // An Undo putting a fill back records no refill.
+  flags: (op) => (op.metadata === FILL_UNDO_METADATA ? { fillUndo: true } : {}),
   content: MEDICATION_CONTENT,
   // A pass delete's rewrite (B-1006): the pass's delete already rewrote the
   // schedule here, onto any edit made meanwhile, so the device's copy is dropped.

@@ -393,6 +393,13 @@ describe("visitPrepSection", () => {
   });
 
   it("lists medication changes in the window and the current medications", () => {
+    const FILL = {
+      lastFilledOn: "2026-09-28",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const REFILL = { ...FILL, lastFilledOn: "2026-10-28", refillsLeft: 2 };
     const lines = texts(
       visitPrepSection(
         data({
@@ -419,6 +426,19 @@ describe("visitPrepSection", () => {
             entry("medicationChange", "2026-10-01T18:00:00Z", {
               details: { medicationId: LISINOPRIL.id, change: "started" },
             }),
+            // A refill alone is no change in the treatment; saved with new directions, it is one line.
+            entry("medicationChange", "2026-10-28T18:00:00Z", {
+              details: { medicationId: LISINOPRIL.id, change: "refilled", before: FILL, after: REFILL },
+            }),
+            entry("medicationChange", "2026-10-30T18:00:00Z", {
+              details: {
+                medicationId: LISINOPRIL.id,
+                change: "changed",
+                fields: ["directions"],
+                before: { directions: "Once a day", ...FILL },
+                after: { directions: "Twice a day", ...REFILL },
+              },
+            }),
             entry("medicationChange", "2026-11-10T18:00:00Z", {
               details: {
                 change: "passMoved",
@@ -438,6 +458,7 @@ describe("visitPrepSection", () => {
       "Since your last visit · Oct 20 – Nov 19",
       "Medication changes",
       "Lisinopril 10 mg: Changed dose 1 tablet → 2 tablets (Oct 25)",
+      "Lisinopril 10 mg: Changed directions Once a day → Twice a day; refilled Oct 28: 30 tablets, 2 refills left (Oct 30)",
       "Oxybutynin 5 mg: Discontinued: side effects (Nov 3)",
       "Morning moved 8:00 → 8:30 (Nov 10)",
       "Current medications",

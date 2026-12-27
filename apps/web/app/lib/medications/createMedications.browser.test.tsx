@@ -9,7 +9,9 @@ import {
 } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
-import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
+import { GROUP, LISINOPRIL, world } from "../../routes/app/groups/medications/medicationWorld";
+import type { RecentAction } from "../app-shell/recentActions";
+import { addScannedMedications } from "./addScannedMedications";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
 import { tagNewRecords } from "../tags/tags.sync";
@@ -108,6 +110,164 @@ describe("createMedications", () => {
     expect((await createMedications(db, GROUP, LIST)).ok).toBe(false);
     expect((await removeMedications(db, GROUP, { medications: [], entries: [] })).ok).toBe(false);
     expect(await queued(db)).toEqual([]);
+  });
+});
+
+describe("addScannedMedications with updates", () => {
+  const TWICE = { type: "scheduled" as const, slots: [{ time: "08:00" }, { time: "20:00" }] };
+  const stored = async (db: Db, id: string) =>
+    toMedications(await readRows<MedicationRow>(db, medicationsQuery(GROUP))).find((one) => one.id === id)!;
+  const changeCount = async (db: Db, id: string) =>
+    (
+      await db.powersync.getAll(
+        "SELECT id FROM timeline_entry WHERE kind = 'medicationChange' AND deleted_at IS NULL AND json_extract(details, '$.medicationId') = ?",
+        [id],
+      )
+    ).length;
+  const update = async (db: Db) => {
+    const was = await stored(db, LISINOPRIL.id);
+    return {
+      id: was.id,
+      name: was.name,
+      strength: was.strength,
+      patch: { strength: "20 mg", directions: "Take 1 tablet twice daily", schedule: TWICE },
+      before: { strength: was.strength, directions: was.directions, schedule: was.schedule },
+    };
+  };
+  // The save's Undo, as a screen that shows it itself is handed it.
+  let action: RecentAction | undefined;
+  const shown = (recorded: RecentAction) => void (action = recorded);
+  const undoOf = () => action!.undo();
+
+  test("additions and updates land in one transaction with one change entry each, and the one Undo takes all back", async () => {
+    const { db } = await device();
+    const [listBefore, lisinopril] = [await names(db), await update(db)];
+    const changes = await changeCount(db, LISINOPRIL.id);
+    const result = await addScannedMedications(db, GROUP, LIST.slice(0, 2), shown, [lisinopril]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.medications).toHaveLength(2);
+    expect(new Set((await queued(db)).map((one) => one.tx)).size).toBe(1);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject(lisinopril.patch);
+    expect(await changeCount(db, LISINOPRIL.id)).toBe(changes + 1);
+
+    expect(await undoOf()).toEqual({ ok: true });
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject(lisinopril.before);
+    expect(await names(db)).toEqual(listBefore);
+  });
+
+  test("one bad row, or a medication changed since the review opened, writes nothing and names its row", async () => {
+    const { db } = await device();
+    const [listBefore, lisinopril] = [await names(db), await update(db)];
+    const bad = await addScannedMedications(db, GROUP, [LIST[0]!, { ...LIST[1]!, name: " " }], undefined, [
+      lisinopril,
+    ]);
+    expect(bad).toMatchObject({ ok: false, row: 1 });
+    // Twice the one medication is refused too.
+    expect(await addScannedMedications(db, GROUP, [], undefined, [lisinopril, lisinopril])).toMatchObject({
+      ok: false,
+      update: 1,
+    });
+    // Another device's edit syncs in: the old value shown is no longer true.
+    await db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [
+      LISINOPRIL.id,
+    ]);
+    await db.powersync.execute("DELETE FROM ps_crud");
+    expect(await addScannedMedications(db, GROUP, LIST, undefined, [lisinopril])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await names(db)).toEqual(listBefore);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", directions: "With food" });
+    expect(await queued(db)).toEqual([]);
+    // Its strength or its name changed since, with an update that writes neither: it may be another medicine now.
+    const fresh = await update(db);
+    const directions = {
+      ...fresh,
+      patch: { directions: "Take 1 tablet twice daily" },
+      before: { directions: fresh.before.directions },
+    };
+    await db.powersync.execute("UPDATE medication SET strength = '40 mg' WHERE id = ?", [LISINOPRIL.id]);
+    expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    await db.powersync.execute("UPDATE medication SET strength = ?, name = 'Losartan' WHERE id = ?", [
+      fresh.strength,
+      LISINOPRIL.id,
+    ]);
+    expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ directions: "With food" });
+  });
+
+  /**
+   * The device, with a change that lands once: after a write's checks, just before its transaction opens
+   * (`at`: which of the device's transactions, the first unless said).
+   */
+  const between = (db: Db, change: () => Promise<unknown>, at = 1): Db => {
+    let opened = 0;
+    const drizzle = Object.create(db.drizzle) as Db["drizzle"];
+    drizzle.transaction = (async (...args: Parameters<Db["drizzle"]["transaction"]>) => {
+      if (++opened === at) await change();
+      return db.drizzle.transaction(...args);
+    }) as Db["drizzle"]["transaction"];
+    return Object.assign(Object.create(db) as Db, { drizzle });
+  };
+
+  test("a change that lands between the check and the write refuses the save, and nothing is written over", async () => {
+    const { db } = await device();
+    const [listBefore, lisinopril] = [await names(db), await update(db)];
+    // Another device's new directions sync in after the check passed: the row's old → new is no longer true.
+    const late = between(db, () =>
+      db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [LISINOPRIL.id]),
+    );
+    expect(await addScannedMedications(late, GROUP, LIST, undefined, [lisinopril])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await names(db)).toEqual(listBefore);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", directions: "With food" });
+    // A write of something the row never showed (its dose) moves the medication's stamp: refused as well.
+    const fresh = await update(db);
+    const stamped = between(db, () =>
+      db.powersync.execute(
+        "UPDATE medication SET dose = '2 tablets', updated_at = '2031-01-01 00:00:00.000' WHERE id = ?",
+        [LISINOPRIL.id],
+      ),
+    );
+    expect(await addScannedMedications(stamped, GROUP, [], undefined, [fresh])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", dose: "2 tablets" });
+  });
+
+  test("a change that lands between the Undo's check and its write is left, and said", async () => {
+    const { db } = await device();
+    const lisinopril = await update(db);
+    // The save is this device's first transaction, its Undo's the second: another's edit lands before that.
+    const late = between(
+      db,
+      () =>
+        db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [LISINOPRIL.id]),
+      2,
+    );
+    expect((await addScannedMedications(late, GROUP, [], shown, [lisinopril])).ok).toBe(true);
+    expect((await undoOf()).ok).toBe(false);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "20 mg", directions: "With food" });
+  });
+
+  test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {
+    const { db } = await device();
+    const lisinopril = await update(db);
+    expect((await addScannedMedications(db, GROUP, [], shown, [lisinopril])).ok).toBe(true);
+    await db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [
+      LISINOPRIL.id,
+    ]);
+    expect((await undoOf()).ok).toBe(false);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "20 mg", directions: "With food" });
   });
 });
 

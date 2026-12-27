@@ -125,10 +125,11 @@ const changeLine = (
   details: MedicationChangeEntryDetails,
   medications: Map<string, string>,
   passes: Passes,
+  occurredAt?: string,
 ) => {
   if (details.change === "passMoved") return passMovedText(details);
   const name = medications.get(details.medicationId) ?? details.after?.name ?? details.before?.name;
-  const what = changeText(details, passes);
+  const what = changeText(details, passes, undefined, occurredAt);
   const note =
     details.change === "stopped" && details.stopNote?.trim() ? `; note: ${details.stopNote.trim()}` : "";
   return `${name ? `${name}: ` : ""}${what}${note}`;
@@ -203,7 +204,7 @@ const line = (
 ) => {
   const change =
     entry.kind === "medicationChange" && entry.details
-      ? changeLine(entry.details as MedicationChangeEntryDetails, medications, passes)
+      ? changeLine(entry.details as MedicationChangeEntryDetails, medications, passes, entry.occurredAt)
       : null;
   const condition =
     entry.kind === "conditionChange" && entry.details

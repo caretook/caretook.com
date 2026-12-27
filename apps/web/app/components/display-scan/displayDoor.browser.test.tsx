@@ -140,7 +140,7 @@ test("a cuff's numbers read from a screen that showed more than one reading are 
   });
   await tapStrip();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
-  // Each of the three says the same plain reason: never an oximeter's "swapped", never a decimal point.
+  // Each of the three says the same plain reason: never a decimal point's.
   await expect.poll(() => page.getByText(scanText.text.display.why.check).elements().length).toBe(3);
   await button(/^Save/).click();
   await expect.poll(() => saved.length).toBe(1);

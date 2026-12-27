@@ -460,7 +460,7 @@ describe("sync.upload: medication change entries", () => {
     expect(changes[0]?.id).toBe(entry.id);
   });
 
-  it("writes no entry for a refill edit, and drops a change entry whose medication was refused", async () => {
+  it("writes a refill's entry for an edit that lowers the refills left, and drops a change entry whose medication was refused", async () => {
     const { owner, viewer, group, recipient, changesOf } = await setup();
     const id = randomUUID();
     await owner.api.sync.upload({
@@ -474,7 +474,9 @@ describe("sync.upload: medication change entries", () => {
         },
       ],
     });
-    expect(await changesOf(id)).toHaveLength(1);
+    expect((await changesOf(id)).map((entry) => (entry.details as { change: string }).change).sort()).toEqual(
+      ["refilled", "started"],
+    );
 
     const refused = randomUUID();
     const res = await viewer.api.sync.upload({
