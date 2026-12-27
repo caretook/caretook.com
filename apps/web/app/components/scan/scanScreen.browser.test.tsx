@@ -1058,6 +1058,10 @@ describe("where devices are read too", () => {
     expect(guide.querySelector("button, a, input")).toBeNull();
     expect(guide.querySelectorAll("svg")).toHaveLength(4);
     expect(guide.textContent).toContain(scanText.text.kind.guide.labs.how);
+    // Only the devices this phone reads are named.
+    const { cuff, scale, oximeter } = scanText.text.kind.guide.devices;
+    expect(guide.textContent.toLowerCase()).toContain(`${cuff}, ${scale}.`);
+    expect(guide.textContent.toLowerCase()).not.toContain(oximeter);
     // The band points at them; the quiet line they replace is not there too.
     await expect
       .poll(() => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent)

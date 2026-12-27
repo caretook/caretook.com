@@ -893,7 +893,7 @@ function Screen<Kind extends string>({
                     ? // One quiet line says what the camera is for: no kind is asked.
                       note.kind !== "stopped" &&
                       (guides ? (
-                        <ScanStartGuide kinds={guide} lacks={guideLacks} />
+                        <ScanStartGuide kinds={guide} devices={device?.kinds} lacks={guideLacks} />
                       ) : (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}

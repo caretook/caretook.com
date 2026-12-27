@@ -75,9 +75,24 @@ export default {
       point: "Apunta la cámara a uno de estos",
       guide: {
         typed: "Puedes escribir la lectura.",
-        device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
-        label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
-        list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
+        device: {
+          name: "Aparato",
+          how: "{{list}}. Toma una foto. Cuesta leerlo si la pantalla no se ve nítida o no llena el recuadro.",
+        },
+        devices: {
+          cuff: "tensiómetro",
+          oximeter: "oxímetro",
+          thermometer: "termómetro",
+          scale: "báscula",
+        },
+        label: {
+          name: "Etiqueta de medicamento",
+          how: "No hace falta que puedas leerla: la cámara sí puede. Aleja el frasco y gíralo despacio.",
+        },
+        list: {
+          name: "Lista",
+          how: "Ponla plana, que se vea toda. Toma una foto, ahora o cuando se te pida.",
+        },
         labs: {
           name: "Informe de laboratorio",
           how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
