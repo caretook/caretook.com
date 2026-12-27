@@ -1011,6 +1011,59 @@ describe("a contact's lines", () => {
     for (const said of ["mlark@maple.example", "info@maple.example"]) expect(email(said), said).toBeNull();
   });
 
+  it("takes no heading and no number of a page's own for a contact's", () => {
+    const lark = ["Dr. Mira Lark", "Cardiology", "555-555-0100"];
+    // The word heads the next contact, and labels nothing.
+    for (const next of [
+      ["Pharmacy", "Maple Drugs"],
+      ["Clinic", "Lark Clinic"],
+    ]) {
+      const rows = rowsOf(typed(...lark, ...next, "555-555-0140"));
+      expect(rows.map(({ reading: { values }, doubt }) => [values.name, values.phone, doubt])).toEqual([
+        ["Dr. Mira Lark", "555-555-0100", undefined],
+        [next[1], "555-555-0140", undefined],
+      ]);
+      expect(rows[0]?.reading.values.phoneLabel).toBeUndefined();
+    }
+    for (const last of [
+      ["Dr. Ana Pine", "Neurology", "555-555-0150"],
+      ["Maple Drugs", "555-555-0140"],
+    ])
+      expect(rowsOf(typed(...lark, ...last, "After hours: 555-555-0199")).at(-1)?.reading.unsure).toEqual([
+        "phone2",
+      ]);
+  });
+
+  it("marks what a place apart from the person gives, and leaves one far below a contact", () => {
+    const list = (top: number) =>
+      rowsOf([
+        at(0, 0, "Dr. Mira Lark"),
+        at(0, 1, "Primary care"),
+        at(0, top, "Riverbend Home Health"),
+        at(0, top + 1, "555-555-0140"),
+      ]);
+    expect(list(3)).toMatchObject([{ reading: { unsure: ["placeName", "phone"] }, doubt: "unsure" }]);
+    expect(list(6).map(({ reading: { values } }) => values.name)).toEqual([
+      "Dr. Mira Lark",
+      "Riverbend Home Health",
+    ]);
+  });
+
+  it("marks numbers whose labels stand two together", () => {
+    const card = ["Mira Lark, MD", "Cardiology"];
+    const [numbers, labels] = [
+      ["555-555-0100", "555-555-0101"],
+      ["Office", "Cell"],
+    ];
+    for (const lines of [
+      [...labels, ...numbers],
+      [...numbers, ...labels],
+    ])
+      expect(rowsOf(typed(...card, ...lines))[0]?.reading.unsure).toEqual(
+        expect.arrayContaining(["phone", "phone2"]),
+      );
+  });
+
   it("lets a slogan pass only where every word is a slogan's", () => {
     const doubt = (line: string) => one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.doubt;
     for (const line of ["Caring for every beat", "Better care for your family", "Compassion at your door"])
