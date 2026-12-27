@@ -586,7 +586,7 @@ export const doseDetailsZSchema = z.strictObject({
 });
 export type DoseDetails = z.infer<typeof doseDetailsZSchema>;
 
-/** The fields whose changes are recorded on the timeline. Refill, reason, provider and type edits aren't. */
+/** The fields whose changes are recorded on the timeline. Reason, provider and type edits aren't; a refill is, by its own rule (`refillOf`). */
 export const MEDICATION_TRACKED_FIELDS = [
   "name",
   "strength",
@@ -597,7 +597,11 @@ export const MEDICATION_TRACKED_FIELDS = [
 ] as const;
 export type MedicationTrackedField = (typeof MEDICATION_TRACKED_FIELDS)[number];
 
-export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] as const;
+/** What a fill is: its day, how much, how many refills are left and its Rx number. Kept in a change entry when a save is a refill. */
+export const MEDICATION_FILL_FIELDS = ["lastFilledOn", "quantity", "refillsLeft", "rxNumber"] as const;
+export type MedicationFillField = (typeof MEDICATION_FILL_FIELDS)[number];
+
+export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed", "refilled"] as const;
 
 /**
  * The device's move of a medication's "started" entry when its start day is
@@ -660,8 +664,15 @@ export const MEDICATION_STOP_STATUSES = [
   "discontinued",
 ] as const satisfies readonly MedicationStatus[];
 
-/** Tracked fields at one moment: all of them for `started`, only the changed ones otherwise. */
+/**
+ * Tracked fields at one moment: all of them for `started`, only the changed ones otherwise. Of a refill, the
+ * fill's four facts too, all four on both sides.
+ */
 const medicationSummaryZSchema = z.strictObject({
+  lastFilledOn: z.string().nullable().optional(),
+  quantity: z.string().nullable().optional(),
+  refillsLeft: z.number().nullable().optional(),
+  rxNumber: z.string().nullable().optional(),
   name: z.string().optional(),
   strength: z.string().nullable().optional(),
   form: z.enum(MEDICATION_FORMS).nullable().optional(),
@@ -677,8 +688,10 @@ export type MedicationSummary = z.infer<typeof medicationSummaryZSchema>;
  * - `changed`: `fields`, with `before` and `after` for just those.
  * - `stopped`: `stopStatus` (completed or discontinued), `stopReason`, `stopNote`.
  * - `resumed`: back to current.
+ * - `refilled`: a new fill and nothing else; `before` and `after` hold the fill's four facts.
  * A stop or restart saved together with field edits carries `fields`,
- * `before` and `after` too.
+ * `before` and `after` too, and any of them saved with a refill carries the
+ * fill in `before` and `after` (`refillOf`).
  */
 export const medicationChangeDetailsZSchema = z.strictObject({
   medicationId: z.uuid(),
@@ -717,7 +730,13 @@ export const medicationChangeEntryDetailsZSchema = z.union([
 ]);
 export type MedicationChangeEntryDetails = z.infer<typeof medicationChangeEntryDetailsZSchema>;
 
-type ChangeSource = Pick<MedicationContent, MedicationTrackedField | "status" | "stopReason" | "stopNote">;
+type ChangeSource = Pick<
+  MedicationContent,
+  MedicationTrackedField | MedicationFillField | "status" | "stopReason" | "stopNote"
+>;
+
+/** A fill's four facts. */
+export type MedicationFill = Pick<MedicationContent, MedicationFillField>;
 
 /**
  * Whether two schedules are the same: the same slots (in any order), with the
@@ -756,10 +775,76 @@ const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSour
 const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField[]): MedicationSummary =>
   Object.fromEntries(fields.map((field) => [field, source[field] ?? null]));
 
+const fillOf = (source: Partial<MedicationFill>): MedicationFill => ({
+  lastFilledOn: source.lastFilledOn ?? null,
+  quantity: source.quantity ?? null,
+  refillsLeft: source.refillsLeft ?? null,
+  rxNumber: source.rxNumber ?? null,
+});
+
+const sameFill = (a: MedicationFill, b: MedicationFill) =>
+  MEDICATION_FILL_FIELDS.every((field) => a[field] === b[field]);
+
+/** An Rx number as it is compared: spacing and case aside. */
+const rxKey = (rx: string | null) => rx?.replace(/\s+/g, "").toLowerCase() || null;
+
+/** Whether the fill's day moved to a later one, or was set for the first time: the refill's own day. */
+const laterDay = (before: MedicationFill, after: MedicationFill) =>
+  !!after.lastFilledOn && (!before.lastFilledOn || after.lastFilledOn > before.lastFilledOn);
+
+/**
+ * Whether a save is a refill: the last filled day moved later or was first
+ * set; or, with no later day, the Rx number changed from one to another or
+ * the refills left went down (both sides having one). A quantity alone, a day
+ * set back or cleared and a first Rx number aren't.
+ */
+const isRefill = (before: MedicationFill, after: MedicationFill) => {
+  if (laterDay(before, after)) return true;
+  const [was, now] = [rxKey(before.rxNumber), rxKey(after.rxNumber)];
+  if (was && now && was !== now) return true;
+  return before.refillsLeft !== null && after.refillsLeft !== null && after.refillsLeft < before.refillsLeft;
+};
+
+/**
+ * The refill a change entry holds: the fill before and after, and the
+ * refill's day, null where it isn't known (the day stored is then the fill
+ * before's, never this one's). Null for an entry with no refill. The one way
+ * any reader asks.
+ */
+export const refillOf = (
+  details: Pick<MedicationChangeDetails, "before" | "after">,
+): { before: MedicationFill; after: MedicationFill; day: string | null } | null => {
+  if (!details.after || !("lastFilledOn" in details.after)) return null;
+  const [before, after] = [fillOf(details.before ?? {}), fillOf(details.after)];
+  return { before, after, day: laterDay(before, after) ? after.lastFilledOn : null };
+};
+
+/**
+ * Whether a save takes the last refill back. `last` is the medication's
+ * newest live change entry with a fill. True when the save changes any of the
+ * four facts, all four are now as that entry's `before` has them, and were as
+ * its `after` has them. Pure, and the one rule for the device and the server:
+ * such a save records no fill (without it, a changed Rx number taken back
+ * would read as one more refill).
+ */
+export const takesRefillBack = (
+  last: Pick<MedicationChangeDetails, "before" | "after"> | null | undefined,
+  before: MedicationFill,
+  after: MedicationFill,
+) => {
+  const refill = last ? refillOf(last) : null;
+  if (!refill) return false;
+  const [was, now] = [fillOf(before), fillOf(after)];
+  return !sameFill(was, now) && sameFill(now, refill.before) && sameFill(was, refill.after);
+};
+
 /**
  * What a save did to a medication, as a `medicationChange` entry's details
  * (without the medication's id), or null when nothing the timeline records
- * changed. `before` is null for a new medication.
+ * changed. `before` is null for a new medication. A refill (`isRefill`) puts
+ * the fill's four facts in `before` and `after`, beside whatever else the
+ * save did; alone, it is `refilled`. `takesBack`: the save takes the last
+ * refill back (`takesRefillBack`), so it records no fill.
  *
  * Pure, and shared: the service and the device both write the entry from it,
  * in the same transaction as the medication.
@@ -767,6 +852,7 @@ const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField
 export const medicationChange = (
   before: ChangeSource | null,
   after: ChangeSource,
+  takesBack = false,
 ): Omit<MedicationChangeDetails, "medicationId"> | null => {
   if (!before) {
     const set = MEDICATION_TRACKED_FIELDS.filter((field) => after[field] != null);
@@ -774,9 +860,16 @@ export const medicationChange = (
   }
 
   const fields = MEDICATION_TRACKED_FIELDS.filter((field) => !sameField(field, before, after));
-  const edits = fields.length
-    ? { fields, before: summaryOf(before, fields), after: summaryOf(after, fields) }
-    : {};
+  const refill = !takesBack && isRefill(fillOf(before), fillOf(after));
+  const edits = {
+    ...(fields.length ? { fields } : {}),
+    ...(fields.length || refill
+      ? {
+          before: { ...summaryOf(before, fields), ...(refill ? fillOf(before) : {}) },
+          after: { ...summaryOf(after, fields), ...(refill ? fillOf(after) : {}) },
+        }
+      : {}),
+  };
 
   if (before.status !== after.status) {
     if (after.status === "current") return { change: "resumed", ...edits };
@@ -788,7 +881,8 @@ export const medicationChange = (
       ...edits,
     };
   }
-  return fields.length ? { change: "changed", ...edits } : null;
+  if (fields.length) return { change: "changed", ...edits };
+  return refill ? { change: "refilled", ...edits } : null;
 };
 
 /** The namespace for change entry ids (a fixed, random UUID; never change it). */
