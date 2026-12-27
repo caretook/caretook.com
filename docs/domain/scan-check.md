@@ -18,7 +18,16 @@
 - `fold`: from four rows read clearly, one line, while something is asked.
 - The foot's count goes to the next thing to look at (`data-scan-look`).
 
-A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+
+## A list's directions
+
+**A medicine's tick stands for its name and strength, never its directions** (`ReviewRules.apart`). In doubt or not they hold no tick, and each row asks "Are the directions right?" (`rowQuestions.apart`).
+
+- **Said right** (`ReviewRow.said`: the Yes, or typed by the person) they are saved, with the schedule read from them. Not said, a new medicine gets neither (`listedAsSaid`) and one the group has keeps its own (`updateAsSaid`). The foot says how many.
+- **One tap under the rows** says it for those with no mark. Asked alone: directions the reader marked, a row or page in doubt, and words that say how often in two ways (`saysTwoOftens`, `checkListed`).
+- **An update** is worked out from the page as read, so saying its directions right keeps its tick. One that changes only directions is ticked by saying them right: its tick says so too, but where they are marked.
+- A name on no drug list never ticks by itself.
 
 ## The photo
 

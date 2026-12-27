@@ -6,7 +6,7 @@ import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { RowAsk } from "~/lib/scan/rowAsks";
 import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
-import { scan as scanText } from "@caretook/data/i18n";
+import { common, scan as scanText } from "@caretook/data/i18n";
 import { Check, CheckCheck, Plus } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -515,6 +515,7 @@ export function ScanReview<Key extends string>({
   onRows?: (rows: readonly ReviewRow<Key>[]) => void;
 }) {
   const t = useText(scanText);
+  const kit = useText(common);
   /** A card once it is read: its numbers in doubt and those not read are what is asked of it, for good. */
   const cardAsked = (row: ReviewRow<Key>): ReviewRow<Key> => {
     if (!cards || row.asked || cards.state(row) !== "read") return row;
@@ -2053,16 +2054,26 @@ export function ScanReview<Key extends string>({
           )}
           {/* The last thing under the rows it takes, as "Tick all" is. */}
           {apart && (sharesApart || allSaid) && (
-            <div className="py-3" data-scan-look={shareLooks ? "" : undefined}>
+            <div
+              className="flex items-center gap-3 py-3"
+              data-scan-look={shareLooks ? "" : undefined}
+              data-scan-shared=""
+            >
+              {allSaid && (
+                <span className="text-muted min-w-0 grow text-sm" role="status">
+                  {apart.right}
+                </span>
+              )}
+              {/* One button in one place, so the focus stays on what takes the tap back. */}
               <Button
-                icon={CheckCheck}
-                className="w-full"
+                key="say-all"
+                {...(allSaid ? { size: "sm" as const } : { icon: CheckCheck })}
+                className={allSaid ? "min-h-11" : "w-full"}
                 disabled={saving}
-                pressed={allSaid}
-                data-scan-say-all={String(sharing.length)}
+                data-scan-say-all={allSaid ? "off" : "on"}
                 onClick={sayAll}
               >
-                {apart.all(allSaid ? saidAll.length : sharing.length)}
+                {allSaid ? kit("kit.undo") : apart.all(sharing.length)}
               </Button>
             </div>
           )}
