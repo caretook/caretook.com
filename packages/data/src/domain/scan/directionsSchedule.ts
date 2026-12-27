@@ -2,6 +2,7 @@ import type { MedicationSchedule } from "../../db/schema/medications/medication"
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
 import { USUAL_TIMES } from "../medications/usualTimes";
+import { foldSearchText } from "../search/search";
 import { HANDLING_CAUTION } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
 
@@ -9,7 +10,13 @@ import { lettersApart } from "./gatherLines";
 const CAUTION_SAID = new RegExp(`(?<![\\p{L}\\d])(?:${HANDLING_CAUTION})(?![\\p{L}\\d])`, "gu");
 
 /** A group's med time, as far as a proposal needs it. */
-export type SchedulePass = { id: string; time: string; timing: PassTiming; deletedAt?: string | null };
+export type SchedulePass = {
+  id: string;
+  name?: string;
+  time: string;
+  timing: PassTiming;
+  deletedAt?: string | null;
+};
 
 const NUMBERS: Record<string, number> = {
   one: 1,
@@ -62,6 +69,8 @@ const RULES: readonly Rule[] = [
 /** "Take 1 tablet daily": once, but "take 3 tablets daily" may be spread over the day. */
 const DAILY = new RegExp(`\\b${PER_DAY}${MEALS}`);
 const ONE_A_DAY = /\b(?:1|one|1\/2|half|a|an)\b/;
+/** More than one, in digits or in a word: "four tablets daily with a full glass of water". */
+const SEVERAL = /\b(?:[2-9]|\d{2,}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/;
 const SAID_AGAIN = new RegExp(`\\(\\s*(?:\\d+|${Object.keys(NUMBERS).join("|")})\\s*\\)`, "g");
 const EVERY = new RegExp(`\\bevery ${HOURS} (?:hours?|hrs?)\\b`);
 const AS_NEEDED = /\b(?:as|if|when) needed\b/;
@@ -92,6 +101,12 @@ const PLAIN: ReadonlySet<string> = new Set(
 );
 const NUMBER = /^\d+(?:[./]\d+)?$/;
 const FOR_WHAT = /\bfor(?: [a-z]+){1,4}$/;
+/** Words after "for" that say when, how long or on what condition, not what for: "for nausea after chemo", "for ten". */
+const FOR_LIMIT =
+  /\bfor\b.*\b(?:before|after|during|until|till|hold|held|stop|stopped|not|no|now|fortnight|under|below|above|over|up|least|next|first|short|course|total|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty|thirty)\b/;
+/** What comes and goes: every so many hours "for pain" is when it is there, never six fixed doses round the clock. */
+const FOR_SYMPTOM =
+  /\bfor\b.*\b(?:pain|pains|ache|aches|headaches?|migraines?|nausea|vomiting|cough\w*|fever|itch\w*|wheez\w*|breath|spasms?|cramps?|cramping|anxiety|agitation|congestion|diarrhea|heartburn|indigestion|dizziness|breakthrough|severe|discomfort|symptoms?|relief)\b/;
 /** Words that limit a schedule, or count: a word as near to one of these is never taken for a plain one. */
 const LIMITS =
   "not until before after above below over unless while awake asleep sleep needed night nights month months week weeks other every hours times twice thrice daily weekly then three eight seven eleven twelve".split(
@@ -109,6 +124,7 @@ const isNearlyPlain = (word: string) =>
 /** Whether words are left that say more than the plain ones. A word that limits (`OTHER_TIME`) is never taken for one. */
 const saysMore = (rest: string) =>
   OTHER_TIME.test(rest) ||
+  FOR_LIMIT.test(rest) ||
   (
     rest
       .trim()
@@ -116,21 +132,71 @@ const saysMore = (rest: string) =>
       .match(/[a-z0-9]+(?:[./][0-9]+)?/g) ?? []
   ).some((word) => !PLAIN.has(word) && !NUMBER.test(word) && !isNearlyPlain(word));
 
+const DAY_MINUTES = 24 * 60;
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-/** A med time this near a usual time is the group's own for it. */
+/** How far two clock times are from each other, over midnight too. */
+const apart = (a: string, b: string) => {
+  const between = Math.abs(minutesOf(a) - minutesOf(b));
+  return Math.min(between, DAY_MINUTES - between);
+};
+/** A med time this near a usual time may be the group's own for it; one named for it, twice as far. */
 const NEAR_MINUTES = 120;
+/** A group's evening is often its supper, well before the usual time. */
+const EVENING_FROM = "17:00";
+/** Two doses of one medicine nearer than this are no even spread over a day. */
+const LEAST_APART = 180;
 
-const slotsFor = (times: readonly string[], passes: readonly SchedulePass[]): MedicationSchedule => {
-  const free = new Set(passes.filter((pass) => !pass.deletedAt && !pass.timing));
-  const slots = times.map((time) => {
-    const far = (pass: SchedulePass) => Math.abs(minutesOf(pass.time) - minutesOf(time));
+/** What a med time's own name says of its time of day, in the app's languages (its own Spanish evening is "Noche"). */
+const NAMED: readonly (readonly [RegExp, string])[] = [
+  [/\b(?:bed ?time|bed|acostarse|dormir)\b/, BEDTIME],
+  [/\b(?:evening|supper|dinner|cena|noche)\b/, EVENING],
+  [/\b(?:noon|midday|afternoon|lunch|mediodia|almuerzo)\b/, AFTERNOON],
+  [/\b(?:morning|breakfast|manana|desayuno)\b/, MORNING],
+];
+/**
+ * The one usual time a med time stands for: by its name where that is near enough, else the usual time nearest to it
+ * (the later of two as near). Never two: the group's Evening is no Bedtime, however near the usual hours lie.
+ */
+const usualOf = ({ name, time }: SchedulePass) => {
+  const said = foldSearchText(name ?? "");
+  const named = NAMED.find(([word]) => word.test(said))?.[1];
+  if (named && apart(named, time) <= 2 * NEAR_MINUTES) return named;
+  if (time >= EVENING_FROM && time < EVENING) return EVENING;
+  const [nearest] = [BEDTIME, EVENING, AFTERNOON, MORNING].sort((a, b) => apart(a, time) - apart(b, time));
+  return nearest && apart(nearest, time) <= NEAR_MINUTES ? nearest : null;
+};
+/** When a meal is eaten, for the nearest of a group's med times to it: supper is before the usual evening time. */
+const MEAL_TIMES: Record<string, string> = { [AFTERNOON]: "12:00", [EVENING]: "18:00" };
+const AT_MEALS = /\bwith (?:meals|supper|dinner|breakfast and)\b/;
+
+/**
+ * The group's med times for these usual times, or the usual time itself where it has none for it. None (the person
+ * is asked) where that would guess: a med time named for another part of the day stands right there, supper has no
+ * evening med time to go to, or two doses would come close together.
+ */
+const slotsFor = (
+  text: string,
+  times: readonly string[],
+  passes: readonly SchedulePass[],
+): MedicationSchedule | null => {
+  const own = passes.filter((pass) => !pass.deletedAt && !pass.timing);
+  const atMeals = AT_MEALS.test(text);
+  const chosen = times.map((time) => {
+    const wanted = (atMeals && MEAL_TIMES[time]) || time;
     // As near on both sides: the later one, so bedtime isn't given early.
-    const [near] = [...free].sort((a, b) => far(a) - far(b) || minutesOf(b.time) - minutesOf(a.time));
-    if (!near || far(near) > NEAR_MINUTES) return { time };
-    free.delete(near);
-    return { passId: near.id };
+    const [pass] = own
+      .filter((one) => usualOf(one) === time)
+      .sort((a, b) => apart(a.time, wanted) - apart(b.time, wanted) || minutesOf(b.time) - minutesOf(a.time));
+    if (pass) return { slot: { passId: pass.id }, time: pass.time };
+    const guesses =
+      own.some((one) => apart(one.time, time) < 30) || (atMeals && time === EVENING && own.length > 0);
+    return guesses ? null : { slot: { time }, time };
   });
-  return { type: "scheduled", slots };
+  const slots = chosen.flatMap((one) => (one ? [one] : []));
+  if (slots.length < times.length) return null;
+  if (slots.some((one, i) => slots.slice(i + 1).some((other) => apart(one.time, other.time) < LEAST_APART)))
+    return null;
+  return { type: "scheduled", slots: slots.map(({ slot }) => slot) };
 };
 
 /**
@@ -170,6 +236,7 @@ export function scheduleFrom(
   if (every) {
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
     if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
+    if (!needed && FOR_SYMPTOM.test(text)) return null;
     return needed
       ? { type: "asNeeded", minMinutes: hours * 60 }
       : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() };
@@ -177,9 +244,9 @@ export function scheduleFrom(
   if (needed) return saysMore(without(AS_NEEDED)) ? null : { type: "asNeeded" };
 
   const rule = RULES.find(({ say }) => say.test(text));
-  if (rule) return saysMore(without(rule.say)) ? null : slotsFor(rule.times, passes);
+  if (rule) return saysMore(without(rule.say)) ? null : slotsFor(text, rule.times, passes);
   const rest = without(DAILY);
-  if (DAILY.test(text) && ONE_A_DAY.test(rest) && !/\b[2-9]\b|\b\d{2,}\b/.test(rest) && !saysMore(rest))
-    return slotsFor([MORNING], passes);
+  if (DAILY.test(text) && ONE_A_DAY.test(rest) && !SEVERAL.test(rest) && !saysMore(rest))
+    return slotsFor(text, [MORNING], passes);
   return null;
 }
