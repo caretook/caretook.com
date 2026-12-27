@@ -548,6 +548,20 @@ const isOfItsDay = (
 const answeredIn = (slots: readonly DoseSlot[]) =>
   slots.flatMap((slot) => (slot.dose ? [{ slot, doseMs: msOf(slot.dose.occurredAt) }] : []));
 
+/** The clock times a pass was moved from since yesterday began: last night's round may have been at one. */
+const movedFrom = (due: DueDoses, passId: string, changes: DueDosesInput["changes"] = []) => {
+  const fromMs = startOfDay(addDays(due.day, -1), due.timeZone).getTime();
+  return changes.flatMap(({ occurredAt, details }) => {
+    const moved = details as
+      { change?: unknown; passId?: unknown; beforeTime?: unknown; beforeTiming?: unknown } | null | undefined;
+    const isOurs = moved?.change === "passMoved" && moved.passId === passId && !moved.beforeTiming;
+    const ms = msOf(occurredAt);
+    return isOurs && typeof moved.beforeTime === "string" && ms >= fromMs && ms <= msOf(due.now)
+      ? [moved.beforeTime]
+      : [];
+  });
+};
+
 /** A pass's clock time today, or null with no slot of it today: it may have moved since the night before. */
 const timeToday = (due: DueDoses, { passId }: Pick<DoseSlot, "passId">) =>
   due.slots.find((s) => s.passId === passId && !isIntervalPassSlot(s))?.time ?? null;
@@ -557,8 +571,8 @@ const timeToday = (due: DueDoses, { passId }: Pick<DoseSlot, "passId">) =>
  * nearest moment within the window (a tie is the earlier's), today's or
  * earlier, so a 23:30 one given at 00:10 is last night's. A later day's is
  * never picked: a 00:00 one given at 23:45 stays today's round. With none in
- * reach, last night's when its own time, or the pass's today, is far ahead
- * (`isForNightBefore`): a 20:00 one given at 00:45, never while the pass is on
+ * reach, last night's when its own time, the pass's today or one it was moved
+ * from since yesterday (`movedFrom`) is far ahead (`isForNightBefore`): a 20:00 one given at 00:45, never while the pass is on
  * an interval (`onInterval`), whose own round is the one to give. Null with neither. A slot left open on a day that has ended reads by the clock again
  * (`due` or `overdue`), as it's still the one the dose answers.
  */
@@ -567,7 +581,11 @@ const nearestClockRound = (
   passes: readonly Pick<PassLike, "id" | "name">[],
   own: readonly DoseSlot[],
   now: Date,
-  { onInterval, overdueAfterMinutes }: { onInterval: boolean; overdueAfterMinutes: number },
+  {
+    onInterval,
+    overdueAfterMinutes,
+    before,
+  }: { onInterval: boolean; overdueAfterMinutes: number; before: readonly string[] },
 ): DuePass | null => {
   const nowMs = now.getTime();
   const off = (s: DoseSlot) => Math.abs(msOf(s.at) - nowMs);
@@ -580,7 +598,9 @@ const nearestClockRound = (
         (s) =>
           !onInterval &&
           s.day === lastNight &&
-          [s.time, timeToday(due, s) ?? s.time].some((time) => isForNightBefore(nowMs, time, due.timeZone)),
+          [s.time, timeToday(due, s) ?? s.time, ...before].some((time) =>
+            isForNightBefore(nowMs, time, due.timeZone),
+          ),
       );
   const nearest = inReach.reduce<DoseSlot | null>(
     (best, s) => (!best || off(s) < off(best) || (off(s) === off(best) && s.at < best.at) ? s : best),
@@ -607,12 +627,15 @@ const roundByName = (
     now,
     onInterval,
     overdueAfterMinutes,
+    before,
   }: {
     pass: { id: string; timing: PassTiming };
     current: DuePass | null;
     now: Date;
     onInterval: boolean;
     overdueAfterMinutes: number;
+    /** The clock times it was moved from since yesterday (`movedFrom`). */
+    before: readonly string[];
   },
 ): DuePass | null => {
   const nowMs = now.getTime();
@@ -646,8 +669,11 @@ const roundByName = (
   }
 
   const round =
-    nearestClockRound(due, passes, own, now, { onInterval: isIntervalTiming(timing), overdueAfterMinutes }) ??
-    current;
+    nearestClockRound(due, passes, own, now, {
+      onInterval: isIntervalTiming(timing),
+      overdueAfterMinutes,
+      before,
+    }) ?? current;
   if (!round || !canGiveRound(round, now)) return null;
   const early = round.state === "upcoming" && onInterval;
   return early && tooSoon(round, (doseMs, gap) => doseMs > nowMs || nowMs - doseMs < gap) ? null : round;
@@ -718,14 +744,17 @@ export function givenByName(
   });
   const onInterval = isIntervalTiming(pass?.timing) || wasOnInterval;
   const overdueAfterMinutes = input.overdueAfterMinutes ?? OVERDUE_AFTER_MINUTES;
+  const before = movedFrom(due, passId, input.changes);
   const picked = pass
-    ? roundByName(due, passes, { pass, current: round, now, onInterval, overdueAfterMinutes })
+    ? roundByName(due, passes, { pass, current: round, now, onInterval, overdueAfterMinutes, before })
     : null;
   if (!picked) return { round, writes: [] };
-  // Last night's round after its Med time moved later: named by the time it has now, which is the one far ahead.
+  // Last night's round after its Med time moved: named by the time it has now or had then, the one far ahead.
   const writes = givenAllWrites(picked, now).map((write, i) => {
     const slot = picked.open[i]!;
-    const time = timeToday(due, slot);
+    const time = [timeToday(due, slot), ...before].find(
+      (t) => t && isForNightBefore(now.getTime(), t, due.timeZone),
+    );
     const renamed = time && !isIntervalPassSlot(slot) && !isOfItsDay(slot, now, due) && slot.day < due.day;
     return renamed ? { ...write, scheduledFor: time } : write;
   });
