@@ -3,7 +3,13 @@ import type { ProviderContentInput, ProviderType } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 import type { ImportPlan } from "./providerImport";
 
-import { bareContactName, isContactKind, isPlaceContact, placeKindOf } from "@caretook/data/domain";
+import {
+  bareContactName,
+  isContactKind,
+  isJobTitle,
+  isPlaceContact,
+  placeKindOf,
+} from "@caretook/data/domain";
 import { canBeAt, isPlaceType, PROVIDER_LIMITS, providerEmailZSchema } from "@caretook/data/schema";
 import { phoneLabelFrom } from "./phoneLabels";
 import { foldName } from "./providerImport";
@@ -37,7 +43,8 @@ export const sameContact = (values: Listed) => {
   return key && `${isPlaceRow(values) ? "place" : "person"}|${key}`;
 };
 
-const LONGEST: Partial<Record<ContactField, number>> = {
+/** The longest each field takes. */
+export const CONTACT_LONGEST: Partial<Record<ContactField, number>> = {
   name: PROVIDER_LIMITS.name,
   specialty: PROVIDER_LIMITS.specialty,
   phone: PROVIDER_LIMITS.phoneNumber,
@@ -52,25 +59,48 @@ const LONGEST: Partial<Record<ContactField, number>> = {
 /** A number's label has no line of its own in the review: one left out is no question to answer. */
 const LABELS: readonly ContactField[] = ["phoneLabel", "phone2Label"];
 
-/** The rows as the review may hold them: a value longer than its field takes is left out and its field unsure. */
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+/** The email addresses an entry's printed lines hold, each once. */
+export const emailsIn = (source: string) => [
+  ...new Map((source.match(EMAIL) ?? []).map((one) => [one.toLowerCase(), one])).values(),
+];
+/** A phone number of ten digits, or eleven with the country's one. */
+const PHONE = /(?<![\d-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?![\d-])/g;
+/** The phone numbers they hold, never one on a fax's line. */
+export const phonesIn = (source: string) =>
+  source.split("\n").flatMap((line) => (/\bfax\b/i.test(line) ? [] : (line.match(PHONE) ?? [])));
+
+/**
+ * The rows as the review may hold them: a value longer than its field takes is left out and its field unsure.
+ * Asked about too: which email, where the entry prints another than the one read (B-4323), and a person's name
+ * that is a job's (B-4348).
+ */
 export const fitContacts = (found: readonly ScanRow<ContactField>[]): ScanRow<ContactField>[] =>
   found.map((row) => {
     const long = (Object.keys(row.reading.values) as ContactField[]).filter(
-      (key) => (row.reading.values[key]?.length ?? 0) > (LONGEST[key] ?? Infinity),
+      (key) => (row.reading.values[key]?.length ?? 0) > (CONTACT_LONGEST[key] ?? Infinity),
     );
     // An email no save would take ("mira..lark@…") would hold up the whole page: kept as seen, and asked about.
+    const { name = "", kind, email: read } = row.reading.values;
     const email =
-      !long.includes("email") && !providerEmailZSchema.safeParse(row.reading.values.email).success;
-    if (!long.length && !email) return row;
+      !long.includes("email") &&
+      (!providerEmailZSchema.safeParse(read).success ||
+        (!!read && emailsIn(row.source).some((one) => one.toLowerCase() !== read.toLowerCase())));
+    const job = !(isContactKind(kind) && isPlaceContact(kind)) && isJobTitle(name);
+    if (!long.length && !email && !job) return row;
     const values = { ...row.reading.values };
     for (const key of long) delete values[key];
-    const asked = [...long.filter((key) => !LABELS.includes(key)), ...(email ? (["email"] as const) : [])];
+    const asked = [
+      ...long.filter((key) => !LABELS.includes(key)),
+      ...(email ? (["email"] as const) : []),
+      ...(job ? (["name"] as const) : []),
+    ];
     return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...asked])] } };
   });
 
 /** A value typed into a row, as it is kept: no longer than its field, and a kind only if it is one. */
 export const acceptContact = (key: ContactField, value: string) =>
-  key === "kind" ? (isContactKind(value) ? value : "") : value.slice(0, LONGEST[key] ?? Infinity);
+  key === "kind" ? (isContactKind(value) ? value : "") : value.slice(0, CONTACT_LONGEST[key] ?? Infinity);
 
 /** The numbers in the page's order, each under the label its printed words mean. */
 const phonesOf = (contact: ScannedContact) =>

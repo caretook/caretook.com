@@ -343,6 +343,18 @@ export const scan = defineNamespace("scan", {
   contacts: {
     title: "Contacts found",
     phone2: "Second phone",
+    // Asked of one value of a contact not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Who is it?",
+      kind: "What kind of contact is it?",
+      specialty: "What do they do?",
+      phone: "Which phone number?",
+      phone2: "Which second phone number?",
+      email: "Which email?",
+      address: "What is the address?",
+      placeName: "Where do they work?",
+    },
+    leaveOut: "You can leave this out.",
     add_one: "Add {{count}} contact",
     add_other: "Add {{count}} contacts",
     added_one: "{{count}} contact added",

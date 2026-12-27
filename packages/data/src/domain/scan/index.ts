@@ -84,7 +84,13 @@ export {
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
-export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
+export {
+  bareContactName,
+  type ContactField,
+  type ContactKind,
+  isJobTitle,
+  placeKindOf,
+} from "./contactRules";
 export {
   contactsTarget,
   isContactKind,
