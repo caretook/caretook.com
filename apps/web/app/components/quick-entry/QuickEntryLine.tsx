@@ -6,11 +6,11 @@ import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
-import { Contact, PillBottle, X } from "lucide-react";
+import { Contact, PillBottle } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { givenAs, ScanStatus } from "~/components/scan";
-import { ScanRow } from "~/components/scan/ScanRow";
-import { Button, IconButton, IconChip, Message } from "~/components/ui";
+import { FileLead, ScanRow, ScanRowFailed } from "~/components/scan/ScanRow";
+import { Button, IconChip, Message } from "~/components/ui";
 import {
   RECENT_UNDO_TOAST_MS,
   recentActions,
@@ -49,6 +49,13 @@ export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (
   <IconChip icon={ICONS[as].icon} accent={ICONS[as].accent} size={size} />
 );
 
+/** What stands at a line's start: its kind's icon, or a scanner's photo while it is read. */
+export const lineLead = (line: WaitingScan) =>
+  line.shot && line.given && "file" in line.given ? <FileLead file={line.given.file} /> : lineIcon(line.as);
+/** What a file or a photo nothing came of says. */
+export const lineFailed = (line: WaitingScan) =>
+  line.refused && <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />;
+
 const holds = (reading: ScanMatch) =>
   reading.rows === "many" ? reading.found.length > 0 : readAnything(reading.draft as ScannedMedication);
 
@@ -84,6 +91,8 @@ export function useLineWords() {
         ? t("jot.words", { count: printed.length, first: printed[0]!.trim().slice(0, 40) })
         : "";
       if (!found) {
+        // A photo's own name says nothing: its picture is on the row.
+        if (line.shot) return { title: t("jot.reading"), under: "" };
         const name = line.given && "file" in line.given && line.given.file instanceof File;
         return { title: t("jot.reading"), under: name ? (line.given as { file: File }).file.name : words };
       }
@@ -267,18 +276,13 @@ export function QuickEntryLine({
       aria-labelledby={id}
     >
       {line.refused ? (
-        // No words came of it: today's words in the row's shape, with only the x. Nothing was read, so no "?".
-        <div className="flex min-h-14 items-center gap-3 ps-2 pe-1">
-          {lineIcon(line.as)}
-          <div id={id} className="min-w-0 flex-1 py-1.5">
-            <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />
-          </div>
-          <IconButton label={remove.label} icon={X} onPress={remove.onPress} />
-        </div>
+        <ScanRowFailed id={id} lead={lineIcon(line.as)} remove={remove}>
+          {lineFailed(line)}
+        </ScanRowFailed>
       ) : (
         <span id={id} className="block">
           <ScanRow
-            lead={lineIcon(line.as)}
+            lead={lineLead(line)}
             name={title}
             under={under}
             more={more}

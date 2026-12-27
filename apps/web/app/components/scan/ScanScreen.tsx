@@ -18,7 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
-import { ScanRow, ScanRowGone } from "./ScanRow";
+import { ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -55,14 +55,16 @@ export type ScanKept = {
   under: string;
   /** What the band says once it is kept ("Label kept. Show the next one."). */
   says: string;
-  /** Opens its check; the way back is the scanner. */
-  onOpen: () => void;
+  /** Opens its check; the way back is the scanner. None while it is still read: there is nothing to check yet. */
+  onOpen?: () => void;
   /** Its check has something in doubt: the row's one "?". */
   doubt?: boolean;
   /** Still at work (a device's photo being read, a check on its way). */
   busy?: boolean;
   /** The row's x: it goes at once, with no question. */
   remove?: { label: string; onPress: () => void };
+  /** Nothing came of it: why, in place of its name. There is no check to open, only its x. */
+  failed?: ReactNode;
   /** The x took it away: this stands in its place, with Undo, for a while. It no longer counts as kept. */
   gone?: { said: string; onUndo: () => void };
 };
@@ -74,12 +76,15 @@ export type ScanAnother<Kind extends string> = {
   /** What it holds, newest first: the scanner's box lists them between scans. */
   kept: readonly ScanKept[];
   onDone: (found: ScanFound<Kind>) => void;
+  /**
+   * The place reads photos itself, behind the camera (Jot's list): each is a row there as it is taken, and the
+   * camera runs on (B-4041). With none, a photo is read on this screen first.
+   */
+  onPhoto?: (picture: Blob) => void;
   /** Opens the place's own list of them. */
   onAll: () => void;
   /** Under a page just read from a photo: the place's control for a wrong kind ("Read as"). */
   readAs?: ReactNode;
-  /** The photo is taken again: the newest one kept is dropped. */
-  onRetake: () => void;
 };
 
 /**
@@ -212,6 +217,7 @@ function Screen<Kind extends string>({
     loading,
     onDone,
     takesPicture: device?.onPhoto,
+    takesPhoto: another?.onPhoto,
     onAnother:
       another &&
       ((found: ScanFound<string>) => {
@@ -225,8 +231,6 @@ function Screen<Kind extends string>({
   const photo = useRef<HTMLInputElement>(null);
   const picture = useRef<HTMLInputElement>(null);
   const photoButton = useRef<HTMLButtonElement>(null);
-  // Whether the still in hand came from the phone's camera: only that one can be taken again, a chosen file can't.
-  const [shot, setShot] = useState(false);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
@@ -241,7 +245,6 @@ function Screen<Kind extends string>({
     const one = input.files?.[0];
     input.value = "";
     if (!one) return;
-    setShot(input === photo.current);
     take(one);
   };
   /**
@@ -294,7 +297,6 @@ function Screen<Kind extends string>({
       noStill.current = true;
       return photo.current?.click();
     }
-    setShot(true);
     take(still.picture, true);
   };
   // With no camera to follow a label, a photo is the way on.
@@ -323,7 +325,7 @@ function Screen<Kind extends string>({
   // no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
   // Until a label is in hand a photo is the way on for everything else, and the one primary; then Done is.
-  const photoLeads = sorts && scan.kind !== "label" && !scan.taken;
+  const photoLeads = sorts && scan.kind !== "label";
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
   // A label the person named by hand, with nothing of one read since, holds nothing: the devices' photos that
@@ -359,7 +361,7 @@ function Screen<Kind extends string>({
       ),
     [device?.kinds, readers],
   );
-  const lined = lines.length > 0 || scan.kind != null || !!scan.taken || (device?.count ?? 0) > 0;
+  const lined = lines.length > 0 || scan.kind != null || (device?.count ?? 0) > 0;
   const showsExamples = sorts && running && examples && !lined && !scan.unplaced;
   useEffect(() => {
     if (lined) setExamples(false);
@@ -367,12 +369,7 @@ function Screen<Kind extends string>({
   // The opening screen (B-4045): each kind with its drawing and how, until something is seen or kept, or words
   // stand in view that nothing places (the kinds to pick from need the room).
   const guides =
-    sorts &&
-    !!guide?.length &&
-    scan.kind === null &&
-    !scan.taken &&
-    !scan.unplaced &&
-    !(another?.kept.length ?? 0);
+    sorts && !!guide?.length && scan.kind === null && !scan.unplaced && !(another?.kept.length ?? 0);
   // One line for everything, until a page is seen: only that changes what to do. While an example shows, the
   // line names it.
   const how = !sorts
@@ -506,6 +503,10 @@ function Screen<Kind extends string>({
     <li key={one.id}>
       {one.gone ? (
         <ScanRowGone said={one.gone.said} onUndo={one.gone.onUndo} />
+      ) : one.failed ? (
+        <ScanRowFailed lead={one.icon} remove={one.remove}>
+          {one.failed}
+        </ScanRowFailed>
       ) : (
         <ScanRow
           lead={one.icon}
@@ -674,10 +675,7 @@ function Screen<Kind extends string>({
             setGiven("pasted");
             void scan.readPasted(text);
           }}
-          onFile={(one) => {
-            setShot(false);
-            take(one);
-          }}
+          onFile={(one) => take(one)}
         >
           {sorted && read}
         </PasteSheet>
@@ -697,7 +695,7 @@ function Screen<Kind extends string>({
             // 17rem of picture): on a short phone the fields scroll under it (app-ux-review, m596).
             className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
-            {running && !scan.resting && !scan.taken && (
+            {running && !scan.resting && (
               <ScanOutline
                 size={scan.kind === "page" ? "page" : "small"}
                 ahead={showsExamples && example === "list"}
@@ -743,20 +741,17 @@ function Screen<Kind extends string>({
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
-                {scan.resting && (!scan.taken || shot) && (
+                {scan.resting && (
                   <Button
                     variant="ghost"
                     className="bg-base-100"
                     data-scan-on=""
                     onClick={() => {
-                      if (scan.taken) {
-                        another?.onRetake();
-                        scan.retake();
-                      } else scan.readOn();
+                      scan.readOn();
                       photoButton.current?.focus();
                     }}
                   >
-                    {t(scan.taken ? "another.retake" : "page.keep")}
+                    {t("page.keep")}
                   </Button>
                 )}
                 {/* Never a dead end: what it takes for the last one is read on the person's word. */}
@@ -765,39 +760,26 @@ function Screen<Kind extends string>({
                     {t("another.scanIt")}
                   </Button>
                 )}
-                {scan.taken ? (
-                  <p
-                    data-scan-band=""
-                    data-scan-cue="taken"
-                    role="status"
-                    className={`flex w-full items-center gap-2 px-4 py-2 ${BAND_LINE} ${CUES.enough.weight} ${CUES.enough.band}`}
-                  >
-                    <Check aria-hidden="true" className="size-5 shrink-0" />
-                    {t("another.taken")}
-                  </p>
-                ) : (
-                  <ScanBand
-                    how={
-                      shooting
-                        ? t("still.hold")
-                        : again
-                          ? t("display.noPhoto")
-                          : between && kept[0]
-                            ? kept[0].says
-                            : scan.next
-                              ? t("another.next")
-                              : how
-                    }
-                    // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
-                    // way, or one that didn't come, is said before anything the scan says.
-                    cue={
-                      (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) ||
-                      null
-                    }
-                    lacks={(note.kind === "read" && note.lacks) || []}
-                    label={(key) => shown?.words.label(key) ?? ""}
-                  />
-                )}
+                <ScanBand
+                  how={
+                    shooting
+                      ? t("still.hold")
+                      : again
+                        ? t("display.noPhoto")
+                        : between && kept[0]
+                          ? kept[0].says
+                          : scan.next
+                            ? t("another.next")
+                            : how
+                  }
+                  // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
+                  // way, or one that didn't come, is said before anything the scan says.
+                  cue={
+                    (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) || null
+                  }
+                  lacks={(note.kind === "read" && note.lacks) || []}
+                  label={(key) => shown?.words.label(key) ?? ""}
+                />
               </div>
             )}
           </div>

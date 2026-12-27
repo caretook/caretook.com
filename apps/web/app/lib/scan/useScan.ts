@@ -1,12 +1,4 @@
-import type {
-  Cued,
-  DisplayKind,
-  PhotoTaken,
-  Reading,
-  ScanCue,
-  ScanLine,
-  ScanText,
-} from "@caretook/data/domain";
+import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
@@ -16,19 +8,18 @@ import {
   deviceKindSaid,
   FEW_WORDS,
   forgetScanText,
-  isDevicePhoto,
   NOT_CUED,
   pastedText,
   readOn,
   saysDevice,
   scanLinesText,
   scanWords,
-  showsName,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
 import { errorKind } from "./barcode";
+import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
@@ -130,7 +121,10 @@ const NOTHING: Words = { values: {}, unsure: [] };
  * no file, only pasted text, and leaving the page clears nothing, as in any form there. `loading`: what the
  * readers read with (the long list of medicine names) is still on its way: a still waits for it, unread.
  * `onAnother`: the place takes one scan after another: `finish(true)` hands a scan over there and starts the next
- * with the camera still on, and a page read from a still waits for that choice (`taken`).
+ * with the camera still on. A page read from a still is handed over at once and the camera runs on; with no camera
+ * to go back to, it waits for that choice (`taken`).
+ * `takesPhoto`: the place reads photos itself, behind the camera: each is handed over as it was taken, unread, and
+ * the camera runs on (B-4041). Not with a label in hand: a photo then is that label's, and is read here.
  * `takesPicture`: the place reads devices' screens too, from the picture itself: a photo with next to no words
  * that no reader takes, or any photo once the person said it is a device, is handed there as it came (whole:
  * the phone's own camera shows no outline to cut by), and the camera runs on.
@@ -143,6 +137,7 @@ export function useScan<Kind extends string>({
   loading = false,
   onDone,
   onAnother,
+  takesPhoto,
   takesPicture,
 }: {
   readers: readonly ScreenReader<Kind>[];
@@ -152,6 +147,7 @@ export function useScan<Kind extends string>({
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onAnother?: (found: ScanFound<Kind>) => void;
+  takesPhoto?: (picture: Blob) => void;
   /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
 }) {
@@ -233,7 +229,7 @@ export function useScan<Kind extends string>({
   const [next, setNext] = useState(false);
   /** "Done, scan another" is on its way: the camera stays on while the scan is handed over. */
   const [staying, setStaying] = useState(false);
-  /** A page read from a still, waiting for Done or "Done, scan another". */
+  /** With no camera to go back to: a page read from a still, waiting for Done or "Done, scan another". */
   const [taken, setTaken] = useState(false);
 
   const forget = () => {
@@ -491,6 +487,15 @@ export function useScan<Kind extends string>({
     onAnother(found);
   };
 
+  /** A photo is on its way to another reader: nothing of it is left here, and the camera runs on. */
+  const runOn = () => {
+    forget();
+    // What the camera took it for before is no part of the next: only the person's own say stays.
+    setKind((now) => (now?.byHand ? now : null));
+    setStopped(null);
+    setPhase(followed ? "live" : "file");
+  };
+
   /**
    * A still's text, from a photo, a PDF or a paste: weighed, then shown as a record or handed over as rows.
    * `photo`: it is a picture's, whose edge may have cut a label's rows.
@@ -502,11 +507,7 @@ export function useScan<Kind extends string>({
     const picture = photo ? shot.current : null;
     const toDevice = () => {
       const seen = deviceKindSaid(text);
-      forget();
-      // What the camera took it for before is no part of this photo: only the person's own say stays.
-      setKind((now) => (now?.byHand ? now : null));
-      setStopped(null);
-      setPhase(followed ? "live" : "file");
+      runOn();
       takesPicture?.(picture!, seen);
     };
     const mayBeDevice = !!picture && !!takesPicture;
@@ -514,32 +515,7 @@ export function useScan<Kind extends string>({
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
     const most = matches[0];
-    if (mayBeDevice) {
-      // What the readers made of it: a page's rows and a sure label are never a device; the rest is weighed
-      // by the device's own words, by a name the photo doesn't even print, and by how many words it holds.
-      const one = most && isOne(most) ? forOne(most, { text, photo }) : null;
-      const draft =
-        most && isOne(most) && one
-          ? (most.target.toDraft(most.target.read(one), one) as { maybe?: true; name?: string })
-          : null;
-      // Words no reader takes, in which one still read a value of its own (a note that names a medicine).
-      const mentions = () =>
-        readers.some(
-          (reader) =>
-            isOne(reader) &&
-            Object.keys(reader.target.read(forOne(reader, { text, photo })).values).length > 0,
-        );
-      const taken: PhotoTaken = !most
-        ? mentions()
-          ? "mention"
-          : "none"
-        : !draft
-          ? "page"
-          : draft.maybe
-            ? "maybeLabel"
-            : "label";
-      if (isDevicePhoto(text, taken, showsName(text, draft?.name))) return toDevice();
-    }
+    if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
     if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
@@ -561,15 +537,11 @@ export function useScan<Kind extends string>({
         ...(pdf.current && { file: pdf.current }),
       };
       if (!onAnother) return hand(found);
-      // Where one scan follows another it is kept at once, and the scan stops on it: it never starts again by
-      // itself, and the screen says what was read until the person says which way on.
+      // Where one scan follows another it is kept at once and the camera runs on for the next (B-4041: "We should
+      // just start scanning again"). With no camera the screen says what was read until the person says which way on.
       hand(found, { seen: text, record: {} });
-      setKind(sorts && !unsure ? { is: "page", byHand: false } : null);
-      setTaken(true);
-      if (!followed) return;
-      rest(true);
-      pause.current = { ...pause.current, since: performance.now(), missed: null };
-      return;
+      if (followed) return setKind(kind?.byHand && kind.is === "page" ? kind : null);
+      return setTaken(true);
     }
     file.current = { text, matches, photo };
     setHasFile(true);
@@ -623,6 +595,11 @@ export function useScan<Kind extends string>({
       // A picture chosen from the phone's photos is not what the camera sees: it names its own kind.
       return takesPicture(picked, live && view.current ? deviceKindSaid(view.current) : null);
     }
+    // Got at once, and read behind the camera, which runs on. A label in hand is read on here: the photo is its.
+    if (takesPhoto && followed && kind?.is !== "label" && picked.type.startsWith("image/")) {
+      runOn();
+      return takesPhoto(picked);
+    }
     forget();
     setStopped(null);
     setPhase("readingFile");
@@ -640,21 +617,13 @@ export function useScan<Kind extends string>({
     park(read.text, read.photo);
   };
 
-  /** On from a page's photo that was read: the camera runs again, for a page (`is`) or for whatever comes. */
-  const onward = (is: ScanKind | null) => {
-    setTaken(false);
-    setKind(is && sorts ? { is, byHand: true } : null);
-    rest(false);
-    pause.current = NO_PAUSE;
-  };
-
   /**
    * Done: the record read so far, or the page a still gave. The moving camera never gives a page's rows.
    * `again`: "Done, scan another".
    */
   const finish = async (again = false) => {
     // A page's photo is kept already: the next one starts, the box the default one again.
-    if (taken) return void (again && onward(null));
+    if (taken) return void (again && setTaken(false));
     if (!shown) return;
     setStaying(again && phase === "live");
     setPhase("sorting");
@@ -731,8 +700,6 @@ export function useScan<Kind extends string>({
     canFinish: taken || (!!shown && (phase === "file" ? hasFile : phase === "live" && page !== "asked")),
     /** A page a still gave, read and waiting for Done or "Done, scan another". */
     taken,
-    /** The photo again: what it gave is the caller's to drop, and the camera waits for a page. */
-    retake: () => onward("page"),
     /** The last thing scanned is still all the camera sees: it waits for the next one. */
     next: phase === "live" && state === "running" && next,
     /** The camera sees a whole page, and the person is asked whether to take a photo of it. */

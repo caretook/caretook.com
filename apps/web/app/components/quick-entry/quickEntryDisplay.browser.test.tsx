@@ -82,8 +82,12 @@ const photoOf = async (...lines: string[]) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
-/** A photo with no words in it. */
-const wordless = () => photoOf();
+/** A photo with no words in it, which goes on to the device's reader once its words were looked for. */
+const wordless = async () => {
+  const before = phone.reads.length;
+  await photoOf();
+  await expect.poll(() => phone.reads.length).toBe(before + 1);
+};
 /** What a cuff prints round its screen, and things lying behind it. Made up. */
 const CUFF = ["SYSTOLIC mmHg", "DIASTOLIC mmHg", "PULSE /min", "START STOP", "MEMORY"];
 const BEHIND = [
@@ -187,7 +191,8 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
   await photoOf(...list.lines.map(({ text }) => text));
-  await found(() => document.querySelector("[data-scan-taken]"));
+  // The list is a row at once, beside the device's, and is read behind the camera.
+  await expect.poll(() => document.querySelectorAll(`${SCANNER} [data-scan-kept]`).length).toBe(2);
   // Done walks what waits: the devices' readings first, as one step. Skip keeps them.
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
@@ -232,7 +237,7 @@ test("a phone that reads no device: a photo with no words is said to have none, 
   await open([]);
   // Where saying why helps no one (the website, Android, a switch off), no device is named at all.
   expect(document.querySelector('[data-scan-guide-kind="device"]')).toBeNull();
-  await wordless();
+  await photoOf();
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);
   expect(document.querySelector("[data-display-photo]")).toBeNull();
@@ -241,8 +246,8 @@ test("a phone that reads no device: a photo with no words is said to have none, 
 test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
   await open(BOTH);
   await photoOf(...CUFF, ...BEHIND);
-  await expect.poll(() => taken(SCANNER)).toBe(1);
-  expect(phone.reads).toHaveLength(1);
+  await expect.poll(() => phone.reads.length).toBe(1);
+  expect(taken(SCANNER)).toBe(1);
   // Nothing was kept of it as words, the camera runs on, and its picture is not held.
   expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
   await expect.poll(() => capture.running && !capture.held).toBe(true);

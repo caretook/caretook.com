@@ -143,6 +143,30 @@ describe("one scan after another, where the frame offers Jot", () => {
     expect(waiting().filter((one) => !one.removed)).toHaveLength(1);
   });
 
+  // B-4041: "photos should always go straight to more scanning for lists, like devices".
+  test("a list's photo is kept and the camera runs on, with no stop to tap away", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+    capture.still = { lines: [...list.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    const files = new DataTransfer();
+    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    expect(document.querySelector("[data-scan-taken]")).toBeNull();
+    await expect.poll(() => [capture.running, capture.held]).toEqual([true, false]);
+    await expect.element(inScan("Take a photo")).toBeEnabled();
+    await expect.element(inScan("Done")).toBeEnabled();
+  });
+
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
     offered();
     await open();

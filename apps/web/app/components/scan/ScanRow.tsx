@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { common } from "@caretook/data/i18n";
 import { X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Button, IconButton } from "~/components/ui";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
@@ -95,6 +96,27 @@ export function ScanRow({
   );
 }
 
+/** A scan nothing came of: `children` say why in the row's shape, with only the x. Nothing was read, so no "?". */
+export const ScanRowFailed = ({
+  id,
+  lead,
+  remove,
+  children,
+}: {
+  id?: string;
+  lead: ReactNode;
+  remove?: { label: string; onPress: () => void };
+  children: ReactNode;
+}) => (
+  <div className="flex min-h-14 items-center gap-3 ps-2 pe-1" data-scan-item-failed="">
+    {lead}
+    <div id={id} className="min-w-0 flex-1 py-1.5">
+      {children}
+    </div>
+    {remove && <IconButton label={remove.label} icon={X} onPress={remove.onPress} />}
+  </div>
+);
+
 /** A row the x took away: it says so, with Undo, in the row's own place for a while. */
 export function ScanRowGone({
   said,
@@ -140,9 +162,20 @@ export function ScanRowGone({
 }
 
 /** A device's photo as a row's lead: 44 px, a spinner over it while it is read. */
-export const PhotoLead = ({ url, reading }: { url: string | undefined; reading?: boolean }) => (
+export const PhotoLead = ({
+  url,
+  img,
+  reading,
+}: {
+  url?: string;
+  /** The picture's own element, for whoever makes and ends its address (`FileLead`). */
+  img?: Ref<HTMLImageElement>;
+  reading?: boolean;
+}) => (
   <span className="relative block size-11 shrink-0" data-display-photo={reading ? "reading" : "read"}>
-    {url && <img src={url} alt="" className="bg-neutral rounded-field size-11 object-cover" />}
+    {(url || img) && (
+      <img ref={img} src={url} alt="" className="bg-neutral rounded-field size-11 object-cover" />
+    )}
     {reading && (
       <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
         <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
@@ -150,3 +183,14 @@ export const PhotoLead = ({ url, reading }: { url: string | undefined; reading?:
     )}
   </span>
 );
+
+/** The same lead for a photo still in hand as a file (a page's, while Jot's list reads it): drawn while it stands. */
+export function FileLead({ file }: { file: Blob }) {
+  const img = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (img.current) img.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <PhotoLead img={img} reading />;
+}

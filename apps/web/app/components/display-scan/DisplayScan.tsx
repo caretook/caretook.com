@@ -81,7 +81,8 @@ export type DisplayWalk = {
 /** The way in for a place with a camera of its own: see `DisplayScan`. */
 export type DisplayDoor = {
   /** `seen`: the device the words round its screen named, where the place read them. */
-  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
+  /** `at`: when it was taken, where that isn't now (it was read for words first). */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null, at?: number) => void;
   /** Its photos, oldest first, those just taken away among them (`gone`). */
   rows: readonly DisplayRow[];
   /** How many wait for their check. */
@@ -264,8 +265,8 @@ export function DisplayScan({
     setHosted(false);
     setView("camera");
   };
-  const take = (picture: Blob, seen?: DisplayKind | null) => {
-    const id = queue.add(picture, undefined, seen);
+  const take = (picture: Blob, seen?: DisplayKind | null, at?: number) => {
+    const id = queue.add(picture, undefined, seen, at);
     const url = URL.createObjectURL(picture);
     drawn().set(id, url);
     setUrls((now) => ({ ...now, [id]: url }));
@@ -536,10 +537,10 @@ export function DisplayScan({
       </button>
     );
   const door: DisplayDoor = {
-    onPhoto: (picture, seen) => {
+    onPhoto: (picture, seen, at) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
-      take(picture, seen);
+      take(picture, seen, at);
     },
     rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
     count: live.length,
