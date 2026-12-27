@@ -60,7 +60,7 @@ describe("scheduleText", () => {
 
   it("says as needed, with the maximum", () => {
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
-    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
+    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 in 24 hours");
   });
 });
 
@@ -89,7 +89,7 @@ describe("changeText", () => {
         before: { strength: "5 mg", schedule: { type: "scheduled", slots: [{ time: "08:00" }] } },
         after: { strength: null, schedule: { type: "asNeeded", maxPerDay: 2 } },
       }),
-    ).toBe("Changed strength 5 mg → none, schedule 8:00 → As needed, up to 2 a day");
+    ).toBe("Changed strength 5 mg → none, schedule 8:00 → As needed, up to 2 in 24 hours");
   });
 
   it("says why it was stopped", () => {

@@ -270,7 +270,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     }[];
     expect(meds.map((m) => m.title)).toEqual(["Aspirin 10 mg", "Ibuprofen 10 mg"]);
     expect(meds[0]).toMatchObject({ schedule: "Morning", pharmacy: { name: "Corner Pharmacy" } });
-    expect(meds[1]).toMatchObject({ schedule: "As needed, up to 4 a day", maxPerDay: 4 });
+    expect(meds[1]).toMatchObject({ schedule: "As needed, up to 4 in 24 hours", maxPerDay: 4 });
     // The type: the stored value (null when not set) in the data, its label in the text line.
     expect(meds.map((m) => m.type)).toEqual(["otc", null]);
     const lines = current.content[0]!.text.split("\n");
@@ -527,7 +527,7 @@ describe("read tools", { timeout: 60_000 }, () => {
         slots: { medicationId: string; state: string }[];
       }[];
       missed: unknown[];
-      asNeeded: { medicationId: string; countToday: number; maxPerDay: number; left: number }[];
+      asNeeded: { medicationId: string; countLast24Hours: number; maxPerDay: number; left: number }[];
     };
 
     // The same core over the same rows, as the device's Today runs it.
@@ -567,7 +567,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(out.passes.flatMap((p) => p.slots).some((s) => s.state === "given")).toBe(true);
     for (const p of out.passes) expect(p.at).toMatch(OFFSET);
     expect(out.asNeeded).toEqual([
-      expect.objectContaining({ medicationId: pain.id, countToday: 1, maxPerDay: 3, left: 2 }),
+      expect.objectContaining({ medicationId: pain.id, countLast24Hours: 1, maxPerDay: 3, left: 2 }),
     ]);
     expect(out.missed.length).toBe(due.missed.length);
     expect(JSON.stringify(result)).not.toContain("Elsewhere");
@@ -721,7 +721,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect(text).toContain("Wednesday 2030-06-12 to Tuesday 2030-06-18:");
       expect(text).toContain("  Morning (08:00): Metformin 500 mg, 1 tablet");
       expect(text).toContain("  Vitamin D (13:00): Vitamin D, 1 capsule");
-      expect(text).toContain("As needed: Ibuprofen (at most 3 a day).");
+      expect(text).toContain("As needed: Ibuprofen (at most 3 in 24 hours).");
       expect(JSON.stringify(result)).not.toContain("Elsewhere");
     });
 
@@ -821,7 +821,7 @@ describe("read tools", { timeout: 60_000 }, () => {
         minHoursBetween: 4,
       });
       expect(of(w.both.id)).toMatchObject({
-        schedule: "As needed, up to 4 a day, at least 4 hours apart",
+        schedule: "As needed, up to 4 in 24 hours, at least 4 hours apart",
         maxPerDay: 4,
         minHoursBetween: 4,
       });
@@ -833,7 +833,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       expect(of(w.daily.id)).toMatchObject({ maxPerDay: null, minHoursBetween: null });
       const lines = textOf(result).split("\n");
       expect(lines.find((l) => l.includes(w.both.id))).toContain(
-        "Ibuprofen · 1 tablet · As needed, up to 4 a day, at least 4 hours apart",
+        "Ibuprofen · 1 tablet · As needed, up to 4 in 24 hours, at least 4 hours apart",
       );
       expect(lines.find((l) => l.includes(w.waiting.id))).toContain("As needed, at least 4 hours apart");
     });
@@ -850,7 +850,7 @@ describe("read tools", { timeout: 60_000 }, () => {
         .split("\n")
         .find((l) => l.startsWith("As needed: "))!;
       expect(line.slice(0, line.indexOf(". ("))).toBe(
-        "As needed: Acetaminophen (at least 4 hours apart); Antacid; Ibuprofen (at most 4 a day, at least 4 hours apart)",
+        "As needed: Acetaminophen (at least 4 hours apart); Antacid; Ibuprofen (at most 4 in 24 hours, at least 4 hours apart)",
       );
     });
 
@@ -859,7 +859,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       const result = await callTool(w.handler, w.token, "todays_doses");
       const asNeeded = result.structuredContent.asNeeded as {
         medicationId: string;
-        countToday: number;
+        countLast24Hours: number;
         maxPerDay: number | null;
         minHoursBetween: number | null;
         nextAllowedAt: string | null;
@@ -867,24 +867,81 @@ describe("read tools", { timeout: 60_000 }, () => {
       const of = (id: string) => asNeeded.find((a) => a.medicationId === id)!;
       // An hour ago at 11:00, so not before 15:00.
       expect(of(w.waiting.id)).toMatchObject({
-        countToday: 1,
+        countLast24Hours: 1,
         maxPerDay: null,
         minHoursBetween: 4,
         nextAllowedAt: "2030-06-12T15:00:00-07:00",
       });
       expect(of(w.both.id)).toMatchObject({
-        countToday: 1,
+        countLast24Hours: 1,
         maxPerDay: 4,
         minHoursBetween: 4,
         nextAllowedAt: null,
       });
-      expect(of(w.neither.id)).toMatchObject({ countToday: 0, minHoursBetween: null, nextAllowedAt: null });
+      expect(of(w.neither.id)).toMatchObject({
+        countLast24Hours: 0,
+        minHoursBetween: null,
+        nextAllowedAt: null,
+      });
       const line = textOf(result)
         .split("\n")
         .find((l) => l.startsWith("As needed: "))!;
       expect(line.slice(0, line.indexOf(". ("))).toBe(
-        "As needed: Acetaminophen 1 today, next from 2030-06-12T15:00:00-07:00; Antacid 0 today; Ibuprofen 1 of 4 today",
+        "As needed: Acetaminophen 1 in the last 24 hours, next from 2030-06-12T15:00:00-07:00; Antacid 0 in the last 24 hours; Ibuprofen 1 of 4 in the last 24 hours",
       );
+    });
+  });
+
+  it("todays_doses: an as-needed maximum counts the last 24 hours past midnight, and a clock change", async () => {
+    const w = await world();
+    const doses = async (name: string, maxPerDay: number, givenAt: string[]) => {
+      const med = await addMedication(
+        w.owner.ctx,
+        w.group.id,
+        { name, strength: null, schedule: { type: "asNeeded", maxPerDay } },
+        { changedAt: "2030-01-01T19:00:00.000Z" },
+      );
+      for (const occurredAt of givenAt)
+        ok(
+          await timelineEntryModel.create({
+            ...w.caretaker.ctx,
+            data: {
+              groupId: w.group.id,
+              recipientId: w.recipient.id,
+              kind: "dose",
+              occurredAt,
+              timeZone: "America/Los_Angeles",
+              details: { medicationId: med.id, status: "given", amount: "1 tablet" } as never,
+            },
+          }),
+        );
+      return med.id;
+    };
+    const token = await w.connect(w.viewer);
+    const read = async (id: string, now: string) => {
+      const result = await callTool(handlerAt(new Date(now)), token, "todays_doses");
+      const rows = result.structuredContent.asNeeded as { medicationId: string }[];
+      return rows.find((a) => a.medicationId === id);
+    };
+    // 18:00, 20:00, 22:00 and 23:30 on 11 June, read at 0:10.
+    const evening = ["12T01:00", "12T03:00", "12T05:00", "12T06:30"].map((t) => `2030-06-${t}:00.000Z`);
+    const four = await doses("Acetaminophen", 4, evening);
+    expect(await read(four, "2030-06-12T07:10:00Z")).toMatchObject({
+      countLast24Hours: 4,
+      left: 0,
+      nextAllowedAt: "2030-06-12T18:00:00-07:00",
+    });
+    expect(await read(four, "2030-06-13T01:00:00Z")).toMatchObject({
+      countLast24Hours: 3,
+      left: 1,
+      nextAllowedAt: null,
+    });
+    // The clocks go forward on Sunday 10 March: 23:30 on Saturday still counts at 0:15 on Monday.
+    const one = await doses("Ibuprofen", 1, ["2030-03-10T07:30:00.000Z"]);
+    expect(await read(one, "2030-03-11T07:15:00Z")).toMatchObject({
+      countLast24Hours: 1,
+      left: 0,
+      nextAllowedAt: "2030-03-11T00:30:00-07:00",
     });
   });
 
@@ -2509,7 +2566,7 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       `  - Aspirin, 1 tablet: Given 1 tablet at 2030-06-12T08:05:00-07:00 (medication id ${aspirin.id}) (dose entry id ${dose.id})`,
     );
     expect(today).toContain(`  - Zinc, 2 capsules: Overdue (medication id ${zinc.id})`);
-    expect(today).toContain(`As needed: Ibuprofen 0 of 3 today. (medication id ${pain.id})`);
+    expect(today).toContain(`As needed: Ibuprofen 0 of 3 in the last 24 hours. (medication id ${pain.id})`);
     // Yesterday's: one medication a time, each named as the line's words are.
     const missed = today.find((l) => l.startsWith("Missed yesterday: "))!;
     const [words] = missed.split(" (");
@@ -2539,6 +2596,6 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
     expect(plan).toContain(
       `Every few hours: Zorbahour, every 24 hours, from the due time. (medication id ${every.id})`,
     );
-    expect(plan).toContain(`As needed: Ibuprofen (at most 3 a day). (medication id ${pain.id})`);
+    expect(plan).toContain(`As needed: Ibuprofen (at most 3 in 24 hours). (medication id ${pain.id})`);
   });
 });

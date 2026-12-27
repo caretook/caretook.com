@@ -993,6 +993,17 @@ describe("withDoseWarnings", () => {
     expect(noticesOf([card(CLOCK, "2026-11-17T08:30:00.000Z")])).toEqual([[]]);
   });
 
+  test("an as-needed dose from before yesterday warns when the 24 hours around it are full", () => {
+    const old: DueAt = (when) => ({
+      ...due(when),
+      doses: [],
+      lastAnswers: [saved("d4", PRN, "2026-11-17T08:00:00.000Z")],
+    });
+    const around = doseWarningText({ type: "overMax", count: 1, max: 1, around: true }, "UTC");
+    expect(noticesOf([card(PRN, "2026-11-16T23:00:00.000Z")], old)).toEqual([[around]]);
+    expect(noticesOf([card(PRN, "2026-11-16T07:00:00.000Z")], old)).toEqual([[]]);
+  });
+
   test("a dose between a given slot and an open one warns by the slot it's written against", () => {
     const TWICE = "66666666-6666-4666-8666-666666666666";
     const twice: DueAt = (when) => ({

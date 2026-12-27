@@ -110,13 +110,13 @@ export default {
       caption: "D dada, O omitida, R rechazada. Impreso el {{date}}.",
       pass: "{{name}} · {{time}}",
       limit: {
-        max: "Hasta {{max}} al día",
+        max: "Hasta {{max}} en 24 horas",
         gap_one: "Al menos {{count}} hora de diferencia",
         gap_many: "Al menos {{count}} de horas de diferencia",
         gap_other: "Al menos {{count}} horas de diferencia",
-        maxGap_one: "Hasta {{max}} al día, al menos {{count}} hora de diferencia",
-        maxGap_many: "Hasta {{max}} al día, al menos {{count}} de horas de diferencia",
-        maxGap_other: "Hasta {{max}} al día, al menos {{count}} horas de diferencia",
+        maxGap_one: "Hasta {{max}} en 24 horas, al menos {{count}} hora de diferencia",
+        maxGap_many: "Hasta {{max}} en 24 horas, al menos {{count}} de horas de diferencia",
+        maxGap_other: "Hasta {{max}} en 24 horas, al menos {{count}} horas de diferencia",
       },
       range: {
         sameMonth: "{{startDay}} – {{endDay}} {{month}} {{year}}",

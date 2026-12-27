@@ -16,6 +16,7 @@ import { addDays, dayInZone, titledWarning } from "@caretook/data/domain";
 import { ENGLISH, jot } from "@caretook/data/i18n";
 import {
   asNeededRounds,
+  asNeededWarnings,
   doseWarnings,
   doseWarningText,
   dueDoses,
@@ -361,14 +362,15 @@ export const withPassNotices = (
 
 /**
  * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
- * each given dose: its slot already given by a saved dose, an as-needed day
- * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * each given dose: its slot already given by a saved dose, an as-needed one
+ * at its maximum over 24 hours, a least gap not yet passed. A notice, not a refusal: a second
  * dose can be meant. Each is checked against the slot Save writes it against
  * (`slotNameFor`), so one between a given slot and an open one warns when
  * it's written against the given one. An as-needed med time given by name has
  * its round's (`asNeededRounds`), each after its medication's title, as
- * Today's Given all words them. Only doses from yesterday on, whose rows are all here
- * (`dueAt`, null until they're read: the same cards). Pure.
+ * Today's Given all words them. A dose from before yesterday, whose slots
+ * aren't all here, is checked only as as needed (`asNeededWarnings`). `dueAt` is
+ * null until the rows are read: the same cards. Pure.
  */
 export const withDoseWarnings = (
   cards: QuickEntryCard[],
@@ -386,7 +388,7 @@ export const withDoseWarnings = (
     for (const action of card.reading.actions) {
       if (action.type === "givePass") {
         const at = new Date(action.occurredAt);
-        if (card.givenEarlier || dayInZone(at, input.timeZone) < yesterday) continue;
+        if (card.givenEarlier) continue;
         due ??= dueDoses(input);
         const round = asNeededRounds(due, input.passes).find((r) => r.passId === action.passId);
         for (const warning of round?.warnings(at) ?? []) {
@@ -397,9 +399,13 @@ export const withDoseWarnings = (
         continue;
       }
       if (action.type !== "logDose" || action.status !== "given") continue;
-      if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
       due ??= dueDoses(input);
       const { medicationId, status, occurredAt } = action;
+      if (dayInZone(new Date(occurredAt), input.timeZone) < yesterday) {
+        for (const warning of asNeededWarnings(due, { medicationId, status, occurredAt }, now))
+          notices.push(doseWarningText(warning, input.timeZone, words));
+        continue;
+      }
       // Checked as the slot Save's runner writes it against (`slotNameFor`).
       const named = slotNameFor(due, medicationId, new Date(occurredAt));
       for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))

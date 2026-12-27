@@ -95,7 +95,7 @@ describe("the list", () => {
     await expect.poll(() => listNames(STOPPED)).toEqual(SEEDED_STOPPED);
     expect(rowText("Metformin", "summary")).toBe(`${FORM_LABELS.tablet} · 1 tablet · Morning and Evening`);
     expect(rowText("Acetaminophen", "summary")).toBe(
-      `${FORM_LABELS.tablet} · 2 tablets · As needed, up to 4 a day`,
+      `${FORM_LABELS.tablet} · 2 tablets · As needed, up to 4 in 24 hours`,
     );
     // The reason, after a word that says what it is (B-2497).
     expect(rowText("Lisinopril", "reason")).toBe("For Blood pressure");

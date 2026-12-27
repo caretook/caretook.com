@@ -10,10 +10,10 @@ import type { AsNeededToday, DueDoses } from "@caretook/data/schema";
 import { asNeededCountText, nextAllowedText, overMaxText } from "@caretook/data/schema";
 
 /**
- * An as-needed medication's day, as its `MedicationCard` (the whole card
- * opens its page): "2 of 4 today", and, for writers, Log (a dose given now).
- * While its gap since the latest dose runs it says when the next is allowed
- * ("Next dose from 14:00"), at the maximum only when that is after today. Past the maximum or within the gap it asks first,
+ * An as-needed medication's last 24 hours, as its `MedicationCard` (the whole card
+ * opens its page): "2 of 4 in the last 24 hours", and, for writers, Log (a dose given now).
+ * While its gap since the latest dose runs, or it is at the maximum, it says
+ * when the next is allowed ("Next dose from 14:00"). Past the maximum or within the gap it asks first,
  * and still logs on confirm; once past the maximum, it says so with each time.
  */
 export function AsNeededRow({

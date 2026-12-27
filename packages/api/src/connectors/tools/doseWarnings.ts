@@ -10,6 +10,7 @@ import {
 } from "@caretook/data";
 import {
   asNeededRounds,
+  asNeededWarnings,
   doseWarnings,
   doseWarningText,
   intervalSlotFor,
@@ -63,9 +64,10 @@ const slotWrittenFor = (
 
 /**
  * The Dose sheet's warnings on a dose about to be logged, in its words: its
- * slot already given, an as-needed day at its maximum, a least gap not yet
- * passed. Only a given dose from yesterday on in the recipient's zone (the
- * days the due doses cover) is checked; read before the dose is saved. A
+ * slot already given, an as-needed one at its maximum over 24 hours, a least gap not yet
+ * passed. Only a given dose is checked, one from before yesterday in the
+ * recipient's zone (whose slots the due doses don't cover) only against the
+ * as-needed limits (`asNeededWarnings`); read before the dose is saved. A
  * dose that names no slot is checked as the slot it will be written against,
  * so one between a given slot and an open one warns when it's recorded
  * against the given one. A medication itself as needed or unknown now is
@@ -80,9 +82,10 @@ export const doseWarningNotices = async (
 ): Promise<string[] | AppError> => {
   if (planned.status !== "given") return [];
   const at = planned.occurredAt ? new Date(planned.occurredAt) : ctx.now;
-  if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1)) return [];
   const loaded = await loadDue(ctx, timeZone);
   if (isError(loaded)) return loaded;
+  if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1))
+    return asNeededWarnings(loaded.due, planned, ctx.now).map((w) => doseWarningText(w, timeZone));
   const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
   return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
@@ -111,12 +114,10 @@ export const roundWarningTexts = (
 
 /**
  * The Dose sheet's warnings on giving an as-needed Med time's round at `at`,
- * in its words: any of its medications over the day's maximum or within its
+ * in its words: any of its medications over its maximum in 24 hours or within its
  * least gap (`asNeededRounds`' `warnings`), each naming its medication
  * (`roundWarningTexts`). None for a
- * clock or every-few-hours Med time, or a time before yesterday in the
- * recipient's zone (the days the due doses cover); read before the round is
- * saved.
+ * clock or every-few-hours Med time; read before the round is saved.
  */
 export const asNeededRoundNotices = async (
   ctx: ToolContext,
@@ -124,7 +125,6 @@ export const asNeededRoundNotices = async (
   passId: string,
   at: Date,
 ): Promise<string[] | AppError> => {
-  if (dayInZone(at, timeZone) < addDays(dayInZone(ctx.now, timeZone), -1)) return [];
   const pass = await medicationPassService.getById(asMember(ctx), passId);
   if (isError(pass)) return pass;
   if (pass?.timing?.type !== "asNeeded") return [];

@@ -45,9 +45,9 @@ describe("medications, in English and Spanish", () => {
       ["2 medications", "2 medicamentos"],
     ]);
     expect([0, 1, 2].map((n) => both((w) => m.asNeededCountText({ count: n, max: null }, w)))).toEqual([
-      ["None today", "Ninguna hoy"],
-      ["1 today", "1 hoy"],
-      ["2 today", "2 hoy"],
+      ["None in the last 24 hours", "Ninguna en las últimas 24 horas"],
+      ["1 in the last 24 hours", "1 en las últimas 24 horas"],
+      ["2 in the last 24 hours", "2 en las últimas 24 horas"],
     ]);
     const log = (given: number, refused: number) =>
       both((w) => m.passLogText("AM", { given, skipped: 0, refused }, w));
@@ -73,8 +73,8 @@ describe("medications, in English and Spanish", () => {
     expect(schedule("08:00")).toEqual(["8:00", es("08:00")]);
     expect(schedule("08:00", "20:00")).toEqual(["8:00 and 20:00", `${es("08:00")} y ${es("20:00")}`]);
     expect(both((w) => m.scheduleText({ type: "asNeeded", maxPerDay: 4 }, [], null, w))).toEqual([
-      "As needed, up to 4 a day",
-      "Según se necesite, hasta 4 al día",
+      "As needed, up to 4 in 24 hours",
+      "Según se necesite, hasta 4 en 24 horas",
     ]);
     expect(both((w) => passLabel({ name: " " }, w))).toEqual(["Removed med time", "Ronda eliminada"]);
     expect(both((w) => m.scheduleZoneNote("America/New_York", ZONE, w))).toEqual([
@@ -139,15 +139,15 @@ describe("medications, in English and Spanish", () => {
         m.overMaxText({ count, max: 1, extra: [1], givenAt: [16, 18, 20].slice(0, count).map(at) }, ZONE, w),
       );
     expect(over(1)).toEqual([
-      "Given once today (most 1 a day): 8:00",
-      `Hoy se dio una vez (máximo 1 al día): ${es("08:00")}`,
+      "Given once in the last 24 hours (most 1): 8:00",
+      `Se dio una vez en las últimas 24 horas (máximo 1): ${es("08:00")}`,
     ]);
     expect(over(2)).toEqual([
-      "Given twice today (most 1 a day): 8:00 and 10:00",
-      `Hoy se dio dos veces (máximo 1 al día): ${es("08:00")} y ${es("10:00")}`,
+      "Given twice in the last 24 hours (most 1): 8:00 and 10:00",
+      `Se dio dos veces en las últimas 24 horas (máximo 1): ${es("08:00")} y ${es("10:00")}`,
     ]);
     expect(over(3)[1]).toBe(
-      `Hoy se dio 3 veces (máximo 1 al día): ${es("08:00")}, ${es("10:00")} y ${es("12:00")}`,
+      `Se dio 3 veces en las últimas 24 horas (máximo 1): ${es("08:00")}, ${es("10:00")} y ${es("12:00")}`,
     );
   });
 

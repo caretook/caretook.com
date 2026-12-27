@@ -31,12 +31,16 @@ describe("doses, in English and Spanish", () => {
       `Esta dosis (${es("08:00")}) ya se dio (${es("08:05")}).`,
     ]);
     expect(warning({ type: "overMax", count: 1, max: 1 })).toEqual([
-      "1 of 1 already given today, the most a day.",
-      "Dosis dadas hoy: 1 de 1, el máximo al día.",
+      "1 of 1 already given in the last 24 hours, the maximum.",
+      "Dosis dadas en las últimas 24 horas: 1 de 1, el máximo.",
     ]);
     expect(warning({ type: "overMax", count: 5, max: 4 })).toEqual([
-      "5 of 4 already given today, the most a day.",
-      "Dosis dadas hoy: 5 de 4, el máximo al día.",
+      "5 of 4 already given in the last 24 hours, the maximum.",
+      "Dosis dadas en las últimas 24 horas: 5 de 4, el máximo.",
+    ]);
+    expect(warning({ type: "overMax", count: 4, max: 4, around: true })).toEqual([
+      "4 of 4 already given in the 24 hours around then, the maximum.",
+      "Dosis dadas en las 24 horas en torno a ese momento: 4 de 4, el máximo.",
     ]);
   });
 

@@ -282,6 +282,7 @@ const SCHEMA_EXPORTS = [
   "asNeededCountText",
   "asNeededGivenThen",
   "asNeededRounds",
+  "asNeededWarnings",
   "assistantActionZSchema",
   "assistantRequestSchema",
   "auditChanges",

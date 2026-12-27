@@ -102,7 +102,7 @@ export type WeeklyAsNeeded = {
   title: string;
   form: string | null;
   amount: string | null;
-  /** "Up to 4 a day", "At least 4 hours apart", both joined by a comma, or null without a limit. */
+  /** "Up to 4 in 24 hours", "At least 4 hours apart", both joined by a comma, or null without a limit. */
   limit: string | null;
   lines: number;
 };

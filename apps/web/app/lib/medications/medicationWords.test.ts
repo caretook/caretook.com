@@ -120,7 +120,7 @@ describe("numbers", () => {
       "cada hora, desde la hora prevista",
       "cada 8 horas, desde la hora prevista",
     ]);
-    expect(asNeededCountText({ count: 2, max: 4 }, SPANISH)).toBe("2 de 4 hoy");
+    expect(asNeededCountText({ count: 2, max: 4 }, SPANISH)).toBe("2 de 4 en las últimas 24 horas");
   });
 
   it("take the decimal mark of the reader's region", () => {

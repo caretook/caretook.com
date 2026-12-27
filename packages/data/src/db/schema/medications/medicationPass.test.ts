@@ -440,7 +440,7 @@ describe("an as-needed pass", () => {
     const issues = (value: unknown) =>
       passTimingZSchema.safeParse(value).error?.issues.map((i) => [i.path.join("."), i.message]);
     expect(issues({ ...prn, minMinutes: 90 })).toEqual([["minMinutes", "Use whole hours"]]);
-    expect(issues({ ...prn, maxPerDay: 25 })).toEqual([["maxPerDay", "At most 24 a day"]]);
+    expect(issues({ ...prn, maxPerDay: 25 })).toEqual([["maxPerDay", "At most 24 in 24 hours"]]);
     expect(passTimingZSchema.safeParse({ ...prn, passId: KIT }).success).toBe(false);
     expect(passTimingZSchema.safeParse({ ...prn, everyMinutes: 240 }).success).toBe(false);
   });
@@ -494,12 +494,12 @@ describe("an as-needed pass", () => {
   });
 
   it("reads as as needed with its limits, in English and Spanish", () => {
-    expect(passTimingText(prn)).toBe("As needed, up to 4 a day, at least 4 hours apart");
+    expect(passTimingText(prn)).toBe("As needed, up to 4 in 24 hours, at least 4 hours apart");
     expect(passTimingText({ type: "asNeeded", minMinutes: 60 })).toBe("As needed, at least 1 hour apart");
-    expect(passTimingText({ type: "asNeeded", maxPerDay: 2 })).toBe("As needed, up to 2 a day");
+    expect(passTimingText({ type: "asNeeded", maxPerDay: 2 })).toBe("As needed, up to 2 in 24 hours");
     expect(passTimingText({ type: "asNeeded" })).toBe("As needed");
     expect(passTimingText(prn, SPANISH)).toBe(
-      "Según se necesite, hasta 4 al día, con al menos 4 horas entre dosis",
+      "Según se necesite, hasta 4 en 24 horas, con al menos 4 horas entre dosis",
     );
     expect(passTimingText({ type: "asNeeded" }, SPANISH)).toBe("Según se necesite");
   });
@@ -524,17 +524,17 @@ describe("an as-needed pass", () => {
     const text = (before: PassTiming, after: PassTiming, words = ENGLISH) =>
       passMovedText(passMoved({ time: "08:00", timing: before }, { ...kit, timing: after }, [])!, words);
     expect(text(every4, prn)).toBe(
-      "Comfort kit: from every 4 hours, from when given to as needed (up to 4 a day, at least 4 hours apart)",
+      "Comfort kit: from every 4 hours, from when given to as needed (up to 4 in 24 hours, at least 4 hours apart)",
     );
     expect(text(null, { type: "asNeeded" })).toBe("Comfort kit: from 8:00 to as needed");
     expect(text({ type: "asNeeded", maxPerDay: 2 }, { type: "asNeeded", minMinutes: 60 })).toBe(
-      "Comfort kit: from as needed (up to 2 a day) to as needed (at least 1 hour apart)",
+      "Comfort kit: from as needed (up to 2 in 24 hours) to as needed (at least 1 hour apart)",
     );
     expect(text(prn, null)).toBe(
-      "Comfort kit: from as needed (up to 4 a day, at least 4 hours apart) to 8:00",
+      "Comfort kit: from as needed (up to 4 in 24 hours, at least 4 hours apart) to 8:00",
     );
     expect(text(every4, prn, SPANISH)).toBe(
-      "Comfort kit: antes, cada 4 horas, desde que se dio; ahora, según se necesite (hasta 4 al día, con al menos 4 horas entre dosis)",
+      "Comfort kit: antes, cada 4 horas, desde que se dio; ahora, según se necesite (hasta 4 en 24 horas, con al menos 4 horas entre dosis)",
     );
   });
 

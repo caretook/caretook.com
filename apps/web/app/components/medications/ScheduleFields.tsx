@@ -27,7 +27,7 @@ const TYPES = ["scheduled", "interval", "asNeeded", "unknown"] as const satisfie
  * place, the group's passes to tick and times of their own (`SetTimesFields`). Its content renders only
  * while At set times is chosen, so nothing hidden is posted; the ticks, times and amounts are kept here,
  * so choosing another schedule and back keeps them. The shared schema's messages show on the rows ("List
- * each time once"), and the maximum ("At most 24 a day").
+ * each time once"), and the maximum ("At most 24 in 24 hours").
  */
 export function ScheduleFields({
   initial,
