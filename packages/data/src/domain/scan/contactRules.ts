@@ -44,9 +44,13 @@ const set = (list: string) => new Set(list.split(" "));
 // ---------------------------------------------------------------------------
 
 const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)\b\.?\s*#?\s*(\d{1,6}))?`;
-/** A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. */
+const USUAL_DIGITS = String.raw`(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}`;
+/**
+ * A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. A slash
+ * right against it is a date's or a fraction's, but where a whole number stands on its other side ("0100/555-…").
+ */
 const USUAL_PHONE = new RegExp(
-  String.raw`(?<![\d/.-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}(?!\d|\/\d)` +
+  String.raw`(?<![\d.-])(?<!(?<!\d{3}[\s.-]\d{4})\/)${USUAL_DIGITS}(?!\d|\/(?!${USUAL_DIGITS}(?!\d))\d)` +
     EXTENSION,
   "gi",
 );
@@ -1309,7 +1313,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         }
         if (UNREAD_LABEL.test(label.label)) return;
         // A number and nothing else after the label: a phone whatever the label, never a name or a specialty.
-        const numbers = PHONE_LABEL.test(label.label) ? [] : phonesIn(label.rest, false, label.printed);
+        // ("Tel/Fax" says phone as plainly as "Tel" does: digits in any groups are one.)
+        const numbers = PHONE_LABEL.test(label.label)
+          ? []
+          : phonesIn(label.rest, PHONE_AND_FAX.test(label.printed), label.printed);
         if (numbers.length && onlyPhoneWords(withoutPhones(label.rest, numbers)))
           return labelled(label.printed, numbers, at);
         if (SPECIALTY_LABEL.test(label.label)) return specialty(label.rest, at);
@@ -1543,15 +1550,27 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
   const people = entries.filter(({ row }) => !isPlaceKind(row.reading.values.kind as ContactKind));
   /** A table, whether or not we know its every heading: its rows are nobody's card, however few. */
   const tabled = rows.some(namesColumns);
+  /**
+   * The one practice under the card's person, holding the phone or the address they have none of: it stands closer
+   * to those lines than the name does. (Under a page's heading, or a person with a place, it is a contact.)
+   */
+  const theirs = entries.filter(({ row }, i) => {
+    const person = people[0]?.row;
+    if (!person || i <= entries.findIndex((entry) => entry.row === person)) return false;
+    const { phone, address, placeName } = person.reading.values;
+    const { phone: its, address: at } = row.reading.values;
+    return !phone && !address && !placeName && (!!its || !!at);
+  });
+  const headed = rows.some((row) => row.cells.length === 1 && HEADING.test(words(row.text).join(" ")));
   const wholeCard =
     rows.length <= CARD_ROWS &&
     people.length === 1 &&
     !tabled &&
     !rows.some((row) => headerFor.get(row) || row.cells.some((cell) => isPatient(cell.text))) &&
-    entries.every(({ row: { reading } }) => {
-      const { name: _n, kind, ...more } = reading.values;
+    entries.every((entry) => {
+      const { name: _n, kind, ...more } = entry.row.reading.values;
       return kind === "practice" || kind === "place"
-        ? !Object.keys(more).length
+        ? !Object.keys(more).length || (!headed && theirs.length === 1 && theirs[0] === entry)
         : kind !== "pharmacy" && kind !== "lab";
     });
   if (wholeCard) {

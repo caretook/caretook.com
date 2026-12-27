@@ -426,6 +426,65 @@ describe("a contact's lines", () => {
     expect(row?.reading.values).not.toHaveProperty("phone2");
   });
 
+  it("reads two numbers with a slash right between them, and a shared Tel/Fax in any groups", () => {
+    for (const [line, values] of [
+      ["Tel/Fax: 555-555-0100/555-555-0199", { phone: "555-555-0100" }],
+      ["Tel/Fax: 55 5555 0100 / 55 5555 0199", { phone: "55 5555 0100" }],
+      ["Tel: (555) 555-0100/(555) 555-0101", { phone: "(555) 555-0100", phone2: "(555) 555-0101" }],
+    ] as const) {
+      const [row] = rowsOf(typed("Dr. Mira Lark", "Cardiology", line));
+      expect(row).toMatchObject({ reading: { values } });
+      expect(row).not.toHaveProperty("doubt");
+      if (!("phone2" in values)) expect(row?.reading.values).not.toHaveProperty("phone2");
+    }
+    // A slash with no whole number on its other side is a date's or a fraction's still.
+    const [row] = rowsOf(typed("Dr. Mira Lark", "Cardiology", "Tel: 555-555-0100/12"));
+    expect(row?.reading.values.phone).not.toBe("555-555-0100");
+  });
+
+  it("gives a card's one person the phone and address that stand closer to the practice under them", () => {
+    const nearPractice = [
+      at(200, 2, "Dra. Pilar Muestra Ficticia"),
+      at(280, 3, "Medicina Interna"),
+      at(180, 6, "Clínica Arce Ejemplo"),
+      at(200, 7, '"Cuidamos de los suyos"'),
+      at(140, 9, "Tel/Fax: 555-555-0121 / 555-555-0122"),
+      at(140, 10, "Calle Muestra 15, Oficina 3"),
+      at(140, 11, "Villa Ejemplo, EX 00001"),
+    ];
+    expect(rowsOf(nearPractice)).toMatchObject([
+      { reading: { values: { phone: "555-555-0121", placeName: "Clínica Arce Ejemplo" } } },
+    ]);
+    const atTheFoot = [
+      at(60, 3, "Robin Placeholder, MD"),
+      at(60, 4, "Neurology"),
+      at(60, 7, "Appointments 555-555-0131 | Office 555-555-0132"),
+      at(60, 8, "Fax 555-555-0133"),
+      at(60, 13, "Maple Example Associates"),
+      at(60, 14, "12 Placeholder Rd, Faketown, EX 00001"),
+    ];
+    expect(rowsOf(atTheFoot)).toMatchObject([
+      {
+        reading: {
+          values: {
+            phone: "555-555-0131",
+            phoneLabel: "Appointments",
+            phone2: "555-555-0132",
+            address: "12 Placeholder Rd, Faketown, EX 00001",
+            placeName: "Maple Example Associates",
+          },
+        },
+      },
+    ]);
+    // Under a page's heading, or a person with a phone of their own, the place is a contact.
+    expect(rowsOf([at(60, 1, "Care Team"), ...atTheFoot])).toHaveLength(2);
+    expect(
+      rowsOf(
+        typed("Robin Placeholder, MD", "555-555-0131", "", "Maple Example Associates", "555-555-0140"),
+      ),
+    ).toHaveLength(2);
+  });
+
   it("gives a phone printed with a slash in a form that can be saved", () => {
     const [row] = rowsOf(typed("Dr. Mira Lark", "Tel: 555/555-0100"));
     expect(row?.reading.values.phone).toBe("555-555-0100");
