@@ -441,7 +441,7 @@ function Screen<Kind extends string>({
   // Between scans nobody knows what comes: the box is the default one, with what was scanned in it.
   const between = !scan.taken && (sorts ? scan.kind === null : !live && !has);
   const twoEnds = another && (
-    <span data-scan-another="" className="flex w-full justify-end gap-2">
+    <span data-scan-another="" className="flex w-full flex-wrap justify-end gap-2">
       {/* With something kept and nothing in hand there is nothing to cancel: Done is the way out, its place kept. */}
       <Button className={`${WAY} ${between && kept.length ? "invisible" : ""}`} onClick={onCancel}>
         {t("cancel")}
@@ -455,6 +455,7 @@ function Screen<Kind extends string>({
         {t("another.done")}
       </Button>
       <Button
+        className={WAY}
         variant={photoLeads && !has ? undefined : "primary"}
         disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
         // What is in hand first; then everything kept, the devices' photos among it: the place's one walk.

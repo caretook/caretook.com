@@ -792,6 +792,17 @@ describe("one scan after another", () => {
     expect(says(1)[0]).toContain("Lisinopril");
   });
 
+  test("its three buttons stay inside the sheet's margins on the narrowest phone", async () => {
+    await open({ width: 320, height: 568 });
+    await userEvent.click(scanButton());
+    const row = await found(() => document.querySelector<HTMLElement>("[data-scan-another]"));
+    // The foot's margin, not the row's own edge: a row too wide for the foot runs past it with its buttons.
+    const foot = row.parentElement!;
+    const margin = foot.getBoundingClientRect().left + parseFloat(getComputedStyle(foot).paddingLeft);
+    for (const one of row.querySelectorAll("button"))
+      expect(one.getBoundingClientRect().left).toBeGreaterThanOrEqual(margin);
+  });
+
   // The user, on the phone, 2026-12-24: "done, scan another doesn't work. it clears the data but doesn't start
   // the next scan correctly". Two bottles of one pharmacy share most of their words.
   const sibling = (drug: string, rx: string) => ({
