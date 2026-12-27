@@ -75,4 +75,29 @@ describe("the last gate on a live scan's directions", () => {
     const cut = [box("CHEW 1 TABLET EVERY 1", 0, 0, { cutRight: true })];
     expect(asks("CHEW 1 TABLET EVERY 12 HOURS", look("CHEW 1 TABLET EVERY 12 HOURS"), cut)).toBe(false);
   });
+
+  it.each([
+    "30 DAY SUPPLY",
+    "DAYS SUPPLY: 90",
+    "USE BEFORE 12/01/27",
+    "SHAKE WELL BEFORE EACH USE",
+    "OPEN 24 HOURS",
+    "HOURS: MON-FRI 9-6 SAT 9-1",
+    "TIME FOR A REFILL? CALL US",
+    "EACH TABLET CONTAINS 25 MG",
+    "AGITE BIEN ANTES DE USAR",
+    "DESECHAR DESPUES DE 12/01/27",
+  ])("takes a supply, a shake or a shop's hours for no time of a dose: %s", (row) => {
+    const text = "CHEW 1 TABLET BY MOUTH";
+    expect(asks(text, look(text, row))).toBe(false);
+    // A dose's own time on the same row still counts.
+    expect(asks(text, look(text, `TWICE DAILY  ${row}`))).toBe(true);
+  });
+
+  it("holds a new text against the newest looks only", () => {
+    const text = "CHEW 1 TABLET DAILY";
+    const others = Array.from({ length: 400 }, (_, i) => look(`LOT ${i}`));
+    expect(asks(text, look(text), ...others)).toBe(true);
+    expect(asks(text, ...others, look(text))).toBe(false);
+  });
 });

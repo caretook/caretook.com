@@ -185,6 +185,17 @@ export const en: ScanWords = {
     "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen " +
     "nineteen twenty thirty forty sixty half quarter third"
   ).split(" "),
+  notOfDose: [
+    "\\b(?:\\d+|one|two|three)[ -]*(?:day|week|month)s?'? *s(?:u\\w*)?(?: *$|(?<=supply)[:\\s]*\\d*)",
+    "\\bdays?'? *supply[:\\s]*\\d*",
+    "\\bshake(?: (?:well|gently))?(?: (?:before|prior to)(?: (?:each|every))?(?: (?:use|using|taking|giving|dose))?)?",
+    "\\b(?:use|discard) (?:before|by|after)[:\\s]*\\d.*|\\bdo not use if\\b.*",
+    "\\bfinish (?:all|this|the)\\b.*",
+    "\\b(?:please )?call\\b.*|\\b(?:if you have )?(?:any )?questions\\b.*|\\btime (?:for|to) (?:a |your )?refill\\b.*",
+    "\\bopen (?:24|\\d|mon|daily|7|every|until|late)\\b.*|\\b(?:store |pharmacy )?hours:.*",
+    "\\bmon\\w* *(?:-|to|thru) *(?:fri|sat|sun)\\w*[:\\s]*\\d.*",
+    "\\beach\\b.*\\bcontains?\\b.*|\\beach (?:bottle|box|pack)\\b.*",
+  ],
   whenWords: (
     "once twice time times daily day days every everyday everynight each other morning mornings noon afternoon " +
     "evening evenings night nights nightly bedtime hour hours hrs minute minutes week weeks weekly month months monthly " +

@@ -12,6 +12,8 @@ export type GateRules = {
   isTheirs(row: string): boolean;
   /** The part of a row that is directions. */
   partOf(row: string): string;
+  /** A row without what says when of something else than a dose: a supply, a shake, the shop's hours. */
+  ofDose(row: string): string;
   /** Whether a word says when, how often, how long or on what condition. */
   saysWhen(word: string): boolean;
   /** Whether a word says a number: "two", "half". */
@@ -31,6 +33,8 @@ type Row = ScanLine & CutEnds & { box: NonNullable<ScanLine["box"]> };
 
 /** The texts whose answers are remembered: a scan shows few. */
 const MOST_ASKED = 8;
+/** The looks kept, the newest: each new text is held against them all at once, between two reads. */
+const MOST_LOOKS = 300;
 /** How far the rows of one text stand apart, and how unlike in size, in heights of a row. */
 const NEXT_ROW = 1.9;
 const LEAST_ALIKE = 0.55;
@@ -126,10 +130,10 @@ const lookAt = (look: readonly Row[], words: readonly string[], rules: GateRules
     ({ isTheirs, said, shared }) => isTheirs && shared > 1 && shared * 2 >= said.length,
   );
   const lacks = rows.some(
-    ({ row, said, isTheirs }) =>
+    ({ row, isTheirs }) =>
       isTheirs &&
       text.some((one) => isNear(one.row, row)) &&
-      said.some((one, i) => {
+      saidIn(rules.partOf(rules.ofDose(row.text))).some((one, i, said) => {
         const isCut = (i === 0 && row.cutLeft) || (i === said.length - 1 && row.cutRight);
         const isPiece = isCut && words.some((word) => word.startsWith(one) || word.endsWith(one));
         return rules.saysWhen(one) && !has(one) && !isPiece;
@@ -146,8 +150,9 @@ const lookAt = (look: readonly Row[], words: readonly string[], rules: GateRules
 };
 
 export function looksGate(): LooksGate {
-  const looks: (readonly Row[])[] = [];
-  const seen = new Set<string>();
+  /** By what they say, the oldest first. */
+  const looks = new Map<string, { rows: readonly Row[]; at: number }>();
+  let added = 0;
   /** By a text asked about: how many looks it was held against, and what they said of it. */
   const asked = new Map<string, { looks: number; whole: boolean; lacks: boolean }>();
   let askedBy: GateRules | null = null;
@@ -156,22 +161,26 @@ export function looksGate(): LooksGate {
       const rows = inOrder(lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : [])));
       // The same rows in the same places on their lines are one look, however long it was held.
       const key = rows.map(({ text, cutLeft, cutRight }) => `${+!!cutLeft}${+!!cutRight}${text}`).join("\n");
-      if (!rows.length || seen.has(key)) return;
-      seen.add(key);
-      looks.push(rows);
+      if (!rows.length || looks.has(key)) return;
+      looks.set(key, { rows, at: added++ });
+      if (looks.size > MOST_LOOKS) looks.delete(looks.keys().next().value!);
     },
     asks(text, rules) {
-      if (askedBy !== rules || asked.size > MOST_ASKED) asked.clear();
+      if (askedBy !== rules) asked.clear();
       askedBy = rules;
       const now = asked.get(text) ?? { looks: 0, whole: false, lacks: false };
+      // The one asked about longest ago goes first.
+      asked.delete(text);
       asked.set(text, now);
+      if (asked.size > MOST_ASKED) asked.delete(asked.keys().next().value!);
       const words = saidIn(text);
-      for (const look of looks.slice(now.looks)) {
-        const { whole, lacks } = lookAt(look, words, rules);
+      for (const { rows, at } of looks.values()) {
+        if (at < now.looks) continue;
+        const { whole, lacks } = lookAt(rows, words, rules);
         now.whole ||= whole;
         now.lacks ||= lacks;
       }
-      now.looks = looks.length;
+      now.looks = added;
       return !now.whole || now.lacks || rules.lacksWay(text);
     },
   };

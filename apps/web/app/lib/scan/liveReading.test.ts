@@ -1,4 +1,4 @@
-import { drugNames, matchDrug, medicationTarget, nearestDrugs } from "@caretook/data/domain";
+import { drugNames, hasEnough, matchDrug, medicationTarget, nearestDrugs } from "@caretook/data/domain";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
@@ -623,7 +623,13 @@ describe("the last gate on directions", () => {
         });
         const added = (after!.doubt ?? []).filter((key) => !before!.doubt?.includes(key));
         expect(added.filter((key) => key !== "directions")).toEqual([]);
-        expect({ ...after, doubt: (after!.doubt ?? []).filter((key) => !added.includes(key)) }).toEqual({
+        expect(after!.late ?? []).toEqual(added);
+        expect(hasEnough(gated.fields, after!)).toBe(hasEnough(plain.fields, before!));
+        expect({
+          ...after,
+          late: undefined,
+          doubt: (after!.doubt ?? []).filter((key) => !added.includes(key)),
+        }).toEqual({
           ...before,
           doubt: before!.doubt ?? [],
         });

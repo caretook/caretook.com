@@ -412,8 +412,8 @@ export function useScan<Kind extends string>({
       setCue(step.shows);
       setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
-    if (step?.shows === "enough") {
-      // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
+    if (step?.ends) {
+      // It stops only here, with all it looks for read and sure, but for a "?" of the last gate. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };

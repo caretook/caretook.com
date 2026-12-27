@@ -199,7 +199,7 @@ export function liveReading<Key extends string>(
   let gate: LiveTarget<Key>["asksOf"];
   const gated = (reading: Reading<Key>): Reading<Key> => {
     const more = (gate?.(looks, reading.values) ?? []).filter((key) => !reading.doubt?.includes(key));
-    return more.length ? { ...reading, doubt: [...(reading.doubt ?? []), ...more] } : reading;
+    return more.length ? { ...reading, doubt: [...(reading.doubt ?? []), ...more], late: more } : reading;
   };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({

@@ -2526,6 +2526,7 @@ const rulesOf = (W: ScanWords) => {
   }
 
   const [WHEN_WORDS, HOW_MANY] = [new Set(W.whenWords), new Set(W.howMany)];
+  const NOT_OF_DOSE = W.notOfDose.map((one) => new RegExp(one, "g"));
   const [WAYS, NOT_WAYS] = [new Set(W.way), new Set(W.notWay)];
   /** How long the bottle keeps, a printed line known whole, or cut at its end: "USE WITHIN 14 DAYS". */
   const KEEPS_FOR =
@@ -2555,6 +2556,7 @@ const rulesOf = (W: ScanWords) => {
         const numbers = before.filter((word) => /^\d+$/.test(word)).length;
         return plain && (plain + numbers) * 2 > before.length ? whole : part;
       },
+      ofDose: (row) => NOT_OF_DOSE.reduce((left, other) => left.replace(other, " "), foldSearchText(row)),
       saysWhen: (word) => WHEN_WORDS.has(foldSearchText(word)),
       saysHowMany: (word) => HOW_MANY.has(foldSearchText(word)),
       lacksWay(text) {

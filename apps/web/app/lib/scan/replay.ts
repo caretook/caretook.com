@@ -226,8 +226,8 @@ export function replayBand<Key extends string>(
     const step = cueStep(target.fields, last, cued, at, scanWords(view));
     if (step.shows === "ready") readyAt ??= at;
     cued = step.cued;
-    if (!band && step.shows === "enough") {
-      band = { at, cue: step.shows };
+    if (!band && step.ends) {
+      band = { at, cue: "enough" };
       atBand = last;
     }
   }

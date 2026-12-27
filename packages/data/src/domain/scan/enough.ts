@@ -26,6 +26,10 @@ export const FAR_AFTER_MS = 2000;
 const lookedFor = <Key extends string>(fields: readonly ScanField<Key>[], reading: Reading<Key>) =>
   fields.filter((field) => field.needed || (field.wanted && !reading.absent?.includes(field.key)));
 
+/** The doubts reading on may settle: the last gate's (`Reading.late`) hold no scan up, or a later look could hand over worse. */
+const heldBack = <Key extends string>({ doubt = [], late }: Reading<Key>) =>
+  late ? doubt.filter((key) => !late.includes(key)) : doubt;
+
 /**
  * Whether every field a scan looks for (`needed`, `wanted`) has a value the reading doesn't doubt. A target that
  * needs none never has enough.
@@ -37,7 +41,7 @@ export function hasEnough<Key extends string>(
   return (
     fields.some((field) => field.needed) &&
     lookedFor(fields, reading).every(
-      ({ key }) => reading.values[key] !== undefined && !reading.doubt?.includes(key),
+      ({ key }) => reading.values[key] !== undefined && !heldBack(reading).includes(key),
     )
   );
 }
@@ -175,7 +179,7 @@ const sideStep = (was: Cued, words: readonly string[], at: number) => {
 
 /**
  * A live scan's cue after the reading at `at` (milliseconds on the scan's own clock): what it remembers now,
- * the word to show (`shows`), what that word names (`lacks`: the fields looked for and still empty), and whether it
+ * the word to show (`shows`), whether the scan ends here (`ends`), what that word names (`lacks`: the fields looked for and still empty), and whether it
  * is a new one to stop at or to tap Done over (`stops`: the buzz).
  *
  * - All it looks for read and sure (`SURE_AFTER` readings): `enough`, at once when all else is too,
@@ -203,7 +207,7 @@ export function cueStep<Key extends string>(
   was: Cued,
   at: number,
   view: readonly string[],
-): { cued: Cued; shows: ScanCue | null; stops: boolean; lacks: Key[] } {
+): { cued: Cued; shows: ScanCue | null; ends: boolean; stops: boolean; lacks: Key[] } {
   const inView = view.length >= FEW_WORDS;
   const needed = JSON.stringify(
     fields.map(({ key, needed, wanted }) => (needed || wanted) && reading.values[key]),
@@ -216,7 +220,7 @@ export function cueStep<Key extends string>(
     reading.values[key] === undefined ? [] : [{ key, pair: JSON.stringify([key, reading.values[key]]) }],
   );
   const had = shown.map(({ pair }) => pair).filter((pair) => !was.had.includes(pair));
-  const clean = shown.filter(({ key }) => !reading.doubt?.includes(key));
+  const clean = shown.filter(({ key }) => !heldBack(reading).includes(key));
   const sure = clean.map(({ pair }) => pair).filter((pair) => !was.sure.includes(pair));
   const steady = Object.fromEntries(
     clean.map(({ key, pair }) => {
@@ -275,7 +279,7 @@ export function cueStep<Key extends string>(
     !!on &&
     at - on.at < STOP_AGAIN_AFTER_MS &&
     on.needed === needed &&
-    on.doubt.every((key) => reading.doubt?.includes(key as Key));
+    on.doubt.every((key) => heldBack(reading).includes(key as Key));
   const due = asked !== "turn" && nothingNew ? null : asked;
   if (due === "turn") cued.turn = at;
   else if (due) cued.ended = true;
@@ -288,13 +292,11 @@ export function cueStep<Key extends string>(
   const stops =
     !!due && due !== "turn" && was.said !== due && !goesOn && (due === "enough" || !was.buzzed.includes(due));
   if (stops) cued.buzzed = [...was.buzzed, due];
-  return {
-    cued,
-    shows:
-      far && due !== "ready" && due !== "either" ? "far" : (due ?? (turning || cued.ended ? "turn" : null)),
-    stops,
-    lacks,
-  };
+  const shows =
+    far && due !== "ready" && due !== "either" ? "far" : (due ?? (turning || cued.ended ? "turn" : null));
+  const ends = shows === "enough";
+  // It ends all the same, but never says all is read and sure over a "?".
+  return { cued, shows: ends && reading.late?.length ? "check" : shows, ends, stops, lacks };
 }
 
 /** What the cue remembers once the person goes on scanning past a word to stop, at `at`. */
@@ -302,5 +304,5 @@ export const readOn = <Key extends string>(was: Cued, reading: Reading<Key>, at:
   ...was,
   ended: true,
   said: null,
-  readOn: { at, needed: was.needed, doubt: reading.doubt ?? [] },
+  readOn: { at, needed: was.needed, doubt: heldBack(reading) },
 });

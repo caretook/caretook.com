@@ -49,6 +49,27 @@ describe("enough to hand off", () => {
   });
 });
 
+describe("a doubt of the last gate alone", () => {
+  it("ends the scan when a sure reading would, and says to check, not that all is read", () => {
+    const run = (one: Reading<Key>) => {
+      let cued = NOT_CUED;
+      return Array.from({ length: 30 }, (_, i) => {
+        const step = cueStep(FIELDS, one, cued, i * 200, WORDS_IN_VIEW);
+        cued = step.cued;
+        return step;
+      });
+    };
+    const [sure, asked] = [run(ALL), run({ ...ALL, doubt: ["strength"], late: ["strength"] })];
+    expect(asked.map(({ ends, stops }) => [ends, stops])).toEqual(
+      sure.map(({ ends, stops }) => [ends, stops]),
+    );
+    const end = sure.findIndex(({ ends }) => ends);
+    expect([sure[end]?.shows, asked[end]?.shows]).toEqual(["enough", "check"]);
+    // Any other doubt reads on.
+    expect(run({ ...ALL, doubt: ["strength"] }).some(({ ends }) => ends)).toBe(false);
+  });
+});
+
 describe("the cue", () => {
   it("says to turn only once a needed field has stayed empty a while after the first read", () => {
     expect(cueFor(FIELDS, reading({}), at(null))).toBeNull();
