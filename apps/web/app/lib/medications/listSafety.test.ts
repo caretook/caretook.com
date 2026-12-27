@@ -368,6 +368,9 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     "Atorvastatin 20 mg - 1 tablet at bedtime - 40 mg",
     "Atorvastatin 20 mg - 1 tablet at bedtime 2 tablets",
     "Simvastatin 20 mg - take 1 tablet once daily Twice daily",
+    "Albuterol 90 mcg - 1 puff 2 puffs every 4 hours as needed",
+    "Lisinopril 20 mg - 1 tablet every 8 hours every 12 hours",
+    "Warfarin 5 mg - 1 tablet daily BID",
   ])("%j is no sure row", (line) => {
     const rows = rowsOf("Lisinopril 10 mg - 1 tablet daily", line, "Metformin 850 mg - 1 tablet twice daily");
     expect(rows.find(({ source }) => source.includes(line))?.doubt).toBeTruthy();
@@ -386,6 +389,32 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
   it("an allergy to what no row holds keeps the ticks", () => {
     expect(sure(...THREE, "Allergies: Penicillin (hives)")).toHaveLength(3);
   });
+
+  // An allergy to a kind of medicine, or to one part of a combination (B-3784).
+  it.each([
+    ["Allergies: statins", "Atorvastatin 20 mg - 1 tablet at bedtime"],
+    ["Allergies: ACE inhibitors (cough)", "Lisinopril 10 mg - 1 tablet daily"],
+    ["Allergies: ARBs", "Losartan-hydrochlorothiazide 50-12.5 mg - 1 tablet daily"],
+    ["Allergies: Penicillin", "Amoxicillin 500 mg - 1 capsule three times daily"],
+    ["Allergies: Sulfa", "Sulfamethoxazole-trimethoprim 800-160 mg - 1 tablet twice daily"],
+    ["Allergies: NSAIDs", "Naproxen 500 mg - 1 tablet twice daily"],
+    ["Allergies: opioids", "Tramadol 50 mg - 1 tablet every 6 hours as needed"],
+    ["Allergies: cephalosporins", "Cephalexin 500 mg - 1 capsule twice daily"],
+    ["Allergies: acetaminophen", "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed"],
+  ])("%j leaves unticked %j", (allergy, line) => {
+    const plain = ["Metformin 500 mg - 1 tablet twice daily", line];
+    expect(sure(...plain)).toHaveLength(2);
+    expect(sure(...plain, allergy)).toEqual([]);
+    expect(rowsOf(...plain, allergy).flatMap((row) => row.why?.lines ?? [])).toContain(allergy);
+  });
+
+  it.each(["Allergies: statins", "Allergies: Sulfa", "Allergies: NKDA", "Allergies: latex, peanuts"])(
+    "%j keeps the ticks of a list with nothing of that kind",
+    (allergy) => {
+      const plain = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+      expect(sure(...plain, allergy)).toHaveLength(2);
+    },
+  );
 });
 
 describe("a medicine under two times of day", () => {

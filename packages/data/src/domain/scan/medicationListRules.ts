@@ -4,6 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
+import { allergyClassMembers } from "./allergyClasses";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
 import {
@@ -19,6 +20,7 @@ import {
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
+import { saysTwoWays } from "./twoWays";
 
 /**
  * A list's line opens directions as a label's does, and with a verb a label rarely prints, before an amount:
@@ -3840,7 +3842,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     )
       untie(on, "unread", ...one.entry.map((row) => row.text));
     const doubted = new Set(block.unsureOf);
-    if (oddClause(values.directions ?? "") || bareNumber) doubted.add("directions");
+    if (oddClause(values.directions ?? "") || saysTwoWays(values.directions ?? "") || bareNumber)
+      doubted.add("directions");
     // A name no list can place that holds a listed one ("Warfarin dropped 5 mg") is that medicine with a word
     // nobody read beside it: never as sure as an unlisted name alone.
     const holdsListed = !values.name && words(values.nameRead ?? "").some(listed);
@@ -4031,8 +4034,14 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       .map((word) => lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null)
       .filter((name) => name !== null)
       .map((name) => key(name));
-    if (!found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name))))
-      continue;
+    // By the kind it is of ("statins"), and as one part of a combination ("acetaminophen" beside
+    // "Hydrocodone-acetaminophen").
+    const kind = allergyClassMembers(said);
+    const speaksOf = (name: string) =>
+      [key(name), ...key(name).split("-")].some(
+        (part) => named.includes(part) || part.split(" ").some((word) => kind.has(word)),
+      );
+    if (!found.some(({ reading }) => reading.values.name && speaksOf(reading.values.name))) continue;
     untie(page, "unread", said);
     firm.add(page);
     barred.add(page);
