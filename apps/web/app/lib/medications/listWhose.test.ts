@@ -168,7 +168,7 @@ describe("a line that names the brand a medicine is the generic of", () => {
     [["Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime", "Generic for Lipitor"]],
     [["Atorvastatin 20 mg (generic for Lipitor) - 1 tablet at bedtime"]],
     [["Metoprolol succinate ER 25 mg - 1 tablet daily", "Generic for Toprol XL"]],
-    [["Oxycodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed", "Generic for Percocet"]],
+    [["Losartan 50 mg - 1 tablet daily", "Generic for Cozaar"]],
   ])("holds nothing and adds no medicine: %j", (entry) => {
     for (const target of [today, asking]) {
       const rows = read(target, [...entry, LISINOPRIL]);
@@ -181,6 +181,16 @@ describe("a line that names the brand a medicine is the generic of", () => {
   // Another medicine's brand, salt or release, half of a combination, more words, or no line of that medicine's.
   it.each([
     [[ATORVASTATIN, "Generic for Zocor"]],
+    // A brand in one release or salt whose name doesn't say so.
+    [["Oxycodone 5 mg tablet", "Take 1 tablet twice daily", "Generic for OxyContin"]],
+    [["Morphine 15 mg (generic for MS Contin) - 1 tablet twice daily"]],
+    [["Methylphenidate 10 mg - 1 tablet daily", "Generic for Concerta"]],
+    [["Metoprolol tartrate 25 mg - 1 tablet twice daily", "Generic for Toprol"]],
+    [["Lithium 300 mg - 1 tablet twice daily", "Generic for Lithobid"]],
+    [["Tacrolimus 1 mg - 1 capsule daily", "Generic for Envarsus"]],
+    [["Diclofenac sodium 50 mg - 1 tablet twice daily", "Generic for Cataflam"]],
+    [["Cyclosporine 100 mg - 1 capsule daily", "Generic for Neoral"]],
+    [["Oxycodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed", "Generic for Percocet"]],
     [["Metoprolol tartrate 25 mg - 1 tablet twice daily", "Generic for Toprol XL"]],
     [["Metoprolol 25 mg - 1 tablet twice daily", "Generic for Toprol XL"]],
     [["Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily", "Generic for Zestril"]],
@@ -192,6 +202,14 @@ describe("a line that names the brand a medicine is the generic of", () => {
   ])("still waits: %j", (entry) => {
     for (const target of [today, asking])
       expect(read(target, [...entry, LISINOPRIL])[0]!.doubt).toBe("unsure");
+  });
+
+  it.each(["stopped", "discontinued", "not taking"])("leaves %j under it to its own medicine", (word) => {
+    for (const target of [today, asking]) {
+      const rows = read(target, [ATORVASTATIN, "Generic for Lipitor", word, LISINOPRIL]);
+      expect(rows.find((row) => nameOf(row) === "Atorvastatin")!.doubt).toBe("stopped");
+      expect(rows.find((row) => nameOf(row) === "Lisinopril")!.doubt).not.toBe("stopped");
+    }
   });
 
   it("is not carried to a medicine further up", () => {

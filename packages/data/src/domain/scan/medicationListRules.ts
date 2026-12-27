@@ -68,6 +68,20 @@ const KNOWN_AS =
 
 /** "Generic for Lipitor", alone on its line, at a line's end or in brackets: the brand the medicine is the generic of. */
 const GENERIC_FOR = "gen[eé]ric[ao]? (?:for|of|de|para)\\s*:?\\s+([\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]*?)";
+/**
+ * Brands sold in one salt and one release, as every product of their one ingredient is (RxNorm, 7 December 2026), so
+ * that the brand's name says nothing the row doesn't. Any other brand's line stays: "Oxycodone 5 mg, generic for
+ * OxyContin" is a long-acting brand on a plain row. Neoral is left out by hand: RxNorm doesn't say it is "modified".
+ */
+const ONE_FORM = new Set(
+  (
+    "accupril actos aldactone altace arimidex atacand avapro benicar brilinta bumex buspar celexa " +
+    "coumadin cozaar diovan eliquis evista farxiga femara fosamax jardiance klonopin lanoxin " +
+    "lasix lexapro lipitor lotensin micardis mobic norvasc pepcid plavix pravachol prinivil " +
+    "proscar remeron singulair synthroid tenormin tradjenta vasotec xarelto zestril zetia zocor " +
+    "zoloft zyloprim"
+  ).split(" "),
+);
 const GENERIC_LINE = new RegExp(`^\\W*${GENERIC_FOR}[)\\].]*\\s*$`, "iu");
 const GENERIC_BESIDE = new RegExp(`\\s*[([]${GENERIC_FOR}[)\\]]|[\\s,;–—-]+${GENERIC_FOR}[\\s.]*$`, "iu");
 
@@ -3073,9 +3087,10 @@ export function medicationPage(
     if (!head || !generic || medicineKey(head, lists.genericOf) !== medicineKey(brand, lists.genericOf))
       return false;
     // The brand's own salt and release: "Generic for Toprol XL" is not said of a metoprolol tartrate.
-    const said = words(over);
+    const said: string[] = words(over);
     const mine = said.find((word) => isRelease(word));
     const its = words(brand).find((word) => isRelease(word));
+    if (!its && !ONE_FORM.has(words(brand).join(" "))) return false;
     return (
       words(generic).every((word) => said.includes(word) || word === "and") &&
       (mine === its || (!!mine && !!its && (mine === "er" || its === "er")))
@@ -3103,7 +3118,9 @@ export function medicationPage(
       !!head &&
       head.cells[0]?.page === row.cells[0]?.page &&
       strengthIn(head.text) !== null &&
-      isGenericOf(head.text, brand);
+      isGenericOf(head.text, brand) &&
+      // "Stopped" under it is said of the medicine over it: the line stays, and tells whose the word is.
+      !saysChange(placed[at + 1]?.text ?? "");
     (isOwn ? own : others).add(row.text.trim());
   }
   const isOwnBrand = (line: ScanLine) => own.has(line.text.trim()) && !others.has(line.text.trim());
