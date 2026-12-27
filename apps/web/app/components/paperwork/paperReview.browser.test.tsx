@@ -445,10 +445,10 @@ describe("a paper's check", () => {
     );
     // Read once, to the minute, when the check opened: never the moment of the save.
     await save();
-    const [{ startsAt }] = await device.query<{ startsAt: string }>(
+    const [saved] = await device.query<{ startsAt: string }>(
       "SELECT json_extract(schedule, '$.startsAt') AS startsAt FROM medication WHERE name = 'Ondansetron'",
     );
-    expect(startsAt).toMatch(/:00\.000Z$/);
+    expect(saved?.startsAt).toMatch(/:00\.000Z$/);
   });
 
   test("a stop of another strength than the group's says both", async () => {
