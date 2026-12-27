@@ -7,7 +7,7 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 - **Pure, with no clock or camera:** `turnStep` and `turnReading` (`packages/data/src/domain/scan/turn.ts`). A target opts in with `turn` (`TurnSpec`): the vital fields (name, strength), the links (prescriber, pharmacy), and the rest, `filled`.
 - **A look is one changed view, read alone** (`readAlone`); a bottle held still is one look, however long. Per field it counts the looks that gave each value, and how many gave it unmarked. **Never decide by one read of everything gathered:** on real recordings that was worse.
 - **It ends** when each field that matters has a guess, or none has changed for `TURN_QUIET_MS`. What is missing is asked for once, one field by name, for `TURN_ASK_MS` at most. Decided, nothing seen changes it. Done works at any moment.
-- **Sure** is only for a name or strength: two unmarked looks, and every rival at most half as many. A second bottle's looks never make the first's sure. The lesser fields always keep a "?" (`safe: []`): on the recordings each had a wrong value that looked sure.
+- **Sure** is only for a name or strength: two unmarked looks, and every rival at most half as many. A second bottle's looks never make the first's sure. The lesser fields are never sure (`safe: []`): on the recordings each had a wrong value that looked sure. The scan and its check show them plainly, with no tick and no "?", and count them once ("5 more to check in the form"); the form marks each with a "?".
 - While it turns nothing is ticked (`useScan`).
 - **The prescriber and pharmacy** come from `labelContacts.ts`: the label's own word for them, the large chains, the group's contacts, each a letter or two off. It only offers; a tap links.
 - `replayTurn` (`lib/scan/replay.ts`) plays a recording through it; `replay` is the older way. The numbers were set on a small set of recordings: don't tune them there again.
@@ -21,4 +21,4 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 ## The check and the form
 
 - `MedicationLabelCheck` asks the name, the strength, the prescriber and the pharmacy. An open name or strength holds Save; an open contact is left unlinked. An answer carries the contact's id (`picked`), which stands over a match by name; a new one is saved, and undone, with the medicine.
-- **Directions are never in the scan or the check,** and Add from the check saves none, with the schedule unknown: nobody saw them. "Directions and schedule" opens the form with them filled, always marked "This is probably wrong" with why (`DirectionsNote`).
+- **Directions are never in the scan or the check,** and Add from the check saves none, with the schedule unknown: nobody saw them. The check says nothing of them either. "Open the form" has them filled, always marked "This is probably wrong" with why (`DirectionsNote`).

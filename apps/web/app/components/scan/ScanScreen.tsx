@@ -250,6 +250,8 @@ function Screen<Kind extends string>({
   const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
+  /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
+  const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
   const take = (one: Blob, how: { live?: boolean; taken?: boolean } = {}) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
@@ -331,6 +333,7 @@ function Screen<Kind extends string>({
           label={shown.words.label(key)}
           value={valueOf(reading, key, shown.words as FieldWords)}
           doubt={reading.doubt?.includes(key)}
+          plain={lesser.includes(key)}
           settling={settling}
           unsure={unsureShows && reading.values[unsureShows]}
         />
@@ -911,28 +914,34 @@ function ScanFieldRow({
   value,
   unsure,
   doubt,
+  plain,
   settling,
 }: {
   label: string;
   value?: string;
   unsure?: string;
   doubt?: boolean;
+  /** Its doubt is no question here: the value stands with no mark at all. */
+  plain?: boolean;
   /** The camera still reads: a value in doubt may yet settle, and is shown quietly, with no "?". */
   settling?: boolean;
 }) {
   const t = useText(scanText);
   const ticked = value !== undefined;
-  const asked = ticked && !!doubt && !settling;
+  const bare = ticked && !!doubt && !!plain && !settling;
+  const asked = ticked && !!doubt && !settling && !plain;
   const reading = ticked && !!doubt && !!settling;
   const Icon = ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
-      data-scan-field={asked ? "doubt" : reading ? "reading" : ticked ? "read" : "waiting"}
+      data-scan-field={asked ? "doubt" : bare ? "plain" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
       {asked ? (
         // The one mark of doubt, in the tick's place: the words after the label say it to a screen reader.
         <DoubtMark compact quiet className="mt-0.5" />
+      ) : bare ? (
+        <span aria-hidden="true" className="size-4 shrink-0" />
       ) : (
         <Icon
           aria-hidden="true"

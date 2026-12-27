@@ -98,7 +98,7 @@ describe("the answers to a name or a strength in doubt", () => {
       nameRead: { text: "Lisinopral", nearest: ["Lisinopril", "Fosinopril", "Enalapril"] },
       others: { name: ["LISINOPRAL", "Lisinopril"], strength: ["10MG", "16 mg"] },
     };
-    expect(nameAnswers(read)).toEqual(["Lisinopral", "Lisinopril", "Fosinopril"]);
+    expect(nameAnswers(read)).toEqual(["Lisinopril", "Fosinopril", "Enalapril"]);
     expect(strengthAnswers(read)).toEqual(["10 mg", "16 mg"]);
     // On no list, it is asked about whatever its reading was.
     expect(labelRow(read).reading.unsure).toContain("name");

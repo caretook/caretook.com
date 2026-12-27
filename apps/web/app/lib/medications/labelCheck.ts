@@ -186,11 +186,16 @@ export const unlinked = (
 /** How many answers a question gives, before "Other". */
 const MOST_ANSWERS = 3;
 
-/** The names the label may say, the likeliest first: as read, as other looks read it, the nearest on the list. */
+/**
+ * The names the label may say, the likeliest first: as read, as other looks read it, the nearest on the list. A
+ * name on no list is no answer to tap ("Other" opens with it): it may be a misreading.
+ */
 export const nameAnswers = (scanned: ScannedMedication): string[] =>
   uniqueAnswers("name", [
-    scanned.name || nameAsRead(scanned),
-    ...(scanned.others?.name ?? []),
+    scanned.nameRead ? "" : (scanned.name ?? ""),
+    ...(scanned.others?.name ?? []).filter(
+      (one) => one.toLowerCase() !== scanned.nameRead?.text.toLowerCase(),
+    ),
     ...(scanned.nameRead?.nearest ?? []),
   ]);
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>

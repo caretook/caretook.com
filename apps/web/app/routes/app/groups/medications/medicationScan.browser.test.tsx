@@ -423,16 +423,22 @@ describe("Scan label", () => {
     expect(document.querySelector('[data-scan-badge="here"]')).toBeNull();
     expect(value("name")?.textContent).toBe("Lisinopril");
     expect(value("strength")?.textContent).toContain("10 mg");
-    // Never its directions: they are the form's to check, and the way there says so.
-    expect(document.querySelector("[data-scan-review]")?.textContent).not.toContain("TAKE 1 TABLET");
-    expect(document.querySelector("[data-scan-review]")?.textContent).toContain("Check them on the form.");
+    // Never its directions, nor a word of them. What it can't be sure of has no mark here, but on what
+    // Update would write over: it is counted once.
+    expect(document.querySelector("[data-scan-review]")?.textContent).not.toMatch(
+      /TAKE 1 TABLET|directions/i,
+    );
+    expect(document.querySelector("[data-scan-value] [data-doubt-mark]")).toBeNull();
+    expect(Number(document.querySelector<HTMLElement>("[data-scan-elsewhere]")?.dataset.scanElsewhere)).toBe(
+      document.querySelectorAll("[data-scan-also] [data-scan-value]").length,
+    );
     expect(value("refillsLeft")?.textContent).toContain("2");
     // Under the name, the type it will be saved with (the label's number says a prescription).
     const under = [...document.querySelectorAll("[data-scan-under]")].map((line) => line.textContent ?? "");
     expect(under).toEqual(["Type: Prescription"]);
     // The rest is folded under one line.
     const also = document.querySelector("[data-scan-also]")!;
-    expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Refills left, Form, /);
+    expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Pharmacy, Refills left, Form, /);
     expect((also as HTMLDetailsElement).open).toBe(false);
     // None of the label's printed lines are shown: they hold the patient's name.
     expect(document.querySelector("[data-scan-source]")).toBeNull();
@@ -599,6 +605,9 @@ describe("Scan label", () => {
       (one) => one.checkVisibility({ visibilityProperty: true }),
     );
     expect(primary.map((one) => one.textContent)).toEqual(["Done"]);
+    // Only the name and strength are ticked; what it can't be sure of stands with no tick, and no "?" either.
+    const marked = (as: string) => document.querySelectorAll(`[data-scan-field="${as}"]`).length;
+    expect([marked("read"), marked("plain")]).toEqual([2, 5]);
     expect(
       [...document.querySelectorAll("[data-scan-field]")].some((one) => /Directions/.test(one.textContent)),
     ).toBe(false);
@@ -848,21 +857,13 @@ describe("Scan label", () => {
     expect(line?.querySelector(".sr-only")?.textContent).toMatch(/^Filled \d+ fields from your scan/);
     // The tab that holds the doubt says so, until the person has changed that field.
     expect(formTabMarker("Details")).toBe("check");
-    // One line names what to look at, and nothing the scan was sure of: a tap goes to the field on its tab.
+    // One line counts what to look at, and nothing the scan was sure of.
     const looks = () =>
-      [...document.querySelectorAll("[data-scan-look-field]")].map((one) =>
-        one.getAttribute("data-scan-look-field"),
-      );
+      document.querySelector("[data-scan-look]")?.getAttribute("data-scan-look")?.split(" ") ?? [];
     expect(looks()).toContain("directions");
     expect(looks()).not.toContain("name");
     expect(looks()).not.toContain("strength");
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => document.querySelector<HTMLElement>('[data-scan-look-field="directions"]')),
-      ),
-    );
-    await expect.poll(() => document.activeElement).toBe(field("directions"));
-    expect(field("directions")?.checkVisibility()).toBe(true);
+    await showFormTab("Details");
     // Said to be probably wrong, with a "?" that opens why, until the person changes them.
     const note = () => document.querySelector<HTMLElement>("[data-directions-note]");
     const why = page.elementLocator(await found(note)).getByRole("button");
@@ -878,7 +879,7 @@ describe("Scan label", () => {
     expect(note()).toBeNull();
   });
 
-  test("doubts on other tabs: the Check line names each, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
+  test("doubts on other tabs: one line counts them, a picker and the Refills tab carry the mark, and it goes with the last field", async () => {
     await open();
     const lines = label("A")
       .lines.filter((line) => /MAPLE|LISINOPRIL|QTY/.test(line.text))
@@ -889,9 +890,7 @@ describe("Scan label", () => {
     await expect.poll(() => (capture.turn({ lines }, at++), fieldsRead())).toBeGreaterThanOrEqual(4);
     await done();
     const looks = () =>
-      [...document.querySelectorAll("[data-scan-look-field]")].map((one) =>
-        one.getAttribute("data-scan-look-field"),
-      );
+      document.querySelector("[data-scan-look]")?.getAttribute("data-scan-look")?.split(" ") ?? [];
     expect(looks()).toEqual(["pharmacy", "quantity"]);
     expect(formTabMarker("Essentials")).toBe("check");
     expect(formTabMarker("Refills")).toBe("check");
@@ -905,13 +904,8 @@ describe("Scan label", () => {
     );
     await expect.poll(looks).toEqual(["quantity"]);
     expect(formTabMarker("Essentials")).not.toBe("check");
-    // The last one: its button opens its tab at the field, and the line and the tab's mark go once it is changed.
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => document.querySelector<HTMLElement>('[data-scan-look-field="quantity"]')),
-      ),
-    );
-    await expect.poll(() => document.activeElement).toBe(field("quantity"));
+    // The last one: the line and the tab's mark go once it is changed.
+    await showFormTab("Refills");
     await userEvent.fill(page.elementLocator(await found(() => field("quantity"))), "60");
     await expect.poll(() => formTabMarker("Refills")).toBe("content");
     expect(document.querySelector("[data-scan-look]")).toBeNull();
@@ -982,7 +976,7 @@ describe("Scan label", () => {
     await scan(8, label("A"));
     const mark = () =>
       FORM()?.querySelector('[data-scanned-field="schedule"]')?.getAttribute("data-scanned") ?? null;
-    const asked = () => FORM()?.parentElement?.querySelector('[data-scan-look-field="schedule"]') ?? null;
+    const asked = () => FORM()?.parentElement?.querySelector('[data-scan-look~="schedule"]') ?? null;
     expect(mark()).toBe("proposed");
     await showFormTab("Details");
     // By the clock, or only while there is pain?
@@ -1022,11 +1016,9 @@ describe("Scan label", () => {
       form()?.querySelector('[data-scanned-field="schedule"]')?.getAttribute("data-scanned") ?? null;
     await expect.poll(() => pill("bedtime")?.getAttribute("aria-pressed")).toBe("true");
     expect(mark()).toBe("doubt");
-    expect(
-      [...document.querySelectorAll("[data-scan-look-field]")].map((one) =>
-        one.getAttribute("data-scan-look-field"),
-      ),
-    ).toContain("schedule");
+    expect(document.querySelector("[data-scan-look]")?.getAttribute("data-scan-look")?.split(" ")).toContain(
+      "schedule",
+    );
     await userEvent.click(await found(() => pill("morning")));
     await expect.poll(mark).toBeNull();
     // The tap that took the mark off is kept.

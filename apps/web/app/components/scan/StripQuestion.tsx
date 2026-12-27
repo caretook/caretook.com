@@ -22,6 +22,8 @@ export type StripAsk = {
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
+  /** What the reader made of it, where that is no answer to tap: "Other" opens with it, to mend or to keep. */
+  read?: string;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
 };
@@ -52,6 +54,7 @@ export function StripQuestion({
   asked,
   value,
   under,
+  heads,
   open,
   first,
   disabled,
@@ -65,6 +68,8 @@ export function StripQuestion({
   /** The value as it stands, said on the answered line, and what stands under it. */
   value: string;
   under?: string | null;
+  /** It is the record's name: answered, it heads the record, with no label. */
+  heads?: boolean;
   open: boolean;
   /** Save waits for this answer: said under the question. */
   first?: boolean;
@@ -99,6 +104,7 @@ export function StripQuestion({
   useEffect(() => {
     if (!typing) return;
     box.current?.focus({ preventScroll: true });
+    box.current?.select();
     const show = () => row.current?.scrollIntoView({ block: "start" });
     show();
     const view = window.visualViewport;
@@ -127,11 +133,11 @@ export function StripQuestion({
             onOpen();
           }}
         >
-          <span className={`${LINE} min-w-0 grow items-start`}>
-            <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
-            <span className="min-w-0 wrap-anywhere">
+          <span className={heads ? "min-w-0 grow" : `${LINE} min-w-0 grow items-start`}>
+            {!heads && <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>}
+            <span className={`min-w-0 wrap-anywhere ${heads ? "font-medium" : ""}`}>
               {value || <span className="text-muted">{t("review.none")}</span>}
-              {under && <span className="text-muted block text-sm">{under}</span>}
+              {under && <span className="text-muted block text-sm font-normal">{under}</span>}
             </span>
           </span>
         </button>
@@ -169,15 +175,8 @@ export function StripQuestion({
       )}
       {first && <Message tone="warning">{t("review.answerFirst")}</Message>}
       {typing ? (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            // The review under it has a form of its own in some places: this one is only the box's.
-            e.stopPropagation();
-            if (!cantUse) answer({ value: typed });
-          }}
-        >
+        // No form of its own: the check may stand inside one, and forms don't nest.
+        <div className="space-y-2">
           <Field label={asked.label} help={asked.none} kind="input">
             {(control) => (
               <input
@@ -189,6 +188,12 @@ export function StripQuestion({
                 value={other}
                 onChange={(e) => setOther(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    // It takes the answer, and submits no form the check stands in.
+                    e.preventDefault();
+                    if (!cantUse && !disabled) answer({ value: typed });
+                    return;
+                  }
                   if (e.key !== "Escape") return;
                   // The key is this box's: the review under it stays open.
                   e.preventDefault();
@@ -202,11 +207,16 @@ export function StripQuestion({
             <Button variant="ghost" onClick={() => setOther(null)}>
               {t("review.back")}
             </Button>
-            <Button type="submit" variant="outlined" disabled={cantUse || disabled} data-scan-use="">
+            <Button
+              variant="outlined"
+              disabled={cantUse || disabled}
+              data-scan-use=""
+              onClick={() => answer({ value: typed })}
+            >
               {t("review.useThis")}
             </Button>
           </div>
-        </form>
+        </div>
       ) : (
         <ul className={stacked ? "space-y-2" : "flex flex-wrap gap-2"}>
           {asked.answers.map((one) => (
@@ -232,7 +242,7 @@ export function StripQuestion({
               disabled={disabled}
               className="bg-base-100 h-auto min-h-12 py-2"
               data-scan-other=""
-              onClick={() => setOther("")}
+              onClick={() => setOther(asked.read ?? "")}
             >
               {t("review.other")}
             </Button>

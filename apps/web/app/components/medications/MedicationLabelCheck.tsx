@@ -36,6 +36,7 @@ import {
 import { createMedication, liveMedication, updateMedication } from "~/lib/medications/medications.sync";
 import { refillUpdate } from "~/lib/medications/refillUpdate";
 import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
+import { nameAsRead } from "~/lib/medications/scanFill";
 import { undoNewMedication } from "~/lib/medications/undoNewMedication.sync";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
@@ -142,7 +143,9 @@ export function MedicationLabelCheck({
           from: said("check.from"),
           ...(pictures?.[SCANNED[key]] && { strip: pictures[SCANNED[key]] }),
           ...(printed && { printed }),
-          ...(key !== "name" && { none: said("check.none") }),
+          ...(key === "name"
+            ? scanned.nameRead && { read: nameAsRead(scanned) }
+            : { none: said("check.none") }),
           maxLength: key === "name" || key === "strength" ? MEDICATION_LIMITS[key] : PROVIDER_LIMITS.name,
           ...((key === "name" || key === "strength") && { needed: true as const }),
         },
@@ -180,7 +183,7 @@ export function MedicationLabelCheck({
         questions,
         more: {
           label: said("check.more"),
-          line: said("check.onForm"),
+          line: (count) => said("check.onForm", { count }),
           onPress: (row) => onMore(checked(row)),
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
@@ -246,6 +249,8 @@ export function MedicationLabelCheck({
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
         { key: "strength", label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength },
+        { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
+        { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
         { key: "refillsLeft", label: t("form.refillsLeft"), input: "number", maxLength: 2 },
         {
           key: "form",
@@ -263,8 +268,6 @@ export function MedicationLabelCheck({
           say: sayDay,
           folded: true,
         },
-        { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
-        { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
       ]}
       accept={acceptChecked}
       words={{
