@@ -1786,6 +1786,42 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     ])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
     expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
+    expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+  });
+
+  it("never drops a release unasked, on the row a name wrapped to either", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    expect(nameOf("METOPROLOL", "25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "SUCCINATE 25 MG 24 HR TABLET ER")).toEqual([
+      "Metoprolol succinate ER",
+      false,
+    ]);
+    expect(nameOf("METOPROLOL 25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "25 MG TABLET ER MFG EXAMPLOR")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("OMEPRAZOLE", "20 MG DR ORAL CAPSULE")).toEqual(["Omeprazole DR", false]);
+    for (const rows of [
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR EXAMPLOR"],
+      ["METOPROLOL", "25 MG TABLET EXAMPLOR ER"],
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR LABORATORIES"],
+      ["OMEPRAZOLE", "20 MG DR EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "ER TABLET EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "24 HR ORAL TABLET ER EXAMPLOR"],
+      // A doctor's initial with no point, a word of directions too.
+      ["LISINOPRIL 10 MG TABLET DR A PLACEHOLDER"],
+      // A town's state, or a person's name, bears no release out.
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA", "ANYTOWN LA 70112"],
+      ["LISINOPRIL 10 MG TABLET", "ER", "JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR A PLACEHOLDER")[0]).toBe("Lisinopril");
+    // The careful way ticks no name it lost a release of.
+    expect(read("OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR").values.name).toBeUndefined();
+    // A doctor's own row, clear of the medicine's, says nothing of its name.
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR PLACEHOLDER")).toEqual(["Lisinopril", false]);
   });
 
   it("asks which date where a refill count's row and another row each give a past date no word names", () => {

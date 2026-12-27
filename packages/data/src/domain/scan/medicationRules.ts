@@ -1386,7 +1386,15 @@ const rulesOf = (W: ScanWords) => {
       const amongCapitals = said.startsWith("Dr") && /\p{Lu}{3}/u.test(over) && !/\p{Ll}/u.test(over);
       const word = foldSearchText(next);
       if (next) {
-        const plain = isNamePart(word) || DIRECTIONS_WORDS.has(word) || OTHER_LINE.test(next);
+        // One letter is a doctor's initial, whatever word it is besides ("DR A PLACEHOLDER").
+        const plain =
+          word.length > 1 &&
+          (isNamePart(word) ||
+            FORM_LEADS.has(word) ||
+            DIRECTIONS_WORDS.has(word) ||
+            STANDARD.test(word) ||
+            namesPeople(word) ||
+            OTHER_LINE.test(next));
         if (formOf(word) || (plain && !point && !amongCapitals)) continue;
         return { at: found.index, unsure: !point && !amongCapitals };
       }
@@ -1403,9 +1411,11 @@ const rulesOf = (W: ScanWords) => {
     line.replace(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])/giu, (said, at: number) => {
       const before = words(line.slice(0, at)).at(-1) ?? "";
       const after = words(line.slice(at + said.length))[0] ?? "";
-      const noun = /(?:a|as|ion|che|iel)$/.test(after) && (!!formOf(after) || DIRECTIONS_WORDS.has(after));
+      const noun = /(?:a|as|cion|che|iel)$/.test(after) && (!!formOf(after) || DIRECTIONS_WORDS.has(after));
       return noun || /^(?:por|en|bajo|sobre|con|de|a|toda)$/.test(before) ? "  " : said;
     });
+  /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
+  const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^(?:hr|hrs|hour|hours)$/.test(word);
   const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
 
   /**
@@ -1426,7 +1436,8 @@ const rulesOf = (W: ScanWords) => {
     const strange = after.filter((word) => !isNamePart(word));
     // Among words that aren't a name's, a salt may be anything ("LOW SODIUM"), so the name can't be told.
     // Past a word that is no name's, a release may be the end of a person's name ("JANE PARK ER").
-    const until = strange.length ? after.indexOf(strange[0]!) : after.length;
+    const foreign = after.findIndex((word) => !isNamePart(word) && !ofItsUse(word));
+    const until = foreign < 0 ? after.length : foreign;
     const parts = strange.length ? after.slice(0, until).filter(isRelease) : after;
     const loose = !!title?.unsure || after.slice(until).some(isRelease);
     return {
@@ -1470,7 +1481,11 @@ const rulesOf = (W: ScanWords) => {
       const more = nameOn(lines[next]!, matchName);
       const said = words(more.text).filter((word) => !formOf(word));
       // Another medicine's own line, unless this one's goes on.
-      if (!said.length || (!open && matchName(more.text))) break;
+      if (!said.length || (!open && matchName(more.text))) {
+        // A row of its strength that lost a release: maybe this name's.
+        if (!said.length && more.loose && strengthIn(lines[next]!)) cut = true;
+        break;
+      }
       if (!open && !said.every(isNamePart)) {
         const [first = "", second = ""] = words(lines[next]!);
         // A name's word among others, or words beside the strength this name lacks: a part misread.
@@ -2209,11 +2224,27 @@ const rulesOf = (W: ScanWords) => {
     // be a doctor's title, Spanish's article or the end of a name the camera cut ("PARK" and "ER"): asked about.
     const looseRelease = (name: string) => {
       const releases = words(name).filter(isRelease);
+      // A row of the medicine's: its name, its strength, or only its form and such words.
+      const drugRow = (line: string) =>
+        isName(line) || (!!strengthIn(line) && (words(line).some(formOf) || !isPlaceRow(line, isName)));
+      // The row under the name, with more on it than the name goes on to: "ER TABLET EXAMPLOR LABS".
+      const opensWithRelease = (line: string) => {
+        const [one = "", two = ""] = words(withoutTitle(line)).filter(
+          (word) => !/^\d/.test(word) && !ofItsUse(word),
+        );
+        return (isRelease(one) && !!formOf(two)) || (!!formOf(one) && isRelease(two));
+      };
       const own = (line: string, release: string) =>
-        words(nameOn(line, matchName).text).includes(release) && !words(line).every(isRelease);
+        words(nameOn(line, matchName).text).includes(release) &&
+        !words(line).every(isRelease) &&
+        (drugRow(line) || words(line).every((word) => isNamePart(word) || !!formOf(word)));
       return releases.length
         ? releases.some((release) => !rest.some((line) => own(line, release)))
-        : rest.some((line) => isName(line) && nameOn(line, matchName).loose);
+        : rest.some(
+            (line) =>
+              opensWithRelease(line) ||
+              ((isName(line) || !!strengthIn(line)) && nameOn(line, matchName).loose),
+          );
     };
     const placeUnder = (shop: string) =>
       restLines.some((row, i) => {
