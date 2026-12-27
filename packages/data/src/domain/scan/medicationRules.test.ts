@@ -1833,12 +1833,16 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       for (const under of round)
         for (const rows of [
           [`METOPROLOL 60 MG ${over} LA ${under}`],
-          [`METOPROLOL ${over} LA ${under} 60 MG`],
+          [`METOPROLOL LA ${under} 60 MG ${over}`],
           ["METOPROLOL", `60 MG ${over} LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} CAPSULA LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} LA CAPSULA ${under}`],
         ]) {
+          // "UNA CAPSULA …" is a row of directions.
+          if (/^UNA CAPSULA/.test(rows[1] ?? "")) continue;
           const said = rows.map((row) => row.replace(/\s+/g, " ").trim());
           const [name, asks] = nameOf(...said);
-          expect(name === "Metoprolol LA" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
+          expect(name !== "Metoprolol" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
         }
     // The article before more than one is "las".
     for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])

@@ -1441,6 +1441,10 @@ const rulesOf = (W: ScanWords) => {
       .reduce((text, { index }) => `${text.slice(0, index)}  ${text.slice(index + 2)}`, line);
   /** Whether a "la" of the row may be the article or the release. */
   const mayBeArticle = (line: string) => articlesIn(line).some(({ is }) => is !== "sure");
+  /** Whether a row has a "la" that isn't surely the article: a name read without it may have lost its release. */
+  const leavesLa = (line: string) =>
+    words(line).filter((word) => word === "la").length >
+    articlesIn(line).filter(({ is }) => is === "sure").length;
   /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
   const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^(?:hr|hrs|hour|hours)$/.test(word);
   const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
@@ -2275,7 +2279,10 @@ const rulesOf = (W: ScanWords) => {
               (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
               ((isName(line) || !!strengthIn(line) || words(line).some(formOf)) &&
                 nameOn(line, matchName).loose) ||
-              ((isName(line) || !!strengthIn(line)) && mayBeArticle(line)),
+              // Beside a strength alone it may be a place's ("LA 27 G"): only what looks like the article asks there.
+              (isName(line) || words(line).some(formOf)
+                ? leavesLa(line)
+                : !!strengthIn(line) && mayBeArticle(line)),
           );
     };
     const placeUnder = (shop: string) =>
