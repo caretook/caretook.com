@@ -30,9 +30,12 @@ type Check = typeof EntryPaperCheck;
  */
 export function EntryPaperFiles({
   entryId,
+  day,
   ensureStored,
 }: {
   entryId: string;
+  /** The day the draft stands on. */
+  day: string;
   /** Saves the draft; resolves true once it's stored. */
   ensureStored: () => Promise<boolean>;
 }) {
@@ -102,6 +105,7 @@ export function EntryPaperFiles({
       {Check && (
         <Check.it
           files={picked}
+          day={day}
           onFiles={(files) => change(() => [...files])}
           onPlain={plain}
           onSaved={(saved) =>

@@ -143,6 +143,26 @@ export function medicineKey(name: string, genericOf: (name: string) => string | 
   if (parts.length < 2) return whole;
   return [...new Set(parts.map((part) => oneKey(part, genericOf)))].sort().join("-");
 }
+const FORMS: Record<string, string> = Object.fromEntries(
+  (
+    "er=er xr=er xl=er sr=er cr=er cd=er la=er xt=er lp=er dr=dr ec=dr ir=ir extended=er sustained=er " +
+    "controlled=er prolonged=er prolongada=er extendida=er sostenida=er controlada=er delayed=dr " +
+    "retardada=dr enteric=dr enterica=dr immediate=ir inmediata=ir succinato=succinate tartrato=tartrate " +
+    "besilato=besylate maleato=maleate fumarato=fumarate sulfato=sulfate fosfato=phosphate " +
+    "clorhidrato=hydrochloride hcl=hydrochloride citrato=citrate acetato=acetate sodico=sodium sodica=sodium"
+  )
+    .split(" ")
+    .map((pair) => pair.split("=") as [string, string]),
+);
+/** Which salt and release a name says it is, in one spelling: "metoprolol succinate ER" is "er succinate". */
+export function medicineForm(name: string, genericOf: (name: string) => string | null): string {
+  const words = `${name} ${genericOf(name) ?? ""}`.split(/[\s()]+/).slice(1);
+  const said = words.flatMap((word) => {
+    const letters = lettersOf(word);
+    return FORMS[letters] ?? (isSaltWord(word) || isReleaseWord(word) ? letters : []);
+  });
+  return [...new Set(said)].sort().join(" ");
+}
 /** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
 const JOINED = /\s*[-/]\s*/;
 /** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */

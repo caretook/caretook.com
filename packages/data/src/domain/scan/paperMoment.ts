@@ -1,5 +1,6 @@
 import type { PaperPart } from "./paperParts";
 
+import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 
 // A moment as a paper prints it: a day, a time of day, or both. Only what is printed is read: a time with no
@@ -62,10 +63,22 @@ function yearIn(month: number, day: number, stay: PaperStay | undefined): number
 
 const TIME_12 = /\b(\d{1,2})(?:[:.h](\d{2}))?\s*([ap])\.?\s?m\b\.?/iu;
 const TIME_24 = /\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/u;
-const TIME_4 = /(?<![\d/.-])([01]\d|2[0-3])([0-5]\d)(?:\s?(?:h|hrs?|hours))?(?![\d/-])/u;
+/** What stands in the place of a date or a time already read. */
+const READ = "\u0001";
+const NO_UNIT = `(?!\\s?(?:${STRENGTH_UNITS}|ml|cc|%|tab|cap|puff|drop|gota)(?!\\p{L}))(?!\\s?%)`;
+/** Four digits by themselves ("0645"): as likely a strength, a year or a room. */
+const TIME_4 = new RegExp(
+  `(?<![\\d/.,-])([01]\\d|2[0-3])([0-5]\\d)(\\s?(?:h|hrs?|hours)(?!\\p{L}))?(?![\\d/-]|[.,]\\d)${NO_UNIT}`,
+  "giu",
+);
+/** Where they are a time: right after a day or another time, or after "at". */
+const BEFORE_TIME = new RegExp(`(?:${READ}[\\s,]*|(?:^|\\s)(?:at|a las?)\\s+|@\\s*)$`, "iu");
 
-/** A time of day in the words, with where it stood. */
-function timeIn(text: string): { time: string; at: number; length: number } | null {
+/** Nothing but four digits, once or more, the first with its zero ("0900, 2100"): no strength and no year. */
+const ONLY_TIMES = /^\s*0\d[0-5]\d(?:[\s,;]+[0-2]\d[0-5]\d)*\s*$/u;
+
+/** A time of day in the words, with where it stood. `bare`: the words stand where only times do (a column of them). */
+function timeIn(text: string, bare: boolean): { time: string; at: number; length: number } | null {
   const noon = /\b(noon|mediod[ií]a|midnight|medianoche)\b/iu.exec(text);
   const half = TIME_12.exec(text);
   if (half) {
@@ -80,7 +93,9 @@ function timeIn(text: string): { time: string; at: number; length: number } | nu
   const whole = TIME_24.exec(text);
   if (whole)
     return { time: `${two(Number(whole[1]))}:${whole[2]}`, at: whole.index, length: whole[0].length };
-  const four = TIME_4.exec(text);
+  const four = [...text.matchAll(TIME_4)].find(
+    (one) => bare || !!one[3] || BEFORE_TIME.test(text.slice(0, one.index)),
+  );
   if (four) return { time: `${four[1]}:${four[2]}`, at: four.index, length: four[0].length };
   if (noon)
     return {
@@ -114,9 +129,14 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     const [monthWord, dayWord] = word === dayFirst ? [word[2]!, word[1]!] : [word[1]!, word[2]!];
     const month = monthOf(foldHead(monthWord));
     const date = Number(dayWord);
-    const year = word[3] ? Number(word[3]) : month ? yearIn(month, date, stay) : undefined;
+    const inStay = month ? yearIn(month, date, stay) : undefined;
+    // "Dec 18 2130" is a time where the stay has the day in another year, and "Dec 18 1000 mg" a dose.
+    const printed = word[3] && /^(?:19|20)/.test(word[3]) ? Number(word[3]) : undefined;
+    const apart = !!word[3] && (!printed || (!!inStay && inStay !== printed && !/,\s*\d{4}$/u.test(word[0])));
+    const year = apart ? inStay : (printed ?? inStay);
     const day = month && year ? dayOf(year, month, date) : undefined;
-    return { ...(day && { day }), at: word.index, length: word[0].length };
+    const length = word[0].length - (apart ? word[3]!.length : 0);
+    return { ...(day && { day }), at: word.index, length };
   }
   const digits = /(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{4}|\d{2}))?(?![\d/-])/u.exec(text);
   if (!digits) return null;
@@ -150,14 +170,14 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
  */
 export function paperMoment(
   words: string,
-  { stay, foreign = false }: { stay?: PaperStay; foreign?: PaperDates } = {},
+  { stay, foreign = false, bare = false }: { stay?: PaperStay; foreign?: PaperDates; bare?: boolean } = {},
 ): PaperMoment {
   const date = dateIn(words, stay, foreign);
   // The date's own digits are no time ("12/19 0645": the time stands after it).
   const rest = date
-    ? words.slice(0, date.at) + " ".repeat(date.length) + words.slice(date.at + date.length)
+    ? words.slice(0, date.at) + READ.repeat(date.length) + words.slice(date.at + date.length)
     : words;
-  const time = timeIn(rest);
+  const time = timeIn(rest, bare || ONLY_TIMES.test(words));
   return {
     ...(date?.day && { day: date.day }),
     ...(time && { time: time.time }),
@@ -168,10 +188,10 @@ export function paperMoment(
 /** Every moment the words print, in order: for a line that tells several ("given 11/02 14:10 and 11/02 18:25"). */
 export function paperMoments(
   words: string,
-  { stay, foreign = false }: { stay?: PaperStay; foreign?: PaperDates } = {},
+  { stay, foreign = false, bare = false }: { stay?: PaperStay; foreign?: PaperDates; bare?: boolean } = {},
 ): PaperMoment[] {
   const blank = (text: string, at: number, length: number) =>
-    text.slice(0, at) + " ".repeat(length) + text.slice(at + length);
+    text.slice(0, at) + READ.repeat(length) + text.slice(at + length);
   const dates: Read[] = [];
   let rest = words;
   for (
@@ -183,10 +203,11 @@ export function paperMoments(
     rest = blank(rest, date.at, date.length);
   }
   dates.sort((a, b) => a.at - b.at);
+  const only4 = bare || ONLY_TIMES.test(words);
   const timesIn = (text: string) => {
     const found: string[] = [];
     let left = text;
-    for (let time = timeIn(left); time && found.length < 40; time = timeIn(left)) {
+    for (let time = timeIn(left, only4); time && found.length < 40; time = timeIn(left, only4)) {
       found.push(time.time);
       left = blank(left, time.at, time.length);
     }
@@ -196,8 +217,8 @@ export function paperMoments(
   // a word ("at 3:40 PM on 02/18/2027"), where no time follows.
   const [only] = dates;
   const ahead = rest.slice(0, only?.at ?? rest.length);
-  if (only?.day && dates.length === 1 && !timesIn(rest.slice(only.at + only.length)).length) {
-    const tied = timeIn(ahead);
+  if (only?.day && dates.length === 1 && !timesIn(READ + rest.slice(only.at + only.length)).length) {
+    const tied = timeIn(ahead, bare);
     if (tied && /^[\s,]*(?:on|del?|el)\s+$/iu.test(ahead.slice(tied.at + tied.length)))
       return [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }];
   }
@@ -205,12 +226,27 @@ export function paperMoments(
   return [
     ...before,
     ...dates.flatMap((date, i): PaperMoment[] => {
-      const times = timesIn(rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length));
+      const times = timesIn(READ + rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length));
       const day = { ...(date.day && { day: date.day }), ...(date.doubt && { doubt: true as const }) };
       return times.length ? times.map((time) => ({ ...day, time })) : [day];
     }),
   ];
 }
+
+const DAY_ENDS = `\\b${MONTH_WORD}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?|\\b\\d{1,2}\\s+(?:de\\s+)?${MONTH_WORD}\\.?|(?<!\\d)\\d{1,4}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?|\\b(?:19|20)\\d{2}`;
+const COMMA_IN_MOMENT = new RegExp(
+  `(${DAY_ENDS}),(?=\\s*(?:(?:at|a las?)\\s+)?(?:\\d{1,2}[:.h]\\d{2}|\\d{1,2}\\s?[ap]\\.?\\s?m\\b|\\d{4}(?![\\d.,/-]))${NO_UNIT})`,
+  "giu",
+);
+/**
+ * The pieces of words that tell several things ("first …, last …"). A day keeps the year or the time printed
+ * after its own comma ("Dec 18, 2026, 9:15 PM").
+ */
+export const piecesOf = (text: string): string[] =>
+  text
+    .replace(COMMA_IN_MOMENT, "$1 ")
+    .replace(COMMA_IN_MOMENT, "$1 ")
+    .split(/[,;\n]| and | y /);
 
 /** A moment as a row's value: "2026-12-18T21:00", or the day or the time alone. */
 export const momentText = ({ day, time }: PaperMoment) =>

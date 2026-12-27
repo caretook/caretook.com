@@ -33,6 +33,7 @@ import { EntryEvents } from "./EntryEvents";
 import { EntryFiles } from "./EntryFiles";
 import { EntryLabResults } from "./EntryLabResults";
 import { EntryMedications } from "./EntryMedications";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { EntryPaperFiles } from "./EntryPaperFiles";
 import { EntrySummary } from "./EntrySummary";
 import { EntryHeader, EntryTime } from "./EntryHeader";
@@ -166,7 +167,13 @@ export function EntryPageHeader({
   );
   // A draft paper's files are chosen its own way, by whoever may add them (nobody on the demo).
   const canPickFiles = live.canWriteText && !onDemo();
-  const paperFiles = <EntryPaperFiles entryId={entry.id} ensureStored={live.ensureStored} />;
+  const paperFiles = (
+    <EntryPaperFiles
+      entryId={entry.id}
+      day={dayKeyIn(entry.occurredAt, entry.timeZone)}
+      ensureStored={live.ensureStored}
+    />
+  );
 
   return (
     <>

@@ -7,13 +7,13 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { STRENGTH_UNITS } from "../medications/medicationWords";
-import { medicineKey } from "./drugMatch";
+import { medicineForm, medicineKey } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { isAbout } from "./paperParts";
 import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTables";
-import { isWholeMoment, momentText, paperMoment, paperMoments } from "./paperMoment";
+import { isWholeMoment, momentText, paperMoment, paperMoments, piecesOf } from "./paperMoment";
 import { scanTokens } from "./scanText";
 
 // A paper's medicines for home: each medicine part read by the medication list's own reader, as a page of its
@@ -496,8 +496,36 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
   });
 }
 
+/**
+ * Whether two rows of one name are two medicines: two salts or releases of it that each say which they are, or
+ * one of them stopped and another form started ("STOP metoprolol tartrate", "START metoprolol succinate ER").
+ */
+function twoForms(a: Found, b: Found, lists: PaperLists): boolean {
+  const formOf = ({ row }: Found) => {
+    const { name, nameRead } = row.reading.values;
+    return medicineForm(`${name ?? ""} ${nameRead ?? ""}`, lists.genericOf);
+  };
+  const [one, other] = [formOf(a), formOf(b)];
+  if (one === other) return false;
+  const said = [a, b].map(({ row }) => row.reading.values.said);
+  if (said.filter((word) => word === "stop").length !== 1) return false;
+  return (!!one && !!other) || said.every(Boolean);
+}
+
 /** One medicine said in two parts, as one row: the change's word, the fuller directions. */
 function joined(a: Found, b: Found): Found {
+  const old = [a, b].find(({ row }) => row.reading.values.said === "stop");
+  const begun = [a, b].find(({ row }) => row.reading.values.said === "new");
+  const [from, to] = [old?.row.reading.values.strength, begun?.row.reading.values.strength];
+  // "STOP lisinopril 10 mg", "START lisinopril 20 mg": one medicine at another dose.
+  if (old && begun && from && to && tight(from) !== tight(to)) {
+    const row = withValues(begun.row, { said: "change", was: from });
+    const { byField: _, ...plain } = { ...row, source: `${old.row.source}\n${begun.row.source}` };
+    return {
+      ...begun,
+      row: { ...plain, doubt: "unsure", reading: { ...plain.reading, unsure: ["strength"] } },
+    };
+  }
   // The list's own row stands; a sentence about it adds its word.
   const [list, other] = a.part.kind === "homeMedicines" || b.part.kind !== "homeMedicines" ? [a, b] : [b, a];
   const [mine, theirs] = [list.row.reading.values, other.row.reading.values];
@@ -552,14 +580,20 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
       rows.splice(0, rows.length, ...single, ...namedOnly(part, single, lists));
     }
     for (const one of rows) {
-      const at = one.key ? found.findIndex((other) => other.key === one.key && other.part !== one.part) : -1;
+      const at = one.key
+        ? found.findIndex(
+            (other) => other.key === one.key && other.part !== one.part && !twoForms(other, one, lists),
+          )
+        : -1;
       if (at < 0 || one.row.doubt === "missed" || found[at]!.row.doubt === "missed") found.push(one);
       else found[at] = joined(found[at]!, one);
     }
   }
   const { elsewhere, never } = wordsOf(parts);
   for (const one of inSentences(elsewhere(found), lists)) {
-    const at = found.findIndex((other) => other.key === one.key && other.row.doubt !== "missed");
+    const at = found.findIndex(
+      (other) => other.key === one.key && other.row.doubt !== "missed" && !twoForms(other, one, lists),
+    );
     // A line the list's reader only offers as a medicine is this one, where the sentence says it whole.
     const offered = found.findIndex((other) => other.key === one.key && other.row.doubt === "missed");
     if (at < 0) {
@@ -572,7 +606,9 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
   const offer = (all: readonly Found[]) => {
     for (const one of all) {
       const has = one.key
-        ? found.some((other) => other.key === one.key && other.row.doubt !== "missed")
+        ? found.some(
+            (other) => other.key === one.key && other.row.doubt !== "missed" && !twoForms(other, one, lists),
+          )
         : found.some(({ row }) => sameLine(row.source, one.row.source));
       if (!has && !never(one, lists)) found.push(one);
     }
@@ -608,7 +644,13 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
         lists,
       ),
     );
-  return found.map(({ row }) => row).filter((row) => !isColumnWord(row));
+  // A medicine the paper also stops, in this form or another, is for a look.
+  const stopped = new Set(
+    found.flatMap(({ row, key }) => (key && row.reading.values.said === "stop" ? [key] : [])),
+  );
+  return found
+    .map(({ row, key }) => undecided(row, !!key && stopped.has(key)))
+    .filter((row) => !isColumnWord(row));
 }
 
 /** The parts that may hold a medicine for home, whatever their headings made of them. */
@@ -985,7 +1027,7 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
 // Given during the stay
 // ---------------------------------------------------------------------------
 
-type GivenKind = "name" | "amount" | "route" | "every" | "first" | "last" | "time" | "day" | "next";
+type GivenKind = "name" | "amount" | "route" | "every" | "first" | "last" | "end" | "time" | "day" | "next";
 
 /** A grid's column of one day: its heading is a date and nothing else ("12/30", "Dec 30"). */
 const DAY_HEAD = {
@@ -993,10 +1035,13 @@ const DAY_HEAD = {
     /^(?:[a-z]{3,9} )?\d{1,2} \d{1,2}(?: \d{2,4})?$|^(?:[a-z]{3} )?[a-z]{3,10} \d{1,2}$/.test(said),
 };
 
+const ORDER_END = /\b(?:stop(?:ped)?|ended|end|fin|suspendid[oa])\b/;
 const GIVEN_HEADS: Heads<GivenKind> = [
   ["next", /\b(?:next|due|proxima|siguiente)\b/],
   ["first", /\b(?:first|started?|begun|primera|inicio|inicial)\b/],
-  ["last", /\b(?:last|stopped|ended|end|ultima|final|fin)\b/],
+  ["last", /\b(?:last|ultima|final)\b/],
+  // When an order ended is no dose.
+  ["end", ORDER_END],
   [
     "name",
     /^(?:medications?|medicines?|drugs?|medicamentos?|medicinas?|farmacos?|name|nombre)(?: name| given| dose| and dose| y dosis)?$/,
@@ -1041,7 +1086,7 @@ type GivenRecord = {
   times: PaperMoment[];
   /** Some cell said a dose wasn't given. */
   skipped: boolean;
-  /** A box beside it is unticked, on a paper that ticks none; or a sentence told it: never sure. */
+  /** A box beside it is unticked, on a paper that ticks none; a sentence told it; or an order's end: never sure. */
   loose?: true;
   source: string[];
 };
@@ -1131,7 +1176,17 @@ function givenByTimes(parts: readonly PaperPart[]): PaperPart[] {
       const dose = STRENGTH.exec(text);
       const dosed = !!dose && text.slice(0, dose.index).split(/\s+/).length <= BEFORE_DOSE;
       const home = HOW_SENTENCE.test(text) || (/\s[-–—]\s/.test(text) && saysStop(text));
-      const moments = NEXT_DUE.test(foldHead(text)) ? [] : paperMoments(text, {});
+      // Four digits in a cell of their own are a time; inside a line they may be a strength.
+      const moments = NEXT_DUE.test(foldHead(text))
+        ? []
+        : [
+            ...paperMoments(text, {}),
+            ...cells
+              .slice(1)
+              .flatMap((cell) =>
+                /^[\d\s,;]+$/.test(cell.text) ? paperMoments(cell.text, { bare: true }) : [],
+              ),
+          ];
       if (dosed && !home)
         blocks.push({
           lines: [...cells],
@@ -1227,11 +1282,10 @@ function momentsOf(
   given: { stay?: PaperStay; foreign: PaperDates },
   day?: string,
 ): PaperMoment[] {
-  return text
-    .split(/[,;\n]| and | y /)
+  return piecesOf(text)
     .flatMap((piece) => {
       if (notGiven(foldHead(piece)) || NEXT_DUE.test(foldHead(piece))) return [];
-      return paperMoments(piece, given);
+      return paperMoments(piece, { ...given, bare: true });
     })
     .map((moment) => (day && !moment.day ? { ...moment, day } : moment));
 }
@@ -1342,7 +1396,10 @@ export function givenMedicines(
           } else if (at.kind === "route") record.route ??= text;
           else if (at.kind === "every") record.every ??= text;
           else if (at.kind === "first") record.first.push(...momentsOf(text, given));
-          else if (at.kind === "last") record.last.push(...momentsOf(text, given));
+          else if (at.kind === "end") {
+            // An order's start and end: whether a dose was given then is for the person to say.
+            if (momentsOf(text, given).length) record.loose = true;
+          } else if (at.kind === "last") record.last.push(...momentsOf(text, given));
           else if (at.kind === "time") timed.push(...(refused ? [] : momentsOf(text, given)));
           else if (at.kind === "day")
             record.times.push(...momentsOf(text, given, paperMoment(dayHead(at.head), given).day));
@@ -1379,12 +1436,13 @@ export function givenMedicines(
       describe(record, text);
       if (notGiven(foldHead(text))) record.skipped = true;
       // "first dose 12/18 9:00 PM, last dose 12/20 9:00 PM": each piece by the word before its moment.
-      for (const piece of text.split(/[,;]| and | y /)) {
+      for (const piece of piecesOf(text)) {
         const folded = foldHead(piece);
         if (notGiven(folded) || NEXT_DUE.test(folded)) continue;
         const moments = paperMoments(piece, given);
         if (/\b(?:first|started|primera|inicio)\b/.test(folded)) record.first.push(...moments);
-        else if (/\b(?:last|stopped|ultima|final)\b/.test(folded)) record.last.push(...moments);
+        else if (/\b(?:last|ultima|final)\b/.test(folded)) record.last.push(...moments);
+        else if (ORDER_END.test(folded)) record.loose ||= moments.length > 0 || undefined;
         else record.times.push(...onDay(moments));
       }
     }
@@ -1400,6 +1458,9 @@ export function givenMedicines(
     if (!moments.length && record.skipped) return [];
     const whole = (moment: PaperMoment | undefined) =>
       !!moment && !!moment.day && !!moment.time && !moment.doubt;
+    // One moment short of its day or its time is asked for as the first dose is: in a field of a day and a time.
+    if (record.times.length === 1 && !whole(record.times[0]) && !record.first.length && !record.last.length)
+      record.first.push(record.times.pop()!);
     const [first] = record.first;
     const lastOne = record.last.at(-1);
     const unsure: PaperField[] = [];
@@ -1541,3 +1602,18 @@ export function dosesOf({
   const moments = sure("times") ? sure("times").split(/\s+/) : [sure("first"), sure("last")];
   return [...new Set(moments.filter(isWholeMoment))].sort();
 }
+
+/**
+ * Moments as a person types them ("12/18 9:15 PM, 12/19 6:00 AM"), as a row's `times` holds them. A time with no
+ * day takes the day of a stay of one day.
+ */
+export const momentsTyped = (text: string, stay?: PaperStay): string =>
+  momentsOf(
+    // As the row held them ("2026-12-18T21:15").
+    text.replace(/(\d{4}-\d{2}-\d{2})T(?=\d{2}:\d{2})/g, "$1 "),
+    { ...(stay && { stay }), foreign: false },
+    stay?.from && stay.from === stay.to ? stay.from : undefined,
+  )
+    .map(momentText)
+    .filter(Boolean)
+    .join(" ");

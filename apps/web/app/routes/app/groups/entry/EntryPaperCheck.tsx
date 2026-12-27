@@ -25,11 +25,14 @@ const NOT_YET: PassRow[] = [];
  */
 export default function EntryPaperCheck({
   files,
+  day,
   onFiles,
   onPlain,
   onSaved,
 }: {
   files: readonly PickedPaper[];
+  /** The draft's day, for a paper that says none. */
+  day: string;
   /** A file was added or taken out in the check. */
   onFiles: (files: readonly PickedPaper[]) => void;
   /** Nothing to check, or the check was left: the paper is kept with these files and no more. */
@@ -89,6 +92,7 @@ export default function EntryPaperCheck({
       checked={checked}
       readers={readers}
       passes={passes}
+      day={day}
       onFiles={onFiles}
       onSaved={onSaved}
       onCancel={onPlain}

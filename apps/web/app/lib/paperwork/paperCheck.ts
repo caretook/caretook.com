@@ -3,9 +3,9 @@ import type { MedicationRow } from "../medications/medications.sync";
 import type { PagesRead } from "../scan/scanFound";
 import type { ReviewRow } from "../scan/reviewRows";
 import type { SyncDb } from "../sync";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { TagRow } from "../tags/tags.sync";
 import type { PickedPaper } from "../../components/paperwork/PaperFiles";
+import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow } from "./paperRows";
 
@@ -14,6 +14,7 @@ import { medicationsQuery, toMedications } from "../medications/medications.sync
 import { pagesOf } from "../scan/readStill";
 import { tagsQuery } from "../tags/tags.sync";
 import { readRows } from "../timeline/timeline.sync";
+import { groupDosesQuery } from "./groupDoses.sync";
 import { paperActs } from "./paperRows";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
@@ -71,13 +72,7 @@ export async function paperChecked(
 ): Promise<PaperChecked> {
   const [medications, doses, tags] = await Promise.all([
     readRows<MedicationRow>(db, medicationsQuery(groupId)),
-    // Every given dose of the group's: its medication is in its details.
-    readRows<DeviceRow<typeof timelineEntries, "occurred_at" | "details">>(db, {
-      sql: `SELECT occurred_at, details FROM timeline_entry
-            WHERE group_id = ? AND kind = 'dose' AND deleted_at IS NULL
-              AND json_extract(details, '$.status') = 'given'`,
-      params: [groupId],
-    }),
+    readRows<GroupDoseRow>(db, groupDosesQuery(groupId)),
     readRows<TagRow>(db, tagsQuery(groupId)),
   ]);
   const given: Record<string, string[]> = {};

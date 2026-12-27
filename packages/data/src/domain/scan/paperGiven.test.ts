@@ -2,7 +2,7 @@ import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
-import { dosesOf } from "./paperMedicines";
+import { dosesOf, momentsTyped } from "./paperMedicines";
 import { givenMisses, givenRows } from "./paperScore";
 import { paperTarget } from "./paperTarget";
 import { more, paper, PAPER_DRUGS, PAPERS, t, title, h, p } from "./papers.fixture";
@@ -99,7 +99,12 @@ describe("medicines given during the stay", () => {
       const own = said(row.source);
       for (const moment of dosesOf(row.reading)) {
         const { days, times } = printedAs(moment);
-        expect(times.some((time) => own.includes(time))).toBe(true);
+        // Four digits of a strength or a year are no printed time.
+        const clock = own.replace(
+          /\b\d{4}\s?(?:mg|mcg|ml|g|units?)\b|(?<=[a-z]{3} \d{1,2},? |[/-])20\d{2}/g,
+          "",
+        );
+        expect(times.some((time) => clock.includes(time))).toBe(true);
         // A grid prints the day in its column's heading, over the row.
         expect(days.some((day) => own.includes(day) || all.includes(day) || byWord(own, day))).toBe(true);
       }
@@ -165,6 +170,48 @@ describe("medicines given during the stay", () => {
       ["Ceftriaxone", ["2026-12-19T06:00"]],
       ["zorbitane", ["2026-12-19T08:00"]],
     ]);
+  });
+
+  it("takes a number for a time only where one is printed: never a strength, a year or an order's end", () => {
+    const read = (...blocks: Parameters<typeof paper>[0][number]) =>
+      rowsOf(paper([[title("After Visit Summary"), p("Visit date: 12/18/2026"), ...blocks]])).map(
+        ({ doubt, reading }) => [reading.values.name, dosesOf(reading), !doubt],
+      );
+    const today = h("Medications given today");
+    expect(read(today, p("acetaminophen 1000 mg by mouth 9:15 PM", "ceftriaxone 1000 mg IM"))).toEqual([
+      ["Acetaminophen", ["2026-12-18T21:15"], true],
+      ["Ceftriaxone", [], false],
+    ]);
+    const given = h("Medications given during your visit");
+    expect(
+      read(
+        given,
+        t(
+          ["Medication", "Dose", "Route", "First given", "Last given"],
+          ["ceftriaxone", "1 g", "IV", "Dec 18, 2026 9:15 PM", "Dec 18, 2026, 11:15 PM"],
+          ["ondansetron", "4 mg", "IV", "Dec 18, 9:00 PM", "12/18/2026, 2130"],
+        ),
+      ),
+    ).toEqual([
+      ["Ceftriaxone", ["2026-12-18T21:15", "2026-12-18T23:15"], true],
+      ["Ondansetron", ["2026-12-18T21:00", "2026-12-18T21:30"], true],
+    ]);
+    expect(
+      read(
+        given,
+        t(
+          ["Medication", "Dose", "Route", "Started", "Stopped"],
+          ["ceftriaxone", "1 g", "IV", "12/18/2026 9:00 PM", "12/21/2026 11:32 AM"],
+        ),
+      ),
+    ).toEqual([["Ceftriaxone", ["2026-12-18T21:00"], false]]);
+  });
+
+  it("takes moments as a person types them, and as a row holds them", () => {
+    expect(momentsTyped("12/18/2026 9:15 PM, 12/19/2026 6:00 AM")).toBe("2026-12-18T21:15 2026-12-19T06:00");
+    expect(momentsTyped("2026-12-18T21:15 2026-12-19T06:00")).toBe("2026-12-18T21:15 2026-12-19T06:00");
+    expect(momentsTyped("9:15 PM", { from: "2026-12-18", to: "2026-12-18" })).toBe("2026-12-18T21:15");
+    expect(momentsTyped("9:15 PM")).toBe("21:15");
   });
 
   it("never lends the time in one sentence to the medicine the next one names", () => {

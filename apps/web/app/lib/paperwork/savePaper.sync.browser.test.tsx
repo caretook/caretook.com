@@ -16,7 +16,7 @@ import { drawnJpeg } from "../../routes/app/groups/profile/documentsWorld";
 import { forgetDeviceFiles, waiting } from "../documents/deviceFiles";
 import { uploadQueued } from "../sync/uploader";
 import { planPaper } from "./paperPlan";
-import { savePaper, undoPaper } from "./savePaper";
+import { savePaper, undoPaper } from "./savePaper.sync";
 
 // A read paper's save on the test device: one transaction in the plan's order or nothing at all, and an Undo
 // that leaves the group as it was but for what somebody changed since. Nobody and no paper here is real.
@@ -208,6 +208,19 @@ describe("savePaper", () => {
     expect(await savePaper(db, GROUP, plan())).toMatchObject({ ok: false, row: STOP });
     expect(await rows(db)).toEqual(before);
     expect(await queued(db)).toEqual(queue);
+  });
+
+  test("two rows that change one medication are refused as that, on the second, with nothing written", async () => {
+    const { db } = await device();
+    const before = await rows(db);
+    const [, change] = plan().changes;
+    const twice = plan({ changes: [change!, { ...change!, row: 9, patch: { strength: "325 mg" } }] });
+    expect(await savePaper(db, GROUP, twice)).toMatchObject({
+      ok: false,
+      row: 9,
+      error: expect.stringContaining("Two rows") as string,
+    });
+    expect(await rows(db)).toEqual(before);
   });
 
   test("a paper dated before the medication's start day still stops it, on a day unknown", async () => {

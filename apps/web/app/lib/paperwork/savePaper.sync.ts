@@ -82,6 +82,7 @@ export type PaperUndone = { ok: true; stays: UndoStays; text: string | null } | 
 
 const medicationGone = refuse("That medication is gone. It may have been deleted.");
 const changedSince = refuse("That medication was changed after the paper was read.");
+const changedTwice = refuse("Two rows change that medication. Untick one of them.");
 const tagGone = refuse("That tag is gone. It may have been deleted.");
 const noRecipient = refuse("This care group has no care recipient yet");
 
@@ -107,7 +108,7 @@ const asJudged = (
 class ChangedMeanwhile extends Error {
   row: number;
   constructor(row: number) {
-    super("A medication was changed while its paper was saved");
+    super(changedSince.error);
     this.row = row;
   }
 }
@@ -196,7 +197,8 @@ export const savePaper = async (
         ? { ...asked, stoppedOn: null }
         : asked;
     // Each write is planned from the medication as it is now: a second one of the same would not see the first.
-    if (!asJudged(before, judged) || changed.has(id)) return { ...changedSince, row };
+    if (changed.has(id)) return { ...changedTwice, row };
+    if (!asJudged(before, judged)) return { ...changedSince, row };
     changed.add(id);
     const planned = await planMedicationUpdate(db, id, patch);
     if (!planned.ok) return { ...planned, row };
@@ -283,7 +285,7 @@ export const savePaper = async (
       if (tag) {
         if (tag.row) {
           // Looked up inside the write: the same name made on another device may have synced down since.
-          const [has] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.id, tag.row.id));
+          const [has] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.id, tag.row.id)).limit(1);
           if (!has) await tx.insert(tags).values(tag.row);
           tagMade = !has;
         }

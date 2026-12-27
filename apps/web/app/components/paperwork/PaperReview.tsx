@@ -8,7 +8,7 @@ import type { PaperAct } from "~/lib/paperwork/paperRows";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperGone, PickedPaper } from "./PaperFiles";
 
-import { clockText, isWholeMoment } from "@caretook/data/domain";
+import { clockText, isWholeMoment, momentsTyped } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
@@ -42,7 +42,7 @@ import {
 } from "~/lib/paperwork/paperCheck";
 import { planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
-import { savePaper, undoPaper } from "~/lib/paperwork/savePaper";
+import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { getSync } from "~/lib/sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
@@ -91,6 +91,7 @@ export function PaperReview({
   shown,
   keptRows,
   keptHead,
+  day,
   keep,
   onFiles,
   onSaved,
@@ -105,6 +106,8 @@ export function PaperReview({
   /** The rows and the paper as an earlier look left them. */
   keptRows?: readonly ReviewRow<CheckField>[];
   keptHead?: PaperHead;
+  /** The day the paper was being added on, for one that says none: else today. */
+  day?: string;
   /** Left unsaved: all of it as it stands, for the caller to hold. */
   keep?: (kept: PaperKept) => void;
   /** A file was added or taken out in the check. */
@@ -137,7 +140,13 @@ export function PaperReview({
   const { medications } = checked;
   const read = headRead(checked, today);
   const [head, setHead] = useState<PaperHead>(
-    () => keptHead ?? { title: read.title, day: read.day ?? today, summary: "", tagged: true },
+    () =>
+      keptHead ?? {
+        title: read.title,
+        day: read.day ?? (day && day < today ? day : today),
+        summary: "",
+        tagged: true,
+      },
   );
   /** What the person set of the paper itself: a page read after it fills only the rest. */
   const mine = useRef({ title: !!keptHead, day: !!keptHead });
@@ -177,12 +186,18 @@ export function PaperReview({
     isHere: (values) => (homeAct(values, medications)?.act === "here" ? "here" : false),
     same: (values) => (isGiven(values) ? "" : sameMedication(values)),
     // Which medication of several is meant is answered, never looked away.
-    holds: (key, values) => key === "which" && homeAct(values, medications)?.act === "pick",
+    // A moment short of its day or time logs nothing: it is given whole, or taken out.
+    holds: (key, values) =>
+      key === "which"
+        ? homeAct(values, medications)?.act === "pick"
+        : key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
     // tick, so it waits for their look again.
     edited: (values, key) => {
       const act = homeAct(values, medications);
       if (act?.act === "pick") return { values, unsure: ["which"] };
+      if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
+        return { values, unsure: ["times"] };
       return { values, unsure: key !== "which" && actsOnGroup(act) ? [key] : [] };
     },
   };
@@ -444,6 +459,7 @@ export function PaperReview({
           label: t("paper.times"),
           long: true,
           say: (value) => value.split(/\s+/).map(momentWord).join("; "),
+          doubt: () => t("paper.noTime"),
           shows: (values) => isGiven(values) && !!values.times,
         },
       ]}
@@ -452,7 +468,10 @@ export function PaperReview({
           ? acceptListed(key, value)
           : key === "amount"
             ? value.slice(0, MEDICATION_LIMITS.doseAmount)
-            : value
+            : key === "times"
+              ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
+                momentsTyped(value, checked.read?.stay)
+              : value
       }
       compact={{
         value: "strength",

@@ -551,6 +551,8 @@ export default {
     device: {
       permission: "No tienes permiso para hacer eso.",
       passGone: "Esa ronda ya no está. Es posible que se haya eliminado.",
+      paperChanged: "Ese medicamento se cambió después de leer el papel.",
+      paperTwice: "Dos filas cambian ese medicamento. Desmarca una de ellas.",
       allergyGone: "Esa alergia ya no está. Es posible que se haya eliminado.",
       doseInvalid: "La dosis no es válida",
       aDoseInvalid: "Una dosis no es válida",

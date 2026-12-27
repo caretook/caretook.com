@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { homeRows, scoreHome } from "./paperScore";
-import { PAPER_DRUGS, PAPERS } from "./papers.fixture";
+import { h, p, paper, PAPER_DRUGS, PAPERS, title } from "./papers.fixture";
 import { PAPERS_REACH, REACH_DRUGS } from "./papersReach.fixture";
 import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
@@ -73,6 +73,41 @@ describe("a paper's medicines for home", () => {
       ({ reading }) => reading.values.name === "Atorvastatin",
     );
     expect(row).toMatchObject({ doubt: "unsure", reading: { values: { said: "continue" } } });
+  });
+
+  it("keeps a medicine the paper stops beside another form of it that it starts, in either order", () => {
+    const read = (...blocks: Parameters<typeof paper>[0][number]) =>
+      homeRows(
+        { ...PAPERS[0]!, lines: paper([[title("Discharge Instructions"), ...blocks]]) },
+        PAPER_LISTS,
+      ).map(({ doubt, reading: { values } }) => [
+        values.nameRead ?? values.name,
+        values.strength,
+        values.said,
+        !doubt,
+      ]);
+    const stop = [h("STOP taking these medicines"), p("metoprolol tartrate 25 mg tablet")];
+    const start = [
+      h("START taking these medicines"),
+      p("metoprolol succinate ER 50 mg tablet, take 1 tablet once daily"),
+    ];
+    for (const blocks of [
+      [...stop, ...start],
+      [...start, ...stop],
+    ]) {
+      const rows = read(...blocks);
+      expect(rows.map(([, strength, said, sure]) => [strength, said, sure]).sort()).toEqual([
+        ["25 mg", "stop", false],
+        ["50 mg", "new", false],
+      ]);
+    }
+    const dose = read(
+      h("STOP taking these medicines"),
+      p("lisinopril 10 mg tablet"),
+      h("START taking these medicines"),
+      p("lisinopril 20 mg tablet, take 1 tablet once daily"),
+    );
+    expect(dose).toEqual([["Lisinopril", "20 mg", "change", false]]);
   });
 
   it("never turns words that say not to into directions", () => {

@@ -13,6 +13,7 @@ import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
+import { madeUpPdf } from "../../../test/madeUpPdf";
 
 // The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
 // or a change waits for, a time the paper leaves out, the hospital's tag, and what each Save writes. What a
@@ -22,10 +23,15 @@ import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 const LISINOPRIL = fx.medication({ name: "Lisinopril", strength: "10 mg" });
 const FUROSEMIDE = fx.medication({ name: "Furosemide", strength: "20 mg" });
 
-const open = async (role: GroupRole = "owner", more: readonly ReturnType<typeof fx.medication>[] = []) =>
+const open = async (
+  role: GroupRole = "owner",
+  more: readonly ReturnType<typeof fx.medication>[] = [],
+  /** The moment the paper is being added on, as a past day's "+" gives it. */
+  at?: string,
+) =>
   renderWithDevice({
     route: [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }],
-    url: appUrls.newEntry(TEST_GROUP.id, "paperwork"),
+    url: `${appUrls.newEntry(TEST_GROUP.id, "paperwork")}${at ? `&at=${at}` : ""}`,
     role,
     connected: false,
     fixtures: [[LISINOPRIL, FUROSEMIDE, ...more]],
@@ -41,6 +47,23 @@ const pick = async (how: "pdf" | "photos", files: File[], within: ParentNode = d
 };
 const pdf = (pages?: readonly number[]) =>
   new File([madeUpPaperPdf("DischargeTable", pages)], "discharge.pdf", { type: "application/pdf" });
+/** A paper that prints no day at all, with one medicine given twice at a time alone. */
+const noDay = () =>
+  new File(
+    [
+      madeUpPdf([
+        [
+          "Discharge Instructions",
+          "Medications",
+          "Metoprolol 25 mg tablet - 1 tablet twice a day",
+          "Medications given during your stay",
+          "ketorolac 30 mg IV 9:15 PM, 11:15 PM",
+        ].map((text, i) => ({ x: 40, top: 40 + i * 30, text })),
+      ]),
+    ],
+    "undated.pdf",
+    { type: "application/pdf" },
+  );
 const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
 const row = async (name: string, group?: string) =>
   found(() =>
@@ -179,6 +202,31 @@ describe("a paper's check", () => {
     await save();
     expect(await doses(device)).toHaveLength(7);
     expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  });
+
+  test("a paper that prints no day opens on the day it was added on, and its times wait for their days", async () => {
+    const device = await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    const given = await row("Ketorolac", GIVEN);
+    expect(postedDay("paper-day")).toBe("2026-12-14");
+    await userEvent.click(page.elementLocator(await found(() => given.querySelector("[data-scan-rest]"))));
+    const box = async () =>
+      page.elementLocator(await found(() => document.querySelector('[data-scan-box="times"]')));
+    const done = async () =>
+      userEvent.click(
+        page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+      );
+    // Looked at and left without its days, it still logs nothing: it stays for a look.
+    await done();
+    expect(await ticked("Ketorolac", GIVEN)).toBe(false);
+    const again = await row("Ketorolac", GIVEN);
+    if (!document.querySelector("[data-scan-open]"))
+      await userEvent.click(page.elementLocator(await found(() => again.querySelector("[data-scan-rest]"))));
+    await userEvent.fill(await box(), "12/13/2026 9:15 PM, 12/13/2026 11:15 PM");
+    await done();
+    await expect.poll(() => ticked("Ketorolac", GIVEN)).toBe(true);
+    await save();
+    expect(await doses(device)).toHaveLength(2);
   });
 
   test("two medicines of one name: the row waits until the person says which it means", async () => {
