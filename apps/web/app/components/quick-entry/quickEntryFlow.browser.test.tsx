@@ -209,11 +209,16 @@ describe("one sitting, from the scan to its Undo", () => {
     expect((await medicines()).length).toBe(before.medicines);
     expect((await labs()).length).toBe(before.labs);
 
-    // The walk, newest first: the report has no day, so nothing ticks and Add waits.
+    // The walk, newest first: the report has no day, so its button goes to the day and nothing is saved.
     await checkAll();
     await expect.poll(() => review()?.textContent).toContain("1 of 2");
-    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     expect(postedDay("scan-day") ?? "").toBe("");
+    const lead = await found(() => review()?.querySelector<HTMLElement>("[data-scan-save]"));
+    expect(lead.textContent).toBe("1 to check");
+    await userEvent.click(page.elementLocator(lead));
+    await expect.poll(() => !!document.activeElement?.closest("[data-scan-day]")).toBe(true);
+    expect((await labs()).length).toBe(before.labs);
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     // The day changed again before Add: the last one picked is the one saved.

@@ -1,9 +1,11 @@
 import type { ReactNode, RefObject } from "react";
+import type { RowPiece } from "./useRowStrips";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { PhotoFull } from "./PhotoFull";
 import { LINE, TAP } from "./reviewParts";
 
 /**
@@ -28,11 +30,9 @@ export type StripAsk = {
   printed?: string;
   /** Over those words: what they were read off ("From the label:"). */
   from?: string;
-  /**
-   * The words stand quoted: `kept`, in a place that keeps its size as the picture that may come takes it, or
-   * `words`, where there is no photo to cut one from.
-   */
-  quoted?: "kept" | "words";
+  /** One of a page's rows: the words stand quoted, or as `piece` shows them in the photo. */
+  quoted?: true;
+  piece?: RowPiece;
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
@@ -51,6 +51,9 @@ export const NUMBER = "text-end text-[1.625rem] font-semibold tabular-nums";
 /** That line as one button, as wide as the card's others. */
 export const NUMBER_TAP =
   "rounded-field motion-colors hover:bg-base-300 flex min-h-13 w-full items-center gap-2 pe-1 text-start";
+
+/** A question's own buttons, never the one on its strip that opens the photo. */
+export const ANSWERS = "button:not(:disabled):not([data-scan-enlarge])";
 
 /** Room round the box in use, for its ring, in pixels. */
 const RING = 8;
@@ -107,39 +110,74 @@ export function useAddress(picture: Blob | undefined) {
   return address;
 }
 
+/** Printed words as their photo shows them, at a size to read: a tap opens the whole photo at that line. */
+export function PieceImage({ piece, printed }: { piece: RowPiece; printed: string }) {
+  const t = useText(scanText);
+  const address = useAddress(piece.picture);
+  const [full, setFull] = useState(false);
+  const photo = useAddress(full ? piece.photo : undefined);
+  return (
+    <>
+      {address && (
+        <button
+          type="button"
+          className="block min-h-11 w-full cursor-zoom-in"
+          aria-label={`${t("review.enlarge")}: ${printed}`}
+          data-scan-enlarge=""
+          onClick={() => setFull(true)}
+        >
+          <img src={address} alt="" className="max-w-full" style={{ width: piece.wide }} data-scan-piece="" />
+        </button>
+      )}
+      {full && photo && (
+        <PhotoFull
+          url={photo}
+          alt={printed}
+          close={t("review.closePhoto")}
+          at={piece.at}
+          onClose={() => setFull(false)}
+        />
+      )}
+    </>
+  );
+}
+
 /**
- * The printed words a value was read from, quoted, or the piece of the photo that shows them. `kept`: it has the
- * piece's height from the start, so nothing moves when that comes.
+ * The printed words a value was read from, quoted, or the piece of the photo that shows them. Found there, it has
+ * the piece's size from the start, so nothing moves when that comes.
  */
 export function PrintedPiece({
   ref,
   printed,
-  address,
-  kept,
+  piece,
 }: {
   ref?: RefObject<HTMLDivElement | null>;
   printed: string;
-  /** The piece, as `useAddress` gives it. */
-  address?: string;
-  kept: boolean;
+  piece?: RowPiece;
 }) {
   const t = useText(scanText);
+  const cut = !!piece?.picture;
   return (
-    <div ref={ref} data-scan-strip={address ? "picture" : "words"}>
-      <div
-        // Kept: a row's height, and the caption's under it, whichever of the two stands there.
-        className={`rounded-field border-base-300 bg-base-100 relative grid items-center overflow-hidden border px-3 ${kept ? "min-h-16 py-4.5" : "min-h-11 py-2"}`}
-      >
-        <blockquote
-          className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
-        >
-          {t("review.quoted", { text: printed })}
-        </blockquote>
-        {address && (
-          <figure className="bg-base-100 absolute inset-0 flex flex-col">
-            <img src={address} alt={printed} className="min-h-0 w-full grow object-contain" />
-            <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
-          </figure>
+    <div ref={ref} data-scan-strip={cut ? "picture" : "words"}>
+      <div className="rounded-field border-base-300 bg-base-100 overflow-hidden border px-2 py-1">
+        <div className="grid min-h-11 grid-cols-[minmax(0,1fr)] items-center *:[grid-area:1/1]">
+          {piece && (
+            <div
+              aria-hidden="true"
+              className="max-w-full"
+              style={{ width: piece.wide, aspectRatio: piece.ratio }}
+            />
+          )}
+          {cut ? (
+            <PieceImage piece={piece} printed={printed} />
+          ) : (
+            <blockquote className="px-1 text-sm font-medium wrap-anywhere whitespace-pre-line">
+              {t("review.quoted", { text: printed })}
+            </blockquote>
+          )}
+        </div>
+        {piece && (
+          <p className={`text-muted text-end text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
         )}
       </div>
     </div>
@@ -225,8 +263,12 @@ export function StripQuestion({
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    (open ? root : line).current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    (open ? root : line).current?.querySelector<HTMLElement>(ANSWERS)?.focus({ preventScroll: true });
   }, [open]);
+  // An answer that left the question as it stood (it opened a box of its caller's) moves no focus when it folds later.
+  useEffect(() => {
+    moved.current = false;
+  });
   /** One of a page's rows: others may stand open too, so its box takes neither the focus nor the view by itself. */
   const quoted = !!asked.quoted;
   // The row stays in view over the keys while the person types what it says.
@@ -327,11 +369,11 @@ export function StripQuestion({
     <section
       ref={root}
       aria-labelledby={`scan-ask-${name}`}
-      // Closer while typing over a row's piece: the box and its buttons stay clear of a small phone's keys.
+      // A page's rows ask in a closer card: several are in view, and the box stays clear of a small phone's keys.
       className={
         above
           ? "space-y-2 py-2"
-          : `bg-base-200 rounded-box p-4 ${typing && asked.quoted ? "space-y-2" : "space-y-3"}`
+          : `bg-base-200 rounded-box ${asked.quoted ? "space-y-2 p-3" : "space-y-3 p-4"}`
       }
       data-scan-ask={name}
     >
@@ -350,7 +392,7 @@ export function StripQuestion({
         )}
       </h3>
       {asked.quoted && asked.printed && (
-        <PrintedPiece ref={row} printed={asked.printed} address={address} kept={asked.quoted === "kept"} />
+        <PrintedPiece ref={row} printed={asked.printed} piece={asked.piece} />
       )}
       {!asked.quoted && (asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>

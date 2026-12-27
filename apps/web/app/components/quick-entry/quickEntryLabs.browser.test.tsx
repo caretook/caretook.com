@@ -129,24 +129,29 @@ describe("a lab report in Jot", () => {
     // A birth date is nobody's day of results.
     ["only a birth date", `Patient: Avery Samplewood\nDOB: 03/14/1948\n${TABLE}`],
   ])(
-    "a report with %s is never saved on a day nobody chose: nothing ticks and Add waits until the day is picked",
+    "a report with %s is never saved on a day nobody chose: the button goes to the day, and nothing is added until it is picked",
     async (_, text) => {
       const { entries } = await open();
       const before = (await entries("labResults")).length;
       await paste(text);
       await expect.poll(lines).toEqual(["labResults"]);
       await check();
-      await expect.poll(ticks).toEqual(["unticked", "unticked"]);
-      // No day yet, not even today's, and nothing to add.
+      await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+      // No day yet, not even today's, and no Add.
       expect(postedDay("scan-day") ?? "").toBe("");
       expect(
         [...(review()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].filter(
           (one) => /^Add/.test(one.textContent) && !one.disabled,
         ),
       ).toEqual([]);
+      const lead = await found(() => review()?.querySelector<HTMLElement>("[data-scan-save]"));
+      expect(lead.textContent).toBe("1 to check");
+      await userEvent.click(page.elementLocator(lead));
+      await expect.poll(() => !!document.activeElement?.closest("[data-scan-day]")).toBe(true);
+      expect(await entries("labResults")).toHaveLength(before);
       await typeDay("scan-day", "2026-03-04");
       await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
-      // The day was each row's only doubt: picked, they tick.
+      // The day was each row's only doubt: picked, they can be added.
       await expect.poll(ticks).toEqual(["ticked", "ticked"]);
       await userEvent.click(await inReview(/^Add 2 results$/));
       await expect.poll(lines).toEqual(["added"]);

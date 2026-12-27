@@ -2,6 +2,7 @@ import type { ScanBox, ScanLine } from "@caretook/data/domain";
 import type { ScanPicture } from "./scanFound";
 
 import { lettersApart, scanTokens } from "@caretook/data/domain";
+import { fitWithin, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
 import { errorKind } from "./barcode";
 import { drawn } from "./displayPicture";
 import { lettersOf } from "./rowAsks";
@@ -248,29 +249,97 @@ const parted = (image: ImageBitmap, box: ScanBox, tilt: number): Piece[] => {
   });
 };
 
+/** A printed line with its room is drawn this high at most, in a screen's own pixels: larger than the text round it. */
+const LINE_HIGH = 36;
+
+/**
+ * Where a question's printed words stand in their photo, known before anything is cut. `ratio` and `wide`: the
+ * strip's shape and its width on screen where there is room, so its place is kept and no answer moves when it
+ * comes. `at`: the part of the photo they take, in the read picture's pixels.
+ */
+export type PrintedPlace = { ratio: number; wide: number; at: ScanBox };
+
+/** The rows of some printed words as the photo shows them; null where one isn't found. */
+const rowsIn = (lines: readonly ScanLine[], printed: string): PrintedRow[] | null => {
+  const rows = printed.split("\n").filter((row) => row.trim());
+  const at = rows.flatMap((row) => findPieces(lines, row) ?? []);
+  return rows.length && at.length === rows.length ? at : null;
+};
+
+/** The place of some printed words, or null where they aren't all found. */
+export function placeOf(lines: readonly ScanLine[], printed: string): PrintedPlace | null {
+  const rows = rowsIn(lines, printed);
+  if (!rows) return null;
+  const { width, height, room } = layOut(
+    rows.map(({ pieces, tilt }) => ({
+      tilt,
+      pieces: pieces.flatMap((box) => {
+        const parts = Math.ceil(box.width / (box.height * LONGEST));
+        return Array.from({ length: parts }, () => ({ ...box, width: box.width / parts }));
+      }),
+    })),
+  );
+  const boxes = rows.flatMap(({ pieces }) => pieces);
+  const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
+  const at = {
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  };
+  // `room` is a fifth of the tallest piece, twice round it: seven of them are a line.
+  return { ratio: width / height, wide: Math.round((width * LINE_HIGH) / (7 * room)), at };
+}
+
+/** How many of a photo's own pixels one of the read picture's is: that one was drawn from it, at most 2,000 px. */
+export const readScale = ({ width, height }: { width: number; height: number }) =>
+  width / fitWithin(width, height, PHOTO_MAX_SIDE).width;
+
+/** The photo as taken, decoded; the copy it was read from where the page can't read that one (a HEIC on Android). */
+const largest = async ({ photo, original }: ScanPicture) => {
+  const open = (blob: Blob) => createImageBitmap(blob, { imageOrientation: "from-image" });
+  if (original)
+    try {
+      return { image: await open(original), from: original };
+    } catch (error) {
+      console.warn("A photo as taken wasn't opened; its rows are cut from the copy", errorKind(error));
+    }
+  return { image: await open(photo), from: photo };
+};
+
 /**
  * The printed words of a page's questions, each cut out of the photo they were read from. `wanted`: by question, its
- * printed row or rows. One whose rows aren't all found has none, and nothing here throws: the words stand then.
+ * printed row or rows. One whose rows aren't all found has none, and nothing here throws: the words stand then. Cut from
+ * the photo as taken, decoded once for all of them and let go at once, as its reading did. `from`: the photo used.
  */
 export async function cutPrinted(
-  { photo, lines }: ScanPicture,
+  picture: ScanPicture,
   wanted: Partial<Record<string, string>>,
-): Promise<RowStrips> {
+): Promise<{ strips: RowStrips; from: Blob }> {
   const strips: RowStrips = {};
+  let from = picture.photo;
   try {
     const found = Object.entries(wanted).flatMap(([name, printed = ""]) => {
-      const rows = printed.split("\n").filter((row) => row.trim());
-      const at = rows.flatMap((row) => findPieces(lines, row) ?? []);
-      return rows.length && at.length === rows.length ? [{ name, rows: at }] : [];
+      const rows = rowsIn(picture.lines, printed);
+      return rows ? [{ name, rows }] : [];
     });
-    if (!found.length) return strips;
-    const image = await createImageBitmap(photo, { imageOrientation: "from-image" });
+    if (!found.length) return { strips, from };
+    const opened = await largest(picture);
+    const { image } = opened;
+    from = opened.from;
     try {
+      const larger = readScale(image);
+      const inImage = ({ x, y, width, height }: ScanBox): ScanBox => ({
+        x: x * larger,
+        y: y * larger,
+        width: width * larger,
+        height: height * larger,
+      });
       for (const { name, rows } of found) {
         const { laid, room, width, height, scale } = layOut(
           rows.map(({ pieces, tilt }) => ({
             tilt,
-            pieces: pieces.flatMap((box) => parted(image, box, tilt)),
+            pieces: pieces.flatMap((box) => parted(image, inImage(box), tilt)),
           })),
         );
         const size = {
@@ -278,6 +347,7 @@ export async function cutPrinted(
           height: Math.max(1, Math.round(height * scale)),
         };
         strips[name] = drawn(size, (context) => {
+          context.imageSmoothingQuality = "high";
           context.scale(scale, scale);
           // The page's own paper behind the pieces: a spot right beside the first one.
           const { x, y } = laid[0]!.box;
@@ -305,7 +375,7 @@ export async function cutPrinted(
   } catch (error) {
     console.warn("A page's rows weren't cut out of its photo", errorKind(error));
   }
-  return strips;
+  return { strips, from };
 }
 
 /** Where a row is cut: its middle in the picture, its lean, and the cut's own size in the picture's pixels. */

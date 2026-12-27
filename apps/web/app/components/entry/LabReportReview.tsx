@@ -118,7 +118,7 @@ export function LabReportReview({
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
-    isHere: (values, rows = []) => (isHere(values, rows) ? "here" : false),
+    isHere: (values, rows) => (isHere(values, rows) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
     // Nor is a date that reads two ways: its question is answered over its rows.
@@ -130,14 +130,16 @@ export function LabReportReview({
     same: ({ name, day, dayAsked, dayApart }) =>
       name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? dayApart ?? ""}` : "",
   };
-  const count = found.length;
-  const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
+  // A line that is only offered (`missed`) is no result of the page's: nothing said of the page counts it.
+  const read = found.filter(({ doubt }) => doubt !== "missed");
+  const count = read.length;
+  const days = [...new Set(read.flatMap(({ reading }) => reading.values.day ?? []))];
   // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's, Jot's too, is
   // picked in the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as
   // they are.
   // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
   const fresh = isNew && !results.length;
-  const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
+  const dayless = read.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
   // A date printed that reads two ways is asked over its own rows, as a date of its own: the two days it may
   // be are offered there, and the page's day is asked only for rows with no such date.
   const asked = new Set(dayless.flatMap((row) => (asksDay(row) ? [row.reading.values.dayAsked] : [])));
@@ -146,7 +148,7 @@ export function LabReportReview({
   // Rows whose own dates can't be read are several days': one pick for the page is none of theirs (`dayApart`).
   const waiting = unasked.filter(({ reading }) => !reading.values.dayApart).length;
   const pickDay = (waiting > 0 || (!days.length && !asked.size && !undated)) && fresh;
-  const offered = offeredDay(found, asked.size > 0);
+  const offered = offeredDay(read, asked.size > 0);
   // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
   // stored one they are a date of their own, the entry's by a tick.
   const apart = pickDay && days.length > 0;
@@ -160,10 +162,10 @@ export function LabReportReview({
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = into?.day ?? today;
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const where = found.every(({ reading }) =>
+  const where = read.every(({ reading }) =>
     isHere(
       reading.values,
-      found.map((row) => row.reading),
+      read.map((row) => row.reading),
     ),
   )
     ? said("labs.leadHere", { count })
@@ -221,14 +223,30 @@ export function LabReportReview({
         mark: ({ flag }) =>
           (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : "",
         under: range,
+        short: ({ low, high, rangeText }) =>
+          rangeText ?? (low && high ? `${low}–${high}` : low ? `≥ ${low}` : high ? `≤ ${high}` : null),
       }}
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
       groups={{
         of: ({ day }) => day ?? "",
-        // A date that may be another report's carries the doubt's mark on each of its rows (`by`).
         title: (day) => (day ? dayWord(day) : said("labs.noDay")),
         by: "day",
         count: (count) => said("labs.count", { count }),
+        // A day read whole that nobody proved: right for all of them, or another for all. Where the page has more
+        // than one, it says which tests are meant while those are few.
+        confirm: (day, rows, alone) => ({
+          ask: said("labs.askDayAll", { count: rows.length, day: dayWord(day) }),
+          label: said("labs.dayLabel"),
+          yes: said("labs.dayYes"),
+          other: said("labs.dayOther"),
+          ...(!alone &&
+            rows.length <= 3 && {
+              title: rows
+                .map(({ name }) => name ?? "")
+                .filter(Boolean)
+                .join(", "),
+            }),
+        }),
         // Which day a date that reads two ways is: the two it may be, the earlier first, each said in full.
         ask: ({ dayAsked }): ReviewQuestion | null => {
           const ways = dayReadings(dayAsked);
@@ -253,7 +271,7 @@ export function LabReportReview({
       rowQuestions={{
         of: (row) => labQuestions(row, marks, askWords),
         pictures: listed.pictures,
-        fold: true,
+        sections: true,
       }}
       words={{
         title: said("labs.found"),
