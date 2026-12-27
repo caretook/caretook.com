@@ -135,10 +135,9 @@ describe("a bottle's turn", () => {
     // The first one's strength never read: the second's isn't lent to it.
     const lent = scan();
     lent.see(...Array.from({ length: 5 }, () => look({ name: NAME.name })), second, second);
-    expect(lent.read().reading).toMatchObject({
-      values: { name: NAME.name, strength: "50 mg" },
-      doubt: expect.arrayContaining(["strength", "quantity"]),
-    });
+    const { values, doubt } = lent.read().reading;
+    expect(values).toMatchObject({ name: NAME.name, strength: "50 mg" });
+    expect(doubt).toEqual(expect.arrayContaining(["strength", "quantity"]));
   });
 
   it("decides a box with a barcode without asking, and gives a package no prescriber or pharmacy", () => {
