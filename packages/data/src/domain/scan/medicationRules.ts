@@ -156,12 +156,14 @@ const rulesOf = (W: ScanWords) => {
   );
   /** The days supply's word, cut or misread too ("SUPP", "SUPPIY", "SPLY"), or its letters alone ("DS"). */
   const SUPPLY = "(?:de\\s+)?(?:su[a-z]{1,12}|spl?y|tratamiento|terapia|therapy|d/?s)";
+  /** Behind a span of time, its supply or what is left of it ("DAYS LEFT: 7"). */
+  const SPAN_OF = `(?:${[SUPPLY, ...(W.refillLeft.length ? [any(W.refillLeft)] : [])].join("|")})`;
   const OF_OTHERS = `(?:${any(W.countedAlone)}|${any(W.howLongSpans)}|${any(W.quantity)}|${SUPPLY})\\b`;
   const SPAN = `${any(W.howLongSpans)}(?:['’]s)?`;
   /** A number of things or of time ("30 TABLETS", "24 HOURS", "9 AM"), and one behind its heading ("DAYS SUPPLY: 7", "TABS: 10"). */
   const NOT_REFILLS = new RegExp(
     `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.counted)}|${SPAN}(?:\\s+${SUPPLY})?|[ap]\\.?m)\\b|` +
-      `\\b(?:${SPAN}(?:\\s+${SUPPLY})?|${SUPPLY})\\b[\\s.:;#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
+      `\\b(?:${SPAN}(?:\\s+${SPAN_OF})?|${SUPPLY})\\b[\\s.:;#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
     "gi",
   );
   /** The refills' heading with the number right after it, a few words of its own between ("REFILLS ALLOWED: 3"). */
@@ -175,7 +177,7 @@ const rulesOf = (W: ScanWords) => {
     "i",
   );
   const THINGS_NEXT = new RegExp(`^\\s*(?:${any(W.countedAlone)}|${any(W.counted)})\\b`, "i");
-  const SPAN_NEXT = new RegExp(`^\\s*${SPAN}\\b(\\s+${SUPPLY}\\b)?`, "i");
+  const SPAN_NEXT = new RegExp(`^\\s*${SPAN}\\b(\\s+${SPAN_OF}\\b)?`, "i");
   /** The days supply's own number, or its colon: never an hour, a phone, or another count. */
   const SUPPLY_COUNT = new RegExp(
     `^\\W*\\d{1,3}(?![\\d/-]|\\W{0,2}\\d{3})(?!\\s*(?:${SPAN}|${any(W.countedAlone)}|[ap]\\.?m|${REFILL_WORD})\\b)|^\\s*[.;]?\\s*[:;=]`,
@@ -199,6 +201,22 @@ const rulesOf = (W: ScanWords) => {
       if (SUPPLY_COUNT.test(rest.slice(span[0].length))) return [{ end, loose: counted && !colon }];
       return !counted && span[1] && colon ? [{ end, loose: true }] : [];
     });
+  /** The refills' word with one more of its count, no sentence's ("REFILLS AUTH 2", never "REFILL EVERY 7"). */
+  const COUNT_WORD =
+    /^\S+[\s(]+(?:aut\p{L}*|allow\p{L}*|avail\p{L}*|rem\p{L}*|left|rest\p{L}*|disp\p{L}*)\P{L}+$/iu;
+  /**
+   * The numbers right after the refills' word that were taken for a count of things or of time, and may yet be the
+   * refills': few enough, and no supply's word behind them ("REFILLS: 2 DAY SVPPLY 7", "5 REFILLS: 2 UNIT 5").
+   */
+  const refillsPassed = (text: string) => {
+    const own = new Set(refillsOwn(text).map(({ end }) => end));
+    return [...text.matchAll(REFILLS_HEAD)].flatMap((match) => {
+      const end = match.index + match[0].length;
+      const beside = /[:;#=]/.test(match[1]!) || !/\s\p{L}/u.test(match[0]) || COUNT_WORD.test(match[0]);
+      const supply = COUNT_BEFORE.test(text.slice(0, match.index)) && SPAN_NEXT.exec(text.slice(end))?.[1];
+      return !own.has(end) && beside && !supply && Number(match[2]) <= MOST_REFILLS ? [Number(match[2])] : [];
+    });
+  };
   const putOut = (text: string, other: RegExp) => text.replace(other, (said) => "|".repeat(said.length));
   /** A row with its quantity and dates put out, letter for letter, and a zero in a number read as the letter O. */
   const noQuantity = (line: string) => putOut(putOut(zeroed(line), ITS_QUANTITY), DATE);
@@ -235,12 +253,29 @@ const rulesOf = (W: ScanWords) => {
   };
   /** The count a row says of refills, as printed. */
   const refillsSaid = (line: string) => refillsMatch(line)?.[1];
+  const TO_LAST_REFILL = new RegExp(`^.*\\b${REFILL_WORD}\\b`, "i");
+  /** "2 OF 5 REFILLS", where no word says the two are left: they may be the ones used. */
+  const N_OF_M = new RegExp(`${N_OF}\\d{1,2}\\s+(?:${any(W.refillMore)}\\s+)?${REFILL_WORD}\\b`, "i");
+  /**
+   * Whether a row's count is only near the refills' word: another number stood between the two and was put out
+   * ("REFILLS: 2 DAY SVPPLY 7", "REFILLS OPEN 7 DAYS 8AM-9PM"), or nothing says which of two it is.
+   */
+  const refillsFar = (line: string) => {
+    const text = ofRefills(line);
+    if (N_OF_M.test(text) && !SAYS_LEFT.test(text)) return true;
+    const said = refillsMatch(line);
+    if (!said) return false;
+    const count = /^\d/.test(said[1]!) ? Number(said[1]) : 0;
+    if (refillsPassed(noQuantity(line)).some((passed) => passed !== count)) return true;
+    if (!/^\d/.test(said[1]!) || REFILLS_BEFORE.exec(text)?.[1] === said[1]) return false;
+    return said[0].replace(TO_LAST_REFILL, "").includes("|");
+  };
   /**
    * Whether one row says two counts that differ, what was allowed and what is left, or "NO REFILLS: 3"; or one that
    * may be the days supply.
    */
   const refillsTwice = (line: string) => {
-    if (refillsOwn(noQuantity(line)).some(({ loose }) => loose)) return true;
+    if (refillsFar(line) || refillsOwn(noQuantity(line)).some(({ loose }) => loose)) return true;
     const text = ofRefills(line);
     const [left, first] = [refillsSaid(line), REFILLS_AFTER.exec(text)?.[1]];
     if (!left || !first || !/^\d/.test(first)) return false;
@@ -1249,7 +1284,7 @@ const rulesOf = (W: ScanWords) => {
         ? [QUANTITY, QUANTITY_OF].map((pattern) => pattern.exec(zeroed(text))).find((found) => found?.[1])
         : refillsMatch(text);
     const count = match?.[1];
-    if (!match || !count || !/^\d+$/.test(count)) return null;
+    if (!match || !count || !/^\d+(?:[.,]\d+)?$/.test(count)) return null;
     return { count, at: match.index + match[0].lastIndexOf(count) };
   };
   /** What may stand against a count's number: what is counted, or a measure. */
