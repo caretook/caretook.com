@@ -75,6 +75,9 @@ describe("scheduleFrom", () => {
     ["Inhale 2 puffs every 4 hours as needed", { type: "asNeeded", minMinutes: 240 }],
     ["Take 1 capsule by mouth every 12 hours", every(720)],
     ["Take 1 capsule by mouth every 12 hours for infection", every(720)],
+    ["Take 1 capsule by mouth every 6 hours for chest infection", every(360)],
+    ["Take 1 tablet daily for fluid retention", at("08:00")],
+    ["Take 1 tablet at bedtime for insomnia", at("21:00")],
     ["Swallow 1 capsule whole once daily", at("08:00")],
     // A long word a letter off or a letter short is its plain word.
     ["Take 1 tablat by mouth once daily", at("08:00")],
@@ -147,9 +150,15 @@ describe("scheduleFrom", () => {
     "Take 1 tablet every 4 hours for breakthrough pain",
     "Take 1 tablet every 6 hours for pain",
     "Take 1 capsule every 8 hours for severe nausea",
-    ...["sore throat", "chest tightness", "trouble breathing", "allergies", "insomnia", "fevers"].map(
-      (what) => `Take 1 tablet every 4 hours for ${what}`,
-    ),
+    ...[
+      "sore throat",
+      "chest tightness",
+      "trouble breathing",
+      "allergies",
+      "insomnia",
+      "fevers",
+      "low blood sugar",
+    ].map((what) => `Take 1 tablet every 4 hours for ${what}`),
     // Only a known reason is one: any other word may be a limit.
     ...[
       "blood pressure greater than",
@@ -353,6 +362,67 @@ describe("the group's med times", () => {
       expect(given("Take 1 tablet with supper", [late]), late[0]).toBeNull();
   });
 
+  it("asks about the group's own bedtime at another hour, and never takes the evening for it", () => {
+    for (const slots of [
+      [MORNING, ["Evening", "20:00"], ["Bedtime", "02:00"]],
+      [MORNING, ["Dinner", "20:30"], ["Bedtime", "01:30"]],
+      [MORNING, ["Snack", "17:00"], ["Bedtime", "03:00"]],
+    ] as const)
+      for (const words of BED_WORDS)
+        expect(given(`Take 1 tablet ${words}`, slots), words).toEqual(["Bedtime", "?"]);
+    const shift = [
+      ["Breakfast", "16:00"],
+      ["Dinner", "23:00"],
+      ["Bedtime", "08:00"],
+    ] as const;
+    expect(given("Take 1 tablet at bedtime", shift)).toEqual(["Bedtime", "?"]);
+    expect(given("Take 1 tablet at night", shift)).toBeNull();
+  });
+
+  it("asks about an early evening for a night's dose, beside a morning one too", () => {
+    for (const evening of [["Evening", "17:00"], EVENING, ["Dinner", "17:30"]] as const)
+      expect(given("Take 1 tablet every morning and night", [MORNING, evening])).toEqual([
+        "Morning",
+        evening[0],
+        "?",
+      ]);
+  });
+
+  it("gives food the meal's own med time, not the one before it", () => {
+    const meals = [
+      ["Before breakfast", "07:00"],
+      ["Breakfast", "08:00"],
+      ["Before dinner", "17:30"],
+      ["Dinner", "18:00"],
+    ] as const;
+    for (const words of ["once daily with food", "daily with food", "in the morning with food", "daily"])
+      expect(given(`Take 1 tablet ${words}`, meals), words).toEqual(["Breakfast"]);
+    for (const words of ["twice daily with food", "twice daily with meals", "twice daily"])
+      expect(given(`Take 1 tablet ${words}`, meals), words).toEqual(["Breakfast", "Dinner"]);
+  });
+
+  it("asks about supper at an hour later than supper's", () => {
+    expect(given("Take 1 tablet with supper", [MORNING, ["Evening", "23:00"]])).toEqual(["Evening", "?"]);
+    expect(given("Take 1 tablet with supper", [MORNING, ["Cena", "22:00"]])).toEqual(["Cena"]);
+  });
+
+  it("knows AM and PM as names", () => {
+    const two = [
+      ["AM", "09:00"],
+      ["PM meds", "21:00"],
+    ] as const;
+    expect(given("Take 1 tablet twice daily", two)).toEqual(["AM", "PM meds"]);
+  });
+
+  it("spreads three meals over the day", () => {
+    const meals = [
+      ["Breakfast", "09:00"],
+      ["Lunch", "12:30"],
+      ["Dinner", "17:30"],
+    ] as const;
+    expect(given("Take 1 tablet three times daily", meals)).toEqual(["Breakfast", "Lunch", "Dinner"]);
+  });
+
   it("never gives supper bedtime's med time", () => {
     for (const bed of [BED, ["Bedtime", "20:00"], ["Night", "19:30"], ["HS", "18:30"]] as const)
       for (const words of [
@@ -412,8 +482,9 @@ describe("the group's med times", () => {
       ["Evening", "05:00"],
       ["Bedtime", "09:00"],
     ] as const;
-    for (const words of ["twice daily", "in the evening", "at bedtime", "once daily"])
+    for (const words of ["twice daily", "in the evening", "at night", "once daily"])
       expect(given(`Take 1 tablet ${words}`, nights), words).toBeNull();
+    expect(given("Take 1 tablet at bedtime", nights)).toEqual(["Bedtime", "?"]);
   });
 
   it("knows a late med time by any of its names, beside an evening or alone", () => {

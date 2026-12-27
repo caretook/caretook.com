@@ -108,10 +108,11 @@ const FOR_WHAT = /\bfor((?: [a-z]+){1,6})$/;
  */
 const LASTING: ReadonlySet<string> = new Set(
   (
-    "infection infections bacterial viral fungal urinary tract bladder kidney lung sinus blood pressure hypertension " +
-    "cholesterol lipids diabetes sugar glucose heart failure disease rhythm thyroid hypothyroidism seizure seizures " +
-    "epilepsy depression parkinsons parkinson dementia alzheimers glaucoma prostate osteoporosis arthritis anemia " +
-    "copd stroke clots clot prevention transplant rejection hiv tb high low chronic your the and or of"
+    "infection infections bacterial viral fungal urinary tract bladder overactive kidney lung sinus eye ear skin " +
+    "blood pressure hypertension cholesterol lipids diabetes heart failure disease rhythm atrial fibrillation afib " +
+    "thyroid hypothyroidism seizure seizures epilepsy depression memory parkinsons parkinson dementia alzheimers " +
+    "glaucoma prostate osteoporosis bone bones arthritis gout anemia copd stroke clots clot prevention protection " +
+    "transplant rejection hiv tb edema fluid retention high chronic your the and or of"
   ).split(" "),
 );
 /** What comes and goes: once or twice a day for one is as said, but every so many hours is when it is there. */
@@ -120,9 +121,10 @@ const COMES_AND_GOES: ReadonlySet<string> = new Set(
     "pain pains ache aches headache headaches migraine migraines nausea vomiting cough fever itch itching wheezing " +
     "shortness breath spasm spasms cramps cramping anxiety agitation congestion diarrhea constipation heartburn " +
     "indigestion reflux acid dizziness swelling allergy allergies asthma rash inflammation nerve muscle joint back " +
-    "chest stomach throat sore severe moderate mild breakthrough mood"
+    "chest stomach throat sore severe moderate mild breakthrough mood gerd insomnia restless legs low sugar glucose"
   ).split(" "),
 );
+const INFECTION = /^infections?$/;
 /** The words after "for" at the end, if any. */
 const reasonIn = (rest: string) => FOR_WHAT.exec(rest.trim())?.[1]?.trim().split(" ") ?? [];
 /** Words that limit a schedule, or count: a word as near to one of these is never taken for a plain one. */
@@ -171,14 +173,14 @@ const ROUND_MINUTES = 60;
 const TWO_APART = 8 * 60;
 const MORE_APART = 3 * 60;
 const MEALS_APART = 2 * 60;
-const LONGEST = 15 * 60;
+const LONGEST = 16 * 60;
 
 /** What a med time's own name says of its time of day, in the app's languages (its own Spanish evening is "Noche"). */
 const NAMED: readonly (readonly [RegExp, string])[] = [
   [/(?<!out of )\b(?:bed ?time|bed|nights?|night ?time|hs|sleep|acostarse|dormir)\b/, BEDTIME],
-  [/\b(?:evening|(?:supper|dinner)(?: ?time)?|cena|noche)\b/, EVENING],
+  [/^pm\b|\b(?:evening|(?:supper|dinner)(?: ?time)?|cena|noche)\b/, EVENING],
   [/\b(?:noon|midday|afternoon|lunch(?: ?time)?|mediodia|almuerzo|tarde)\b/, AFTERNOON],
-  [/\b(?:morning|breakfast|manana|desayuno)\b/, MORNING],
+  [/^am\b|\b(?:morning|breakfast|manana|desayuno)\b/, MORNING],
 ];
 const nameOf = ({ name }: SchedulePass) => foldSearchText(name ?? "");
 const namedTime = (pass: SchedulePass) => NAMED.find(([word]) => word.test(nameOf(pass)))?.[1];
@@ -205,6 +207,11 @@ const MEAL_NAMED: Record<string, RegExp> = {
   [AFTERNOON]: /^(?!.*\b(?:before|after|antes|despues)\b).*\b(?:lunch(?: ?time)?|almuerzo)\b/,
   [EVENING]: /^(?!.*\b(?:before|after|antes|despues)\b).*\b(?:(?:supper|dinner)(?: ?time)?|cena)\b/,
 };
+/** A med time before or after a meal: the last choice of those named for its part of the day. */
+const BESIDE_MEAL = /\b(?:before|after|antes|despues)\b/;
+const WITH_FOOD = /\bwith food\b/;
+/** Supper is hardly this late, whatever an evening med time's hour. */
+const SUPPER_UNTIL = "21:30";
 const NIGHT_SAID = /\b(?:at night|(?:every|each) night|nightly|and night)\b/;
 const BED_SAID = /\bbedtime\b/;
 
@@ -219,8 +226,19 @@ const isLate = (pass: SchedulePass) =>
 
 /** A med time that may be the one said, where none surely is. */
 type Near = { pass: SchedulePass; sure?: boolean };
-/** Bedtime in a group with none: its last med time of the evening, surely where that is late enough. */
-const nearBedtime = (own: readonly SchedulePass[]): Near | undefined => {
+/**
+ * Bedtime where none stands at a usual hour: the group's own by its name, to be checked (someone who works nights
+ * sleeps by day, so for "at night" only one at night), else the last med time of the evening, surely where that is
+ * late enough.
+ */
+const nearBedtime = (own: readonly SchedulePass[], night: boolean): Near | undefined => {
+  const beds = own
+    .filter((one) => namedTime(one) === BEDTIME)
+    .sort((a, b) => apart(a.time, BEDTIME) - apart(b.time, BEDTIME));
+  if (beds.length) {
+    const bed = beds.find(({ time }) => !night || time >= EVENING_FROM || time < NIGHT_UNTIL);
+    return bed && { pass: bed };
+  }
   const [pass] = own
     .filter(
       (one) => one.time >= EVENING_FROM && ![MORNING, AFTERNOON].some((time) => time === namedTime(one)),
@@ -267,8 +285,9 @@ const slotsFor = (
     // The meal's own med time first, then one named for the part of the day, then the nearest.
     const rank = (pass: SchedulePass) => {
       const isMeal = !!MEAL_NAMED[time]?.test(nameOf(pass));
-      if (isMeal) return atMeals ? 0 : 2;
-      return namedTime(pass) ? 1 : 3;
+      if (isMeal) return atMeals || WITH_FOOD.test(text) ? 0 : 2;
+      if (!namedTime(pass)) return 4;
+      return BESIDE_MEAL.test(nameOf(pass)) ? 3 : 1;
     };
     // As near on both sides: the later one, so bedtime isn't given early.
     const [pass] = own
@@ -280,16 +299,15 @@ const slotsFor = (
           minutesOf(b.time) - minutesOf(a.time),
       );
     // A med time at supper's hour with another name ("After work") may be no supper.
-    return pass && atMeals && time === EVENING && pass.name && rank(pass) === 3 ? undefined : pass;
+    const unsure = pass && atMeals && time === EVENING && !MEAL_NAMED[EVENING]!.test(nameOf(pass));
+    return unsure && ((pass.name && rank(pass) === 4) || pass.time > SUPPER_UNTIL) ? undefined : pass;
   };
   const chosen = times.map((said) => {
     // "At night" is the group's Night or Bedtime, else its evening where that is late enough.
     const night = NIGHT_SAID.test(text) && !BED_SAID.test(text) && said === times.at(-1);
-    const pass = night
-      ? (passFor(BEDTIME) ?? (said === EVENING ? passFor(EVENING) : undefined))
-      : passFor(said);
+    const pass = passFor(night ? BEDTIME : said);
     if (pass) return { slot: { passId: pass.id }, time: pass.time };
-    const near = night || said === BEDTIME ? nearBedtime(own) : nearTime(own, said, atMeals);
+    const near = night || said === BEDTIME ? nearBedtime(own, night) : nearTime(own, said, atMeals);
     if (near) return { slot: { passId: near.pass.id }, time: near.pass.time, near: !near.sure };
     const asks =
       said === EVENING || said === BEDTIME
@@ -352,7 +370,10 @@ export function proposedSchedule(
   if (every) {
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
     if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
-    if (!needed && reasonIn(without(EVERY)).some((word) => !LASTING.has(word))) return null;
+    // "For chest infection" lasts, whatever part of the body it names.
+    const reason = reasonIn(without(EVERY));
+    if (!needed && !reason.some((word) => INFECTION.test(word)) && reason.some((word) => !LASTING.has(word)))
+      return null;
     return {
       schedule: needed
         ? { type: "asNeeded", minMinutes: hours * 60 }
