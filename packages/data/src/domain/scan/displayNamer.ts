@@ -176,7 +176,7 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
     return { ...named, unsure: ["spo2", "heartRate"] };
-  if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, kept, named.values))
+  if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, named.values))
     return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
@@ -184,15 +184,17 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
 /**
  * The pairs in an answer, wherever they stand, several on one line too: two numbers with a slash between that are a
  * top and a bottom pressure ("135/85") and no day and month, a whole reading written in one. `fits` is false for one
- * outside the ranges a cuff's numbers must lie in ("65/38"): no date either, so it is never dropped as one (B-4187).
+ * outside the ranges a cuff's numbers must lie in ("65/38"), or the wrong way up ("85/135"): no date either, so it
+ * is never dropped as one (B-4187).
  */
 const pairsIn = (answer: string) =>
   answer.split(/\n+/).flatMap((line) =>
     [...line.matchAll(/(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/g)].flatMap(([found, ...parts]) => {
       const [top, bottom] = [whole(parts[0]), whole(parts[1])];
-      // Every month is 12 or under; a top pressure is always over the bottom one.
-      if (!(top > bottom && bottom > 12)) return [];
-      return [{ line, found, top, bottom, fits: inside(top, "systolic") && inside(bottom, "diastolic") }];
+      // Every month is 12 or under.
+      if (!(top > 12 && bottom > 12)) return [];
+      const fits = top > bottom && inside(top, "systolic") && inside(bottom, "diastolic");
+      return [{ line, found, top, bottom, fits }];
     }),
   );
 
@@ -200,8 +202,8 @@ const pairsIn = (answer: string) =>
  * A cuff's answer whose reading is one pair, with at most the pulse beside it (B-4186): the pair is the top and the
  * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). Nothing is
  * named, the number beside it least of all, by a pair outside the ranges, by one whose own line says it wasn't
- * read whole ("?", "cut off"), or where there are several: which is this reading's, nobody can say. Null for any
- * other answer, a memory's pair among them.
+ * read whole ("?", "cut off") or that it is a memory's, or where there are several: which is this reading's, nobody
+ * can say. Null for any other answer.
  */
 function namePair(text: string): Named | null {
   const [pair, second] = pairsIn(text);
@@ -209,11 +211,10 @@ function namePair(text: string): Named | null {
   const nothing: Named = { values: {}, several: [] };
   if (second) return nothing;
   const { line, found, top, bottom, fits: inRange } = pair;
-  if (MEMORY.test(line)) return null;
-  const partly = line.includes("?") || CUT_OFF.test(line);
-  const beside = rowsOf(text.replace(partly ? line : found, " ")).filter(reads);
+  const unfit = !inRange || line.includes("?") || CUT_OFF.test(line) || MEMORY.test(line);
+  const beside = rowsOf(text.replace(unfit ? line : found, " ")).filter((row) => reads(row) && !row.unread);
   if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
-  if (!inRange || partly) return nothing;
+  if (unfit) return nothing;
   const pulse = whole(beside[0]?.fraction ? undefined : beside[0]?.digits);
   return {
     values: {
@@ -227,15 +228,31 @@ function namePair(text: string): Named | null {
 }
 
 /**
- * The last word on a cuff's numbers, whichever rule named them: sure only where every digit the answer lists is one
- * of them. One left over (a second reading's row, a pair on one line, a number that fits no name) means the screen
- * held something nobody understood, so which numbers are this reading's is for the person to look at. A clock, a
- * date and a memory's row are no reading: they are not counted. On the kept cuffs (2026-12-26, 37) it marks both
- * that were sure and wrong, and three whole ones that were right.
+ * The last word on a cuff's numbers, whichever rule named them: sure only where every digit the answer holds is one
+ * of them, or in a line positively known for something else: a clock, a day and month, a memory's row. Any other
+ * digit left over (a second reading's row, a pair, a number half read or cut off, one that fits no name) means the
+ * screen held something nobody understood, so which numbers are this reading's is for the person to look at. On the
+ * kept cuffs (2026-12-26, 37) it marks both that were sure and wrong, and three whole ones that were right.
  */
-const isAccounted = (answer: string, kept: readonly Row[], values: Values) =>
-  !pairsIn(answer).length &&
-  kept.map((row) => row.digits).join("").length === Object.values(values).join("").length;
+const isAccounted = (answer: string, values: Values) => {
+  if (pairsIn(answer).length) return false;
+  const left = answer
+    .split(/\n+/)
+    .filter((line) => !MEMORY.test(line))
+    .join("\n")
+    .replace(/(?<!\d)\d{1,2} ?: ?\d{2}(?: ?: ?\d{2})?(?!\d)/g, " ")
+    .replace(/(?<!\d)\d{1,4}(?: ?[-/] ?\d{1,4}){1,2}(?!\d)/g, (said) => (isDate(said) ? " " : said));
+  return left.replace(/\D/g, "").length === Object.values(values).join("").length;
+};
+/** A month and a day in either order, and a year (two digits, or four) beside them or not. */
+const isDate = (said: string) => {
+  const parts = said.split(/[-/]/).map(Number);
+  const month = parts.findIndex((part) => part >= 1 && part <= 12);
+  const rest = parts.filter((_, at) => at !== month);
+  const day = rest.findIndex((part) => part >= 1 && part <= 31);
+  const year = rest.filter((_, at) => at !== day);
+  return month >= 0 && day >= 0 && year.every((part) => part < 100 || (part >= 2000 && part < 2100));
+};
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>
