@@ -35,6 +35,8 @@ type NamePart = {
   text: string;
   /** More of the name stands there than could be told. */
   cut: boolean;
+  /** A release left out of it that may be its own, or may be a doctor's title or the end of a person's name. */
+  loose: boolean;
 };
 
 export type LabelLists = {
@@ -1393,7 +1395,18 @@ const rulesOf = (W: ScanWords) => {
     }
     return null;
   };
-  const withoutTitle = (line: string) => line.slice(0, titleIn(line)?.at);
+  /**
+   * The row with Spanish's "la" blanked, which is no release: after "por" and its like, or before a feminine word of
+   * directions or a form ("POR LA BOCA", "LA TABLETA"). "LA CAPSULE" is the release.
+   */
+  const withoutArticle = (line: string) =>
+    line.replace(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])/giu, (said, at: number) => {
+      const before = words(line.slice(0, at)).at(-1) ?? "";
+      const after = words(line.slice(at + said.length))[0] ?? "";
+      const noun = /(?:a|as|ion|che|iel)$/.test(after) && (!!formOf(after) || DIRECTIONS_WORDS.has(after));
+      return noun || /^(?:por|en|bajo|sobre|con|de|a|toda)$/.test(before) ? "  " : said;
+    });
+  const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
 
   /**
    * What of a line may be the name: its words before the strength, but its form's, and the salt and release
@@ -1401,7 +1414,7 @@ const rulesOf = (W: ScanWords) => {
    */
   const nameOn = (row: string, matchName: LabelLists["matchName"]): NamePart => {
     const title = titleIn(row);
-    const line = row.slice(0, title?.at);
+    const line = withoutTitle(row);
     const found = strengthIn(line);
     const strength = found === "open" ? null : found;
     const plain = line.replace(NAME_LABEL, "");
@@ -1412,13 +1425,17 @@ const rulesOf = (W: ScanWords) => {
       : [];
     const strange = after.filter((word) => !isNamePart(word));
     // Among words that aren't a name's, a salt may be anything ("LOW SODIUM"), so the name can't be told.
-    const parts = strange.length ? after.filter(isRelease) : after;
+    // Past a word that is no name's, a release may be the end of a person's name ("JANE PARK ER").
+    const until = strange.length ? after.indexOf(strange[0]!) : after.length;
+    const parts = strange.length ? after.slice(0, until).filter(isRelease) : after;
+    const loose = !!title?.unsure || after.slice(until).some(isRelease);
     return {
       text: [...kept.map((word) => word.raw), ...parts.map((word) => word.toUpperCase())]
         .join(" ")
         .replace(/^[\s,;:-]+|[\s,;:-]+$/g, ""),
+      loose,
       cut:
-        !!title?.unsure ||
+        loose ||
         strange.some((word) => matchName(word)) ||
         (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
     };
@@ -2188,11 +2205,15 @@ const rulesOf = (W: ScanWords) => {
         })
       );
     };
-    // A "DR" that may be a doctor's title as much as a release: alone on its row, or before a word that may be a surname.
-    const titleRelease = (name: string) => {
-      if (!/\sDR\b/.test(name)) return rest.some((line) => isName(line) && !!titleIn(line)?.unsure);
-      const rows = rest.filter((line) => words(withoutTitle(line)).some((word) => word === "dr"));
-      return rows.length > 0 && rows.every((line) => words(line).length === 1);
+    // A release is the name's own only on a row that says something else of the medicine too. Alone on its row it may
+    // be a doctor's title, Spanish's article or the end of a name the camera cut ("PARK" and "ER"): asked about.
+    const looseRelease = (name: string) => {
+      const releases = words(name).filter(isRelease);
+      const own = (line: string, release: string) =>
+        words(nameOn(line, matchName).text).includes(release) && !words(line).every(isRelease);
+      return releases.length
+        ? releases.some((release) => !rest.some((line) => own(line, release)))
+        : rest.some((line) => isName(line) && nameOn(line, matchName).loose);
     };
     const placeUnder = (shop: string) =>
       restLines.some((row, i) => {
@@ -2346,7 +2367,7 @@ const rulesOf = (W: ScanWords) => {
         // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
         // comma, a date no word names, and one a label in Spanish may say day first.
         (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
-        (key === "name" && !!value && (stateRelease(value) || titleRelease(value))) ||
+        (key === "name" && !!value && (stateRelease(value) || looseRelease(value))) ||
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||

@@ -1760,6 +1760,34 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Omeprazole DR", false]);
   });
 
+  it("takes a release only from a row that says more of the medicine, and never Spanish's article", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA POR LA BOCA"],
+      ["LOSARTAN 50 MG POR LA"],
+      ["LOSARTAN 50 MG", "LA TABLETA"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Losartan", false]);
+    // Alone on its row it may be a piece of anything, and so may the end of a person's name.
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA"],
+      ["LISINOPRIL 10 MG TABLET", "ER"],
+      ["LISINOPRIL 10 MG TABLET JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    // The medicine's own row says it, or the row its name goes on to.
+    for (const rows of [
+      ["METOPROLOL ER 25 MG TABLET", "ER"],
+      ["METOPROLOL", "ER 25 MG TABLET"],
+      ["METOPROLOL 25 MG TABLET ER"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
+  });
+
   it("asks which date where a refill count's row and another row each give a past date no word names", () => {
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26", "7-02-26")).toContain("lastFilledOn");
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).not.toContain("lastFilledOn");
