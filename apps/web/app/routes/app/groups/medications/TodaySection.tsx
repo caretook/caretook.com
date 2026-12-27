@@ -48,7 +48,7 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
  * added today after its time, saying it starts tomorrow
  * (`firstDosesTomorrow`); under As needed, each as-needed
  * Med time as one group (`AsNeededPassGroup`, in the passes' order), then the
- * as-needed medications in none, each with today's count; and yesterday's missed doses on one line. Viewers see it
+ * as-needed medications in none, each with its count over the last 24 hours; and yesterday's missed doses on one line. Viewers see it
  * all without logging controls. With none of these it says nothing is
  * scheduled today, once the device has answered (`fresh`), never that all was
  * given: given doses stay listed. Every dose logged here offers Undo as a toast ("Tylenol logged ·

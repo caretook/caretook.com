@@ -278,7 +278,7 @@ describe("the weekly chart", () => {
       ],
       [`Evening · ${clockAs("20:00")}`, [["Metformin 500 mg", ["1 tablet"]]]],
       [clockAs("21:00"), [["Latanoprost 0.005%", ["1 drop in each eye"]]]],
-      ["As needed · write the time", [["Acetaminophen 500 mg", ["2 tablets", "Up to 4 a day"]]]],
+      ["As needed · write the time", [["Acetaminophen 500 mg", ["2 tablets", "Up to 4 in 24 hours"]]]],
     ]);
     expect(sheet.boxes).toBe(sheet.rows * 7);
     expect(sheet.asNeededLines).toBeGreaterThanOrEqual(2);

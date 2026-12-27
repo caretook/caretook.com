@@ -28,7 +28,7 @@ const clockAs = (time: string) => clockText(time, activeWords());
 
 // A double dose called out (B-606): a slot given twice reads "Given twice:
 // 9:55 and 9:58" beside a warning badge on Today's row, on its pass's card
-// (closed), and on the medication's page; an as-needed day past its maximum
+// (closed), and on the medication's page; an as-needed one past its maximum
 // says so with each time. Viewers see it too; a single dose shows nothing.
 // Which dose is extra is dueDoses.test.ts's. An as-needed gap still running
 // says when the next dose is allowed, and Log asks before a dose too soon.
@@ -155,15 +155,17 @@ describe("Today", () => {
     expect(unit.getBoundingClientRect().top).toBe(range(five, five + 1).getBoundingClientRect().top);
   });
 
-  test("an as-needed day past its maximum says so with each time", async () => {
+  test("an as-needed one past its maximum says so with each time", async () => {
     await openToday([ONDANSETRON, given(ONDANSETRON, -60), given(ONDANSETRON, -20)]);
     const row = await found(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`));
     await expect
       .poll(() => warnings(row))
-      .toEqual([`Given twice today (most 1 a day): ${clockAs(clockAt(-60))} and ${clockAs(clockAt(-20))}`]);
+      .toEqual([
+        `Given twice in the last 24 hours (most 1): ${clockAs(clockAt(-60))} and ${clockAs(clockAt(-20))}`,
+      ]);
   });
 
-  test("a single dose, and an as-needed day at its maximum, show no warning", async () => {
+  test("a single dose, and an as-needed one at its maximum, show no warning", async () => {
     await openToday([
       DONEPEZIL,
       ROUNDS,
@@ -182,7 +184,7 @@ describe("Today", () => {
       )
       .toBe("given");
     expect(TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent).toContain(
-      "1 of 1 today",
+      "1 of 1 in the last 24 hours",
     );
     expect(document.querySelector("[data-extra-dose]")).toBeNull();
   });
@@ -241,6 +243,36 @@ describe("the medication page", () => {
   });
 });
 
+describe("an as-needed maximum over 24 hours", () => {
+  // At most 1, given 20 hours ago: from 4 hours on, whatever the calendar day.
+  const doses = [given(ONDANSETRON, -20 * 60)];
+  const NEXT = new RegExp(`^Next dose from ${clockAs(clockAt(240))}( tomorrow)?$`);
+  const said = (root: Element | null | undefined) => ({
+    count: root?.querySelector("[data-as-needed-count]")?.textContent,
+    next: root?.querySelector("[data-as-needed-next]")?.textContent,
+  });
+  const HELD = { count: "1 of 1 in the last 24 hours", next: expect.stringMatching(NEXT) as string };
+
+  test("a dose from the day before still counts on Today, and Log asks first", async () => {
+    await openToday([ONDANSETRON, ...doses]);
+    const row = () => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`);
+    await expect.poll(() => said(row())).toEqual(HELD);
+    await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
+    await expect
+      .poll(() => OPEN_DIALOG()?.textContent ?? "")
+      .toContain("1 of 1 already given in the last 24");
+  });
+
+  test("the medication's page says the same count and time", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(ONDANSETRON.id),
+      fixtures: [RECIPIENT_HERE, ONDANSETRON, ...doses],
+    });
+    await expect.poll(() => said(document.querySelector("main [data-medication-extra-doses]"))).toEqual(HELD);
+  });
+});
+
 describe("an as-needed gap", () => {
   // Given at 9:00 with a 4-hour gap: the next dose is from 13:00.
   const NEXT = `Next dose from ${clockAs(clockAt(180))}`;
@@ -289,7 +321,7 @@ describe("an as-needed gap", () => {
 
   test("given five hours ago, no line, and Log doesn't ask", async () => {
     const device = await openToday([IBUPROFEN, given(IBUPROFEN, -300)]);
-    await expect.poll(() => row(IBUPROFEN)?.textContent).toContain("1 today");
+    await expect.poll(() => row(IBUPROFEN)?.textContent).toContain("1 in the last 24 hours");
     expect(nextLine(row(IBUPROFEN))).toBeNull();
     await userEvent.click(
       await found(() => row(IBUPROFEN)?.querySelector<HTMLElement>("[data-log-as-needed]")),
@@ -306,7 +338,7 @@ describe("an as-needed gap", () => {
 
   test("a medication without a gap shows no line and Log doesn't ask", async () => {
     const device = await openToday([LORATADINE, given(LORATADINE, -60)]);
-    await expect.poll(() => row(LORATADINE)?.textContent).toContain("1 today");
+    await expect.poll(() => row(LORATADINE)?.textContent).toContain("1 in the last 24 hours");
     expect(nextLine(row(LORATADINE))).toBeNull();
     await userEvent.click(
       await found(() => row(LORATADINE)?.querySelector<HTMLElement>("[data-log-as-needed]")),
@@ -333,7 +365,7 @@ describe("an as-needed gap", () => {
     expect(region.querySelector("[data-extra-dose]")).toBeNull();
   });
 
-  test("its page, given five hours ago, shows nothing", async () => {
+  test("its page, given five hours ago, counts it and names no next dose", async () => {
     const device = await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(IBUPROFEN.id),
@@ -341,6 +373,7 @@ describe("an as-needed gap", () => {
     });
     await found(() => document.querySelector("main [data-medication-history]"));
     await device.settle();
-    expect(PAGE()).toBeNull();
+    expect((await found(PAGE)).querySelector("[data-as-needed-count]")?.textContent).toMatch(/^1 /);
+    expect(nextLine(PAGE())).toBeNull();
   });
 });

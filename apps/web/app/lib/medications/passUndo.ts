@@ -16,8 +16,10 @@
 // clock; web:unit tests it.
 
 import type { Words } from "@caretook/data/i18n";
+import type { DoseSlot, DoseStatus, SlotTap } from "@caretook/data/schema";
 import type { RecentAction, UndoResult } from "~/lib/app-shell/recentActions";
 
+import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import {
   dropAction,
@@ -168,6 +170,37 @@ export const doseUndoLabel = (
   status: "given" | "skipped" | "refused",
   words: Words = activeWords(),
 ) => words.of(medications)(`undo.${status}`, { medication: name });
+
+/** Which slot a tap was for when it isn't its card's own: "last night, 8:00 PM". */
+const otherDayWhen = (slot: Pick<DoseSlot, "day" | "time">, today: string, words: Words) =>
+  words.of(medications)(
+    slot.day === today ? "otherDay.today" : slot.day > today ? "otherDay.tomorrow" : "otherDay.lastNight",
+    { time: clockText(slot.time, words) },
+  );
+
+/** The Undo label of doses logged for another day's slot than their card's: "Tylenol logged for last night, 8:00 PM". */
+export const otherDayUndoLabel = (
+  name: string,
+  status: DoseStatus,
+  slot: Pick<DoseSlot, "day" | "time">,
+  today: string,
+  words: Words = activeWords(),
+) =>
+  words.of(medications)(`otherDay.${status}`, { medication: name, when: otherDayWhen(slot, today, words) });
+
+/** Why a tap logged nothing: the slot it's for is answered already, or it's too early for its card's. */
+export const tapRefusedText = (
+  tap: Exclude<SlotTap, { type: "log" }>,
+  slot: Pick<DoseSlot, "time" | "medication">,
+  today: string,
+  words: Words = activeWords(),
+) => {
+  const t = words.of(medications);
+  const medication = slot.medication.name;
+  return tap.type === "tooEarly"
+    ? t("otherDay.tooEarly", { medication, time: clockText(slot.time, words) })
+    : t(`otherDay.already.${tap.status}`, { medication, when: otherDayWhen(tap.slot, today, words) });
+};
 
 /** The round Undo is offered for in this group and place, or null (none, another group's or place's, or expired). */
 export function undoFor(

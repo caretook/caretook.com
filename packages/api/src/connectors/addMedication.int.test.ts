@@ -144,13 +144,13 @@ describe("add_medication", () => {
       schedule: { type: "asNeeded", maxPerDay: 4 },
     });
     expect(added.isError).toBeFalsy();
-    expect(added.structuredContent.schedule).toBe("As needed, up to 4 a day");
+    expect(added.structuredContent.schedule).toBe("As needed, up to 4 in 24 hours");
     const meds = (await callTool(handler, token, "list_medications")).structuredContent
       .medications as Listed[];
     expect(meds.find((m) => m.id === added.structuredContent.medicationId)).toMatchObject({
       type: "otc",
       maxPerDay: 4,
-      schedule: "As needed, up to 4 a day",
+      schedule: "As needed, up to 4 in 24 hours",
     });
   });
 
@@ -164,8 +164,8 @@ describe("add_medication", () => {
       schedule: { type: "asNeeded", maxPerDay: 4, minHoursBetween: 6 },
     });
     expect(added.isError).toBeFalsy();
-    expect(added.structuredContent.schedule).toBe("As needed, up to 4 a day, at least 6 hours apart");
-    expect(textOf(added)).toContain("Schedule: As needed, up to 4 a day, at least 6 hours apart");
+    expect(added.structuredContent.schedule).toBe("As needed, up to 4 in 24 hours, at least 6 hours apart");
+    expect(textOf(added)).toContain("Schedule: As needed, up to 4 in 24 hours, at least 6 hours apart");
     const [stored] = await w.medications();
     expect(stored?.schedule).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 360 });
   });

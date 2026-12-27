@@ -16,6 +16,7 @@ import type {
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
+import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
@@ -143,8 +144,8 @@ const slotLabels = (
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
- * up to 4 a day, at least 4 hours apart", "As needed, at least 1 hour apart",
- * "As needed, up to 4 a day", "As needed", "Schedule unknown". Passes read by name, in their order, then
+ * up to 4 in 24 hours, at least 4 hours apart", "As needed, at least 1 hour apart",
+ * "As needed, up to 4 in 24 hours", "As needed", "Schedule unknown". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
  * differs from `dose` (the medication's usual dose). In an interval pass it
  * reads as that alone: "Comfort, every 4 hours, from when given".
@@ -458,7 +459,7 @@ export const changeText = (
   return parts.length ? capitalized(parts.join("; ")) : say(words)("change.changed");
 };
 
-/** As needed with its limits, inside a sentence: "as needed (up to 4 a day, at least 4 hours apart)". */
+/** As needed with its limits, inside a sentence: "as needed (up to 4 in 24 hours, at least 4 hours apart)". */
 const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
   const t = say(words);
   if (minMinutes) {
@@ -477,7 +478,7 @@ const timingInChange = (timing: PassTiming, time: string, words: Words) => {
 /**
  * What a pass-moved entry says: "Morning moved 8:00 → 8:30"; for a change of
  * timing, "Comfort: from 8:00 to every 4 hours, from when given" or "Comfort:
- * from every 4 hours, from when given to as needed (up to 4 a day)"; and when
+ * from every 4 hours, from when given to as needed (up to 4 in 24 hours)"; and when
  * only an interval's first dose moved, "Comfort: next dose time changed".
  */
 export const passMovedText = (
@@ -549,14 +550,17 @@ export const slotStateText = (
   }
 };
 
-/** An as-needed medication's day so far: "2 of 4 today", "1 today", "None today". */
+/**
+ * An as-needed medication's last 24 hours: "2 of 4 in the last 24 hours", "1
+ * in the last 24 hours", "None in the last 24 hours".
+ */
 export const asNeededCountText = (
   { count, max }: { count: number; max: number | null },
   words: Words = ENGLISH,
 ): string => {
   const t = say(words);
   if (max !== null) return t("asNeeded.ofMax", { given: count, max });
-  return count ? t("asNeeded.today", { given: count }) : t("asNeeded.none");
+  return count ? t("asNeeded.given", { given: count }) : t("asNeeded.none");
 };
 
 /** Yesterday's missed slots on one line: "Missed yesterday: Metformin 500 mg at 20:00 and …", or null. */
@@ -581,7 +585,7 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
         givenAt: clockAt(warning.givenAt, timeZone, words),
       });
     case "overMax":
-      return t(warning.otherDay ? "dose.mostThatDay" : "dose.most", {
+      return t(warning.around ? "dose.mostAround" : "dose.most", {
         given: warning.count,
         max: warning.max,
       });
@@ -594,9 +598,11 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
 };
 
 /**
- * When an as-needed medication's next dose is allowed, in words, while its
- * gap since the latest dose hasn't passed or today's maximum is reached: "Next dose from 14:00", "Next dose
- * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
+ * When an as-needed medication's next dose is allowed, in words, while that is
+ * ahead (`nextAt`): "Next dose from 14:00", "Next dose from 2:00 tomorrow" when
+ * it falls on the recipient's tomorrow, and "Next dose from 0:30 on Monday" a
+ * day later (24 hours from late on the night before the clocks go forward).
+ * Else null.
  */
 export const nextAllowedText = (
   item: Pick<AsNeededToday, "nextAt">,
@@ -605,8 +611,14 @@ export const nextAllowedText = (
 ): string | null => {
   if (!item.nextAt) return null;
   const time = clockAt(item.nextAt, due.timeZone, words);
-  const later = dayInZone(new Date(item.nextAt), due.timeZone) > due.day;
-  return say(words)(later ? "dose.nextFromTomorrow" : "dose.nextFrom", { time });
+  const t = say(words);
+  const day = dayInZone(new Date(item.nextAt), due.timeZone);
+  if (day <= due.day) return t("dose.nextFrom", { time });
+  if (day === addDays(due.day, 1)) return t("dose.nextFromTomorrow", { time });
+  const weekday = dateTimeFormat(words.locale ?? "en", { weekday: "long", timeZone: due.timeZone }).format(
+    new Date(item.nextAt),
+  );
+  return t("dose.nextFromDay", { time, day: weekday });
 };
 
 /**
@@ -632,8 +644,8 @@ export const extraDoseText = (
 const OVER_MAX = { 1: "dose.overMaxOnce", 2: "dose.overMaxTwice" } as const;
 
 /**
- * An as-needed day past its maximum, in words, or null within it: "Given 3
- * times today (most 2 a day): 8:00, 12:00 and 16:00".
+ * An as-needed medication past its maximum, in words, or null within it: "Given 3
+ * times in the last 24 hours (most 2): 8:00, 12:00 and 16:00".
  */
 export const overMaxText = (
   item: { count: number; max: number | null; extra: readonly unknown[]; givenAt: readonly string[] },

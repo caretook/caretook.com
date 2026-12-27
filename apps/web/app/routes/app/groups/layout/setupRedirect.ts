@@ -8,12 +8,12 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import {
   firstUnfinishedStep,
-  inInstalledApp,
   setsUpGroup,
   setupOpened,
   setupOpenedHere,
   setupRedirectStep,
 } from "~/lib/app-shell/groupSetup";
+import { inInstalledApp } from "~/lib/app-shell/installWatch";
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { inSetupWindow } from "~/lib/app-shell/setupWindow";

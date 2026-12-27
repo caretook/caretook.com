@@ -2276,6 +2276,41 @@ describe("a value that only looks sure", () => {
     ]);
   });
 
+  it("reads a table that starts with what they do and says where they work, with no number and no heading", () => {
+    const rows = [
+      "PCP\tMira Lark, MD\tMaple Example Clinic",
+      "Cardiologist\tPaul Vale, NP\tVale Heart Center",
+    ];
+    for (const lines of [rows, ["Role on team\tWho\tWhere", ...rows]])
+      expect(one(...lines)).toMatchObject([
+        {
+          values: { name: "Mira Lark, MD", specialty: "PCP", placeName: "Maple Example Clinic" },
+          doubt: null,
+        },
+        {
+          values: { name: "Paul Vale, NP", specialty: "Cardiologist", placeName: "Vale Heart Center" },
+          doubt: null,
+        },
+      ]);
+  });
+
+  it("loses no one beside a role no list has, where its column's heading says it is one", () => {
+    for (const name of ["Paul Vale, NP", "Paul Vale"])
+      expect(
+        one(
+          "Role\tName\tClinic\tPhone",
+          `PCP\tMira Lark, MD\tMaple Example Clinic\t${P}`,
+          `Heart doctor\t${name}\tVale Heart Center\t${C}`,
+        ),
+      ).toMatchObject([
+        { values: { name: "Mira Lark, MD", phone: P }, doubt: null },
+        {
+          values: { name, specialty: "Heart doctor", placeName: "Vale Heart Center", phone: C },
+          doubt: null,
+        },
+      ]);
+  });
+
   it.each([
     "Laser Dentistry",
     "Emergency Dental Service",
@@ -2503,6 +2538,100 @@ describe("a value that only looks sure", () => {
       const [row] = one(...H, line, "47 Larch St", "Belfry, OH 45077", P);
       expect(row?.values.address).toBe("47 Larch St\nBelfry, OH 45077");
     }
+  });
+
+  it("leaves the way there out of an address, and asks about it", () => {
+    const home = ["47 Larch St", "Belfry, OH 45077"] as const;
+    for (const line of [
+      "Third door past the Plaza",
+      "THIRD DOOR PAST THE PLAZA",
+      "2 doors past Main Street",
+      "Two blocks from Main Street",
+      "1 block north of Oak Ave",
+      "Enter through lobby, OK",
+      "2nd Floor, Building rear",
+      "Col. Toque El Timbre",
+      "Left of the tower",
+      "Red brick building",
+      "Building behind",
+      "Local calls",
+      "Col. frente al parque",
+      "Third door past Plaza, OH",
+    ])
+      for (const lines of [
+        [home[0], line, home[1]],
+        [line, ...home],
+        [home[0], "Suite 4", line, home[1]],
+      ]) {
+        const [row] = rowsOf(typed(...H, ...lines, P));
+        expect(row?.reading.values.address, line).toBe(lines.filter((one) => one !== line).join("\n"));
+        expect(row?.doubt, line).toBe("unsure");
+        if (lines[0] === home[0]) expect(row?.reading.unsure, line).toContain("address");
+      }
+    const beside = `${home[0]}, third door past the Plaza`;
+    expect(rowsOf(typed(...H, beside, home[1], P))[0]).toMatchObject({
+      reading: { values: { address: `${beside}\n${home[1]}` }, unsure: ["address"] },
+      doubt: "unsure",
+    });
+  });
+
+  it("asks about directions a place's address holds, or a label gives, or that were a page's only address", () => {
+    const place = one(
+      "Maple Heart Clinic",
+      "47 Larch St",
+      "2 blocks west of Main Street",
+      "Belfry, OH 45077",
+      P,
+    );
+    expect(place).toMatchObject([{ values: { address: "47 Larch St\nBelfry, OH 45077" }, doubt: "unsure" }]);
+    expect(one(...H, "Address: Red brick building", "Belfry, OH 45077", P)[0]?.doubt).toBe("unsure");
+    const page = one(...H, "Two doors past Oak Street", "Paul Vale, MD, Neurology", "Maple Heart Clinic");
+    expect(page.map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
+  });
+
+  it("keeps a line that proves itself between a street and its town", () => {
+    for (const line of [
+      "Suite 300",
+      "Unit B-2",
+      "Floor two",
+      "Building North",
+      "Suite III",
+      "University Medical Building",
+      "Second Floor",
+      "Lakeside Medical Plaza",
+      "PO Box 12",
+    ])
+      expect(one(...H, "47 Larch St", line, "Belfry, OH 45077", P)).toMatchObject([
+        { values: { address: `47 Larch St\n${line}\nBelfry, OH 45077` }, doubt: null },
+      ]);
+  });
+
+  it("keeps what may be a building's own name in the address, and asks about it", () => {
+    for (const line of ["Hayes Tower", "SMITH BUILDING", "Example Medical Plaza", "Suite ABC"])
+      expect(rowsOf(typed(...H, "47 Larch St", line, "Belfry, OH 45077", P))).toMatchObject([
+        {
+          reading: { values: { address: `47 Larch St\n${line}\nBelfry, OH 45077` }, unsure: ["address"] },
+          doubt: "unsure",
+        },
+      ]);
+  });
+
+  it("keeps Washington, DC with no postcode, and asks about it", () => {
+    for (const town of ["Washington, DC", "WASHINGTON, DC", "Washington, D.C."])
+      for (const street of [["12 Placeholder St NW"], ["12 Placeholder St NW", "Suite 4"]])
+        expect(rowsOf(typed(...H, "Maple Heart Clinic", ...street, town, P))).toMatchObject([
+          {
+            reading: {
+              values: { placeName: "Maple Heart Clinic", address: [...street, town].join("\n") },
+              unsure: ["address"],
+            },
+            doubt: "unsure",
+          },
+        ]);
+    // (Under no street, the letters are a chiropractor's.)
+    expect(one("Lark Sample, DC", "Chiropractor", P)).toMatchObject([
+      { values: { name: "Lark Sample, DC" }, doubt: null },
+    ]);
   });
 
   it("asks about a shared mailbox at a domain nothing on the card names", () => {

@@ -982,6 +982,38 @@ describe("medicationListTarget", () => {
           "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | sure",
         ],
       ],
+      // A name over the list is no word the rules know: the rows read as they do under a plain title, and wait.
+      [
+        "labels set off by a gap, under a practice's name",
+        typed(
+          "Example Rheumatology",
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     1 tablet at bedtime",
+        ),
+        [
+          "Lisinopril | 10 mg | 1 tablet every 12 hours | page",
+          "Metformin | 500 mg | 1 tablet at bedtime | page",
+        ],
+      ],
+      [
+        "a till receipt's numbered lines, under the pharmacy's name",
+        typed(
+          "** EXAMPLE CORNER PHARMACY **",
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "  QTY 20            COPAY   $4.00",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  TAKE 2 TABLETS DAILY FOR 5 DAYS",
+          "  QTY 10            COPAY   $2.15",
+          "TOTAL                        $6.15",
+        ),
+        [
+          "Lisinopril | 10 mg | TAKE 1 TABLET EVERY 12 HOURS | page",
+          "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | page",
+        ],
+      ],
       [
         "the day before each medicine",
         typed(
@@ -1417,6 +1449,8 @@ describe("a line that gave no row and looks like a medicine", () => {
       "small white 25 mg",
       "la pastilla blanca 25 mg",
       "one blue pill 25 mg",
+      "one blue pill 25 mg at night",
+      "then one blue pill 25 mg at night",
       "una pastilla del corazón 25 mg",
     ])
       expect(under(line), line).toEqual([
@@ -1438,6 +1472,10 @@ describe("a line that gave no row and looks like a medicine", () => {
       "una pastilla 25 mg por la noche",
       "one tablet 20 mg at bedtime",
       "and one small 25 mg tablet at noon",
+      "then one small 25 mg tablet at noon",
+      "luego dos tabletas de 20 mg por la noche",
+      "la mitad de una tableta de 20 mg por la noche",
+      "half of a tablet 20 mg at bedtime",
       "in small sips 25 mg",
     ])
       expect(under(line), line).toEqual([[`take 1 tablet at bedtime ${line}`, "20 mg", "unsure"]]);
