@@ -524,6 +524,57 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("gives each number on a labelled line its own word", () => {
+    const card = (line: string) => rowsOf(typed("Dr. Mira Lark", "Cardiology", line));
+    expect(card("Nurse line: 555-555-0100 Mobile: 555-555-0101")).toMatchObject([
+      {
+        reading: {
+          values: {
+            phone: "555-555-0100",
+            phoneLabel: "Nurse line",
+            phone2: "555-555-0101",
+            phone2Label: "Mobile",
+          },
+        },
+      },
+    ]);
+    // "Nurse" is a job's word too, and never the person's where it stands with a number.
+    for (const line of [
+      "Office: 555-555-0100 Nurse line: 555-555-0101",
+      "Nurse 555-555-0100 | Front desk 555-555-0101",
+      "555-555-0100 (Nurse) 555-555-0101 (Mobile)",
+      "555-555-0100 (Pager) 555-555-0101 (Nurse line)",
+      "Oficina: 555-555-0100 / Enfermera: 555-555-0101",
+    ])
+      expect(card(line), line).toMatchObject([
+        { reading: { values: { specialty: "Cardiology", phone: "555-555-0100", phone2: "555-555-0101" } } },
+      ]);
+    // A word that is the first one's is never the second's.
+    const [row] = card("Nurse line: 555-555-0100 (mobile) 555-555-0101");
+    expect(row?.reading.values.phone2Label).not.toBe("Nurse line");
+  });
+
+  it("keeps a card waiting where a number is said again with words that may matter", () => {
+    const again = (line: string) =>
+      rowsOf(typed("Dr. Mira Lark", "Cardiology", "555-555-0100", `${line} 555-555-0100`));
+    for (const words of [
+      "Do not call",
+      "Call before scheduling",
+      "Emergency only",
+      "Text only",
+      "Robin Example",
+      "No longer in use:",
+      "No llame",
+      "Weekends",
+    ]) {
+      const [row] = again(words);
+      expect(row, words).toMatchObject({ reading: { values: { phone: "555-555-0100" } }, doubt: "unsure" });
+      expect(row?.source, words).toContain(words);
+    }
+    for (const words of ["Questions? Call", "For appointments call", "Call us today at", "Citas:"])
+      expect(again(words)[0], words).not.toHaveProperty("doubt");
+  });
+
   it("ticks a card in two columns only where the person, the practice and the address each prove themselves", () => {
     const card = (title: string, ...practice: string[]) => [
       at(60, 3, "Robin Placeholder, MD"),

@@ -94,6 +94,12 @@ const PHONE_WORDS = set(
     "telefono tel oficina cel celular movil numero y o citas",
 );
 
+/** With those, the words of a line that only invites a call: "Questions? Call us at 555-0100". */
+const INVITES = set(
+  "questions question for please us today contact reach to make schedule book an a at our preguntas llame llamenos " +
+    "para con hacer su una cita reservar",
+);
+
 /** The words among them that only say it is a phone: no label. */
 const ONLY_PHONE = set(
   "phone ph tel telephone p t number num no call line or and y telefono numero fax fx efax e facsimile telefax f",
@@ -197,6 +203,10 @@ const withoutPhones = (text: string, phones: readonly Phone[]) =>
 
 /** Nothing is left but the words a number stands among ("Phone:", "Fax", "Office"). */
 const onlyPhoneWords = (text: string) => words(text).every((word) => PHONE_WORDS.has(word));
+/** Nor anything but an invitation to call. */
+const onlyInvites = (text: string) =>
+  !/(?<!\p{L})no\s+(?:call|llam)/iu.test(text) &&
+  words(text).every((word) => PHONE_WORDS.has(word) || INVITES.has(word));
 
 // ---------------------------------------------------------------------------
 // Emails and running words
@@ -1187,9 +1197,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       // A label that only says whose number it is calls it nothing.
       const says = PERSON_LABEL.test(said) || onlyPhoneWords(label) || (!card && !!named);
       const called = says || PHONE_LABEL.test(said) ? undefined : label.trim();
-      for (const found of numbers) {
+      for (const [i, found] of numbers.entries()) {
         if (found.fax || FAX_LABEL.test(said)) continue;
-        if (card) phone({ ...found, label: called ?? found.label }, at, guess);
+        // (The label over a line is its first number's: a further one has the word printed at it, or none.)
+        if (card) phone({ ...found, label: i ? found.label : (called ?? found.label) }, at, guess);
         else if (own) phone({ ...found, label: found.label ?? called }, at);
         else if (!closed) {
           unsure = true;
@@ -1215,7 +1226,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           !personOf(lead) &&
           !PERSON_LABEL.test(said.join(" ")) &&
           !UNREAD_LABEL.test(said.join(" ")) &&
-          !isSpecialty(lead) &&
+          // ("Nurse line" is a job's word too: before a number, it is the number's.)
+          (isFormLabel(said.join(" ")) || !isSpecialty(lead)) &&
           !isStreet(lead) &&
           !isUnit(lead) &&
           (said.length === 1 || isFormLabel(said.join(" ")) || !placeOf(lead))
@@ -1450,7 +1462,11 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         const again = phones.every(
           (one) => one.fax || numbers.some((all) => dialled(all.number) === dialled(one.number)),
         );
-        if (card && numbers.length && again) return;
+        if (card && numbers.length && again) {
+          // Any other words ("Do not call", "Robin's") may say how to use it, or whose it is.
+          if (!onlyInvites(withoutPhones(line, phones))) unsure = true;
+          return;
+        }
         line = withoutPhones(line, phones);
         // A fax's line says nothing else ("Rx Fax").
         if (card && phones.every((one) => one.fax)) return;
@@ -1460,6 +1476,11 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         stranger ||= !!personOf(line);
         for (const found of phones) if (!found.fax) phone(found, at);
         if (onlyPhoneWords(line)) return;
+        // "555-0100 (Nurse) 555-0101 (Mobile)": labels still, and which is whose can't be told.
+        if (card && (isLabelWords(words(line).join(" ")) || /^(?:\s*[([][^)\]]*[)\]])+$/.test(line))) {
+          unsure = true;
+          return;
+        }
       } else if (labelledPhone) return left(said);
       // (A town may start as a day does: "Marrow Falls, EX 00012".)
       if (UNREAD.test(fold(line)) && !isCity(line) && !isStreet(line)) return;
@@ -1625,6 +1646,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         .filter(
           ({ number }, i, all) => all.findIndex((one) => dialled(one.number) === dialled(number)) === i,
         );
+      // Said again under other words, a number is in question, whichever line came first: the row shows them.
+      const inWords = numbers.some(({ number, label = "" }) => {
+        const kept = printed.find((one) => dialled(one.number) === dialled(number));
+        return !onlyInvites(label) && fold(kept?.label ?? "") !== fold(label);
+      });
+      if (inWords) unsure = true;
       // The place they work at is theirs, and so is its number.
       const theirPlace: string = values.placeName ?? "";
       const itsWords: readonly string[] = words(theirPlace);
