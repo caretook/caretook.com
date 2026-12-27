@@ -110,7 +110,8 @@ export type AsNeededToday = {
   minMinutes: number | null;
   /**
    * When the gap since the latest given dose ends (ISO 8601), while that is
-   * still ahead; else null (no gap, no dose, or the gap has passed). A dose up
+   * still ahead; else null (no gap, no dose, or the gap has passed). With none
+   * left today, never before the next day starts. A dose up
    * to a minute after `now` counts as given: a screen's `now` lags a dose just
    * logged.
    */
@@ -869,17 +870,21 @@ export function dueDoses({
         .filter((d) => !Number.isNaN(d.ms))
         .sort((a, b) => a.ms - b.ms);
       const latest = recent.filter((d) => d.ms <= now.getTime() + NEXT_DOSE_GRACE_MS).at(-1);
-      const nextMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : null;
+      const left = max === null ? null : Math.max(0, max - count);
+      const nextMs = Math.max(
+        minMinutes && latest ? latest.ms + minMinutes * MINUTE : 0,
+        left === 0 ? startOfDay(addDays(day, 1), timeZone).getTime() : 0,
+      );
       return {
         medication,
         passId: schedule?.passId ?? null,
         count,
         max,
-        left: max === null ? null : Math.max(0, max - count),
+        left,
         extra: max === null ? [] : given.slice(max),
         givenAt: given.map((d) => d.occurredAt),
         minMinutes,
-        nextAt: nextMs !== null && nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
+        nextAt: nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
         recentGivenAt: recent.map((d) => d.iso),
       };
     });
@@ -1036,7 +1041,8 @@ export const dueNow = (due: DueDoses) => due.slots.filter(isDueNow);
 
 export type DoseWarning =
   | { type: "alreadyGiven"; time: string; givenAt: string }
-  | { type: "overMax"; count: number; max: number }
+  /** `otherDay`: the dose is for a day but today, whose doses `count` counts. */
+  | { type: "overMax"; count: number; max: number; otherDay?: true }
   | { type: "tooSoon"; givenAt: string; minMinutes: number };
 
 /** A dose about to be logged. */
@@ -1053,8 +1059,8 @@ export type PlannedDose = {
 /**
  * Why logging this dose might be a mistake, before it's saved: it would
  * answer nothing because its slot was already given (a double dose; the same
- * lookup as the matching), an as-needed medication is at its maximum for
- * today, or a given dose of one with a least gap is closer to it than the gap,
+ * lookup as the matching), an as-needed medication is at its maximum on
+ * the dose's own day, or a given dose of one with a least gap is closer to it than the gap,
  * before or after (`tooSoon`, the nearest, the earlier on a tie; only doses
  * fed are checked, so from yesterday's start on). Only a dose that's given can
  * be any of them. A medication whose schedule now has no slot (`slotless`) is
@@ -1089,13 +1095,19 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
   if (given?.dose)
     warnings.push({ type: "alreadyGiven", time: given.slot.time, givenAt: given.dose.occurredAt });
 
-  // Only a dose on the recipient's today counts toward today's maximum.
-  if (
-    asNeeded?.max != null &&
-    asNeeded.count >= asNeeded.max &&
-    dayInZone(new Date(ms), due.timeZone) === due.day
-  )
-    warnings.push({ type: "overMax", count: asNeeded.count, max: asNeeded.max });
+  // A dose counts toward the maximum of its own day in the recipient's zone.
+  if (asNeeded?.max != null) {
+    const dayOf = (moment: number) => dayInZone(new Date(moment), due.timeZone);
+    const day = dayOf(ms);
+    const count = asNeeded.recentGivenAt.filter((iso) => dayOf(msOf(iso)) === day).length;
+    if (count >= asNeeded.max)
+      warnings.push({
+        type: "overMax",
+        count,
+        max: asNeeded.max,
+        ...(day !== due.day && { otherDay: true }),
+      });
+  }
 
   // Any day: a backdated dose is checked against the doses on either side.
   const gap = asNeeded?.minMinutes;

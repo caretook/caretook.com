@@ -42,6 +42,7 @@ export default {
       overdueSlot: "{{medication}} · dosis ({{time}}), atrasada",
       alreadyGiven: "Esta dosis ({{time}}) ya se dio ({{givenAt}}).",
       most: "Dosis dadas hoy: {{given}} de {{max}}, el máximo al día.",
+      mostThatDay: "Dosis dadas ese día: {{given}} de {{max}}, el máximo al día.",
       tooSoon_one: "Se dio ({{givenAt}}). Debe pasar al menos 1 hora entre dosis.",
       tooSoon_many: "Se dio ({{givenAt}}). Deben pasar al menos {{count}} de horas entre dosis.",
       tooSoon_other: "Se dio ({{givenAt}}). Deben pasar al menos {{count}} horas entre dosis.",

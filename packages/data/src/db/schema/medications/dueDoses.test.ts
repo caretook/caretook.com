@@ -584,6 +584,45 @@ describe("an as-needed least gap between doses", () => {
     ]);
   });
 
+  it("at the day's maximum, the next dose is never before the next day starts", () => {
+    const four = [6, 10, 14, 18].map((h) => dose("p", iso(h)));
+    const due = run([gapped(240, 4)], four, at(18, 30));
+    expect(item(due)).toMatchObject({ left: 0, nextAt: iso(24) });
+    expect(nextAllowedText(item(due), due)).toBe("Next dose from 0:00 tomorrow");
+    // One short of it: the gap alone.
+    expect(item(run([gapped(240, 5)], four, at(18, 30))).nextAt).toBe(iso(22));
+    // A gap reaching past midnight still counts.
+    const late = [...four.slice(0, 3), dose("p", iso(22))];
+    expect(item(run([gapped(240, 4)], late, at(22, 30))).nextAt).toBe(iso(26));
+    // Without a gap, and once the next day has begun.
+    const max = med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 4 } });
+    expect(item(run([max], four, at(18, 30))).nextAt).toBe(iso(24));
+    expect(item(run([max], four, at(24))).nextAt).toBeNull();
+  });
+
+  it("the next day starts by the patient's clock on a fall-back day", () => {
+    const max = med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 1 } });
+    const due = run([max], [dose("p", "2026-11-01T04:30:00Z")], new Date("2026-11-01T15:00:00Z"), NY);
+    expect(item(due).nextAt).toBe("2026-11-02T05:00:00.000Z");
+  });
+
+  it("counts a backdated dose on its own day", () => {
+    const max = [med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 4 } })];
+    const yesterday = [-18, -14, -10, -6].map((h) => dose("p", iso(h)));
+    const today = [1, 2, 3, 4].map((h) => dose("p", iso(h)));
+    // Yesterday is full: a fifth at 21:00 warns, one now doesn't.
+    const full = run(max, yesterday, at(8));
+    const warning = { type: "overMax", count: 4, max: 4, otherDay: true } as const;
+    expect(warn(full, at(8), iso(-3))).toEqual([warning]);
+    expect(warn(full, at(8))).toEqual([]);
+    expect(doseWarningText(warning, LA)).toBe("4 of 4 already given that day, the most a day.");
+    expect(doseWarningText(warning, LA, SPANISH)).toBe("Dosis dadas ese día: 4 de 4, el máximo al día.");
+    // Today is full: one for yesterday doesn't warn.
+    const now = run(max, today, at(8));
+    expect(warn(now, at(8), iso(-3))).toEqual([]);
+    expect(warn(now, at(8))).toEqual([{ type: "overMax", count: 4, max: 4 }]);
+  });
+
   it("counts elapsed hours over a New York fall-back night", () => {
     // 0:30 EDT; the clocks go back at 2:00, so 4 hours on is 3:30 EST.
     const given = "2026-11-01T04:30:00.000Z";
@@ -1359,7 +1398,7 @@ describe("dueDoses reads each day through the schedule history", () => {
     it("still warns an as-needed one over the maximum and too soon", () => {
       const prn = changedTo({ type: "asNeeded", maxPerDay: 1, minMinutes: 240 });
       const tooSoon = { type: "tooSoon", givenAt, minMinutes: 240 };
-      expect(warningsAt(prn)).toEqual([tooSoon]);
+      expect(warningsAt(prn)).toEqual([{ type: "overMax", count: 1, max: 1, otherDay: true }, tooSoon]);
       const today = dose("a", "2026-11-19T17:30:00.000Z");
       const due = dueDoses({ lastAnswers: [], doses: [today], now, timeZone: LA, ...prn });
       expect(doseWarnings(due, { medicationId: "a", status: "given" }, now)).toEqual([
