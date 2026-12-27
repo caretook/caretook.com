@@ -1149,6 +1149,13 @@ const UNITLESS_TEST =
 const isUnitless = (name: string | undefined) =>
   !!name && UNITLESS_TEST.test(foldHead(name)) && !/\bcreat/.test(foldHead(name));
 
+/** A name that says a ratio: the word, or one thing over another ("Chol/HDL"), which is no unit in the name. */
+const isRatio = (name: string) =>
+  /\b(?:ratio|razon|relacion|cociente)\b/.test(foldHead(name)) ||
+  name
+    .split(/\s+/)
+    .some((word) => /\p{L}\/\p{L}/u.test(word) && !PER_VOLUME.test(word.replace(/[()[\],]/g, "")));
+
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || (gas && /^mmhg$/i.test(word)));
@@ -2650,20 +2657,6 @@ const SAYS_NOTHING = new Set(
 /** A unit's word a lab prints that has no mark of its shape. */
 const UNIT_WORD =
   /^(?:g|mg|mcg|ug|ng|pg|fl|l|dl|ml|u|iu|miu|uiu|meq|mmol|umol|nmol|pmol|mosm|mm|sec|secs|seconds|segundos|s|ratio|index|titer|units?|copies|cells|thou|million|mmhg|years?|score)$/i;
-/**
- * Whether a row's lines print a unit anywhere: a word of a unit's shape or name after the test's name, or in the
- * name one of a lab's shape ("Glucose mg/dL"), for "Chol/HDL" and "Ratio" are a name's own words.
- */
-const printsUnit = (source: string, name: string) => {
-  const words = (text: string) => text.split(/[\s()[\],;:]+/).filter((word) => /[\p{L}%]/u.test(word));
-  return (
-    words(name).some((word) => /^%$/.test(word) || (PER_VOLUME.test(word) && !/^a\/g$/i.test(word))) ||
-    words(source.replace(name, " ")).some(
-      // The word "Units" labels one and is none, and "N/A" says nothing.
-      (word) => !/^units?$/i.test(word) && !EMPTY.test(word) && !LONE_FLAG.test(word) && isSureUnit(word),
-    )
-  );
-};
 /** A unit a row may be sure of: each word a lab's by its shape or by name. */
 const isSureUnit = (unit: string) =>
   unit.length <= 20 &&
@@ -4068,13 +4061,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
         ? ["unit" as const]
         : []),
-      // A number with no unit read asks for one only where its line prints one that nothing took: where the
-      // report prints none (a ratio, a portal that leaves it out), there is nothing to ask.
+      // A number with no unit read is never sure, unless its test has none by its nature (pH) or its name says a
+      // ratio: the unit may stand on the page where nobody looked (a "%" the reader never saw).
       ...(!values.unit &&
       !more.past &&
       new RegExp(`^${COMPARED}$`).test((values.result ?? "").trim()) &&
       !isUnitless(values.name) &&
-      printsUnit(source, values.name ?? "")
+      !isRatio(values.name ?? "")
         ? ["unit" as const]
         : []),
       ...(values.rangeText &&

@@ -38,12 +38,12 @@ describe("a lone H or L beside a value", () => {
         RANGED,
         "Potassium | 3.1 L | 3.5-5.1 mmol/L",
         "Glucose | 112 [H] | 70-99 mg/dL",
-        "Zinc | 80 | 60-120",
+        "Zinc | 80 ug/dL | 60-120",
       ),
     ).toEqual([
       "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
-      "Zinc | 80 |  | 60-120 |  | ticked",
+      "Zinc | 80 | ug/dL | 60-120 |  | ticked",
     ]);
     // Under the units' heading, before a unit there, and after the range's unit.
     expect(read(UNITS, "Potassium | 3.1 | L | 3.5-5.1 mmol/L", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
@@ -76,6 +76,25 @@ describe("a lone H or L beside a value", () => {
       "Triglycerides | 142 | mg/dL | <150 | high | unsure result",
       "Ferritin | 65 | ng/mL | >40 | low | unsure result",
     ]);
+  });
+});
+
+describe("a result with no unit read", () => {
+  it("is asked for one, for a percent sign may be lost, unless its name says a ratio", () => {
+    expect(
+      read(
+        RANGED,
+        "Chol/HDL | 3.1 | <5.0",
+        "Albumin/Creatinine Ratio | 25 | 0-30",
+        "Hematocrit | 41 | 36-46",
+      ),
+    ).toEqual([
+      "Chol/HDL | 3.1 |  | <5.0 |  | ticked",
+      "Albumin/Creatinine Ratio | 25 |  | 0-30 |  | ticked",
+      "Hematocrit | 41 |  | 36-46 |  | unsure unit",
+    ]);
+    // A unit in the name is no ratio.
+    expect(read(RANGED, "Glucose mg/dL | 95 | 70-99")[0]).toMatch(/unit/);
   });
 });
 
