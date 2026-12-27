@@ -48,7 +48,7 @@ import {
   twins,
 } from "~/lib/scan/reviewRows";
 import { pagesSaid } from "~/lib/scan/scanFound";
-import type { ReviewCards } from "./ReviewCards";
+import type { CardHandle, ReviewCards } from "./ReviewCards";
 
 import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
@@ -444,8 +444,18 @@ export function ScanReview<Key extends string>({
   extra?: ReactNode;
 }) {
   const t = useText(scanText);
+  /** A card once it is read: its numbers in doubt and those not read are what is asked of it, for good. */
+  const cardAsked = (row: ReviewRow<Key>): ReviewRow<Key> => {
+    if (!cards || row.asked || cards.state(row) !== "read") return row;
+    const asked = cards
+      .questions(row)
+      .map(({ key }) => key)
+      .filter((key) => row.unsure.includes(key) || !row.values[key]);
+    return { ...row, asked, unsure: [...new Set([...row.unsure, ...asked])] };
+  };
   const [opened] = useState(() => {
     const rows = kept ? weighAgain(kept, rules) : reviewRows(found, rules);
+    if (cards) return rows.map(cardAsked);
     return one?.questions ? rows.map((row) => ({ ...row, asked: row.asked ?? row.unsure })) : rows;
   });
   const [rows, setRows] = useState(opened);
@@ -492,7 +502,7 @@ export function ScanReview<Key extends string>({
   const [weighed, setWeighed] = useState(cards && kept ? null : found);
   if (cards && found !== weighed) {
     setWeighed(found);
-    const fresh = reviewRows(found, rules);
+    const fresh = reviewRows(found, rules).map(cardAsked);
     setRows((now) =>
       fresh.map((row) => {
         const held = now.find((one) => one.id === row.id);
@@ -600,13 +610,42 @@ export function ScanReview<Key extends string>({
         ? now.filter((row) => canTick(row, rules))
         : tickedRows(now);
   /** Cards are saved all together or not yet: none still read or unnamed, none short of a needed value. */
-  const cardsWait =
+  const cardsWaitIn = (now: readonly ReviewRow<Key>[]) =>
     !!cards &&
     (blocked.length > 0 ||
-      rows.some(
+      now.some(
         (row) =>
           !cards.gone(row) && !behind(row) && (cards.state(row) !== "read" || !cards.ready(row.values)),
       ));
+  /** What the cards still ask: each open question with its row. */
+  const cardAsks = (now: readonly ReviewRow<Key>[]) =>
+    cards
+      ? now
+          .filter((row) => !cards.gone(row) && cards.state(row) === "read")
+          .flatMap((row) =>
+            cards
+              .questions(row)
+              .filter(({ key }) => row.asked?.includes(key) && row.unsure.includes(key))
+              .map(({ key, needed }) => ({ row: row.id, key, needed: !!needed })),
+          )
+      : [];
+  /** While a needed number is open Save is there to be tapped: it goes to it. */
+  const cardsWait = blocked.length > 0 || (!cardAsks(rows).some(({ needed }) => needed) && cardsWaitIn(rows));
+  /** Cards save what is sure: a number nobody answered that can go unsaid is left out. */
+  const withoutOpen = (chosen: readonly ReviewRow<Key>[]) => {
+    const open = cardAsks(chosen);
+    return chosen.map((row) => {
+      const out = open.filter((one) => one.row === row.id).map(({ key }) => key);
+      return out.length
+        ? {
+            ...row,
+            values: Object.fromEntries(
+              Object.entries(row.values).filter(([key]) => !out.includes(key as Key)),
+            ) as typeof row.values,
+          }
+        : row;
+    });
+  };
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
   // The list's one question (a try): its answer is read off the rows, but for "one by one", which changes none.
@@ -756,7 +795,7 @@ export function ScanReview<Key extends string>({
   const askKeys = questions.map(({ key }) => key);
   /** The fields shown as lines: a value with a question stands there alone. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
-  const toCheck = openAsks(rows[0]).length;
+  const toCheck = cards ? cardAsks(rows).length : openAsks(rows[0]).length;
   /** An answered question opened again, and the one Save waits for. */
   const [reopened, setReopened] = useState<Key | null>(null);
   const [waitsFor, setWaitsFor] = useState<Key | null>(null);
@@ -777,6 +816,29 @@ export function ScanReview<Key extends string>({
   const askFirst = (key: Key) => {
     flushSync(() => setWaitsFor(key));
     const at = asksRoot.current?.querySelector<HTMLElement>(`[data-scan-ask="${key}"]`);
+    at?.scrollIntoView({ block: "nearest" });
+    at?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  };
+  /** Each card's own hand on what its boxes hold (`CardHandle`), and the question Save waits for in one. */
+  const cardHands = useRef(new Map<number, CardHandle<Key>>());
+  const cardList = useRef<HTMLUListElement>(null);
+  const [cardFirst, setCardFirst] = useState<{ row: number; key: Key } | null>(null);
+  /** What the cards' boxes still hold is taken; the first the row refuses is answered, with its card. */
+  const takeBoxes = () => {
+    let no: { row: number; key: Key } | null = null;
+    flushSync(() => {
+      for (const { id: row } of latest.current) {
+        const key = cardHands.current.get(row)?.settle();
+        if (key) no ??= { row, key };
+      }
+    });
+    return no as { row: number; key: Key } | null;
+  };
+  /** A card's question takes the focus and says it is waited for, its picture in view over it. */
+  const askCard = (to: { row: number; key: Key }) => {
+    flushSync(() => setCardFirst(to));
+    const at = cardList.current?.querySelector<HTMLElement>(`[data-scan-ask="${to.row}-${to.key}"]`);
+    at?.closest("[data-scan-card]")?.scrollIntoView({ block: "start" });
     at?.scrollIntoView({ block: "nearest" });
     at?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
   };
@@ -826,6 +888,7 @@ export function ScanReview<Key extends string>({
     if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(close);
+    takeBoxes();
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
       keep(latest.current, picked || undefined);
@@ -838,6 +901,7 @@ export function ScanReview<Key extends string>({
   const skip = () => {
     if (out.current) return;
     flushSync(close);
+    takeBoxes();
     keep?.(latest.current, picked || undefined);
     onSkip?.();
   };
@@ -856,8 +920,14 @@ export function ScanReview<Key extends string>({
     }
     const unanswered = neededAsk(latest.current[0]);
     if (unanswered !== undefined) return askFirst(unanswered);
-    const chosen = chosenOf(latest.current);
-    if (out.current || !chosen.length || cardsWait) return;
+    if (cards) {
+      if (out.current || blocked.length) return;
+      const first = takeBoxes() ?? cardAsks(latest.current).find(({ needed }) => needed);
+      if (first) return askCard(first);
+      setCardFirst(null);
+    }
+    const chosen = withoutOpen(chosenOf(latest.current));
+    if (out.current || !chosen.length || cardsWaitIn(latest.current)) return;
     out.current = true;
     setSaving(true);
     setRefused(null);
@@ -1044,7 +1114,9 @@ export function ScanReview<Key extends string>({
                 {t("review.toCheck", { count: toCheck })}
               </span>
             )}
-            {cards?.aside && <span className="text-muted text-sm font-normal">{cards.aside}</span>}
+            {cards?.aside && !toCheck && (
+              <span className="text-muted text-sm font-normal">{cards.aside}</span>
+            )}
             {step && (
               <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
                 {t("review.step", step)}
@@ -1249,7 +1321,7 @@ export function ScanReview<Key extends string>({
             </p>
           )}
           {cards && (
-            <ul className="space-y-3 pb-2" data-scan-cards="">
+            <ul ref={cardList} className="space-y-3 pb-2" data-scan-cards="">
               {rows
                 .filter((row) => !cards.gone(row))
                 .map((row) => (
@@ -1261,6 +1333,11 @@ export function ScanReview<Key extends string>({
                     cards={cards}
                     error={refused?.row === row.id ? refused.message : undefined}
                     disabled={saving}
+                    waitsFor={cardFirst?.row === row.id ? cardFirst.key : undefined}
+                    ref={(hand) => {
+                      if (hand) cardHands.current.set(row.id, hand);
+                      return () => void cardHands.current.delete(row.id);
+                    }}
                     onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
                     onGone={unblock}
                     onBlocked={(key, is) =>
@@ -1490,6 +1567,9 @@ export function ScanReview<Key extends string>({
                   data-scan-another=""
                   onClick={() => {
                     if (out.current) return;
+                    // A number typed and not taken yet goes with the rest; one the row refuses is mended first.
+                    const no = takeBoxes();
+                    if (no) return askCard(no);
                     keep?.(latest.current, picked || undefined);
                     cards.another?.onPress();
                   }}

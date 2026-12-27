@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +24,14 @@ export type StripAsk = {
   maxLength?: number;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
+  /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
+  typed?: true;
+  /** The keys the box asks for. */
+  inputMode?: "decimal";
 };
+
+/** Room over the box for its label, in pixels. */
+const BOX_LABEL = 32;
 
 /** A picture held in memory, as an address while it shows. */
 function useAddress(picture: Blob | undefined) {
@@ -57,6 +64,9 @@ export function StripQuestion({
   disabled,
   onAnswer,
   onOpen,
+  onTyped,
+  refused,
+  above,
   children,
 }: {
   /** The field's key, for `data-scan-ask`. */
@@ -72,6 +82,12 @@ export function StripQuestion({
   /** An answer tapped, or the words typed in "Other" (none: there is no such value). */
   onAnswer: (answer: StripAnswer) => void;
   onOpen: () => void;
+  /** What the box of "Other" holds, at each key; "" once it closes. */
+  onTyped?: (text: string) => void;
+  /** Why what the box holds can't be the value: said under it. */
+  refused?: string;
+  /** What is kept in view over the keys, where that is not the question's own row (a card's picture). */
+  above?: RefObject<HTMLElement | null>;
   /** What stands with the value whether it is asked or answered (an allergy it matches). */
   children?: ReactNode;
 }) {
@@ -81,14 +97,21 @@ export function StripQuestion({
   const row = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
-  const [other, setOther] = useState<string | null>(null);
+  const resting = asked.typed ? "" : null;
+  const [other, setOther] = useState<string | null>(resting);
   const typing = other !== null;
+  /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
+  const tapped = useRef(false);
+  const type = (text: string | null) => {
+    setOther(text);
+    onTyped?.(text ?? "");
+  };
   // The button tapped goes as the question folds or opens: the focus goes to what took its place, never nowhere.
   const [was, setWas] = useState(open);
   const moved = useRef(false);
   if (was !== open) {
     setWas(open);
-    setOther(null);
+    setOther(resting);
   }
   useEffect(() => {
     if (!moved.current) return;
@@ -98,13 +121,26 @@ export function StripQuestion({
   // The row stays in view over the keys while the person types what it says.
   useEffect(() => {
     if (!typing) return;
-    box.current?.focus({ preventScroll: true });
-    const show = () => row.current?.scrollIntoView({ block: "start" });
+    const show = () => {
+      const own = box.current;
+      if (!above?.current) return row.current?.scrollIntoView({ block: "start" });
+      // The box right under what stands over it (which is held at the top while the box is in use).
+      if (!own || document.activeElement !== own) return;
+      own.style.scrollMarginTop = `${above.current.offsetHeight + BOX_LABEL}px`;
+      own.scrollIntoView({ block: "start" });
+    };
+    const own = box.current;
+    if (tapped.current || !above) own?.focus({ preventScroll: true });
+    tapped.current = false;
+    if (above) own?.addEventListener("focus", show);
     show();
     const view = window.visualViewport;
     view?.addEventListener("resize", show);
-    return () => view?.removeEventListener("resize", show);
-  }, [typing]);
+    return () => {
+      own?.removeEventListener("focus", show);
+      view?.removeEventListener("resize", show);
+    };
+  }, [typing, above]);
 
   const answer = (to: StripAnswer) => {
     moved.current = true;
@@ -173,16 +209,9 @@ export function StripQuestion({
       )}
       {first && <Message tone="warning">{t("review.answerFirst")}</Message>}
       {typing ? (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            // The review under it has a form of its own in some places: this one is only the box's.
-            e.stopPropagation();
-            if (!cantUse) answer({ value: typed });
-          }}
-        >
-          <Field label={asked.label} help={asked.none}>
+        // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
+        <div className="space-y-2">
+          <Field label={asked.label} help={asked.none} error={refused}>
             {(control) => (
               <input
                 {...control}
@@ -190,27 +219,42 @@ export function StripQuestion({
                 data-scan-other-box=""
                 maxLength={asked.maxLength}
                 enterKeyHint="done"
+                inputMode={asked.inputMode}
                 value={other}
-                onChange={(e) => setOther(e.target.value)}
+                onChange={(e) => type(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    // It takes the answer, and submits no form the check stands in.
+                    e.preventDefault();
+                    if (!cantUse && !disabled) answer({ value: typed });
+                    return;
+                  }
                   if (e.key !== "Escape") return;
                   // The key is this box's: the review under it stays open.
                   e.preventDefault();
                   e.stopPropagation();
-                  setOther(null);
+                  if (asked.typed) return e.currentTarget.blur();
+                  type(null);
                 }}
               />
             )}
           </Field>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOther(null)}>
-              {t("review.back")}
-            </Button>
-            <Button type="submit" variant="outlined" disabled={cantUse || disabled} data-scan-use="">
+            {!asked.typed && (
+              <Button variant="ghost" onClick={() => type(null)}>
+                {t("review.back")}
+              </Button>
+            )}
+            <Button
+              variant="outlined"
+              disabled={cantUse || disabled}
+              data-scan-use=""
+              onClick={() => answer({ value: typed })}
+            >
               {t("review.useThis")}
             </Button>
           </div>
-        </form>
+        </div>
       ) : (
         <ul className={stacked ? "space-y-2" : "flex flex-wrap gap-2"}>
           {asked.answers.map((one) => (
@@ -236,7 +280,10 @@ export function StripQuestion({
               disabled={disabled}
               className="bg-base-100 h-auto min-h-12 py-2"
               data-scan-other=""
-              onClick={() => setOther("")}
+              onClick={() => {
+                tapped.current = true;
+                type("");
+              }}
             >
               {t("review.other")}
             </Button>

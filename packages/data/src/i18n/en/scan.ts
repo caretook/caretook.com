@@ -502,13 +502,18 @@ export const scan = defineNamespace("scan", {
     dropped_other: "{{count}} photos dropped",
     saved_one: "{{count}} reading saved",
     saved_other: "{{count}} readings saved",
-    why: {
-      needed: "Not read. Type it from the photo.",
-      optional: "Not read. Type it, or leave it out.",
-      point: "Check the decimal point against the photo.",
-      check: "Check this number against the photo.",
-      unit: "Pounds or kilograms?",
+    // Asked of a number not read surely, under the photo.
+    ask: {
+      systolic: "What is the top number?",
+      diastolic: "What is the bottom number?",
+      heartRate: "What is the heart rate?",
+      spo2: "What is the oxygen level?",
+      temperature: "What is the temperature?",
+      weight: "What is the weight?",
     },
+    leaveOut: "You can leave this out.",
+    // Under a weight's unit, not read.
+    why: "Pounds or kilograms?",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

@@ -1,14 +1,17 @@
 import type { ReviewField, ReviewWords } from "./ScanReview";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
+import type { Ref } from "react";
+import type { StripAsk } from "./StripQuestion";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { Maximize2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
 import { DoubtMark } from "./ScannedMark";
+import { StripQuestion } from "./StripQuestion";
 
 /**
  * The check's rows drawn as cards, a photo each (`ScanReview`'s third way, beside its ticked rows and its short
@@ -27,7 +30,13 @@ export type ReviewCards<Key extends string> = {
   when: (row: ReviewRow<Key>) => string;
   /** After a value: its unit ("%", "°F"). */
   unit?: (key: Key, row: ReviewRow<Key>) => string | undefined;
-  /** Under a value or an empty box in doubt: why, and what to do. */
+  /**
+   * What is asked of a card's numbers, in the shape of one record's (`ReviewOne.questions`), in the order they are
+   * asked: a number read in doubt, or not read, stands as its question right under the picture. `needed`: Save
+   * goes to it while it is open. One that isn't needed is left out by Save while nobody answered it.
+   */
+  questions: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
+  /** Under a choice in doubt (a weight's unit): what to pick by. */
   why: (key: Key, row: ReviewRow<Key>) => string;
   /** A typed value the row can't take: the words to say under its box. Null for one it can. */
   refuse: (key: Key, value: string, values: Partial<Record<Key, string>>) => string | null;
@@ -61,13 +70,34 @@ export type ReviewCards<Key extends string> = {
 /** How many further keys are looked ahead to tell whether a typed number could still come to fit. */
 const MORE_KEYS = 3;
 
+/** How much of the page is in view, in pixels: less while a phone's keys are up, the same while it is enlarged. */
+const inView = () => {
+  const view = window.visualViewport;
+  return Math.round(view ? view.height * view.scale : window.innerHeight);
+};
+const watchView = (watcher: () => void) => {
+  const view = window.visualViewport ?? window;
+  view.addEventListener("resize", watcher);
+  return () => view.removeEventListener("resize", watcher);
+};
+
+/** What a card does for the check round it, as Save or another way on is tapped. */
+export type CardHandle<Key extends string> = {
+  /**
+   * What a question's box still holds is taken, as leaving a box takes it. Answers the first one the row refuses,
+   * which now says why.
+   */
+  settle: () => Key | null;
+};
+
 /**
- * One card: its name and time, the x that takes it out, its photo, and its values as lines to tap. A tap on a value is the whole
- * fix's start: its box takes the focus in that tap, its digits selected, so the pad is up and typing replaces
- * them. A card with something to check (a "?" or an empty box) draws its photo the card's full width, its values
- * under it, and stays so while it is typed in; a sure card keeps the small photo beside its values. Any card's
- * photo opens over the whole screen on a tap (`PhotoFull`), to be enlarged (B-4052). A typed number is judged
- * on leaving its box, and a whole one that can take no further digit moves on to the card's next box.
+ * One card: its name and time, the x that takes it out, its photo the card's full width, what is asked of its
+ * numbers right under it, and the numbers read clearly as lines to tap. The photo is drawn whole, at most half
+ * of what is in view, and is held at the top while an answer is typed, so the two are compared over the keys; a
+ * tap opens it over the whole screen (`PhotoFull`), to be enlarged (B-4052). A tap on a line is the whole fix's
+ * start: its box takes the focus in that tap, its digits selected, so the pad is up and typing replaces them. A
+ * typed number is judged on leaving its box, and a whole one that can take no further digit is taken by itself:
+ * on to the card's next empty box.
  */
 export function CardItem<Key extends string>({
   row,
@@ -76,9 +106,11 @@ export function CardItem<Key extends string>({
   cards,
   error,
   disabled,
+  waitsFor,
   onEdit,
   onBlocked,
   onGone,
+  ref,
 }: {
   row: ReviewRow<Key>;
   fields: readonly ReviewField<Key>[];
@@ -86,24 +118,43 @@ export function CardItem<Key extends string>({
   cards: ReviewCards<Key>;
   error?: string;
   disabled: boolean;
+  /** The question Save waits for, in this card. */
+  waitsFor?: Key;
   onEdit: (key: Key, value: string) => void;
   /** A box holds a value the row refuses: Save waits. */
   onBlocked: (key: Key, blocked: boolean) => void;
   /** The card left the list (removed): what its boxes held back from Save goes with it. One function for good. */
   onGone: (row: number) => void;
+  ref?: Ref<CardHandle<Key>>;
 }) {
   const t = useText(scanText);
   const state = cards.state(row);
   const picture = cards.picture(row);
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
+  /** Its questions, those answered too: a number that was asked stands there alone, and folds there. */
+  const questions =
+    state === "read" ? cards.questions(row).filter(({ key }) => row.asked?.includes(key)) : [];
+  const lines = shown.filter(({ key }) => !questions.some((asked) => asked.key === key));
+  const isOpen = (key: Key) => row.unsure.includes(key) || reopened === key;
   /** The boxes open for typing, each with what it holds; a value the row refuses stays only here. */
   const [typing, setTyping] = useState<Partial<Record<Key, string>>>({});
   const [refused, setRefused] = useState<Partial<Record<Key, string>>>({});
+  /** An answered question opened again. */
+  const [reopened, setReopened] = useState<Key | null>(null);
+  /** What the questions' boxes hold, and those of them to be judged now (`refusal`). */
+  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({});
+  const [judged, setJudged] = useState<readonly Key[]>([]);
+  const photo = useRef<HTMLButtonElement>(null);
+  const seen = useSyncExternalStore(watchView, inView, () => 0);
   const { id } = row;
   useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  const refusal = (key: Key, value: string, values = row.values) =>
+  /** The values a number is judged beside: one still asked about is nobody's yet, so nothing is refused by it. */
+  const standing = Object.fromEntries(
+    Object.entries(row.values).filter(([key]) => !row.unsure.includes(key as Key)),
+  ) as Partial<Record<Key, string>>;
+  const refusal = (key: Key, value: string, values = standing) =>
     value.trim() ? cards.refuse(key, value.trim(), { ...values, [key]: value.trim() }) : null;
   /**
    * Whether typing on could still make ANOTHER number the row takes: some further digits (a point among them),
@@ -134,28 +185,74 @@ export function CardItem<Key extends string>({
     setRefused((before) => ({ ...before, [key]: now }));
     onBlocked(key, !!no);
     if (no) return;
+    take(key, value);
+    // A whole number that fits and can take no further digit is done (a phone's number pad has no Next): the
+    // pad goes down. A temperature or a weight may still get its decimal, so it never ends by itself.
+    if (!numbers || !grew || !value.trim() || mayFit(field, value.trim())) return;
+    item.current?.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`)?.blur();
+  };
+  /** A value the row takes. */
+  const take = (key: Key, value: string) => {
     onEdit(key, value);
     // Another box may hold a number refused only beside this one's old value (a low over the top): it is judged
     // anew, and stands once it fits.
     for (const { key: other } of shown) {
       const waits = typing[other];
       if (other === key || waits === undefined || !(refused[other] ?? held.current[other])) continue;
-      if (refusal(other, waits, { ...row.values, [key]: value.trim() })) continue;
+      if (refusal(other, waits, { ...standing, [key]: value.trim() })) continue;
       held.current = { ...held.current, [other]: undefined };
       setRefused((before) => ({ ...before, [other]: undefined }));
       onBlocked(other, false);
       onEdit(other, waits);
     }
-    // A whole number that fits and can take no further digit is done (a phone's number pad has no Next): on
-    // to the card's next box that is empty or marked; after the last, the pad goes down. A temperature or a
-    // weight may still get its decimal, so it never moves on by itself.
-    if (!numbers || !grew || !value.trim() || mayFit(field, value.trim())) return;
-    const after = shown.slice(shown.indexOf(field) + 1);
-    const next = after.find((one) => !one.options && (!row.values[one.key] || row.unsure.includes(one.key)));
-    // What was typed there and not taken yet stays: only the person takes it out.
-    if (next) edit(next.key, typing[next.key] ?? row.values[next.key] ?? "");
-    else item.current?.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`)?.blur();
   };
+  /** A question's answer, tapped or typed: judged as any typed number is. False for one the row refuses. */
+  const answer = (key: Key, value: string) => {
+    if (refusal(key, value)) {
+      setJudged((now) => [...now, key]);
+      return false;
+    }
+    take(key, value);
+    setReopened(null);
+    setDrafts(({ [key]: _taken, ...rest }) => rest as Partial<Record<Key, string>>);
+    setJudged((now) => now.filter((one) => one !== key));
+    return true;
+  };
+  /** At each key in a question's box: a whole number that is full is taken, and the next open box goes on. */
+  const draft = (field: ReviewField<Key>, text: string) => {
+    const { key } = field;
+    const value = text.trim();
+    const grew = text.length > (drafts[key] ?? "").length;
+    const full = field.input === "number" && !!value && !mayFit(field, value);
+    if (grew && full && !refusal(key, value)) {
+      flushSync(() => answer(key, value));
+      const boxes = item.current?.querySelectorAll<HTMLInputElement>("[data-scan-other-box]") ?? [];
+      const next = [...boxes].find((box) => !box.value);
+      if (next) next.focus({ preventScroll: true });
+      else (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    setDrafts((now) => ({ ...now, [key]: text }));
+    setJudged((now) => (full && refusal(key, value) ? [...now, key] : now.filter((one) => one !== key)));
+  };
+  useImperativeHandle(ref, () => ({
+    settle: () => {
+      let no: Key | null = null;
+      const values = { ...standing };
+      for (const { key } of questions) {
+        const value = drafts[key]?.trim();
+        if (!value) continue;
+        if (refusal(key, value, values)) {
+          setJudged((now) => [...now, key]);
+          no ??= key;
+        } else {
+          answer(key, value);
+          values[key] = value;
+        }
+      }
+      return no;
+    },
+  }));
   const leave = (key: Key) => {
     // A refused value keeps its box open, with its message: it was never the row's.
     const no = refused[key] ?? held.current[key];
@@ -171,15 +268,18 @@ export function CardItem<Key extends string>({
     box?.focus();
     box?.select();
   };
-  const toCheck =
-    state === "read" &&
-    shown.some(({ key, options }) => !options && (row.unsure.includes(key) || !row.values[key]));
-  /** Once wide, wide: a card doesn't jump under the fingers as its last box is filled. */
-  const [wide, setWide] = useState(toCheck);
-  if (toCheck && !wide) setWide(true);
   const [full, setFull] = useState(false);
   return (
-    <li ref={item} className="bg-base-200 rounded-box space-y-2 p-3" data-scan-card={state}>
+    <li
+      ref={item}
+      className="group/card bg-base-200 rounded-box space-y-2 p-3"
+      data-scan-card={state}
+      onBlur={({ target }) => {
+        // Left as it stands, what a question's box holds is judged.
+        const left = questions.find(({ key }) => target.closest(`[data-scan-ask="${row.id}-${key}"]`));
+        if (left && target instanceof HTMLInputElement) setJudged((now) => [...now, left.key]);
+      }}
+    >
       <div className="flex items-center gap-2">
         <h3 className="min-w-0 grow">
           {name && <span className="me-2 font-semibold">{name}</span>}
@@ -197,11 +297,12 @@ export function CardItem<Key extends string>({
           onClick={() => cards.remove.onPress(row.id)}
         />
       </div>
-      <div className={wide ? "space-y-2" : "flex items-start gap-3"}>
+      <div className="space-y-2">
         {picture && (
           <button
+            ref={photo}
             type="button"
-            className={`rounded-field block shrink-0 ${wide ? "w-full" : ""}`}
+            className="bg-base-200 rounded-field block w-full group-has-[[data-scan-other-box]:focus]/card:sticky group-has-[[data-scan-other-box]:focus]/card:top-0 group-has-[[data-scan-other-box]:focus]/card:z-10"
             aria-label={t("review.enlarge")}
             data-scan-card-enlarge=""
             onClick={() => setFull(true)}
@@ -209,8 +310,9 @@ export function CardItem<Key extends string>({
             <img
               src={picture.url}
               alt=""
-              className={`bg-neutral rounded-field object-contain ${wide ? "max-h-72 w-full" : "size-28 max-[22rem]:size-23"}`}
-              data-scan-card-picture={wide ? "wide" : ""}
+              className="bg-neutral rounded-field w-full object-contain"
+              style={{ maxHeight: seen ? seen / 2 : undefined }}
+              data-scan-card-picture=""
             />
             {/* The sign that it enlarges stands under the picture, never over it: a digit may be anywhere. */}
             <span className="text-muted flex justify-end pt-1">
@@ -218,6 +320,31 @@ export function CardItem<Key extends string>({
             </span>
           </button>
         )}
+        {questions.map((asked) => {
+          const { key } = asked;
+          const field = shown.find((one) => one.key === key);
+          if (!field) return null;
+          const value = row.values[key] ?? "";
+          const text = drafts[key]?.trim();
+          const unit = cards.unit?.(key, row);
+          return (
+            <StripQuestion
+              key={key}
+              // Named with its card: two devices ask the same number.
+              name={`${row.id}-${key}`}
+              asked={asked}
+              value={value && unit ? `${value} ${unit}` : value}
+              open={isOpen(key)}
+              first={waitsFor === key && isOpen(key)}
+              disabled={disabled}
+              onAnswer={(one) => answer(key, one.value)}
+              onOpen={() => setReopened(key)}
+              onTyped={(typed) => draft(field, typed)}
+              refused={(text && judged.includes(key) && refusal(key, text)) || undefined}
+              above={photo}
+            />
+          );
+        })}
         <div className="divide-base-300 min-w-0 grow divide-y">
           {state === "reading" && (
             <p role="status" className="text-muted flex items-center gap-2 py-2 text-sm">
@@ -239,7 +366,7 @@ export function CardItem<Key extends string>({
             </fieldset>
           )}
           {state === "read" &&
-            shown.map((field) => {
+            lines.map((field) => {
               const { key } = field;
               const value = row.values[key] ?? "";
               const doubt = row.unsure.includes(key);
@@ -280,7 +407,6 @@ export function CardItem<Key extends string>({
                   <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2">
                     <span className="text-muted min-w-20 grow basis-0 text-sm">{labelOf(field)}</span>
                     <span className="flex items-center gap-2">
-                      {doubt && <DoubtMark compact quiet className="size-5" data-scan-doubt={key} />}
                       {open ? (
                         <input
                           className={`input w-24 text-end text-[1.625rem] font-semibold tabular-nums ${said ? "input-error" : ""}`}
@@ -305,9 +431,7 @@ export function CardItem<Key extends string>({
                         <button
                           type="button"
                           className="rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 text-end text-[1.625rem] font-semibold tabular-nums"
-                          aria-label={`${t("review.editValue", { label: labelOf(field), value })}${
-                            doubt ? `. ${t("review.inDoubt")}` : ""
-                          }`}
+                          aria-label={t("review.editValue", { label: labelOf(field), value })}
                           disabled={disabled}
                           data-scan-value={key}
                           onClick={() => edit(key, value)}
@@ -318,16 +442,10 @@ export function CardItem<Key extends string>({
                       {unit && <span className="text-muted text-sm">{unit}</span>}
                     </span>
                   </div>
-                  {said ? (
+                  {said && (
                     <p className="text-error-ink pb-1 text-sm" role="alert" data-scan-refused={key}>
                       {said}
                     </p>
-                  ) : (
-                    doubt && (
-                      <p className="text-warning-ink pb-1 text-sm" data-scan-why={key}>
-                        {cards.why(key, row)}
-                      </p>
-                    )
                   )}
                 </div>
               );

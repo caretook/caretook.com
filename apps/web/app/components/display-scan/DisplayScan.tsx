@@ -20,6 +20,7 @@ import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { displayAnswers } from "~/lib/scan/displayAnswers";
 import {
   ASK,
   CHECK_FIELDS,
@@ -372,14 +373,30 @@ export function DisplayScan({
       if (key === "temperature") return unit ? `°${unit}` : undefined;
       return key === "weight" ? unit : undefined;
     },
-    why: (key, row) =>
-      key === "unit"
-        ? t("display.why.unit")
-        : row.values[key]?.trim()
-          ? // A number given with a mark has its own reason (displayNamer.ts): a cuff's screen that showed more
-            // than one reading, a temperature's or a weight's point. An oximeter's never has one.
-            t(row.values.kind === "cuff" ? "display.why.check" : "display.why.point")
-          : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
+    questions: (row) => {
+      // Beside a number, only those nobody asks about count: a bottom one is not refused by a doubted top.
+      const standing = Object.fromEntries(
+        Object.entries(row.values).filter(([key]) => !row.unsure.includes(key as CheckKey)),
+      ) as CheckValues;
+      return CHECK_FIELDS.filter((key) => hasField(row.values, key)).map((key) => {
+        const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
+        return {
+          key,
+          ask: t(`display.ask.${key}`),
+          label:
+            key === "systolic" || key === "diastolic"
+              ? labelWords({ vitalField }, `bloodPressure_${key}`, words)
+              : labelWords({ vital }, key, words),
+          answers: answers.map((value) => ({ value })),
+          ...(!answers.length && { typed: true as const }),
+          inputMode: "decimal" as const,
+          maxLength: 6,
+          // A device may show no heart rate: its reading stands without one.
+          ...(key === "heartRate" ? { none: t("display.leaveOut") } : { needed: true as const }),
+        };
+      });
+    },
+    why: () => t("display.why"),
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);
       if (!why || key === "kind" || key === "unit") return null;

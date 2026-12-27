@@ -493,13 +493,16 @@ export default {
       saved_one: "{{count}} lectura guardada",
       saved_many: "{{count}} lecturas guardadas",
       saved_other: "{{count}} lecturas guardadas",
-      why: {
-        needed: "No se leyó. Escríbelo viendo la foto.",
-        optional: "No se leyó. Escríbelo o déjalo vacío.",
-        point: "Compara el punto decimal con la foto.",
-        check: "Compara este número con la foto.",
-        unit: "¿Libras o kilogramos?",
+      ask: {
+        systolic: "¿Cuál es el número de arriba?",
+        diastolic: "¿Cuál es el número de abajo?",
+        heartRate: "¿Cuál es la frecuencia cardíaca?",
+        spo2: "¿Cuál es el nivel de oxígeno?",
+        temperature: "¿Cuál es la temperatura?",
+        weight: "¿Cuál es el peso?",
       },
+      leaveOut: "Puedes dejarlo vacío.",
+      why: "¿Libras o kilogramos?",
     },
     label: {
       nameRead: "Se leyó «{{text}}». ¿Es uno de estos?",
