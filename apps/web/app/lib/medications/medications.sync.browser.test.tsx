@@ -307,6 +307,24 @@ describe("a writer's medication", () => {
     expect(await kinds()).toEqual(rx);
   });
 
+  test("the Undo of an edit that took a refill back gives the refill its line again", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    const fill = { lastFilledOn: "2026-11-20", refillsLeft: 3 };
+    const next = { lastFilledOn: "2026-12-20", refillsLeft: 2 };
+    const kinds = async () => (await changes(db, id)).map((e) => e.change);
+    expect((await updateMedication(db, id, fill)).ok).toBe(true);
+    const base = await kinds();
+    expect((await updateMedication(db, id, next)).ok).toBe(true);
+    // The edit puts the fill back, so the refill's line goes; then that edit is undone.
+    const edit = await updateMedication(db, id, fill);
+    expect(edit).toMatchObject({ ok: true, tookRefillBack: true });
+    expect(await kinds()).toEqual(base);
+    expect((await updateMedication(db, id, next, {}, !(edit.ok && edit.tookRefillBack))).ok).toBe(true);
+    expect(await kinds()).toEqual([...base, "refilled"]);
+    expect((await changes(db, id)).at(-1)?.details.after).toMatchObject(next);
+  });
+
   test("deleting is soft: it leaves the list and keeps its change entries", async () => {
     const { db } = await device();
     expect((await removeMedication(db, LISINOPRIL.id)).ok).toBe(true);
@@ -400,6 +418,21 @@ describe("new med times added with a medication", () => {
 });
 
 describe("deleting a pass", () => {
+  test("a save whose form still names the deleted pass keeps both amounts at its time, as one dose", async () => {
+    const { db } = await device();
+    expect((await updateMedication(db, LISINOPRIL.id, { dose: "1 tablet" })).ok).toBe(true);
+    expect((await removePass(db, MORNING.id)).ok).toBe(true);
+    const stale = {
+      type: "scheduled" as const,
+      slots: [{ passId: MORNING.id }, { time: "08:00", amount: "2 tablets" }],
+    };
+    expect((await updateMedication(db, LISINOPRIL.id, { schedule: stale })).ok).toBe(true);
+    expect(JSON.parse((await row(db, LISINOPRIL.id)).schedule ?? "null")).toEqual({
+      type: "scheduled",
+      slots: [{ time: "08:00", amount: "1 tablet + 2 tablets" }],
+    });
+  });
+
   test("queues the pass delete and flagged schedule rewrites (B-1006); the local medications drop the pass", async () => {
     const { db } = await device();
     expect((await removePass(db, MORNING.id)).ok).toBe(true);

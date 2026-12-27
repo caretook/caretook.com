@@ -48,6 +48,36 @@ describe("slotNameFor", () => {
   });
 });
 
+describe("a dose at night with no slot near", () => {
+  const nightInput = (doses: DueDose[], at: string): DueDosesInput => ({
+    medications: [medication(MED, { type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] })],
+    doses,
+    lastAnswers: [],
+    now: new Date(at),
+    timeZone: "UTC",
+  });
+  const givenAt = (occurredAt: string): DueDose => ({
+    id: "n1",
+    occurredAt,
+    details: { medicationId: MED, status: "given", scheduledFor: "20:00" },
+  });
+  const written = (doses: DueDose[], occurredAt: string) =>
+    doseSlotWritten(nightInput(doses, occurredAt), { medicationId: MED, status: "given", occurredAt });
+
+  test.each(["2026-11-19T00:50:00.000Z", "2026-11-19T02:05:00.000Z"])("at %s names last night's", (at) => {
+    expect(written([], at)).toMatchObject({
+      named: { passId: null, scheduledFor: "20:00" },
+      id: doseSlotId(MED, "2026-11-18", "20:00", "given"),
+    });
+  });
+
+  test("a retry names it again; one hours after it was given is a dose of its own", () => {
+    const at = "2026-11-19T02:05:00.000Z";
+    expect(written([givenAt("2026-11-19T02:04:00.000Z")], at)?.named.scheduledFor).toBe("20:00");
+    expect(written([givenAt("2026-11-18T20:05:00.000Z")], at)).toBeNull();
+  });
+});
+
 describe("doseSlotFor on an interval", () => {
   // Every 4 hours from 06:00 UTC on the 19th.
   const rule = { everyMinutes: 240, startsAt: "2026-11-19T06:00:00.000Z" } as const;

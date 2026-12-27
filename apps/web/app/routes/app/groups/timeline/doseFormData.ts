@@ -3,12 +3,14 @@ import type {
   DoseStatus,
   DoseSlot,
   DueDoses,
+  DueDosesInput,
   DuePass,
   GivenAllWrite,
   MedicationType,
   PassLike,
   PassTiming,
   PlannedDose,
+  SlotTap,
 } from "@caretook/data/schema";
 import type { DoseChoice } from "../../../../lib/medications/medicationTimeline.sync";
 import type { Words } from "@caretook/data/i18n";
@@ -25,6 +27,7 @@ import {
   DOSE_STATUSES,
   doseWarnings,
   doseWarningText,
+  dueDoses,
   duePasses,
   dueSlotLabel,
   givenAllWrites,
@@ -34,6 +37,7 @@ import {
   isPassDueNow,
   passKeyOf,
   slotMomentOf,
+  slotTap,
 } from "@caretook/data/schema";
 import { ENGLISH, labelWords, timelineForms } from "@caretook/data/i18n";
 import { doseStatus } from "@caretook/data/labels/medications";
@@ -76,6 +80,44 @@ export const doseFromForm = (form: FormData): DoseInput & { occurredAt: string }
     occurredAt: parseOccurredAt(formString(form, "occurredAt")),
     ...(slotAt && { slotAt }),
   };
+};
+
+/** What the Dose sheet's Save writes: the dose, with the slot it's for when that is another day's; or why nothing. */
+export type SheetDose =
+  | { ok: true; dose: ReturnType<typeof doseFromForm>; other: DoseSlot | null }
+  | { ok: false; tap: Exclude<SlotTap, { type: "log" }>; slot: DoseSlot };
+
+/**
+ * The form's dose, read as a tap on its slot's card is (`slotTap`), at the
+ * form's time (`input.now`): tonight's 20:00 chosen at 00:45 is last night's,
+ * in last night's round (`other`). That one answered already: a given dose is
+ * still written, as the sheet asked first (`doseSheetWarnings`), while a skip
+ * or refusal of any slot answered already writes nothing. With no slot last night (added since), a given
+ * dose is written as it came. A dose with no slot, or none of today's, is as it came.
+ */
+export const sheetDose = (
+  dose: ReturnType<typeof doseFromForm>,
+  input: DueDosesInput,
+  passes: readonly Pick<PassLike, "id" | "name">[],
+): SheetDose => {
+  const { medicationId, scheduledFor, passId, slotAt, status, note } = dose;
+  const slot =
+    scheduledFor && !slotAt
+      ? dueDoses(input).slots.find(
+          (s) => s.medication.id === medicationId && s.time === scheduledFor && s.passId === (passId ?? null),
+        )
+      : null;
+  if (!slot) return { ok: true, dose, other: null };
+  const tap = slotTap(input, passes, slot, status, { note });
+  if (tap.type === "answered" && status === "given") return { ok: true, dose, other: tap.slot };
+  // No slot last night either (added since): given is given, so it's written and answers what it can.
+  if (tap.type === "tooEarly" && status === "given") return { ok: true, dose, other: null };
+  if (tap.type !== "log") return { ok: false, tap, slot };
+  if (!tap.other && slot.dose && status !== "given")
+    return { ok: false, tap: { type: "answered", slot, status: slot.dose.details.status }, slot };
+  if (!tap.other) return { ok: true, dose, other: null };
+  const { scheduledFor: time, passId: pass, passLogId } = tap.dose;
+  return { ok: true, dose: { ...dose, scheduledFor: time, passId: pass, passLogId }, other: tap.other };
 };
 
 /**
