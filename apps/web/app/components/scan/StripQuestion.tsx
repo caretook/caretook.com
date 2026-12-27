@@ -425,9 +425,9 @@ export function StripQuestion({
           </div>
         </div>
       ) : (
-        <ul className={stacked ? "space-y-2" : "flex flex-wrap gap-2"}>
+        <ul className="flex flex-wrap gap-2">
           {asked.answers.map((one) => (
-            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? undefined : "max-w-full"}>
+            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? "w-full" : "max-w-full"}>
               <Button
                 variant="outlined"
                 block={stacked}
