@@ -2511,6 +2511,11 @@ describe("a value that only looks sure", () => {
       "Third door past the Plaza",
       "THIRD DOOR PAST THE PLAZA",
       "2 doors past Main Street",
+      "Two blocks from Main Street",
+      "1 block north of Oak Ave",
+      "Enter through lobby, OK",
+      "2nd Floor, Building rear",
+      "Col. Toque El Timbre",
       "Left of the tower",
       "Red brick building",
       "Building behind",
@@ -2535,11 +2540,28 @@ describe("a value that only looks sure", () => {
     });
   });
 
+  it("asks about directions a place's address holds, or a label gives, or that were a page's only address", () => {
+    const place = one(
+      "Maple Heart Clinic",
+      "47 Larch St",
+      "2 blocks west of Main Street",
+      "Belfry, OH 45077",
+      P,
+    );
+    expect(place).toMatchObject([{ values: { address: "47 Larch St\nBelfry, OH 45077" }, doubt: "unsure" }]);
+    expect(one(...H, "Address: Red brick building", "Belfry, OH 45077", P)[0]?.doubt).toBe("unsure");
+    const page = one(...H, "Two doors past Oak Street", "Paul Vale, MD, Neurology", "Maple Heart Clinic");
+    expect(page.map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
+  });
+
   it("keeps a line that proves itself between a street and its town", () => {
     for (const line of [
       "Suite 300",
       "Unit B-2",
       "Floor two",
+      "Building North",
+      "Suite III",
+      "University Medical Building",
       "Second Floor",
       "Lakeside Medical Plaza",
       "PO Box 12",

@@ -438,46 +438,50 @@ const isCityBare = (text: string) =>
   ((MEXICAN_TOWN.test(text.trim()) || /^\p{L}[\p{L} .'’-]*,\s*\p{Lu}{2}\.?$/u.test(text.trim())) &&
     !/,\s*(?:NP|RN|OD|DO|DC|OT|RD|PT|SW|DR)\.?$/.test(text.trim()));
 
-/** How to get there, folded: "Third door past the Plaza", "12 Placeholder Rd, behind the bank". */
-const DIRECTIONS =
-  /(?<!\p{L})(?:past|behind|across|near|nearby|opposite|beside|between|adjacent|facing|above|below|upstairs|downstairs|around the|corner of|next (?:to|door)|(?:turn|left|right) (?:at|on|onto|of(?! way))|doors? (?:down|up|on|from|to)|(?:first|second|third|fourth|fifth|last|\d(?:st|nd|rd|th)) door|detras|frente a|junto a|al lado|atras|esquina|cerca de|pasando)(?!\p{L})/u;
-/** A number that counts the way there, and is no street's: "2 doors past the Plaza". */
-const COUNTS_WAY =
-  /^(?:\d+|one|two|three|four|five|six)\s+(?:doors|blocks|miles|lights|exits|buildings|houses|feet|yards|puertas|cuadras|metros)(?!\p{L})/u;
-const isDirections = (text: string) => DIRECTIONS.test(fold(text));
+/** A count of the way there, and no street's number: "2 doors past the Plaza", "One block off Main Street". */
+const COUNTED = String.raw`(?:(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+(?:doors|blocks|miles|lights|exits|entrances|buildings|houses|minutes|feet|yards|puertas|cuadras|metros)|(?:1|one|una)\s+(?:door|block|mile|light|exit|entrance|building|house|minute|puerta|cuadra))\s+(?:past|from|off|after|before|down|up|over|away|along|behind|beyond|on|in|of|to|north|south|east|west|left|right|de|del|al|despues|antes)`;
+const COUNTS_WAY = new RegExp(String.raw`^${COUNTED}(?!\p{L})`, "u");
+/** How to get there or in, folded: "Third door past the Plaza", "12 Placeholder Rd, use rear door". */
+const DIRECTIONS = new RegExp(
+  String.raw`(?<!\p{L})(?:${COUNTED}|past|behind|across|near|nearby|opposite|beside|between|adjacent|facing|above|below|upstairs|downstairs|around the|corner of|next (?:to|door)|(?:turn|left|right) (?:at|on|onto|of(?! way))|doors? (?:down|up|on|from|to)|(?:first|second|third|fourth|fifth|last|\d(?:st|nd|rd|th)) door|door$|enter|entrance|lobby|parking|use|(?:in|at) (?:the )?(?:back|rear)|detras|frente a|junto a|al lado|atras del?|en la esquina|cerca de|pasando|entrada|timbre|toque|pregunte)(?!\p{L})`,
+  "u",
+);
+const isDirections = (text: string) => DIRECTIONS.test(fold(text).trim());
 /** Nothing but the way there, whatever street it names. */
 const isOnlyDirections = (text: string) =>
-  isDirections(text) && !HAS_TOWN.test(text) && (COUNTS_WAY.test(fold(text).trim()) || !isStreet(text));
-/** What a suite, a floor or a building is called: "300", "B-2", "two"; never a word ("Building behind", "Local calls"). */
+  isDirections(text) &&
+  !HAS_TOWN.test(text) &&
+  (COUNTS_WAY.test(fold(text).trim()) || !(isStreet(text) || maybeStreet(text)));
+/** What a suite, a floor or a building is called: "300", "B-2", "III", "two", "North"; no other word ("Building behind", "Local calls"). */
 const UNIT_NAME =
-  /^(?:[\p{L}-]*\d[\p{L}\d-]*|(?!(?:in|at|on|to|by|up|is|no|of|or)$)\p{L}{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)$/u;
+  /^(?:[\p{L}-]*\d[\p{L}\d-]*|(?!(?:in|at|on|to|by|up|is|no|of|or|go|we|am|pm|rn)$)\p{L}{1,2}|[ivx]{3,4}|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|north|south|east|west)$/u;
 /** Words a building is called by, beside those places are named after and those of care. */
 const BUILDING_NAME = set(
   "building bldg pavilion tower plaza campus the arts professional office offices doctors doctor outpatient ambulatory " +
-    "specialty cancer heart womens childrens north south east west main",
+    "specialty cancer heart womens childrens north south east west main care surgery family memorial university " +
+    "regional community central sciences research executive commerce orthopedic pediatric neuroscience eye vascular " +
+    "primary medicine",
 );
 /**
  * A line between a street and its town that proves what it is: a numbered part of a building, a building whose every
- * word is one that buildings are called by, a neighborhood. `isUnit` knows only their shape, which directions have too.
+ * word is one that buildings are called by, a neighborhood in capital words. `isUnit` knows only their shape, which directions have too.
  */
 const isProvenUnit = (text: string) => {
   const said = fold(text).trim();
   if (isDirections(text)) return false;
   if (UNIT_SAID.test(said)) return true;
   if (UNIT.test(said))
-    return (
-      /^\d/.test(said) ||
-      said
-        .split(/\s*,\s*/)
-        .every((part) =>
-          UNIT_NAME.test(part.replace(new RegExp(String.raw`^${UNIT_WORD}\b\.?`), "").replace(/[\s#]+/g, "")),
-        )
-    );
-  const isNamed = text
-    .trim()
-    .split(/\s+/)
-    .every((word) => isCapital(word) || SMALL.has(fold(word)));
-  if (NEIGHBORHOOD.test(said)) return isNamed;
+    return said.split(/\s*,\s*/).every((part) => {
+      const name = part.replace(new RegExp(String.raw`^${UNIT_WORD}\b\.?`), "").replace(/[\s#]+/g, "");
+      return /^\d/.test(part) || UNIT_NAME.test(name);
+    });
+  const printed = text.trim().split(/\s+/);
+  const isNamed = printed.every((word) => isCapital(word) || SMALL.has(fold(word)));
+  // (Its first word is the kind, in any letters: "colonia Roma".)
+  if (NEIGHBORHOOD.test(said))
+    return printed
+      .slice(1)
+      .every((word) => isCapital(word) || SMALL.has(fold(word)) || /^c\.?p\.?$/.test(word));
   return (
     isNamed &&
     words(text.replace(/['’]/g, "")).every(
@@ -2528,7 +2532,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const street = (line: string, at: number) => {
       if (closed) return;
       // (Washington's letters may be a chiropractor's: kept, and asked about.)
-      if (isDirections(line) || isWashington(line)) unsureOf.add("address");
+      const isShapeOnly = isUnit(line) && !isStreet(line) && !isCity(line) && !isProvenUnit(line);
+      if (isDirections(line) || isShapeOnly || isWashington(line)) unsureOf.add("address");
+      // (On a page of several it could be the next contact's name: a second number or an email under it may be theirs.)
+      if (!card && isWashington(line)) stranger = true;
       // A second address, apart from the first, may be the next contact's.
       const hasTown = address.some((one) => HAS_TOWN.test(one) || isCity(one));
       if (address.some((one) => fold(one) === fold(line))) return;
@@ -3352,7 +3359,9 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     // One phone or address in all, under the last of several people, on lines of its own: all of theirs, maybe.
     const last = people.at(-1);
     const at = order.findIndex((row) => row !== null && row === last?.row);
-    const has = (key: ContactField) => people.filter(({ row }) => row.reading.values[key]).length;
+    // (An address left out for the directions it is made of was printed all the same.)
+    const has = (key: ContactField) =>
+      people.filter(({ row: { reading } }) => reading.values[key] || reading.unsure.includes(key)).length;
     const early = rows
       .slice(0, rows.indexOf(last?.first ?? rows[0]!))
       .some(({ text }) => phonesIn(text).length);
