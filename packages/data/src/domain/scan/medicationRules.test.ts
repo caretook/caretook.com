@@ -1853,6 +1853,10 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     expect(off({ text: "REFILLS: 2 QTY: 2", edge: "right" })).toEqual(["quantity"]);
     expect(off({ text: "QTY: 2 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
     expect(off({ text: "2 REFILLS QTY: 2", edge: "left" })).toEqual(["refillsLeft"]);
+    // Its count on the row under its label: the label's row says the other field's.
+    expect(off({ text: "REFILLS: 2 QTY:" }, { text: "2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2 REFILLS:" }, { text: "2", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "QTY: 2 REFILLS:" }, { text: "2" })).toEqual([]);
     // The field's own row, seen whole beside its cut, settles it.
     expect(off({ text: "QTY: 30" }, { text: "QTY: 30", edge: "right" })).toEqual([]);
   });

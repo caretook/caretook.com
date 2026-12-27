@@ -301,8 +301,10 @@ describe("the camera", () => {
     });
     capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
     await expect.poll(() => capture.running).toBe(true);
+    const before = reads;
     capture.show(LABEL);
-    await expect.poll(() => reads).toBeGreaterThan(2);
+    // The label has been in view for a few reads (its own look at the view is one of them).
+    await expect.poll(() => reads - before).toBeGreaterThan(3);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
@@ -416,6 +418,10 @@ describe("the cue to turn it on", () => {
     // Nothing more comes: it says not all is read, and reads on with no tap (the user, a first bottle: "It jammed
     // up on first scan here").
     await expect.poll(later).toBe("missing");
+    // By its name, as the row under it says it.
+    expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toBe(
+      "Turn it to read: Count",
+    );
     expect(capture.held).toBe(false);
     expect(document.querySelector("[data-scan-resting]")).toBeNull();
     expect(document.querySelector("[data-scan-on]")).toBeNull();
@@ -465,6 +471,8 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("check");
     await expect.poll(states).toEqual(["doubt", "read"]);
+    // It says to tap Done and reads on: a longer look may settle it (B-4040).
+    expect(capture.held).toBe(false);
     // The same mark every check and the form draw, in the tick's place.
     expect(document.querySelector('[data-scan-field="doubt"] [data-doubt-mark="compact"]')).not.toBeNull();
     expect(document.querySelector('[data-scan-field="read"] [data-doubt-mark]')).toBeNull();
