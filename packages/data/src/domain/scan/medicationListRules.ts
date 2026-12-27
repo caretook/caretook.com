@@ -4567,10 +4567,23 @@ export function medicationPage(
     barred.add(page);
     return false;
   });
+  // A name of more words ("MS Contin"), wherever it stands in the line.
+  const longNamesIn = (said: string) => {
+    const all = words(said);
+    return all.flatMap((_, from) =>
+      [2, 3, 4, 5].flatMap((count) => {
+        const run = all.slice(from, from + count);
+        const name = run.length === count ? lists.matchName(run.join(" ")) : null;
+        return name === null ? [] : [{ run, name: key(name) }];
+      }),
+    );
+  };
   // The line without its denials: "Denies codeine allergy" asks about no other opioid.
   const relatives = [...allergic, ...allergens].map(({ said }) => {
-    const line = lessDenied(said, (word) => listed(word) || isAllergenWord(word));
-    return { said, members: new Set([...allergyRelatives(line, namedIn(line))].map(plainSpelling)) };
+    const ofLong = new Set(longNamesIn(said).flatMap(({ run }) => run));
+    const line = lessDenied(said, (word) => listed(word) || isAllergenWord(word) || ofLong.has(word));
+    const named = [...namedIn(line), ...longNamesIn(line).map(({ name }) => name)];
+    return { said, members: new Set([...allergyRelatives(line, named)].map(plainSpelling)) };
   });
   // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
   // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.

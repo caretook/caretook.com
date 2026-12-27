@@ -692,6 +692,7 @@ describe("an allergy to one medicine asks about the others of its kind", () => {
   it.each([
     ["Codeine - rash", "Tramadol"],
     ["Percocet - itching", "Tramadol"],
+    ["MS Contin - rash", "Tramadol"],
     ["Amoxicillin - hives", "Ampicillin"],
     ["Lisinopril - cough", "Benazepril"],
     ["Aspirin", "Naproxen"],
@@ -727,6 +728,7 @@ describe("an allergy to one medicine asks about the others of its kind", () => {
     ["Denies penicillin allergy", "Amoxicillin 500 mg"],
     ["Denies codeine allergy", "Tramadol 50 mg"],
     ["Denies latex or codeine allergy", "Tramadol 50 mg"],
+    ["Denies MS Contin allergy", "Tramadol 50 mg"],
     ["SMZ/TMP - rash", "Metformin 500 mg"],
   ])("%j costs %j nothing", (allergy, medicine) => expect(held(allergy, medicine)).toEqual([]));
 
