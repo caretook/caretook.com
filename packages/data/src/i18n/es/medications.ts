@@ -34,6 +34,7 @@ export default {
     },
     otherDay: {
       lastNight: "anoche, {{time}}",
+      today: "hoy, {{time}}",
       tomorrow: "mañana, {{time}}",
       given: "{{medication}}: dosis registrada ({{when}})",
       skipped: "{{medication}}: dosis marcada como omitida ({{when}})",

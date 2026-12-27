@@ -37,6 +37,7 @@ export const medications = defineNamespace("medications", {
   // A tap on a card whose dose is another day's: at 00:45, tonight's 8 PM card is for last night's.
   otherDay: {
     lastNight: "last night, {{time}}",
+    today: "today, {{time}}",
     tomorrow: "tomorrow, {{time}}",
     given: "{{medication}} logged for {{when}}",
     skipped: "{{medication}} marked skipped for {{when}}",

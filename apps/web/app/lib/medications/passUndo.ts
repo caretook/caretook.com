@@ -173,9 +173,10 @@ export const doseUndoLabel = (
 
 /** Which slot a tap was for when it isn't its card's own: "last night, 8:00 PM". */
 const otherDayWhen = (slot: Pick<DoseSlot, "day" | "time">, today: string, words: Words) =>
-  words.of(medications)(slot.day > today ? "otherDay.tomorrow" : "otherDay.lastNight", {
-    time: clockText(slot.time, words),
-  });
+  words.of(medications)(
+    slot.day === today ? "otherDay.today" : slot.day > today ? "otherDay.tomorrow" : "otherDay.lastNight",
+    { time: clockText(slot.time, words) },
+  );
 
 /** The Undo label of doses logged for another day's slot than their card's: "Tylenol logged for last night, 8:00 PM". */
 export const otherDayUndoLabel = (

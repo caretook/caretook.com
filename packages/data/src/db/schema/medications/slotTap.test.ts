@@ -168,6 +168,48 @@ describe("slotTap elsewhere", () => {
     });
   });
 
+  it.each([
+    ["its own schedule", false],
+    ["its Med time", true],
+  ])(
+    "%s switched to every 24 hours from given at 00:30: last night's 20:00 card closes once given",
+    (_n, isPass) => {
+      const rule = {
+        type: "interval",
+        everyMinutes: 1440,
+        from: "given",
+        startsAt: at("20:00", EVE).toISOString(),
+      } as const;
+      const details = isPass
+        ? passMoved(
+            { time: "20:00", timing: null },
+            { id: EVENING, name: "Evening", time: "20:00", timing: rule },
+            ["a"],
+          )
+        : {
+            medicationId: "a",
+            change: "updated",
+            before: { schedule: { type: "scheduled", slots: [{ time: "20:00" }] } },
+            after: { schedule: rule },
+          };
+      const changes = [{ id: "s", occurredAt: at("00:30").toISOString(), details }];
+      const world = inputAt(at("00:45"), [], { changes, ...(!isPass && { over: { schedule: rule } }) });
+      const input = {
+        ...world,
+        passes: world.passes.map((p) => (isPass ? { ...p, timing: rule } : p)),
+      };
+      const open = card(input);
+      expect(open).toMatchObject({ day: EVE, time: "20:00", state: "overdue" });
+      const result = tap(input, "given", open);
+      if (result.type !== "log") throw new Error(result.type);
+      const { slotAt: _, ...logged } = result.dose;
+      const later = { ...input, doses: [dose(input.now, logged)], now: at("00:50") };
+      const slots = dueDoses(later).matched.filter((s) => s.medication.schedule.type === "interval");
+      expect(slots.filter((s) => s.dose).map((s) => s.at)).toContain(at("20:00", EVE).toISOString());
+      expect(dueDoses(later).slots.some((s) => s.state === "overdue")).toBe(false);
+    },
+  );
+
   it("travel east: given at 22:05 in Los Angeles, New York's 01:05 card is answered for last night", () => {
     const given = dose(at("22:05", EVE), { passId: EVENING, scheduledFor: "20:00" });
     const input = { ...inputAt(at("22:10", EVE), [given]), timeZone: NY };
