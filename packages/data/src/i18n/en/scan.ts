@@ -83,9 +83,26 @@ export const scan = defineNamespace("scan", {
     guide: {
       // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
       typed: "You can type the reading.",
-      device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
-      label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
-      list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },
+      // Only a device with its own words on it is known by the moving camera, so the photo is asked for here too.
+      device: {
+        name: "Device",
+        how: "{{list}}. Take a photo. It's hard to read unless the screen is sharp and fills the box.",
+      },
+      // The devices in that list, in this order; the first is given its capital.
+      devices: {
+        cuff: "blood pressure cuff",
+        oximeter: "oximeter",
+        thermometer: "thermometer",
+        scale: "scale",
+      },
+      label: {
+        name: "Medicine label",
+        how: "You don't have to be able to read it: the camera can. Hold the bottle back and turn it slowly.",
+      },
+      list: {
+        name: "List",
+        how: "Lay it flat with all of it in view. Take a photo, now or when you're asked.",
+      },
       labs: {
         name: "Lab report",
         how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",

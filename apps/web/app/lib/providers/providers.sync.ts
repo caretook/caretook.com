@@ -35,11 +35,7 @@ import {
   providerPlaceId,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
-import {
-  MEMBER_CONTACT_METADATA,
-  PROVIDER_UNDO_ADD_MANY_METADATA,
-  scrubbedColumns,
-} from "@caretook/data/domain";
+import { MEMBER_CONTACT_METADATA, providerUndoAddManyMetadata, scrubbedColumns } from "@caretook/data/domain";
 import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
 import type { SQL } from "drizzle-orm";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
@@ -47,7 +43,13 @@ import { members as memberText, scan as scanText } from "@caretook/data/i18n";
 import { invalid, refuse } from "../core/api";
 import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
-import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
+import {
+  noteDocuments,
+  noteUpdates,
+  providers,
+  timelineEntryProviders,
+  type providerPlaces,
+} from "../sync/schema";
 import {
   canWrite,
   forbidden,
@@ -943,10 +945,17 @@ export const addScannedProviders = async (
 export const removeProviders = async (db: SyncDb, { ids, links }: AddedProviders): Promise<ActionResult> => {
   // Its row was written once: an edit moves `updated_at`, here or as the server stamps it.
   const onlyIf = sql`updated_at = created_at AND ${unusedProvider(links)}`;
+  // Each contact's flag names the link it was added with: the server excuses that one alone.
+  const own = await db.powersync.getAll<DeviceRow<typeof providerPlaces, "id" | "provider_id">>(
+    "SELECT id, provider_id FROM provider_place WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    [JSON.stringify(links)],
+  );
+  const linkOf = new Map(own.map((link) => [link.provider_id, link.id]));
   for (const id of ids) {
-    const removed = await removeProvider(db, id, { onlyIf, metadata: PROVIDER_UNDO_ADD_MANY_METADATA });
+    const metadata = providerUndoAddManyMetadata(linkOf.get(id));
+    const removed = await removeProvider(db, id, { onlyIf, metadata });
     // Any other refusal is a place a kept person is at: said below, for the person is why.
-    if (!removed.ok && removed.error === (forbidden as Refusal).error) return removed;
+    if (removed === forbidden) return removed;
   }
   const left = await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
     "SELECT id FROM provider WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
