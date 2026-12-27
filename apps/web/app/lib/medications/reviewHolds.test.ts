@@ -169,7 +169,7 @@ function play(found: Found, seed: number, acts: number) {
       const left = [
         ...state.reasons[row.id]!,
         ...(row.values.name?.trim() ? [] : ["name"]),
-        ...(RULES.isHere(row.values) ? ["here"] : []),
+        ...(RULES.isHere(row.values, state.rows) ? ["here"] : []),
         ...(twice ? ["twice"] : []),
       ];
       const told = holdsOf(row, RULES);

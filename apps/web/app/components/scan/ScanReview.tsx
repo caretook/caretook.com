@@ -401,8 +401,9 @@ export const TICK_HEADING_FROM = 2;
 /**
  * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
  * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
- * tick they took off). With `read`, the value as the page has it stands again, in doubt as it opened. The others
- * are weighed again for twins, as `settleAll` weighs them.
+ * tick they took off, or gave to a row that gets none by itself). With `read`, the value as the page has it stands
+ * again, in doubt as it opened. All are weighed again, for twins and for what the group has, as `settleAll` weighs
+ * them: by the page as it now is.
  */
 export function takeBackAll<Key extends string>(
   rows: readonly ReviewRow<Key>[],
@@ -420,14 +421,14 @@ export function takeBackAll<Key extends string>(
       values: kept,
       unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
       ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
-      here: rules.isHere(kept),
-      ticked: false,
+      ticked: row.ticked && !clear(row, rules),
     };
   });
   const twice = twins(back, rules);
   return back.map((row, i) => {
-    if (ids.has(row.id) || twice[i]! === row.twice) return { ...row, twice: twice[i]! };
-    const now = { ...row, twice: twice[i]! };
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
+    if (ids.has(row.id)) return { ...now, ticked: now.ticked && !now.here && !now.twice };
+    if (now.twice === row.twice && now.here === row.here) return row;
     return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
   });
 }
@@ -1074,13 +1075,13 @@ export function ScanReview<Key extends string>({
   };
   /** The day asked about over the page, said right or another for all its rows. */
   const sayDay = (group: Doubted, value: string) => {
-    if (!by || out.current) return;
+    if (!by) return;
     flushSync(close);
     setRows((now) => settleAll(now, new Set(group.ids), by, value, rules));
   };
   /** The day said for its rows is turned down or erased: they wait for one as they opened, and none is saved before. */
   const unsayDay = (group: Doubted) => {
-    if (!by || out.current) return;
+    if (!by) return;
     flushSync(close);
     setRows((now) => takeBackAll(now, new Set(group.ids), by, rules, group.key));
   };
@@ -1862,7 +1863,7 @@ export function ScanReview<Key extends string>({
   };
   /** The page's day, where it names none. */
   const dayPick = day && (
-    <div ref={dayRoot} data-scan-day={picked}>
+    <div ref={dayRoot} data-scan-day={picked} inert={saving}>
       <InlineCalendars>
         <DayField
           // Shown anew once the offered day is tapped: the field then holds that day.
@@ -1952,7 +1953,7 @@ export function ScanReview<Key extends string>({
             />
             {/* Beside the question, not in it: it stays as it is while a day is typed and the question folds. */}
             {otherDay === group.key && (
-              <div className="pt-2">
+              <div className="pt-2" inert={saving}>
                 <InlineCalendars>
                   <DayField
                     label={asks.label}
