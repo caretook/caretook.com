@@ -65,7 +65,12 @@ describe("the printed row beside a value in hand", () => {
     expect(checked({ name: "Metformin" }, { name: "Melatonin" })).toBe("supplement");
     const numbered = { ...scanned, name: "Aspirin", rxNumber: "6104427", type: "prescription" as const };
     expect(checkedMedication(numbered, { values: { name: "Aspirin" }, unsure: [] }, null).type).toBeNull();
-    // "Rx only" on the label: nothing in the values accounts for it, so it stands.
+    // "Rx only" beside the number: the words said it too.
+    const said = { ...numbered, typeSaid: true as const };
+    expect(checkedMedication(said, { values: { name: "Melatonin" }, unsure: [] }, null).type).toBe(
+      "prescription",
+    );
+    // Said by words in a view gone since: nothing in the values accounts for it, so it stands.
     expect(checked({ name: "Aspirin" }, { name: "Melatonin" })).toBe("prescription");
   });
 
