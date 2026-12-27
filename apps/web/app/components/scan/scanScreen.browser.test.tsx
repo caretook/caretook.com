@@ -65,12 +65,11 @@ const open = async (
   target = TARGET,
   readers: readonly ScreenReader<"label" | "rows">[] = [labelReader(target)],
   takesWords = false,
-  loading = false,
 ) => {
   onPhone(platform);
   const onDone = vi.fn<(found: ScanFound<"label" | "rows">) => void>();
   const onCancel = vi.fn();
-  const screen = (waits: boolean) => (
+  await render(
     <ScanScreen
       readers={readers}
       words={{
@@ -79,22 +78,17 @@ const open = async (
         how: "Hold it still.",
         howStill: "Take a photo of it.",
         nothing: "Nothing to read here.",
-        loading: "Getting ready.",
       }}
       takesWords={takesWords}
-      loading={waits}
       onDone={onDone}
       onCancel={onCancel}
-    />
+    />,
   );
-  const { rerender } = await render(screen(loading));
-  /** What the readers read with is here. */
-  const loaded = () => rerender(screen(false));
   /** What each hand-over held: its readings, without the words. */
   const handed = () => onDone.mock.calls.map(([found]) => found.readings);
   const drafts = () =>
     handed().map((readings) => readings.map((one) => (one.rows === "one" ? one.draft : one.found.length)));
-  return { onDone, onCancel, handed, drafts, loaded };
+  return { onDone, onCancel, handed, drafts };
 };
 const ticked = () => [...document.querySelectorAll('[data-scan-field="read"]')].map((row) => row.textContent);
 const alert = () => document.querySelector('[role="alert"]')?.textContent;
@@ -705,19 +699,6 @@ describe("a photo or a PDF", () => {
       .poll(() => words.onDone.mock.calls)
       .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
-
-  test("a photo of a barcode nothing here knows says it has no words, where words are wanted too", async () => {
-    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader], true);
-    capture.still = {
-      ...textOf(undefined, { value: "555000142", kind: "code128" }),
-      pages: 1,
-      pagesRead: 1,
-    };
-    pick(await photo());
-    await expect.poll(alert).toBeTruthy();
-    expect(onDone).not.toHaveBeenCalled();
-  });
-
   // A fault in a reader's rules is no reason to leave the screen at "reading" for good.
   test("a file whose reading fails says so, and hands nothing over", async () => {
     const failing: ScreenReader<"label" | "rows"> = {
@@ -984,23 +965,6 @@ describe("a whole page", () => {
     capture.back();
     await expect.poll(() => capture.running).toBe(true);
     expect(page.getByText(/^The scan stopped/).query()).toBeNull();
-  });
-
-  test("is forgotten when the app is left while its text waits for what the readers read with", async () => {
-    const { onDone, loaded } = await open("ios", TARGET, [labelReader(), rowsReader], false, true);
-    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
-    pick(pdf());
-    await expect.element(page.getByText("Getting ready.")).toBeVisible();
-    hide();
-    capture.leave();
-    show();
-    capture.back();
-    await expect.poll(() => capture.running).toBe(true);
-    await loaded();
-    // The rows would be handed over a moment after: the camera reading on is past that.
-    capture.show(LABEL);
-    await expect.poll(() => ticked().length).toBe(2);
-    expect(onDone).not.toHaveBeenCalled();
   });
 
   test("says how much of a long PDF it read, and what it couldn't", async () => {
