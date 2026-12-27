@@ -417,8 +417,12 @@ const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
  * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
 export const DISPLAY_ASKS = { kind: 1, list: 2, most: 3 } as const;
-/** What a set's read keeps of each photo, more than the app asks, so a change to the asks is scored on kept answers. */
-export const DISPLAY_ASKS_KEPT = { kind: 2, list: 3 } as const;
+/**
+ * What a set's read keeps of each photo: the kind once more than the app asks, and every list the app could ask
+ * (`most`, never a count of its own), so a change to the asks is scored on kept answers and the scorer, which
+ * takes up to `most`, is never short of one.
+ */
+export const DISPLAY_ASKS_KEPT = { kind: 2, list: DISPLAY_ASKS.most } as const;
 
 /**
  * Whether the numbers are listed a third time, after two: always for a scale; else only when the two, each by

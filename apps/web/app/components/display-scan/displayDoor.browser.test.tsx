@@ -2,6 +2,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 import type { ScannedReading } from "./DisplayScan";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -140,7 +141,7 @@ test("a cuff's numbers read from a screen that showed more than one reading are 
   await tapStrip();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
   // Each of the three says the same plain reason: never an oximeter's "swapped", never a decimal point.
-  await expect.poll(() => page.getByText("Check this number against the photo.").elements().length).toBe(3);
+  await expect.poll(() => page.getByText(scanText.text.display.why.check).elements().length).toBe(3);
   await button(/^Save/).click();
   await expect.poll(() => saved.length).toBe(1);
 });

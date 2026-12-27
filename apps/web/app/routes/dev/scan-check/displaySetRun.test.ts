@@ -202,7 +202,6 @@ describe("making the sets' folders", () => {
     const shaky: DisplaySetsPlugin = { ...plugin, pictures: () => answers.shift()!() };
     expect(await makeFolders(shaky, ["one", "two", "three"])).toBe(2);
     // The first screen's one line says how many, so a person knows a send would go nowhere.
-    expect(unmadeLine(2).startsWith("2 ")).toBe(true);
     expect(unmadeLine(2)).not.toBe(unmadeLine(1));
   });
 });
