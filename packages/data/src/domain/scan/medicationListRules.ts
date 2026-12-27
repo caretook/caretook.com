@@ -18,6 +18,7 @@ import {
   startsDirections as labelStartsDirections,
   strengthIn as strengthAlone,
 } from "./medicationRules";
+import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { isPartsOwn, partKind, type PartKind } from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
@@ -1497,7 +1498,20 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
         .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
     );
   };
-  const ownLines = new Set([...offered].filter((line) => opensNamed(line) && !isOfRow(line)));
+  // Under the allergies' own heading, a medicine with what it does ("Codeine - nausea") and not a word more is an
+  // allergy: it speaks of the rows it is of, which hold it already, and of no other.
+  const isAllergyLine = (line: string) => {
+    const all = words(line);
+    return (
+      [all[0], all.at(-1)].every((word) => word && !/^(?:and|or|no|none|other)$/.test(word)) &&
+      lists.matchName(all[0]!) !== null &&
+      isPartsOwn("allergies", line, (word) => lists.matchName(word) !== null) &&
+      page.allergens.some(({ said, holds }) => said.trim() === line && (holds || !isOfRow(line)))
+    );
+  };
+  const ownLines = new Set(
+    [...offered].filter((line) => (opensNamed(line) && !isOfRow(line)) || isAllergyLine(line)),
+  );
   const waiting = page.rows.map((row): ScanRow<ListedField> => {
     const whole = endsWhole(row.reading.values.directions ?? "");
     const lines = [...offered].filter((line) => !(whole && ownLines.has(line)));
@@ -4234,6 +4248,36 @@ export function medicationPage(
         }
       whose = { of, line };
     }
+  }
+  // Or by "For: John Example" on a line of its own: held where any word after it isn't known to be a reason's, a
+  // time's or a doctor's, a name or not. Not where all of it stands over the first row too, and not where no
+  // medicine follows it.
+  {
+    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
+    const over = new Set<string>();
+    const among: string[] = [];
+    let begun = false;
+    let last: string[] = [];
+    for (const row of rows) {
+      const line = row.text.trim();
+      if (firsts.has(line)) {
+        begun = true;
+        among.push(...last);
+        last = [];
+      } else if (!begun) for (const word of words(line)) over.add(word);
+      else if (
+        row.cells.length === 1 &&
+        maybeWhom(line)?.some((word) => !over.has(word)) &&
+        !words(line).some(listed)
+      )
+        last.push(line);
+    }
+    if (among.length)
+      for (const page of new Set(foundOn)) {
+        untie(page, "unread", ...among);
+        firm.add(page);
+        barred.add(page);
+      }
   }
   // "Patient: Sam Sample" on one page and "Patient: Pat Example" on another: two people's lists, wherever the
   // labels stand (one straight under a medicine reads as that row's line). No answer to the list's question

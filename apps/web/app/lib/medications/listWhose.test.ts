@@ -103,6 +103,50 @@ describe("a second person's medicines on one list", () => {
   });
 });
 
+describe("'For:' on a line of its own among the medicines", () => {
+  it.each([
+    "For: John Example",
+    "For: Ngozi Placeholder",
+    "FOR: J. EXAMPLE",
+    "Para: María Ejemplo",
+    "For: Pat",
+    "For: the upstairs apartment",
+  ])("ticks nothing for %j, whatever is answered, and shows the line", (line) => {
+    for (const target of [today, asking])
+      for (const pages of [[[...MINE, line, ...THEIRS]], [MINE, [line, ...THEIRS]]]) {
+        const rows = read(target, ...pages);
+        expect(rows.map(nameOf)).toEqual(ALL);
+        expect(ticked(rows)).toEqual([]);
+        expect(rows.every(({ why }) => why?.kind === "unread" && why.lines.includes(line))).toBe(true);
+      }
+  });
+
+  it.each([
+    "For: High Cholesterol",
+    "For: Type 2 diabetes",
+    "For: arthritis in both knees",
+    "For: Dr. Example",
+    "For: overactive bladder",
+    "Para: la presión alta",
+    "Para: dolor de cabeza",
+  ])("says whose nothing is in %j", (line) => {
+    expect(ticked(read(asking, [...MINE, line, ...THEIRS]))).toEqual(ALL);
+  });
+
+  it("holds nothing where the name stands over the first row, or no medicine follows", () => {
+    for (const page of [
+      ["Patient: John A Example DOB 1/1/1950", ...MINE, "For: John Example", ...THEIRS],
+      [...MINE, ...THEIRS, "For: John Example"],
+    ])
+      expect(ticked(read(asking, page)).length).toBeGreaterThan(0);
+  });
+
+  it("still asks of a name with no 'For:'", () => {
+    const rows = read(asking, [...MINE, "John Example", ...THEIRS]);
+    expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
+  });
+});
+
 describe("a line that says the page is someone else's", () => {
   it.each([
     "Wrong patient",

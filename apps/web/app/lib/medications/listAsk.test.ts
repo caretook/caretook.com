@@ -585,3 +585,34 @@ describe("a line that opens with a medicine's other name", () => {
       expect(read(asking, page).filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
+
+describe("a line under the allergies' heading that names part of one listed medicine", () => {
+  const PLAIN = ["Lisinopril 10 mg", "Take 1 tablet daily", "Sertraline 50 mg", "Take 1 tablet daily"];
+  const PRN = "Take 1 tablet every 6 hours as needed";
+  it.each([
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine - nausea"],
+    ["Norco 5-325 mg", "Hydrocodone - itching"],
+    ["Norco 5-325 mg", "Hydrocodone"],
+    ["Furosemide 20 mg", "Lasix - rash"],
+  ])("beside %j, %j holds that row alone and is no row to add", (first, line) => {
+    for (const pages of [
+      [[first, PRN, ...PLAIN, "ALLERGIES", line]],
+      [
+        [first, PRN, ...PLAIN.slice(0, 2)],
+        [...PLAIN.slice(2), "ALLERGIES", line],
+      ],
+    ]) {
+      const rows = asking.readRows({
+        lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
+        barcodes: [],
+      });
+      expect(rows.map(({ doubt }) => doubt)).toEqual(["unsure", undefined, undefined]);
+      expect(rows[0]!.source.split("\n").filter((one) => one === line)).toEqual([line]);
+    }
+  });
+
+  it.each(["or codeine", "Codeine and"])("%j, which may be more, holds them all", (line) => {
+    const rows = read(asking, ["Norco 5-325 mg", PRN, ...PLAIN, "ALLERGIES", line]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});
