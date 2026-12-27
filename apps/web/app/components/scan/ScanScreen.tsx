@@ -449,7 +449,8 @@ function Screen<Kind extends string>({
     scan.startOver();
   };
   // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
-  // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by the message that names it, or over what a photo gave.
+  // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by
+  // the message that names it, or over what a photo gave.
   const emptying = running && has && !busy && !shooting && (
     <Button
       variant="ghost"
