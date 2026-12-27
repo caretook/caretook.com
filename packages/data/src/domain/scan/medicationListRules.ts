@@ -1919,7 +1919,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    * the words each adds to its rows' directions. Only a line that is surely a heading: see where they are found.
    */
   const whenHeads = new Map<PageRow, string>();
+  /** What stands under the allergies' heading and names a medicine or a kind of one: no line of a medicine's. */
+  const allergens = new Set<PageRow>();
   const alone = (row: PageRow) =>
+    allergens.has(row) ||
     timeHeads.has(row) ||
     whenHeads.has(row) ||
     tableOf(row) !== null ||
@@ -3290,16 +3293,22 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       }
     }
   }
-  // A kind of medicine under the allergies' own name ("ALLERGIES" over "statins"), wherever they stand: with no page
-  // between, a bare word there is read as one more line of the medicine over them.
-  let underAllergies = false;
+  // A kind of medicine, or a medicine, under the allergies' own name ("ALLERGIES" over "statins", "Codeine - nausea"),
+  // wherever they stand: with no page between, it would be read as one more line of the medicine over them.
+  let allergiesOn: number | null = null;
   for (const row of rows) {
-    if (underAllergies && strengthIn(row.text) === null && allergyClassMembers(row.text).size)
+    const kind = headingOf(row);
+    if (kind) allergiesOn = kind === "allergies" ? pageOf(row) : null;
+    else if (strengthIn(row.text) !== null) allergiesOn = null;
+    else if (
+      allergiesOn === pageOf(row) &&
+      !startsDirections(row.text) &&
+      !OFTEN.test(row.text) &&
+      (allergyClassMembers(row.text).size > 0 ||
+        words(row.text).some((word) => lists.matchName(word) !== null))
+    ) {
+      allergens.add(row);
       allergic.push({ page: pageOf(row), said: row.text });
-    else {
-      const kind = headingOf(row);
-      if (kind) underAllergies = kind === "allergies";
-      else if (strengthIn(row.text) !== null) underAllergies = false;
     }
   }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));

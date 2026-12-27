@@ -18,14 +18,17 @@ import { listedNames, nameLists } from "./drugNames";
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
 );
-const target = medicationListTarget({
+const reads = {
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
   genericOf: (name: string) => genericOfDrug(name, names),
   nearName: (text: string) => nearDrug(text, names),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
-});
+};
+const target = medicationListTarget(reads);
+/** The reader that asks the list's one question. */
+const asking = medicationListTarget({ ...reads, ask: true });
 const rowsOf = (...lines: string[]) =>
   target.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
 /** The names of the rows that would open ticked. */
@@ -400,6 +403,7 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     ["Allergies: NSAIDs", "Naproxen 500 mg - 1 tablet twice daily"],
     ["Allergies: opioids", "Tramadol 50 mg - 1 tablet every 6 hours as needed"],
     ["Allergies: cephalosporins", "Cephalexin 500 mg - 1 capsule twice daily"],
+    ["Allergies: sulfonylureas", "Glipizide 5 mg - 1 tablet daily"],
     ["Allergies: acetaminophen", "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed"],
   ])("%j leaves unticked %j", (allergy, line) => {
     const plain = ["Metformin 500 mg - 1 tablet twice daily", line];
@@ -419,6 +423,33 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     ];
     const rows = rowsOf(...plain, "Allergy: hydrochlorothiazide");
     expect(rows.map((row) => row.doubt)).toEqual([undefined, "unsure", undefined]);
+  });
+
+  // One part of a combination, under the heading: on the medicine's own page, and on the next.
+  it.each([[0], [1]])(
+    "an allergen under the allergies' heading holds the combination it is in (page +%i)",
+    (next) => {
+      const lines = [
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed",
+        "ALLERGIES",
+        "Codeine - nausea",
+      ].map((text, at) => ({ text, page: at < 2 ? 0 : next }));
+      for (const reader of [target, asking])
+        expect(
+          reader.readRows({ lines, barcodes: [] }).map((row) => [row.reading.values.name, row.doubt]),
+        ).toEqual([
+          ["Metformin", undefined],
+          ["Acetaminophen-codeine", "unsure"],
+        ]);
+    },
+  );
+
+  it("an allergy under its heading is no part of the directions of the medicine over it", () => {
+    const rows = rowsOf("Furosemide 20 mg - 1 tablet every morning", "ALLERGIES", "Statins - muscle pain");
+    expect(rows.map((row) => [row.reading.values.directions, row.doubt])).toEqual([
+      ["1 tablet every morning", undefined],
+    ]);
   });
 
   // With no page between, the word under the heading was read into the medicine over it.
