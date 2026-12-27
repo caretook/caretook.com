@@ -488,6 +488,7 @@ const SCHEMA_EXPORTS = [
   "isPlaceType",
   "isPracticeType",
   "isPrescriberType",
+  "isReplacedBy",
   "isStaff",
   "isSymptomDetails",
   "isSystemWrittenKind",

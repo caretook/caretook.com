@@ -76,6 +76,8 @@ const SAYS_NO = new RegExp(`${OPENS}(?:no|without|sin|ningun[ao]?)\\b${LEADS}`);
 const REACTS = new RegExp(`\\b${REACTION}\\b`);
 const REACTS_TO = new RegExp(`\\b${REACTION}\\s+(?:(?:known|conocidas?)\\s+)?(?:to|of|a|al|de|con)\\b`);
 const THEN_NOUN = new RegExp(`^\\s*${NOUN}\\b`);
+/** All that may follow the kind in its clause: any more limits the denial ("until 2020", "allergy test yet"). */
+const TAIL = new RegExp(`^(?:[\\s/!?*]|(?:${REACTION}|or|and|nor|o|y|ni|known|conocidas?|the|a|las?)\\b)*$`);
 /** The kind is a label of its own, or is answered: "Penicillin allergy: yes", "penicilina - sí". */
 const ANSWERED = new RegExp(`^\\s*${REACTION}?\\s*(?:[:=]|(?:yes|si|positive|positivo)\\b)`);
 
@@ -86,7 +88,10 @@ const ANSWERED = new RegExp(`^\\s*${REACTION}?\\s*(?:[:=]|(?:yes|si|positive|pos
  */
 const isDenied = (before: string, after: string, next: string) => {
   if (ANSWERED.test(`${after} ${next}`)) return false;
-  const lead = KINDS.reduce((text, [kind]) => text.replace(new RegExp(kind.source, "g"), " "), before);
+  const noKinds = (said: string) =>
+    KINDS.reduce((text, [kind]) => text.replace(new RegExp(kind.source, "g"), " "), said);
+  if (!TAIL.test(noKinds(after))) return false;
+  const lead = noKinds(before);
   const denies = DENIES.exec(lead);
   if (denies) return !REACTS.test(denies[1]!) || REACTS_TO.test(denies[1]!);
   const no = SAYS_NO.exec(lead);

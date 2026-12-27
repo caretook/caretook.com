@@ -581,7 +581,10 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
         givenAt: clockAt(warning.givenAt, timeZone, words),
       });
     case "overMax":
-      return t("dose.most", { given: warning.count, max: warning.max });
+      return t(warning.otherDay ? "dose.mostThatDay" : "dose.most", {
+        given: warning.count,
+        max: warning.max,
+      });
     case "tooSoon":
       return t("dose.tooSoon", {
         givenAt: clockAt(warning.givenAt, timeZone, words),
@@ -592,7 +595,7 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
 
 /**
  * When an as-needed medication's next dose is allowed, in words, while its
- * gap since the latest dose hasn't passed: "Next dose from 14:00", "Next dose
+ * gap since the latest dose hasn't passed or today's maximum is reached: "Next dose from 14:00", "Next dose
  * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
  */
 export const nextAllowedText = (

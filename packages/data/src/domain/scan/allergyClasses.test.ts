@@ -57,6 +57,10 @@ describe("the kinds of medicine a line under allergies names", () => {
     ["No alergia a penicilina? Sí", "amoxicillin"],
     ["No alergia a penicilina antes, ahora ronchas", "amoxicillin"],
     ["No penicillin sensitivity rash", "amoxicillin"],
+    ["No reaction to statins until 2020", "atorvastatin"],
+    ["No allergy to penicillin until 2019", "amoxicillin"],
+    ["No penicillin allergy test yet", "amoxicillin"],
+    ["Pt no penicillin allergy hives", "amoxicillin"],
   ])("%j still names a kind", (line, member) => {
     expect(allergyClassMembers(line)).toContain(member);
   });

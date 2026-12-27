@@ -616,6 +616,21 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
         }
       });
 
+      it("in two columns set half a line apart, holds the medicine over it in its own", () => {
+        const page: [string, number, number][] = [
+          ["Oxycodone 5 mg - 1 tablet at bedtime", 0.05, 0.2],
+          ["Metformin 500 mg - 1 tablet daily", 0.55, 0.215],
+          [end, 0.05, 0.23],
+        ];
+        const lines = page.map(([text, x, y]) => ({ text, box: { x, y, width: 0.36, height: 0.018 } }));
+        for (const reader of [target, asking])
+          expect(
+            reader
+              .readRows({ lines, barcodes: [] })
+              .find(({ reading }) => reading.values.name === "Oxycodone")!.doubt,
+          ).toBeTruthy();
+      });
+
       it.each([0.42, 0.45, 0.5])(
         "in the gap between two columns, at %d, holds the medicines on both sides",
         (x) => {
@@ -2376,4 +2391,32 @@ describe("a row whose words name another row's medicine", () => {
   it("keeps the ticks of a brand beside its own generic, and of rows that name no other", () => {
     expect(sure("Furosemide (Lasix) 40 mg - 1 tablet daily", ...THREE)).toHaveLength(4);
   });
+});
+
+describe("a doctor's name atop the next page that holds a medicine's", () => {
+  const read = (line: string, reader = target) =>
+    reader.readRows({
+      lines: [
+        { text: "Lisinopril 10 mg - 1 tablet daily", page: 1 },
+        { text: "Metformin 500 mg - 1 tablet twice daily", page: 1 },
+        { text: "Appointments", page: 1 },
+        { text: line, page: 2 },
+      ],
+      barcodes: [],
+    });
+
+  it.each(["Dr. Lee Coumadin January 5", "Dr. Coumadin January 5", "Dra. Ana Lipitor, January 5"])(
+    "%s holds the page before",
+    (line) => {
+      for (const reader of [target, asking])
+        expect(read(line, reader).filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
+
+  it.each(["Dr. Sam Example, January 5", "Dr. Lee January 5", "Dr. Maria Garcia Lopez January 5"])(
+    "%s holds nothing",
+    (line) => {
+      expect(read(line).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+    },
+  );
 });
