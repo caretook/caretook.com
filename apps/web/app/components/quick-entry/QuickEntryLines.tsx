@@ -47,7 +47,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { ofDevice } from "~/lib/scan/devicePhoto";
-import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
+import { hasText, pastedStill, readingsOf, readStill, type Still, stillFrom } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
 import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
@@ -253,17 +253,40 @@ function Lines({
   const asksNotice =
     noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given && !one.shot) : [];
 
+  /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const reading = useRef(new Set<number>());
+  /** Whether a photo's words are a device's. A reader's fault says no: its words are kept, as anything's are. */
+  const isDevice = (still: Still) => {
+    try {
+      return ofDevice(still, all);
+    } catch (error) {
+      console.error("Couldn't tell a device's photo in Jot", error);
+      return false;
+    }
+  };
   const read = async ({ id, given, shot, at }: WaitingScan & { given: Given }) => {
+    // Jot closed on a scanner's photo: its line waits as it was given, and is read when Jot is back.
+    if (shot && !here.current) return;
     const still = "text" in given ? pastedStill(given.text) : await stillFrom(given.file, canScan === true);
+    if (shot && !here.current) return;
     // Taken away meanwhile: nothing more is made of it.
     if (!scansNow().some((one) => one.id === id)) return;
     if (!("text" in still)) return refuseScan(id, still);
     // A photo nothing here places is a device's, where this phone reads those: its row goes on as that photo's.
-    if (shot && "file" in given && displayKinds.length > 0 && ofDevice(still, all)) {
-      const removed = scansNow().some((one) => one.id === id && one.removed);
+    if (shot && "file" in given && displayKinds.length > 0 && isDevice(still)) {
+      // The x took it away meanwhile: its row stands with its Undo, which has it read again.
+      if (scansNow().some((one) => one.id === id && one.removed)) return void reading.current.delete(id);
       turned.add(id);
-      endScan(id);
-      return removed ? undefined : door.onPhoto(given.file, deviceKindSaid(still.text), at);
+      // Handed on before its line goes: Jot's list stands only while something waits in it.
+      door.onPhoto(given.file, deviceKindSaid(still.text), at);
+      return endScan(id);
     }
     if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
     try {
@@ -274,19 +297,23 @@ function Lines({
       keepScan(id, { text: still.text.lines.map((one) => one.text).join("\n"), readings: [], still });
     }
   };
-  const reading = useRef(new Set<number>());
   /** The scanner's photos are read in turn: several whole photos at once are more than a phone holds. */
   const inTurn = useRef(Promise.resolve());
   const ready = passRows !== NOT_YET && !loading && canScan !== null;
   useEffect(() => {
     if (!ready) return;
     for (const line of oldestFirst) {
-      const { id, given, shot } = line;
-      if (!given || reading.current.has(id)) continue;
+      const { id, given, shot, removed } = line;
+      if (!given || reading.current.has(id) || (shot && removed)) continue;
       if ("file" in given && !shot && noticeDue && canScan) continue;
       reading.current.add(id);
       const start = () => read({ ...line, given });
-      if (shot) inTurn.current = inTurn.current.then(start);
+      if (shot)
+        // One that fails says so on its row, and the next is read all the same.
+        inTurn.current = inTurn.current.then(start).catch((error: unknown) => {
+          console.error("Couldn't read a scanner's photo in Jot", error);
+          refuseScan(id, { kind: "unreadable" });
+        });
       else void start();
     }
   });
@@ -481,11 +508,20 @@ function Lines({
     setAwaited(null);
     if (step === undefined) return leave();
     if (step === "devices" || turned.has(step)) {
+      // A photo that became a device's while the devices' check was up was a card there: saved with the rest, it
+      // has no check of its own left to open.
+      if (door.left() === 0) return onward();
       setWalk(on);
       return door.onCheck({
         step: on.steps.length > 1 ? { at: on.at + 1, of: on.steps.length } : undefined,
         onNext: onward,
-        onSkip: rest ? onward : undefined,
+        onSkip: rest
+          ? () => {
+              // Skipped, every photo in that check was: none of them opens it again.
+              turned.clear();
+              onward();
+            }
+          : undefined,
         onCancel: leave,
       });
     }
