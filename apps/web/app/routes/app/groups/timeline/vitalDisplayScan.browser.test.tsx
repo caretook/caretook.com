@@ -122,15 +122,15 @@ test("three devices are three quick photos, checked together while one still rea
   expect(cards()[0]?.querySelector("img")).not.toBeNull();
   await expect.element(button("Save")).toBeDisabled();
 
-  // The second lands with its oxygen not read: an empty box with the mark, and Save still waits.
+  // The second lands with its oxygen not read: it is asked, and Save goes there.
   phone.reads[1]!.answer(oximeter({ heartRate: 71 }, ["spo2"]));
   await expect.poll(() => cards()[1]?.dataset.scanCard).toBe("read");
-  expect(cards()[1]?.querySelector('[data-scan-doubt="spo2"]')).not.toBeNull();
-  await expect.element(button("Save")).toBeDisabled();
+  await button("Save").click();
+  await expect.poll(() => cards()[1]?.contains(document.activeElement)).toBe(true);
   // The vitals form's own limits judge what is typed.
   await userEvent.fill(page.getByRole("textbox", { name: "Oxygen (SpO₂)" }), "140");
-  await expect.poll(() => cards()[1]?.querySelector("[data-scan-refused]")?.textContent).toContain("100");
-  await expect.element(button("Save")).toBeDisabled();
+  await expect.poll(() => cards()[1]?.querySelector("[data-scan-ask]")?.textContent).toContain("100");
+  await button("Save").click();
   await userEvent.fill(page.getByRole("textbox", { name: "Oxygen (SpO₂)" }), "97");
   await expect.element(button("Save")).toBeEnabled();
   expect(await entries(device)).toEqual([]);
@@ -215,7 +215,7 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   await expect.poll(() => phone.reads[2]?.options.known).toBe("cuff");
   // Read as a cuff and still no number: its boxes are typed beside the photo.
   phone.reads[2]!.answer({ failed: true });
-  await expect.poll(() => cards()[0]?.querySelectorAll("[data-scan-box]").length).toBe(3);
+  await expect.poll(() => cards()[0]?.querySelectorAll("[data-scan-other-box]").length).toBe(3);
   await button("Remove this photo").first().click();
   await expect.poll(() => cards().length).toBe(1);
   await expect.element(button("Save")).toBeEnabled();

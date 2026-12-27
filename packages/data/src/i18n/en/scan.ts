@@ -202,6 +202,8 @@ export const scan = defineNamespace("scan", {
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     enlarge: "Enlarge the photo",
+    // The same, shown under it beside its sign.
+    enlargeSign: "Enlarge",
     closePhoto: "Close the photo",
     addField: "Add {{label}}",
     // In the place of a value the page didn't give; and an open row's way back to how it opened.
@@ -228,6 +230,17 @@ export const scan = defineNamespace("scan", {
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
+    // A value not read surely, asked with a tap: how many are open (beside the title), the caption of the row cut
+    // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
+    toCheck: "{{count}} to check",
+    cut: "Cut from your photo",
+    other: "Other",
+    useThis: "Use this",
+    // The same with the box empty, where there may be no value.
+    leaveOut: "Leave out",
+    back: "Back",
+    none: "None",
+    answerFirst: "Answer this first.",
     // One of several checks walked in a row: which one, in its title, and the way on without adding.
     step: "{{at}} of {{of}}",
     skip: "Skip",
@@ -493,13 +506,17 @@ export const scan = defineNamespace("scan", {
     dropped_other: "{{count}} photos dropped",
     saved_one: "{{count}} reading saved",
     saved_other: "{{count}} readings saved",
-    why: {
-      needed: "Not read. Type it from the photo.",
-      optional: "Not read. Type it, or leave it out.",
-      point: "Check the decimal point against the photo.",
-      check: "Check this number against the photo.",
+    // Asked of a number not read surely, under the photo.
+    ask: {
+      systolic: "What is the top number?",
+      diastolic: "What is the bottom number?",
+      heartRate: "What is the heart rate?",
+      spo2: "What is the oxygen level?",
+      temperature: "What is the temperature?",
+      weight: "What is the weight?",
       unit: "Pounds or kilograms?",
     },
+    leaveOut: "You can leave this out.",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

@@ -32,6 +32,7 @@ export {
   type Gathered,
   gatheredLines,
   gatherLines,
+  lettersApart,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   type Numbered,
