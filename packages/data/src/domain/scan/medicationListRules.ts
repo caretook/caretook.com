@@ -1469,7 +1469,34 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     without.rows.every(({ reading }, at) => reading.values.name === first.rows[at]!.reading.values.name);
   const page = same ? without : first;
   if (!same) offered.clear();
-  const rows = page.rows.map((row) =>
+  // An offered line may be the end of the medicine over it ("not with aspirin"): that row waits, the line shown.
+  // Only one that opens with its medicine's name after whole directions is surely none ("Ibuprofen for headaches",
+  // "also gabapentin").
+  const cutFrom = new Map<number, string[]>();
+  let over = -1;
+  for (const line of offered.size ? text.lines.map((one) => one.text.trim()) : []) {
+    if (!offered.has(line)) {
+      const at = page.rows.map(({ source }) => source.split("\n").includes(line)).lastIndexOf(true);
+      if (at >= 0) over = at;
+      continue;
+    }
+    const row = page.rows[over];
+    if (!row) continue;
+    const opens = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+    if (opens && endsWhole(row.reading.values.directions ?? "")) continue;
+    cutFrom.set(over, [...(cutFrom.get(over) ?? []), line]);
+  }
+  const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
+    const lines = cutFrom.get(at);
+    if (!lines) return row;
+    const { byField: _, ...rest } = row;
+    return {
+      ...rest,
+      source: [row.source, ...lines].join("\n"),
+      doubt: row.doubt === "stopped" ? "stopped" : "unsure",
+    };
+  });
+  const rows = waiting.map((row) =>
     // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
     // From typed text it is as printed.
     text.seen && !row.doubt && !row.reading.values.name && row.reading.values.nameRead
@@ -3314,7 +3341,10 @@ export function medicationPage(
   // wherever they stand: with no page between, a line there is read as one more line of the medicine over them. It
   // only holds rows: whether that line is an allergy or the end of some directions, it frees none.
   let underAllergies = false;
+  /** Every line under that heading. */
+  const pastHeading = new Set<PageRow>();
   for (const row of rows) {
+    if (underAllergies) pastHeading.add(row);
     if (
       underAllergies &&
       strengthIn(row.text) === null &&
@@ -3990,7 +4020,10 @@ export function medicationPage(
         ? SAYS_WHEN.test(told)
         : words(headWhen?.adds ?? "").every((word) => words(told).some((said) => said === word));
     if (headWhen?.adds && !saysItself) doubted.add("directions");
-    const inDoubt = !stopped && (whole || holdsListed || doubted.size > 0);
+    // A line taken from under the allergies' heading may be an allergy or the directions' end ("… as needed for" /
+    // "ALLERGIES" / "Latex").
+    const tookAllergy = !pastHeading.has(one.entry[0]!) && one.entry.some((line) => pastHeading.has(line));
+    const inDoubt = !stopped && (whole || holdsListed || tookAllergy || doubted.size > 0);
     // The word the page prints where the listed name stands for another language's spelling of it: kept
     // beside the name, to be shown with it. The name is the listed one and in no doubt for it.
     const spelled = values.name
@@ -4014,7 +4047,7 @@ export function medicationPage(
       ...(opensPage && { opens: true as const }),
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
-      ...(inDoubt && !whole && !holdsListed && { byField: true as const }),
+      ...(inDoubt && !whole && !holdsListed && !tookAllergy && { byField: true as const }),
     };
     // A line with no strength straight under a medicine may be the end of its directions, read as a medicine
     // ("… daily while taking" / "naproxen twice daily", "… until you have" / "surgery on 12/27").
