@@ -28,8 +28,11 @@ export type StripAsk = {
   printed?: string;
   /** Over those words: what they were read off ("From the label:"). */
   from?: string;
-  /** The picture may come after the words: they stand quoted in a place that keeps its size as it takes theirs. */
-  steady?: true;
+  /**
+   * The words stand quoted: `kept`, in a place that keeps its size as the picture that may come takes it, or
+   * `words`, where there is no photo to cut one from.
+   */
+  quoted?: "kept" | "words";
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
@@ -89,7 +92,7 @@ function BoxFrame({
 }
 
 /** A picture held in memory, as an address while it shows. */
-function useAddress(picture: Blob | undefined) {
+export function useAddress(picture: Blob | undefined) {
   const [address, setAddress] = useState<string>();
   useEffect(() => {
     if (!picture) return;
@@ -264,7 +267,7 @@ export function StripQuestion({
     <Button
       variant="ghost"
       disabled={disabled}
-      className="min-h-12"
+      className="min-h-12 px-2"
       data-scan-leave-out=""
       onClick={() => {
         moved.current = true;
@@ -282,7 +285,12 @@ export function StripQuestion({
     <section
       ref={root}
       aria-labelledby={`scan-ask-${name}`}
-      className={above ? "space-y-2 py-2" : "bg-base-200 rounded-box space-y-3 p-4"}
+      // Closer while typing over a row's piece: the box and its buttons stay clear of a small phone's keys.
+      className={
+        above
+          ? "space-y-2 py-2"
+          : `bg-base-200 rounded-box p-4 ${typing && asked.quoted ? "space-y-2" : "space-y-3"}`
+      }
       data-scan-ask={name}
     >
       {title && <p className="text-muted wrap-anywhere">{title}</p>}
@@ -299,30 +307,27 @@ export function StripQuestion({
           </span>
         )}
       </h3>
-      {asked.steady && asked.printed && (
-        <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
-          <div className="rounded-field border-base-300 bg-base-100 overflow-hidden border">
-            <div className="relative grid min-h-11 items-center px-3 py-2">
-              <blockquote
-                className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
-              >
-                {t("review.quoted", { text: asked.printed })}
-              </blockquote>
-              {address && (
-                <img
-                  src={address}
-                  alt={asked.printed}
-                  className="bg-base-100 absolute inset-0 size-full object-contain"
-                />
-              )}
-            </div>
-            <p className={`text-muted px-2 pb-1 text-end text-xs ${address ? "" : "invisible"}`}>
-              {t("review.cut")}
-            </p>
+      {asked.quoted && asked.printed && (
+        <div ref={row} data-scan-strip={address ? "picture" : "words"}>
+          <div
+            // Kept: a row's height, and the caption's under it, whichever of the two stands there.
+            className={`rounded-field border-base-300 bg-base-100 relative grid items-center overflow-hidden border px-3 ${asked.quoted === "kept" ? "min-h-16 py-4.5" : "min-h-11 py-2"}`}
+          >
+            <blockquote
+              className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
+            >
+              {t("review.quoted", { text: asked.printed })}
+            </blockquote>
+            {address && (
+              <figure className="bg-base-100 absolute inset-0 flex flex-col">
+                <img src={address} alt={asked.printed} className="min-h-0 w-full grow object-contain" />
+                <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
+              </figure>
+            )}
           </div>
         </div>
       )}
-      {!asked.steady && (asked.strip ?? asked.printed) && (
+      {!asked.quoted && (asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
           {address ? (
             <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
@@ -345,7 +350,7 @@ export function StripQuestion({
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
         // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
-        <div className={above ? "flex items-start gap-2" : "space-y-2"}>
+        <div className={above ? "flex items-start gap-2" : asked.quoted ? "space-y-1" : "space-y-2"}>
           <BoxFrame asked={asked} name={name} refused={refused} bare={!!above}>
             {(control) => (
               <input

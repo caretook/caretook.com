@@ -62,7 +62,7 @@ import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
 import { useRowStrips } from "./useRowStrips";
-import { StripQuestion, type StripAnswer, type StripAsk } from "./StripQuestion";
+import { StripQuestion, useAddress, type StripAnswer, type StripAsk } from "./StripQuestion";
 
 type ReviewOptions = readonly { value: string; label: string }[];
 
@@ -1244,6 +1244,8 @@ export function ScanReview<Key extends string>({
           one={one}
           held={open}
           asUpdate={!!drawn && row.as !== "new"}
+          asked={checks.includes(row.id)}
+          strip={strips[`${row.id}-${WHOLE}`] ?? strips[`${row.id}-${open.focus}`]}
           tag={tag}
           error={error}
           note={boxed && words.note?.(boxed, boxedRows)}
@@ -1368,7 +1370,7 @@ export function ScanReview<Key extends string>({
           asked={{
             ...asked,
             strip: strips[name],
-            steady: true,
+            quoted: rowQuestions?.pictures?.length ? "kept" : "words",
             // No such value is an answer of its own here: "Leave out" is the whole row's.
             ...(asked.none && {
               none: undefined,
@@ -2683,6 +2685,8 @@ function OpenRow<Key extends string>({
   one,
   held,
   asUpdate,
+  asked,
+  strip: piece,
   tag,
   error,
   note,
@@ -2693,6 +2697,10 @@ function OpenRow<Key extends string>({
   held: Open<Key>;
   /** It stands as an update of the entry the group has. */
   asUpdate: boolean;
+  /** Opened from its question: the way back is to it. */
+  asked: boolean;
+  /** Its printed line as cut from the photo, where there is one: it stands for the words. */
+  strip?: Blob;
   onDraft: (key: Key, value: string) => void;
   onDone: () => void;
   onBack: () => void;
@@ -2700,6 +2708,7 @@ function OpenRow<Key extends string>({
   const t = useText(scanText);
   const root = useRef<HTMLLIElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const address = useAddress(piece);
   /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
   const [pinned, setPinned] = useState(0);
   /** The box in hand: one record shows only the printed row its value was read from, and none for a value with none. */
@@ -2787,7 +2796,16 @@ function OpenRow<Key extends string>({
               {tag ? ` ${tag}` : ""}
             </p>
             {/* One record's line keeps two rows' height: the boxes under it don't jump as the box in hand changes. */}
-            <p className={`whitespace-pre-line ${one ? "min-h-[2lh]" : ""}`}>{printed}</p>
+            {address ? (
+              <img
+                src={address}
+                alt={printed}
+                className="h-11 w-full object-contain object-left"
+                data-scan-piece=""
+              />
+            ) : (
+              <p className={`whitespace-pre-line ${one ? "min-h-[2lh]" : ""}`}>{printed}</p>
+            )}
           </div>
         </div>
       )}
@@ -2908,13 +2926,13 @@ function OpenRow<Key extends string>({
         </div>
       )}
       <div className="flex justify-end gap-2 pt-3">
-        {changed && (
+        {(changed || asked) && (
           <Button variant="ghost" data-scan-back="" onClick={onBack}>
-            {t("review.putBack")}
+            {t(asked ? "review.back" : "review.putBack")}
           </Button>
         )}
         <Button variant="outlined" data-scan-done="" onClick={onDone}>
-          {t("review.done")}
+          {t(asked ? "review.useThis" : "review.done")}
         </Button>
       </div>
       <Message tone="error">{error ?? ""}</Message>

@@ -52,7 +52,7 @@ function Asked({ pictures, printed }: { pictures?: readonly ScanPicture[]; print
       asked={{
         ask: "What is the result?",
         label: "Result",
-        steady: true,
+        quoted: "kept",
         printed,
         strip: strips.potassium,
         answers: [{ value: "4.1" }],
