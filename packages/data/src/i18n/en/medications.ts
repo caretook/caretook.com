@@ -126,7 +126,9 @@ export const medications = defineNamespace("medications", {
     bedtime: "Bedtime",
     asNeeded: "As needed",
     help: "Pick any that fit. Exact times can be set later.",
-    inDetails: "When it's taken, as the scan read it, is under More details.",
+    // Under the schedule's own words, one the times of day can't say; and in their place once it is changed.
+    inDetails: "From the scan. Change it under More details.",
+    changedInDetails: "Set under More details.",
   },
   schedule: {
     title: "Schedule",

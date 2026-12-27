@@ -14,7 +14,7 @@ import { useFetcher } from "react-router";
 import { labelWords, medications, scan as scanText, setup as setupText } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
-import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, scheduleText } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
 import { OrTypeOne } from "~/components/install";
 import { DoubtMark, ScanButton, ScannedMark } from "~/components/scan";
@@ -32,6 +32,7 @@ import {
 } from "~/components/ui";
 import { HeldTags } from "~/components/tags";
 import { DayField } from "~/components/ui/date";
+import { FIELD_HELP, FIELD_LABEL } from "~/components/ui/styles";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useQuickEntryOpen } from "~/lib/assistant/quickEntryOpen";
 import { scansNow } from "~/lib/scan/waitingScans";
@@ -52,6 +53,8 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 /** The scan's screen, its rules and its camera: only once it's opened. */
 const MedicationScan = lazy(() => import("./MedicationScan"));
+/** The number of the scan that filled a field, none's 0: its key, so it starts afresh with each. */
+const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
 const directionsUnread = (error: unknown) => console.error("The directions' reader didn't load", error);
 const loadDirectionsSay = () => optionalChunk(() => import("~/lib/medications/directionsSay"));
 
@@ -217,17 +220,25 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
+  /** The scanned schedule (`scheduleKey`) the person has changed: its words no longer say what will be saved. */
+  const [changedSchedule, setChangedSchedule] = useState<string | null>(null);
   // A time added or removed by its button sends no input event: a tap on a button in the schedule is the
   // person's change too, or the next scan would put its own schedule back.
   const scheduleBox = useRef<HTMLDivElement>(null);
+  const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
+  const touchSchedule = () => {
+    touched.current.schedule = true;
+    setChangedSchedule(scheduleKey);
+  };
   useEffect(() => {
     const box = scheduleBox.current;
     const tapped = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest("button")) touched.current.schedule = true;
+      if (event.target instanceof Element && event.target.closest("button")) touchSchedule();
     };
     box?.addEventListener("click", tapped);
     return () => box?.removeEventListener("click", tapped);
     // Again with each schedule put in: the short form may show the full schedule fields only from then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `touchSchedule` changes only with the schedule
   }, [fill.schedule]);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
@@ -304,8 +315,6 @@ export function MedicationForm({
   useLayoutEffect(() => {
     if (scans) formRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [scans]);
-  const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
-  const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
   const markOf = (field: { value: string; doubt?: boolean } | undefined) =>
     field?.value ? (field.doubt ? "doubt" : "scanned") : null;
   const pickerMark = (role: "prescriber" | "pharmacy") =>
@@ -489,7 +498,7 @@ export function MedicationForm({
     />
   );
   const scheduleField = (
-    <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
+    <div ref={scheduleBox} onInput={touchSchedule}>
       <ScannedMark key={`schedule-${scheduleKey}`} mark={fill.schedule?.proposed ? "proposed" : null}>
         <ScheduleFields
           initial={fill.schedule?.value ?? medication?.schedule ?? null}
@@ -575,9 +584,17 @@ export function MedicationForm({
           <SchedulePills key={`pills-${scheduleKey}`} initial={pills} passes={passes} />
         </div>
       ) : (
-        <p className="text-muted text-sm" data-schedule-in-details="">
-          {t("pills.inDetails")}
-        </p>
+        <div className="fieldset" data-schedule-in-details="">
+          <p className={FIELD_LABEL}>{t("pills.title")}</p>
+          {fill.schedule && changedSchedule !== scheduleKey ? (
+            <>
+              <p className="text-base">{scheduleText(fill.schedule.value, passes, null, words)}</p>
+              <p className={FIELD_HELP}>{t("pills.inDetails")}</p>
+            </>
+          ) : (
+            <p className={FIELD_HELP}>{t("pills.changedInDetails")}</p>
+          )}
+        </div>
       )}
       <MoreFields
         label={t("form.moreDetails")}
