@@ -146,7 +146,8 @@ describe("one answer's numbers", () => {
     const one = "120\n?\n72";
     expect(nameDisplay("cuff", [one, one, one])).toEqual({
       values: { systolic: 120 },
-      look: ["diastolic", "heartRate"],
+      // The 72 is listed and named nothing, so the top is to look at too.
+      look: ["systolic", "diastolic", "heartRate"],
     });
   });
 });
@@ -227,10 +228,84 @@ describe("a cuff's screen that shows more than one reading", () => {
       look: ["systolic", "diastolic", "heartRate"],
     });
     // A day and a month, with a year or none, are no pair of pressures.
-    for (const date of ["11/24", "24/11", "12/26/2026", "2026/12/26", "85/135"]) {
+    for (const date of ["11/24", "24/11", "12/26/2026", "2026/12/26", "12-26", "7:05"]) {
       const dated = `128\n82\n67\n${date}`;
       expect(nameDisplay("cuff", [dated, dated]).look).toEqual([]);
     }
+  });
+
+  it("is sure of a cuff's numbers only where every digit listed is one of them", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    const whole = { systolic: 120, diastolic: 80, heartRate: 72 };
+    // One digit over, though one reading alone fits; a number after the three that is no name's.
+    for (const text of ["1\n2\n0\n8\n0\n7\n2\n1", "120\n80\n72\n5"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: whole, look: all });
+    // Digits in a line no rule reads count too, unless it is positively a clock, a date or a memory's.
+    for (const text of [
+      "135/8?\n72",
+      "135-85\n72",
+      "120 cut off\n80\n72",
+      "128/82/67\n72",
+      "12/26 135/85\n72",
+    ])
+      expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
+    // One number alone is never a sure top: it may as well be the pulse.
+    for (const text of ["72", "136/8?\n74", "cut off: 32/86\n71", "141/9 cut off\n85"])
+      expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
+    // A pulse left unread leaves nothing over: the two pressures stay sure.
+    expect(nameDisplay("cuff", ["120\n80\n?", "120\n80\n?"])).toEqual({
+      values: { systolic: 120, diastolic: 80 },
+      look: ["heartRate"],
+    });
+  });
+
+  it("names a reading written as one pair, the number beside it the pulse, each to look at (B-4186)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    for (const text of ["135/85\n67", "67\n135/85", "135/85 67", "135 / 85\n♥ 67"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85, heartRate: 67 },
+        look: all,
+      });
+    // The pulse unread, or not there: its box stands empty.
+    expect(nameDisplay("cuff", ["135/85\n72\n?", "135/85\n72\n?"]).values).toEqual({
+      systolic: 135,
+      diastolic: 85,
+      heartRate: 72,
+    });
+    for (const text of ["135/85", "135/85\n?"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85 },
+        look: all,
+      });
+    // Two pairs: which is this reading's, nobody can say. A memory's pair is an older reading, not this one.
+    for (const text of [
+      "135/85\n120/80",
+      "135/85 120/80",
+      "135/85 120/80\n88",
+      "135/85\n120/80\n88",
+      "M 135/85\n72",
+    ])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // Its own line says it wasn't read whole: no value comes from it, nor from the number beside it.
+    for (const text of ["135/85 ?\n88", "135/85 cut off\n88", "cut off 135/85"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // Another device has no such pair.
+    expect(nameDisplay("oximeter", ["135/85\n97\n64", "135/85\n97\n64"]).values).toEqual({
+      spo2: 97,
+      heartRate: 64,
+    });
+  });
+
+  it("never drops a pair out of the ranges as a date: nothing is named by it, and a reading beside it is to look at (B-4187)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    // The number beside it is its pulse, never the top.
+    for (const text of ["65/38\n85", "65/38", "85/135\n72"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    const beside = "65/38\n128\n82\n67";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 128, diastolic: 82, heartRate: 67 },
+      look: all,
+    });
   });
 
   it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
