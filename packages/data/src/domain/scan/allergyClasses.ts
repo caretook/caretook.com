@@ -57,13 +57,55 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
   ],
 ];
 
-/** "No allergy to NSAIDs", "Sin alergia a penicilinas": the line says there is none. */
+/** A line with a denial of an allergy anywhere in it: with none, every kind it names holds. */
 const NONE =
   /\b(?:no|denies|without)\b.*\b(?:allerg\w*|reactions?|intoleranc\w*)\b|\bdenies\b|\b(?:sin|niega|ninguna?)\b.*\b(?:alergi\w*|reaccion\w*|intoleranci\w*)\b|\bniega\b/;
+
+/** Where a denial ends: a mark, or a word that takes something out of it ("No known allergies except statins"). */
+const CLAUSE = /[;,.()[\]]|\s[-–—/]\s|\b(?:but|except|other than|besides|excepto|salvo|pero|menos)\b/;
+/** The noun only: "no penicilina alérgico" is a "no" to something else, then an allergy. */
+const NOUN =
+  "(?:allerg(?:y|ies)|intolerances?|sensitivit(?:y|ies)|alergias?|intolerancias?|sensibilidad(?:es)?)";
+const REACTION = `(?:${NOUN}|allergic|alergicas?|reactions?|reaccion(?:es)?)`;
+/** All that may stand between a denial and the kind it denies. */
+const LEADS = `((?:[\\s/]|(?:${REACTION}|known|any|history|hx|of|to|the|drug|or|and|nor|a|al|las?|los|el|de|con|conocidas?|ni|o|y)\\b)*)$`;
+/** A denial opens its clause: a "no" after another label answers that one ("Food allergy: no Penicillin …"). */
+const OPENS = "^\\s*(?:(?:allergies|alergias)\\s*:)?\\s*(?:(?:the\\s+)?(?:patient|pt|paciente)\\s+)?";
+const DENIES = new RegExp(`${OPENS}(?:denies|niega)\\b${LEADS}`);
+const SAYS_NO = new RegExp(`${OPENS}(?:no|without|sin|ningun[ao]?)\\b${LEADS}`);
+const REACTS = new RegExp(`\\b${REACTION}\\b`);
+const REACTS_TO = new RegExp(`\\b${REACTION}\\s+(?:(?:known|conocidas?)\\s+)?(?:to|of|a|al|de|con)\\b`);
+const THEN_NOUN = new RegExp(`^\\s*${NOUN}\\b`);
+/** The kind is a label of its own, or is answered: "Penicillin allergy: yes", "penicilina - sí". */
+const ANSWERED = new RegExp(`^\\s*${REACTION}?\\s*(?:[:=]|(?:yes|si|positive|positivo)\\b)`);
+
+/**
+ * "No allergy to NSAIDs", "No penicillin allergy", "Sin alergia a penicilinas": the clause says there is none of
+ * that kind. It must open with the denial and only lead to the kind: a symptom or another allergy denied beside it
+ * ("statins (muscle pain; denies rash)", "statins, no known food allergies") denies no kind. In doubt it holds.
+ */
+const isDenied = (before: string, after: string, next: string) => {
+  if (ANSWERED.test(`${after} ${next}`)) return false;
+  const lead = KINDS.reduce((text, [kind]) => text.replace(new RegExp(kind.source, "g"), " "), before);
+  const denies = DENIES.exec(lead);
+  if (denies) return !REACTS.test(denies[1]!) || REACTS_TO.test(denies[1]!);
+  const no = SAYS_NO.exec(lead);
+  return no !== null && (REACTS.test(no[1]!) ? REACTS_TO.test(no[1]!) : THEN_NOUN.test(after));
+};
 
 /** The medicines of every kind a line under allergies names, or none ("statins", "PCN", "ACE inhibitors"). */
 export function allergyClassMembers(line: string): ReadonlySet<string> {
   const said = foldSearchText(line);
-  if (NONE.test(said)) return new Set();
-  return new Set(KINDS.flatMap(([kind, members]) => (kind.test(said) ? members.split(" ") : [])));
+  const none = NONE.test(said);
+  const clauses = none ? said.split(CLAUSE) : [said];
+  const named = KINDS.filter(([kind]) =>
+    clauses.some((clause, at) =>
+      [...clause.matchAll(new RegExp(kind.source, "g"))].some(
+        ({ 0: name, index }) =>
+          !none ||
+          !isDenied(clause.slice(0, index), clause.slice(index + name.length), clauses[at + 1] ?? ""),
+      ),
+    ),
+  );
+  return new Set(named.flatMap(([, members]) => members.split(" ")));
 }

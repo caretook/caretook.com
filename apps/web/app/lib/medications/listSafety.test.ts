@@ -515,6 +515,157 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     }
   });
 
+  // The same line of directions under more than one medicine, a table's cells, two columns: whose the end is no
+  // place tells for sure, so with the question every row waits.
+  describe.each(["or codeine", "no aspirin", "not with aspirin"])(
+    "%j under a shared line of directions",
+    (end) => {
+      const DAILY = "Take 1 tablet by mouth daily";
+      const NAMES = ["Lisinopril", "Metformin", "Amlodipine"];
+      const HEADS = ["Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Amlodipine 5 mg tablet"];
+      it.each([
+        [2, 0],
+        [2, 1],
+        [3, 0],
+        [3, 1],
+        [3, 2],
+      ])("of %i medicines, after number %i (from 0), holds that one and shows the line", (count, cut) => {
+        const lines = HEADS.slice(0, count).flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const boxed of [false, true]) {
+          const page = lines.map((text, at) => ({
+            text,
+            ...(boxed && { box: { x: 0.1, y: 0.05 + at * 0.03, width: text.length * 0.012, height: 0.02 } }),
+          }));
+          for (const reader of [target, asking]) {
+            const rows = reader.readRows({ lines: page, barcodes: [] });
+            const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
+            expect(row.doubt).toBeTruthy();
+            expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+            if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+          }
+        }
+      });
+
+      it("between two medicines with other directions between them", () => {
+        const page = [
+          HEADS[0]!,
+          DAILY,
+          end,
+          HEADS[1]!,
+          "Take 1 tablet by mouth twice daily",
+          HEADS[2]!,
+          DAILY,
+        ];
+        for (const reader of [target, asking])
+          expect(
+            reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] })[0]!.doubt,
+          ).toBeTruthy();
+      });
+
+      it.each([
+        ["under the directions", ["Take 1 tablet by mouth twice daily", end]],
+        ["over the directions", [end, "Take 1 tablet by mouth twice daily"]],
+      ])("in a table's cell that starts over its medicine's name, %s, holds that one", (_, cell) => {
+        const page: [string, number, number][] = [
+          [HEADS[0]!, 0.05, 0.1],
+          [DAILY, 0.4, 0.1],
+          [cell[0]!, 0.4, 0.18],
+          [cell[1]!, 0.4, 0.205],
+          [HEADS[1]!, 0.05, 0.23],
+          [HEADS[2]!, 0.05, 0.33],
+          [DAILY, 0.4, 0.33],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const row = reader
+            .readRows({ lines, barcodes: [] })
+            .find(({ reading }) => reading.values.name === NAMES[1])!;
+          expect(row.doubt).toBeTruthy();
+          expect(row.why?.kind).not.toBe("ask");
+        }
+      });
+
+      // The lines come sorted down the page, the two columns' mixed: each column is read downward.
+      it.each([0, 1])("in two columns, in column %i, holds the medicine over it there", (cut) => {
+        const at = [0.05, 0.55];
+        const page: [string, number, number][] = [
+          ["Simvastatin 20 mg - 1 tablet at bedtime", at[cut]!, 0.1],
+          ["Metformin 500 mg - 1 tablet twice daily", at[1 - cut]!, 0.1],
+          ["Lisinopril 10 mg - 1 tablet daily", at[1 - cut]!, 0.125],
+          [end, at[cut]!, 0.14],
+          ["Amlodipine 5 mg - 1 tablet daily", at[cut]!, 0.18],
+          ["Sertraline 50 mg - 1 tablet daily", at[1 - cut]!, 0.18],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines, barcodes: [] });
+          const row = rows.find(({ reading }) => reading.values.name === "Simvastatin")!;
+          expect(row.doubt).toBeTruthy();
+          expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+          if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+        }
+      });
+
+      it.each([0.42, 0.45, 0.5])(
+        "in the gap between two columns, at %d, holds the medicines on both sides",
+        (x) => {
+          const page: [string, number, number][] = [
+            ["Simvastatin 20 mg - 1 tablet at bedtime", 0.05, 0.1],
+            ["Metformin 500 mg - 1 tablet twice daily", 0.55, 0.1],
+            [end, x, 0.14],
+            ["Amlodipine 5 mg - 1 tablet daily", 0.05, 0.18],
+            ["Sertraline 50 mg - 1 tablet daily", 0.55, 0.18],
+          ];
+          const lines = page.map(([text, left, y]) => ({
+            text,
+            box: { x: left, y, width: text.length * 0.009, height: 0.018 },
+          }));
+          const rows = asking.readRows({ lines, barcodes: [] });
+          expect(
+            rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")),
+          ).toEqual([]);
+        },
+      );
+
+      it.each([0, 1])("of one medicine printed twice, after number %i, ticks neither", (cut) => {
+        const page = [HEADS[0]!, HEADS[0]!].flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+          expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+        }
+      });
+    },
+  );
+
+  it("holds every row for a line over the list that says one of them is done with", () => {
+    const rows = asking.readRows({
+      lines: ["We're done with Lasix, the clinic told us.", "Furosemide 20 mg - 1 tablet daily", ...KEPT].map(
+        (text) => ({ text }),
+      ),
+      barcodes: [],
+    });
+    expect(rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask"))).toEqual([]);
+  });
+
+  it.each(["Ibuprofen for headaches", "also gabapentin"])("keeps the ticks beside %j", (line) => {
+    const rows = asking.readRows({ lines: [...KEPT, line].map((text) => ({ text })), barcodes: [] });
+    expect(rows.slice(0, 2).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+  });
+
   it.each(["Latex", "headache", "aspirin or ibuprofen"])(
     "directions that end open and go on under the allergies leave their row unticked: %s",
     (said) => {

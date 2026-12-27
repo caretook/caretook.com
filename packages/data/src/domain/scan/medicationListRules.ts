@@ -1392,26 +1392,16 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     without.rows.every(({ reading }, at) => reading.values.name === first.rows[at]!.reading.values.name);
   const page = same ? without : first;
   if (!same) offered.clear();
-  // An offered line may be the end of the medicine over it ("not with aspirin"): that row waits, the line shown.
-  // Only one that opens with its medicine's name after whole directions is surely none ("Ibuprofen for headaches",
-  // "also gabapentin").
-  const cutFrom = new Map<number, string[]>();
-  let over = -1;
-  for (const line of offered.size ? text.lines.map((one) => one.text.trim()) : []) {
-    if (!offered.has(line)) {
-      const at = page.rows.map(({ source }) => source.split("\n").includes(line)).lastIndexOf(true);
-      if (at >= 0) over = at;
-      continue;
-    }
-    const row = page.rows[over];
-    if (!row) continue;
-    const opens = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
-    if (opens && endsWhole(row.reading.values.directions ?? "")) continue;
-    cutFrom.set(over, [...(cutFrom.get(over) ?? []), line]);
-  }
-  const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
-    const lines = cutFrom.get(at);
-    if (!lines) return row;
+  // An offered line may be the end of some medicine's directions ("not with aspirin"), or speak of any ("We're done
+  // with Lasix"). Which one no place on the page tells for sure (a line of directions printed under several, a
+  // table's cell, two columns), so every row waits, the line shown. One that opens with its medicine's name
+  // ("Ibuprofen for headaches", "also gabapentin") is surely no end of directions that end whole.
+  const opensNamed = (line: string) =>
+    lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+  const waiting = page.rows.map((row): ScanRow<ListedField> => {
+    const whole = endsWhole(row.reading.values.directions ?? "");
+    const lines = [...offered].filter((line) => !(whole && opensNamed(line)));
+    if (!lines.length) return row;
     const { byField: _, ...rest } = row;
     return {
       ...rest,
@@ -4105,7 +4095,7 @@ export function medicationPage(
       allergen.holds = true;
       if (row.doubt !== "stopped") row.doubt = "unsure";
       delete row.byField;
-      if (!row.source.includes(said)) row.source += `\n${said}`;
+      if (!row.source.split("\n").includes(said)) row.source += `\n${said}`;
     }
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
