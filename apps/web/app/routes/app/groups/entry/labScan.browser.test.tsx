@@ -230,7 +230,7 @@ describe("Scan report, on the website", () => {
     expect(await reports(device)).toEqual([]);
   });
 
-  test("a page that names two days of taking: each day stands over its rows, none ticked, no day is asked, and a tick saves a row on its own day", async () => {
+  test("a page that names two days of taking: each day is asked once for its rows, none ticked before, and each is saved on its own", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
@@ -240,21 +240,17 @@ describe("Scan report, on the website", () => {
     await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked", "unticked"]);
     expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
     expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("2 dates");
-    // The doubt's mark stands once, on each day's heading over its rows, which says what to check: no row and
-    // no badge repeats it.
-    const dated = [...document.querySelectorAll("[data-scan-dated]")];
-    expect(dated.map((day) => [day.getAttribute("data-scan-dated"), !!day.querySelector("h4 svg")])).toEqual([
-      ["2026-03-04", true],
-      ["2026-02-01", true],
-    ]);
-    expect(rows().map((row) => !!row.querySelector("[data-scan-rest] svg"))).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    const asks = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-ask]")].map((one) => one.dataset.scanAsk);
+    expect(asks()).toEqual(["day-2026-03-04", "day-2026-02-01"]);
     expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
-    for (const row of rows()) await userEvent.click(page.elementLocator(row).getByRole("checkbox"));
+    for (const day of ["2026-03-04", "2026-02-01"])
+      await userEvent.click(
+        page.elementLocator(
+          await found(() => document.querySelector<HTMLElement>(`[data-scan-answer="${day}"]`)),
+        ),
+      );
+    await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "ticked"]);
     await userEvent.click(save(4));
     await expect.poll(async () => (await reports(device)).length).toBe(2);
     const days = (await reports(device)).map((one) => [
@@ -621,7 +617,7 @@ describe("a list of past results under a table", () => {
       "Collected: 12/03/2026\nTest\tResult\tUnits\nSodium\t139\tmmol/L\nPast values for Sodium\n2026-09-02\n138 mmol/L\n2026-06-17\n141 mmol/L",
     );
     await expect.poll(ticks).toEqual(["ticked", "unticked", "unticked"]);
-    const closer = await found(() => document.querySelector("[data-scan-part='unticked']"));
+    const closer = await found(() => document.querySelector("[data-scan-part='others']"));
     expect(closer.querySelectorAll("[data-scan-row]")).toHaveLength(2);
     expect(closer.querySelector("[data-scan-reason]")).not.toBeNull();
     // Away from its date's heading, a row says its day.
@@ -659,7 +655,7 @@ describe("a value read but not surely", () => {
 });
 
 describe("a long report", () => {
-  test("of thirty results with three in doubt asks those three, folds the rest, and leaves out what isn't answered", async () => {
+  test("of thirty results with three in doubt asks those three, under the rest, and leaves out what isn't answered", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     const values = Array.from({ length: 30 }, (_, i) => (i % 10 === 4 ? `${i}.200` : `${i + 20}`));
@@ -668,8 +664,8 @@ describe("a long report", () => {
     );
     const asks = () => document.querySelectorAll("[data-scan-ask]").length;
     await expect.poll(asks).toBe(3);
-    const fold = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-clearly]"));
-    expect([fold.dataset.scanClearly, fold.open]).toEqual(["27", false]);
+    // Those read clearly stand open, none under a fold.
+    expect(rows().filter((row) => row.checkVisibility())).toHaveLength(27);
     await userEvent.click(page.getByRole("button", { name: "4,200", exact: true }));
     await expect.poll(asks).toBe(2);
     expect(document.querySelector("[data-scan-left-out]")?.textContent).toMatch(/^2 /);

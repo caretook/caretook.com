@@ -1,8 +1,10 @@
+import type { ScanBox } from "@caretook/data/domain";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui";
+import { readScale } from "~/lib/scan/rowStrip";
 
 const MOST = 6;
 const DOUBLE_TAP = 2.5;
@@ -19,12 +21,15 @@ export function PhotoFull({
   url,
   alt,
   close,
+  at,
   onClose,
 }: {
   url: string;
   alt: string;
   /** The close button's name. */
   close: string;
+  /** It opens enlarged on this part of it: a printed line, in the read picture's pixels (`ScanPicture`). */
+  at?: ScanBox;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -44,6 +49,22 @@ export function PhotoFull({
       x: Math.min(far.x, Math.max(-far.x, next.x)),
       y: Math.min(far.y, Math.max(-far.y, next.y)),
     };
+  };
+  /** The line in the middle, as wide as the screen where that is no more than fingers could enlarge it. */
+  const toLine = (image: HTMLImageElement) => {
+    const box = image.parentElement;
+    const own = { width: image.naturalWidth, height: image.naturalHeight };
+    if (!at || !box || !own.width) return;
+    const shown = Math.min(box.clientWidth / own.width, box.clientHeight / own.height);
+    const each = shown * readScale(own);
+    const scale = Math.min(MOST, Math.max(1, (box.clientWidth * 0.95) / (at.width * each)));
+    setView(
+      held(box, {
+        scale,
+        x: -((at.x + at.width / 2) * each - (own.width * shown) / 2) * scale,
+        y: -((at.y + at.height / 2) * each - (own.height * shown) / 2) * scale,
+      }),
+    );
   };
   const spread = () => {
     const [a, b] = [...down.current.values()];
@@ -96,6 +117,7 @@ export function PhotoFull({
           src={url}
           alt={alt}
           draggable={false}
+          onLoad={(e) => toLine(e.currentTarget)}
           className="size-full object-contain select-none"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         />
