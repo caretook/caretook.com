@@ -1,7 +1,7 @@
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { Pill, PillChoice } from "~/lib/medications/pillTimes";
 
-import { Fragment, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { medications } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
 import { FIELD_HELP, FIELD_LABEL } from "~/components/ui/styles";
@@ -19,12 +19,17 @@ import { PILLS, pillSlots } from "~/lib/medications/pillTimes";
 export function SchedulePills({
   initial,
   passes,
+  onSettled,
 }: {
   initial: PillChoice;
   /** The group's passes (`useSchedulePasses`). */
   passes: readonly LocalPass[];
+  /** As `ScheduleFields`'. */
+  onSettled?: () => void;
 }) {
   const t = useText(medications);
+  // After every render: what the fields post stands in the form by then.
+  useEffect(() => onSettled?.());
   const id = useId();
   const [chosen, setChosen] = useState<readonly Pill[]>(initial.pills);
   const [asNeeded, setAsNeeded] = useState(initial.asNeeded);

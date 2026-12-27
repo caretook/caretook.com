@@ -1,4 +1,4 @@
-import type { MedicationType, NewMedicationDraft } from "@caretook/data/schema";
+import type { MedicationSchedule, MedicationType, NewMedicationDraft } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue, SavedBeside } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
@@ -41,7 +41,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
-import { FIELD, isFieldIssue, issueFor } from "~/lib/medications/medicationFormData";
+import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { ProviderPickerField } from "./ProviderPickerField";
@@ -220,26 +220,39 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
-  /** The scanned schedule (`scheduleKey`) the person has changed: its words no longer say what will be saved. */
-  const [changedSchedule, setChangedSchedule] = useState<string | null>(null);
-  // A time added or removed by its button sends no input event: a tap on a button in the schedule is the
-  // person's change too, or the next scan would put its own schedule back.
-  const scheduleBox = useRef<HTMLDivElement>(null);
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
-  const touchSchedule = () => {
+  // The setup step's short form shows a schedule as times of day to tap, where those can say it.
+  const pills = essentials ? pillChoice(fill.schedule?.value ?? null, passes) : null;
+  /** Which schedule fields stand in the form: each scan's afresh, and the full ones where a sync ends the pills. */
+  const scheduleShown = `${pills ? "pills" : "fields"}-${scheduleKey}`;
+  /** What the schedule fields posted before the person's hand was on them. */
+  const scheduleWas = useRef<{ shown: string; passes: readonly LocalPass[]; text: string } | null>(null);
+  /** The schedule as the person has changed it, null while it isn't one yet: what will be saved, for its words. */
+  const [changedSchedule, setChangedSchedule] = useState<{
+    shown: string;
+    text: string;
+    schedule: MedicationSchedule | null;
+  } | null>(null);
+  // By what is posted, not by a tap: a time added by its button sends no input event, and a calendar opened and
+  // closed changes nothing.
+  const scheduleSettled = () => {
+    if (!formRef.current) return;
+    const { schedule, text } = postedSchedule(new FormData(formRef.current));
+    const was = scheduleWas.current;
+    const changed = changedSchedule?.shown === scheduleShown;
+    // Fields put in afresh, or med times synced under ones nobody has touched, are no change of the person's.
+    if (was?.shown !== scheduleShown || (was.passes !== passes && !changed)) {
+      scheduleWas.current = { shown: scheduleShown, passes, text };
+      return;
+    }
+    if (text === was.text) {
+      if (changed) setChangedSchedule(null);
+      return;
+    }
     touched.current.schedule = true;
-    setChangedSchedule(scheduleKey);
+    if (!changed || changedSchedule.text !== text)
+      setChangedSchedule({ shown: scheduleShown, text, schedule });
   };
-  useEffect(() => {
-    const box = scheduleBox.current;
-    const tapped = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest("button")) touchSchedule();
-    };
-    box?.addEventListener("click", tapped);
-    return () => box?.removeEventListener("click", tapped);
-    // Again with each schedule put in: the short form may show the full schedule fields only from then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `touchSchedule` changes only with the schedule
-  }, [fill.schedule]);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
   /** What the form would post as it opened: a contact, a condition or a tag picked by tap sends no input event. */
@@ -498,7 +511,7 @@ export function MedicationForm({
     />
   );
   const scheduleField = (
-    <div ref={scheduleBox} onInput={touchSchedule}>
+    <div onInput={scheduleSettled}>
       <ScannedMark key={`schedule-${scheduleKey}`} mark={fill.schedule?.proposed ? "proposed" : null}>
         <ScheduleFields
           initial={fill.schedule?.value ?? medication?.schedule ?? null}
@@ -507,6 +520,7 @@ export function MedicationForm({
           issues={issues}
           zoneNote={zoneNote}
           intervalAnchors={intervalAnchors}
+          onSettled={scheduleSettled}
         />
       </ScannedMark>
     </div>
@@ -571,29 +585,28 @@ export function MedicationForm({
   // The setup step's short form: a name is enough. When it's taken is times of day to tap; the rest folds
   // under "More details", open when a scan filled something there. A schedule a scan proposed that the
   // times of day can't say (every few hours, a dose's own amount) keeps the full schedule fields, there.
-  const pills = pillChoice(fill.schedule?.value ?? null, passes);
   const scannedDetails = !!type || !!pickerMark("prescriber") || !!pickerMark("pharmacy") || !pills;
   // A scan that filled something under "More details" opens it, as a refused save does: once per scan.
   const scanOpens = useMemo(() => (scans && scannedDetails ? { scans } : undefined), [scans, scannedDetails]);
+  // What will be saved, as it stands: the scan's schedule, or the person's own once they have changed it.
+  const byHand = changedSchedule?.shown === scheduleShown ? changedSchedule : null;
+  const inDetails = byHand ? byHand.schedule : fill.schedule?.value;
   const shortFields = (
     <div className="space-y-1">
       {nameField}
       {strengthField}
       {pills ? (
-        <div ref={scheduleBox}>
-          <SchedulePills key={`pills-${scheduleKey}`} initial={pills} passes={passes} />
-        </div>
+        <SchedulePills
+          key={`pills-${scheduleKey}`}
+          initial={pills}
+          passes={passes}
+          onSettled={scheduleSettled}
+        />
       ) : (
         <div className="fieldset" data-schedule-in-details="">
           <p className={FIELD_LABEL}>{t("pills.title")}</p>
-          {fill.schedule && changedSchedule !== scheduleKey ? (
-            <>
-              <p className="text-base">{scheduleText(fill.schedule.value, passes, null, words)}</p>
-              <p className={FIELD_HELP}>{t("pills.inDetails")}</p>
-            </>
-          ) : (
-            <p className={FIELD_HELP}>{t("pills.changedInDetails")}</p>
-          )}
+          {inDetails && <p className="text-base">{scheduleText(inDetails, passes, null, words)}</p>}
+          <p className={FIELD_HELP}>{t(byHand ? "pills.changedInDetails" : "pills.inDetails")}</p>
         </div>
       )}
       <MoreFields

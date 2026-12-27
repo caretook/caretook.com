@@ -105,6 +105,7 @@ export function liveReading<Key extends string>(
       return (needs === "once" ? times >= 1 : times >= 2 && times * 2 >= all) ? [] : [key];
     });
     few.push(...leftBehind(fields, reading));
+    few.push(...(asks ?? []).filter((key) => reading.values[key] !== undefined));
     return few.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...few])] } : reading;
   };
   /** What one view read together: a value of the first field that `marks` a record (a name), and of the next. */
@@ -127,6 +128,8 @@ export function liveReading<Key extends string>(
     return beside.length && !beside.some(([one]) => mayBeOne(one, name)) ? [next] : [];
   };
   let lookedFor: readonly ScanField<Key>[] = [];
+  /** What the last reading of all the rows asks about, whatever stood clean before (`Reading.asks`). */
+  let asks: Reading<Key>["asks"];
   /** The rows a field's value was read off the edge of view from. */
   const cutRows: Partial<Record<Key, ReadonlySet<string>>> = {};
   /** Counts the words a field `keeps` in what came into view, and the values with them it reads whole. */
@@ -230,6 +233,7 @@ export function liveReading<Key extends string>(
         const fields = target.fields ?? [];
         const marks = fields.filter((field) => field.marks || field.tells).map(({ key }) => key);
         filled = fill(filled, read, marks);
+        asks = read.asks;
         clearOfEdge(all.lines, read);
         const inViewNow = views.at(-1) ?? [];
         record.follow(fields, inViewNow, withKept(fields, filledReading(filled)), at, () =>
