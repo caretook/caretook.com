@@ -1686,7 +1686,9 @@ function ReviewItem<Key extends string>({
               {/* Nothing of the lesser ones was read: there is no fold, and each is offered on its line. */}
               {read.length === 0 && tucked.map(line)}
             </>
-          ) : (
+          ) : standing || same ? null : (
+            // A row that stands as an update, or says nothing new, says it all in its lines above: its values
+            // show once it is opened ("Fix it") or taken as a new one.
             // A line offered as a row is its name and what it says until it is ticked: then its values open.
             (isMissed(row) && !row.ticked ? shown.filter((field) => field.key === rules.name) : shown).map(
               line,
@@ -1720,7 +1722,18 @@ function ReviewItem<Key extends string>({
         {/* A different strength may be a second medicine taken as well: the row can be added instead, and
             turned back. One with nothing new, once taken as new, is only unticked again. */}
         {!one && listed && onAs && (row.as !== "new" || listed.changes.length > 0) && (
-          <p>
+          <p className="flex flex-wrap gap-2">
+            {standing && (
+              <Button
+                size="sm"
+                variant="outlined"
+                className="min-h-11"
+                data-scan-fix=""
+                onClick={() => onOpen(listed.changes[0]?.key ?? rules.name)}
+              >
+                {t("review.fix")}
+              </Button>
+            )}
             <Button
               size="sm"
               className="min-h-11"
