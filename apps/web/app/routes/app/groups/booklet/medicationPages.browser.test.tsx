@@ -86,7 +86,7 @@ describe("as needed log page", () => {
       expect(field("medication")).toBe("Ondansetron 4 mg");
       expect(field("amount")).toBe("1 tablet");
       expect(field("schedule")).toContain("at least 4 hours apart");
-      expect(field("schedule")).toContain("up to 3 a day");
+      expect(field("schedule")).toContain("up to 3 in 24 hours");
       expect(sheet()?.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(logPage.marks);
 
       expect(

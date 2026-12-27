@@ -13,7 +13,6 @@ import type { NewMedicationPass, NewWithMedication } from "./medications.sync";
 
 import {
   currentRound,
-  doseSlotDay,
   intervalWindowMinutes,
   isIntervalPassSlot,
   isIntervalTiming,
@@ -22,7 +21,7 @@ import {
   normalizeSchedule,
   passKeyOf,
 } from "@caretook/data/schema";
-import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
+import { dayInZone, doseSlotDay, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
 
@@ -272,7 +271,7 @@ const latestBy = (times: readonly string[], now: Date) =>
  * A medication's last due time, last answer and next open interval dose, as
  * `dueDoses` reads them (`matched`: each slot, its dose and its extra ones),
  * with its last answer from before yesterday (`lastAnswers`) when nothing
- * since answered it, and an as-needed one's doses given today.
+ * since answered it, and an as-needed one's doses of the last 24 hours.
  */
 export const intervalAnchors = ({
   due,
@@ -290,7 +289,7 @@ export const intervalAnchors = ({
     ...own.flatMap((s) => [...(s.dose ? [s.dose] : []), ...s.extra]),
     ...lastAnswers.filter((d) => d.details.medicationId === medicationId),
   ].map((d) => d.occurredAt);
-  // An as-needed one's doses answer no slot: today's given ones count.
+  // An as-needed one's doses answer no slot: the last 24 hours' given ones count.
   const asNeeded = due.asNeeded.find((a) => a.medication.id === medicationId)?.givenAt ?? [];
   const interval = own.filter((s) => s.medication.schedule.type === "interval");
   return {

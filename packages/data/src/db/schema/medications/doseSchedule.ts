@@ -35,7 +35,7 @@ export type ScheduledDay = {
 export type DoseSchedule = {
   days: ScheduledDay[];
   /**
-   * Current as-needed medications, by name, with their daily maximum and
+   * Current as-needed medications, by name, with their maximum in 24 hours and
    * least gap between doses in minutes (each null without one).
    */
   asNeeded: { medication: DueMedication; max: number | null; minMinutes: number | null }[];

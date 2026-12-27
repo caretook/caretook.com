@@ -69,7 +69,7 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 /**
  * Every day in the slots' passes and at their own times (in the recipient's
  * time zone), every few hours (an `IntervalRule`, with an optional amount
- * for each dose), or as needed with an optional maximum per day and an
+ * for each dose), or as needed with an optional maximum in 24 hours and an
  * optional least gap between doses (`minMinutes`: whole hours, 1 to 24, as
  * an interval's `everyMinutes`, with its own messages: `asNeededGapZSchema`),
  * or unknown: nobody said when it's taken, so it has no slots (no due or
@@ -291,13 +291,13 @@ const asNeededGapZSchema = z
   .max(INTERVAL_LIMITS.maxMinutes, { error: "At most 24 hours" })
   .multipleOf(INTERVAL_LIMITS.stepMinutes, { error: "Use whole hours" });
 
-/** As needed, with an optional maximum a day and an optional least gap (a schedule's and a pass's timing's). */
+/** As needed, with an optional maximum in 24 hours and an optional least gap (a schedule's and a pass's timing's). */
 const asNeededZSchema = z.strictObject({
   type: z.literal("asNeeded"),
   maxPerDay: z
     .int({ error: "Enter a whole number" })
-    .min(1, { error: "At least 1 a day" })
-    .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
+    .min(1, { error: "At least 1 in 24 hours" })
+    .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} in 24 hours` })
     .optional(),
   minMinutes: asNeededGapZSchema.optional(),
 });

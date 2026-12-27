@@ -95,7 +95,7 @@ describe("schedule wording", () => {
     expect(scheduleText({ type: "scheduled", slots: [{ passId: GONE }] }, PASSES)).toBe("Every day");
   });
   it("says as needed, with the maximum when there is one", () => {
-    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
+    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 in 24 hours");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
   });
   it("says as needed with a gap, alone or after the maximum, in English and Spanish", () => {
@@ -106,8 +106,8 @@ describe("schedule wording", () => {
     ];
     expect(both({ type: "asNeeded" })).toEqual(["As needed", "Según se necesite"]);
     expect(both({ type: "asNeeded", maxPerDay: 4 })).toEqual([
-      "As needed, up to 4 a day",
-      "Según se necesite, hasta 4 al día",
+      "As needed, up to 4 in 24 hours",
+      "Según se necesite, hasta 4 en 24 horas",
     ]);
     expect(both({ type: "asNeeded", minMinutes: 240 })).toEqual([
       "As needed, at least 4 hours apart",
@@ -118,12 +118,12 @@ describe("schedule wording", () => {
       "Según se necesite, con al menos 1 hora entre dosis",
     ]);
     expect(both({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toEqual([
-      "As needed, up to 4 a day, at least 4 hours apart",
-      "Según se necesite, hasta 4 al día, con al menos 4 horas entre dosis",
+      "As needed, up to 4 in 24 hours, at least 4 hours apart",
+      "Según se necesite, hasta 4 en 24 horas, con al menos 4 horas entre dosis",
     ]);
     expect(both({ type: "asNeeded", maxPerDay: 1, minMinutes: 60 })).toEqual([
-      "As needed, up to 1 a day, at least 1 hour apart",
-      "Según se necesite, hasta 1 al día, con al menos 1 hora entre dosis",
+      "As needed, up to 1 in 24 hours, at least 1 hour apart",
+      "Según se necesite, hasta 1 en 24 horas, con al menos 1 hora entre dosis",
     ]);
   });
   it("says an unknown schedule is unknown, not as needed, in English and Spanish", () => {
@@ -244,7 +244,7 @@ describe("medication wording", () => {
     ).toBe("Tablet · 1 tablet · Morning (2 tablets) and Evening");
     expect(
       medicationSummaryLine({ form: null, dose: "", schedule: { type: "asNeeded", maxPerDay: 4 } }),
-    ).toBe("As needed, up to 4 a day");
+    ).toBe("As needed, up to 4 in 24 hours");
   });
   it("formats a calendar day without shifting it", () => {
     expect(formatDate("2026-11-10", "en-US")).toBe("Nov 10, 2026");
@@ -442,7 +442,7 @@ describe("change wording", () => {
         },
         PASSES,
       ),
-    ).toBe("Changed schedule Morning and Evening → As needed, up to 2 a day");
+    ).toBe("Changed schedule Morning and Evening → As needed, up to 2 in 24 hours");
     expect(scheduleChangeParts({ type: "asNeeded" }, at({ passId: MORNING }))).toBeNull();
   });
   it("names a deleted pass, its name cleared by the delete, Removed med time (data-rights)", () => {
@@ -517,9 +517,9 @@ describe("Today wording", () => {
   });
 
   it("counts as-needed doses", () => {
-    expect(asNeededCountText({ count: 2, max: 4 })).toBe("2 of 4 today");
-    expect(asNeededCountText({ count: 1, max: null })).toBe("1 today");
-    expect(asNeededCountText({ count: 0, max: null })).toBe("None today");
+    expect(asNeededCountText({ count: 2, max: 4 })).toBe("2 of 4 in the last 24 hours");
+    expect(asNeededCountText({ count: 1, max: null })).toBe("1 in the last 24 hours");
+    expect(asNeededCountText({ count: 0, max: null })).toBe("None in the last 24 hours");
   });
 
   it("puts yesterday's missed doses on one line", () => {
@@ -532,7 +532,7 @@ describe("Today wording", () => {
     ).toBe("Missed yesterday: Metformin 500 mg at 8:00 and Lisinopril 10 mg at 20:00");
   });
 
-  it("words a double dose and an as-needed day past its maximum", () => {
+  it("words a double dose and an as-needed medication past its maximum", () => {
     const at = (occurredAt: string) => ({ id: occurredAt, occurredAt, details: {} as never });
     const given = { state: "given" as const, dose: at("2026-11-19T16:00:00Z") };
     expect(extraDoseText({ ...given, extra: [at("2026-11-19T16:20:00Z")] }, LA)).toBe(
@@ -544,7 +544,7 @@ describe("Today wording", () => {
     expect(extraDoseText({ ...given, extra: [] }, LA)).toBeNull();
     const givenAt = ["2026-11-19T16:00:00Z", "2026-11-19T20:00:00Z", "2026-11-20T00:00:00Z"];
     expect(overMaxText({ count: 3, max: 2, extra: [givenAt[2]], givenAt }, LA)).toBe(
-      "Given 3 times today (most 2 a day): 8:00, 12:00 and 16:00",
+      "Given 3 times in the last 24 hours (most 2): 8:00, 12:00 and 16:00",
     );
     expect(overMaxText({ count: 2, max: 2, extra: [], givenAt: givenAt.slice(0, 2) }, LA)).toBeNull();
   });
@@ -554,7 +554,10 @@ describe("Today wording", () => {
       doseWarningText({ type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T16:05:00Z" }, LA),
     ).toBe("The 8:00 dose was already given at 8:05.");
     expect(doseWarningText({ type: "overMax", count: 4, max: 4 }, LA)).toBe(
-      "4 of 4 already given today, the most a day.",
+      "4 of 4 already given in the last 24 hours, the maximum.",
+    );
+    expect(doseWarningText({ type: "overMax", count: 4, max: 4, around: true }, LA)).toBe(
+      "4 of 4 already given in the 24 hours around then, the maximum.",
     );
     expect(dueSlotLabel({ medication, time: "20:00", state: "due" })).toBe("Metformin 500 mg · 20:00 dose");
     expect(dueSlotLabel({ medication, time: "08:00", state: "overdue" })).toBe(

@@ -245,7 +245,7 @@ describe("medicationFromForm", () => {
         ["maxPerDay", "30"],
       ]),
     ).input;
-    expect(issuesOf(tooMany)).toEqual([{ path: "schedule.maxPerDay", message: "At most 24 a day" }]);
+    expect(issuesOf(tooMany)).toEqual([{ path: "schedule.maxPerDay", message: "At most 24 in 24 hours" }]);
     const tooLong = medicationFromForm(
       form([
         ["name", "A"],

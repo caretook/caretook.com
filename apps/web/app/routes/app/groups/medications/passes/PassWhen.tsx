@@ -25,7 +25,7 @@ export const SHOWN_WHEN = "[data-when-fields]:not([hidden])";
 
 /**
  * When a pass is given: at a time, every few hours or as needed (with its
- * most in a day and least hours apart; its time stays the one in At a time).
+ * most in 24 hours and least hours apart; its time stays the one in At a time).
  * All stay mounted, so
  * switching keeps what was typed in each, and a time posts with its choice: a
  * save never sends one without saying which it is (an edit that changed neither
