@@ -150,9 +150,14 @@ export type ReviewWords<Key extends string> = {
   summary: (values: Partial<Record<Key, string>>) => string;
   /**
    * A line under one of a row's values: what follows from it, said so it is checked with it. `asUpdate`: the
-   * row stands as an update of an entry the group has, which says what it writes in its own lines.
+   * row stands as an update of an entry the group has, which says what it writes in its own lines. `doubt`:
+   * the row's own (`ReviewRow.doubt`), for one the page says was stopped.
    */
-  under?: (key: Key, values: Partial<Record<Key, string>>, asUpdate?: boolean) => string | null;
+  under?: (
+    key: Key,
+    values: Partial<Record<Key, string>>,
+    row: { asUpdate: boolean; doubt: ReviewRow<Key>["doubt"] },
+  ) => string | null;
   /** The badge on a row the group has under the same name, with something else said. */
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
@@ -876,6 +881,7 @@ export function ScanReview<Key extends string>({
           words={words}
           one={one}
           held={open}
+          asUpdate={!!drawn && row.as !== "new"}
           tag={tag}
           error={error}
           onDraft={(key, value) => hold({ ...open, draft: { ...open.draft, [key]: value } })}
@@ -1668,7 +1674,9 @@ function ReviewItem<Key extends string>({
   /** One field's line. */
   const line = (field: ReviewField<Key>) => {
     const value = row.values[field.key];
-    const under = value ? words.under?.(field.key, row.values, standing) : null;
+    const under = value
+      ? words.under?.(field.key, row.values, { asUpdate: standing, doubt: row.doubt })
+      : null;
     const heads = field.key === rules.name && !!value;
     return (
       <div key={field.key} data-scan-row-field={field.key}>
@@ -2089,6 +2097,7 @@ function OpenRow<Key extends string>({
   words,
   one,
   held,
+  asUpdate,
   tag,
   error,
   onDraft,
@@ -2096,6 +2105,8 @@ function OpenRow<Key extends string>({
   onBack,
 }: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error"> & {
   held: Open<Key>;
+  /** It stands as an update of the entry the group has. */
+  asUpdate: boolean;
   onDraft: (key: Key, value: string) => void;
   onDone: () => void;
   onBack: () => void;
@@ -2212,7 +2223,7 @@ function OpenRow<Key extends string>({
             key === rules.name && (one || !canTick(row, rules))
               ? words.picks?.(one ? { ...row, values } : row)
               : null;
-          const under = value ? words.under?.(key, values) : null;
+          const under = value ? words.under?.(key, values, { asUpdate, doubt: row.doubt }) : null;
           const last = at === shown.length - 1;
           return (
             <div key={key} className={`${LINE} items-start`} data-scan-row-field={key}>

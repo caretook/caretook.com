@@ -6,6 +6,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { formatTime } from "~/lib/core/format";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, fx } from "../../../../../test/fixtures";
@@ -1042,6 +1043,13 @@ describe("a whole list", () => {
   const read = <Row extends { schedule: string }>(rows: Row[]) =>
     rows.map((row) => ({ ...row, schedule: JSON.parse(row.schedule) as unknown }));
   const updateRows = () => [...document.querySelectorAll('[data-scan-part="updates"] [data-scan-row]')];
+  /** The line under a new row's directions, by the row's name. */
+  const underDirections = (name: string) =>
+    [...document.querySelectorAll("[data-scan-review] [data-scan-row]")]
+      .find((row) => row.querySelector('[data-scan-value="name"]')?.textContent?.includes(name))
+      ?.querySelector(
+        '[data-scan-row-field="directions"] [data-scan-under], [data-scan-value="directions"] [data-scan-under]',
+      )?.textContent ?? null;
   const changesOf = (row: Element | undefined) =>
     [...(row?.querySelectorAll("[data-scan-change]") ?? [])].map((one) =>
       one.getAttribute("data-scan-change"),
@@ -1144,18 +1152,31 @@ describe("a whole list", () => {
       .toEqual(["10 mg", "20 mg"]);
   });
 
-  test("dose times that would become every so many hours say that the first dose is now", async () => {
-    await open();
+  test("a row of every so many hours, new or an update, says the clock time its first dose is saved with", async () => {
+    const device = await open();
     await userEvent.click(scanButton());
     capture.still = listOf(
       ["Lisinopril", "10 mg", "Take 1 tablet every 8 hours"],
-      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet every 12 hours"],
     );
     await pickPhoto();
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
-    expect(updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent).toContain(
-      "first dose now",
-    );
+    const update = updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent;
+    const added = underDirections("Aspirin");
+    // The review stays open past the minute it was read in: what it said is still what is saved.
+    vi.setSystemTime(Date.now() + 3 * 60_000);
+    onTestFinished(() => void vi.useRealTimers());
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    const aspirin = page.getByRole("checkbox", { name: /^Add Aspirin/ });
+    if (!(aspirin.element() as HTMLInputElement).checked) await userEvent.click(aspirin);
+    await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
+    const starts = async (name: string) =>
+      (await saved(device, name))
+        .map((one) => JSON.parse(String(one.schedule)) as { type: string; startsAt?: string })
+        .find((one) => one.type === "interval")?.startsAt;
+    await expect.poll(() => starts("Aspirin")).toBeTruthy();
+    expect(added).toContain(formatTime((await starts("Aspirin"))!));
+    expect(update).toContain(formatTime((await starts("Lisinopril"))!));
   });
 
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {
