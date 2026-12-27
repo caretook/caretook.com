@@ -504,3 +504,48 @@ describe("the dose marks", () => {
     expect(DOSE_MARKS.map((m) => m.state)).toEqual([...DOSE_STATUSES]);
   });
 });
+
+describe("a stop set back to an earlier day, then a restart", () => {
+  const changesOf = (medicationId: string): ScheduleChange[] => [
+    {
+      id: "stop",
+      occurredAt: "2026-11-19T18:00:00Z",
+      details: { medicationId, change: "stopped", stoppedOn: "2026-11-17" },
+    },
+    { id: "again", occurredAt: "2026-11-19T18:05:00Z", details: { medicationId, change: "resumed" } },
+  ];
+  const later = new Date("2026-11-25T18:00:00Z");
+  const interval = (from: "due" | "given"): MedicationSchedule => ({
+    type: "interval",
+    everyMinutes: 480,
+    from,
+    startsAt: "2026-11-10T16:00:00.000Z",
+  });
+
+  it("has no boxes for the days it was stopped", () => {
+    const m = med({ name: "Lisinopril", schedule: { type: "scheduled", slots: [{ time: "20:00" }] } });
+    const s = sheet([m], "2026-11-16", later, changesOf(m.id));
+    expect(s.groups[0]!.rows[0]!.days).toEqual([true, false, false, true, true, true, true]);
+  });
+
+  it.each(["due", "given"] as const)("has no lines for them on an interval from %s", (from) => {
+    const m = med({ name: "Tylenol", schedule: interval(from) });
+    const s = sheet([m], "2026-11-16", later, changesOf(m.id));
+    const counts = Array.from({ length: 7 }, (_, d) =>
+      s.intervals.reduce((n, row) => n + row.lines.filter((line) => line[d] !== null).length, 0),
+    );
+    expect(counts.map((c) => c > 0)).toEqual([true, false, false, true, true, true, true]);
+  });
+
+  it.each(["due", "given"] as const)("keeps a morning taken before it that day, from %s", (from) => {
+    const m = med({ name: "Tylenol", schedule: interval(from) });
+    // Stopped 10:00 to 15:00 on the 17th, then the stop set back to that day.
+    const paused = [
+      { id: "s0", occurredAt: "2026-11-17T18:00:00Z", details: { medicationId: m.id, change: "stopped" } },
+      { id: "r0", occurredAt: "2026-11-17T23:00:00Z", details: { medicationId: m.id, change: "resumed" } },
+    ];
+    const s = sheet([m], "2026-11-16", later, [...paused, ...changesOf(m.id)]);
+    const has = (d: number) => s.intervals.some((row) => row.lines.some((line) => line[d] !== null));
+    expect([1, 2].map(has)).toEqual([true, false]);
+  });
+});

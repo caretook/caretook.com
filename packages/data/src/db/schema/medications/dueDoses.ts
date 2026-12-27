@@ -162,6 +162,11 @@ export type DueDoses = {
    * its clock slot.
    */
   slotless: ReadonlySet<string>;
+  /**
+   * The given doses naming a time that answer no slot and are no slot's extra,
+   * in time order: their time has left the schedule since.
+   */
+  unslotted: DueDose[];
   windowMinutes: number;
   /** The recipient's zone the day and times are in. */
   timeZone: string;
@@ -375,7 +380,8 @@ type AnswerName = DoseSlotName & { isOffClock?: boolean };
  * the same hour as a dose naming it, though this morning's is nearer. So a
  * 20:00 medicine logged at 00:45 from a plain choice is last night's; by day,
  * none, nor once its schedule is another kind (`isOffClock`): on an interval,
- * that one's round.
+ * that one's round. None either when one of today's came due since (00:00, for
+ * a dose at 02:30): the dose may be for that one.
  */
 const lastNightSlot = (
   own: readonly Working[],
@@ -389,7 +395,8 @@ const lastNightSlot = (
   const lastNights = own.filter(
     (w) => w.slot.day === yesterday && isForNightBefore(ms, w.slot.time, timeZone),
   );
-  return nearest(lastNights, ms);
+  const slot = nearest(lastNights, ms);
+  return slot && own.some((w) => w.ms > slot.ms && w.ms <= ms) ? null : slot;
 };
 
 /**
@@ -398,7 +405,6 @@ const lastNightSlot = (
  * slot of a plain dose (Jot's, the connector's). Null when a dose far from this
  * one answered it already: this one is a dose of its own, never a repeat of
  * that one, and stays unnamed (the engine still counts it as last night's extra).
- * Null too when its Med time moved to an hour that is today's: its id would be.
  */
 export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
   const ms = at.getTime();
@@ -412,10 +418,7 @@ export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date):
   const hit = lastNightSlot(own, { isOffClock }, ms, due.windowMinutes, due.timeZone);
   const slot = hit && slots[own.indexOf(hit)];
   if (!slot) return null;
-  if (slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE) return null;
-  const today = dayInZone(at, due.timeZone);
-  const moved = slot.passId && slots.find((s) => s.passId === slot.passId && s.day === today);
-  return moved && !isForNightBefore(ms, moved.time, due.timeZone) ? null : slot;
+  return slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE ? null : slot;
 };
 
 /**
@@ -898,6 +901,20 @@ const intervalDoseSlots = (medications: readonly DueMedication[], input: Interva
 const clockAnswers = (working: readonly Working[]) =>
   new Set(working.flatMap((w) => [...(w.dose ? [w.dose] : []), ...(w.replaced ?? [])].map((d) => d.id)));
 
+/** The given doses naming a time with no slot of theirs (`DueDoses.unslotted`). */
+const unslottedDoses = (
+  doses: readonly DueDose[],
+  working: readonly Working[],
+  interval: readonly DoseSlot[],
+) => {
+  const slotted = clockAnswers(working);
+  for (const { dose, extra = [] } of [...working, ...interval])
+    for (const d of dose ? [dose, ...extra] : extra) slotted.add(d.id);
+  return doses
+    .filter(({ id, details }) => details.status === "given" && !!details.scheduledFor && !slotted.has(id))
+    .sort(byTime);
+};
+
 /**
  * Today's slots and yesterday's, each with its state; the as-needed counts.
  *
@@ -1028,6 +1045,7 @@ export function dueDoses({
     matched: slots,
     asNeeded,
     slotless: new Set(live.filter(isSlotless).map((m) => m.id)),
+    unslotted: unslottedDoses(doses, working, interval),
     windowMinutes,
     timeZone,
   };
@@ -1187,9 +1205,27 @@ export const asNeededWarnings = (due: DueDoses, planned: PlannedDose, now: Date)
   doseWarnings(due, planned, now).filter((w) => w.type !== "alreadyGiven");
 
 /**
+ * The dose given on an open slot's day for a time the medication has since
+ * moved from (the latest), when that slot is its only one that day; else null.
+ */
+const givenBeforeMove = (due: DueDoses, own: readonly Working[], { slot }: Working) => {
+  if (own.filter((w) => w.slot.day === slot.day).length !== 1) return null;
+  const dose = due.unslotted
+    .filter(
+      (d) =>
+        d.details.medicationId === slot.medication.id &&
+        dayInZone(new Date(d.occurredAt), due.timeZone) === slot.day,
+    )
+    .at(-1);
+  return dose?.details.scheduledFor ? { time: dose.details.scheduledFor, givenAt: dose.occurredAt } : null;
+};
+
+/**
  * Why logging this dose might be a mistake, before it's saved: it would
  * answer nothing because its slot was already given (a double dose; the same
- * lookup as the matching), an as-needed medication is at its maximum in some
+ * lookup as the matching), or its one slot that day is open but a dose was
+ * given that day for a time it has since moved from (the slot stays open: only
+ * the warning says so), an as-needed medication is at its maximum in some
  * 24 hours the dose falls in, before it, after it or across it (`overMax`),
  * or a given dose of one with a least gap is closer to it than the gap,
  * before or after (`tooSoon`, the nearest, the earlier on a tie). Both check
@@ -1221,7 +1257,10 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
     if (slot?.dose?.details.status === "given") given = { slot, ms: msOf(slot.at), dose: slot.dose };
   } else {
     const args = [own, { ...planned, isOffClock: !!asNeeded }, ms, due.windowMinutes, due.timeZone] as const;
-    if (!slotToAnswer(...args) && !slotToReplace(...args)) given = slotGivenTwice(...args);
+    const answers = slotToAnswer(...args);
+    if (!answers && !slotToReplace(...args)) given = slotGivenTwice(...args);
+    const moved = answers && givenBeforeMove(due, own, answers);
+    if (moved) warnings.push({ type: "alreadyGiven", ...moved });
   }
   if (given?.dose)
     warnings.push({ type: "alreadyGiven", time: given.slot.time, givenAt: given.dose.occurredAt });

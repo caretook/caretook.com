@@ -3,7 +3,14 @@ import type { PassTiming } from "./medication";
 
 import { normalizeSchedule } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
-import { doseSlotsBetween, doseWarnings, dueDoses, dueNow, missedDoseCounts } from "./dueDoses";
+import {
+  doseSlotsBetween,
+  doseWarnings,
+  dueDoses,
+  dueNow,
+  lastNightSlotFor,
+  missedDoseCounts,
+} from "./dueDoses";
 import { doseRecord } from "./doseRecord";
 import { duePasses, givenAllWrites, passLogIdFor, passRoundId, slotIdReach } from "./duePasses";
 import { passMoved, scheduleWithPasses } from "./medicationPass";
@@ -3022,5 +3029,65 @@ describe("a dose naming no slot at night is last night's until the same hour as 
     }
     expect(reached.at(-1)).toBe(last);
     expect(reached).toEqual(quarters.slice(quarters.indexOf(reached[0]!), quarters.indexOf(last) + 1));
+  });
+});
+
+describe("a plain dose after midnight with one of today's slots due since last night's", () => {
+  const times = (...slots: string[]) =>
+    med({ id: "a", schedule: { type: "scheduled", slots: slots.map((time) => ({ time })) } });
+  it.each([
+    { slots: ["00:00", "20:00"], at: "02:30" },
+    { slots: ["01:00", "22:00"], at: "03:30" },
+  ])("$slots at $at: never last night's", ({ slots, at }) => {
+    const now = new Date(`2026-11-19T${at}:00Z`);
+    const night = (status: DueDose["details"]["status"]) =>
+      dose("a", `2026-11-18T${slots[1]}:00Z`, status, slots[1]);
+    for (const status of ["given", "skipped"] as const) {
+      const read = (doses: DueDose[]) => run([times(...slots)], doses, now, "UTC");
+      const before = read([night(status)]);
+      expect(doseWarnings(before, { medicationId: "a", status: "given" }, now)).toEqual([]);
+      expect(lastNightSlotFor(before, "a", now)).toBeNull();
+      const last = read([night(status), dose("a", now.toISOString())]).yesterday.at(-1);
+      expect(last).toMatchObject({ time: slots[1], state: status, extra: [] });
+    }
+  });
+});
+
+describe("a medicine moved to a later time after today's dose", () => {
+  const slots = (...times: string[]) => ({
+    type: "scheduled" as const,
+    slots: times.map((time) => ({ time })),
+  });
+  const moved = (from: string[], to: string[], doses: DueDose[], now: string) =>
+    dueDoses({
+      medications: [med({ id: "a", schedule: slots(...to) })],
+      doses,
+      lastAnswers: [],
+      changes: [
+        {
+          id: "edit",
+          occurredAt: "2026-11-19T09:00:00Z",
+          details: { medicationId: "a", change: "changed", before: { schedule: slots(...from) } },
+        },
+      ],
+      now: new Date(now),
+      timeZone: "UTC",
+    });
+  const warned = (due: ReturnType<typeof dueDoses>) =>
+    doseWarnings(due, { medicationId: "a", status: "given", scheduledFor: "13:00" }, new Date(due.now));
+  const morning = dose("a", "2026-11-19T08:05:00Z", "given", "08:00");
+  const NOW = "2026-11-19T13:00:00Z";
+
+  it("once a day: still due, with a warning that it was given", () => {
+    const due = moved(["08:00"], ["13:00"], [morning], NOW);
+    expect(states(due)).toEqual(["13:00 due"]);
+    expect(warned(due)).toEqual([{ type: "alreadyGiven", time: "08:00", givenAt: morning.occurredAt }]);
+  });
+
+  it("no warning for a skipped one, yesterday's, or with more slots a day", () => {
+    const skipped = dose("a", "2026-11-19T08:05:00Z", "skipped", "08:00");
+    const yesterday = dose("a", "2026-11-18T08:05:00Z", "given", "08:00");
+    expect(warned(moved(["08:00"], ["13:00"], [skipped, yesterday], NOW))).toEqual([]);
+    expect(warned(moved(["08:00", "20:00"], ["13:00", "20:00"], [morning], NOW))).toEqual([]);
   });
 });
