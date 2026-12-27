@@ -475,6 +475,57 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     },
   );
 
+  // The end of a medicine's directions that names another medicine ("not with aspirin") is offered as a medicine to
+  // add, and the row it was cut from opened ticked without it, under the allergies' heading or none (B-4190).
+  const CUT = [
+    "not with aspirin",
+    "or codeine",
+    "with food, not with ibuprofen",
+    "no aspirin",
+    "Not with aspirin",
+  ];
+  const OVER = [
+    ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily"],
+    ["Simvastatin 20 mg - 1 tablet at bedtime"],
+  ];
+  it.each(
+    CUT.flatMap((end) => [[], ["ALLERGIES"]].flatMap((head) => [0, 1].map((page) => ({ end, head, page })))),
+  )(
+    "$end under $head on page $page leaves the medicine over it unticked, the line shown",
+    ({ end, head, page }) => {
+      for (const over of OVER) {
+        const lines = [
+          ...["Metformin 500 mg - 1 tablet twice daily", ...over].map((text) => ({ text, page: 0 })),
+          ...[...head, end].map((text) => ({ text, page })),
+        ];
+        for (const reader of [target, asking]) {
+          const row = reader.readRows({ lines, barcodes: [] })[1]!;
+          expect(row.doubt).toBeTruthy();
+          expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+        }
+      }
+    },
+  );
+
+  it("holds each medicine the same end is printed under", () => {
+    const lines = [...KEPT.flatMap((line) => [line, "not with aspirin"]), GONE[0]!];
+    for (const reader of [target, asking]) {
+      const rows = reader.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
+      expect(rows.slice(0, 2).every((row) => row.doubt)).toBe(true);
+    }
+  });
+
+  it.each(["Latex", "headache", "aspirin or ibuprofen"])(
+    "directions that end open and go on under the allergies leave their row unticked: %s",
+    (said) => {
+      const lines = ["Oxycodone 5 mg tablet", "Take 1 tablet every 6 hours as needed for", "ALLERGIES", said];
+      for (const reader of [target, asking])
+        expect(
+          reader.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] })[0]!.doubt,
+        ).toBeTruthy();
+    },
+  );
+
   // With no page between, the word under the heading was read into the medicine over it.
   it.each([
     ["ALLERGIES", "statins"],
@@ -493,6 +544,37 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
       expect(rows.find((row) => row.reading.values.name === "Metformin")?.doubt).not.toBe("unsure");
     },
   );
+
+  // The same kinds as a Spanish list says them, on the heading's line and under it (B-4185).
+  const SPANISH = [
+    ["estatinas", "Rosuvastatina 10 mg - 1 tableta al acostarse"],
+    ["inhibidores de la ECA", "Lisinopril 10 mg - 1 tableta diaria"],
+    ["IECA (tos)", "Enalapril 5 mg - 1 tableta diaria"],
+    ["ARA II", "Losartán 50 mg - 1 tableta diaria"],
+    ["antagonistas de los receptores de angiotensina", "Valsartán 80 mg - 1 tableta diaria"],
+    ["penicilinas", "Amoxicilina 500 mg - 1 cápsula tres veces al día"],
+    ["cefalosporinas", "Cefalexina 500 mg - 1 cápsula dos veces al día"],
+    ["sulfamidas", "Sulfametoxazol-trimetoprima 800-160 mg - 1 tableta dos veces al día"],
+    ["macrólidos", "Azitromicina 250 mg - 1 tableta diaria"],
+    ["quinolonas", "Ciprofloxacino 500 mg - 1 tableta dos veces al día"],
+    ["tetraciclinas", "Doxiciclina 100 mg - 1 cápsula dos veces al día"],
+    ["AINEs", "Naproxeno 500 mg - 1 tableta dos veces al día"],
+    ["antiinflamatorios no esteroideos", "Ibuprofeno 400 mg - 1 tableta tres veces al día"],
+    ["opioides", "Tramadol 50 mg - 1 tableta cada 6 horas"],
+    ["macrólidos", "Eritromicina 500 mg - 1 tableta dos veces al día"],
+    ["opioides", "Oxicodona 5 mg - 1 tableta cada 6 horas"],
+    ["sulfonilureas", "Glibenclamida 5 mg - 1 tableta diaria"],
+    ["sulfonilureas", "Glimepirida 2 mg - 1 tableta diaria"],
+  ];
+  it.each(SPANISH)("Alergias, %j: leaves unticked %j", (kind, line) => {
+    const plain = ["Metformina 500 mg - 1 tableta dos veces al día", line];
+    expect(rowsOf(...plain)).toHaveLength(2);
+    for (const under of [[`Alergias: ${kind}`], ["ALERGIAS", kind]])
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({ lines: [...plain, ...under].map((text) => ({ text })), barcodes: [] });
+        expect(["unsure", "stopped"]).toContain(rows[1]!.doubt);
+      }
+  });
 
   it.each(["Allergies: statins", "Allergies: Sulfa", "Allergies: NKDA", "Allergies: latex, peanuts"])(
     "%j keeps the ticks of a list with nothing of that kind",
