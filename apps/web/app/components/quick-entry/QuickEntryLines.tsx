@@ -405,6 +405,9 @@ function Lines({
     if (!hasText(still)) return picked ? unread() : refuseScan(id, { kind: "noWords" });
     try {
       const found = await readStill(still, all);
+      // A barcode nothing here knows, and no words beside it: a note of nothing would be added as if it were one.
+      if (!still.text.lines.length && !found.readings.length)
+        return picked ? unread() : refuseScan(id, { kind: "noWords" });
       if (picked) keepScan(id, asDocument(found, still), { document: true });
       else keepScan(id, found);
     } catch (error) {
