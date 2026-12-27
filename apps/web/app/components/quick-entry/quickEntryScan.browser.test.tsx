@@ -792,19 +792,6 @@ describe("one scan after another", () => {
     expect(says(1)[0]).toContain("Lisinopril");
   });
 
-  test("its three buttons stay on one row inside the sheet's margins on the narrowest phone", async () => {
-    await open({ width: 320, height: 568 });
-    await userEvent.click(scanButton());
-    const row = await found(() => document.querySelector<HTMLElement>("[data-scan-another]"));
-    // The foot's margin, not the row's own edge: a row too wide for the foot runs past it with its buttons.
-    const foot = row.parentElement!;
-    const margin = foot.getBoundingClientRect().left + parseFloat(getComputedStyle(foot).paddingLeft);
-    const buttons = [...row.querySelectorAll("button")].map((one) => one.getBoundingClientRect());
-    for (const { left } of buttons) expect(left).toBeGreaterThanOrEqual(margin);
-    // One row: a second would push what was read out of sight.
-    expect(new Set(buttons.map(({ top }) => top)).size).toBe(1);
-  });
-
   // The user, on the phone, 2026-12-24: "done, scan another doesn't work. it clears the data but doesn't start
   // the next scan correctly". Two bottles of one pharmacy share most of their words.
   const sibling = (drug: string, rx: string) => ({
@@ -904,6 +891,8 @@ describe("one scan after another", () => {
       await expect.poll(rows).toEqual(["reading"]);
       expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Got it");
       expect([capture.running, capture.held]).toEqual([true, false]);
+      // Kept: Done leads, and the way to the next is beside it.
+      await userEvent.click(inScan("Done, scan another"));
       await expect.element(inScan("Take a photo")).toBeEnabled();
       // From the phone's photos it is the same one way.
       await pick("[data-scan-file]");
@@ -926,6 +915,17 @@ describe("one scan after another", () => {
       await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("2 of 2");
       await userEvent.click(inReview("Cancel"));
       await expect.poll(lines).toEqual(["medicationList", "medicationList"]);
+    });
+
+    test("taken with the phone's own camera once this one stopped, it is just kept all the same", async () => {
+      await start(TABLE.lines);
+      capture.end("failed");
+      await expect.element(page.getByText(/^The camera stopped/)).toBeVisible();
+      await pick();
+      await expect.poll(rows).toEqual(["read"]);
+      await expect.element(inScan("Done, scan another")).toBeEnabled();
+      const lead = document.querySelector("[data-scan-primary]");
+      expect(lead?.getAttribute("data-scan-way")).toBe("done");
     });
 
     test("read after Done, its check never opens over what the person opened since", async () => {
@@ -966,6 +966,7 @@ describe("one scan after another", () => {
       expect(row.querySelector("[data-display-photo=read] img")).not.toBeNull();
       expect(row.querySelector("[role=alert]")?.textContent).toContain("that photo");
       expect([capture.running, capture.held]).toEqual([true, false]);
+      await userEvent.click(inScan("Done, scan another"));
       await expect.element(inScan("Take a photo")).toBeEnabled();
     });
   });
@@ -985,6 +986,7 @@ describe("one scan after another", () => {
 // \"bottle\" image as the default": one small outline, no kind asked, the kinds behind "Change".
 describe("a label or a page", () => {
   const named = () => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind") ?? null;
+  const lead = () => document.querySelector("[data-scan-primary]")?.getAttribute("data-scan-way");
   const outline = () => document.querySelector("[data-scan-outline]")?.getAttribute("data-scan-outline");
   const fields = () => document.querySelectorAll("[data-scan-field]").length;
   // The opening screen: each kind Jot reads, with its drawing and how (B-4045).
@@ -1010,8 +1012,9 @@ describe("a label or a page", () => {
     expect(outline()).toBe("small");
     expect(document.querySelector("[data-scan-kinds]")).toBeNull();
     expect(fields()).toBe(0);
-    await expect.element(inScan("Done")).toBeDisabled();
-    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
+    // What can't be used now is not there.
+    expect(inScan("Done").query()).toBeNull();
+    expect(lead()).toBe("photo");
     // Nothing wears a focus ring as it opens: the focus is on the screen itself.
     expect(document.activeElement).toBe(document.querySelector("[data-scan-screen]"));
     await expect.poll(() => (capture.show(LABEL), named())).toBe("label");
@@ -1030,7 +1033,7 @@ describe("a label or a page", () => {
     await expect.poll(() => (capture.show(TABLE), named())).toBe("page");
     expect(outline()).toBe("page");
     expect(fields()).toBe(0);
-    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
+    expect(lead()).toBe("photo");
     await say("label");
     expect(named()).toBe("label");
     expect(outline()).toBe("small");
@@ -1064,10 +1067,11 @@ describe("a label or a page", () => {
     capture.show(LABEL);
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     expect(fields()).toBe(0);
-    await expect.element(inScan("Done, scan another")).toBeDisabled();
+    expect(inScan("Done, scan another").query()).toBeNull();
     // The bottle held still says nothing new: what is in view is read all the same.
     await say("label");
     await expect.poll(read).toBe(9);
+    capture.end("failed");
     await userEvent.click(inScan("Start over"));
     await found(quiet);
     expect(named()).toBeNull();

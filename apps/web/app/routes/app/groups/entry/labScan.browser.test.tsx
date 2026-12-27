@@ -756,6 +756,7 @@ describe("Scan report, in the phone app", () => {
     expect(pdf.accept).toBe("application/pdf");
     await photoOf(TABLE, undefined, "[data-scan-picture]");
     // The next page may be a PDF as well.
+    await userEvent.click(inScan("Done, scan another"));
     await expect.element(inScan("Choose a PDF")).toBeVisible();
     await userEvent.click(inScan("Done"));
     await expect.poll(() => rows().length).toBe(6);

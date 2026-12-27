@@ -100,8 +100,8 @@ export default {
     denied:
       "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono, o usa una foto o un PDF.",
     restricted: "Este teléfono no permite usar la cámara. Puedes usar una foto o un PDF.",
-    failed: "La cámara se detuvo. Empieza de nuevo, o usa una foto o un PDF.",
-    left: "El escaneo se detuvo cuando saliste de la app. Empieza de nuevo cuando quieras.",
+    failed: "La cámara se detuvo. Toca Reiniciar, o usa una foto o un PDF.",
+    left: "El escaneo se detuvo cuando saliste de la app. Toca Reiniciar cuando quieras.",
     photoHint: "Prueba con una foto más nítida.",
     paste: {
       button: "Pegar una lista",

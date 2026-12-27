@@ -43,6 +43,7 @@ const oximeter = (values: Record<string, number>, look: string[] = []): DisplayR
   ({ kind: "oximeter", answers: ["a", "a"], named: { values, look } }) as DisplayRead;
 
 const button = (name: string | RegExp) => page.getByRole("button", { name });
+const done = () => page.getByRole("button", { name: "Done", exact: true });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-scan-card]")];
 const title = () => document.querySelector("[data-scan-review] h2")?.textContent ?? "";
 const strip = () => [...document.querySelectorAll<HTMLElement>("[data-display-photo]")];
@@ -54,6 +55,9 @@ const open = async (kinds: readonly DisplayKind[], url = "new/vital", fixtures: 
 /** One photo taken: the camera says so and is free for the next at once. */
 const snap = async () => {
   const before = strip().length;
+  // The photo before it is kept: on to the next.
+  const next = button("Done, scan another");
+  if (next.query()) await next.click();
   await button("Take a photo").click();
   await expect.poll(() => strip().length).toBe(before + 1);
 };
@@ -104,8 +108,6 @@ test("three devices are three quick photos, checked together while one still rea
   await expect.element(page.getByText("Got it")).toBeVisible();
   expect(capture.buzzes).toBe(1);
   expect(strip()[0]?.dataset.displayPhoto).toBe("reading");
-  // The camera never waits for a read.
-  await expect.element(button("Take a photo")).toBeEnabled();
   await snap();
   await snap();
   expect(phone.reads[0]?.options.known).toBeUndefined();
@@ -113,7 +115,7 @@ test("three devices are three quick photos, checked together while one still rea
   await expect.poll(() => strip()[0]?.textContent).toBe("121/79");
   phone.reads[2]!.answer(cuff({ systolic: 118, diastolic: 77 }));
 
-  await button("Done").click();
+  await done().click();
   await expect.poll(title).toContain("3 readings");
   expect(cards().map((card) => card.dataset.scanCard)).toEqual(["read", "reading", "read"]);
   expect(cards()[0]?.textContent).toContain("Blood pressure");
@@ -163,7 +165,7 @@ test("one photo from the vitals form is one reading, saved by the check's Save",
   await expect.element(button("Take a photo")).toBeEnabled();
   await snap();
   phone.reads[0]!.answer(oximeter({ spo2: 96, heartRate: 70 }));
-  await button("Done").click();
+  await done().click();
   await expect.poll(title).toContain("1 reading");
   await button("Save").click();
   await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
@@ -181,7 +183,7 @@ test("Cancel saves nothing and leaves at once; its Undo brings the photos back t
   await expect.element(button("Take a photo")).toBeEnabled();
   await snap();
   phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79 }));
-  await button("Done").click();
+  await done().click();
   await expect.poll(title).toContain("1 reading");
   await page
     .elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!)
@@ -222,7 +224,7 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   // Back for one more photo, the check is as it was left.
   await button("Take another").click();
   await snap();
-  await button("Done").click();
+  await done().click();
   await expect.poll(() => cards().length).toBe(3);
 });
 
@@ -238,7 +240,7 @@ test("today's add menu scans first: straight into the camera, no reading chosen,
   expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   await snap();
   phone.reads[0]!.answer(oximeter({ spo2: 98, heartRate: 72 }));
-  await button("Done").click();
+  await done().click();
   await button("Save").click();
   await expect.poll(async () => (await entries(device)).length).toBe(1);
   await expect.poll(() => document.querySelector("[data-scan-review], [data-scan-screen]")).toBeNull();
