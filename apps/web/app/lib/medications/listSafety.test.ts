@@ -445,6 +445,22 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     },
   );
 
+  // The end of a medicine's directions may name another: the allergies' part takes no line it can't tell.
+  it.each([
+    ["Penicillin", "with food, not with ibuprofen"],
+    ["with food, not with ibuprofen"],
+    ["Penicillin", "not with ibuprofen"],
+    ["Penicillin", "and ibuprofen for pain"],
+    ["Codeine - nausea", "cough"],
+  ])("under the allergies, %s %s leaves the medicine over it unticked", (...under) => {
+    const lines = ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily", "ALLERGIES", ...under];
+    const page = { lines: lines.map((text) => ({ text })), barcodes: [] };
+    for (const reader of [target, asking])
+      expect(
+        reader.readRows(page).find((row) => row.reading.values.name === "Prednisone")?.doubt,
+      ).toBeTruthy();
+  });
+
   it("an allergy under its heading is no part of the directions of the medicine over it", () => {
     const rows = rowsOf("Furosemide 20 mg - 1 tablet every morning", "ALLERGIES", "Statins - muscle pain");
     expect(rows.map((row) => [row.reading.values.directions, row.doubt])).toEqual([

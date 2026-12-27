@@ -61,6 +61,8 @@ export const partKind = (heading: string): PartKind =>
 
 /** A kind of medicine that takes more than one word to say. */
 const LONG_KIND = /\b(?:ace[- ]?inhibitors?|angiotensin (?:ii |2 )?receptor blockers?)\b/g;
+/** "Statins - muscle pain": what someone gets of the medicine named before it. */
+const LONG_REACTION = /(?<=\p{L}\W+)muscle (?:pain|aches?)\b/gu;
 /** "Type 2 diabetes", "stage 3 kidney disease": the number is the condition's. */
 const STAGE = /\b(?:type|stage) [1-5][ab]?\b/g;
 /** A doctor, by the title and up to three names written large. */
@@ -75,7 +77,7 @@ export function isPartsOwn(kind: PartKind, line: string, isMedicine: (word: stri
   const said = foldSearchText(line);
   if (!/\p{L}{2}/u.test(said)) return false;
   if (kind === "allergies")
-    return wordsOf(said.replace(LONG_KIND, " ")).every(
+    return wordsOf(said.replace(LONG_KIND, " ").replace(LONG_REACTION, " ")).every(
       (word) =>
         /^\p{L}+$/u.test(word) &&
         (holds(ALLERGY_WORDS, word) || isMedicine(word) || allergyClassMembers(word).size > 0),
@@ -96,3 +98,11 @@ export function isPartsOwn(kind: PartKind, line: string, isMedicine: (word: stri
   }
   return false;
 }
+
+const ALLERGEN_WORDS = set(ALLERGENS, "nkda nka");
+
+/** Whether a line says what someone is allergic to and nothing else: a reaction alone may be a medicine's use. */
+export const isAllergy = (line: string, isMedicine: (word: string) => boolean): boolean =>
+  isPartsOwn("allergies", line, isMedicine) &&
+  (allergyClassMembers(line).size > 0 ||
+    wordsOf(foldSearchText(line)).some((word) => holds(ALLERGEN_WORDS, word) || isMedicine(word)));

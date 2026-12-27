@@ -19,7 +19,7 @@ import {
   strengthIn as strengthAlone,
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
-import { isPartsOwn, partKind, type PartKind } from "./partWords";
+import { isAllergy, isPartsOwn, partKind, type PartKind } from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
 import { saysTwoWays } from "./twoWays";
 
@@ -1919,7 +1919,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    * the words each adds to its rows' directions. Only a line that is surely a heading: see where they are found.
    */
   const whenHeads = new Map<PageRow, string>();
-  /** What stands under the allergies' heading and names a medicine or a kind of one: no line of a medicine's. */
+  /** The lines of an allergies' part that holds nothing else: no line of a medicine's. */
   const allergens = new Set<PageRow>();
   const alone = (row: PageRow) =>
     allergens.has(row) ||
@@ -3293,24 +3293,20 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       }
     }
   }
-  // A kind of medicine, or a medicine, under the allergies' own name ("ALLERGIES" over "statins", "Codeine - nausea"),
-  // wherever they stand: with no page between, it would be read as one more line of the medicine over them.
-  let allergiesOn: number | null = null;
-  for (const row of rows) {
-    const kind = headingOf(row);
-    if (kind) allergiesOn = kind === "allergies" ? pageOf(row) : null;
-    else if (strengthIn(row.text) !== null) allergiesOn = null;
-    else if (
-      allergiesOn === pageOf(row) &&
-      !startsDirections(row.text) &&
-      !OFTEN.test(row.text) &&
-      (allergyClassMembers(row.text).size > 0 ||
-        words(row.text).some((word) => lists.matchName(word) !== null))
-    ) {
-      allergens.add(row);
-      allergic.push({ page: pageOf(row), said: row.text });
-    }
-  }
+  // What stands under the allergies' own name ("ALLERGIES" over "statins", "Codeine - nausea"), wherever on the page:
+  // with no page between, it would be read as more lines of the medicine over them. It stands alone only where every
+  // line of the part is an allergy in known words: any other may be the end of that medicine's directions ("with
+  // food, not with ibuprofen"), and then the part is read as before.
+  rows.forEach((head, at) => {
+    if (headingOf(head) !== "allergies") return;
+    const rest = rows.slice(at + 1);
+    const end = rest.findIndex(
+      (row) => pageOf(row) !== pageOf(head) || headingOf(row) !== null || strengthIn(row.text) !== null,
+    );
+    const part = (end < 0 ? rest : rest.slice(0, end)).filter((row) => !pageNote(row.text));
+    for (const row of part) allergic.push({ page: pageOf(row), said: row.text });
+    if (part.every((row) => isAllergy(row.text, listed))) for (const row of part) allergens.add(row);
+  });
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   {
     // On any page after it: a page's last line may head the next page's first medicine.
