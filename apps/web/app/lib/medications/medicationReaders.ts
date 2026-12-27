@@ -104,13 +104,13 @@ export function medicationReaders({
       kind: "medicationLabel",
       target: labelTarget,
       weigh: (text) =>
-        weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text), genericOf), text),
+        weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text), genericOf, text), text),
       words: labelWords,
     },
     list: {
       kind: "medicationList",
       target: listTarget,
-      weigh: (text) => weighList(listTarget.readRows(text), genericOf),
+      weigh: (text) => weighList(listTarget.readRows(text), genericOf, text),
     },
     listTarget,
     nearestNames: lists.nearestNames,

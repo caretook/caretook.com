@@ -3,13 +3,14 @@ import type { SchedulePass } from "./directionsSchedule";
 import type { ListedField, ListLists } from "./medicationListRules";
 import type { LabelLists } from "./medicationRules";
 import type { ScannedMedication } from "./medicationTarget";
+import type { ScanText } from "./scanText";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
+import { foldSearchText } from "../search/search";
 import { proposedSchedule } from "./directionsSchedule";
-import { dayPartsIn } from "./doseDays";
-import { medicineKey } from "./drugMatch";
+import { isOtherForm, medicineKey } from "./drugMatch";
 import { guessMedicationType } from "./guessMedicationType";
-import { medicationRows } from "./medicationListRules";
+import { isListHeading, medicationRows } from "./medicationListRules";
 import { markTold } from "./plainOrder";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
@@ -37,42 +38,77 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
 ];
 
-/**
- * Whether rows of one medicine are doses of their own: two strengths are stated, or two rows share no time of day.
- * As a label one of them would be filled as if sure and the other lost; a list asks about both.
- */
-const saysTwoDoses = (rows: readonly ScanRow<ListedField>[]) => {
-  const values = rows.map(({ reading }) => reading.values);
-  const strengths = values.flatMap(({ strength }) => strength?.toLowerCase().replace(/\s/g, "") ?? []);
-  const times = values
-    .map(({ directions }) => dayPartsIn(directions ?? ""))
-    .filter((parts) => parts.length > 0);
-  return (
-    new Set(strengths).size > 1 ||
-    times.some((one, at) => times.slice(at + 1).some((other) => !one.some((part) => other.includes(part))))
-  );
+const MILLIGRAMS: Readonly<Record<string, number>> = { mcg: 0.001, g: 1000 };
+/** A strength as an amount, however it is printed: "1,000 MG", "1000 mg" and "1 g" are one, as "50 mcg" and "0.05 mg". */
+const amountOf = (strength: string) =>
+  strength
+    .toLowerCase()
+    .replace(/\s/g, "")
+    .replace(/(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d.,])/g, (count) => count.replace(/,/g, ""))
+    .replace(/(\d),(?=\d)/g, "$1.")
+    .replace(/(\d+(?:\.\d+)?)(mcg|mg|g)(?![a-z])/g, (_, count: string, unit: string) => {
+      const inMilligrams = Number(count) * (MILLIGRAMS[unit] ?? 1);
+      return `${Number(inMilligrams.toPrecision(6))}mg`;
+    });
+
+/** Directions as their words, with the marks round them gone: a number keeps its own ("1/2", "2.5"). */
+const wordsOf = (directions: string) =>
+  foldSearchText(directions)
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ""))
+    .filter(Boolean);
+/** Whether one of two directions is the other word for word, or a stretch of it: a row the camera cut short. */
+const saysAgain = (one: string, other: string) => {
+  const [few, many] = [wordsOf(one), wordsOf(other)].sort((a, b) => a.length - b.length);
+  return ` ${many!.join(" ")} `.includes(` ${few!.join(" ")} `);
 };
 
 /**
+ * Whether two rows are plainly one print said again, as a label that prints its medicine twice has them. What counts
+ * as the same is listed, and all else is another dose: as a label one of two doses would be filled as if sure and
+ * the other lost, where a list asks about both.
+ * - The same medicine: a brand is its generic, and a name with no salt or release may be the one that says it.
+ * - The same strength by its amount, and the same form, or one says none.
+ * - The same directions, or one is a stretch of the other, or one has none.
+ */
+const isSaidAgain = (
+  { reading: { values: a } }: ScanRow<ListedField>,
+  { reading: { values: b } }: ScanRow<ListedField>,
+  genericOf: (name: string) => string | null,
+) =>
+  !!a.name &&
+  !!b.name &&
+  medicineKey(a.name, genericOf) === medicineKey(b.name, genericOf) &&
+  !isOtherForm(a.name, b.name, genericOf) &&
+  (!a.strength || !b.strength || amountOf(a.strength) === amountOf(b.strength)) &&
+  (!a.form || !b.form || a.form === b.form) &&
+  (!a.directions || !b.directions || saysAgain(a.directions, b.directions));
+
+/**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
- * it. A page that names one medicine alone is its label, or a mention, however often it prints it (B-4486: a
- * bottle's name and strength read twice, a little differently, were two rows): unless it says it is stopped, or
- * its rows are two doses. A line that gave no row (`missed`) proves nothing.
+ * it. Two make a list, unless they are one print said again (`isSaidAgain`) under no list's heading: then it is a
+ * label, or a mention (B-4486: a bottle's name and strength read twice, a little differently, were two rows). A
+ * medicine the page says is stopped is never a label's. A line that gave no row (`missed`) proves nothing.
  */
 export const weighList = (
   rows: readonly ScanRow<ListedField>[],
   genericOf: (name: string) => string | null,
+  { lines }: Pick<ScanText, "lines">,
 ) => {
   const read = rows.filter(({ doubt }) => doubt !== "missed");
   // A row made from two entries of the page stands for both: it listed the medicine twice, as a list does.
   const proven = read
     .filter(({ reading: { values } }) => values.name && (values.strength || values.directions))
     .reduce((sum, { entries }) => sum + (entries ?? 1), 0);
-  const medicines = new Set(
-    rows.flatMap(({ reading: { values } }) => (values.name ? [medicineKey(values.name, genericOf)] : [])),
+  // A row with neither says nothing of a dose, and one with no listed name may be another medicine.
+  const telling = read.filter(
+    ({ reading: { values } }) => values.name || (values.nameRead && (values.strength || values.directions)),
   );
-  const isList = medicines.size > 1 || read.some(({ doubt }) => doubt === "stopped") || saysTwoDoses(read);
-  if (proven >= 2 && isList) return proven;
+  const isOnePrint =
+    !read.some(({ doubt }) => doubt === "stopped") &&
+    !lines.some(({ text }) => isListHeading(text)) &&
+    telling.every((one, at) => telling.slice(at + 1).every((other) => isSaidAgain(one, other, genericOf)));
+  if (proven >= 2 && !isOnePrint) return proven;
   // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add
   // it as taken now.
   const [only] = read;

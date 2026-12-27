@@ -1525,7 +1525,7 @@ describe("a line that gave no row and looks like a medicine", () => {
       source: "",
       doubt: "missed" as const,
     };
-    expect(weighList([proven, missed], () => null)).toBe(0);
-    expect(weighList([proven, { ...missed, doubt: undefined }], () => null)).toBe(2);
+    expect(weighList([proven, missed], () => null, { lines: [] })).toBe(0);
+    expect(weighList([proven, { ...missed, doubt: undefined }], () => null, { lines: [] })).toBe(2);
   });
 });
