@@ -33,6 +33,7 @@ const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = 
   medicationList: { icon: PillBottle, accent: "teal" },
   contacts: { icon: Contact, accent: "indigo" },
   labResults: { icon: KIND_META.labResults.Icon },
+  paperwork: { icon: KIND_META.paperwork.Icon },
   note: { icon: KIND_META.note.Icon },
 };
 
@@ -43,6 +44,7 @@ const NONE = {
   medicationList: "medication.nothing",
   contacts: "contact.nothing",
   labResults: "labs.nothing",
+  paperwork: "jot.none.paperwork",
 } as const;
 
 export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (

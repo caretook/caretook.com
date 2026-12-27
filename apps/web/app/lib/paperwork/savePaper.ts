@@ -11,7 +11,6 @@ import { canLogEntry, zonedInstant } from "@caretook/data/domain";
 import { isLoggerRole } from "@caretook/data/permissions";
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
 import { eq, inArray } from "drizzle-orm";
-import { storePaperFiles } from "../../routes/app/groups/entry/EntryPaperFiles";
 import { changedPrior, sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
 import { discardWaiting } from "../documents/uploadOutbox";
@@ -31,6 +30,7 @@ import { takeBackBeside } from "../medications/takeBackBeside.sync";
 import { undoStaysText } from "../medications/undoStays";
 import { medications, recordTags, tags, timelineEntries, timelineEntryMedications } from "../sync/schema";
 import { newTagRow, recordTagRow } from "../tags/tags.sync";
+import { storePaperFiles } from "./storePaperFiles";
 import { entryMedicationRow } from "../timeline/entryMedications.sync";
 import {
   canWrite,

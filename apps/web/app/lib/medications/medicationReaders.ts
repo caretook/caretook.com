@@ -1,4 +1,11 @@
-import type { ListedField, ScanLanguage, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
+import type {
+  ListedField,
+  PaperRead,
+  ScanLanguage,
+  ScannedMedication,
+  ScanListTarget,
+  ScanText,
+} from "@caretook/data/domain";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
 
 import {
@@ -8,9 +15,12 @@ import {
   genericOfDrug,
   nearDrug,
   nearestDrugs,
+  paperOf,
+  paperTarget,
   scanMemo,
   weighLabel,
   weighList,
+  weighPaper,
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
 
@@ -51,6 +61,9 @@ export function medicationReaders({
   /** The list's own target, for the review: a row's draft, and the nearest names to one it couldn't place. */
   listTarget: ScanListTarget<ListedField, ScannedMedication>;
   nearestNames: (text: string) => string[];
+  /** A paper from a visit or a stay, read by the list's own names; and all of one paper (its title, its stay). */
+  paper: ManyReader<"paperwork">;
+  paperOf: (text: ScanText) => PaperRead;
 } {
   // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
   // near (`nearDrug`), else what was read is shown with the nearest names to pick.
@@ -64,13 +77,8 @@ export function medicationReaders({
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
   const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
-  const listTarget = medicationListTarget({
-    ...lists,
-    genericOf,
-    passes,
-    now,
-    ...(ask && { ask: true as const }),
-  });
+  const listLists = { ...lists, genericOf, passes, now, ...(ask && { ask: true as const }) };
+  const listTarget = medicationListTarget(listLists);
   return {
     label: {
       kind: "medicationLabel",
@@ -85,5 +93,7 @@ export function medicationReaders({
     },
     listTarget,
     nearestNames: lists.nearestNames,
+    paper: { kind: "paperwork", target: paperTarget(listLists), weigh: weighPaper },
+    paperOf: (text) => paperOf(text, listLists),
   };
 }
