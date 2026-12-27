@@ -771,7 +771,12 @@ export function useScan<Kind extends string>({
     /** The band's way on where it holds back what is in view: it is read as the next one. */
     scanIt: nextOne,
     startOver: () => {
+      // The camera says only what changed, so what a running one sees is read again from here. One held still
+      // starts as a scan does and says all it sees: what it last said may be the thing before.
+      const seen = phase === "live" && state === "running" && !atRest.current ? view.current : null;
       forget();
+      view.current = seen;
+      if (seen) see(seen);
       setKind(null);
       setStopped(null);
       setPhase(followed ? "live" : "file");

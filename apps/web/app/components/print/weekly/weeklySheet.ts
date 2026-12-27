@@ -244,6 +244,7 @@ const intervalRows = (
     to,
     timeZone: zone,
   });
+  const changedAt = changes.map((change) => Date.parse(change.occurredAt));
   const bounds = days.map((d) => ({
     from: startOfDay(d.day, zone).getTime(),
     to: startOfDay(addDays(d.day, 1), zone).getTime(),
@@ -255,6 +256,14 @@ const intervalRows = (
       const perDay = days.map((d, i): string[] => {
         const day = bounds[i]!;
         if (span.to <= day.from || span.from >= day.to) return [];
+        // Lines only for a day with some moment it was taken, and no stop set back over it. Such a stretch
+        // begins as the day or the span does, or at a change.
+        const [start, end] = [Math.max(day.from, span.from), Math.min(day.to, span.to)];
+        const history = histories.get(m.id);
+        const isTaken = (ms: number) =>
+          // A first dose set in the past opens the span before the change that set it.
+          !history?.isStoppedAsOf(ms) && (history?.isTakenAt(ms) || (!!span.setAt && ms < span.setAt));
+        if (![start, ...changedAt.filter((ms) => ms > start && ms < end)].some(isTaken)) return [];
         if (rule.from === "given")
           return d.day < firstDay
             ? []
@@ -293,6 +302,7 @@ const intervalRows = (
  * - each day laid out by the schedule it had (`scheduleHistory` over
  *   `changes`): a dose a change adds or drops mid-week has boxes only on the
  *   days it was given; with no changes, every day reads the present schedule;
+ * - a day a stop was set back over (typed later, then restarted) has none;
  * - a group per pass that has medications, in the passes' order, then one per
  *   time of its own, by time; in each, its medications by name, with the
  *   slot's amount (else the usual dose);
@@ -377,6 +387,9 @@ export const weeklySheet = ({
     if (!history) continue;
     for (const [i, d] of days.entries()) {
       for (const slot of history.slotsOn(d.day)) {
+        const slotMs = zonedInstant(d.day, slot.time, zone).getTime();
+        // Restarted since, but stopped as of then.
+        if (history.isStoppedAsOf(slotMs)) continue;
         const known = slot.passId ? passOrder.get(slot.passId) : undefined;
         const key = known ? `pass:${known.pass.id}` : `time:${slot.time}`;
         let group = groups.get(key);
@@ -392,7 +405,7 @@ export const weeklySheet = ({
           groups.set(key, group);
         }
         // The usual dose as it was at the slot's moment; a different amount is a row of its own.
-        const dose = history.doseAt(zonedInstant(d.day, slot.time, zone).getTime());
+        const dose = history.doseAt(slotMs);
         const amount = slotAmount({ dose }, slot);
         const mine = group.rows.filter((r) => r.medicationId === m.id);
         let row = mine.find((r) => r.amount === amount);

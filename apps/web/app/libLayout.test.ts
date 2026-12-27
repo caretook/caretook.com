@@ -63,6 +63,7 @@ const SYNC_PLUMBING = [
   "untilSynced.ts",
   "useLiveRows.ts",
   "useOnline.ts",
+  "useRememberedQuery.browser.test.tsx",
   "useRememberedQuery.ts",
   "uploader.ts",
   "uploader.browser.test.tsx",

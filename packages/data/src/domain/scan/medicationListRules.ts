@@ -4,7 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
-import { allergyClassMembers } from "./allergyClasses";
+import { allergyClassMembers, allergyRelatives, lessDenied } from "./allergyClasses";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
 import {
@@ -22,7 +22,7 @@ import { fightsDoses, fightsWeekdays, WEEKDAY_WORDS, WEEKDAYS_SHORT } from "./do
 import { isOfMore, leftOfDose, opensOnMass } from "./doseWords";
 import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
-import { isPartsOwn, partKind, type PartKind } from "./partWords";
+import { isAllergenWord, isPartsOwn, partKind, type PartKind } from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
 import { saysTwoWays } from "./twoWays";
 
@@ -1503,6 +1503,8 @@ export type ListedPage = {
   unread: string[];
   /** The lines under the allergies' heading that name a medicine or a kind of one. */
   allergens: Allergen[];
+  /** Each line that says what someone is allergic to, with the medicines of the same kind. */
+  relatives: { said: string; members: ReadonlySet<string> }[];
 };
 /** `holds`: a row of the page is of it, and waits with the line shown. */
 type Allergen = { page: number; said: string; holds?: true };
@@ -1771,8 +1773,30 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     !reading.values.strength &&
     speaksAllergy(source, (word) => lists.matchName(word) !== null) &&
     stay.some((row) => row.why?.lines.includes(source) || row.source.split("\n").includes(source));
+  // An allergy to one medicine asks about the others of its kind ("codeine" beside tramadol; the user's pick,
+  // B-4226): the row waits, the line shown with it. Last of all, so it can only make a row wait.
+  const relatives = [...first.relatives, ...page.relatives];
+  const asKin = (row: ScanRow<ListedField>): ScanRow<ListedField> => {
+    const { name, nameRead } = row.reading.values;
+    const mine = medicineKey(name ?? nameRead ?? "", lists.genericOf)
+      .split(/[\s-]+/)
+      .map(plainSpelling);
+    const lines = new Set(
+      relatives
+        .filter(({ members }) => mine.some((word) => members.has(word)))
+        .map(({ said }) => said)
+        .filter((line) => !row.source.split("\n").includes(line)),
+    );
+    if (!lines.size) return row;
+    const { byField: _byField, ...rest } = row;
+    return {
+      ...rest,
+      source: [row.source, ...lines].join("\n"),
+      doubt: row.doubt === "stopped" ? "stopped" : "unsure",
+    };
+  };
   return [
-    ...stay,
+    ...stay.map(asKin),
     ...missedRows([...untaken], lists, stay).filter(
       (row) => !isRead(row) && !isShown(row) && !isAllergy(row),
     ),
@@ -4543,6 +4567,24 @@ export function medicationPage(
     barred.add(page);
     return false;
   });
+  // A name of more words ("MS Contin"), wherever it stands in the line.
+  const longNamesIn = (said: string) => {
+    const all = words(said);
+    return all.flatMap((_, from) =>
+      [2, 3, 4, 5].flatMap((count) => {
+        const run = all.slice(from, from + count);
+        const name = run.length === count ? lists.matchName(run.join(" ")) : null;
+        return name === null ? [] : [{ run, name: key(name) }];
+      }),
+    );
+  };
+  // The line without its denials: "Denies codeine allergy" asks about no other opioid.
+  const relatives = [...allergic, ...allergens].map(({ said }) => {
+    const ofLong = new Set(longNamesIn(said).flatMap(({ run }) => run));
+    const line = lessDenied(said, (word) => listed(word) || isAllergenWord(word) || ofLong.has(word));
+    const named = [...namedIn(line), ...longNamesIn(line).map(({ name }) => name)];
+    return { said, members: new Set([...allergyRelatives(line, named)].map(plainSpelling)) };
+  });
   // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
   // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
   for (const allergen of [...rowOnly, ...allergens]) {
@@ -5144,5 +5186,6 @@ export function medicationPage(
     ),
     unread,
     allergens,
+    relatives,
   };
 }

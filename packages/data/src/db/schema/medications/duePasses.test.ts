@@ -355,6 +355,22 @@ describe("slot and round ids", () => {
       doseSlotId(M, "2026-11-19", EVENING, "given"),
     );
   });
+
+  it("a retry of a dose keeps its id when its Med time moves in between", () => {
+    const M = "55555555-5555-4555-8555-555555555555";
+    // 20:05, 23:50 and 00:45 in Los Angeles, each naming 20:00 or 23:30 as it was logged.
+    for (const [occurredAt, scheduledFor] of [
+      ["2026-11-20T04:05:00.000Z", "20:00"],
+      ["2026-11-20T07:50:00.000Z", "23:30"],
+      ["2026-11-20T08:45:00.000Z", "20:00"],
+    ] as const) {
+      const night = { medicationId: M, status: "given" as const, passId: EVENING, occurredAt, scheduledFor };
+      for (const passTime of ["20:00", "23:30", "16:00", "08:00", "01:00", null])
+        expect(doseSlotIdFor(night, { timeZone: LA, passTime })).toBe(
+          doseSlotId(M, "2026-11-19", EVENING, "given"),
+        );
+    }
+  });
 });
 
 describe("interval doses", () => {
@@ -1403,7 +1419,12 @@ describe("as-needed Med times", () => {
 describe("a Med time given after midnight or late in the evening", () => {
   const inputAt = (
     now: string,
-    { was, time, doses = [] }: { was?: string; time: string; doses?: DueDose[] },
+    {
+      was,
+      time,
+      doses = [],
+      movedAt = "2026-11-19T00:20:00Z",
+    }: { was?: string; time: string; doses?: DueDose[]; movedAt?: string },
   ) => ({
     medications: [med("a", inPasses({ passId: EVENING }))],
     passes: [{ ...PASSES[1]!, time }],
@@ -1413,7 +1434,7 @@ describe("a Med time given after midnight or late in the evening", () => {
       ? [
           {
             id: "moved",
-            occurredAt: "2026-11-19T00:20:00Z",
+            occurredAt: movedAt,
             details: {
               change: "passMoved",
               passId: EVENING,
@@ -1457,6 +1478,41 @@ describe("a Med time given after midnight or late in the evening", () => {
     expect(pressed(now, { was, time, doses: first.doses }).doses).toEqual([]);
     const given = dose("a", `2026-11-18T${was}:00Z`, { passId: EVENING, scheduledFor: was });
     expect(pressed(now, { was, time, doses: [given] }).doses).toEqual([]);
+  });
+
+  it.each(["2026-11-18T23:50:00Z", "2026-11-18T10:00:00Z"])(
+    "20:00 moved to 16:00 yesterday (%s), given at 00:45: last night's, once, never today's",
+    (movedAt) => {
+      const now = "2026-11-19T00:45:00Z";
+      const world = { was: "20:00", time: "16:00", movedAt };
+      const first = pressed(now, world);
+      expect(first.days).toEqual(["2026-11-18"]);
+      expect(pressed(now, { ...world, doses: first.doses }).doses).toEqual([]);
+      const given = dose("a", "2026-11-18T20:00:00Z", { passId: EVENING, scheduledFor: "20:00" });
+      expect(pressed(now, { ...world, doses: [given] }).doses).toEqual([]);
+      // Its id is last night's too, never the one today's 16:00 dose gets.
+      const idOf = (details: DueDose["details"], occurredAt: string) =>
+        doseSlotIdFor({ ...details, occurredAt }, { timeZone: "UTC", passTime: "16:00" });
+      const today = { medicationId: "a", status: "given", passId: EVENING, scheduledFor: "16:00" } as const;
+      expect(idOf(first.doses[0]!.details, now)).toBe(doseSlotId("a", "2026-11-18", EVENING, "given"));
+      expect(idOf(today, "2026-11-19T16:05:00Z")).toBe(doseSlotId("a", "2026-11-19", EVENING, "given"));
+    },
+  );
+
+  it("moved past midnight, 23:30 to 00:30: the one round is given once, never yesterday's too", () => {
+    const world = { was: "23:30", time: "00:30", movedAt: "2026-11-18T23:50:00Z" };
+    const byName = (now: string, doses: DueDose[]) =>
+      givenByName(inputAt(now, { ...world, doses }), [passAt("00:30")], EVENING).writes;
+    const given = dose("a", "2026-11-18T23:35:00Z", { passId: EVENING, scheduledFor: "23:30" });
+    expect(byName("2026-11-19T04:30:00Z", [given])).toEqual([]);
+    const first = pressed("2026-11-19T04:30:00Z", world);
+    expect(first.days).toEqual(["2026-11-19"]);
+    expect(byName("2026-11-19T04:31:00Z", first.doses)).toEqual([]);
+  });
+
+  it("moved the day before yesterday: 16:00 is today's, as without a move", () => {
+    const world = { was: "20:00", time: "16:00", movedAt: "2026-11-17T10:00:00Z" };
+    expect(pressed("2026-11-19T00:45:00Z", world).days).toEqual(["2026-11-19"]);
   });
 
   it.each(["22:30", "23:50"])("today's 00:00 still open at %s is given, once", (at) => {
