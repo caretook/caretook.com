@@ -1,3 +1,4 @@
+import type { DisplayKind } from "./displayNamer";
 import type { ScanText } from "./scanText";
 
 import { scanTokens } from "./scanText";
@@ -36,6 +37,26 @@ export const isDeviceWord = (word: string) => {
 export function saysDevice({ lines }: Pick<ScanText, "lines">): boolean {
   const found = new Set(lines.flatMap((line) => scanTokens(line.text)).filter(isDeviceWord));
   return found.size >= 2 && [...found].some((word) => STRONG.has(word));
+}
+
+/** The words only one kind of device prints: a cuff's pressures, an oximeter's oxygen. */
+const KIND_WORDS: readonly (readonly [DisplayKind, ReadonlySet<string>])[] = [
+  ["cuff", new Set(["systolic", "diastolic", "sys", "dia", "mmhg", "kpa"])],
+  ["oximeter", new Set(["spo", "prbpm"])],
+];
+
+/**
+ * Which device the words round a screen name, where they say a device and name one kind only (a cuff's
+ * SYSTOLIC, an oximeter's %SpO2): the reader then need not ask which it is. None where both kinds' words stand
+ * in view, or neither's.
+ */
+export function deviceKindSaid(text: Pick<ScanText, "lines">): DisplayKind | null {
+  if (!saysDevice(text)) return null;
+  const found = new Set(
+    text.lines.flatMap((line) => scanTokens(line.text)).map((word) => word.toLowerCase()),
+  );
+  const kinds = KIND_WORDS.filter(([, words]) => [...words].some((word) => found.has(word)));
+  return kinds.length === 1 ? kinds[0]![0] : null;
 }
 
 /**

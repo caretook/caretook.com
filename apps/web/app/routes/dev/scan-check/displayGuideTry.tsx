@@ -11,7 +11,7 @@ import { Button } from "~/components/ui";
 import { askPicture, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { cutToOutline, uprightJpeg } from "~/lib/scan/displayPicture";
 import { displayQueue } from "~/lib/scan/displayQueue";
-import { readGuide, sharpness } from "./displayGuideRun";
+import { inTurn, readGuide, sharpness } from "./displayGuideRun";
 import { GUIDE_SET } from "./displaySetNames";
 
 // A try, in the label check alone: the camera for devices' screens that STAYS OPEN. One small outline for every
@@ -160,10 +160,9 @@ type Ended = { sharp?: number; kept: boolean };
 function guideQueue() {
   const taken = new Map<Blob, Taking>();
   const watchers = new Set<(tight: Blob, ended: Ended) => void>();
-  // The phone holds one picture at a time: photos are read in turn.
-  let turn: Promise<unknown> = Promise.resolve();
-  const read = (tight: Blob): Promise<DisplayRead> => {
-    const mine = turn.then(async (): Promise<DisplayRead> => {
+  // Photos are read in turn, across every opening of the guide (`inTurn`).
+  const read = (tight: Blob): Promise<DisplayRead> =>
+    inTurn(async (): Promise<DisplayRead> => {
       const more = taken.get(tight);
       const wide = await more?.wide;
       const [{ said, read: came }, sharp] = await Promise.all([
@@ -181,9 +180,6 @@ function guideQueue() {
       for (const watcher of watchers) watcher(tight, { sharp, kept });
       return came;
     });
-    turn = mine.catch(() => undefined);
-    return mine;
-  };
   return {
     queue: displayQueue({ kinds: KINDS, read }),
     take: (tight: Blob, more: Taking) => void taken.set(tight, more),

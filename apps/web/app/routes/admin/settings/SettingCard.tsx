@@ -1,6 +1,7 @@
 import type { Announcement, AnnouncementTone, AppSettingKey } from "@caretook/data/schema";
 import type { SettingActionResult } from "./route";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { ANNOUNCEMENT_MAX, ANNOUNCEMENT_TONES, APP_SETTINGS } from "@caretook/data/schema";
 import { useState } from "react";
 import { Form, useNavigation } from "react-router";
@@ -29,7 +30,7 @@ const TONE_LABELS: Record<string, string> = { info: "Info", warning: "Warning" }
 const TONE_OPTIONS = ANNOUNCEMENT_TONES.map((tone) => ({ value: tone, label: TONE_LABELS[tone] ?? tone }));
 
 const changedOn = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  dateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 
 export function SettingCard({
   setting,

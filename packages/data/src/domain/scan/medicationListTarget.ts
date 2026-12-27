@@ -6,6 +6,7 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
+import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
@@ -111,7 +112,9 @@ export function medicationListTarget({
         refillsLeft: null,
         rxNumber: null,
         lastFilledOn: null,
-        type: null,
+        // A best guess from its name alone, none where that is sold both ways. What else a page says of a type (a
+        // heading, an Rx number) can be another row's (B-4143).
+        type: guessMedicationType({ name: name ?? nameRead }),
         schedule: directions ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: null,
         pharmacyName: null,

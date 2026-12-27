@@ -1,3 +1,5 @@
+import { dateTimeFormat } from "@caretook/data/domain";
+
 // How accounts read in /admin (the Users list and an account's page):
 // badges, roles and times. Pure, tested.
 
@@ -22,12 +24,12 @@ export const accountBadges = (account: { emailVerified: boolean; disabled: boole
 /** A moment, in UTC (staff work across zones). */
 export const adminTime = (iso: string | null | undefined) =>
   iso
-    ? `${new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`
+    ? `${dateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(iso))} UTC`
     : "—";
 
 /** A day, in UTC. */
 export const adminDay = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+  dateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
 
 /** How an outbox row's status reads. */
 export const mailStatusLabel = (status: string) =>

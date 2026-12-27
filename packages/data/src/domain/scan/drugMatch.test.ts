@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+import {
+  addsRelease,
+  drugNames,
+  matchDrug,
+  medicineKey,
+  nearDrug,
+  nearestDrugs,
+  readsNoName,
+} from "./drugMatch";
 
 const NAMES = drugNames([
   "Hydralazine",
@@ -29,6 +37,14 @@ describe("matchDrug", () => {
       expect(match(text)).toBeNull();
     },
   );
+});
+
+describe("medicineKey", () => {
+  it("is one medicine with a salt as Spanish writes it and without", () => {
+    const key = (name: string) => medicineKey(name, () => null);
+    for (const salt of ["fumarato", "fosfato", "clorhidrato"])
+      expect(key(`Zorbexina ${salt}`), salt).toBe(key("Zorbexina"));
+  });
 });
 
 describe("nearestDrugs", () => {
@@ -84,4 +100,14 @@ describe("readsNoName", () => {
     "INE HCL",
     "Cold Remedy for Kids",
   ])("%s may be a name", (text) => expect(readsNoName(text)).toBe(false));
+});
+
+describe("addsRelease", () => {
+  it("is a release more and nothing else", () => {
+    expect(addsRelease("Metoprolol succinate", "Metoprolol succinate ER")).toBe(true);
+    // Another salt, another release, or less: another medicine, or none of its words.
+    expect(addsRelease("Metoprolol", "Metoprolol tartrate")).toBe(false);
+    expect(addsRelease("Metoprolol ER", "Metoprolol XL")).toBe(false);
+    expect(addsRelease("Metoprolol ER", "Metoprolol")).toBe(false);
+  });
 });

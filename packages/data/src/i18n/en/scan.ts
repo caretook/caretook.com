@@ -12,7 +12,12 @@ export const scan = defineNamespace("scan", {
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
   enough: "Enough read. Tap Done.",
-  notAll: "Not all read yet. Turn it slowly.",
+  // What it still looks for, by the fields' own names: "Turn it to read: Refills left and Rx number".
+  lacking: "Turn it to read: {{fields}}",
+  // The same with nothing new for a few seconds: many labels lack them, so Done is fine too.
+  lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
+  // It was turned round, and what is empty never came: many labels lack it, so nothing is wrong.
+  ready: "Nothing more found. Tap Done.",
   // The picture shows no words: held too close, a phone's camera can't focus.
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
@@ -71,6 +76,19 @@ export const scan = defineNamespace("scan", {
       device: "A device: fill the outline with its screen",
       bottle: "A bottle or label: fit it inside the outline",
       list: "A list or report: fill the picture",
+    },
+    // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
+    point: "Point the camera at one of these",
+    guide: {
+      // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
+      typed: "You can type the reading.",
+      device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
+      label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
+      list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },
+      labs: {
+        name: "Lab report",
+        how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",
+      },
     },
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
@@ -158,9 +176,10 @@ export const scan = defineNamespace("scan", {
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
     askAlso: "It also says:",
-    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_one:
+      "This line isn't part of a medication. Does it mean a medication was stopped or changed, or is for someone else?",
     ask_other:
-      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
@@ -448,6 +467,7 @@ export const scan = defineNamespace("scan", {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
       point: "Check the decimal point against the photo.",
+      check: "Check this number against the photo.",
       swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },

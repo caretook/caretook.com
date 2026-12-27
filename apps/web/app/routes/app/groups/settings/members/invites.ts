@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { ActionResult } from "~/lib/core/api";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { parseLanguage } from "@caretook/data/language";
 import { isManagerRole } from "@caretook/data/permissions";
 import { members, type Words } from "@caretook/data/i18n";
@@ -49,11 +50,11 @@ export const mayRevoke = (myRole: string | null, invite: { status: string }) =>
 
 /** A date as "Nov 25, 2026": `locale` is for a test, else the language of `words`. */
 export const shortDate = (iso: string, locale?: string, words: Words = activeWords()) =>
-  new Date(iso).toLocaleDateString(locale ?? words.locale, {
+  dateTimeFormat(locale ?? words.locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
-  });
+  }).format(new Date(iso));
 
 /** "Sent by Sam · Expires Nov 25, 2026", "Expired Nov 17, 2026 · …" or "Declined Nov 18, 2026". */
 export const inviteStatusLine = (invite: InviteRow, locale?: string, words: Words = activeWords()) => {

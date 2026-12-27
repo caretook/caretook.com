@@ -9,7 +9,7 @@ import type {
 } from "@caretook/data/schema";
 
 import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
-import { MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
+import { dateTimeFormat, MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationForm, medicationStatus, stopReason } from "@caretook/data/labels/medications";
 import { medicationTypeGroup } from "@caretook/data/labels/medicationTypes";
@@ -136,7 +136,7 @@ export const isZone = (timeZone: string | null | undefined): timeZone is string 
 /** The calendar day ("YYYY-MM-DD") it is in `timeZone` (the device's when it's missing or unknown). */
 export const dayIn = (now: Date, timeZone: string | null | undefined) => {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
+    dateTimeFormat("en-US", {
       ...(isZone(timeZone) ? { timeZone } : {}),
       year: "numeric",
       month: "2-digit",

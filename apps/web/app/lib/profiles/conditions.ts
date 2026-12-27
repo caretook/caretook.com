@@ -1,6 +1,6 @@
 import type { ConditionStatus } from "@caretook/data/schema";
 
-import { sortConditions } from "@caretook/data/domain";
+import { dateTimeFormat, sortConditions } from "@caretook/data/domain";
 import { profile, type Words } from "@caretook/data/i18n";
 import { conditionSinceWords } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
@@ -24,7 +24,7 @@ export type ConditionLike = {
 
 /** The months' names, January first, in `words`' language. */
 export const monthNames = (words: Words = activeWords()): string[] => {
-  const format = new Intl.DateTimeFormat(words.locale ?? words.language, { month: "long", timeZone: "UTC" });
+  const format = dateTimeFormat(words.locale ?? words.language, { month: "long", timeZone: "UTC" });
   return Array.from({ length: 12 }, (_, month) => format.format(Date.UTC(2000, month, 1)));
 };
 
