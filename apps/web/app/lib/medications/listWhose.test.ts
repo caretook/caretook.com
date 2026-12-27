@@ -282,14 +282,17 @@ describe("a caution not to share them", () => {
     expect(rows.some(({ why }) => why?.kind === "unread")).toBe(false);
   });
 
-  it.each(["Not mine, another person's", "Do not use, another patient's list", "For another person"])(
-    "%j still holds it",
-    (line) => {
-      const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
-      expect(ticked(rows)).toEqual([]);
-      expect(rows.every(({ why }) => why?.kind === "unread")).toBe(true);
-    },
-  );
+  it.each([
+    "Not mine, another person's",
+    "Do not use, another patient's list",
+    "For another person",
+    "Not for him but another person",
+    "No dar es de otra persona",
+  ])("%j still holds it", (line) => {
+    const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
+    expect(ticked(rows)).toEqual([]);
+    expect(rows.every(({ why }) => why?.kind === "unread")).toBe(true);
+  });
 });
 
 describe("a medicine after the word that stops it", () => {

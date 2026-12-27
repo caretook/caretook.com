@@ -1120,27 +1120,42 @@ const dosesByTime = (how: string): number | null => {
     ? parts.length
     : null;
 };
-/** "Daily, Monday Wednesday Friday", "weekly, Monday, Thursday": the days say another count than the words. */
+const DAY_BY_DAY =
+  /(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a|every other day|alternate days|cada (?:dos|tercer) d[ií]as?)(?![\p{L}])/iu;
+const WEEK_BY_WEEK =
+  /(?<![\p{L}\d])(?:(once|twice|one|two|three|four|five|six|una|dos|tres|cuatro|cinco|seis|\d)\s*(?:x|times|vez|veces)?\s*)?(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana|por semana)(?![\p{L}])/iu;
+const COUNTED = "zero one two three four five six cero una dos tres cuatro cinco seis".split(" ");
+const countOf = (word: string | undefined) => {
+  const said = word?.toLowerCase();
+  if (said === undefined || said === "once") return 1;
+  if (said === "twice") return 2;
+  return /^\d$/.test(said) ? Number(said) : COUNTED.indexOf(said) % 7;
+};
+const DAYS_BETWEEN = new RegExp(
+  `(?<![\\p{L}])(?:except|excepto)(?![\\p{L}])|(?:${WEEKDAY})\\s*(?:[-–—]|to|through|thru|a|al)\\s*(?:${WEEKDAY})`,
+  "iu",
+);
+/** "Daily, Monday Wednesday Friday", "3 times weekly, Monday, Thursday": the days say another count than the words. */
 const fightsWeekdays = (directions: string) => {
+  if (DAYS_BETWEEN.test(directions)) return false;
+  if (DAY_BY_DAY.test(directions)) return true;
+  const week = WEEK_BY_WEEK.exec(directions);
   const days = words(directions).filter(
     (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
   );
-  return (
-    (/(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a)(?![\p{L}])/iu.test(
-      directions,
-    ) &&
-      !/(?<![\p{L}])(?:through|thru|to|except|a|excepto)(?![\p{L}])|\p{L}\s*[-–]\s*\p{L}/iu.test(
-        directions,
-      )) ||
-    (/(?<![\p{L}])(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana)(?![\p{L}])/iu.test(
-      directions,
-    ) &&
-      !/(?<![\p{L}])(?:twice|times|two|three|dos|tres|veces|\dx?)\s*(?:times|veces)?\s*(?:weekly|a|per|every|each|por)/iu.test(
-        directions,
-      ) &&
-      new Set(days).size > 1)
-  );
+  return week !== null && new Set(days.map((day) => day.slice(0, 3))).size !== countOf(week[1]);
 };
+const A_LIQUID_DOSE =
+  /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu;
+/** The doses in mL a line says: "0.25 mL to 0.5 mL" is one, from less to more. A limit, or water, is none. */
+const liquidDoses = (how: string) =>
+  how
+    .replace(
+      /(\d[\d.,]*)\s*mls?\s*(?:[-–—]|to|a)\s*(\d[\d.,]*)(?=\s*mls?(?![\p{L}]))/giu,
+      (whole, from: string, to: string) =>
+        Number(from.replace(",", ".")) < Number(to.replace(",", ".")) ? to : whole,
+    )
+    .match(A_LIQUID_DOSE)?.length ?? 0;
 const oddClause = (directions: string) =>
   directions
     .split(/[,;–—]|\s-\s|\.\s/)
@@ -1170,7 +1185,7 @@ const NOT_THEIRS =
   /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:his|hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** A caution not to share them, which says the list is the reader's own: "Not for another person". */
 const NOT_TO_SHARE =
-  /(?<![\p{L}])(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend|let|use)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:d[eé]|dar|compart[aei]r?|prest[ae]r?)(?:\s+(?:a|con))?)\s+(?:\p{L}+\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])/giu;
+  /(?<![\p{L}])(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?))\s+(?:(?:use|by|with|to|any|this|these|it|them|the|your|medicines?|medications?|meds|pills|a|con|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?)\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])/giu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1703,8 +1718,11 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
   const isOfRow = (line: string) => {
     const meant = words(line).flatMap(partsOf).filter(Boolean);
-    // By whole words: "metoprolol" is of "metoprolol succinate", cetirizine is no levocetirizine.
-    const holdsWhole = (long: string, short: string) => ` ${long} `.includes(` ${short} `);
+    // By whole words: "metoprolol" is of "metoprolol succinate", cetirizine is no levocetirizine. But an allergy to
+    // omeprazole is one to esomeprazole: there a name within a name holds the row.
+    const loose = page.allergens.some(({ said }) => said.trim() === line);
+    const holdsWhole = (long: string, short: string) =>
+      loose ? long.includes(short) : ` ${long} `.includes(` ${short} `);
     return page.rows.some(({ reading: { values } }) =>
       medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf)
         .split("-")
@@ -3646,14 +3664,11 @@ export function medicationPage(
     const strength = strengthIn(text);
     return strength && strength !== "open" ? text.slice(strength.end) : "";
   };
-  /** How it is taken, and not how many alone: "1 tablet" still wants a time. */
+  /** When or how often it is taken: "1 tablet" and "1 tablet for sleep" still want a time. */
   const saysOften = (text: string) =>
     holdsHow(text) &&
-    !words(text).every(
-      (word) =>
-        /^\d+$/.test(word) ||
-        formOf(word) ||
-        /^(?:take|by|mouth|oral|orally|po|tome|por|boca|half|one|two)$/.test(word),
+    /(?<![\p{L}])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|days?|nights?|mornings?|afternoons?|evenings?|bedtime|noon|hours?|hrs?|weeks?|months?|breakfast|lunch|dinner|supper|meals?|needed|prn|[bt]id|qid|q\d*\p{L}*|am|pm|\p{L}+days?|diari\p{L}*|vez|veces|d[ií]as?|noches?|ma[ñn]anas?|tardes?|horas?|semanas?|semanal\p{L}*|mes|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*)(?![\p{L}])/iu.test(
+      text,
     );
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   for (const page of new Set(rows.map(pageOf))) {
@@ -4313,11 +4328,7 @@ export function medicationPage(
       ).length > (dosesByTime(how) ?? 1) ||
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
       // Two doses of a liquid for one time; a limit, or the water it is mixed in, is no dose.
-      (
-        how.match(
-          /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu,
-        ) ?? []
-      ).length > (dosesByTime(how) ?? 1) ||
+      liquidDoses(how) > (dosesByTime(how) ?? 1) ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
         [...how.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*${escaped(unit)}(?![\\p{L}/])`, "giu"))].some(

@@ -46,6 +46,7 @@ const NUMBERED = [
   "(?<=(?:pain|dolor) ?)\\((?:10|\\d) ?(?:-|to|a) ?(?:10|\\d)(?: ?\\/ ?10)?\\)",
   // The same at a line's end, its brackets read as a dash.
   "(?<=(?:pain|dolor) )- (?:10|\\d) ?(?:-|to|a) ?(?:10|\\d)(?: ?\\/ ?10)?\\W*$",
+  "(?<=(?:pain|dolor) )[4-8] ?(?:-|to|a) ?(?:10|[6-9])(?=\\W*$|[,;.])",
   "(?<=(?:pain|dolor) )(?:score|level) (?:of )?(?:10|\\d) ?(?:-|to) ?(?:10|\\d)(?: ?\\/ ?10)?(?![\\d/])",
   "(?<![\\d/.])\\d{1,2} ?\\/ ?(?:day|dia)(?![\\p{L}])",
   "(?<=(?:daily|every day|each day) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",

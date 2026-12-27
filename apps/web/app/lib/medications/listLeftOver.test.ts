@@ -130,6 +130,10 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Amoxicillin 250 mg/5 mL - take 5 mL or 10 mL daily",
     "Metformin 500 mg - 1 tablet daily, Monday Wednesday Friday",
     "Metformin 500 mg - 1 tablet weekly, Monday, Thursday",
+    "Metformin 500 mg - 1 tablet once a day, Monday, Wednesday, Friday",
+    "Metformin 500 mg - 1 tablet every other day, Monday, Wednesday",
+    "Metformin 500 mg - 1 tablet 3 times weekly, Monday, Thursday",
+    "Morphine 20 mg/mL - Take 0.5 mL to 0.25 mL by mouth every 4 hours",
   ])("%s waits for a look", (line) => {
     expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
   });
@@ -139,17 +143,24 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Hydrocodone-acetaminophen 5-325 mg - Take 1 tablet every 6 hours as needed for severe pain (7-10)",
     "Amoxicillin 250 mg/5 mL - take 5 mL every 8 hours, max 15 mL daily",
     "Alendronate 70 mg - 1 tablet weekly, Monday",
+    "Metformin 500 mg - 1 tablet 3 times weekly, Monday, Wednesday, Friday",
+    "Morphine 20 mg/mL - Take 0.25 mL to 0.5 mL by mouth every 4 hours as needed for pain",
+    "Lorazepam 2 mg/mL - Take 0.25 mL - 0.5 mL by mouth every 4 hours as needed",
+    "Oxycodone 5 mg - Take 1 tablet by mouth every 4 hours as needed for pain 4-6",
   ])("%s says one thing", (line) => {
     expect(ticked(line)).toHaveLength(3);
   });
 
-  it("a time under a medicine is not its own where one below gives only a count", () => {
-    const rows = read([
-      "Metformin 500 mg",
-      "At bedtime",
-      "Trazodone 50 mg - 1 tablet",
-      "Atorvastatin 20 mg - 1 tablet",
-    ]);
-    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
-  });
+  it.each(["1 tablet", "1 tablet for sleep"])(
+    "a time under a medicine is not its own where one below says only %j",
+    (how) => {
+      const rows = read([
+        "Metformin 500 mg",
+        "At bedtime",
+        `Trazodone 50 mg - ${how}`,
+        "Atorvastatin 20 mg - 1 tablet",
+      ]);
+      expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
 });
