@@ -163,6 +163,7 @@ export function useScan<Kind extends string>({
   onAnother,
   takesPhoto,
   takesPicture,
+  light,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
@@ -175,6 +176,8 @@ export function useScan<Kind extends string>({
   takesPhoto?: (picture: Blob, taken: boolean) => void;
   /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
+  /** Whether the phone's light is wanted, asked as the camera starts. */
+  light?: () => boolean;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -328,6 +331,7 @@ export function useScan<Kind extends string>({
     on: ready && (phase === "live" || staying) && !stopped && !!followed,
     again: starts,
     fast: LIVE_FAST,
+    light,
     onText: (seen) => {
       // Between two scans nothing in view is either's.
       if (atRest.current || phase !== "live") return;

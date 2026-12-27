@@ -36,8 +36,9 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
-  /** The phone's own light. */
+  /** The phone's own light, and whether it comes on when asked. */
   light: false,
+  lights: true,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
@@ -64,6 +65,7 @@ export const capture = {
       buzzes: 0,
       held: false,
       light: false,
+      lights: true,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
       photos: 0,
@@ -138,11 +140,16 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
 
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
-  start: ({ window }: { window: ScanBox }) => {
+  start: ({ window, light }: { window: ScanBox; light?: boolean }) => {
     capture.starts++;
     capture.windows.push(window);
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
+    // As the phone: a moment after the camera runs, and said.
+    if (light)
+      setTimeout(() => {
+        if (capture.running && capture.lights) tell("light", { on: (capture.light = true) });
+      }, 20);
     return Promise.resolve({ ok: true });
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
@@ -151,9 +158,8 @@ const PLUGIN = {
     return Promise.resolve(void (capture.running = false));
   },
   light: ({ on }: { on: boolean }) =>
-    Promise.resolve({ on: (capture.light = on && capture.running && !capture.held) }),
+    Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) }),
   hold: () => {
-    if (capture.light) tell("light", { on: (capture.light = false) });
     return Promise.resolve(void (capture.held = true));
   },
   resume: () => {

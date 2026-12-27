@@ -48,6 +48,7 @@ export default {
       },
     },
     light: "Luz",
+    lightHint: "¿La etiqueta o la pantalla brilla? Apaga la luz.",
     startOver: "Reiniciar",
     cancel: "Cancelar",
     file: "Foto o PDF",

@@ -51,6 +51,7 @@ export const scan = defineNamespace("scan", {
     },
   },
   light: "Light",
+  lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
   file: "Photo or PDF",

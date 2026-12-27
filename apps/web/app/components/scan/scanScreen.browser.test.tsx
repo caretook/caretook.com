@@ -572,25 +572,39 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
   });
 
-  test("the light is off at the open, turned by a tap alone with the camera running on, and out when the scan stops", async () => {
+  test("the light comes on once the camera runs, with one hint; turned off it stays off, and the scan's stop and Start over leave it as it was", async () => {
     await open("ios", NEEDS);
-    await expect.poll(() => capture.running).toBe(true);
-    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
-    expect(capture.light).toBe(false);
-    await button("Light").click();
     await expect.element(button("Light")).toHaveAttribute("aria-pressed", "true");
-    expect([capture.light, capture.held, capture.starts]).toEqual([true, false, 1]);
-    await button("Light").click();
-    await expect.poll(() => capture.light).toBe(false);
-    await button("Light").click();
-    await expect.poll(() => capture.light).toBe(true);
-    // Read enough, it holds the picture: the light is out, and Keep scanning starts without it.
+    const hint = () => document.querySelector("[data-scan-light-hint]");
+    await expect.poll(hint).not.toBeNull();
+    // Read enough, the scan rests: the light burns on, and can still be turned off.
     capture.show(LABEL);
     await expect.poll(() => capture.held).toBe(true);
-    expect([capture.light, button("Light").query()]).toEqual([false, null]);
-    await button("Keep scanning").click();
+    expect(capture.light).toBe(true);
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(false);
+    expect(hint()).toBeNull();
+    await button("Start over").click();
+    await expect.poll(() => capture.held).toBe(false);
     await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
-    expect(capture.starts).toBe(1);
+    // The phone is locked and comes back: a new start of the camera, and the person's word still holds.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.running]).toEqual([2, true]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(true);
+    expect([capture.starts, hint()]).toEqual([2, null]);
+  });
+
+  test("a light that doesn't come on leaves the scan as it is, with no hint", async () => {
+    capture.lights = false;
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
   });
 
   test("Start over stands beside Keep scanning once the scan has stopped, and lets the camera run on from nothing", async () => {

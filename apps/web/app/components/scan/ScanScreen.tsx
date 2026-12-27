@@ -23,6 +23,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
+import { LIGHT_AT_OPEN } from "~/lib/scan/scanLight";
 import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
@@ -217,8 +218,11 @@ function Screen<Kind extends string>({
   const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
+  /** Whether the light is wanted: as it opens (`LIGHT_AT_OPEN`), then the person's own say until it closes. */
+  const light = useRef(LIGHT_AT_OPEN);
   const scan = useScan({
     readers,
+    light: () => light.current,
     ready: !noticeDue && !pasting,
     takesWords,
     canCapture,
@@ -753,9 +757,10 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
-            {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
-            {running && !scan.resting && <ScanLight />}
+            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
+                can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
+            {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
+            {running && <ScanLight onSay={(on) => (light.current = on)} />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

@@ -69,6 +69,7 @@ type TextCapturePlugin = {
     window: ScanBox;
     fast: boolean;
     languages: ReadLanguage[];
+    light: boolean;
   }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
@@ -123,7 +124,7 @@ export async function setLight(on: boolean): Promise<boolean> {
     return false;
   }
 }
-/** TRY ONLY: told when the light goes out by itself (the camera is held, taken or let go). Gives back its end. */
+/** TRY ONLY: told when the light goes on by itself (`startCapture`'s `light`), or out. Gives back its end. */
 export function watchLight(told: (on: boolean) => void): () => void {
   let over = false;
   let handle: Handle | undefined;
@@ -180,16 +181,19 @@ const dropListeners = () => {
  * page must be see-through there). Answers once it runs, or with why not.
  * `onText`: everything in view, at most ten times a second. `onEnded`: it
  * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
+ * `light`: the phone's light comes on once the camera runs (`watchLight` tells), where it can.
  */
 export async function startCapture({
   window,
   fast = false,
+  light = false,
   onText,
   onEnded,
 }: {
   window: ScanBox;
   /** The quicker, rougher reading. */
   fast?: boolean;
+  light?: boolean;
   onText: (text: ScanText) => void;
   onEnded: (why: CaptureFailure) => void;
 }): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
@@ -213,7 +217,7 @@ export async function startCapture({
     }
     dropListeners();
     listeners = added;
-    const answer = await TextCapture.start({ window, fast, languages: asked() });
+    const answer = await TextCapture.start({ window, fast, languages: asked(), light });
     if (!live()) return { failed: "stopped" };
     if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;
@@ -242,7 +246,8 @@ export async function buzz(): Promise<void> {
 }
 
 /**
- * Hold the camera's picture still, reading nothing, or let it run again. An app from before it could does
+ * Hold the scan, hearing nothing more of what is seen, or go on: what is in view then is said at once. The
+ * iPhone's picture moves on meanwhile (its light stays), so the page dims it. An app from before it could does
  * neither: the page stops listening all the same.
  */
 export async function holdCapture(held: boolean): Promise<void> {
