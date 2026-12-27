@@ -30,7 +30,6 @@ export default {
       next: "Guardado. Muestra el siguiente.",
       scanIt: "Escanear este",
       taken: "Leído. Toca Listo para revisarlo.",
-      retake: "Tomarla otra vez",
       how: "Una etiqueta: plana es mejor. Una lista o informe: toma una foto.",
       more_one: "y {{count}} más",
       more_many: "y {{count}} más",
@@ -45,6 +44,7 @@ export default {
         contacts: "Contactos guardados. Muestra el siguiente.",
         note: "Nota guardada. Muestra el siguiente.",
         paperwork: "Papeles guardados. Muestra lo siguiente.",
+        photo: "Foto tomada. Muestra el siguiente.",
       },
     },
     startOver: "Reiniciar",
@@ -98,6 +98,7 @@ export default {
     picturePages_many: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     picturePages_other: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     noWords: "No se encontraron palabras en ese archivo.",
+    noWordsPhoto: "No se encontraron palabras en esa foto. Prueba con una más nítida.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     denied:
       "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono, o usa una foto o un PDF.",

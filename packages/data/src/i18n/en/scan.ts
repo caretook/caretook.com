@@ -35,7 +35,6 @@ export const scan = defineNamespace("scan", {
     next: "Kept. Show the next one.",
     scanIt: "Scan this one",
     taken: "Read. Tap Done to check it.",
-    retake: "Take it again",
     how: "A label: flat is best. A list or report: take a photo.",
     more_one: "and {{count}} more",
     more_other: "and {{count}} more",
@@ -48,6 +47,7 @@ export const scan = defineNamespace("scan", {
       contacts: "Contacts kept. Show the next one.",
       note: "Note kept. Show the next one.",
       paperwork: "Paperwork kept. Show the next one.",
+      photo: "Got it. Show the next one.",
     },
   },
   startOver: "Start over",
@@ -106,6 +106,7 @@ export const scan = defineNamespace("scan", {
   picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
   // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
+  noWordsPhoto: "No words found in that photo. Try a sharper one.",
   unreadable: "Couldn't read that file. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
   restricted: "This phone doesn't allow the camera. You can use a photo or PDF.",

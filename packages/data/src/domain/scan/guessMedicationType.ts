@@ -30,9 +30,16 @@ const fold = (text: string) =>
     .replace(/[^a-z0-9℞]+/g, " ")
     .trim();
 
+/** A package's own panel, which no advice names. */
+const OTC_PANEL = /\bdrug facts\b/;
 // "Sin receta" and "non-prescription" are tried before "receta" and "prescription".
-const OTC =
-  /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bdrug facts\b|\bventa libre\b|\bsin receta\b/;
+const OTC = /\bover the counter\b|\botc\b|\bnon ?prescription\b|\bventa libre\b|\bsin receta\b/;
+/** Advice on other medicines, in the row that names them or one beside it: a label breaks a sentence over rows. */
+const ADVICE =
+  /\b(?:ask|avoid|consult|check|tell|talk|do not|don t|not|never|may|taking|using|doctor|pharmacist|prescriber|physician|medicines|medications|drugs|products|relievers|remedies|evite|consulte|pregunte|hable|mientras|medico|farmaceutico|medicamentos|medicinas|productos|prohibida)\b/;
+/** What makes the row's own words advice too, but says nothing in the row beside it ("No artificial colors"). */
+const BESIDE_OTHERS =
+  /\b(?:no|before|with|without|while|unless|other|any|some|including|antes|con|otr[oa]s?|cualquier)\b/;
 const SUPPLEMENT =
   /\b(?:dietary|herbal|nutritional) supplement\b|\bsupplement facts\b|\bsuplemento (?:dietetico|alimenticio|nutricional)\b|\bdatos del suplemento\b/;
 const PRESCRIPTION =
@@ -41,11 +48,21 @@ const PRESCRIPTION =
 const HEADING_SUPPLEMENT = /\bvitamins?\b|\bsupplements?\b|\bvitaminas?\b|\bsuplementos?\b/;
 const HEADING_PRESCRIPTION = /\bprescriptions?\b|\bprescribed\b|\brecetad[oa]s?\b|\bcon receta\b/;
 
+/** Whether a label's rows say what is in hand is sold over the counter, not that some other medicine is. */
+const saysOtc = (rows: readonly string[]) =>
+  rows.some(
+    (row, at) =>
+      OTC.test(row) &&
+      !BESIDE_OTHERS.test(row) &&
+      !ADVICE.test(rows.slice(Math.max(0, at - 1), at + 2).join(" ")),
+  );
+
 /** The one type the words say; null when they say none, or two. */
 function said(words: readonly string[], heading = false): MedicationType | null {
-  const text = words.map(fold).join(" \n ");
+  const rows = words.map(fold);
+  const text = rows.join(" \n ");
   const types: MedicationType[] = [];
-  if (OTC.test(text)) types.push("otc");
+  if (OTC_PANEL.test(text) || (heading ? OTC.test(text) : saysOtc(rows))) types.push("otc");
   if (SUPPLEMENT.test(text) || (heading && HEADING_SUPPLEMENT.test(text))) types.push("supplement");
   if (PRESCRIPTION.test(text) || (heading && !types.includes("otc") && HEADING_PRESCRIPTION.test(text)))
     types.push("prescription");
@@ -123,14 +140,17 @@ const starts = (name: string, list: readonly string[]) =>
 
 /**
  * The type, by the first of these that says one: the words read; a prescription
- * number, or a pharmacy's label with a prescriber; the list's heading over the
+ * number, or a pharmacy's label with a prescriber (over "over the counter" too, but for a
+ * package's own facts: a dispensed label says it of other medicines); the list's heading over the
  * row; the product's barcode; a name that is only ever one type. Else null.
  */
 export function guessMedicationType(read: TypeEvidence): MedicationType | null {
-  const fromWords = said(read.words ?? []);
-  if (fromWords) return fromWords;
-  if (read.rxNumber?.trim() || (read.pharmacyName?.trim() && read.prescriberName?.trim()))
-    return "prescription";
+  const words = read.words ?? [];
+  const fromWords = said(words);
+  const dispensed = !!(read.rxNumber?.trim() || (read.pharmacyName?.trim() && read.prescriberName?.trim()));
+  const loose = fromWords === "otc" && !words.some((row) => OTC_PANEL.test(fold(row)));
+  if (fromWords && !(dispensed && loose)) return fromWords;
+  if (dispensed) return "prescription";
   const fromHeading = read.heading ? said([read.heading], true) : null;
   if (fromHeading) return fromHeading;
   if (read.productType) return read.productType;

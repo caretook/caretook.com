@@ -104,8 +104,8 @@ export function CardItem<Key extends string>({
   useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  const refusal = (key: Key, value: string) =>
-    value.trim() ? cards.refuse(key, value.trim(), { ...row.values, [key]: value.trim() }) : null;
+  const refusal = (key: Key, value: string, values = row.values) =>
+    value.trim() ? cards.refuse(key, value.trim(), { ...values, [key]: value.trim() }) : null;
   /**
    * Whether typing on could still make ANOTHER number the row takes: some further digits (a point among them),
    * up to the box's length. "1" may yet be 128; "300" in a box that ends at 250 can't be mended by typing on;
@@ -136,13 +136,25 @@ export function CardItem<Key extends string>({
     onBlocked(key, !!no);
     if (no) return;
     onEdit(key, value);
+    // Another box may hold a number refused only beside this one's old value (a low over the top): it is judged
+    // anew, and stands once it fits.
+    for (const { key: other } of shown) {
+      const waits = typing[other];
+      if (other === key || waits === undefined || !(refused[other] ?? held.current[other])) continue;
+      if (refusal(other, waits, { ...row.values, [key]: value.trim() })) continue;
+      held.current = { ...held.current, [other]: undefined };
+      setRefused((before) => ({ ...before, [other]: undefined }));
+      onBlocked(other, false);
+      onEdit(other, waits);
+    }
     // A whole number that fits and can take no further digit is done (a phone's number pad has no Next): on
     // to the card's next box that is empty or marked; after the last, the pad goes down. A temperature or a
     // weight may still get its decimal, so it never moves on by itself.
     if (!numbers || !grew || !value.trim() || mayFit(field, value.trim())) return;
     const after = shown.slice(shown.indexOf(field) + 1);
     const next = after.find((one) => !one.options && (!row.values[one.key] || row.unsure.includes(one.key)));
-    if (next) edit(next.key, row.values[next.key] ?? "");
+    // What was typed there and not taken yet stays: only the person takes it out.
+    if (next) edit(next.key, typing[next.key] ?? row.values[next.key] ?? "");
     else item.current?.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`)?.blur();
   };
   const leave = (key: Key) => {

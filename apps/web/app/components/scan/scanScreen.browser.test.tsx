@@ -1068,7 +1068,6 @@ describe("where devices are read too", () => {
             ],
             onDone: () => {},
             onAll: () => {},
-            onRetake: () => {},
           }}
           onDone={() => {}}
           onCancel={() => {}}
