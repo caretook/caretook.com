@@ -313,6 +313,7 @@ const DOMAIN_EXPORTS = [
   "medicineKey",
   "mergeEditors",
   "momentText",
+  "momentsTyped",
   "movedPositions",
   "nameAnswer",
   "nameDisplay",

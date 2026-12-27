@@ -101,6 +101,16 @@ describe("a paper's medicines for home", () => {
         ["50 mg", "new", false],
       ]);
     }
+    const releases = read(
+      h("STOP taking these medicines"),
+      p("diltiazem SR 120 mg capsule"),
+      h("START taking these medicines"),
+      p("diltiazem XL 180 mg capsule, take 1 capsule once daily"),
+    );
+    expect(releases.map(([, strength, said, sure]) => [strength, said, sure]).sort()).toEqual([
+      ["120 mg", "stop", false],
+      ["180 mg", "new", false],
+    ]);
     const dose = read(
       h("STOP taking these medicines"),
       p("lisinopril 10 mg tablet"),

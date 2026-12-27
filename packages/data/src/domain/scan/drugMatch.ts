@@ -145,8 +145,8 @@ export function medicineKey(name: string, genericOf: (name: string) => string | 
 }
 const FORMS: Record<string, string> = Object.fromEntries(
   (
-    "er=er xr=er xl=er sr=er cr=er cd=er la=er xt=er lp=er dr=dr ec=dr ir=ir extended=er sustained=er " +
-    "controlled=er prolonged=er prolongada=er extendida=er sostenida=er controlada=er delayed=dr " +
+    "er=er xr=er xt=er lp=er sr=sr dr=dr ec=dr ir=ir extended=er sustained=sr " +
+    "controlled=cr prolonged=er prolongada=er extendida=er sostenida=sr controlada=cr delayed=dr " +
     "retardada=dr enteric=dr enterica=dr immediate=ir inmediata=ir succinato=succinate tartrato=tartrate " +
     "besilato=besylate maleato=maleate fumarato=fumarate sulfato=sulfate fosfato=phosphate " +
     "clorhidrato=hydrochloride hcl=hydrochloride citrato=citrate acetato=acetate sodico=sodium sodica=sodium"

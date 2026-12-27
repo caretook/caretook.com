@@ -216,6 +216,9 @@ describe("a paper's check", () => {
       userEvent.click(
         page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
       );
+    // The day the paper was added on is the entry's alone: a dose never takes it.
+    expect(given.dataset.scanRow).toBe("unticked");
+    expect(given.textContent).not.toContain("Dec 14");
     // Looked at and left without its days, it still logs nothing: it stays for a look.
     await done();
     expect(await ticked("Ketorolac", GIVEN)).toBe(false);

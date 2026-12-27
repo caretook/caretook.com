@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { dosesOf, momentsTyped } from "./paperMedicines";
 import { givenMisses, givenRows } from "./paperScore";
-import { paperTarget } from "./paperTarget";
+import { paperOf, paperTarget } from "./paperTarget";
 import { more, paper, PAPER_DRUGS, PAPERS, t, title, h, p } from "./papers.fixture";
 import { PAPERS_REACH, REACH_DRUGS } from "./papersReach.fixture";
 import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
@@ -205,6 +205,68 @@ describe("medicines given during the stay", () => {
         ),
       ),
     ).toEqual([["Ceftriaxone", ["2026-12-18T21:00"], false]]);
+  });
+
+  it("keeps a stay's orders apart from the doses given and the list for home, in every order of the three", () => {
+    const given = [
+      h("Doses given"),
+      t(["Medicine", "Dose", "Route", "Given"], ["ceftriaxone", "1 g", "IV", "12/18/2026 9:00 PM"]),
+    ];
+    const orders = (...times: [string, string]) => [
+      h("INPATIENT MEDICATION ORDERS"),
+      t(
+        ["Medication", "Dose", "Route", "Frequency", "Start", "End"],
+        ["enoxaparin", "40 mg", "under the skin", "daily", ...times],
+        ["furosemide", "20 mg", "IV", "twice a day", ...times],
+      ),
+    ];
+    const home = [
+      h("Medicines to take at home"),
+      t(
+        ["Medicine", "Strength", "How to take", "Status"],
+        ["furosemide", "40 mg", "1 tablet once a day", "Changed"],
+        ["pantoprazole", "40 mg", "1 tablet before breakfast", "New"],
+      ),
+    ];
+    for (const times of [
+      ["12/18/2026 8:00 PM", "12/21/2026 11:32 AM"],
+      ["12/18/2026 2000", "12/21/2026 1132"],
+    ] as [string, string][])
+      for (const order of [
+        [given, orders(...times), home],
+        [given, home, orders(...times)],
+        [orders(...times), given, home],
+        [home, orders(...times), given],
+      ]) {
+        const top = [title("Discharge Instructions"), p("Admitted: 12/18/2026", "Discharged: 12/21/2026")];
+        const rows = paperOf(
+          { lines: level(paper([[...top, ...order.flat()]])), barcodes: [] },
+          PAPER_LISTS,
+        ).rows.map(({ reading }) => reading);
+        const atHome = rows.filter(({ values }) => values.part === "home");
+        expect(atHome.map(({ values }) => [values.name, values.strength, values.said]).sort()).toEqual([
+          ["Furosemide", "40 mg", "change"],
+          ["Pantoprazole", "40 mg", "new"],
+        ]);
+        const dosed = rows.filter(({ values }) => values.name === "Ceftriaxone");
+        expect(dosed.flatMap(dosesOf)).toEqual(["2026-12-18T21:00"]);
+      }
+  });
+
+  it("gives no dose a day on a paper that prints none", () => {
+    const rows = rowsOf(
+      paper([
+        [
+          title("After Visit Summary"),
+          h("Medications given today"),
+          p("ketorolac 30 mg IV 9:15 PM", "ondansetron 4 mg IV 9:20 PM, 11:20 PM"),
+        ],
+      ]),
+    );
+    expect(rows.map(({ doubt, reading }) => [reading.values.name, dosesOf(reading), !doubt])).toEqual([
+      ["Ketorolac", [], false],
+      ["Ondansetron", [], false],
+    ]);
   });
 
   it("takes moments as a person types them, and as a row holds them", () => {

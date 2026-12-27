@@ -54,6 +54,27 @@ describe("a moment as a paper prints it", () => {
     });
   });
 
+  it.each([
+    ["Dec 18 1000 mg", { day: "2026-12-18" }],
+    ["Dec 18, 1000 mg", { day: "2026-12-18" }],
+    ["12/18/2026 1000 mg", { day: "2026-12-18" }],
+    ["12/18/2026 1,000 units", { day: "2026-12-18" }],
+    ["Dec 18, 2026", { day: "2026-12-18" }],
+    ["Dec 18 2026", { day: "2026-12-18" }],
+    // A year that isn't the stay's is a year all the same.
+    ["Dec 18 2025", { day: "2025-12-18" }],
+    ["ceftriaxone 1000 IV", {}],
+    ["Dec 18 1000", { day: "2026-12-18", time: "10:00" }],
+    ["12/18/2026 2130", { day: "2026-12-18", time: "21:30" }],
+  ])(
+    "takes four digits after a day for a time only with no unit and no year in them: %s",
+    (words, moment) => {
+      expect(paperMoments(words, { stay: { from: "2026-12-16", to: "2026-12-20" } })).toEqual(
+        Object.keys(moment).length ? [moment] : [],
+      );
+    },
+  );
+
   it("reads every moment of a line", () => {
     expect(paperMoments("given 11/02/2026 14:10 and 11/02/2026 18:25")).toEqual([
       { day: "2026-11-02", time: "14:10" },

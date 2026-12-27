@@ -95,6 +95,16 @@ export function medicineTable(row: PageRow, within?: string): "homeMedicines" | 
   return isHomeTable(kinds) ? "homeMedicines" : null;
 }
 
+const ORDER_START =
+  /^(?:order )?(?:start(?:ed)?|begin|began|inicio|fecha de inicio)(?: (?:date|time|date time|date and time|on))?$/;
+const ORDER_END =
+  /^(?:order )?(?:stop(?:ped)?|end(?:ed)?|discontinued|fin|fecha de fin|suspendid[oa])(?: (?:date|time|date time|date and time|on))?$/;
+/** Whether a row heads a table of orders: each with when it began and when it ended. */
+export const headsOrders = (row: PageRow): boolean => {
+  const heads = row.cells.map((cell) => foldHead(cell.text));
+  return heads.some((head) => ORDER_START.test(head)) && heads.some((head) => ORDER_END.test(head));
+};
+
 /** Put where a row's choices were printed and none or several are ticked: nobody knows what it says to do. */
 export const NO_CHOICE = "no one choice ticked";
 

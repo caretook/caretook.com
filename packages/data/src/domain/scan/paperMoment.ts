@@ -130,10 +130,10 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     const month = monthOf(foldHead(monthWord));
     const date = Number(dayWord);
     const inStay = month ? yearIn(month, date, stay) : undefined;
-    // "Dec 18 2130" is a time where the stay has the day in another year, and "Dec 18 1000 mg" a dose.
+    // "Dec 18 2130" is a day and a time, "Dec 18 1000 mg" a day and a dose; what may be a year is one, and no time.
     const printed = word[3] && /^(?:19|20)/.test(word[3]) ? Number(word[3]) : undefined;
-    const apart = !!word[3] && (!printed || (!!inStay && inStay !== printed && !/,\s*\d{4}$/u.test(word[0])));
-    const year = apart ? inStay : (printed ?? inStay);
+    const apart = !!word[3] && !printed;
+    const year = printed ?? inStay;
     const day = month && year ? dayOf(year, month, date) : undefined;
     const length = word[0].length - (apart ? word[3]!.length : 0);
     return { ...(day && { day }), at: word.index, length };

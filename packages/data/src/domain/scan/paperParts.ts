@@ -4,7 +4,8 @@ import type { ScanLine, ScanText } from "./scanText";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { STRENGTH_UNITS } from "../medications/medicationWords";
-import { isTicked, ledByBox, medicineTable, NO_CHOICE } from "./paperTables";
+import { paperMoments } from "./paperMoment";
+import { headsOrders, isTicked, ledByBox, medicineTable, NO_CHOICE } from "./paperTables";
 
 // A paper from a visit or a hospital stay (discharge instructions, an after-visit summary, a doctor's orders)
 // cut into its parts by its headings, before anything in it is read. Each part then goes to the reader that
@@ -113,6 +114,11 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
     new RegExp(
       `^(?:${MEDS} (?:given|administered|received)(?: .*)?|${MEDS} you (?:received|were given)(?: .*)?|medication administration(?: record| summary)?|given in the (?:hospital|emergency department|ed)|(?:hospital|inpatient|ed) ${MEDS}(?: given)?)$`,
     ),
+  ],
+  // What a hospital ordered for the stay is the hospital's: none of it is a medicine for home, or one stopped there.
+  [
+    "given",
+    /^(?:(?:active |all |current )?(?:inpatient|hospital|in hospital|icu|ed|er|emergency department) (?:\w+ )?orders(?: .*)?|(?:\w+ )?orders (?:during|while|for) (?:this |the |your )?(?:in the |hospital )?(?:stay|hospital|admission|hospitalization|visit)|ordenes (?:\w+ )?(?:hospitalarias|durante (?:la|su) (?:estancia|hospitalizacion|internacion)))$/,
   ],
   [
     "given",
@@ -599,13 +605,15 @@ export function paperParts(text: ScanText): PaperPart[] {
       // A table headed by a medicine's own columns is one wherever it stands, under its part's own heading.
       const open = parts.at(-1)!;
       const table =
-        row.placed && open.kind !== "homeMedicines" && open.kind !== "medicineChanges"
-          ? medicineTable(row.placed, open.kind)
-          : row.placed && medicineTable(row.placed) === "given"
-            ? "given"
-            : row.chosen
-              ? HOME
-              : null;
+        row.placed && ordersOfStay(row.placed, rows[i + 1], open.heading)
+          ? "given"
+          : row.placed && open.kind !== "homeMedicines" && open.kind !== "medicineChanges"
+            ? medicineTable(row.placed, open.kind)
+            : row.placed && medicineTable(row.placed) === "given"
+              ? "given"
+              : row.chosen
+                ? HOME
+                : null;
       const about = isAbout(open.heading);
       // Under a heading that names something else the table stands under none.
       const heading = TABLES_IN.has(open.kind) && !LABELS.has(open.kind) ? open.heading : "";
@@ -630,6 +638,13 @@ export function paperParts(text: ScanText): PaperPart[] {
 }
 
 const HOME = "homeMedicines" as const;
+
+/** A table of orders that began and ended at an hour, as only a stay's do, under no heading of what to take. */
+const ordersOfStay = (row: PageRow, next: Row | undefined, heading: string): boolean =>
+  headsOrders(row) &&
+  !!next &&
+  paperMoments(next.text).some(({ time }) => time) &&
+  !/\b(?:home|discharge|pharmacy|take|casa|alta|egreso|farmacia|tomar)\b/.test(foldHead(heading));
 
 /** Several files' texts as one paper's, in the order given: photos kept as one paper read as one. */
 export function paperPages(stills: readonly ScanText[]): ScanText {

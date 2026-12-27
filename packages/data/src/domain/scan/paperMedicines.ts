@@ -645,11 +645,15 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
       ),
     );
   // A medicine the paper also stops, in this form or another, is for a look.
+  const keyOf = ({ row, key }: Found) => {
+    const { nameRead } = row.reading.values;
+    return key ?? (nameRead ? medicineKey(nameRead, lists.genericOf) : null);
+  };
   const stopped = new Set(
-    found.flatMap(({ row, key }) => (key && row.reading.values.said === "stop" ? [key] : [])),
+    found.flatMap((one) => (one.row.reading.values.said === "stop" ? [keyOf(one)] : [])),
   );
   return found
-    .map(({ row, key }) => undecided(row, !!key && stopped.has(key)))
+    .map((one) => undecided(one.row, !!keyOf(one) && stopped.has(keyOf(one))))
     .filter((row) => !isColumnWord(row));
 }
 
@@ -1035,10 +1039,12 @@ const DAY_HEAD = {
     /^(?:[a-z]{3,9} )?\d{1,2} \d{1,2}(?: \d{2,4})?$|^(?:[a-z]{3} )?[a-z]{3,10} \d{1,2}$/.test(said),
 };
 
+/** The head of when an order was to begin: "Started" may be the first dose. */
+const ORDER_START = /\bstart\b/;
 const ORDER_END = /\b(?:stop(?:ped)?|ended|end|fin|suspendid[oa])\b/;
 const GIVEN_HEADS: Heads<GivenKind> = [
   ["next", /\b(?:next|due|proxima|siguiente)\b/],
-  ["first", /\b(?:first|started?|begun|primera|inicio|inicial)\b/],
+  ["first", /\b(?:first|start(?:ed)?|begun|primera|inicio|inicial)\b/],
   ["last", /\b(?:last|ultima|final)\b/],
   // When an order ended is no dose.
   ["end", ORDER_END],
@@ -1303,8 +1309,10 @@ export function givenMedicines(
 ): ScanRow<PaperField>[] {
   const parts = givenByTimes(all);
   const given = { ...(stay && { stay }), foreign };
-  const records: GivenRecord[] = [];
-  const recordOf = (text: string): GivenRecord => {
+  const doses: GivenRecord[] = [];
+  /** What tables of orders say: offered only where nothing tells of the medicine's own doses. */
+  const orders: GivenRecord[] = [];
+  const recordOf = (text: string, records = doses): GivenRecord => {
     const name = nameIn(text, lists);
     const amount = amountIn(text);
     const same = records.find(
@@ -1375,10 +1383,14 @@ export function givenMedicines(
           continue;
         }
         // A row with no name goes on from the one over it: a wrapped cell, or a table cut by the page's end.
-        const record: GivenRecord | null = named?.text ? recordOf(named.text) : last;
+        const ordered = columns.some(({ kind, head }) => kind === "end" || ORDER_START.test(foldHead(head)));
+        const record: GivenRecord | null = named?.text
+          ? recordOf(named.text, ordered ? orders : doses)
+          : last;
         if (!record) continue;
         last = record;
-        if (open) record.loose = true;
+        // An order's start and end: whether a dose was given then is for the person to say.
+        if (open || ordered) record.loose = true;
         record.source.push(row.text);
         if (named) describe(record, named.text);
         // A row of one giving that says it was refused or held is no dose, whatever time stands on it.
@@ -1386,7 +1398,7 @@ export function givenMedicines(
         const timed: PaperMoment[] = [];
         for (const { text, at } of cells) {
           const folded = foldHead(text);
-          if (!at || at.kind === "name" || at.kind === "next" || !text) continue;
+          if (!at || at.kind === "name" || at.kind === "next" || at.kind === "end" || !text) continue;
           if (notGiven(folded)) record.skipped = true;
           if (at.kind === "amount") {
             // The column's own amount, over how strong the name says it is mixed.
@@ -1396,10 +1408,7 @@ export function givenMedicines(
           } else if (at.kind === "route") record.route ??= text;
           else if (at.kind === "every") record.every ??= text;
           else if (at.kind === "first") record.first.push(...momentsOf(text, given));
-          else if (at.kind === "end") {
-            // An order's start and end: whether a dose was given then is for the person to say.
-            if (momentsOf(text, given).length) record.loose = true;
-          } else if (at.kind === "last") record.last.push(...momentsOf(text, given));
+          else if (at.kind === "last") record.last.push(...momentsOf(text, given));
           else if (at.kind === "time") timed.push(...(refused ? [] : momentsOf(text, given)));
           else if (at.kind === "day")
             record.times.push(...momentsOf(text, given, paperMoment(dayHead(at.head), given).day));
@@ -1450,7 +1459,12 @@ export function givenMedicines(
 
   const keyOf = (name: string) => medicineKey(name, lists.genericOf);
   for (const one of givenInSentences(parts, lists, given))
-    if (!records.some(({ name }) => name && keyOf(name) === keyOf(one.name!))) records.push(one);
+    if (!doses.some(({ name }) => name && keyOf(name) === keyOf(one.name!))) doses.push(one);
+  const keyIn = ({ name, nameRead }: GivenRecord) => (name ? keyOf(name) : nameRead);
+  const records = [
+    ...doses,
+    ...orders.filter((order) => !doses.some((dose) => keyIn(dose) === keyIn(order))),
+  ];
 
   return records.flatMap((record): ScanRow<PaperField>[] => {
     const moments = [...record.first, ...record.last, ...record.times];
