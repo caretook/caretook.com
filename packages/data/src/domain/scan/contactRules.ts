@@ -939,6 +939,20 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
   return joined;
 }
 
+/** Every cell with its place. */
+const cellsOf = (rows: readonly PageRow[]) =>
+  rows.flatMap((row) => row.cells.map((cell, i) => ({ text: cell.text.trim(), ...row.places[i]! })));
+/** Lines that start in two columns or more, further apart than one block's lines are ever set in. */
+const isSideBySide = (rows: readonly PageRow[]) => {
+  const cells = cellsOf(rows);
+  const talls = cells.map(({ top, bottom }) => bottom - top).sort((a, b) => a - b);
+  const tall = talls[Math.floor(talls.length / 2)] || 1;
+  // (A centered card's lines start anywhere, but cover one another; a column's stand clear of the other's.)
+  return cells.some((one) =>
+    cells.some((two) => two.left - one.right > tall && two.left - one.left > 6 * tall),
+  );
+};
+
 /** Each cell a row of its own, the left column's first. */
 function byColumn(rows: readonly PageRow[]): PageRow[] {
   const cells = rows.flatMap((row) =>
@@ -1271,10 +1285,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
      * The lines of a card right over and right under a place's own, in the same column, that may be the start and
      * the end of its name.
      */
-    const nameRound = (name: string): { over?: string; under?: string } => {
-      const cells = rows.flatMap((row) =>
-        row.cells.map((cell, i) => ({ text: cell.text.trim(), ...row.places[i]! })),
-      );
+    const nameRound = (name: string): { over?: string; under?: string; beside?: true } => {
+      const cells = cellsOf(rows);
       const its = cells.find(({ text }) => fold(text) === fold(name) || placeOf(text)?.name === name);
       if (!its) return {};
       type Cell = typeof its;
@@ -1316,7 +1328,22 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         !!under && !onlyPhoneWords(under) && isNameLine(under) && words(under).every(isPlaceWord);
       const labels = !!below && cells.some((cell) => near(below, cell) && DIGITS_ALONE.test(cell.text));
       const ends = !!under && !/\d/.test(under) && (goesOn || (kindAlone && !labels));
-      return { ...(starts && { over }), ...(ends && { under }) };
+      // Any other name line right under it ("Clínica del Arce" / "Valle Ejemplo") may be more of it.
+      const more =
+        !!under &&
+        isNameLine(under) &&
+        personOf(under)?.name !== start.name &&
+        !personOf(under)?.proven &&
+        !isSpecialty(under) &&
+        !isTitle(under) &&
+        !isCityBare(under) &&
+        !UNREAD.test(fold(under)) &&
+        words(under).some((word) => !PHONE_WORDS.has(word));
+      return {
+        ...(starts && { over }),
+        ...(ends && { under }),
+        ...(more && !ends && { beside: true as const }),
+      };
     };
 
     /** One line, or one part of the first line, by what it says. */
@@ -1562,14 +1589,36 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         unsureOf.add("placeName");
       if (under.some((run) => run !== title && (placed || run !== practice?.run))) unsure = true;
       // In a column of its own beside the name, a practice's first line may stand on another row than its last.
-      const { over: startOver, under: endUnder } = values.placeName ? nameRound(values.placeName) : {};
+      const {
+        over: startOver,
+        under: endUnder,
+        beside: moreOfIt,
+      } = values.placeName ? nameRound(values.placeName) : {};
       if (endUnder) values.placeName = `${values.placeName} ${endUnder}`;
       if (startOver) {
         // Two words may be somebody's name ("Ana Example"): never joined to a place, unless printed as it is.
         const asIts = !personOf(startOver) || (shouted && !/\p{Ll}/u.test(`${startOver}${values.placeName}`));
         if (asIts) values.placeName = `${startOver} ${values.placeName}`;
       }
-      if (startOver || endUnder) unsureOf.add("placeName");
+      if (startOver || endUnder || moreOfIt) unsureOf.add("placeName");
+      // Columns or blocks side by side leave open which line is whose. The row is sure only where each part proves
+      // itself: letters or a title for the person, a kind of place in the practice's name, a street in the address.
+      const own = (said: string) =>
+        words(said).some((word) => !isTitleWord(word) && !FIELD_ENDING.test(word));
+      const named =
+        values.specialty
+          ?.split(", ")
+          .some((said) => own(said) && !isTitle(said) && !WORKER_ENDING.test(said)) ?? false;
+      const proven =
+        start.kind === "clinician" &&
+        !!values.placeName &&
+        !!placeOf(values.placeName) &&
+        address.some(isStreet) &&
+        !named;
+      // (A title beside a name, and no practice or address: there is nothing to mix up.)
+      const contested = !!values.placeName || address.length > 0 || named;
+      if (contested && !proven && isSideBySide(rows))
+        for (const key of ["placeName", "specialty"] as const) if (values[key]) unsureOf.add(key);
 
       const printed = numbers
         .sort((a, b) => a.top - b.top)

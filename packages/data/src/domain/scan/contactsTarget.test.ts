@@ -524,6 +524,42 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("ticks a card in two columns only where the person, the practice and the address each prove themselves", () => {
+    const card = (title: string, ...practice: string[]) => [
+      at(60, 3, "Robin Placeholder, MD"),
+      at(60, 4, title),
+      ...practice.map((line, i) => at(560, 3 + i, line)),
+      at(560, 3 + practice.length, "12 Placeholder Rd"),
+      at(560, 4 + practice.length, "Faketown, EX 00001"),
+      at(60, 10, "555-555-0131"),
+    ];
+    const [sure] = rowsOf(card("Dermatologist", "Maple Skin Center"));
+    expect(sure).toMatchObject({
+      reading: { values: { specialty: "Dermatologist", placeName: "Maple Skin Center" }, unsure: [] },
+    });
+    expect(sure).not.toHaveProperty("doubt");
+    // A second line that may be more of its name, and a practice named for nothing but its specialty.
+    for (const [title, ...practice] of [
+      ["Dermatóloga", "Clínica del Arce", "Valle Ejemplo"],
+      ["Pediatra", "Centro Pediátrico Arce", "Ejemplo"],
+      ["Neurologist", "Maple Neurology"],
+      ["Physical Therapist", "Maple Physical Therapy"],
+    ] as const)
+      expect(rowsOf(card(title, ...practice))).toMatchObject([{ doubt: "unsure" }]);
+    // In one column the same practice keeps its tick.
+    const [column] = rowsOf(
+      typed(
+        "Robin Placeholder, MD",
+        "Neurology",
+        "Maple Neurology",
+        "12 Placeholder Rd",
+        "Faketown, EX 00001",
+      ),
+    );
+    expect(column).toMatchObject({ reading: { values: { placeName: "Maple Neurology" } } });
+    expect(column).not.toHaveProperty("doubt");
+  });
+
   it("reads a card's person whose letters stand on the line under the name, and never loses one in silence", () => {
     const practice = [
       at(560, 9, "Maple Skin Center"),
