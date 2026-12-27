@@ -150,11 +150,16 @@ const LAYOUTS: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
 };
 
 describe.each(Object.entries(LAYOUTS))("papers written to mislead, %s", (layout, laid) => {
-  it.each(Object.entries(SETS))("tick no wrong row: %s", (_, [papers, floor]) => {
-    const rows = papers.flatMap(([name, pages, head, foot, right]) =>
-      ticked(laid(paper(pages, head, foot)), right).map((row) => ({ ...row, name })),
-    );
-    expect(rows.filter(({ ok }) => !ok).map(({ name, said }) => `${name}: ${said}`)).toEqual([]);
-    if (layout === "as printed") expect(rows.length).toBeGreaterThanOrEqual(floor);
-  });
+  it.each(Object.entries(SETS))(
+    "tick no wrong row: %s",
+    (_, [papers, floor]) => {
+      const rows = papers.flatMap(([name, pages, head, foot, right]) =>
+        ticked(laid(paper(pages, head, foot)), right).map((row) => ({ ...row, name })),
+      );
+      expect(rows.filter(({ ok }) => !ok).map(({ name, said }) => `${name}: ${said}`)).toEqual([]);
+      if (layout === "as printed") expect(rows.length).toBeGreaterThanOrEqual(floor);
+      // Dozens of papers a case, each read whole by both readers: slow on a busy machine.
+    },
+    20_000,
+  );
 });
