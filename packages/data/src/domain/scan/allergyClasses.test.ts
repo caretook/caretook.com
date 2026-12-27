@@ -9,10 +9,34 @@ describe("the kinds of medicine a line under allergies names", () => {
     ["Niega alergia a opioides"],
     ["Ninguna reacción a estatinas"],
     ["Alergias: ninguna"],
+    ["No penicillin allergy"],
+    ["Denies penicillin allergy"],
+    ["No known drug allergies"],
+    ["No known allergies to penicillins or NSAIDs"],
+    ["Denies any allergy to statins"],
+    ["Sin alergias conocidas a las penicilinas"],
     ["Aire acondicionado, polvo"],
     ["Para el dolor"],
   ])("%j names none", (line) => {
     expect(allergyClassMembers(line).size).toBe(0);
+  });
+
+  // A denial is of what stands in its own clause; in doubt the kind still holds.
+  it.each([
+    ["Allergies: statins (muscle pain; denies rash)", "atorvastatin"],
+    ["Allergies: statins, no known food allergies", "atorvastatin"],
+    ["Statins no known food allergies", "atorvastatin"],
+    ["Statins - no other reactions", "atorvastatin"],
+    ["No known food allergies. Statins: muscle pain", "atorvastatin"],
+    ["No known drug allergies except penicillin", "amoxicillin"],
+    ["No food allergies but NSAIDs cause hives", "ibuprofen"],
+    ["No allergy to penicillins, statins cause muscle pain", "atorvastatin"],
+    ["Denies rash with penicillins", "amoxicillin"],
+    ["Alergias: estatinas (niega erupción)", "atorvastatin"],
+    ["Sin alergias a alimentos, penicilina: ronchas", "amoxicillin"],
+    ["Sin alergias conocidas salvo penicilina", "amoxicillin"],
+  ])("%j still names a kind", (line, member) => {
+    expect(allergyClassMembers(line)).toContain(member);
   });
 
   // Every kind, by each language's name: the same medicines.

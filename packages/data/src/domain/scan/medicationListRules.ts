@@ -1243,8 +1243,11 @@ export type ListedPage = {
   unread: string[];
   /** The lines under the allergies' heading that name a medicine or a kind of one. */
   allergens: Allergen[];
-  /** Every printed row in reading order: the first line of the medicine it was read as part of, and whether it is it. */
-  printed: { text: string; of: string | null; opens: boolean }[];
+  /**
+   * Every printed row in reading order: the first line of the medicine it was read as part of, whether it is that
+   * line, and how far it reaches across the page.
+   */
+  printed: { text: string; of: string | null; opens: boolean; left: number; right: number }[];
 };
 /** `holds`: a row of the page is of it, and waits with the line shown. */
 type Allergen = { page: number; said: string; holds?: true };
@@ -1401,10 +1404,12 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // Whose it is goes by its place on the page: a line of directions may be printed under several medicines. It is
   // the one whose lines it was read among, the one the line before it is of (a table's cell may start over its
   // medicine's name) or the last one that opened: all of them wait. So do two rows that open with the same words,
-  // and every row where none is found that opens so.
+  // and every row where none is found that opens so, or where the line stands over or under no line of them: in the
+  // gap between two columns it may be either's.
   let last: string | null = null;
   let before: string | null = null;
-  for (const { text: line, of, opens } of offered.size ? first.printed : []) {
+  for (const printed of offered.size ? first.printed : []) {
+    const { text: line, of, opens, left, right } = printed;
     if (!offered.has(line)) {
       if (opens) last = line;
       before = of ?? before;
@@ -1412,12 +1417,19 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     }
     const openings = new Set([of, before, last].filter((one) => one !== null));
     if (!openings.size) continue;
+    const beside = !first.printed.some(
+      (one) =>
+        one !== printed &&
+        one.of !== null &&
+        openings.has(one.of) &&
+        Math.min(one.right, right) > Math.max(one.left, left),
+    );
     const named = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
     const all = [...page.rows.keys()];
     const those = all.filter((at) =>
       page.rows[at]!.source.split("\n").some((one) => openings.has(one.trim())),
     );
-    for (const at of those.length ? those : all) {
+    for (const at of those.length && !beside ? those : all) {
       if (named && endsWhole(page.rows[at]!.reading.values.directions ?? "")) continue;
       cutFrom.set(at, [...new Set([...(cutFrom.get(at) ?? []), line])]);
     }
@@ -4634,6 +4646,8 @@ export function medicationPage(
       text: row.text.trim(),
       of: openingOf.get(row)?.text.trim() ?? null,
       opens: openingOf.get(row) === row,
+      left: row.place.left,
+      right: row.place.right,
     })),
   };
 }

@@ -593,6 +593,51 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
         }
       });
 
+      // The lines come sorted down the page, the two columns' mixed: each column is read downward.
+      it.each([0, 1])("in two columns, in column %i, holds the medicine over it there", (cut) => {
+        const at = [0.05, 0.55];
+        const page: [string, number, number][] = [
+          ["Simvastatin 20 mg - 1 tablet at bedtime", at[cut]!, 0.1],
+          ["Metformin 500 mg - 1 tablet twice daily", at[1 - cut]!, 0.1],
+          ["Lisinopril 10 mg - 1 tablet daily", at[1 - cut]!, 0.125],
+          [end, at[cut]!, 0.14],
+          ["Amlodipine 5 mg - 1 tablet daily", at[cut]!, 0.18],
+          ["Sertraline 50 mg - 1 tablet daily", at[1 - cut]!, 0.18],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines, barcodes: [] });
+          const row = rows.find(({ reading }) => reading.values.name === "Simvastatin")!;
+          expect(row.doubt).toBeTruthy();
+          expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+          expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")!.source).not.toContain(end);
+        }
+      });
+
+      it.each([0.42, 0.45, 0.5])(
+        "in the gap between two columns, at %d, holds the medicines on both sides",
+        (x) => {
+          const page: [string, number, number][] = [
+            ["Simvastatin 20 mg - 1 tablet at bedtime", 0.05, 0.1],
+            ["Metformin 500 mg - 1 tablet twice daily", 0.55, 0.1],
+            [end, x, 0.14],
+            ["Amlodipine 5 mg - 1 tablet daily", 0.05, 0.18],
+            ["Sertraline 50 mg - 1 tablet daily", 0.55, 0.18],
+          ];
+          const lines = page.map(([text, left, y]) => ({
+            text,
+            box: { x: left, y, width: text.length * 0.009, height: 0.018 },
+          }));
+          const rows = asking.readRows({ lines, barcodes: [] });
+          expect(
+            rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")),
+          ).toEqual([]);
+        },
+      );
+
       it.each([0, 1])("of one medicine printed twice, after number %i, ticks neither", (cut) => {
         const page = [HEADS[0]!, HEADS[0]!].flatMap((head, at) => [
           head,

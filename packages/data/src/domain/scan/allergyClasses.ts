@@ -57,13 +57,37 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
   ],
 ];
 
-/** "No allergy to NSAIDs", "Sin alergia a penicilinas": the line says there is none. */
-const NONE =
-  /\b(?:no|denies|without)\b.*\b(?:allerg\w*|reactions?|intoleranc\w*)\b|\bdenies\b|\b(?:sin|niega|ninguna?)\b.*\b(?:alergi\w*|reaccion\w*|intoleranci\w*)\b|\bniega\b/;
+/** Where a denial ends: a mark, or a word that takes something out of it ("No known allergies except statins"). */
+const CLAUSE = /[;,.()[\]]|\s[-–—]\s|\b(?:but|except|other than|besides|excepto|salvo|pero|menos)\b/;
+const REACTION =
+  "(?:allerg\\w*|reactions?|intoleran\\w*|sensitivit\\w*|alergi\\w*|reaccion\\w*|sensibilidad\\w*)";
+/** All that may stand between a denial and the kind it denies. */
+const LEADS = `(?:[\\s:/]|${REACTION}|known|any|history|hx|of|to|the|drug|or|and|nor|a|al|las?|los|el|de|con|conocidas?|ni|o|y)*$`;
+const DENIES = new RegExp(`\\b(?:denies|niega)\\b${LEADS}`);
+const SAYS_NO = new RegExp(`\\b(?:no|without|sin|ningun[ao]?)\\b(${LEADS.slice(0, -1)})$`);
+const REACTS = new RegExp(`\\b${REACTION}\\b`);
+const THEN_REACTS = new RegExp(`^\\s*${REACTION}\\b`);
+
+/**
+ * "No allergy to NSAIDs", "No penicillin allergy", "Sin alergia a penicilinas": the clause says there is none of
+ * that kind. Only words that lead from the denial to the kind may stand between them: a symptom or another allergy
+ * denied beside it ("statins (muscle pain; denies rash)", "statins, no known food allergies") denies no kind.
+ */
+const isDenied = (before: string, after: string) => {
+  const lead = KINDS.reduce((text, [kind]) => text.replace(new RegExp(kind.source, "g"), " "), before);
+  const no = SAYS_NO.exec(lead);
+  return DENIES.test(lead) || (no !== null && (REACTS.test(no[1]!) || THEN_REACTS.test(after)));
+};
 
 /** The medicines of every kind a line under allergies names, or none ("statins", "PCN", "ACE inhibitors"). */
 export function allergyClassMembers(line: string): ReadonlySet<string> {
-  const said = foldSearchText(line);
-  if (NONE.test(said)) return new Set();
-  return new Set(KINDS.flatMap(([kind, members]) => (kind.test(said) ? members.split(" ") : [])));
+  const clauses = foldSearchText(line).split(CLAUSE);
+  const named = KINDS.filter(([kind]) =>
+    clauses.some((clause) =>
+      [...clause.matchAll(new RegExp(kind.source, "g"))].some(
+        ({ 0: said, index }) => !isDenied(clause.slice(0, index), clause.slice(index + said.length)),
+      ),
+    ),
+  );
+  return new Set(named.flatMap(([, members]) => members.split(" ")));
 }
