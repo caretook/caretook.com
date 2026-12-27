@@ -1240,6 +1240,8 @@ type GivenRecord = {
   skipped: boolean;
   /** A box beside it is unticked, on a paper that ticks none; a sentence told it; or an order's end: never sure. */
   loose?: true;
+  /** Its heading, a column or its own words say that it was given. */
+  told?: true;
   source: string[];
 };
 
@@ -1565,6 +1567,7 @@ export function givenMedicines(
         if (open || ordered) record.loose = true;
         // Nor is it sure where neither the heading nor a column says "given", or a cell says what nobody knows.
         const givenColumn = columns.some(({ head }) => GIVEN_HEAD.test(foldHead(head)));
+        if (said || givenColumn || cells.some(({ text }) => wasGiven(text))) record.told = true;
         if (elsewhere || !(said || givenColumn || cells.some(({ text }) => wasGiven(text))))
           record.loose = true;
         // Two columns read as one ("Ordered Given"): which moment is whose, nobody can tell.
@@ -1641,6 +1644,7 @@ export function givenMedicines(
       }
       last = record;
       if (open) record.loose = true;
+      if (said || wasGiven(text)) record.told = true;
       if (elsewhere || mixed || !(said || wasGiven(text))) record.loose = true;
       const dose = withoutLater(text);
       if (!onlyGiven(dose, `${record.nameRead.split(/\s\d/)[0]} ${record.name ?? ""}`)) record.loose = true;
@@ -1682,6 +1686,8 @@ export function givenMedicines(
     const moments = [...record.first, ...record.last, ...record.times];
     // Never given: every dose it prints was held or refused.
     if (!moments.length && record.skipped) return [];
+    // Nothing says it is a medicine, nor that it was given: a test, a supply, a visit.
+    if (!record.name && !record.told) return [];
     // Words with no listed name, no amount and no moment are the paper's own: a heading, a page's head.
     if (!moments.length && !record.name && !record.amount) return [];
     const whole = (moment: PaperMoment | undefined) =>
