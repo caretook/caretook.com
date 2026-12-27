@@ -771,6 +771,21 @@ function Screen<Kind extends string>({
                     {t("another.scanIt")}
                   </Button>
                 )}
+                {/* It took a bottle it was reading for a page: one tap goes on with what it had read (B-4486). */}
+                {scan.asksPhoto && note.kind === "read" && !shooting && !picking && (
+                  <Button
+                    variant="ghost"
+                    className="bg-base-100"
+                    data-scan-is-label=""
+                    onClick={() => {
+                      scan.choose("label");
+                      // It goes with the tap: the focus goes where a pick of the kind puts it.
+                      change.current?.focus();
+                    }}
+                  >
+                    {t("kind.isLabel")}
+                  </Button>
+                )}
                 <ScanBand
                   how={
                     shooting
