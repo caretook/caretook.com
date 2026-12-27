@@ -26,7 +26,10 @@ type HomeKind =
   | "now";
 
 const HOME_HEADS: Heads<HomeKind> = [
-  ["when", /^(?:(?:next|last) (?:dose|given|taken|time)\b.*|(?:proxima|ultima) (?:dosis|vez)\b.*)$/],
+  [
+    "when",
+    /^(?:(?:next|last) (?:dose|given|taken|time|administered|received|due)\b.*|(?:proxima|ultima) (?:dosis|vez)\b.*)$/,
+  ],
   [
     "given",
     /^(?:given(?: at| on| by)?|(?:(?:date|time)(?: and time| time)?|when)(?: was)? (?:given|administered)|administered(?: at| on| by)?|first (?:dose|given|administered|time)(?: given)?|(?:start|stop)(?:ed)? (?:date|time|date time)|date (?:and )?time|(?:started|stopped)|primera (?:dosis|vez|administracion)(?: dada| administrada)?|aplicad[oa]|administrad[oa]|(?:fecha y )?hora de (?:administracion|aplicacion)|fecha (?:y )?hora)$/,
@@ -43,14 +46,17 @@ const HOME_HEADS: Heads<HomeKind> = [
   ],
   [
     "name",
-    /^(?:medications?|medicines?|meds?|drugs?|prescriptions?|medicamentos?|medicinas?|farmacos?)(?: name| ordered)?$/,
+    /^(?:medications?|medicines?|meds?|drugs?|prescriptions?|medicamentos?|medicinas?|farmacos?)(?: name| ordered)?(?: (?:and |y |with )?(?:dose|strength|form|dosis|concentracion))?$/,
   ],
   ["strength", /^(?:strength|dose|dosage|dose strength|dosis|concentracion|amount|cantidad)$/],
   [
     "how",
     /^(?:directions?|instructions?|how to take(?: it)?|how to use(?: it)?|sig|take|indicaciones|instrucciones|como tomar(?:lo|la)?|modo de uso)$/,
   ],
-  ["every", /^(?:frequency|how often|schedule|when to take(?: it)?|frecuencia|cada cuanto|horario)$/],
+  [
+    "every",
+    /^(?:frequency|how often|schedule|when(?: to take(?: it)?)?|(?:how many )?times (?:a|per) day|time of day|veces al dia|cuando(?: tomar(?:lo|la)?)?|frecuencia|cada cuanto|horario)$/,
+  ],
   ["route", /^(?:route|how given|by|via|ruta|via de administracion)$/],
   [
     "reason",
@@ -76,6 +82,9 @@ export function medicineTable(row: PageRow, within?: string): "homeMedicines" | 
   const columns = columnsOf(row, HOME_HEADS, (kinds) => kinds.includes("name"));
   if (!columns) return null;
   const kinds = columns.flatMap(({ kind }) => (kind ? [kind] : []));
+  // Among what was given only a table that says how to take each, and no time of any, is another list.
+  const times = kinds.some((kind) => kind === "given" || kind === "time" || kind === "when");
+  if (within === "given" && (times || !kinds.includes("how"))) return null;
   if (kinds.includes("given") && !kinds.includes("action")) return "given";
   // An amount and a time and no word of how to take it: a dose somebody gave.
   if (
@@ -83,8 +92,6 @@ export function medicineTable(row: PageRow, within?: string): "homeMedicines" | 
     !kinds.some((kind) => kind === "how" || kind === "every" || kind === "action")
   )
     return "given";
-  // Among what was given only a table that says how to take each is another list.
-  if (within === "given" && !kinds.includes("how") && !kinds.includes("action")) return null;
   return isHomeTable(kinds) ? "homeMedicines" : null;
 }
 
@@ -180,7 +187,7 @@ function setInOrder(rows: readonly Made[], columns: readonly Column[], head: Sca
 
 const NONE = /^(?:[-–—/]*|n ?a|none|not taking|nothing|new|nuev[oa]|ning[uú]n[oa]?|no tomaba)$/iu;
 const ENDS = /^(?:stop(?:ped)?|discontinued?|none|hold|held|suspend\w*|ningun[oa]?)\b/;
-const DOSE = new RegExp(`\\d[\\d.,/]*\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
+const DOSE = new RegExp(`\\d[\\d.,/]*(?:-\\d[\\d.,/]*)?\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
 
 /** A cell that holds a dose and how to take it, as the two the list's reader knows. */
 function setDose(made: Made, text: string) {

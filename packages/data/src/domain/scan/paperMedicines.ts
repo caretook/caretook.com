@@ -34,7 +34,7 @@ export type PaperField =
 export type PaperLists = Parameters<typeof medicationListTarget>[0];
 
 const UNIT = `(?:${STRENGTH_UNITS})`;
-const STRENGTH = new RegExp(`\\d[\\d.,/]*\\s?${UNIT}(?![\\p{L}])`, "iu");
+const STRENGTH = new RegExp(`\\d[\\d.,/]*(?:-\\d[\\d.,/]*)?\\s?${UNIT}(?![\\p{L}])`, "iu");
 const strengthIn = (text: string) => STRENGTH.exec(text)?.[0]?.replace(/\s+/g, " ").trim();
 const tight = (text: string | undefined) => scanTokens(text ?? "").join("");
 
@@ -351,7 +351,8 @@ function pagesOf(part: PaperPart): Page[] {
 }
 
 /** A line that opens with a name and prints its dose: a medicine of its own, whatever stands over it. */
-function opensOne(text: string): boolean {
+function opensOne(line: string): boolean {
+  const text = line.replace(/^\s*(?:\d+[.)]|[•*-])\s*/u, "");
   const dose = STRENGTH.exec(text);
   const words = dose ? text.slice(0, dose.index).trim() : "";
   return (
@@ -566,9 +567,12 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
   }
   // Whatever the list's reader finds in the paper's own words that no part gave is offered too, for a look.
   const offer = (all: readonly Found[]) => {
-    for (const one of all)
-      if (!found.some((other) => other.key === one.key && other.row.doubt !== "missed") && !never(one, lists))
-        found.push(one);
+    for (const one of all) {
+      const has = one.key
+        ? found.some((other) => other.key === one.key && other.row.doubt !== "missed")
+        : found.some(({ row }) => sameLine(row.source, one.row.source));
+      if (!has && !never(one, lists)) found.push(one);
+    }
   };
   offer(leftOver(parts, lists));
   // A medicine printed with its dose that still has no row: its table may be one that the parts cut or that no
@@ -578,7 +582,14 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
     rowsOf(printed(part.text)).some(({ cells }) => {
       const text = cells.map((cell) => cell.text.trim()).join(" ");
       if (!STRENGTH.test(text) || (!opensOne(text) && HISTORY.test(foldHead(text)))) return false;
-      return mentionsIn(text, lists).some(({ key }) => !found.some((one) => one.key === key));
+      const named = mentionsIn(text, lists);
+      if (!named.length)
+        return (
+          opensOne(text) &&
+          SOLID.test(STRENGTH.exec(text)![0]) &&
+          !found.some(({ row }) => row.source.includes(text))
+        );
+      return named.some(({ key }) => !found.some((one) => one.key === key));
     }),
   );
   if (missing)
@@ -607,6 +618,58 @@ const READ_WHOLE: ReadonlySet<PaperPart["kind"]> = new Set([
   "careTeam",
   "diagnoses",
 ]);
+
+/** A strength only a medicine has: a number of milliliters or percent may be a drink, or a vital sign. */
+const SOLID = /(?:mg|mcg|µg|g|units?|unidades|iu|ui|meq)(?:\/\S+)?$/i;
+
+/**
+ * What the list's reader finds in the whole paper that is in none of its rows, for home or given: offered for a
+ * look, whichever part it stands in and whatever that part was taken for. Never from a leaflet, and from a line
+ * of allergies only a medicine printed with its dose.
+ */
+export function restOf(
+  parts: readonly PaperPart[],
+  rows: readonly ScanRow<PaperField>[],
+  lists: PaperLists,
+): ScanRow<PaperField>[] {
+  const keyOf = (name: string | undefined) => (name ? medicineKey(name, lists.genericOf) : null);
+  const has = new Set(
+    rows.flatMap(({ doubt, reading }) => (doubt === "missed" ? [] : [keyOf(reading.values.name)])),
+  );
+  const lines = parts
+    .filter((part) => !isAbout(part.heading))
+    .flatMap((part) => printed(part.text).lines)
+    .filter((line) => line.text.trim());
+  // Only where a dose is printed on a line that no row holds: a second reading of the paper costs its time.
+  if (
+    !pageRows({ lines }).some(
+      ({ text }) => STRENGTH.test(text) && !rows.some((row) => row.source.includes(text)),
+    )
+  )
+    return [];
+  return leftOver([{ kind: "homeMedicines", heading: "", text: { lines, barcodes: [] } }], lists).flatMap(
+    ({ row, key }) => {
+      // A name in the paper's advice is no medicine of the person's, and a dose there and then is none for home.
+      if (
+        !row.reading.values.strength ||
+        THERE.test(row.source) ||
+        paperMoments(row.source, {}).some(({ time }) => time)
+      )
+        return [];
+      if (key ? has.has(key) : rows.some((other) => sameLine(other.source, row.source))) return [];
+      has.add(key);
+      return [row];
+    },
+  );
+}
+
+/** A way of giving that nobody uses at home by themselves. */
+const THERE = /\b(?:IV|intravenous(?:ly)?|intravenos[oa])\b/i;
+
+const sameLine = (a: string, b: string) => {
+  const [one, other] = [a, b].map((source) => source.split("\n")[0]!.trim());
+  return a.includes(other!) || b.includes(one!);
+};
 
 /** A row whose name is a table's own word ("OLD", "New dose") is no medicine. */
 const isColumnWord = ({ reading: { values } }: ScanRow<PaperField>) =>
@@ -684,7 +747,7 @@ function wordsOf(parts: readonly PaperPart[]) {
     /** What only a given list or an allergy names is no medicine for home; what a list for home names is one. */
     never: ({ row }: Found, lists: PaperLists) => {
       const { name, strength, directions } = row.reading.values;
-      if (!name) return true;
+      if (!name) return false;
       const key = medicineKey(name, lists.genericOf);
       const forHome =
         (!!strength && !!directions) ||
@@ -877,8 +940,10 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
       medicationListTarget(lists)
         .readRows(printed(part.text))
         .flatMap((row): Found[] => {
-          const { name, strength, directions } = row.reading.values;
-          if (!name || row.doubt === "missed" || !(strength || directions)) return [];
+          const { name, nameRead, strength, directions } = row.reading.values;
+          if (row.doubt === "missed" || !(strength || directions)) return [];
+          // A name no list has is offered as printed, where its line is a medicine and its dose.
+          if (!name && !(nameRead && strength && SOLID.test(strength) && opensOne(row.source))) return [];
           const folded = foldHead(row.source);
           if (GIVING.test(folded)) return [];
           // A line that is the medicine and its dose is a list's, whatever it goes on to say ("… (was 5 mg)").
@@ -892,7 +957,7 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
                 doubt: stopped ? "stopped" : "unsure",
               },
               part,
-              key: medicineKey(name, lists.genericOf),
+              key: name ? medicineKey(name, lists.genericOf) : null,
             },
           ];
         }),
@@ -1027,19 +1092,28 @@ const BEFORE_DOSE = 7;
 function givenByTimes(parts: readonly PaperPart[]): PaperPart[] {
   return parts.flatMap((part): PaperPart | PaperPart[] => {
     // A list a table heads by how to take it is one for home, though it says when each was last given.
+    if (part.kind === "given") return homeAfter(part);
     const listed = part.kind === "homeMedicines";
     if (!listed && !SPEAKS.has(part.kind)) return part;
     if (isAbout(part.heading) || (listed && FOR_HOME.test(foldHead(part.heading)))) return part;
     const rows = rowsOf(printed(part.text));
     if (listed && rows.some(({ cells }) => cells.some((cell) => HOME_ONLY.test(foldHead(cell.text)))))
       return part;
+    // Under a head that says when each was last given or is next due, a time beside each says nothing of a stay.
+    const lastOnly = rows.some(
+      ({ cells }) =>
+        cells.length > 2 &&
+        cells.some((cell) => WHEN_COLUMN.test(foldHead(cell.text))) &&
+        !cells.some((cell) => FIRST_COLUMN.test(foldHead(cell.text))),
+    );
+    if (lastOnly) return part;
     // Each line that prints a dose, with the lines under it up to the next one that does.
     const blocks: { lines: ScanLine[]; dosed: boolean; timed: boolean; whole: boolean; home: boolean }[] = [];
     for (const { cells } of rows) {
       const text = cells.map((cell) => cell.text).join(" ");
       const dose = STRENGTH.exec(text);
       const dosed = !!dose && text.slice(0, dose.index).split(/\s+/).length <= BEFORE_DOSE;
-      const home = HOW_SENTENCE.test(text);
+      const home = HOW_SENTENCE.test(text) || (/\s[-–—]\s/.test(text) && saysStop(text));
       const moments = NEXT_DUE.test(foldHead(text)) ? [] : paperMoments(text, {});
       if (dosed && !home)
         blocks.push({
@@ -1089,8 +1163,44 @@ function givenByTimes(parts: readonly PaperPart[]): PaperPart[] {
   });
 }
 
+/**
+ * What was given, and the list to take home that follows it with no heading the paper's parts know: from the
+ * first line on that prints a dose, no moment and what to do or how to take it, where rows with a moment stand
+ * over it and none under it.
+ */
+function homeAfter(part: PaperPart): PaperPart | PaperPart[] {
+  const rows = rowsOf(part.text).map(({ cells }) => {
+    const text = cells.map((cell) => cell.text.trim()).join(" ");
+    return { cells, text, timed: paperMoments(text, {}).some(({ time }) => time) };
+  });
+  const last = rows.map(({ timed }) => timed).lastIndexOf(true);
+  if (last < 0) return part;
+  const from = rows.findIndex(
+    ({ cells, text }, i) =>
+      i > last &&
+      cells.length <= 2 &&
+      opensOne(text) &&
+      (/^\s*\d+[.)]/.test(text) ||
+        !!tailOf(text) ||
+        /\s[-–—]\s/.test(text) ||
+        HOW_SENTENCE.test(rows[i + 1]?.text ?? "")),
+  );
+  if (from < 0) return part;
+  const of = (own: typeof rows, kind: PaperPart["kind"], heading: string): PaperPart => ({
+    kind,
+    heading,
+    text: { ...part.text, lines: own.flatMap(({ cells }) => cells) },
+  });
+  return [
+    of(rows.slice(0, from), "given", part.heading),
+    { ...of(rows.slice(from), "homeMedicines", ""), loose: true },
+  ];
+}
+
 /** A heading over medicines to take, and a column or a line that only a list to take from has. */
 const FOR_HOME = /\b(?:home|take|pharmacy|discharge|casa|tomar|farmacia|alta|egreso)\b/;
+const WHEN_COLUMN = /^(?:last|next|ultima|proxima)\b/;
+const FIRST_COLUMN = /^(?:first|start(?:ed)?|given|administered|primera|inicio|administrad[oa])\b/;
 const HOME_ONLY =
   /^(?:next (?:dose|due)|last (?:dose|given|taken)|frequency|how often|directions?|instructions?|how to take|sig|frecuencia|indicaciones|proxima dosis|ultima dosis)\b|\b(?:take|tome) (?:1|one|two|una?|\d)\b/;
 

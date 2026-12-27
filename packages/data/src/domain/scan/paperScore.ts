@@ -3,9 +3,8 @@ import type { FixturePaper } from "./papers.fixture";
 import type { ScanRow } from "./target";
 
 import { medicineKey } from "./drugMatch";
-import { dosesOf, homeMedicines } from "./paperMedicines";
+import { dosesOf } from "./paperMedicines";
 import { paperOf } from "./paperTarget";
-import { paperParts } from "./paperParts";
 import { level, scanTokens } from "./scanText";
 
 // How right a paper's medicines for home are read: four things a row (its name, its strength, its directions,
@@ -25,7 +24,9 @@ const said = (text: string | undefined) => scanTokens(text ?? "").join(" ");
 const tight = (text: string | undefined) => said(text).replace(/\s+/g, "");
 
 export const homeRows = (paper: FixturePaper, lists: PaperLists): ScanRow<PaperField>[] =>
-  homeMedicines(paperParts({ lines: level(paper.lines), barcodes: [] }), lists);
+  paperOf({ lines: level(paper.lines), barcodes: [] }, lists).rows.filter(
+    ({ reading }) => reading.values.part === "home",
+  );
 
 export function scoreHome(
   paper: FixturePaper,

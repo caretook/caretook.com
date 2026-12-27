@@ -431,6 +431,99 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
       { name: "Morphine", amount: "2 mg", doses: [], doubt: true },
     ],
   },
+  {
+    // What was given, the time first; then a numbered list for home under words in no larger print.
+    id: "ReachNumberedHome",
+    about: "emergency",
+    language: "en",
+    lines: paper([
+      [
+        title("Emergency Department Discharge Instructions"),
+        p("Patient: Wes Unreal", "Arrived: 08/21/2027", "Discharged: 08/21/2027"),
+        h("Medications given in the emergency department"),
+        t(
+          ["Time", "Medication", "Amount", "Route"],
+          ["08/21/2027 2:05 PM", "ketorolac", "15 mg", "IV"],
+          ["08/21/2027 2:10 PM", "ondansetron", "4 mg", "IV"],
+        ),
+        p(
+          "Take at home",
+          "1. Naproxen 500 mg - 1 tablet twice a day with food (NEW)",
+          "2. Pantoprazole 40 mg - 1 tablet every morning (NEW)",
+          "3. Lisinopril 10 mg - 1 tablet daily (HOLD)",
+        ),
+      ],
+    ]),
+    parts: [
+      "visit: Emergency Department Discharge Instructions",
+      "given: Medications given in the emergency department",
+      "homeMedicines: Take at home",
+    ],
+    home: [
+      { name: "Naproxen", strength: "500 mg", said: "new" },
+      { name: "Pantoprazole", strength: "40 mg", said: "new" },
+      { name: "Lisinopril", strength: "10 mg", said: "stop" },
+    ],
+    given: [
+      { name: "Ketorolac", amount: "15 mg", doses: ["2027-08-21T14:05"] },
+      { name: "Ondansetron", amount: "4 mg", doses: ["2027-08-21T14:10"] },
+    ],
+  },
+  {
+    // A table of the stay with a column of what became of each.
+    id: "ReachGivenStatus",
+    about: "discharge",
+    language: "en",
+    lines: paper([
+      [
+        title("Discharge Summary"),
+        p("Patient: Lena Notanyone", "Admitted: 06/01/2027", "Discharged: 06/04/2027"),
+        h("Medications you received during your stay"),
+        t(
+          ["Medication", "Dose", "Route", "Frequency", "First dose", "Last dose", "Status"],
+          [
+            "vancomycin",
+            "1 g",
+            "IV",
+            "every 12 hours",
+            "06/01/2027 9:00 PM",
+            "06/03/2027 9:00 AM",
+            "Stopped",
+          ],
+          [
+            "metoprolol",
+            "25 mg",
+            "by mouth",
+            "twice a day",
+            "06/02/2027 8:00 AM",
+            "06/04/2027 8:00 AM",
+            "Continue",
+          ],
+          ["morphine", "2 mg", "IV", "as needed", "", "", "Not given"],
+        ),
+        h("How often to take your medicines"),
+        t(
+          ["How often", "Last given", "Medicine and dose"],
+          ["twice a day", "06/04/2027 8:00 AM", "metoprolol 25 mg"],
+          ["at bedtime", "06/03/2027 9:00 PM", "atorvastatin 20 mg"],
+        ),
+      ],
+    ]),
+    parts: [
+      "visit: Discharge Summary",
+      "given: Medications you received during your stay",
+      "homeMedicines: How often to take your medicines",
+    ],
+    home: [
+      { name: "Metoprolol", strength: "25 mg", directions: "twice a day" },
+      { name: "Atorvastatin", strength: "20 mg", directions: "at bedtime" },
+    ],
+    given: [
+      { name: "Vancomycin", amount: "1 g", doses: ["2027-06-01T21:00", "2027-06-03T09:00"] },
+      { name: "Metoprolol", amount: "25 mg", doses: ["2027-06-02T08:00", "2027-06-04T08:00"] },
+    ],
+    stay: { from: "2027-06-01", to: "2027-06-04" },
+  },
 ];
 
 /** `PAPER_DRUGS` lacks these. */

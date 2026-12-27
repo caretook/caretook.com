@@ -123,13 +123,13 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   [
     "homeMedicines",
     new RegExp(
-      `^(?:(?:(?:discharge|home|current|active|updated|prior to admission|regular|usual|daily|other) )*${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
+      `^(?:(?:(?:discharge|home|current|active|updated|prior to admission|regular|usual|daily|other) )*${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|(?:what to )?take (?:at|when you (?:get|are)) home|(?:to|for) (?:take )?(?:at )?home|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
     ),
   ],
   [
     "homeMedicines",
     new RegExp(
-      `^(?:(?:lista de |plan de )?${MEDS_ES}(?: al alta| de alta| al egreso| para (?:tomar en )?(?:la )?casa| actuales| en casa)?|tratamiento (?:al|de) (?:egreso|alta)|tratamiento ambulatorio)$`,
+      `^(?:(?:lista de |plan de )?${MEDS_ES}(?: al alta| de alta| al egreso| para (?:tomar en )?(?:la )?casa| actuales| en casa)?|(?:para )?tomar en (?:la )?casa|tratamiento (?:al|de) (?:egreso|alta)|tratamiento ambulatorio)$`,
     ),
   ],
   [
@@ -312,7 +312,11 @@ export const isAbout = (heading: string) => ABOUT.test(foldHead(heading).replace
 /** The kind a set-off heading's words give it, or null. */
 const byWord = (text: string): Known | null => {
   const folded = asHeading(text.replace(/\([^)]*\)/g, " ")).replace(OWN, "take");
-  const kind = BY_WORD.find(([, words]) => words.test(folded))?.[0];
+  const kind =
+    BY_WORD.find(([, words]) => words.test(folded))?.[0] ??
+    (/^(?:to )?take (?:\w+ ){0,2}(?:at )?home$|^(?:para )?tomar (?:\w+ ){0,2}casa$/.test(folded)
+      ? ("homeMedicines" as const)
+      : undefined);
   if (!kind) return null;
   if (kind !== "homeMedicines") return kind === "given" && ABOUT.test(folded) ? null : { kind };
   if (ABOUT.test(folded)) return null;
@@ -392,7 +396,8 @@ function looksLikeHeading(row: Row, usual: number, capitals: boolean): boolean {
 function overMedicines(row: Row, next: Row | undefined): boolean {
   if (row.lines.length !== 1 || !next || !/^\p{Lu}/u.test(row.text)) return false;
   const words = row.text.trim().split(/\s+/);
-  if (words.length > 6 || /\p{N}|[.,;!?]$/u.test(row.text) || !byWord(row.text)) return false;
+  if (words.length > 6 || /\p{N}|[.,;!?]$/u.test(row.text)) return false;
+  if (!byWord(row.text) && !FOR_HOME.test(foldHead(row.text))) return false;
   return (!!next.placed && !!medicineTable(next.placed)) || DOSE.test(next.text);
 }
 
@@ -409,7 +414,7 @@ function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) 
   return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
 }
 
-const DOSE = new RegExp(`\\d[\\d.,/]*\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
+const DOSE = new RegExp(`\\d[\\d.,/]*(?:-\\d[\\d.,/]*)?\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
 /** How many rows under a medicine its own choices may start. */
 const CHOICES_UNDER = 3;
 /** What a choice says, as a line that opens with what to do says it (`LED` in paperMedicines.ts). */
