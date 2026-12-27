@@ -127,12 +127,12 @@ describe("a result with no unit read", () => {
 });
 
 describe("a line over a row that is no part of its name", () => {
-  it("a heading that holds the row's own name is its panel's", () => {
+  it("a heading that is the row's own name is its panel's", () => {
     expect(
       read(
         RANGED,
         "Zinc | 80 ug/dL | 60-120",
-        "Ferritin Level",
+        "FERRITIN",
         "Ferritin | 40 ng/mL | 15-150",
         "Iron",
         "Iron | 80 ug/dL | 60-170",
@@ -142,7 +142,9 @@ describe("a line over a row that is no part of its name", () => {
       "Ferritin | 40 | ng/mL | 15-150 |  | ticked",
       "Iron | 80 | ug/dL | 60-170 |  | ticked",
     ]);
-    // One that doesn't may be the name's start.
+    // More words may be the name's own, and other words its start.
+    for (const heading of ["Urine Creatinine", "Creatinine, Urine"])
+      expect(read(RANGED, heading, "Creatinine | 80 mg/dL | 20-300")[0], heading).toMatch(/unsure name$/);
     expect(read(RANGED, "Urine", "Creatinine | 80 mg/dL | 20-300")[0]).toMatch(/unsure name$/);
   });
 

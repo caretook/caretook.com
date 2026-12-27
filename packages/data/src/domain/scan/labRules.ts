@@ -1625,11 +1625,10 @@ const explains = (row: PageRow) =>
 /** A footnote's line by its star: it names nothing. */
 const STARRED = /^\s*\*/;
 /**
- * Whether words alone right over a row are its panel's heading: the row's own name whole, with or without more
- * words round it ("Zinc Serum" over "Zinc"). No start of that name, for the name is in it.
+ * Whether words alone beside a row say its name whole and nothing more: the heading of a panel of one test, or a
+ * small table's title. More words may be the name's own ("Urine Creatinine" over "Creatinine"): those ask.
  */
-const headsOwn = (heading: string, name: string) =>
-  !!foldHead(name) && ` ${foldHead(heading)} `.includes(` ${foldHead(name)} `);
+const saysOwn = (words: string, name: string) => !!foldHead(name) && foldHead(words) === foldHead(name);
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A range that is a bound to be over: what is measured there is an amount, never "None". */
@@ -4384,18 +4383,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (table) {
       const from = table;
       /**
-       * Words alone that hold the name of the row right under them, its heading, or that say the name of the row over
-       * them again, a small table's title: no end of the name over them.
+       * Words alone that say the name of the row right under them, its heading, or of the row over them again, a
+       * small table's title: no end of the name over them.
        */
       const heading =
-        (row.cells.length === 1 &&
-          last?.at === at - 1 &&
-          foldHead(row.text) === foldHead(last.row.cells[0]?.text ?? "")) ||
-        (row.cells.length === 1 &&
-          pageOf(at + 1) === pageOf(at) &&
-          (rows[at + 1]?.cells.length ?? 0) > 1 &&
-          !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)/.test(row.text) &&
-          headsOwn(row.text, rows[at + 1]!.cells[0]!.text));
+        row.cells.length === 1 &&
+        ((last?.at === at - 1 && saysOwn(row.text, last.row.cells[0]?.text ?? "")) ||
+          (pageOf(at + 1) === pageOf(at) &&
+            (rows[at + 1]?.cells.length ?? 0) > 1 &&
+            saysOwn(row.text, rows[at + 1]!.cells[0]!.text)));
       // On a later page than the header's, the columns are another page's: a row is read by them only where
       // each of its cells is what its column holds; any other is read by its own shape.
       const fit = pageOf(at) === tablePage || fits(row, from);
@@ -4486,7 +4482,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           at > 0 && wrapped !== at - 1 && !tables[at - 1] && !headed.has(at - 1) ? rows[at - 1]! : null;
         if (over && mayStart(over, row, from) && !tableRow(over, from).length)
           for (const under of found.slice(before)) {
-            if (headsOwn(over.text, under.reading.values.name ?? "")) continue;
+            if (saysOwn(over.text, under.reading.values.name ?? "")) continue;
             under.source = `${over.text}\n${under.source}`;
             doubtName(under);
           }
@@ -4948,14 +4944,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         // A footnote, a legend's line and a line that says the order of the dates explain; they name nothing.
         !explains(one) &&
         !STARRED.test(text) &&
-        // The row's own name over it heads its panel.
-        !(over && headsOwn(text, name)) &&
-        // The row's own name again under it is a small table's title: the name is whole.
-        !(!over && foldHead(text) === foldHead(name)) &&
+        // The row's own name over it heads its panel, and under it is a small table's title: the name is whole.
+        !saysOwn(text, name) &&
         // Nor does it end the name over it where it heads the row under it.
         !(
-          !over &&
-          found.some((below) => below.at === k + 1 && headsOwn(text, below.reading.values.name ?? ""))
+          !over && found.some((below) => below.at === k + 1 && saysOwn(text, below.reading.values.name ?? ""))
         ) &&
         // No number of its own (a name's "B12" is none) and no label with its value after a colon.
         !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)|:\s*\S/.test(text) &&
