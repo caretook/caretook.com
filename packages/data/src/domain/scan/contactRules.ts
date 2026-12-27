@@ -494,6 +494,17 @@ const isProvenUnit = (text: string) => {
     )
   );
 };
+/** Words of a note that a building's name never holds. */
+const IN_NOTE = /(?<!\p{L})(?:by|rear|look|same|free|call|calls|ring|walk|ask|closed|service)(?!\p{L})/u;
+/** Capital words of a building's or a suite's shape: maybe its own name ("Hayes Tower"), kept and asked about. */
+const isNamedUnit = (text: string) =>
+  isUnit(text) &&
+  !isDirections(text) &&
+  !IN_NOTE.test(fold(text)) &&
+  text
+    .trim()
+    .split(/\s+/)
+    .every((word) => isCapital(word) || word === "#" || SMALL.has(fold(word)));
 
 // ---------------------------------------------------------------------------
 // Labels, headings and the patient
@@ -2846,9 +2857,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         ((wasOpen || (card && address.length > 0)) && (isUnit(line) || isCityBare(line)))
       ) {
         addressOpen = wasOpen;
-        // Only what proves itself is the address's: of any other line nothing is taken, and the address is asked about.
+        // Only what proves itself is surely the address's. What may be a building's own name stays, and is asked
+        // about (`street`); of any other line nothing is taken, and the address is asked about.
         const isProven = isStreet(line) || isCity(line) || maybeStreet(line) || isCityBare(line);
-        if (isOnlyDirections(line) || !(isProven || isProvenUnit(line))) {
+        if (isOnlyDirections(line) || !(isProven || isProvenUnit(line) || isNamedUnit(line))) {
           unsureOf.add("address");
           unsure = true;
           return;

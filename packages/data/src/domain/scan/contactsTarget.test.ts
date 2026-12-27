@@ -2571,6 +2571,16 @@ describe("a value that only looks sure", () => {
       ]);
   });
 
+  it("keeps what may be a building's own name in the address, and asks about it", () => {
+    for (const line of ["Hayes Tower", "SMITH BUILDING", "Example Medical Plaza", "Suite ABC"])
+      expect(rowsOf(typed(...H, "47 Larch St", line, "Belfry, OH 45077", P))).toMatchObject([
+        {
+          reading: { values: { address: `47 Larch St\n${line}\nBelfry, OH 45077` }, unsure: ["address"] },
+          doubt: "unsure",
+        },
+      ]);
+  });
+
   it("keeps Washington, DC with no postcode, and asks about it", () => {
     for (const town of ["Washington, DC", "WASHINGTON, DC", "Washington, D.C."])
       for (const street of [["12 Placeholder St NW"], ["12 Placeholder St NW", "Suite 4"]])
