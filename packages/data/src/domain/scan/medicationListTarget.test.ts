@@ -1446,6 +1446,8 @@ describe("a line that gave no row and looks like a medicine", () => {
       "small white 25 mg",
       "la pastilla blanca 25 mg",
       "one blue pill 25 mg",
+      "one blue pill 25 mg at night",
+      "then one blue pill 25 mg at night",
       "una pastilla del corazón 25 mg",
     ])
       expect(under(line), line).toEqual([
@@ -1467,6 +1469,10 @@ describe("a line that gave no row and looks like a medicine", () => {
       "una pastilla 25 mg por la noche",
       "one tablet 20 mg at bedtime",
       "and one small 25 mg tablet at noon",
+      "then one small 25 mg tablet at noon",
+      "luego dos tabletas de 20 mg por la noche",
+      "la mitad de una tableta de 20 mg por la noche",
+      "half of a tablet 20 mg at bedtime",
       "in small sips 25 mg",
     ])
       expect(under(line), line).toEqual([[`take 1 tablet at bedtime ${line}`, "20 mg", "unsure"]]);
