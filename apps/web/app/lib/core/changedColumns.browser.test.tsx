@@ -57,7 +57,15 @@ describe("a medication edit", () => {
     expect((await updateMedication(d.db, med.id, { refillsLeft: 2, lastFilledOn: "2027-06-08" })).ok).toBe(
       true,
     );
-    expect(patched(await next())).toEqual(["last_filled_on", "refills_left", "updated_at"]);
+    // The refill's own line goes up beside it (a PUT of its change entry): the medication's write is the PATCH.
+    const refill = await next();
+    expect(refill.map((q) => `${q.op} ${q.type}`).sort()).toEqual(["PATCH medication", "PUT timeline_entry"]);
+    expect(JSON.stringify(onlyWrite(refill, "timeline_entry").details)).toContain("refilled");
+    expect(Object.keys(onlyWrite(refill, "medication")).sort()).toEqual([
+      "last_filled_on",
+      "refills_left",
+      "updated_at",
+    ]);
     const schedule: MedicationSchedule = { type: "scheduled", slots: [{ time: "09:00" }, { time: "20:00" }] };
     expect((await updateMedication(d.db, med.id, { schedule })).ok).toBe(true);
     expect(JSON.parse(onlyWrite(await next(), "medication").schedule as string)).toEqual(schedule);
