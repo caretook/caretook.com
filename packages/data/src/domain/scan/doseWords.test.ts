@@ -27,6 +27,16 @@ describe("directions made of known ways of saying a dose", () => {
     "Tome 1 cápsula a las 8",
     "Apply a thin layer twice daily",
     "1 tablet Monday, Wednesday and Friday",
+    "Take one (1) tablet by mouth once a day",
+    "Take 1 and 1/2 tablets daily",
+    "Swish 15 ml for 30 seconds and spit twice daily",
+    "1 tablet daily Monday through Friday",
+    "1 morning 1 afternoon 1 night",
+    "1 tablet every morning before breakfast and at bedtime",
+    "1 tablet in the evening with supper",
+    "Take 1 tablet every 6-8 hours, no more than 4 a day",
+    "8 tablets once a week",
+    "1 tableta con el estómago vacío",
   ])("%j leaves nothing", (directions) => {
     expect(left(directions)).toEqual([]);
   });
@@ -41,6 +51,33 @@ describe("directions made of known ways of saying a dose", () => {
     "1 tablet daily 20",
     "10 units at bedtime 14",
     "1 tableta diaria 5",
+    "take one (2) tablets daily",
+    "take 1 2 tablets daily",
+    "take 1 1/2 1 tablet daily",
+    "one two tablets daily",
+    "inject 10 12 units at bedtime",
+    "6 tablets daily weekly",
+    "1 tablet weekly daily",
+    "1 tablet every other day daily",
+    "1 tablet daily Monday",
+    "1 tablet every morning at bedtime",
+    "1 tablet with food without food",
+    "1 tablet for 5 days for 7 days",
+    "1 tablet every 68 hours",
+    "cada 812 horas",
+    "1 tablet 12 times daily",
+    "2-1 tablets daily",
+    "1 tablet once twice daily",
+    "1 tablet 2 puffs daily",
+    "1-20 tablets daily",
+    "100 tablets daily",
+    "1 tablet every hours",
+    "take tablet daily",
+    "1 tablet daily *",
+    "take ~1 tablet daily",
+    "1 more tablet daily",
+    "1 tablet daily next week",
+    "Antes 1 tableta al día",
   ])("%j leaves something", (directions) => {
     expect(left(directions)).not.toEqual([]);
   });
@@ -50,6 +87,7 @@ describe("a strength for each part of a medicine", () => {
   it.each([
     ["20 mg/40 mg", 1],
     ["20 mg 40 mg", 1],
+    ["05 mg", 1],
     ["10-20 mg", 1],
     ["5-160-25 mg", 2],
   ])("%j is more than %i", (strength, parts) => {
