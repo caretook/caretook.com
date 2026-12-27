@@ -1988,6 +1988,103 @@ describe("a value that only looks sure", () => {
       expect(row.reading.unsure).toEqual(["specialty"]);
   });
 
+  it.each([
+    "Comprehensive Dental Care",
+    "Pain-Free Dental Care",
+    "State-Of-The-Art Dental Care",
+    "Dental Implants & Veneers",
+    "Medical & Surgical Eye Care",
+    "Accepting New Dental Patients",
+    "Medicare & Medical Accepted",
+    "American Board of Dental Sleep Medicine",
+  ])("asks about what a practice offers, where its name may stand: %s", (line) => {
+    const [row] = rowsOf(typed("Mira Lark, DDS", "General Dentistry", line, P));
+    expect(row?.reading.unsure).toContain("placeName");
+  });
+
+  it("still knows a practice by a name of its own before what it offers", () => {
+    for (const placeName of ["Bright Harbor Dental Care", "Pacific Dental Care", "Lakeside Hospital"])
+      expect(one("Mira Lark, DDS", "General Dentistry", placeName, P)).toMatchObject([
+        { values: { placeName }, doubt: null },
+      ]);
+  });
+
+  it("reads a practice, what is done there and the name under them as one contact", () => {
+    expect(one("Lakeside Medical Group", "Internal Medicine & Pediatrics", "Mira Lark, MD", P)).toMatchObject(
+      [
+        {
+          values: {
+            name: "Mira Lark, MD",
+            specialty: "Internal Medicine & Pediatrics",
+            placeName: "Lakeside Medical Group",
+          },
+          doubt: null,
+        },
+      ],
+    );
+    expect(one("Lakeside Hospice", "& Palliative Care", "Mira Lark, MD", P)).toMatchObject([
+      { values: { name: "Mira Lark, MD", placeName: "Lakeside Hospice & Palliative Care" } },
+    ]);
+  });
+
+  it("tells the office's lines for patients, and its jobs, from the patient's own", () => {
+    expect(one(...H, `Patient Appointments: ${P}`, `Fax: ${F}`)).toMatchObject([
+      { values: { phone: P, phoneLabel: "Patient Appointments" }, doubt: null },
+    ]);
+    expect(one("Mira Lark, RN", "Patient Care Coordinator", P)).toMatchObject([
+      { values: { specialty: "Patient Care Coordinator", phone: P }, doubt: null },
+    ]);
+    expect(one("Patient Jane Example", `Patient Phone ${C}`, ...H, P)).toMatchObject([
+      { values: { name: "Mira Lark, MD", phone: P }, doubt: null },
+    ]);
+  });
+
+  it("takes a number's own label for no specialty and no practice", () => {
+    for (const label of ["Surgery Scheduling", "Hospice Office", "Pharmacist Line"]) {
+      const [row] = rowsOf(typed(...H, `${label} ${P}`));
+      expect(row?.reading).toMatchObject({
+        values: { specialty: "Cardiology", phone: P, phoneLabel: label },
+      });
+      expect(row?.reading.values.placeName).toBeUndefined();
+      expect(row?.reading.unsure).toEqual(["phone"]);
+    }
+    const list = rowsOf(typed(...H, P, "Paul Vale, MD", "Family Medicine", "Nurse Advice Line", C));
+    expect(list[1]).toMatchObject({ reading: { values: { specialty: "Family Medicine" } }, doubt: "unsure" });
+  });
+
+  it("leaves a certificate out where the specialty is said", () => {
+    for (const line of [
+      "Diplomate, American Board of Internal Medicine",
+      "Board Certified in Internal Medicine",
+    ])
+      expect(one(...H, line, P)).toMatchObject([{ values: { specialty: "Cardiology" }, doubt: null }]);
+  });
+
+  it("reads a name, its letters and a job with nothing between them", () => {
+    expect(one("Mira Lark RN Case Manager", P)).toMatchObject([
+      { values: { name: "Mira Lark RN", specialty: "Case Manager", phone: P }, doubt: null },
+    ]);
+  });
+
+  it("keeps further letters with the name, before a dash and a job", () => {
+    expect(one("Ruth Vale RN CWOCN - Wound Care Nurse", P)).toMatchObject([
+      { values: { name: "Ruth Vale RN CWOCN", specialty: "Wound Care Nurse" } },
+    ]);
+  });
+
+  it("reads a table that starts with what they do, and one whose Office is a number", () => {
+    const rows = [`Cardiologist\tMira Lark, MD\t${P}`, `Pediatric Dentistry\tPaul Vale, DDS\t${C}`];
+    for (const lines of [rows, ["Role\tName\tPhone", ...rows]])
+      expect(one(...lines)).toMatchObject([
+        { values: { name: "Mira Lark, MD", specialty: "Cardiologist", phone: P }, doubt: null },
+        { values: { name: "Paul Vale, DDS", specialty: "Pediatric Dentistry", phone: C }, doubt: null },
+      ]);
+    expect(one("Name\tOffice\tFax", `Mira Lark, MD\t${P}\t${F}`, `Paul Vale, MD\t${C}\t${F}`)).toMatchObject([
+      { values: { phone: P }, doubt: null },
+      { values: { phone: C }, doubt: null },
+    ]);
+  });
+
   it("takes no town and no practice for opening hours", () => {
     expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)[0]?.doubt).toBe("unsure");
     expect(one(...H, "Open Door Health Center", P)).toMatchObject([
