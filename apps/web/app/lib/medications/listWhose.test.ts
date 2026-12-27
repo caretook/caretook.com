@@ -7,7 +7,9 @@ import {
 } from "@caretook/data/domain";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { reviewRows, tickUpdate, updateHeldBy } from "../scan/reviewRows";
 import { listedNames, nameLists } from "./drugNames";
+import { sameMedication } from "./scannedMedications";
 
 // Whose the medicines on a list are, and a medicine the list itself says was stopped. Another person's rows never
 // tick by a "No" to the list's question. Read with the names the app has. Every page is made up.
@@ -207,5 +209,22 @@ describe("a medicine after the word that stops it", () => {
     const rows = read(asking, [...MINE, line, ...THEIRS]);
     expect(rows.map(nameOf)).toEqual(ALL);
     expect(rows[1]!.doubt).toBe("stopped");
+  });
+});
+
+describe("a medication the group has already, on a list held so", () => {
+  const rules = { name: "name" as const, isHere: () => "here" as const, same: sameMedication };
+  it.each([
+    [[...MINE, "For: John Example", ...THEIRS]],
+    [[...MINE, "My husband's medicines", ...THEIRS]],
+    [[...MINE, "Wrong patient", ...THEIRS]],
+  ])("is no more ticked as an update than as a new row: %j", (page) => {
+    const rows = reviewRows(read(asking, page), rules);
+    for (const row of rows) {
+      expect(row.ticked).toBe(false);
+      expect(updateHeldBy(row, rules, ["strength", "directions"])).not.toBeNull();
+      const tried = tickUpdate(rows, row.id, rules, ["strength", "directions"], "");
+      expect(tried.find(({ id }) => id === row.id)!.ticked).toBe(false);
+    }
   });
 });
