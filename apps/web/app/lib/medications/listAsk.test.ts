@@ -275,6 +275,46 @@ describe("a reason on a line of its own under its medicine", () => {
   });
 });
 
+describe("two pages labelled as two patients", () => {
+  it("are held by no question: a No says nothing of whose each row is", () => {
+    const rows = asking.readRows({
+      lines: [
+        ...["Patient: Pat Sample", ...DASHED.slice(0, 2)].map((text) => ({ text, page: 0 })),
+        ...["Patient: Sam Example", DASHED[2]!].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
+
+  const labelled = (first: string, second: string) =>
+    asking.readRows({
+      lines: [
+        ...[first, ...DASHED.slice(0, 2)].map((text) => ({ text, page: 0 })),
+        ...[second, DASHED[2]!].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+
+  it.each([
+    ["Patient: Sam Sample", "Patient: Sam Sample Jr"],
+    ["Patient: Ann Sample", "Patient: Mary Ann Sample"],
+    ["Patient: Sam Sample", "Patient: Ann Sample"],
+  ])("are two people where more than a letter differs: %s, %s", (first, second) => {
+    const rows = labelled(first, second);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
+
+  it("are one person where only a middle initial differs, so the question is asked", () => {
+    const rows = labelled("Patient: Sam Sample", "Patient: Sam J. Sample");
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toHaveLength(3);
+  });
+});
+
 describe("a list that gives no directions at all", () => {
   // A pill organizer's sheet: names and strengths. Without a title its rows tick; under one, a No ticks them.
   const ROWS = ["Carbidopa-Levodopa 25-100 mg", "Rasagiline 1 mg", "Quetiapine 25 mg", "Midodrine 5 mg"];
