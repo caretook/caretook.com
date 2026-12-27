@@ -9,7 +9,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`.
 2. **Every source** (camera, photo, PDF) **gives one thing,** `ScanText`: lines, each with its place when there is one, and barcodes.
 3. **The screen and the mark know no form:** `ScanScreen` (`components/scan/`) takes readers and their words, and hands back what was found; `ScannedMark` goes round any field.
-   - **The buttons are decided in one place** (`scanRow.ts`, drawn by `ScanFoot`; B-4373): one row, one primary, last at the bottom right, nothing shown that can't be used. Its `hold`, handed back, stops a flap. Rarer ways ("Paste text") stand over the row.
+   - **The buttons have one place** (`scanRow.ts`, drawn by `ScanFoot`): one row, one primary, last at the bottom right, no dead button. Its `hold`, handed back, stops a flap. Rarer ways ("Paste text") stand over the row.
 4. **Provenance is general** (`keepRead`): a value from a model is kept only when the text read holds it, whole, and it passes the field's own bar. What the rules read is never replaced.
 5. **A target is tested from saved made-up text** (`labels.fixture.ts`, `SCAN_LABELS`). Never write down anything from a real label.
 
