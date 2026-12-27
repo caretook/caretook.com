@@ -750,3 +750,42 @@ describe("a heading read into the directions over it", () => {
     expect(rows.map(({ doubt }) => !doubt)).toEqual([true, true]);
   });
 });
+
+describe("an allergy to one medicine asks about the others of its kind", () => {
+  const LIST = [
+    ["Losartan", "Losartan 50 mg - Take 1 tablet by mouth once daily"],
+    ["Tramadol", "Tramadol 50 mg - Take 1 tablet by mouth every 6 hours as needed"],
+    ["Penicillin V potassium", "Penicillin V potassium 500 mg - Take 1 tablet by mouth twice daily"],
+    ["Cephalexin", "Cephalexin 500 mg - Take 1 capsule by mouth twice daily"],
+    ["Benazepril", "Benazepril 10 mg - Take 1 tablet by mouth once daily"],
+    ["Naproxen", "Naproxen 500 mg - Take 1 tablet by mouth twice daily"],
+    ["Atorvastatin", "Atorvastatin 20 mg - Take 1 tablet by mouth every evening"],
+  ] as const;
+  const held = (page: string[]) =>
+    read(page)
+      .filter(({ doubt }) => doubt)
+      .map(({ reading }) => reading.values.name);
+  const lines = LIST.map(([, line]) => line);
+
+  it.each([
+    ["Codeine - rash", ["Tramadol"]],
+    ["Percocet - itching", ["Tramadol"]],
+    // One penicillin asks about the penicillins, not about every beta-lactam.
+    ["Amoxicillin - hives", ["Penicillin V potassium"]],
+    ["Lisinopril - cough", ["Benazepril"]],
+    ["Aspirin", ["Naproxen"]],
+    ["Simvastatin - muscle pain", ["Atorvastatin"]],
+    ["Azithromycin", []],
+    ["Latex", []],
+  ])("%j", (allergy, waiting) => {
+    expect(held([...lines, "Allergies", allergy])).toEqual(waiting);
+    expect(held([`Allergies: ${allergy}`, "Medications", ...lines])).toEqual(waiting);
+  });
+
+  it("shows the allergy with the row it holds", () => {
+    const row = read([...lines, "Allergies", "Codeine - rash"]).find(
+      ({ reading }) => reading.values.name === "Tramadol",
+    );
+    expect(row?.source).toContain("Codeine - rash");
+  });
+});

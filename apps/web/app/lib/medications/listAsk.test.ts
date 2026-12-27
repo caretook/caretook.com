@@ -742,7 +742,7 @@ describe("a plain allergies' part at the end of a list", () => {
     [["None known"]],
     [["Latex, sulfa"]],
     [["Sulfa (Sulfonamide Antibiotics)", "Reaction: hives"]],
-    [["Penicillins", "Shellfish - swelling of the lips", "Codeine - nausea"]],
+    [["Penicillins", "Shellfish - swelling of the lips", "Azithromycin - nausea"]],
   ])("costs no row its tick: %j", (lines) => {
     for (const target of [today, asking])
       for (const head of HEADS) {
