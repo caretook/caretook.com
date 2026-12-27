@@ -158,6 +158,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let quality: DataScannerViewController.QualityLevel = call.getBool("fast") == true ? .fast : .accurate
         let asked = Self.asked(by: call)
         Task { @MainActor in
+            let fail: @MainActor (String) -> Void = { why in
+                TrySteps.say("start failed \(why)")
+                call.resolve(["failed": why])
+            }
             self.turn += 1
             let mine = self.turn
             self.holding = false
@@ -165,20 +169,20 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.lightOut("start")
             self.forget()
             guard DataScannerViewController.isSupported, let host = self.host else {
-                return call.resolve(["failed": "unsupported"])
+                return fail("unsupported")
             }
             // Before anything is waited for: a `place` that comes meanwhile is the newer word, and stays.
             host.place(in: window)
             guard await AVCaptureDevice.requestAccess(for: .video) else {
                 let restricted = AVCaptureDevice.authorizationStatus(for: .video) == .restricted
-                return call.resolve(["failed": restricted ? "cameraRestricted" : "cameraDenied"])
+                return fail(restricted ? "cameraRestricted" : "cameraDenied")
             }
-            guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
+            guard mine == self.turn else { return fail("stopped") }
             // A still's own camera from the scan before (the phone was locked mid-shot): it ends first, or the
             // two would hold one camera.
             if let taking = self.taking {
                 _ = await Self.within(.seconds(2), else: false) { await taking.stop(); return true }
-                guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
+                guard mine == self.turn else { return fail("stopped") }
             }
 
             let languages = Self.languages(asked, DataScannerViewController.supportedTextRecognitionLanguages)
@@ -190,14 +194,16 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             } catch {
                 // A view only just added may not be ready: once more, a moment later.
                 try? await Task.sleep(for: .milliseconds(300))
-                guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
+                guard mine == self.turn else { return fail("stopped") }
                 do {
                     try scanner.startScanning()
                 } catch {
                     host.removeScanner()
-                    return call.resolve(["failed": Self.kind(of: error)])
+                    return fail(Self.kind(of: error))
                 }
             }
+            TrySteps.say("started runs=\(scanner.isScanning)")
+            self.mind(scanner, for: Self.firstSilence)
             // For a recording's header: nothing of what is read.
             var reader = Self.phone()
             reader["level"] = quality == .fast ? "fast" : "accurate"
@@ -284,7 +290,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             do {
                 try scanner.startScanning()
-                self.mind(scanner)
+                self.mind(scanner, for: Self.silence)
                 self.send()
             } catch {
                 self.host?.removeScanner()
@@ -320,13 +326,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// How long a scanner that was run again may say nothing before a fresh one takes its place, once: it may be
     /// dead without a word, and one with nothing in view loses nothing by it.
     private static let silence: Duration = .seconds(3)
+    /// The same for a scan's first start, which is slower to its first word: up to 6.4 seconds on a phone.
+    private static let firstSilence: Duration = .seconds(8)
 
-    @MainActor private func mind(_ scanner: DataScannerViewController) {
+    @MainActor private func mind(_ scanner: DataScannerViewController, for silence: Duration) {
         said += 1
         let heard = said
         let mine = turn
         Task { @MainActor in
-            try? await Task.sleep(for: Self.silence)
+            try? await Task.sleep(for: silence)
             guard mine == turn, said == heard, !holding, !shooting, self.scanner === scanner,
                 let host, host.scanner === scanner, let way
             else { return }
