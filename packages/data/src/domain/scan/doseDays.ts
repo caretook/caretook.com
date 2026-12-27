@@ -100,7 +100,7 @@ export function fightsWeekdays(directions: string): boolean {
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
   // Two parts of the day are two doses, and beside named days any more than one a day asks ("twice daily", "BID").
-  if (TIMES.filter((time) => time.test(said)).length > 1) return true;
+  if (timesSaid(said) > 1) return true;
   const daily = DAILY.test(said);
   const week = WEEKLY.exec(said);
   const count = week && (week[1] === undefined ? 1 : (COUNTED[week[1]] ?? Number(week[1])));
@@ -284,6 +284,23 @@ const TIMES: readonly RegExp[] = [
   /evening|dinner|supper|cena|(?:meals|(?:each|every) meal|comidas)(?!\p{L})|(?<![\p{L}])q?pm(?!\p{L})/u,
   /night|bedtime|noche|acostarse|dormir|(?<![\p{L}])q?hs(?!\p{L})/u,
 ];
+
+/** How many times of the day are said: hours of the clock, each its own, or parts of the day. */
+const timesSaid = (said: string) => {
+  const plain = said.replace(/(?<!\p{L})([ap])\. ?m(?!\p{L})\.?/gu, "$1m");
+  const hours = [...plain.matchAll(CLOCK)]
+    .filter(([whole, , minutes, half]) => minutes ?? half ?? /^a/.test(whole))
+    .map(([whole]) => whole.replace(/^(?:at|a las?) /, ""));
+  const parts = TIMES.filter((time) => time.test(plain.replace(CLOCK, partOfDay))).length;
+  const others = /(?<!\p{L})(?:waking|wake|rising|arising|work|levantarse|despertar|trabajo)(?!\p{L})/u.test(
+    plain,
+  );
+  return Math.max(
+    new Set(hours).size,
+    parts + Number(others),
+    /before and after|antes y despues/.test(plain) ? 2 : 0,
+  );
+};
 
 /**
  * Whether directions say more than one dose and don't prove whose time each is: "10 units at bedtime, 14 units at

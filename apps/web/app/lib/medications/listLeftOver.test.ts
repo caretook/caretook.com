@@ -642,6 +642,10 @@ describe("how often beside days of the week, or in brackets", () => {
     ["more than once a day", "cada 12 horas lunes, miercoles y viernes"],
     ["more than once a day", "3 times daily Monday-Friday"],
     ["two parts of the day", "in the morning and at bedtime on Monday, Wednesday and Friday"],
+    ["two hours of the clock", "3 times a week on Monday, Wednesday and Friday, at 8 am and 11 am"],
+    ["two hours of the clock", "at 8 a.m. and 8 p.m. Monday and Thursday"],
+    ["two hours of the clock", "at 9:00 and 21:00 on Monday, Wednesday and Friday"],
+    ["two parts of the day", "Mon, Wed, Fri on waking and at bedtime"],
     ["a limit", "up to 3 times a week Monday, Wednesday and Friday"],
     ["a loose number", "max 2, Monday, Wednesday and Friday"],
     ["other weeks and months", "Monday, Wednesday and Friday, first week of the month"],
@@ -663,6 +667,7 @@ describe("how often beside days of the week, or in brackets", () => {
     "on Monday, Wednesday and Friday for 7 days",
     "every Monday for 12 weeks",
     "at 8 am on Monday, Wednesday and Friday",
+    "in the morning at 8 a.m. on Monday, Wednesday and Friday",
     "in the morning with breakfast on Monday, Wednesday and Friday",
     "on Monday, Wednesday and Friday 1 hour before breakfast",
   ])("ticks: %j", (directions) => expect(ticks(directions)).toBe(true));
