@@ -19,3 +19,4 @@ export * from "./search";
 export * from "./sync";
 export * from "./timeline";
 export * from "./todos";
+export { PHONE_LABEL_WORDS } from "./providers/phoneLabelWords";

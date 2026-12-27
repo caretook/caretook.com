@@ -282,7 +282,7 @@ export const isWebsite = (value: string) => {
   }
 };
 
-const email = z
+export const providerEmailZSchema = z
   .string()
   .trim()
   .max(PROVIDER_LIMITS.email)
@@ -303,7 +303,7 @@ const providerFields = {
   name: z.string().trim().min(1, { error: "Enter a name" }).max(PROVIDER_LIMITS.name),
   specialty: optionalText(PROVIDER_LIMITS.specialty),
   phones: providerPhonesZSchema.default([]),
-  email,
+  email: providerEmailZSchema,
   address: optionalText(PROVIDER_LIMITS.address),
   website,
   hours,
