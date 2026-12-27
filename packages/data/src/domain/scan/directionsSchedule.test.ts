@@ -1,13 +1,14 @@
 import type { SchedulePass } from "./directionsSchedule";
 
 import { describe, expect, it } from "vitest";
-import { proposedSchedule, scheduleFrom } from "./directionsSchedule";
+import { proposedSchedule } from "./directionsSchedule";
 import { medicationListTarget } from "./medicationListTarget";
 import { medicationTarget } from "./medicationTarget";
 import { typed } from "./pages.fixture";
 
 const NOW = new Date("2026-12-23T18:00:00.000Z");
-const from = (text: string, passes: SchedulePass[] = []) => scheduleFrom(text, passes, NOW);
+const from = (text: string, passes: SchedulePass[] = []) =>
+  proposedSchedule(text, passes, NOW)?.schedule ?? null;
 const at = (...times: string[]) => ({ type: "scheduled", slots: times.map((time) => ({ time })) });
 const every = (everyMinutes: number) => ({
   type: "interval",
@@ -16,7 +17,7 @@ const every = (everyMinutes: number) => ({
   startsAt: NOW.toISOString(),
 });
 
-describe("scheduleFrom", () => {
+describe("proposedSchedule", () => {
   it.each([
     ["TAKE 1 TABLET BY MOUTH ONCE DAILY", at("08:00")],
     ["Take 1 tablet daily.", at("08:00")],
@@ -584,7 +585,7 @@ describe("a range of times a day", () => {
     "1 tablet one to two times daily",
     "1 tablet 1-3x daily",
   ])("proposes no times for %j", (directions) => {
-    expect(scheduleFrom(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
+    expect(proposedSchedule(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
   });
 });
 
