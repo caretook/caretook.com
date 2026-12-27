@@ -55,6 +55,12 @@ export const formatDate = (
   language = activeLanguage(),
 ) => dateFormat(language, style, { ...DATE_STYLES[style], timeZone }).format(new Date(at));
 
+/** Whether the reader writes the day before the month ("5/12" for December 5). */
+export const isDayFirst = (language = activeLanguage()) =>
+  dateFormat(language, "order", { day: "numeric", month: "numeric", timeZone: "UTC" })
+    .formatToParts(0)
+    .find(({ type }) => type === "day" || type === "month")?.type === "day";
+
 /** The shared words, in a given language: whichever is on screen, they go with the formats around them. */
 const words = (language: Language) => {
   const t = textOf(common);

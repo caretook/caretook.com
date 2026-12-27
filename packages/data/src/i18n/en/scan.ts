@@ -502,6 +502,8 @@ export const scan = defineNamespace("scan", {
     once: "Once, {{at}}",
     firstLast: "First {{first}}, last {{last}}",
     noTime: "No whole time was read. Set one, or leave it out.",
+    noDay: "The day is missing. Add it, or leave it out.",
+    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it out.",
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",

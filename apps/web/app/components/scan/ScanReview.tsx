@@ -74,6 +74,8 @@ export type ReviewField<Key extends string> = {
   doubt?: (values: Partial<Record<Key, string>>) => string;
   /** How a value is said on its line, when not as it is kept (a day, in the reader's order). One record's only. */
   say?: (value: string) => string;
+  /** How a long value stands in its box, when not as it is kept: typed so, it is taken as the same. */
+  typed?: (value: string) => string;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
@@ -2083,7 +2085,7 @@ function OpenRow<Key extends string>({
                         rows={1}
                         maxLength={field.maxLength}
                         enterKeyHint={last ? "done" : "next"}
-                        value={value}
+                        value={value === row.values[key] ? (field.typed?.(value) ?? value) : value}
                         onChange={(e) => onDraft(key, e.target.value)}
                         onKeyDown={keys}
                       />

@@ -219,13 +219,23 @@ describe("a paper's check", () => {
     // The day the paper was added on is the entry's alone: a dose never takes it.
     expect(given.dataset.scanRow).toBe("unticked");
     expect(given.textContent).not.toContain("Dec 14");
+    // The times were read: what is missing is their day, and the row says that.
+    expect(given.textContent).toContain("The day is missing");
     // Looked at and left without its days, it still logs nothing: it stays for a look.
     await done();
     expect(await ticked("Ketorolac", GIVEN)).toBe(false);
     const again = await row("Ketorolac", GIVEN);
     if (!document.querySelector("[data-scan-open]"))
       await userEvent.click(page.elementLocator(await found(() => again.querySelector("[data-scan-rest]"))));
-    await userEvent.fill(await box(), "12/13/2026 9:15 PM, 12/13/2026 11:15 PM");
+    // The box holds the times as the row says them, and takes a moment as its example writes one.
+    const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
+    expect(plain(document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value)).toBe(
+      "9:15 PM, 11:15 PM",
+    );
+    const said = plain(document.querySelector('[data-scan-open] [data-scan-said="times"]')?.textContent);
+    const example = /like (.*), or leave/.exec(said)?.[1];
+    expect(example).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} 9:15 PM$/);
+    await userEvent.fill(await box(), `Dec 13, 2026 9:15 PM, 12/13/2026 11:15 PM`);
     await done();
     await expect.poll(() => ticked("Ketorolac", GIVEN)).toBe(true);
     await save();

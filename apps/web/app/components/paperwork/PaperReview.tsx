@@ -25,7 +25,7 @@ import { Badge, Button, Field, toast } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
-import { formatDate, localTimeZone } from "~/lib/core/format";
+import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { acceptListed, sameMedication } from "~/lib/medications/scannedMedications";
@@ -64,6 +64,12 @@ const isGiven = ({ part }: CheckValues) => part === "given";
 const momentsOf = ({ times, first, last }: CheckValues) => [
   ...new Set(times ? times.split(/\s+/) : [first, last].filter((one) => one !== undefined)),
 ];
+
+/** Whether what is short of these moments is their day alone: every one has its time. */
+const isDayless = (values: CheckValues) => {
+  const short = momentsOf(values).filter((moment) => !isWholeMoment(moment));
+  return short.length > 0 && short.every((moment) => /^\d{2}:\d{2}$/.test(moment));
+};
 
 /** What the paper says of itself. A day still to come is a slip of the reading: no paper is dated ahead. */
 const headRead = ({ read }: PaperChecked, today: string) => {
@@ -177,6 +183,13 @@ export function PaperReview({
         : [undefined, moment];
     return [day && dayWord(day), time && clockText(time, words)].filter(Boolean).join(", ");
   };
+  /** The same with its year, as a person may type it into the box of times. */
+  const momentTyped = (moment: string) => {
+    const [day, time] = moment.includes("T") ? moment.split("T") : [undefined, undefined];
+    return day && time
+      ? `${formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC")} ${clockText(time, words)}`
+      : momentWord(moment);
+  };
   const formWord = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const draftOf = ({ values, unsure }: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
     readers.paperTarget.toDraft({ values, unsure: unsure.filter((key) => key !== "which") });
@@ -206,7 +219,10 @@ export function PaperReview({
     const moments = momentsOf(values);
     const whole = moments.filter(isWholeMoment);
     if (!whole.length || whole.length < moments.length)
-      return [t("paper.noTime"), [...moments.map(momentWord), values.every].filter(Boolean).join(" · ")]
+      return [
+        t(isDayless(values) ? "paper.noDay" : "paper.noTime"),
+        [...moments.map(momentWord), values.every].filter(Boolean).join(" · "),
+      ]
         .filter(Boolean)
         .join(" ");
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
@@ -442,7 +458,7 @@ export function PaperReview({
           label: t("paper.first"),
           input: "moment",
           say: momentWord,
-          doubt: () => t("paper.noTime"),
+          doubt: (values) => t(isDayless(values) ? "paper.noDay" : "paper.noTime"),
           shows: (values) => isGiven(values) && !values.times,
         },
         {
@@ -459,7 +475,11 @@ export function PaperReview({
           label: t("paper.times"),
           long: true,
           say: (value) => value.split(/\s+/).map(momentWord).join("; "),
-          doubt: () => t("paper.noTime"),
+          typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
+          doubt: (values) =>
+            isDayless(values)
+              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
+              : t("paper.noTime"),
           shows: (values) => isGiven(values) && !!values.times,
         },
       ]}
@@ -470,7 +490,7 @@ export function PaperReview({
             ? value.slice(0, MEDICATION_LIMITS.doseAmount)
             : key === "times"
               ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
-                momentsTyped(value, checked.read?.stay)
+                momentsTyped(value, checked.read?.stay, isDayFirst())
               : value
       }
       compact={{

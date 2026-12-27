@@ -514,6 +514,8 @@ export default {
       once: "Una vez, {{at}}",
       firstLast: "Primera {{first}}, última {{last}}",
       noTime: "No se leyó una hora completa. Ponla, o déjalo fuera.",
+      noDay: "Falta el día. Agrégalo, o déjalo fuera.",
+      noDayOpen: "Falta el día. Agrégalo a cada hora, como {{example}}, o déjalo fuera.",
       lastDose: "Última dosis antes de ir a casa",
       ontoHere: "Sus dosis van en {{name}}, que ya tienes.",
       tag: "En el hospital",

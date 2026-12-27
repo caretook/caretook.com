@@ -314,6 +314,10 @@ describe("medicines given during the stay", () => {
     expect(momentsTyped("2026-12-18T21:15 2026-12-19T06:00")).toBe("2026-12-18T21:15 2026-12-19T06:00");
     expect(momentsTyped("9:15 PM", { from: "2026-12-18", to: "2026-12-18" })).toBe("2026-12-18T21:15");
     expect(momentsTyped("9:15 PM")).toBe("21:15");
+    expect(momentsTyped("5/12/2026 9:15 PM")).toBe("2026-05-12T21:15");
+    expect(momentsTyped("5/12/2026 9:15 p. m., 18 dic 2026 11:15 p.\u00a0m.", undefined, true)).toBe(
+      "2026-12-05T21:15 2026-12-18T23:15",
+    );
   });
 
   it("never lends the time in one sentence to the medicine the next one names", () => {

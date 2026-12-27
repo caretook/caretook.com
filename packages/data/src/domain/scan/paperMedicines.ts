@@ -1644,13 +1644,13 @@ export function dosesOf({
 
 /**
  * Moments as a person types them ("12/18 9:15 PM, 12/19 6:00 AM"), as a row's `times` holds them. A time with no
- * day takes the day of a stay of one day.
+ * day takes the day of a stay of one day. `dayFirst`: the person writes 5/12 for December 5.
  */
-export const momentsTyped = (text: string, stay?: PaperStay): string =>
+export const momentsTyped = (text: string, stay?: PaperStay, dayFirst = false): string =>
   momentsOf(
     // As the row held them ("2026-12-18T21:15").
     text.replace(/(\d{4}-\d{2}-\d{2})T(?=\d{2}:\d{2})/g, "$1 "),
-    { ...(stay && { stay }), foreign: false },
+    { ...(stay && { stay }), foreign: dayFirst && "dayFirst" },
     stay?.from && stay.from === stay.to ? stay.from : undefined,
   )
     .map(momentText)
