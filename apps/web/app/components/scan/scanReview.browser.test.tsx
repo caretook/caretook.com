@@ -886,7 +886,7 @@ test("a warning on a row's name shows under it at rest and under its box while t
 // new, and ticked after seeing it.
 describe("a row that would update an entry the group has", () => {
   /** Golf is in the group, small: a row of another size would change it. */
-  const openUpdates = async (found: readonly ScanRow<Key>[]) => {
+  const openUpdates = async (found: readonly ScanRow<Key>[], more: { by?: Key[]; needs?: Key[] } = {}) => {
     const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
     save.mockResolvedValue({ ok: true });
     await render(
@@ -911,6 +911,7 @@ describe("a row that would update an entry the group has", () => {
           update: ({ id, values }, all) =>
             values.name === "Golf" && !all.some((other) => other.id !== id && other.values.name === "Golf")
               ? {
+                  ...more,
                   note: "Golf is here. This would change:",
                   changes:
                     values.size && values.size !== "small"
@@ -1006,6 +1007,24 @@ describe("a row that would update an entry the group has", () => {
     await page.getByRole("textbox", { name: "Name" }).fill("India");
     // No Done: the tap on the first row's tick keeps the box, which makes that row an update.
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, large" }));
+    await expect.element(tick()).not.toBeChecked();
+    await userEvent.click(tick());
+    await expect.element(tick()).toBeChecked();
+  });
+
+  test("a value that says which entry it is holds the tick too: in doubt, or missing where the entry has one", async () => {
+    // The name is what would change; the size says which Golf it is.
+    await openUpdates(
+      [
+        row("Golf", "large", { reading: { values: { name: "Golf", size: "large" }, unsure: ["size"] } }),
+        row("Hotel", "small"),
+      ],
+      { by: ["size"] },
+    );
+    await userEvent.click(tick());
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
     await expect.element(tick()).not.toBeChecked();
     await userEvent.click(tick());
     await expect.element(tick()).toBeChecked();
@@ -1149,6 +1168,49 @@ describe("the quick check of one record", () => {
     await expect.element(page.getByText("Hotel is here already")).toBeVisible();
     expect(write).not.toHaveBeenCalled();
     // Seen now, Update writes it.
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    await expect.poll(() => write.mock.calls).toHaveLength(1);
+  });
+
+  test("a value that says which record it is holds Update: in doubt, or not read where the record has one", async () => {
+    const write = vi.fn<() => Promise<ReviewSaved>>();
+    write.mockResolvedValue({ ok: true });
+    const update: ReviewOne<Wide>["update"] = () => ({
+      note: "Golf is here already",
+      line: "Compare, then update",
+      changes: [{ key: "size", label: "Size", text: "small → large", heard: "Size: was small, now large" }],
+      by: ["note"],
+      needs: ["note"],
+      label: "Update it",
+      addNew: "Add a second",
+      save: write,
+    });
+    // No note was read, and the record has one: its box opens, and nothing is written until it is looked at.
+    await openOne({ name: "Golf", size: "large" }, [], [], undefined, update);
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
+    expect(write).not.toHaveBeenCalled();
+    await userEvent.click(page.elementLocator(done));
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    await expect.poll(() => write.mock.calls).toHaveLength(1);
+  });
+
+  test("a note in doubt that says which record it is holds Update until it is looked at", async () => {
+    const write = vi.fn<() => Promise<ReviewSaved>>();
+    write.mockResolvedValue({ ok: true });
+    await openOne({ name: "Golf", size: "large", note: "kept dry" }, [], ["note"], undefined, () => ({
+      note: "Golf is here already",
+      line: "Compare, then update",
+      changes: [{ key: "size", label: "Size", text: "small → large", heard: "Size: was small, now large" }],
+      by: ["note"],
+      label: "Update it",
+      addNew: "Add a second",
+      save: write,
+    }));
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
+    expect(write).not.toHaveBeenCalled();
+    await userEvent.click(page.elementLocator(done));
     await userEvent.click(page.getByRole("button", { name: "Update it" }));
     await expect.poll(() => write.mock.calls).toHaveLength(1);
   });

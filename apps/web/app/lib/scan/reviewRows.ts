@@ -330,17 +330,21 @@ export const canTick = named;
 
 /**
  * What keeps a row from being ticked as an update, to be looked at first: its name or the first of the values
- * it would write (`writes`) that is still in doubt, its `lines` where they are, or its `page`'s doubt until the
- * person has looked at the row beside its printed line (Done); null when nothing does.
+ * that say which entry it is or that it would write (`writes`) that is still in doubt; the first of `needs`
+ * (a value the entry has and the row lacks) until the person has looked at the row (Done); its `lines` where
+ * they are; or its `page`'s doubt until that look. Null when nothing does.
  */
 export const updateHeldBy = <Key extends string>(
   row: ReviewRow<Key>,
   rules: ReviewRules<Key>,
   writes: readonly Key[],
+  needs: readonly Key[] = [],
 ): Key | "lines" | "page" | null => {
   const holds = holdsOf(row, rules);
   const value = [rules.name, ...writes].find((key) => holds.includes(`value:${key}`));
   if (value) return value;
+  const unread = row.checked ? undefined : needs.find((key) => !row.values[key]?.trim());
+  if (unread) return unread;
   if (holds.includes("lines")) return "lines";
   return holds.includes("page") && !row.checked ? "page" : null;
 };
@@ -357,12 +361,13 @@ export const tickUpdate = <Key extends string>(
   rules: ReviewRules<Key>,
   writes: readonly Key[],
   seen: string,
+  needs: readonly Key[] = [],
 ): ReviewRow<Key>[] =>
   rows.map((row) => {
     if (row.id !== id) return row;
     const { as: _as, own: _own, seen: _seen, ...rest } = row;
     const off = row.ticked && row.as === "update";
-    if (off || !named(row, rules) || updateHeldBy(row, rules, writes) !== null)
+    if (off || !named(row, rules) || updateHeldBy(row, rules, writes, needs) !== null)
       return { ...rest, ticked: false, ...(off && { unticked: true }) };
     return { ...rest, ticked: true, unticked: false, own: true as const, as: "update" as const, seen };
   });
@@ -396,14 +401,18 @@ export const standUpdate = <Key extends string>(
  * ticked row loses its tick unless that is exactly what its tick was given on (`seen`; none for a row ticked to
  * be added): one ticked as an update that says something else now, and one ticked to be added that has become
  * an update. So an update writes only what was seen and then ticked, and no edit turns one tick into the
- * other. A row ticked as new stays.
+ * other. Nor does an update keep its tick once something holds it again (`held`: a page's doubt brought back by
+ * an Undo). A row ticked as new stays.
  */
 export const settleUpdates = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
   said: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null,
+  held: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean = () => false,
 ): ReviewRow<Key>[] => {
   const stale = (row: ReviewRow<Key>) =>
-    (row.ticked || row.as === "update") && row.as !== "new" && said(row, rows) !== (row.seen ?? null);
+    (row.ticked || row.as === "update") &&
+    row.as !== "new" &&
+    (said(row, rows) !== (row.seen ?? null) || (row.as === "update" && held(row, rows)));
   if (!rows.some(stale)) return rows as ReviewRow<Key>[];
   return rows.map((row) => {
     if (!stale(row)) return row;

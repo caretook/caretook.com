@@ -129,6 +129,7 @@ describe("addScannedMedications with updates", () => {
     return {
       id: was.id,
       name: was.name,
+      strength: was.strength,
       patch: { strength: "20 mg", directions: "Take 1 tablet twice daily", schedule: TWICE },
       before: { strength: was.strength, directions: was.directions, schedule: was.schedule },
     };
@@ -178,6 +179,27 @@ describe("addScannedMedications with updates", () => {
     expect(await names(db)).toEqual(listBefore);
     expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", directions: "With food" });
     expect(await queued(db)).toEqual([]);
+    // Its strength or its name changed since, with an update that writes neither: it may be another medicine now.
+    const fresh = await update(db);
+    const directions = {
+      ...fresh,
+      patch: { directions: "Take 1 tablet twice daily" },
+      before: { directions: fresh.before.directions },
+    };
+    await db.powersync.execute("UPDATE medication SET strength = '40 mg' WHERE id = ?", [LISINOPRIL.id]);
+    expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    await db.powersync.execute("UPDATE medication SET strength = ?, name = 'Losartan' WHERE id = ?", [
+      fresh.strength,
+      LISINOPRIL.id,
+    ]);
+    expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ directions: "With food" });
   });
 
   test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {

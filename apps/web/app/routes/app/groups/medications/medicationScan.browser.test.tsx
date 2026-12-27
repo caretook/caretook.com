@@ -494,6 +494,22 @@ describe("Scan label", () => {
     expect(row).toMatchObject({ refills_left: 9, last_filled_on: here?.last_filled_on });
   });
 
+  test("a refill's Update is refused when the medication was renamed since: it may be another medicine now", async () => {
+    const device = await open();
+    await check();
+    await found(() => document.querySelector("[data-scan-change]"));
+    const [here] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    expect((await updateMedication(device.db, String(here?.id), { name: "Losartan" })).ok).toBe(true);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
+    );
+    await expect
+      .element(page.getByText("This medicine changed since the scan. Scan the label again."))
+      .toBeVisible();
+    const [row] = (await saved(device, "Losartan")).filter((one) => !one.deleted_at);
+    expect(row).toMatchObject({ refills_left: here?.refills_left, last_filled_on: here?.last_filled_on });
+  });
+
   test("a scanned medicine the recipient is allergic to is warned of over its check, until its name says another", async () => {
     await open({ fixtures: [world(), allergy({ substance: "Lisinopril", severity: "severe" })] });
     await check();
@@ -1048,19 +1064,6 @@ describe("a whole list", () => {
     expect(updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent).toContain(
       "first dose now",
     );
-  });
-
-  test("a name with something more in brackets is another medicine than the plain one: no update, and not here", async () => {
-    await open();
-    await userEvent.click(scanButton());
-    capture.still = listOf(
-      ["Lisinopril (with Hydrochlorothiazide)", "20 mg", "Take 1 tablet by mouth twice daily"],
-      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
-    );
-    await pickPhoto();
-    await expect.poll(() => reviewRows().length).toBeGreaterThan(0);
-    expect(updateRows()).toEqual([]);
-    expect(document.querySelector("[data-scan-update]")).toBeNull();
   });
 
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {

@@ -121,10 +121,8 @@ export function MedicationLabelCheck({
         update: (row) => {
           const refill = refillUpdate(checked(row), current, providers);
           if (!refill) return null;
-          const name = medicationTitle({
-            name: refill.name,
-            strength: current.find((one) => one.id === refill.id)?.strength ?? null,
-          });
+          const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
+          const name = medicationTitle({ name: refill.name, strength });
           const say = (field: RefillField, value: string) =>
             field === "lastFilledOn" ? sayDay(value) : value;
           return {
@@ -143,6 +141,8 @@ export function MedicationLabelCheck({
               };
             }),
             by: ["strength"],
+            // A label with no strength read, for a medicine that has one: looked at before it updates.
+            needs: strength ? ["strength"] : [],
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
@@ -155,6 +155,7 @@ export function MedicationLabelCheck({
                 !live ||
                 live.status !== "current" ||
                 live.name !== refill.name ||
+                (live.strength ?? null) !== strength ||
                 !holds(live, refill.before)
               )
                 return { failed: said("check.changedSince") };
@@ -167,7 +168,7 @@ export function MedicationLabelCheck({
                 key: `medication:${refill.id}`,
                 before: refill.before,
                 after: refill.patch,
-                write: (prior) => updateMedication(db, refill.id, prior),
+                write: (prior) => updateMedication(db, refill.id, prior, {}, true),
                 quiet: !!shown,
               });
               if (action) shown?.(action);

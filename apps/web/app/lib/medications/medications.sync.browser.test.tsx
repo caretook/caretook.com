@@ -1,7 +1,14 @@
 import type { MedicationRow, RecipientRow } from "./medications.sync";
 
-import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
+import {
+  doseSlotId,
+  FILL_UNDO_METADATA,
+  medicationChangeId,
+  PASS_REWRITE_METADATA,
+  toChangeTime,
+} from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
+import { queuedWrites } from "../../../test/database";
 import { openDevice } from "../../../test/device";
 import { medicationPass, newId } from "../../../test/fixtures";
 import {
@@ -209,6 +216,39 @@ describe("a writer's medication", () => {
       "stopped",
       "resumed",
     ]);
+  });
+
+  test("an Undo's write of a fill writes no refill line, whatever its values say, and goes up flagged", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    const kinds = async () => (await changes(db, id)).map((e) => e.change);
+    expect((await updateMedication(db, id, { lastFilledOn: "2026-11-20", refillsLeft: 0 })).ok).toBe(true);
+    // An older bottle's day, and more refills than before: no refill, so no line.
+    const base = await kinds();
+    expect((await updateMedication(db, id, { lastFilledOn: "2026-10-20", refillsLeft: 5 })).ok).toBe(true);
+    expect(await kinds()).toEqual(base);
+    // Its Undo sets a later day and fewer refills: a refill by its values, but nothing happened.
+    const undone = await updateMedication(
+      db,
+      id,
+      { lastFilledOn: "2026-11-20", refillsLeft: 0, directions: "Once a day, in the evening." },
+      {},
+      true,
+    );
+    expect(undone.ok).toBe(true);
+    expect(await row(db, id)).toMatchObject({ last_filled_on: "2026-11-20", refills_left: 0 });
+    // The directions it also put back are a change like any other, with no fill in it.
+    const after = await changes(db, id);
+    expect(after.map((e) => e.change)).toEqual([...base, "changed"]);
+    expect(after.at(-1)?.details.after).toEqual({ directions: "Once a day, in the evening." });
+    // The fill's own write says it is an Undo's, for the server; the rest goes as any edit.
+    const sent = (await queuedWrites(db)).filter((op) => op.type === "medication" && op.id === id);
+    const flagged = sent.filter((op) => op.metadata === FILL_UNDO_METADATA);
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0]?.data).toMatchObject({ last_filled_on: "2026-11-20", refills_left: 0 });
+    expect(flagged[0]?.data).not.toHaveProperty("directions");
+    expect(sent.at(-2)?.data).toMatchObject({ directions: "Once a day, in the evening." });
+    expect(sent.at(-2)?.metadata ?? null).toBeNull();
   });
 
   test("a refill writes its line, and a save that puts the fill back exactly takes the line with it; any other keeps it", async () => {

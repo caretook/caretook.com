@@ -113,6 +113,8 @@ export type ReviewUpdate<Key extends string> = {
   changes: readonly ReviewChange<Key>[];
   /** The values that say which record it is, beside the name: one in doubt holds Update as a changed one does. */
   by?: readonly Key[];
+  /** Of those, the ones the record has: a scan that lacks one is looked at before Update. */
+  needs?: readonly Key[];
   label: string;
   addNew: string;
   save: () => Promise<ReviewSaved>;
@@ -128,6 +130,10 @@ export type ReviewRowUpdate<Key extends string> = {
   name?: string;
   /** Which entry it is: a tick given for one is never another's. */
   id?: string;
+  /** The values that say which entry it is, beside the name: one in doubt holds the tick as a changed one does. */
+  by?: readonly Key[];
+  /** Of those, the ones the entry has: a row that lacks one is looked at before its tick. */
+  needs?: readonly Key[];
   changes: readonly ReviewChange<Key>[];
   after?: readonly string[];
 };
@@ -444,7 +450,16 @@ export function ScanReview<Key extends string>({
   // A row ticked as an update that says something else now, or nothing, and one ticked to be added that has
   // become an update (an edit, or what the group has since an earlier look), loses its tick, whatever changed
   // the rows: weighed as they are drawn, never after.
-  const settled = settleUpdates(rows, updateSaid);
+  /** The values a row's update goes by: what says which entry it is, and what it would write. */
+  const writesOf = (update: ReviewRowUpdate<Key>) => [
+    ...(update.by ?? []),
+    ...update.changes.map((change) => change.key),
+  ];
+  const updateHeld = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) => {
+    const update = rowUpdate(row, all);
+    return !!update && updateHeldBy(row, rules, writesOf(update), update.needs) !== null;
+  };
+  const settled = settleUpdates(rows, updateSaid, updateHeld);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
   const [stood] = useState(
@@ -778,7 +793,7 @@ export function ScanReview<Key extends string>({
     // An update is written only as the person saw it and then ticked it: where what the box held (or anything
     // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
     // is saved until Save is pressed again.
-    const weighed = settleUpdates(latest.current, updateSaid);
+    const weighed = settleUpdates(latest.current, updateSaid, updateHeld);
     const fell = updating.find((id) => !weighed.find((each) => each.id === id)?.ticked);
     if (fell !== undefined) {
       if (weighed !== latest.current) setRows(weighed);
@@ -824,6 +839,9 @@ export function ScanReview<Key extends string>({
         row.unsure.includes(key),
       );
     if (doubted) return openRow(row.id, doubted);
+    // So is a value the record has and the scan lacks: nothing says it is that record's.
+    const unread = row?.checked ? undefined : now.needs?.find((key) => !row?.values[key]?.trim());
+    if (row && unread) return openRow(row.id, unread);
     out.current = true;
     setSaving(true);
     setRefused(null);
@@ -903,12 +921,15 @@ export function ScanReview<Key extends string>({
             // Its tick updates the entry the group has. Its name or a value it would write that is in doubt
             // (or its lines, or its page) is looked at first: the row opens there, Done settles it, and the
             // person ticks.
-            const writes = update.changes.map((change) => change.key);
-            const held = now.ticked ? null : updateHeldBy(now, rules, writes);
+            const writes = writesOf(update);
+            const held = now.ticked ? null : updateHeldBy(now, rules, writes, update.needs);
             if (held)
-              return openRow(row.id, held === "lines" || held === "page" ? (writes[0] ?? rules.name) : held);
+              return openRow(
+                row.id,
+                held === "lines" || held === "page" ? (update.changes[0]?.key ?? rules.name) : held,
+              );
             const seen = updateSaid(now, latest.current) ?? "";
-            return setRows((all) => tickUpdate(all, row.id, rules, writes, seen));
+            return setRows((all) => tickUpdate(all, row.id, rules, writes, seen, update.needs));
           }
           // With nothing new, its tick is "Add as a new one".
           if (update && !now.ticked) return setRows((all) => tickNew(all, row.id, rules));
@@ -1592,7 +1613,8 @@ function ReviewItem<Key extends string>({
       ? updateHeldBy(
           row,
           rules,
-          listed.changes.map((change) => change.key),
+          [...(listed.by ?? []), ...listed.changes.map((change) => change.key)],
+          listed.needs,
         )
       : null;
   // So does a value in doubt that it wouldn't write: nothing of it is written, and the person is still told.

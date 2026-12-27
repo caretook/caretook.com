@@ -10,6 +10,7 @@ import type {
   MedicationStatus,
   MedicationUpdateInput,
   PassLike,
+  MedicationFillField,
 } from "@caretook/data/schema";
 import type { KeptSummary } from "@caretook/data/domain";
 import type { ActionResult, MadeBeside, Refusal } from "../core/api";
@@ -44,6 +45,7 @@ import {
   schedulePassIds,
   scheduleWithPasses,
   slotIdReach,
+  FILL_UNDO_METADATA,
   STARTED_MOVE_METADATA,
   takesRefillBack,
   MEDICATION_UNDO_ADD_METADATA,
@@ -551,6 +553,14 @@ const contentColumns = (content: MedicationContent) => ({
   type: content.type,
 });
 
+/** The fill's columns, by their field (`MEDICATION_FILL_FIELDS`). */
+const FILL_COLUMNS = {
+  lastFilledOn: "last_filled_on",
+  quantity: "quantity",
+  refillsLeft: "refills_left",
+  rxNumber: "rx_number",
+} as const satisfies Record<MedicationFillField, string>;
+
 /**
  * The timeline row for what a save did, or null when the timeline records
  * nothing for it (reason, providers). `now` is the medication's new
@@ -837,8 +847,10 @@ export const updateMedication = async (
   id: string,
   patch: MedicationUpdateInput,
   newWith: NewWithMedication = {},
+  /** An Undo's write, putting values back: whatever its fill says, it records no refill. */
+  undo = false,
 ): Promise<MedicationWriteResult> => {
-  const planned = await planMedicationUpdate(db, id, patch, newWith);
+  const planned = await planMedicationUpdate(db, id, patch, newWith, undefined, undo);
   if (!planned.ok) return planned;
   const { write } = planned;
   if (write) await db.drizzle.transaction(async (tx) => write(tx));
@@ -868,6 +880,7 @@ export const planMedicationUpdate = async (
   patch: MedicationUpdateInput,
   newWith: NewWithMedication = {},
   pass?: PendingPass,
+  undo = false,
 ): Promise<PlannedWrite> => {
   const existing = await liveMedication(db, id);
   if (!existing) return medicationMissing;
@@ -914,7 +927,13 @@ export const planMedicationUpdate = async (
   const takesBack = !!last && takesRefillBack(last.details, before, after);
   const undone =
     takesBack && last.details.change === "refilled" && (await mayChangeEntry(db, last)) ? last.id : null;
-  const entry = changeEntryRow(db.userId, existing, before, after, now, timeZone, takesBack);
+  // An Undo's own write records no fill either: values put back are no refill, whatever they say.
+  const entry = changeEntryRow(db.userId, existing, before, after, now, timeZone, takesBack || undo);
+  // Its fill goes up flagged, in a write of its own, so the server records none for it either.
+  const fill = undo ? Object.entries(FILL_COLUMNS).filter(([key]) => key in changed) : [];
+  const rest = fill.length
+    ? Object.fromEntries(Object.entries(changed).filter(([key]) => !(key in FILL_COLUMNS)))
+    : changed;
   // A new start day moves the "started" entry, from the add, as the server's update does.
   const startedAt =
     "startedOn" in changed && existing.createdAt
@@ -922,10 +941,23 @@ export const planMedicationUpdate = async (
       : null;
   const write = async (tx: SyncTx) => {
     await added.write(tx);
-    await tx
-      .update(medications)
-      .set({ ...changed, updatedAt: now, updatedBy: db.userId })
-      .where(eq(medications.id, id));
+    if (!fill.length || Object.keys(rest).length)
+      await tx
+        .update(medications)
+        .set({ ...rest, updatedAt: now, updatedBy: db.userId })
+        .where(eq(medications.id, id));
+    // `_metadata` is PowerSync's, outside the Drizzle table.
+    if (fill.length) {
+      const set = fill.map(
+        ([key, column]) =>
+          sql`${sql.identifier(column)} = ${(changed as Record<string, unknown>)[key] ?? null}`,
+      );
+      await tx.run(
+        sql`UPDATE ${medications} SET ${sql.join(set, sql`, `)}, updated_at = ${now},
+              updated_by = ${db.userId}, _metadata = ${FILL_UNDO_METADATA}
+            WHERE id = ${id}`,
+      );
+    }
     if (entry) await tx.insert(timelineEntries).values(entry);
     // After the medication's own write: the server reads the refill's line, still live, at that upload.
     if (undone)

@@ -175,6 +175,9 @@ export function MedicationListReview({
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
             name,
             id: update.id,
+            // The strength says which medicine it is: in doubt, or unread where the group's has one, it holds.
+            by: ["strength"],
+            needs: update.strength ? ["strength"] : [],
             changes: update.changes.map((change) => {
               const [what, was, now] =
                 change.field === "schedule"
@@ -246,7 +249,14 @@ export function MedicationListReview({
           const update = updateOf(row, all);
           // Never added in its place: a row ticked as an update writes one or nothing.
           if (!update?.changes.length) return { failed: said("list.changedSince"), row: at };
-          updates.push({ at, id: update.id, name: update.name, patch: update.patch, before: update.before });
+          updates.push({
+            at,
+            id: update.id,
+            name: update.name,
+            strength: update.strength,
+            patch: update.patch,
+            before: update.before,
+          });
         }
         const saved = await addScannedMedications(
           getSync(),

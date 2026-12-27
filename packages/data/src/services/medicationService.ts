@@ -74,7 +74,11 @@ const badPharmacy = () =>
  *   wrote locally and the one written here get the same derived id.
  * - Without one (an API caller), it's now.
  */
-export type MedicationWriteOptions = { changedAt?: string | null };
+export type MedicationWriteOptions = {
+  changedAt?: string | null;
+  /** The save is an Undo putting a fill back (`FILL_UNDO_METADATA`): it records no refill. */
+  fillUndo?: boolean;
+};
 
 /**
  * A create's or an edit's options: `via` (server only, never from a device)
@@ -212,6 +216,7 @@ const writeChange = async (
     changedAt,
     timeZone,
     via,
+    fillUndo,
   }: {
     before: MedicationContent | null;
     after: Medication;
@@ -219,13 +224,16 @@ const writeChange = async (
     changedAt: ChangeTimes;
     timeZone: string;
     via?: string | null;
+    fillUndo?: boolean;
   },
 ) => {
   // A save that takes the last refill back records no fill, as on the device that made it.
   const last = before ? await timelineEntryModel.lastMedicationRefill(after.id, tx) : null;
   if (isError(last)) return last;
   const lastChange = medicationChangeDetailsZSchema.safeParse(last);
-  const takesBack = !!before && lastChange.success && takesRefillBack(lastChange.data, before, after);
+  // Nor does an Undo's own write of a fill: values put back are no refill.
+  const takesBack =
+    !!fillUndo || (!!before && lastChange.success && takesRefillBack(lastChange.data, before, after));
   const change = medicationChange(before, after, takesBack);
   if (!change) return null;
 
@@ -411,6 +419,7 @@ export const update = (
       changedAt: changeTimeOf(opts),
       timeZone: recipient?.timeZone ?? "UTC",
       via: opts.via,
+      fillUndo: opts.fillUndo,
     });
     if (isError(change)) return change;
 

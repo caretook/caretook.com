@@ -611,6 +611,12 @@ export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed", "
 export const STARTED_MOVE_METADATA = "medication:startedMove";
 
 /**
+ * The upload's flag on an Undo's write of a medication's fill (`_metadata` on that PATCH): putting values back
+ * is no refill, whatever they say, so neither the device nor `medicationService.update` records one for it.
+ */
+export const FILL_UNDO_METADATA = "medication:fillUndo";
+
+/**
  * The upload's flag on an Undo of adding several medications at once (the
  * device's `_metadata` on each delete, and on the delete of each one's
  * "started" entry): a medication someone has changed or used since it was

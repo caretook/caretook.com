@@ -517,6 +517,16 @@ describe("a row the group has, ticked as an update or as a new one", () => {
       RULES,
     );
     expect(updateHeldBy(name[0]!, RULES, WRITES)).toBe("name");
+    // A value that says which entry it is, in doubt, holds it as one it would write does; so does one the
+    // entry has and the row lacks, until the row is looked at.
+    expect(updateHeldBy(unsure[0]!, RULES, WRITES)).toBe("strength");
+    const bare = reviewRows(
+      [{ reading: { values: { name: "Aspirin" }, unsure: [] }, source: "Aspirin" }],
+      RULES,
+    );
+    expect(updateHeldBy(bare[0]!, RULES, [], WRITES)).toBe("strength");
+    expect(tickUpdate(bare, 0, RULES, [], SEEN, WRITES)[0]?.ticked).toBe(false);
+    expect(updateHeldBy(doneRow(bare, 0, RULES)[0]!, RULES, [], WRITES)).toBeNull();
     // A page in doubt holds it until the person has looked at the row.
     const page = reviewRows([row("Aspirin", "325 mg", { doubt: "page" })], RULES);
     expect(updateHeldBy(page[0]!, RULES, WRITES)).toBe("page");
@@ -545,6 +555,15 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     expect(settleUpdates(added, () => null)).toBe(added);
     expect(settleUpdates(added, said)[0]).toMatchObject({ ticked: false });
     expect(settleUpdates(added, () => "")[0]).toMatchObject({ ticked: false });
+    // Held again after its tick (a page's doubt brought back by an Undo): the tick is given anew.
+    expect(settleUpdates(ticked, said, () => true)[0]).toMatchObject({ ticked: false });
+    expect(
+      settleUpdates(
+        added,
+        () => null,
+        () => true,
+      ),
+    ).toBe(added);
     // Renamed to a medicine the group hasn't: an edit ticks such a row, but not one that was an update.
     const renamed = settleUpdates(editRow(ticked, 0, "name", "Warfarin", RULES), said);
     expect(renamed[0]).toMatchObject({ ticked: false, here: false });

@@ -29,6 +29,8 @@ type ListedPatch = Pick<MedicationUpdateInput, "strength" | "directions"> & { sc
 export type ListedUpdate = {
   id: string;
   name: string;
+  /** The medication's strength as the row was weighed against it: changed since, nothing is written. */
+  strength: string | null;
   /** Empty: the page says nothing new. */
   changes: ListedChange[];
   /** What Update writes. */
@@ -103,6 +105,7 @@ export function listedUpdate(
   return {
     id: match.id,
     name: match.name,
+    strength: match.strength,
     changes,
     patch,
     before,

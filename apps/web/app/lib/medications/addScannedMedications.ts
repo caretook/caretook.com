@@ -24,7 +24,14 @@ type ScannedPatch = Pick<MedicationUpdateInput, "strength" | "directions"> & {
  * A list's row as an update of a medication the group has (`listedUpdate`): what it writes, and the same keys'
  * values as the review showed them, for the check before the save and for Undo.
  */
-export type ScannedUpdate = { id: string; name: string; patch: ScannedPatch; before: ScannedPatch };
+/** `strength`: the medication's as the row showed it, whether or not the update writes one. */
+export type ScannedUpdate = {
+  id: string;
+  name: string;
+  strength: string | null;
+  patch: ScannedPatch;
+  before: ScannedPatch;
+};
 
 /** `row`: which of the inputs was refused; `update`: which of the updates. `updated`: the medications updated. */
 export type ScannedWriteResult =
@@ -78,7 +85,7 @@ export async function addScannedMedications(
   updates: readonly ScannedUpdate[] = [],
 ): Promise<ScannedWriteResult> {
   const t = textOf(scan);
-  for (const [update, { id, name, before }] of updates.entries()) {
+  for (const [update, { id, name, strength, before }] of updates.entries()) {
     const medication = await liveMedication(db, id);
     const twice = updates.findIndex((one) => one.id === id) !== update;
     // Renamed since, it may be another medicine: its name is the one the row showed, or nothing is written.
@@ -86,6 +93,7 @@ export async function addScannedMedications(
       !medication ||
       medication.status !== "current" ||
       medication.name !== name ||
+      (medication.strength ?? null) !== strength ||
       !holds(medication, before);
     if (twice || changed) return { ...refuse(t("list.changedSince")), update };
   }
