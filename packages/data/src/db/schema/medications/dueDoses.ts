@@ -400,7 +400,6 @@ const lastNightSlot = (
  * slot of a plain dose (Jot's, the connector's). Null when a dose far from this
  * one answered it already: this one is a dose of its own, never a repeat of
  * that one, and stays unnamed (the engine still counts it as last night's extra).
- * Null too when its Med time moved to an hour that is today's: its id would be.
  */
 export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
   const ms = at.getTime();
@@ -414,10 +413,7 @@ export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date):
   const hit = lastNightSlot(own, { isOffClock }, ms, due.windowMinutes, due.timeZone);
   const slot = hit && slots[own.indexOf(hit)];
   if (!slot) return null;
-  if (slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE) return null;
-  const today = dayInZone(at, due.timeZone);
-  const moved = slot.passId && slots.find((s) => s.passId === slot.passId && s.day === today);
-  return moved && !isForNightBefore(ms, moved.time, due.timeZone) ? null : slot;
+  return slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE ? null : slot;
 };
 
 /**

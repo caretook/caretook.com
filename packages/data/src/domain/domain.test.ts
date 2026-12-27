@@ -424,6 +424,7 @@ const DOMAIN_EXPORTS = [
   "shortDay",
   "showsName",
   "siblingOrder",
+  "slotDayInReach",
   "sniffType",
   "snippetIfHidden",
   "sortConditions",

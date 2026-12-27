@@ -471,7 +471,7 @@ describe("plannedSlotId (the device's dose ids)", () => {
       const id = doseSlotId(MEDICATION_ID, "2026-11-16", PASS, "given");
       expect(inPass(clock, {})).toBe(id);
       expect(inPass(clock, { slotAt: "2026-11-17T07:30:00.000Z" })).toBe(id);
-      // Its time now places the day, not the one the dose names.
+      // A time that places it nowhere: the Med time's own does.
       expect(inPass(clock, { scheduledFor: "08:00" })).toBe(id);
     });
   });

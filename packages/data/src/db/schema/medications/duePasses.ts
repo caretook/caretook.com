@@ -5,7 +5,12 @@ import type { PassLike, PassTiming } from "./medicationPass";
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
-import { doseSlotDay, isForNightBefore, SLOT_REACH_MINUTES } from "../../../domain/medications/slotDay";
+import {
+  doseSlotDay,
+  isForNightBefore,
+  slotDayInReach,
+  SLOT_REACH_MINUTES,
+} from "../../../domain/medications/slotDay";
 import { doseWarnings, dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
 import { hasNoSlot, isIntervalTiming, slotAmount } from "./medication";
@@ -262,7 +267,7 @@ export const doseSlotIdFor = (
   }: {
     /** The recipient's zone. */
     timeZone: string;
-    /** The time its pass falls at now, when it names a live pass. */
+    /** The time its pass falls at now, when it names a live pass: places a dose whose own time doesn't. */
     passTime?: string | null;
     windowMinutes?: number;
     /** An interval dose's (`slotIdReach`): keyed by its instance's moment, not its day and time. */
@@ -299,10 +304,19 @@ export const doseSlotIdFor = (
   }
   const slotKey = dose.passId || dose.scheduledFor;
   if (!slotKey) return null;
-  const time = (dose.passId && passTime) || dose.scheduledFor;
-  const day = time
-    ? doseSlotDay({ occurredAt: dose.occurredAt, time, timeZone, windowMinutes })
-    : dayInZone(new Date(dose.occurredAt), timeZone);
+  const { occurredAt } = dose;
+  const now = (dose.passId && passTime) || null;
+  const time = dose.scheduledFor || now;
+  const near = (t: string) => slotDayInReach({ occurredAt, time: t, timeZone, windowMinutes });
+  // As the engine reads it: its own time first, so last night's dose keeps its
+  // day when its Med time moves; one that reaches none goes by the time now.
+  const isPlaced =
+    !!time && (!!near(time) || isForNightBefore(new Date(occurredAt).getTime(), time, timeZone));
+  const day =
+    (!isPlaced && now && near(now)) ||
+    (time
+      ? doseSlotDay({ occurredAt, time, timeZone, windowMinutes })
+      : dayInZone(new Date(occurredAt), timeZone));
   return doseSlotId(dose.medicationId, day, slotKey, dose.status);
 };
 
