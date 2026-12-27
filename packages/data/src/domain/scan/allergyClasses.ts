@@ -57,6 +57,10 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
   ],
 ];
 
+/** A line with a denial of an allergy anywhere in it: with none, every kind it names holds. */
+const NONE =
+  /\b(?:no|denies|without)\b.*\b(?:allerg\w*|reactions?|intoleranc\w*)\b|\bdenies\b|\b(?:sin|niega|ninguna?)\b.*\b(?:alergi\w*|reaccion\w*|intoleranci\w*)\b|\bniega\b/;
+
 /** Where a denial ends: a mark, or a word that takes something out of it ("No known allergies except statins"). */
 const CLAUSE = /[;,.()[\]]|\s[-–—/]\s|\b(?:but|except|other than|besides|excepto|salvo|pero|menos)\b/;
 /** The noun only: "no penicilina alérgico" is a "no" to something else, then an allergy. */
@@ -91,12 +95,15 @@ const isDenied = (before: string, after: string, next: string) => {
 
 /** The medicines of every kind a line under allergies names, or none ("statins", "PCN", "ACE inhibitors"). */
 export function allergyClassMembers(line: string): ReadonlySet<string> {
-  const clauses = foldSearchText(line).split(CLAUSE);
+  const said = foldSearchText(line);
+  const none = NONE.test(said);
+  const clauses = none ? said.split(CLAUSE) : [said];
   const named = KINDS.filter(([kind]) =>
     clauses.some((clause, at) =>
       [...clause.matchAll(new RegExp(kind.source, "g"))].some(
-        ({ 0: said, index }) =>
-          !isDenied(clause.slice(0, index), clause.slice(index + said.length), clauses[at + 1] ?? ""),
+        ({ 0: name, index }) =>
+          !none ||
+          !isDenied(clause.slice(0, index), clause.slice(index + name.length), clauses[at + 1] ?? ""),
       ),
     ),
   );

@@ -50,6 +50,13 @@ describe("the kinds of medicine a line under allergies names", () => {
     ["No known drug allergies / penicillin - rash", "amoxicillin"],
     ["No known allergies penicillin rash", "amoxicillin"],
     ["Sin alergias / penicilina: ronchas", "amoxicillin"],
+    ["No penicilina alergia", "amoxicillin"],
+    ["NO AINES ALERGIA", "ibuprofen"],
+    ["No penicilina alergia a penicilina", "amoxicillin"],
+    ["No penicilina alergia a sulfas", "amoxicillin"],
+    ["No alergia a penicilina? Sí", "amoxicillin"],
+    ["No alergia a penicilina antes, ahora ronchas", "amoxicillin"],
+    ["No penicillin sensitivity rash", "amoxicillin"],
   ])("%j still names a kind", (line, member) => {
     expect(allergyClassMembers(line)).toContain(member);
   });
