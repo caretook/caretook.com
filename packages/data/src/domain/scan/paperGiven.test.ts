@@ -430,6 +430,18 @@ describe("medicines given during the stay", () => {
       expect(read(one, line)).toEqual([[false, ["2026-12-18T09:00"]]]);
     });
 
+    it.each([
+      ["ceftriaxone 25 mg 12/18/2026 0900 25 mg, 2100 25 mg"],
+      ["ceftriaxone 2 g IV 12/18/2026 0900 2 g 1400 2 g 2100"],
+      ["ceftriaxone 1 g IV given 12/18/2026 0900 1 g 2100"],
+      ["ceftriaxone 1 g IV 12/18/2026 0900 every 12 hours 2100"],
+      ["ceftriaxone 1 g IV 12/18/2026 0900/2100"],
+    ])("counts the times as printed, whatever stands between them: %s", (line) => {
+      const rows = read(line);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]![0]).toBe(false);
+    });
+
     it("takes the first and the last with nothing between them", () => {
       expect(read("ceftriaxone 2 g IV first 12/18/2026 0900 last 12/19/2026 2100")).toEqual([
         [true, ["2026-12-18T09:00", "2026-12-19T21:00"]],

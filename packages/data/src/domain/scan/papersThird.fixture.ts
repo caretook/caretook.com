@@ -711,7 +711,7 @@ export const PAPERS_THIRD: readonly FixturePaper[] = [
           "2027-02-24T08:00",
         ],
       },
-      { name: "Amlodipine", amount: "10 mg", doses: ["2027-02-22T08:00", "2027-02-24T08:00"] },
+      { name: "Amlodipine", amount: "10 mg", doses: ["2027-02-22T08:00", "2027-02-24T08:00"], doubt: true },
       {
         name: "Acetaminophen",
         amount: "1,000 mg",
@@ -730,7 +730,7 @@ export const PAPERS_THIRD: readonly FixturePaper[] = [
         amount: "5 mg",
         doses: ["2027-02-22T03:43", "2027-02-22T21:17", "2027-02-23T21:17"],
       },
-      { name: "Senna", amount: "17.2 mg", doses: ["2027-02-22T20:00"] },
+      { name: "Senna", amount: "17.2 mg", doses: ["2027-02-22T20:00"], doubt: true },
       {
         name: "Polyethylene glycol",
         amount: "17 g",

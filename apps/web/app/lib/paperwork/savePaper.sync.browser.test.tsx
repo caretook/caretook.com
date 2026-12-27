@@ -2,7 +2,7 @@ import type { GroupRole } from "../../../test/fixtures";
 import type { PaperPlan } from "./paperPlan";
 
 import { medicationUndoAddMetadata, recordTagId, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { TEST_USER } from "../../../test/fixtures";
 import {
@@ -473,6 +473,24 @@ describe("undoPaper", () => {
     expect(await medication(db, ACETAMINOPHEN.id)).toMatchObject({ strength: "325 mg" });
     // The stop nobody touched is still put back.
     expect(await medication(db, LISINOPRIL.id)).toMatchObject({ status: "current" });
+  });
+
+  test("leaves a change that lands while the Undo is on its way", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    // Synced down after the Undo looked, and before it writes.
+    const write = db.drizzle.transaction.bind(db.drizzle);
+    vi.spyOn(db.drizzle, "transaction").mockImplementation(async (...args) => {
+      await db.powersync.execute("UPDATE medication SET strength = '325 mg' WHERE id = ?", [
+        ACETAMINOPHEN.id,
+      ]);
+      return write(...args);
+    });
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({
+      ok: true,
+      stays: { medications: ["Acetaminophen"] },
+    });
+    expect(await medication(db, ACETAMINOPHEN.id)).toMatchObject({ strength: "325 mg" });
   });
 
   test("keeps a tag the group already had", async () => {

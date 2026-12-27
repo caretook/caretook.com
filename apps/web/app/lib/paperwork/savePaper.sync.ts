@@ -32,7 +32,6 @@ import {
   removeDoses,
   removeMedications,
   toMedication,
-  updateMedication,
 } from "../medications/medications.sync";
 import { errorText } from "../i18n/errorText";
 import { takeBackBeside } from "../medications/takeBackBeside.sync";
@@ -447,11 +446,23 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   for (const { id, prior, wrote } of saved.changes) {
     const now = await liveMedication(db, groupId, id);
     if (!now) continue;
-    const asWritten = Object.keys(prior).every((key) =>
-      sameValue((now as Record<string, unknown>)[key], (wrote as Record<string, unknown>)[key]),
-    );
-    const back = asWritten ? await updateMedication(db, id, prior) : null;
-    if (!back?.ok) left.push(now.name);
+    const planned = await planMedicationUpdate(db, id, prior);
+    // Judged on the row the write goes over: an edit that a sync brought in meanwhile is somebody's, and stays.
+    const back =
+      planned.ok &&
+      (await db.drizzle.transaction(async (tx) => {
+        const [row] = await readIn<MedicationRow>(tx, medicationQuery(id));
+        const stored = row ? toMedication(row) : null;
+        const asWritten =
+          !!stored &&
+          !stored.deletedAt &&
+          Object.keys(prior).every((key) =>
+            sameValue((stored as Record<string, unknown>)[key], (wrote as Record<string, unknown>)[key]),
+          );
+        if (asWritten) await planned.write?.(tx);
+        return asWritten;
+      }));
+    if (!back) left.push(now.name);
   }
 
   const fresh = saved.medications.map((one) => one.id);

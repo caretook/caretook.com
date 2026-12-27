@@ -43,6 +43,7 @@ import {
 import {
   isBareTime,
   isWholeMoment,
+  clockTimes,
   momentsAndRest,
   momentText,
   paperMoment,
@@ -1649,6 +1650,9 @@ const againTimed = (text: string) =>
     // Two times in what is of later ("peak 1000 2100"): one of them may be the next dose.
     return timed.length > 1 || (MAY_BE_GIVEN.test(folded) && timed.some(({ day }) => day || !later));
   });
+/** The moments with a time a record holds so far. */
+const timesOf = ({ first, last, times }: GivenRecord) =>
+  [...first, ...last, ...times].filter(({ time }) => time).length;
 /** Words that tell the first dose and the last with nothing between them, each on its own. */
 const endsApart = (piece: string) => piece.split(/(?<!\p{L})(?=(?:first|last|primera|[úu]ltima)(?!\p{L}))/iu);
 const distinct = (moments: readonly PaperMoment[]) => [
@@ -1876,6 +1880,17 @@ export function givenMedicines(
         record.source.push(row.text);
         if (much) record.amount ??= much;
         if (named) describe(record, named.text);
+        // Counted as printed, whatever stands between: a time that became no dose makes the row wait.
+        const printedTimes = cells.reduce((sum, { text, at }) => {
+          const aside =
+            !at ||
+            at.kind === "next" ||
+            at.kind === "end" ||
+            saysAside(at.head, text) ||
+            (OTHER_TIME.test(foldHead(at.head)) && !GIVEN_HEAD.test(foldHead(at.head)));
+          return aside ? sum : sum + clockTimes(text, given);
+        }, 0);
+        const had = timesOf(record);
         // A row of one giving that says it was refused or held is no dose, whatever time stands on it.
         const refused = cells.some(({ text, at }) => at?.kind !== "name" && notGiven(foldHead(text)));
         const timed: PaperMoment[] = [];
@@ -1909,6 +1924,7 @@ export function givenMedicines(
             timed.splice(i, 2, { ...moment, time: next.time, ...(next.doubt && { doubt: next.doubt }) });
         });
         record.times.push(...onDay(timed));
+        if (timesOf(record) - had < printedTimes) record.loose = true;
         continue;
       }
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.
@@ -1953,6 +1969,7 @@ export function givenMedicines(
       if (notGiven(foldHead(text))) record.skipped = true;
       if (againTimed(text) || leavesNumber(dose, given, nameWords(dose, record, lists), false))
         record.loose = record.unread = true;
+      const had = timesOf(record);
       let after = false;
       // "first dose 12/18 9:00 PM, last dose 12/20 9:00 PM": each piece by the word before its moment.
       for (const piece of piecesOf(dose).flatMap(endsApart)) {
@@ -1966,6 +1983,11 @@ export function givenMedicines(
         else if (/\b(?:last|ultima|final)\b/.test(folded)) record.last.push(...moments);
         else if (ORDER_END.test(folded)) record.loose ||= moments.length > 0 || undefined;
         else record.times.push(...onDay(moments));
+      }
+      // Counted as printed, whatever stands between: a time that became no dose makes the row wait.
+      if (timesOf(record) - had < clockTimes(text, given)) {
+        record.loose = true;
+        record.unread ||= wasGiven(text) || undefined;
       }
     }
     if (adrift) for (const record of doses.slice(before)) record.loose = true;

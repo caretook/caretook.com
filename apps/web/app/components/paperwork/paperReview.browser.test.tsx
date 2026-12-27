@@ -8,7 +8,7 @@ import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import * as entryRoute from "~/routes/app/groups/entry/route";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
-import { postedDay } from "../../../test/dayField";
+import { blankPart, postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
@@ -144,6 +144,19 @@ describe("a paper's check", () => {
     // The paper's own day, and nothing written yet.
     expect(postedDay("paper-day")).toBe("2026-12-21");
     expect(await papers(device)).toEqual([]);
+  });
+
+  test("a half-typed day stops Save: never saved on the day it showed before", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await tick("Lisinopril", HOME);
+    await blankPart("paper-day", "day");
+    await userEvent.click(page.elementLocator(await saveButton()));
+    await expect.element(page.getByText("Pick the day first")).toBeVisible();
+    expect(await papers(device)).toEqual([]);
+    await typeDay("paper-day", "2026-12-20");
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
   });
 
   test("Save writes the ticked rows and the paper, and goes to its page; nothing unticked is changed", async () => {

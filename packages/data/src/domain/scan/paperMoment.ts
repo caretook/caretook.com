@@ -225,6 +225,20 @@ type Reading = { stay?: PaperStay; foreign?: PaperDates; bare?: boolean };
 export const paperMoments = (words: string, how: Reading = {}): PaperMoment[] =>
   momentsAndRest(words, how).moments;
 
+/** Four digits or "9:00" that no moment was read from, whatever touches them but a unit ("0900/2100"). */
+const MAY_BE_TIME = new RegExp(
+  `(?<![\\d.])(?:(?:[01]\\d|2[0-4])[0-5]\\d|\\d{1,2}:\\d{2})(?!\\d|\\.\\d)${NO_UNIT}`,
+  "giu",
+);
+/**
+ * How many times of day the words print, counted on them as they stand: every number that can be one, but a
+ * date's and one with a unit. A line of doses given that gave fewer moments has a dose nobody read.
+ */
+export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): number {
+  const { moments, rest } = momentsAndRest(words, { ...how, bare: true });
+  return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
+}
+
 /** … and the words without what those moments were read from: a number still in them is one nobody read. */
 export function momentsAndRest(
   words: string,

@@ -23,7 +23,7 @@ import { useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { ScanReview, useCanScan } from "~/components/scan";
 import { ChangeLines } from "~/components/scan/ReviewUpdates";
-import { Badge, Button, Field, toast } from "~/components/ui";
+import { Badge, Button, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
@@ -39,7 +39,7 @@ import {
   carriedOver,
   checkRows,
   homeAct,
-  hospitalTagNames,
+  HOSPITAL_TAGS,
   paperChecked,
   paperGiven,
   paperMedications,
@@ -441,8 +441,11 @@ export function PaperReview({
   };
 
   const saved = useRef<string | null>(null);
+  /** The paper's day stands cleared or half typed: nothing is saved on the one it showed before. */
+  const noDay = useRef(false);
+  const topRef = useRef<HTMLDivElement>(null);
   const top = (
-    <div className="space-y-3 pb-3">
+    <div ref={topRef} className="space-y-3 pb-3">
       <Field label={t("paper.name")} kind="input">
         {(control) => (
           <input
@@ -463,7 +466,10 @@ export function PaperReview({
           defaultValue={head.day}
           required
           help={!read.day && head.day === today ? t("paper.dayToday") : undefined}
-          onChange={(day) => day && say({ day })}
+          onChange={(day) => {
+            noDay.current = !day;
+            if (day) say({ day });
+          }}
         />
       </InlineCalendars>
       <Field label={t("paper.summary")} kind="textarea">
@@ -497,6 +503,7 @@ export function PaperReview({
   const write: Save = async (rows, _left, all) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
+    if (unfinishedDay(topRef.current) || noDay.current) return { failed: t("review.pickDay") };
     const db = getSync();
     // Written only as it was shown: where the group's medications have changed since the paper was read and
     // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
@@ -531,7 +538,7 @@ export function PaperReview({
       passes,
       // One deleted since is made again, never named to a save that would refuse it.
       tags: await paperTags(db, groupId),
-      hospitalTag: head.tagged ? { name: t("paper.tag"), names: await hospitalTagNames() } : null,
+      hospitalTag: head.tagged ? { name: t("paper.tag"), names: Object.values(HOSPITAL_TAGS) } : null,
       lastDoseNote: t("paper.lastDose"),
       same,
     });

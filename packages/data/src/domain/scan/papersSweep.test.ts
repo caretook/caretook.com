@@ -55,8 +55,8 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   home: [home(), 23],
   notes: [notes(), 124],
   names: [names(), 180],
-  // One right row waits: a grid's cell marks a slot "-0600-", a number nobody read.
-  places: [places(), 26],
+  // Two right rows wait: a grid's slot "-0600-", and a line that prints a time that is no dose's.
+  places: [places(), 25],
   pageHeads: [pageHeads(), 27],
   marks: [marks(), 16],
   columns: [columns(), 7],
@@ -66,7 +66,8 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   people: [people(), 35],
   twoLists: [twoLists(), 4],
   nursing: [nursing(), 42],
-  rates: [rates(), 25],
+  // One right row waits: its line prints a time that is no dose's.
+  rates: [rates(), 24],
   sheets: [sheets(), 34],
   later: [later(), 8],
   visits: [visits(), 14],

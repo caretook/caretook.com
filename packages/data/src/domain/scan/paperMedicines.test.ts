@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
 import { homeRows, scoreHome } from "./paperScore";
-import { h, p, paper, PAPER_DRUGS, PAPERS, title } from "./papers.fixture";
+import { h, p, paper, PAPER_DRUGS, PAPERS, t, title } from "./papers.fixture";
 import { PAPERS_REACH, REACH_DRUGS } from "./papersReach.fixture";
 import { PAPERS_THIRD, THIRD_DRUGS } from "./papersThird.fixture";
 import { FRESH_DRUGS, PAPERS_FRESH } from "./papersFresh.fixture";
@@ -153,6 +153,21 @@ describe("a paper's medicines for home", () => {
     const rows = homeRows({ ...paper, lines }, REACH_LISTS);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it.each([
+    [["Medication", "Continue", "Stop"], 1, "continue"],
+    [["Medication", "Continue", "Stop"], 2, "stop"],
+    [["Medication", "Stop", "Continue"], 1, "stop"],
+    [["Medication", "Stop", "Continue"], 2, "continue"],
+    [["Medicamento", "Continuar", "Suspender"], 1, "continue"],
+    [["Medicamento", "Continuar", "Suspender"], 2, "stop"],
+    [["Medicamento", "Suspender", "Continuar"], 2, "continue"],
+  ])("reads the choice marked in a table of the name alone: %j, %i", (heads, marked, said) => {
+    const cells = ["Lisinopril 10 mg tablet", "", ""].map((text, i) => (i === marked ? "X" : text));
+    const lines = paper([[title("Discharge Instructions"), h("Your medicines"), t(heads, cells)]]);
+    const rows = homeRows({ ...PAPERS[0]!, lines }, PAPER_LISTS);
+    expect(rows.map(({ reading: { values } }) => [values.name, values.said])).toEqual([["Lisinopril", said]]);
   });
 
   it("shows both printed lines where the changes and the list disagree on a strength", () => {

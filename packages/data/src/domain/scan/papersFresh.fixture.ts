@@ -422,7 +422,7 @@ const FRESH_SUMMARY: FixturePaper = {
       amount: "80 mg",
       doses: ["2026-06-02T22:10", "2026-06-03T10:05", "2026-06-03T22:00"],
     },
-    { name: "Vancomycin", amount: "1,250 mg", doses: ["2026-06-02T23:30", "2026-06-03T23:40"] },
+    { name: "Vancomycin", amount: "1,250 mg", doses: ["2026-06-02T23:30", "2026-06-03T23:40"], doubt: true },
     {
       name: "Levothyroxine",
       amount: "75 mcg",
@@ -434,7 +434,7 @@ const FRESH_SUMMARY: FixturePaper = {
       amount: "10 mg",
       doses: ["2026-06-04T09:00", "2026-06-04T21:00", "2026-06-05T08:45"],
     },
-    { name: "Doxycycline", amount: "100 mg", doses: ["2026-06-04T09:00", "2026-06-05T08:45"] },
+    { name: "Doxycycline", amount: "100 mg", doses: ["2026-06-04T09:00", "2026-06-05T08:45"], doubt: true },
   ],
   stay: { from: "2026-06-02", to: "2026-06-05" },
 };
@@ -1204,7 +1204,7 @@ const FRESH_EGRESO: FixturePaper = {
       doses: ["2026-05-10T21:00", "2026-05-11T21:05", "2026-05-12T21:00", "2026-05-13T21:00"],
       doubt: true,
     },
-    { name: "Insulin lispro", amount: "4 UI", doses: ["2026-05-10T13:15", "2026-05-12T13:20"] },
+    { name: "Insulin lispro", amount: "4 UI", doses: ["2026-05-10T13:15", "2026-05-12T13:20"], doubt: true },
     {
       name: "Losartan",
       amount: "50 mg",

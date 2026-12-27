@@ -67,6 +67,7 @@ const HOME_HEADS: Heads<HomeKind> = [
     /^(?:(?:order |discharge )?(?:action|status)|order|what to do|to do|estado|accion|orden|que hacer)$/,
   ],
 ];
+const NAME_HEAD = HOME_HEADS.find(([kind]) => kind === "name")![1];
 /** What a heading of choices says, where each choice has a column to be marked in. */
 const CHOICE_HEAD =
   /^(?:keep(?: taking)?|continue|resume|restart|same|no change|stop(?: taking)?|hold|new|start|changed?|continuar|reanudar|seguir|igual|suspender|dejar|nuev[oa]|iniciar|cambiar|cambio)$/;
@@ -162,7 +163,7 @@ function headOf(row: PageRow): Column[] | null {
   const columns: Column[] | null =
     columnsOf(rest, HOME_HEADS, isHomeTable) ??
     // Beside choices the name alone is enough of a table.
-    (choices && rest.cells.length === 1 && HOME_HEADS[2]![1].test(foldHead(rest.cells[0]!.text))
+    (choices && rest.cells.length === 1 && NAME_HEAD.test(foldHead(rest.cells[0]!.text))
       ? [{ place: rest.places[0]!, kind: "name", head: foldHead(rest.cells[0]!.text) }]
       : null);
   if (!columns) return null;

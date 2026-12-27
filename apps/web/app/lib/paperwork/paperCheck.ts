@@ -1,5 +1,5 @@
 import type { PaperField, PaperRead, ScanRow } from "@caretook/data/domain";
-import type { AnyTranslation, Translation } from "@caretook/data/i18n";
+import type { Language } from "@caretook/data/language";
 import type { MedicationRow } from "../medications/medications.sync";
 import type { PagesRead } from "../scan/scanFound";
 import type { ReviewRow } from "../scan/reviewRows";
@@ -10,8 +10,6 @@ import type { GroupDoseRow } from "./groupDoses.sync";
 import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
-import { loadTranslations, scan } from "@caretook/data/i18n";
-import { LANGUAGES } from "@caretook/data/language";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
@@ -28,16 +26,10 @@ import { paperActs } from "./paperRows";
 
 /**
  * The tag of what a hospital gave, in every language it may stand in: a group whose members read different ones
- * has the one tag.
+ * has the one tag. Always in the build, never loaded: a paper is saved offline too. `paperCheck.test.ts` holds
+ * each to its catalog's `paper.tag`.
  */
-export const hospitalTagNames = async (): Promise<string[]> => {
-  const others = await Promise.all(
-    // One that can't be loaded now is left out: the paper is saved all the same.
-    LANGUAGES.map((language) => loadTranslations(language, "app").catch((): readonly AnyTranslation[] => [])),
-  );
-  const catalogs = others.flat().filter((one): one is Translation<typeof scan> => one.ns === scan.ns);
-  return [scan, ...catalogs].map(({ text }) => text.paper.tag);
-};
+export const HOSPITAL_TAGS: Readonly<Record<Language, string>> = { en: "In hospital", es: "En el hospital" };
 
 /** A check row's fields: the paper's, and the person's pick of a medication. */
 export type CheckField = PaperField | "which";

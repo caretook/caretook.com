@@ -808,7 +808,8 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: ["given · Furosemide · 40 mg · 2026-12-17T09:00 · 2026-12-18T09:05"],
+    // A line that prints another time too (refused, next due, removed) waits for a look.
+    sure: [],
   },
   {
     id: "4-04 grid schedule left",
@@ -885,11 +886,8 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: [
-      "given · Midazolam · 2 mg · 2026-12-19T08:10",
-      "given · Propofol · 150 mg · 2026-12-19T08:22",
-      "given · Ketorolac · 15 mg · 2026-12-19T09:05",
-    ],
+    // A line that prints another time too (refused, next due, removed) waits for a look.
+    sure: ["given · Midazolam · 2 mg · 2026-12-19T08:10", "given · Propofol · 150 mg · 2026-12-19T08:22"],
   },
   {
     id: "4-08 last dose at home col",
@@ -1079,10 +1077,8 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: [
-      "given · Vancomycin · 1 g · 2026-12-14T09:00 · 2026-12-14T21:00 · 2026-12-15T09:00",
-      "given · Oxycodone · 5 mg · 2026-12-14T23:50 · 2026-12-15T00:10",
-    ],
+    // A line that prints another time too (refused, next due, removed) waits for a look.
+    sure: ["given · Oxycodone · 5 mg · 2026-12-14T23:50 · 2026-12-15T00:10"],
   },
   {
     id: "5-01 insulin varying",
@@ -1712,7 +1708,8 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: ["given · Ketorolac · 30 mg · 2026-12-19T14:15", "given · Acetaminophen · 1 g · 2026-12-19T14:20"],
+    // A line that prints another time too (refused, next due, removed) waits for a look.
+    sure: ["given · Ketorolac · 30 mg · 2026-12-19T14:15"],
   },
   {
     id: "7-06 ES suspendidos head",
@@ -1785,7 +1782,8 @@ export const PAPERS_TURNED: readonly TurnedPaper[] = [
         ),
       ],
     ],
-    sure: ["given · Vancomycin · 1 g · 2026-12-18T21:00"],
+    // A line that prints another time too (refused, next due, removed) waits for a look.
+    sure: [],
   },
   {
     id: "7-10 ordered/verified",

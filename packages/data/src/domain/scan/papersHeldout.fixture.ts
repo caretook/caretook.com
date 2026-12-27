@@ -380,9 +380,10 @@ const HELD_SECTIONS: FixturePaper = {
       name: "Heparin",
       amount: "5,000 units",
       doses: ["2026-07-21T21:00", "2026-07-22T09:04", "2026-07-23T08:58", "2026-07-23T21:12"],
+      doubt: true,
     },
     { name: "Acetaminophen", amount: "650 mg", doses: ["2026-07-21T18:30"] },
-    { name: "Albuterol", amount: "2.5 mg", doses: ["2026-07-21T16:50", "2026-07-22T01:15"] },
+    { name: "Albuterol", amount: "2.5 mg", doses: ["2026-07-21T16:50", "2026-07-22T01:15"], doubt: true },
   ],
   stay: { from: "2026-07-21", to: "2026-07-24" },
 };
