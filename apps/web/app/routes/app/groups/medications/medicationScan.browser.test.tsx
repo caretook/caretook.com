@@ -1444,7 +1444,7 @@ describe("a whole list", () => {
     await userEvent.click(await sayAll());
     await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(0);
     // Their piece, and one quiet way to change them: no question each.
-    expect(document.querySelectorAll("[data-scan-piece]")).toHaveLength(2);
+    expect(document.querySelectorAll("[data-scan-shared-piece]")).toHaveLength(2);
     expect(document.querySelector("[data-scan-ask]")).toBeNull();
     await userEvent.click(
       await found(() => lineOf("Aspirin")?.querySelector<HTMLElement>("[data-scan-fix]")),
