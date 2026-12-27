@@ -175,11 +175,8 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
     return { ...named, unsure: ["spo2", "heartRate"] };
-  // A cuff's answer that lists more than a cuff shows (an older reading's row beside this one, two readings
-  // side by side): which numbers are this reading's is not sure, so every one named is for the person to look
-  // at. On the kept cuffs (2026-12-26, 37) it marked both that were sure and wrong, and two that were right.
-  // A clock, a date and a memory's row are no reading: they are not counted.
-  if (kind === "cuff" && listsTooMuch(text)) return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
+  if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, kept, named.values))
+    return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
 
@@ -228,17 +225,15 @@ function namePair(text: string): Named | null {
 }
 
 /**
- * A cuff shows three numbers, nine digits at most: whether an answer lists more of either, or a reading written as
- * a pair, whose numbers are named nowhere (B-4180).
+ * The last word on a cuff's numbers, whichever rule named them: sure only where every digit the answer lists is one
+ * of them. One left over (a second reading's row, a pair on one line, a number that fits no name) means the screen
+ * held something nobody understood, so which numbers are this reading's is for the person to look at. A clock, a
+ * date and a memory's row are no reading: they are not counted. On the kept cuffs (2026-12-26, 37) it marks both
+ * that were sure and wrong, and three whole ones that were right.
  */
-const listsTooMuch = (answer: string) => {
-  if (answer.split(/\n+/).some((line) => pairIn(line))) return true;
-  const text = answer
-    .split(/\n+/)
-    .filter((line) => rowsOf(line).every(reads))
-    .join("\n");
-  return text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
-};
+const isAccounted = (answer: string, kept: readonly Row[], values: Values) =>
+  !answer.split(/\n+/).some((line) => pairIn(line)) &&
+  kept.map((row) => row.digits).join("").length === Object.values(values).join("").length;
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>

@@ -146,7 +146,8 @@ describe("one answer's numbers", () => {
     const one = "120\n?\n72";
     expect(nameDisplay("cuff", [one, one, one])).toEqual({
       values: { systolic: 120 },
-      look: ["diastolic", "heartRate"],
+      // The 72 is listed and named nothing, so the top is to look at too.
+      look: ["systolic", "diastolic", "heartRate"],
     });
   });
 });
@@ -231,6 +232,19 @@ describe("a cuff's screen that shows more than one reading", () => {
       const dated = `128\n82\n67\n${date}`;
       expect(nameDisplay("cuff", [dated, dated]).look).toEqual([]);
     }
+  });
+
+  it("is sure of a cuff's numbers only where every digit listed is one of them", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    const whole = { systolic: 120, diastolic: 80, heartRate: 72 };
+    // One digit over, though one reading alone fits; a number after the three that is no name's.
+    for (const text of ["1\n2\n0\n8\n0\n7\n2\n1", "120\n80\n72\n5"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: whole, look: all });
+    // A pulse left unread leaves nothing over: the two pressures stay sure.
+    expect(nameDisplay("cuff", ["120\n80\n?", "120\n80\n?"])).toEqual({
+      values: { systolic: 120, diastolic: 80 },
+      look: ["heartRate"],
+    });
   });
 
   it("names a reading written as one pair, the number beside it the pulse, each to look at (B-4186)", () => {
