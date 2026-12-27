@@ -1099,7 +1099,7 @@ describe("medicationListTarget", () => {
       "Take 1 tablet daily | weakness of the left arm | unsure | reason",
       "Take 1 tablet daily | now | unsure | reason",
       "Take 1 tablet daily, for type 2 diabetes | page",
-      "Take 1 tablet daily - for paused | unsure",
+      "Take 1 tablet daily - for paused | unsure | directions",
     ]);
     // Set off with no word for what it is, before the directions or after: out of them, and the row in doubt.
     expect(

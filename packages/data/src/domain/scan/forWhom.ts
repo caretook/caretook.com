@@ -105,6 +105,9 @@ const isKnown = (word: string) =>
     known.has(one),
   );
 
+/** Whether a folded word is one a reason, a time or a doctor's line is made of. */
+export const isReasonWord = isKnown;
+
 /** A doctor, by the title before or the letters after. */
 const DOCTOR = /(?<![\p{L}])(?:dra?\.?\s+\p{L}|(?:m\.?d|d\.?o|np|pa-c|rph|pharmd|dds|dpm)\.?\s*$)/iu;
 

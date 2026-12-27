@@ -1,0 +1,68 @@
+import {
+  genericOfDrug,
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { listedNames, nameLists } from "./drugNames";
+
+// A row is sure only when it says one strength, and every word and number of its directions belongs to a known way
+// of saying a dose. Read with the names the app has. Every page is made up.
+
+const { names } = nameLists(
+  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
+);
+const target = medicationListTarget({
+  matchName: (text: string) => matchDrug(text, names),
+  nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
+  nearName: (text: string) => nearDrug(text, names),
+  passes: [],
+  now: () => new Date("2026-12-26T18:00:00Z"),
+});
+/** The rows ticked at open, on a list with this line between two plain rows. */
+const ticked = (line: string) =>
+  target
+    .readRows({
+      lines: [
+        "Losartan 50 mg",
+        "Take 1 tablet by mouth once daily",
+        line,
+        "Warfarin 5 mg - Take 1 tablet every evening",
+      ].map((text) => ({ text, page: 0 })),
+      barcodes: [],
+    })
+    .filter(({ doubt }) => !doubt)
+    .map(({ reading }) => reading.values.name);
+
+describe("a line that says two strengths, or more than a dose", () => {
+  it.each([
+    "Levothyroxine 50 mcg 0.075 mg - 1 tablet daily",
+    "Atorvastatin 20 mg/40 mg tablet - 1 tablet daily",
+    "Lipitor 20 mg/40 mg tablet - 1 tablet daily",
+    "Lisinopril 10 mg 20 mg - 1 tablet daily",
+    "Atorvastatin 20 mg - Take 1 tablet at bedtime 6/1",
+    "Metformin 500 mg - Take 1 tablet daily?",
+    "Metformin 500 mg - 1 tablet daily 14",
+    "Lantus 100 units/mL - 10 units at bedtime 14 units",
+  ])("%j waits, and its neighbors don't", (line) => {
+    expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
+  });
+
+  it.each([
+    ["Metformin 500 mg - Take 1 tablet by mouth 2 (two) times daily.", "Metformin"],
+    ["Symbicort 160/4.5 mcg inhaler - 2 puffs twice daily", "Symbicort"],
+    ["Percocet 5-325 mg - 1 tablet every 6 hours as needed for pain", "Percocet"],
+    ["Enoxaparin 40 mg/0.4 mL - Inject 40 mg under the skin daily", "Enoxaparin"],
+    ["Levothyroxine 50 mcg - 1 tablet daily before breakfast", "Levothyroxine"],
+  ])("%j is sure", (line, name) => {
+    expect(ticked(line)).toEqual(["Losartan", name, "Warfarin"]);
+  });
+
+  it("a medicine's name with words that point holds the rows beside it", () => {
+    expect(ticked("Tylenol for that instead")).toEqual([]);
+  });
+});
