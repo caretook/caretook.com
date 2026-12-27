@@ -291,6 +291,8 @@ describe("the PDF a line was read from", () => {
   });
 
   test("isn't offered for medicines, contacts or pasted words, which have no file or nowhere to keep one", async () => {
+    // As it is where files are no documents: with those on, a list's file is Paperwork.
+    setFlagOverride("paperwork", false);
     await open();
     await paste(pageText("L02TablePasted"));
     await expect.poll(lines).toEqual(["labResults"]);

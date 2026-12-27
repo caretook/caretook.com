@@ -17,6 +17,7 @@ export default {
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o un informe",
       pdf: "PDF",
+      file: "PDF o foto",
       scanPlaceholder: "Escribe, pega o escanea…",
       pastePlaceholder: "Escribe o pega…",
       rules:

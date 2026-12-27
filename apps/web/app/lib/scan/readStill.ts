@@ -166,6 +166,17 @@ export const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => 
   return [...mentions, ...rows.filter(({ source }) => !asked.has(source.trim()))];
 };
 
+/** A page's rows by one reader, whatever it weighs in the still. */
+export const pageReading = <Kind extends string>(
+  still: { text: ScanText & Pick<StillText, "drawn">; photo: boolean },
+  { kind, target }: ManyReader<Kind>,
+): Extract<ScanMatch<Kind>, { rows: "many" }> => ({
+  kind,
+  rows: "many",
+  // A photo's rows were seen, not typed, and so were a drawn page's: their reader may weigh them so.
+  found: rowsOf(target, still.photo || still.text.drawn ? { ...still.text, seen: true } : still.text),
+});
+
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */
 export const readingsOf = <Kind extends string>(
   still: { text: ScanText & Pick<StillText, "drawn">; photo: boolean },
@@ -173,16 +184,7 @@ export const readingsOf = <Kind extends string>(
 ): Promise<ScanMatch<Kind>[]> =>
   Promise.all(
     matches.map(async (reader): Promise<ScanMatch<Kind>> => {
-      if (!isOne(reader))
-        return {
-          kind: reader.kind,
-          rows: "many",
-          // A photo's rows were seen, not typed, and so were a drawn page's: their reader may weigh them so.
-          found: rowsOf(
-            reader.target,
-            still.photo || still.text.drawn ? { ...still.text, seen: true } : still.text,
-          ),
-        };
+      if (!isOne(reader)) return pageReading(still, reader);
       const text = forOne(reader, still);
       const sorted = await sortScan(reader.target, text, reader.target.read(text));
       return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted, text) };

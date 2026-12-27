@@ -19,9 +19,10 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 const NOT_YET: PassRow[] = [];
 
 /**
- * The files chosen for a new paper, read on the device, and the paper's check over the page where medicines
- * were read of them (`PaperReview`): its Save makes the entry itself, or writes on the one a title typed first stored. Where nothing was read, or the check is
- * left, the files are the page's to keep as they are (`onPlain`). Loaded only once files are chosen.
+ * The files chosen for a new paper, read on the device, and the paper's check over the page (`PaperReview`),
+ * also where nothing could be read of them, which it says: its Save makes the entry itself, or writes on the one a
+ * title typed first stored. With the check left, the files are the page's to keep as they are (`onPlain`). Loaded
+ * only once files are chosen.
  */
 export default function EntryPaperCheck({
   files,
@@ -39,7 +40,7 @@ export default function EntryPaperCheck({
   onto: { id: string; title: string; summary: string };
   /** A file was added or taken out in the check. */
   onFiles: (files: readonly PickedPaper[]) => void;
-  /** Nothing to check, or the check was left: the paper is kept with these files and no more. */
+  /** The check was left, or couldn't be made: the paper is kept with these files and no more. */
   onPlain: () => void;
   /** Its Save was pressed (true), or it was refused or failed (false). */
   onSaving: (now: boolean) => void;
@@ -67,7 +68,7 @@ export default function EntryPaperCheck({
         canScan === true,
       );
       const now = await paperChecked(getSync(), groupId, files, still, readers.paperOf);
-      if (now.read?.rows.length) return setChecked(now);
+      return setChecked(now);
     } catch (error) {
       // The paper is never lost to a reader's fault.
       console.error("Couldn't read a paper's files", error);

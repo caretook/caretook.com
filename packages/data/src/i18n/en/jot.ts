@@ -18,6 +18,8 @@ export const jot = defineNamespace("jot", {
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     scan: "Scan a label, a list or a report",
     pdf: "PDF",
+    // Where a file is kept, not only read.
+    file: "PDF or photo",
     scanPlaceholder: "Type, paste, or scan…",
     pastePlaceholder: "Type or paste…",
     rules:

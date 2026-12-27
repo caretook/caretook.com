@@ -1,3 +1,4 @@
+import type { FileText } from "@caretook/data/domain";
 import type { RecentAction } from "../app-shell/recentActions";
 import type { SyncDb } from "../sync/index";
 import type { LabSavePlan } from "./labScan";
@@ -23,12 +24,15 @@ export async function addScannedLabs(
     today,
     left,
     pdf,
+    text,
     shown,
   }: {
     timeZone: string;
     today: string;
     left: number;
     pdf?: File;
+    /** What was read of that file, to store beside it. */
+    text?: FileText;
     /** The screen shows the Undo itself (a line in Jot), so there is no toast. */
     shown: (action: RecentAction) => void;
   },
@@ -38,7 +42,7 @@ export async function addScannedLabs(
   const reports = [first, ...plan.others.map((one) => ({ ...one, id: crypto.randomUUID() }))];
   const added = await addLabReports(db, { groupId, timeZone, reports });
   if (!added.ok) return { failed: said("kept" in added ? "labs.keptSome" : "review.refused") };
-  const file = pdf && (await keepPdf(db, { groupId, entryId: first.id, file: pdf }));
+  const file = pdf && (await keepPdf(db, { groupId, entryId: first.id, file: pdf, text }));
   shown(
     recordAction({
       groupId,

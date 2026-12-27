@@ -22,7 +22,7 @@ import { useDisplaysWaitingIn } from "./displaysWaiting";
 export type ReadAs = ScanKind | "note";
 /**
  * What was put into Jot: pasted words, a file, or the files of one paper, chosen as that. `perhaps`: only
- * picked together, so one paper if each of them reads as one, else a line each.
+ * picked together, so one paper unless each of them alone is a lab report, then a line each.
  */
 export type Given = { text: string } | { file: Blob } | { paper: readonly PickedPaper[]; perhaps?: true };
 /** A check's rows as it left them, whichever kind's. */
@@ -48,7 +48,10 @@ export type WaitingScan = {
   saved?: true;
   /** The medicines a note's words name, asked for from that note's line (its id): read one way only. */
   of?: number;
-  /** The PDF it was read from, a file the person picked. In memory only, unless they tick `keepPdf`. */
+  /**
+   * The one file it was read from, which the person picked: a PDF, and a photo too where files are documents
+   * (`keepScan`'s `document`). In memory only, unless they tick `keepPdf`.
+   */
   pdf?: File;
   /** Every file it was made of, photos too: what a paper is kept with. In memory only, as the PDF. */
   files?: readonly PickedPaper[];
@@ -125,12 +128,15 @@ export function startNamed(groupId: string, userId: string, found: ScanFound<Sca
   return id;
 }
 
-/** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
-export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
+/**
+ * What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in
+ * it). `document`: its file is one to keep, a photo too.
+ */
+export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: { document?: boolean } = {}) =>
   change(id, ({ given, ...one }) => {
     const paper = given && "paper" in given ? given.paper : undefined;
-    // Only a file that was picked, in Jot's box or on the scan's screen, and a PDF: never a picture.
-    const file = given && "file" in given && given.file instanceof File ? given.file : found.file;
+    // Only a file that was picked, in Jot's box or on the scan's screen: never a picture just taken.
+    const file = one.shot === "taken" ? undefined : (pickedFile(given) ?? found.file);
     const files = paper ?? (file && [{ id: crypto.randomUUID(), file }]);
     // A paper is its files: words alone, or a photo the camera took to read, make none.
     const readings = files ? found.readings : found.readings.filter(({ kind }) => kind !== "paperwork");
@@ -141,12 +147,15 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
       found: { ...found, readings },
       as: readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
       ...(files && { files }),
-      ...(file && isPdf(found) && { pdf: file }),
+      ...(file && (document || isPdf(found)) && { pdf: file }),
     };
   });
+/** The file a line was given, which the person picked; undefined for words, a paper's files, or a bare picture. */
+export const pickedFile = (given: Given | undefined) =>
+  given && "file" in given && given.file instanceof File ? given.file : undefined;
 /** Read from a PDF's pages: a file whose text isn't a picture's. */
 const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
-/** Whether the entry made of a line can keep its PDF: a note or lab results have Files; medicines and contacts don't. */
+/** Whether the entry made of a line can keep its file: a note or lab results have Files; medicines and contacts don't. */
 export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
 /** The person's tick to keep the PDF, or not. */
 export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ ...one, keepPdf }));

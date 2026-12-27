@@ -8,7 +8,7 @@ import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
-import { deviceKindSaid } from "@caretook/data/domain";
+import { deviceKindSaid, fileKind } from "@caretook/data/domain";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -43,6 +43,7 @@ import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
 import { withoutDraft } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { localTimeZone } from "~/lib/core/format";
+import { holdText, textRead } from "~/lib/documents/fileText";
 import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
@@ -53,7 +54,16 @@ import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { paperChecked } from "~/lib/paperwork/paperCheck";
 import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
 import { ofDevice } from "~/lib/scan/devicePhoto";
-import { hasText, pagesOf, pastedStill, readingsOf, readStill, type Still } from "~/lib/scan/readStill";
+import {
+  hasText,
+  pageReading,
+  pagesOf,
+  pastedStill,
+  readingsOf,
+  readStill,
+  type Still,
+  type StillRefusal,
+} from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
 import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
@@ -69,6 +79,7 @@ import {
   leaveForForm,
   markAdded,
   pdfToKeep,
+  pickedFile,
   readScanAs,
   refuseScan,
   startNamed,
@@ -101,9 +112,6 @@ const paperFound = (
   ...(still && { still }),
   ...(pages && { pages }),
 });
-
-/** Over any count of a list's rows: a paper is told first. */
-const PAPER_LEADS = 1000;
 
 /** A line whose check is open, with what the group has at that moment. */
 type Checking = { id: number } & (
@@ -198,16 +206,7 @@ function Lines({
   const papers = useFlag("paperwork");
   const all = useMemo<ScreenReader<ScanKind>[]>(
     () => [
-      // A paper holds a list, and often more: where the text is one, it is that first, however long its list is.
-      ...(papers
-        ? [
-            {
-              ...readers.paper,
-              weigh: (text: Parameters<typeof readers.paper.weigh>[0]) =>
-                readers.paper.weigh(text) && PAPER_LEADS + readers.paper.weigh(text),
-            },
-          ]
-        : []),
+      ...(papers ? [readers.paper] : []),
       ...(labelScan ? [readers.label] : []),
       readers.list,
       contactReaderBesideOthers,
@@ -309,14 +308,45 @@ function Lines({
       ),
     );
   };
-  /** Whether files picked together are the pages of one paper: every one of them, alone, reads as a paper. */
-  const isPaper = async (files: readonly PickedPaper[]) => {
+  /** What a file is kept as: a paper, but for a clear lab report where those are read. */
+  const kindOf = ({ text }: Still) =>
+    labScan
+      ? fileKind({
+          labs: labReader.weigh(text),
+          medicines: readers.list.weigh(text),
+          paper: readers.paper.weigh(text),
+        })
+      : "paperwork";
+  /** Whether files picked together are lab reports, each alone, and not the pages of one paper. */
+  const areReports = async (files: readonly PickedPaper[]) => {
     for (const { file } of files) {
       const still = await stillOnce(file, canScan === true);
-      if (!("text" in still) || !readers.paper.weigh(still.text)) return false;
+      if (!("text" in still) || kindOf(still) !== "labResults") return false;
     }
     return true;
   };
+  /**
+   * A picked file is a document, whatever the readers weigh in its words: its own kind's reading comes first, and
+   * the others stay ways to read it.
+   */
+  const asDocument = (found: ScanFound<ScanKind>, still: Still): ScanFound<ScanKind> => {
+    const kind = kindOf(still);
+    const own = pageReading<ScanKind>(still, kind === "labResults" ? labReader : readers.paper);
+    return { ...found, readings: [own, ...found.readings.filter((one) => one.kind !== kind)] };
+  };
+  /** A scan's screen may hand on a file that was picked there: that is a document too. */
+  const keepScanned = (id: number, found: ScanFound<ScanKind>) => {
+    const { file, still, ...scanned } = found;
+    if (papers && file && still) {
+      holdText(file, still);
+      return keepScan(id, asDocument(found, still), { document: true });
+    }
+    // Where files are no documents a photo is only read, never kept.
+    keepScan(id, still?.photo ? { ...scanned, still } : found);
+  };
+  /** A file that gave no words is a paper all the same, where it can be kept: only one of a wrong kind is refused. */
+  const canKeep = (file: File, { kind }: StillRefusal) =>
+    kind !== "refused" || (canScan !== true && file.type.startsWith("image/"));
   /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
   const here = useRef(false);
   useEffect(() => {
@@ -338,7 +368,7 @@ function Lines({
   const read = async ({ id, given, shot, at }: WaitingScan & { given: Given }) => {
     // Jot closed on a scanner's photo: its line waits as it was given, and is read when Jot is back.
     if (shot && !here.current) return;
-    if ("paper" in given && given.perhaps && !(await isPaper(given.paper))) {
+    if ("paper" in given && given.perhaps && (await areReports(given.paper))) {
       const line = scansNow().find((one) => one.id === id);
       if (!line) return;
       // Taken away meanwhile, it stays the one line its Undo brings back.
@@ -358,7 +388,10 @@ function Lines({
     if (shot && !here.current) return;
     // Taken away meanwhile: nothing more is made of it.
     if (!scansNow().some((one) => one.id === id)) return;
-    if (!("text" in still)) return refuseScan(id, still);
+    // A picked file is a document to keep, words or none.
+    const picked = papers && shot !== "taken" ? pickedFile(given) : undefined;
+    const unread = () => keepScan(id, paperFound(null, []), { document: true });
+    if (!("text" in still)) return picked && canKeep(picked, still) ? unread() : refuseScan(id, still);
     // A photo nothing here places is a device's, where this phone reads those: its row goes on as that photo's.
     if (shot && "file" in given && displayKinds.length > 0 && isDevice(still)) {
       // The x took it away meanwhile: its row stands with its Undo, which has it read again.
@@ -368,12 +401,15 @@ function Lines({
       door.onPhoto(given.file, deviceKindSaid(still.text), at);
       return endScan(id);
     }
-    if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
+    if (!hasText(still)) return picked ? unread() : refuseScan(id, { kind: "noWords" });
     try {
-      keepScan(id, await readStill(still, all));
+      const found = await readStill(still, all);
+      if (picked) keepScan(id, asDocument(found, still), { document: true });
+      else keepScan(id, found);
     } catch (error) {
-      // Its words are never lost to a reader's fault: they stay, as a note.
+      // Its words are never lost to a reader's fault: they stay, as a note, and a document stays one.
       console.error("Couldn't sort what was put into Jot", error);
+      if (picked) return unread();
       keepScan(id, { text: still.text.lines.map((one) => one.text).join("\n"), readings: [], still });
     }
   };
@@ -476,6 +512,8 @@ function Lines({
     return read;
   };
 
+  /** What was read of a file, to store beside it: only where files are documents. */
+  const textOf = (file: File | undefined) => (papers && file ? textRead(file) : undefined);
   const addNote = (line: WaitingScan) =>
     void work(line.id, async () => {
       // The only thing in Jot: saved, there is nothing to come back to, so it closes as a typed line's Save does.
@@ -488,7 +526,12 @@ function Lines({
       const file =
         pdf &&
         saved.ids[0] &&
-        (await keepPdf(getSync(), { groupId: group.id, entryId: saved.ids[0], file: pdf }));
+        (await keepPdf(getSync(), {
+          groupId: group.id,
+          entryId: saved.ids[0],
+          file: pdf,
+          text: textOf(pdf),
+        }));
       const action = recordAction({
         groupId: group.id,
         label: [t("jot.noteAdded"), ...pdfSaid(file || undefined)].join(" · "),
@@ -832,7 +875,7 @@ function Lines({
             onDone: (found) => {
               // The next one's line first: the camera's screen never finds itself without one.
               startScan(group.id, userId);
-              keepScan(camera.id, found);
+              keepScanned(camera.id, found);
             },
           }}
           onPaper={
@@ -844,7 +887,7 @@ function Lines({
               : undefined
           }
           onDone={(found) => {
-            keepScan(camera.id, found);
+            keepScanned(camera.id, found);
             // With what is in hand kept, everything that waits is walked, this one among it.
             checkAll();
           }}
@@ -1034,6 +1077,7 @@ function Lines({
               today: checking.today,
               left,
               pdf: pdfToKeep(inCheck),
+              text: textOf(pdfToKeep(inCheck)),
               shown: review.shown,
             })
           }
