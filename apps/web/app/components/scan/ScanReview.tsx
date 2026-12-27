@@ -70,6 +70,8 @@ export type ReviewField<Key extends string> = {
   /** A day or a count: its box is the phone's own for one. One record's check only. */
   /** `moment`: a day with its time ("2026-12-18T21:00"), in any check. */
   input?: "date" | "number" | "moment";
+  /** What an open row says under this value while it is in doubt, in place of the usual line; "" for nothing. */
+  doubt?: (values: Partial<Record<Key, string>>) => string;
   /** How a value is said on its line, when not as it is kept (a day, in the reader's order). One record's only. */
   say?: (value: string) => string;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
@@ -1061,7 +1063,7 @@ export function ScanReview<Key extends string>({
                     {groups.title(section.key)}
                     {whole?.beside?.(section.key)}
                   </span>
-                  <span className="text-muted text-sm font-normal">
+                  <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
                     {groups.count(
                       rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
                         .length || (whole ? 0 : section.rows.length),
@@ -2031,7 +2033,10 @@ function OpenRow<Key extends string>({
           const label = labelOf(field);
           const options = optionsOf(field, values);
           const said = row.unsure.includes(key)
-            ? (words.ask?.(key, row.values)?.said ?? one?.doubt ?? t("review.unsureValue"))
+            ? (field.doubt?.(row.values) ??
+              words.ask?.(key, row.values)?.said ??
+              one?.doubt ??
+              t("review.unsureValue"))
             : null;
           const picks =
             key === rules.name && (one || !canTick(row, rules))

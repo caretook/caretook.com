@@ -460,7 +460,7 @@ export const scan = defineNamespace("scan", {
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
   paper: {
     title: "Check this paperwork",
-    lead: "Tick what to add. Nothing is saved before you save.",
+    lead: "Tick what to add. Tap a row to fix it.",
     leadNone: "Nothing to add was read. The paper is kept as it is.",
     photosKept_one: "{{count}} photo is kept without being read: photos are read in the phone app.",
     photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",
@@ -490,7 +490,10 @@ export const scan = defineNamespace("scan", {
     stopLine: "Stop it, as of {{day}}",
     stoppedNew: "Saved as stopped.",
     nowStrength: "Now {{now}}, was {{was}}",
+    nowStrengthNew: "Now {{now}}",
     nowDirections: "New directions. Was: {{was}}",
+    // With no old directions to show.
+    nowDirectionsNew: "New directions.",
     nowSame: "Marked changed, and nothing new was read. Type what changed.",
     pick: "You have more than one of these. Pick which this is.",
     which: "Which one",

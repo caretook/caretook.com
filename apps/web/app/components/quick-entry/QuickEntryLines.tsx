@@ -12,7 +12,7 @@ import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { PaperChecked } from "~/lib/paperwork/paperCheck";
-import type { PickedPaper } from "~/components/paperwork/PaperFiles";
+import type { PaperGone, PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
 import type { ScanKept } from "~/components/scan/ScanScreen";
@@ -562,6 +562,7 @@ function Lines({
 
   /** The files being chosen for a paper, from the scanner's kinds: over it, and back to it when called off. */
   const [choosing, setChoosing] = useState<readonly PickedPaper[] | null>(null);
+  const fileGone = useState<PaperGone | null>(null);
   const choosingId = useId();
   /** The paper just chosen: its check opens by itself once it is read, as a PDF's does from the scanner. */
   const opensNext = useRef<number | null>(null);
@@ -720,7 +721,14 @@ function Lines({
               keepScan(camera.id, found);
             },
           }}
-          onPaper={papers ? () => setChoosing([]) : undefined}
+          onPaper={
+            papers
+              ? () => {
+                  fileGone[1](null);
+                  setChoosing([]);
+                }
+              : undefined
+          }
           onDone={(found) => {
             keepScan(camera.id, found);
             // With what is in hand kept, everything that waits is walked, this one among it.
@@ -801,7 +809,11 @@ function Lines({
               </h2>
               <p className="text-muted text-sm">{t("paper.pickLead")}</p>
             </div>
-            <PaperFiles files={choosing} onChange={(next) => setChoosing((now) => next(now ?? []))} />
+            <PaperFiles
+              undoHere={fileGone}
+              files={choosing}
+              onChange={(next) => setChoosing((now) => next(now ?? []))}
+            />
             <div className="flex justify-end gap-2">
               <Button onClick={() => setChoosing(null)}>{t("cancel")}</Button>
               <Button

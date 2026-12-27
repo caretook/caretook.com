@@ -6,7 +6,7 @@ import type { MedicationReaders } from "~/components/medications/useMedicationRe
 import type { CheckField, CheckValues, PaperChecked, PaperHead } from "~/lib/paperwork/paperCheck";
 import type { PaperAct } from "~/lib/paperwork/paperRows";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { PickedPaper } from "./PaperFiles";
+import type { PaperGone, PickedPaper } from "./PaperFiles";
 
 import { clockText, isWholeMoment } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
@@ -154,6 +154,9 @@ export function PaperReview({
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
+  /** The rows of files taken out in this check, as the person left them. */
+  const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
+
   const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDay", "UTC");
   /** A moment as its paper prints it, in the paper's own clock: "Dec 18, 9:00 PM", or the part it gives. */
@@ -218,8 +221,11 @@ export function PaperReview({
       const { was, now } = act;
       const said = [
         now.strength !== was.strength &&
-          t("paper.nowStrength", { now: now.strength ?? "", was: was.strength || "–" }),
-        now.directions !== was.directions && t("paper.nowDirections", { was: was.directions || "–" }),
+          (was.strength
+            ? t("paper.nowStrength", { now: now.strength ?? "", was: was.strength })
+            : t("paper.nowStrengthNew", { now: now.strength ?? "" })),
+        now.directions !== was.directions &&
+          (was.directions ? t("paper.nowDirections", { was: was.directions }) : t("paper.nowDirectionsNew")),
       ].filter(Boolean);
       return ofOurs(said.length ? said.join(". ") : t("paper.nowSame"));
     }
@@ -254,6 +260,7 @@ export function PaperReview({
   };
 
   const [reading, setReading] = useState(false);
+  const fileGone = useState<PaperGone | null>(null);
   const files = useRef(checked.files);
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
@@ -273,7 +280,11 @@ export function PaperReview({
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
         const fresh = reviewRows(checkRows(again.read?.rows ?? [], again.medications), rules);
-        const kept = carriedOver(rowsNow.current, fresh);
+        const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
+        // A file taken out takes its rows along; its Undo brings them back as the person left them.
+        gone.current = [...rowsNow.current, ...gone.current].filter(
+          (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
+        );
         rowsNow.current = kept;
         setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
         const read = headRead(again, today);
@@ -332,7 +343,7 @@ export function PaperReview({
       </Field>
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
         <h3 className="text-sm font-medium">{t("paper.files")}</h3>
-        <PaperFiles files={picked} onChange={change} />
+        <PaperFiles files={picked} onChange={change} undoHere={fileGone} />
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
@@ -416,6 +427,7 @@ export function PaperReview({
           label: t("paper.first"),
           input: "moment",
           say: momentWord,
+          doubt: () => t("paper.noTime"),
           shows: (values) => isGiven(values) && !values.times,
         },
         {
@@ -423,6 +435,8 @@ export function PaperReview({
           label: t("paper.last"),
           input: "moment",
           say: momentWord,
+          // Said once, under the first, where neither has its whole time.
+          doubt: ({ first }) => (first && isWholeMoment(first) ? t("paper.noTime") : ""),
           shows: (values) => isGiven(values) && !values.times,
         },
         {

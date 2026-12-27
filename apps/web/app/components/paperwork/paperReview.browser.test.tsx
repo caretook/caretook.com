@@ -159,6 +159,10 @@ describe("a paper's check", () => {
     await pick("pdf", [pdf()]);
     const heparin = await row("Heparin", GIVEN);
     await userEvent.click(page.elementLocator(await found(() => heparin.querySelector("[data-scan-rest]"))));
+    // What is missing is said once, under the first, and in the row's own words.
+    const said = await found(() => document.querySelector('[data-scan-open] [data-scan-said="first"]'));
+    expect(said.textContent).toContain("No whole time was read");
+    expect(document.querySelector('[data-scan-open] [data-scan-said="last"]')).toBeNull();
     for (const [box, at] of [
       ["first", "2026-12-18T22:00"],
       ["last", "2026-12-20T14:00"],
@@ -224,6 +228,26 @@ describe("a paper's check", () => {
     expect(document.querySelector(`[data-scan-group="${GIVEN}"]`)).toBeNull();
     await pick("pdf", [pdf([1, 2])], await found(review));
     await row("Ceftriaxone", GIVEN);
+    expect(await ticked("Lisinopril", HOME)).toBe(true);
+  });
+
+  test("a file taken out is undone with Undo, and what was ticked and unticked on its rows comes back", async () => {
+    await open();
+    await pick("pdf", [pdf([0])]);
+    await tick("Lisinopril", HOME);
+    await pick("pdf", [pdf([1, 2])], await found(review));
+    await tick("Ceftriaxone", GIVEN);
+    expect(await ticked("Ceftriaxone", GIVEN)).toBe(false);
+    const chips = () => [...document.querySelectorAll<HTMLElement>("[data-paper-files] li button")];
+    await userEvent.click(page.elementLocator(await found(() => chips().at(-1))));
+    await waitUntil(() => !document.querySelector(`[data-scan-group="${GIVEN}"]`), "the file's rows gone");
+    expect(await ticked("Lisinopril", HOME)).toBe(true);
+    // Its Undo stands in the check: a toast would lie under it.
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-paper-file-undo]"))),
+    );
+    expect(await ticked("Ceftriaxone", GIVEN)).toBe(false);
+    expect(await ticked("Ondansetron", GIVEN)).toBe(true);
     expect(await ticked("Lisinopril", HOME)).toBe(true);
   });
 

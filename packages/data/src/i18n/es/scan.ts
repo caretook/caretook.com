@@ -465,7 +465,7 @@ export default {
     // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
     paper: {
       title: "Revisa estos papeles",
-      lead: "Marca lo que quieres agregar. Nada se guarda antes de que guardes.",
+      lead: "Marca lo que quieres agregar. Toca una fila para corregirla.",
       leadNone: "No se leyó nada para agregar. El papel se guarda tal como está.",
       photosKept_one: "{{count}} foto se guarda sin leerse: las fotos se leen en la aplicación del teléfono.",
       photosKept_other:
@@ -502,7 +502,9 @@ export default {
       stopLine: "Suspenderlo, a partir del {{day}}",
       stoppedNew: "Se guarda como suspendido.",
       nowStrength: "Ahora {{now}}, antes {{was}}",
+      nowStrengthNew: "Ahora {{now}}",
       nowDirections: "Indicaciones nuevas. Antes: {{was}}",
+      nowDirectionsNew: "Indicaciones nuevas.",
       nowSame: "Dice que cambió, y no se leyó nada nuevo. Escribe qué cambió.",
       pick: "Tienes más de uno de estos. Elige cuál es.",
       which: "Cuál",

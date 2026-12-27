@@ -1,4 +1,4 @@
-import { entrySections } from "@caretook/data/i18n";
+import { common, entrySections } from "@caretook/data/i18n";
 import { Camera, FileUp, Images } from "lucide-react";
 import { useRef } from "react";
 import { Button, ChipList, toast } from "~/components/ui";
@@ -6,6 +6,9 @@ import { useText } from "~/lib/i18n/useText";
 
 /** A file chosen for a paper, not stored yet; `id` is the pick's own. */
 export type PickedPaper = { id: string; file: File };
+
+/** A file just taken out, with the way to put it back. */
+export type PaperGone = { name: string; undo: () => void };
 
 /** What the two photo buttons take: the photos a file may be (HEIC too, converted on the device). */
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
@@ -16,7 +19,7 @@ const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
  * field with `capture`: never the live scanner) and "Choose photos", which
  * takes many at once. What was chosen so far shows under them by name, in
  * the order chosen, each with a small Remove that is undone from its toast
- * (the file goes back where it was); "A PDF reads better." stands under it
+ * (the file goes back where it was), or on a line here in a dialog; "A PDF reads better." stands under it
  * all. Several photos stay one paper: the caller stores every file on one
  * entry. Nothing is stored or read here: the caller holds `files` and stores
  * them once the entry is written. Each field is emptied after a pick, so the
@@ -26,14 +29,22 @@ export function PaperFiles({
   files,
   onChange,
   disabled = false,
+  undoHere,
 }: {
   files: readonly PickedPaper[];
   /** The list after a pick, a Remove or its Undo. */
   onChange: (next: (now: readonly PickedPaper[]) => PickedPaper[]) => void;
   /** No picking or removing (while the caller saves). */
   disabled?: boolean;
+  /**
+   * In a scan's dialog, which a toast would lie under: a Remove is said here, with its Undo. The caller holds
+   * it (a `useState`), for a check read again draws this anew.
+   */
+  undoHere?: readonly [PaperGone | null, (gone: PaperGone | null) => void];
 }) {
   const t = useText(entrySections);
+  const c = useText(common);
+  const [gone, setGone] = undoHere ?? [null, () => undefined];
   const pdf = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
@@ -41,19 +52,25 @@ export function PaperFiles({
   const picked = (input: HTMLInputElement) => {
     const chosen = [...(input.files ?? [])].map((file) => ({ id: crypto.randomUUID(), file }));
     input.value = "";
-    if (chosen.length) onChange((now) => [...now, ...chosen]);
+    if (chosen.length) {
+      setGone(null);
+      onChange((now) => [...now, ...chosen]);
+    }
   };
   const remove = (pick: PickedPaper) => {
     const index = files.findIndex((p) => p.id === pick.id);
     onChange((now) => now.filter((p) => p.id !== pick.id));
-    toast({
-      message: t("paperFiles.removed", { name: pick.file.name }),
-      undo: () =>
-        onChange((now) =>
-          now.some((p) => p.id === pick.id) ? [...now] : [...now.slice(0, index), pick, ...now.slice(index)],
-        ),
-      data: { "data-paper-file-removed": pick.id },
-    });
+    const undo = () =>
+      onChange((now) =>
+        now.some((p) => p.id === pick.id) ? [...now] : [...now.slice(0, index), pick, ...now.slice(index)],
+      );
+    if (undoHere) setGone({ name: pick.file.name, undo });
+    else
+      toast({
+        message: t("paperFiles.removed", { name: pick.file.name }),
+        undo,
+        data: { "data-paper-file-removed": pick.id },
+      });
   };
   const field = (ref: typeof pdf, how: "pdf" | "camera" | "photos") => (
     <input
@@ -96,6 +113,24 @@ export function PaperFiles({
           }))}
         />
       )}
+      <div role="status" className="flex flex-wrap items-center gap-x-2 text-sm empty:hidden">
+        {gone && (
+          <>
+            <span className="min-w-0 wrap-anywhere">{t("paperFiles.removed", { name: gone.name })}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-paper-file-undo=""
+              onClick={() => {
+                gone.undo();
+                setGone(null);
+              }}
+            >
+              {c("kit.undo")}
+            </Button>
+          </>
+        )}
+      </div>
       <p className="text-muted text-sm">{t("paperFiles.pdfBetter")}</p>
     </div>
   );
