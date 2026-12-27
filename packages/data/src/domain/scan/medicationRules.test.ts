@@ -1736,7 +1736,6 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     for (const rows of [
       ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
       ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
-      ["LISINOPRIL 10 MG TABLET Dr Placeholder"],
       ["LISINOPRIL 10 MG TABLET DR.PLACEHOLDER"],
       ["LISINOPRIL 10 MG TABLET DR . PLACEHOLDER"],
       ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
@@ -1750,7 +1749,14 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     // Capitals with no point after them may be either.
     expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
     expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
-    for (const doctor of ["DR, PLACEHOLDER", "DR: PLACEHOLDER", "DR-PLACEHOLDER", "DR MAY", "DR. PATCH"])
+    for (const doctor of [
+      "Dr Placeholder",
+      "DR, PLACEHOLDER",
+      "DR: PLACEHOLDER",
+      "DR-PLACEHOLDER",
+      "DR MAY",
+      "DR. PATCH",
+    ])
       expect(nameOf(`LISINOPRIL 10 MG TABLET ${doctor}`), doctor).toEqual(["Lisinopril", true]);
     // A release stays one, wherever it is printed.
     for (const rows of [
@@ -1833,6 +1839,7 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     for (const rows of [
       ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR"],
       ["OMEPRAZOLE 20 MG", "CAPSULE Dr"],
+      ["OMEPRAZOLE 20 MG CAPSULE Dr EXAMPLOR"],
       ["OMEPRAZOLE 20 MG CAPSULE DR EXAMPLOR"],
       ["METOPROLOL", "25 MG TABLET EXAMPLOR ER"],
       ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR LABORATORIES"],

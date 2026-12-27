@@ -1375,9 +1375,10 @@ const rulesOf = (W: ScanWords) => {
   const isNamePart = (word: string) => isRelease(word) || isSaltOrSpelledRelease(word);
 
   /**
-   * Where a row says "Dr" as a doctor's title, not as delayed release. Sure only by proof: a point, or "Dr" among
-   * capitals, and then a word that may be a surname and is no plain one. `unsure`: "DR" with no point before such a
-   * word, a plain word after a "Dr." ("Dr. May"), or nothing after it. Before a form's word it is the release.
+   * Where a row says "Dr" as a doctor's title, not as delayed release. Sure only by proof: a point, and then a
+   * word that may be a surname and is no plain one. `unsure`: "DR" or "Dr" with no point before such a word (a maker's
+   * name may follow the release), a plain word after a "Dr." ("Dr. May"), or nothing after it. Before a form's word it
+   * is the release.
    */
   const titleIn = (line: string): { at: number; unsure: boolean } | null => {
     for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(?![\p{L}\p{N}])([\s.,:;-]*)([\p{L}'’]*)/giu)) {
@@ -1396,7 +1397,7 @@ const rulesOf = (W: ScanWords) => {
           (isNamePart(word) || DIRECTIONS_WORDS.has(word) || namesPeople(word) || OTHER_LINE.test(next));
         // Ending its row such a word may be a surname still ("DR MAY").
         if (plain && !point && !amongCapitals && !(ends && DIRECTIONS_WORDS.has(word))) continue;
-        return { at: found.index, unsure: ofForm || plain || (!point && !amongCapitals) };
+        return { at: found.index, unsure: ofForm || plain || !point };
       }
       if (!ends || !(point || amongCapitals)) continue;
       return { at: found.index, unsure: true };
