@@ -968,26 +968,36 @@ describe("which reader a text is for", () => {
       "500 mg",
       "Take 1 tablet twice daily",
     ],
-    // Cut short of a whole dose, on either print: the label has both doses.
+    // Cut short, on either print: the label has the whole of it.
     [
       [
         "Metformin 500 mg tablet",
-        "Take 1 tablet every morning and 1 tablet at bedtime",
+        "Take 1 tablet twice daily with food",
         "Metformin 500 mg tablet",
-        "Take 1 tablet every morning",
+        "Take 1 tablet",
       ],
       "500 mg",
-      "Take 1 tablet every morning and 1 tablet at bedtime",
+      "Take 1 tablet twice daily with food",
     ],
     [
       [
         "Metformin 500 mg tablet",
-        "Take 1 tablet every morning",
+        "Take 1 tablet",
         "Metformin 500 mg tablet",
-        "Take 1 tablet every morning and 1 tablet at bedtime",
+        "Take 1 tablet twice daily with food",
       ],
       "500 mg",
-      "Take 1 tablet every morning and 1 tablet at bedtime",
+      "Take 1 tablet twice daily with food",
+    ],
+    [
+      [
+        "Metformin 500 mg tablet",
+        "1 tablet twice daily",
+        "Metformin 500 mg tablet",
+        "Take 1 tablet twice daily",
+      ],
+      "500 mg",
+      "Take 1 tablet twice daily",
     ],
   ])("is no list for one print said again: %j", (text, strength, directions) => {
     expect(listed(...text)).toBe(0);
@@ -1028,6 +1038,55 @@ describe("which reader a text is for", () => {
       "how long",
       "Prednisone 10 mg - 1 tablet daily for 3 days",
       "Prednisone 10 mg - 1 tablet daily for 5 days",
+    ],
+    [
+      "one as needed",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily as needed",
+    ],
+    [
+      "one as needed, first",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily as needed",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily",
+    ],
+    [
+      "one as needed beside one that says no time",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet as needed",
+    ],
+    [
+      "one for some days",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily for 3 days",
+    ],
+    [
+      "one on a condition",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet daily with food only if dizzy",
+    ],
+    [
+      "a dose more on one",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet every morning",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet every morning and 1 tablet at bedtime",
+    ],
+    [
+      "one as needed, in Spanish",
+      "Metformin 500 mg tablet",
+      "Tomar 1 tableta cada noche",
+      "Metformin 500 mg tablet",
+      "Tomar 1 tableta cada noche si es necesario",
     ],
     ["how often", "Metformin 500 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"],
   ])("is a list where the page has %s", (_, ...text) => {

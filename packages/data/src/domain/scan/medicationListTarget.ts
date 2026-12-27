@@ -7,7 +7,7 @@ import type { ScanText } from "./scanText";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
-import { proposedSchedule } from "./directionsSchedule";
+import { isPlainSaid, proposedSchedule } from "./directionsSchedule";
 import { isOtherForm, medicineKey } from "./drugMatch";
 import { guessMedicationType } from "./guessMedicationType";
 import { isListHeading, medicationRows } from "./medicationListRules";
@@ -57,10 +57,28 @@ const wordsOf = (directions: string) =>
     .split(/\s+/)
     .map((word) => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ""))
     .filter(Boolean);
-/** Whether one of two directions is the other word for word, or a stretch of it: a row the camera cut short. */
+/** An amount, or what adds one: "and 1 tablet" is a dose more. */
+const AMOUNT = /\d|^(?:and|one|two|three|four|half)$/;
+/** On what condition it is taken, or for how long. */
+const LIMITS =
+  /^(?:prn|needed|required|if|when|unless|only|for|until|till|max\p{L}*|x\d*|si|cuando|necesari[oa]|solo|por|para|durante|hasta)$/u;
+/**
+ * Whether two directions are one print, word for word or with one cut short: a stretch of the other that lacks only
+ * plain words ("by mouth"), or that says no time at all and lacks no condition or length ("Take 1 tablet"). A whole
+ * order with more said on one side alone ("daily", "daily as needed") is another order.
+ */
 const saysAgain = (one: string, other: string) => {
-  const [few, many] = [wordsOf(one), wordsOf(other)].sort((a, b) => a.length - b.length);
-  return ` ${many!.join(" ")} `.includes(` ${few!.join(" ")} `);
+  const [few, many] = [wordsOf(one), wordsOf(other)].sort((a, b) => a.length - b.length) as [
+    string[],
+    string[],
+  ];
+  const from = many.findIndex((_, at) => few.every((word, i) => many[at + i] === word));
+  if (from < 0) return false;
+  const lacks = [...many.slice(0, from), ...many.slice(from + few.length)];
+  return (
+    (isPlainSaid(lacks) && !lacks.some((word) => AMOUNT.test(word))) ||
+    (isPlainSaid(few) && !lacks.some((word) => LIMITS.test(word)))
+  );
 };
 
 /**
@@ -69,7 +87,7 @@ const saysAgain = (one: string, other: string) => {
  * the other lost, where a list asks about both.
  * - The same medicine: a brand is its generic, and a name with no salt or release may be the one that says it.
  * - The same strength by its amount, and the same form, or one says none.
- * - The same directions, or one is a stretch of the other, or one has none.
+ * - The same directions, or one cut short (`saysAgain`), or one has none.
  */
 const isSaidAgain = (
   { reading: { values: a } }: ScanRow<ListedField>,

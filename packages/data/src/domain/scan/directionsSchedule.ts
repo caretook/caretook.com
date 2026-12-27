@@ -100,6 +100,9 @@ const PLAIN: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 const NUMBER = /^\d+(?:[./]\d+)?$/;
+/** Whether the words of directions (folded, no marks) are all plain ones: they say nothing of when, how long or whether. */
+export const isPlainSaid = (words: readonly string[]) =>
+  words.every((word) => PLAIN.has(word) || NUMBER.test(word));
 const FOR_WHAT = /\bfor((?: [a-z]+){1,6})$/;
 /**
  * What a medicine is for, in the words known to say nothing else: any other word after "for" may be a limit ("for
