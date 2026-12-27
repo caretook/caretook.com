@@ -1343,7 +1343,23 @@ export function ScanReview<Key extends string>({
     if (!asked) return item({ ...row, checked: undefined }, tagOf(row));
     const name = `${row.id}-${asked.key}`;
     const about = [words.summary(row.values), tagOf(row)].filter(Boolean).join(" · ");
-    const reads = asked.key === WHOLE ? lined.filter(({ key }) => key !== rules.name && row.values[key]) : [];
+    // Asked about whole, it says what would be added, as its line does.
+    const reads =
+      asked.key !== WHOLE
+        ? []
+        : compact
+          ? [
+              [row.values[compact.value], compact.beside(row.values), compact.mark?.(row.values)]
+                .filter(Boolean)
+                .join(" "),
+              compact.under(row.values),
+            ].filter(Boolean)
+          : lined
+              .filter(({ key }) => key !== rules.name && row.values[key])
+              .map(
+                (field) =>
+                  `${typeof field.label === "string" ? field.label : field.label(row.values)}: ${saidIn(field, row.values)}`,
+              );
     return (
       <li key={row.id} className="py-1.5" data-scan-check={String(row.id)} data-scan-look="">
         <StripQuestion
@@ -1353,12 +1369,9 @@ export function ScanReview<Key extends string>({
           title={
             <>
               {about}
-              {/* Asked about whole: what would be added, and why it is asked. */}
-              {reads.map((field) => (
-                <span key={field.key} className="text-base-content block text-sm">
-                  {typeof field.label === "string" ? field.label : field.label(row.values)}
-                  {": "}
-                  {saidIn(field, row.values)}
+              {reads.map((line) => (
+                <span key={line} className="text-base-content block text-sm">
+                  {line}
                 </span>
               ))}
               {asked.key === WHOLE && <span className="block text-sm">{t("review.unsureValue")}</span>}
@@ -1370,24 +1383,39 @@ export function ScanReview<Key extends string>({
           onAnswer={(answer) => answerRow(row.id, asked.key, answer)}
           onOpen={() => undefined}
         >
-          <Message tone="warning" data-scan-warning="">
-            {words.warn?.(row.values)}
-          </Message>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ms-2 min-h-11"
-            disabled={saving}
-            data-scan-leave-out=""
-            onClick={() => leaveOut(row.id)}
-          >
-            {t("review.leaveItOut")}
-          </Button>
-          <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+          {/* In one block: a message not there takes no room. */}
+          <div>
+            <Message tone="warning" data-scan-warning="">
+              {words.warn?.(row.values)}
+            </Message>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-2 min-h-11"
+              disabled={saving}
+              data-scan-leave-out=""
+              onClick={() => leaveOut(row.id)}
+            >
+              {t("review.leaveItOut")}
+            </Button>
+            <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+          </div>
         </StripQuestion>
       </li>
     );
   };
+  /** Said before Save: how many rows nobody answered it leaves out. */
+  const leftOut = chosen.length ? unsettled(rows) : 0;
+  const countButton = (
+    <Button
+      variant="outlined"
+      className="me-auto shrink-0 max-[22rem]:px-2.5"
+      data-scan-need-look={String(toLook)}
+      onClick={toNextLook}
+    >
+      {t("review.toCheck", { count: toLook })}
+    </Button>
+  );
   /** A row of the unticked part, with the part's title over it where a No left it the first still unticked. */
   const titled = (row: ReviewRow<Key>) =>
     row.id === left
@@ -1890,22 +1918,18 @@ export function ScanReview<Key extends string>({
               {t("review.pickDay")}
             </p>
           )}
-          {rowQuestions && chosen.length > 0 && unsettled(rows) > 0 && (
-            <p className="text-muted text-end text-sm" data-scan-left-out="">
-              {t("review.notAnswered", { count: unsettled(rows) })}
-            </p>
+          {rowQuestions && (toLook > 0 || leftOut > 0) && (
+            <div className="flex items-center justify-between gap-3">
+              {toLook > 0 && countButton}
+              {leftOut > 0 && (
+                <p className="text-muted ms-auto text-end text-sm" data-scan-left-out="">
+                  {t("review.notAnswered", { count: leftOut })}
+                </p>
+              )}
+            </div>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {toLook > 0 && !cards && !one && (
-              <Button
-                variant="outlined"
-                className="me-auto max-[22rem]:px-2.5"
-                data-scan-need-look={String(toLook)}
-                onClick={toNextLook}
-              >
-                {t("review.toCheck", { count: toLook })}
-              </Button>
-            )}
+            {toLook > 0 && !cards && !one && !rowQuestions && countButton}
             {/* Cards say each doubt on its own line, and their foot holds three buttons: no count beside them. */}
             {toLook > 0 && one && !one.questions && (
               <Badge tone="warning" className="me-auto" data-scan-need-look={String(toLook)}>
