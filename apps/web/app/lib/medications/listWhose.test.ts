@@ -283,7 +283,7 @@ describe("a caution not to share them", () => {
   it.each(CAUTIONS.flatMap((line) => [true, false].map((ask) => ({ line, ask }))))(
     "$line holds nothing (the question on: $ask)",
     ({ line, ask }) => {
-      const target = medicationListTarget({ ...lists, ask });
+      const target = medicationListTarget(ask ? { ...lists, ask: true } : lists);
       for (const page of [
         ["My medicines", ...PLAIN, line],
         [line, ...PLAIN],

@@ -163,6 +163,9 @@ const RANGE = new RegExp(
   `(?<![\\d.,/])(${COUNT})(?:(?: ?(?:${FORMS}))? ?(?:-|–|—|(?<!\\p{L})(?:to|a))| (?:or|o)) ?(${COUNT})(?![\\d/:])`,
   "gu",
 );
+/** "1 tablet daily tablet": a table's own column of forms, run into the directions. */
+const STRAY_FORM =
+  /\d ?(?:tab|cap|pill|softgel|pastilla|comprimido)\p{L}* .*(?<!(?:\d|\b(?:an?|the|this|each|every|per|of|whole|half|full|chewable|oral|la|el|cada|por|otra?)) ?)(?<=\s)(?:tab(?:let)?s?|cap(?:sule|let)?s?|pills?|softgels?|tabletas?|capsulas?|pastillas?|comprimidos?)\W*$/u;
 const TIMES: readonly RegExp[] = [
   /morning|breakfast|(?:meals|(?:each|every) meal|comidas)(?!\p{L})|manana|desayuno|(?<![\p{L}])q?am(?!\p{L})/u,
   /(?<!after)noon(?!\p{L})|midday|lunch|(?:meals|(?:each|every) meal|comidas)(?!\p{L})|mediodia|almuerzo/u,
@@ -198,6 +201,7 @@ export function fightsDoses(directions: string): boolean {
       .replace(CLOCK, partOfDay)
       .replace(RANGE, (whole, from: string, to: string) => (valueOf(from) < valueOf(to) ? to : whole)),
   );
+  if (STRAY_FORM.test(plain)) return true;
   const amountsIn = (text: string) => (text.match(AMOUNTS) ?? []).length;
   if (amountsIn(said) < 2) return false;
   // How often said beside doses with times of their own, or "evening" and "nightly", which may be one time.
