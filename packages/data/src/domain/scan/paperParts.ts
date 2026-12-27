@@ -379,6 +379,9 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
   const all = pages.map(ends);
   // An hour is a dose's as easily as a print's: a cell's last time at two pages' feet ("12/18 2205", "12/20
   // 0610") is no foot. A row with one repeats only where the other page prints it the same, to the minute.
+  /** A print's line without its page's number ("Printed 12/20/2026 06:10 1 of 2"). */
+  const count = new RegExp(`\\s\\d{1,3}\\s?(?:of|de)\\s?${pages.length}$`, "i");
+  const stamp = (text: string) => text.trim().replace(count, "");
   const repeats = ({ text }: Row, end: "head" | "foot", page: number) => {
     const like = likeness(text);
     const exact = !/\b(?:page|pagina|pag)\b/.test(like) && paperMoments(text).some(({ time }) => time);
@@ -388,7 +391,7 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
         if (at === page) return false;
         if (!exact) return all[at]![end].includes(like);
         const rows = end === "head" ? other.slice(0, END_ROWS) : other.slice(-END_ROWS);
-        return rows.some((row) => row.text.trim() === text.trim());
+        return rows.some((row) => stamp(row.text) === stamp(text));
       })
     );
   };

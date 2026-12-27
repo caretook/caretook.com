@@ -41,11 +41,12 @@ import {
   homeAct,
   HOSPITAL_TAG,
   paperChecked,
+  paperMedications,
   pickOf,
   tickedOf,
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
-import { planPaper } from "~/lib/paperwork/paperPlan";
+import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { reviewRows } from "~/lib/scan/reviewRows";
@@ -256,11 +257,15 @@ export function PaperReview({
   const changeOf = ({ was, now }: Extract<PaperAct, { act: "change" }>, values: CheckValues) =>
     dosingUpdate(now, was, passes, draftOf({ values, unsure: [] }).medication.schedule);
   /** What a row does, judged with every other row as it stands: what is said is what Save writes. */
-  const [judged] = useState(() => new WeakMap<object, WeakMap<object, PaperAct[]>>());
+  const [saidBy, setSaidBy] = useState(() => same);
+  // The names' own list may come late, and then a brand is its generic: `same` anew, all is judged anew.
+  const [judged] = useState(() => new WeakMap<object, WeakMap<object, WeakMap<object, PaperAct[]>>>());
   const actOf = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]) => {
     // Each row asks, several times a drawing: judged once for the rows as they stand.
-    const of = judged.get(medications) ?? new WeakMap<object, PaperAct[]>();
-    judged.set(medications, of);
+    const by = judged.get(same) ?? new WeakMap<object, WeakMap<object, PaperAct[]>>();
+    judged.set(same, by);
+    const of = by.get(medications) ?? new WeakMap<object, PaperAct[]>();
+    by.set(medications, of);
     const acts = of.get(rows) ?? actsOf(rows, medications, same);
     of.set(rows, acts);
     return acts[rows.findIndex(({ id }) => id === row.id)];
@@ -269,8 +274,16 @@ export function PaperReview({
   const tally = (chosen: readonly ReviewRow<CheckField>[], rows: readonly ReviewRow<CheckField>[]) => {
     const acts = chosen.map((row) => ({ act: actOf(row, rows), values: row.values }));
     return {
-      added: acts.filter(({ act }) => act?.act === "add" || act?.act === "addStopped" || act?.act === "given")
-        .length,
+      added: chosen.filter((row, i) => {
+        const { act } = acts[i]!;
+        if (act?.act !== "given") return act?.act === "add" || act?.act === "addStopped";
+        // Doses the group's medication has already are logged once.
+        return (
+          act.onto === "new" ||
+          ("row" in act.onto && draftOf(row).doses.length > 0) ||
+          ("id" in act.onto && logsNew(draftOf(row).doses, checked.given[act.onto.id] ?? [], timeZone))
+        );
+      }).length,
       updated: acts.filter(
         ({ act, values }) =>
           act?.act === "stop" || (act?.act === "change" && changeOf(act, values).changes.length > 0),
@@ -303,7 +316,16 @@ export function PaperReview({
       );
     }
     if (act.act === "pick") return t("paper.pick");
-    if (act.act === "here") return t("paper.hereLine");
+    if (act.act === "here") {
+      // Linked and never changed, a dose the paper says otherwise is said all the same.
+      const was = medications.find((one) => one.id === act.id)?.strength;
+      const other =
+        !!strengthKey(values.strength) &&
+        !!strengthKey(was) &&
+        strengthKey(values.strength) !== strengthKey(was);
+      const differs = other ? `${t("paper.stopOther", { paper: values.strength!, was: was! })}. ` : "";
+      return `${differs}${t("paper.hereLine")}`;
+    }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
   const note = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]): ReactNode => {
@@ -602,7 +624,10 @@ export function PaperReview({
         note,
         needs: (row, rows) => (actOf(row, rows)?.act === "pick" ? "which" : null),
         acts: (row, rows) => {
-          const act = isGiven(row.values) ? null : actOf(row, rows);
+          const act = actOf(row, rows);
+          // One of several of the group's: its tick writes nothing until the person says which.
+          if (act?.act === "pick") return "pick";
+          if (isGiven(row.values)) return null;
           if (act?.act === "stop") return `stop ${act.id}`;
           if (act?.act !== "change") return null;
           return JSON.stringify([
@@ -621,6 +646,22 @@ export function PaperReview({
         // What is being read may add rows nobody has seen yet.
         if (reading) return { failed: t("paper.stillReading") };
         const db = getSync();
+        // Written only as it was shown: where the group's medications have changed since the paper was read and
+        // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
+        const fresh = await paperMedications(db, groupId);
+        // The names' own list may have come since, too: what it turned is said once before it is written.
+        const showed = actsOf(all, medications, saidBy);
+        const does = actsOf(all, fresh, same);
+        const other = rows.findIndex(({ id }) => {
+          const at = all.findIndex((row) => row.id === id);
+          // One of several of the group's, and nobody has said which: never left out unsaid.
+          return does[at]?.act === "pick" || JSON.stringify(showed[at]) !== JSON.stringify(does[at]);
+        });
+        if (other >= 0) {
+          setSaidBy(() => same);
+          setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh } }));
+          return { failed: t("review.updateChanged"), row: other };
+        }
         const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
           key,
           act,

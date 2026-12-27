@@ -51,6 +51,18 @@ describe("a paper's parts", () => {
     expect(words).toContain("12/18/2026 2205");
     expect(words).toContain("12/20/2026 0610");
 
+    // Nor is a print's line a dose's for the page number after it.
+    const numbered = paperParts(
+      textOf(
+        [1, 2].flatMap((n) =>
+          paper([page("Clindamycin IV", "12/18/2026 1400")], [], `Printed 12/20/2026 06:10 ${n} of 2`).map(
+            (line) => ({ ...line, page: n - 1 }),
+          ),
+        ),
+      ),
+    );
+    expect(numbered.map((part) => said(part.text)).join("\n")).not.toContain("06:10");
+
     const foot = paperParts(
       textOf(
         paper(

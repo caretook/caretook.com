@@ -43,7 +43,7 @@ export type ListedUpdate = {
   doseStays: string | null;
 };
 
-type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "given">;
+type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">;
 
 /** How a medication is taken, as far as a page may change it. */
 export type Dosing = Pick<ListedCurrent, "strength" | "directions" | "schedule" | "dose">;
@@ -66,7 +66,7 @@ export const dosesADay = (
 
 /**
  * What a list's row would change in the one current medication of its name, or null where it isn't sure which
- * that is: a line offered as a row or a stopped one (`doubt`), a dose somebody else gave or held (`given`), no
+ * that is: a line offered as a row or a stopped one (`doubt`), a line that is no plain order (`told`), no
  * current medication or more than one of its name, or another row of the page that is the same medication (each
  * row weighed against the medication, not row against row).
  */
@@ -83,8 +83,8 @@ export function listedUpdate(
   if (!match || named.length > 1) return null;
   if (rows.some((other) => other.id !== row.id && isSameName(match.name, other.values.name))) return null;
   const update = dosingUpdate(row.values, match, passes, schedule);
-  // What a hospital gave changes nothing at home: with nothing new it is only the one the group has.
-  if (row.given && update.changes.length) return null;
+  // What is no plain order changes nothing: with nothing new it is only the one the group has.
+  if (row.told && update.changes.length) return null;
   return { id: match.id, name: match.name, strength: match.strength, ...update };
 }
 

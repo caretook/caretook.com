@@ -356,6 +356,23 @@ describe("a paper's check", () => {
     expect((await doses(device)).some(({ details }) => details.includes(day.id))).toBe(false);
   });
 
+  test("a new medicine the group got while the check stood open is no second one: Save writes nothing and says it", async () => {
+    const other = fx.medication({ name: "Blue tablet", strength: "50 mg" });
+    const device = await open("owner", [other]);
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Metoprolol", HOME)).toBe(true);
+    await device.db.powersync.execute("UPDATE medication SET name = 'Metoprolol' WHERE id = ?", [other.id]);
+    await userEvent.click(page.elementLocator(await saveButton()));
+    await waitUntil(
+      () => !!review()?.textContent?.includes("This changed. Look at it again."),
+      "the row that changed",
+    );
+    expect(await ticked("Metoprolol", HOME)).toBe(false);
+    expect((await row("Metoprolol", HOME)).querySelector("[data-scan-note]")?.textContent).toContain("50 mg");
+    expect(await papers(device)).toEqual([]);
+    expect(await medications(device)).toHaveLength(3);
+  });
+
   test("a stop of another strength than the group's says both", async () => {
     await open();
     await pick("pdf", [

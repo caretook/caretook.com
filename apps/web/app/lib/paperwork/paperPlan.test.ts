@@ -14,7 +14,7 @@ import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
 import { carriedOver, checkRows, type CheckField } from "./paperCheck";
 import { reviewRows } from "../scan/reviewRows";
-import { planPaper } from "./paperPlan";
+import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
 import { paperActs } from "./paperRows";
 
@@ -256,6 +256,15 @@ describe("paperActs", () => {
     expect(paperActs([row("2 mg")], warfarin)).toMatchObject([{ act: "change", id: "five" }]);
   });
 
+  it("offers no change from a line that is no plain order", () => {
+    const row = {
+      values: { part: "home", name: "Warfarin", strength: "2 mg" } as const,
+      source: "Warfarin 2 mg tablet - refused",
+      told: true as const,
+    };
+    expect(paperActs([row], [medication("five", "Warfarin", "5 mg")])).toEqual([{ act: "here", id: "five" }]);
+  });
+
   it("never offers a medicine the paper stops as a current one", () => {
     const { acts, named } = read("DischargeTable");
     expect(acts[named("Lisinopril").key]).toEqual({ act: "addStopped" });
@@ -308,6 +317,13 @@ describe("carriedOver", () => {
 });
 
 describe("planPaper", () => {
+  it("knows doses logged already, minute by minute in the paper's zone", () => {
+    const given = ["2026-12-18T14:00:00.000Z"];
+    expect(logsNew(["2026-12-18T08:00"], given, "America/Chicago")).toBe(false);
+    expect(logsNew(["2026-12-18T08:00", "2026-12-18T20:00"], given, "America/Chicago")).toBe(true);
+    expect(logsNew([], given, "America/Chicago")).toBe(false);
+  });
+
   it("logs both of two amounts printed at one minute, and neither again", () => {
     const { named } = read("DischargeTable", [medication("ceftriaxone", "Ceftriaxone", "1 g")]);
     const given = named("Ceftriaxone", "given");

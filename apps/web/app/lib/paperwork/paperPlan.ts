@@ -82,6 +82,15 @@ export type PaperPlan = {
 const refKey = (ref: PaperMedicationRef) => ("id" in ref ? `id:${ref.id}` : `row:${ref.row}`);
 const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
 
+/** Whether any of a paper's doses is one its medication hasn't logged (`given`): what a second save skips. */
+export const logsNew = (doses: readonly string[], given: readonly string[], timeZone: string) => {
+  const logged = new Set(given.map(minuteOf));
+  return doses.some(
+    (moment) =>
+      !logged.has(minuteOf(zonedInstant(moment.slice(0, 10), moment.slice(11, 16), timeZone).toISOString())),
+  );
+};
+
 /** An amount that says a strength: a number and its unit, nothing more ("1 g", "5,000 units"). */
 const STRENGTH =
   /^\d[\d.,/]*\s?(?:mg|mcg|µg|ug|g|gm|ml|units?|unidad(?:es)?|iu|ui|meq|%)(?:\/\d*(?:ml|l))?$/iu;

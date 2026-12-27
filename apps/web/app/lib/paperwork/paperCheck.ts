@@ -63,6 +63,21 @@ const medicationOf = (details: unknown): string | null => {
   }
 };
 
+/** The group's medications as a paper's rows are judged by them, as this device has them now. */
+export const paperMedications = async (db: SyncDb, groupId: string) =>
+  toMedications(await readRows<MedicationRow>(db, medicationsQuery(groupId))).map(
+    ({ id, name, strength, directions, schedule, dose, status }) => ({
+      id,
+      name,
+      strength,
+      directions,
+      schedule,
+      dose,
+      status,
+      title: [name, strength].filter(Boolean).join(" "),
+    }),
+  );
+
 /** What the group has now, beside what was read of a paper's `files`. */
 export async function paperChecked(
   db: SyncDb,
@@ -72,7 +87,7 @@ export async function paperChecked(
   paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
 ): Promise<PaperChecked> {
   const [medications, doses, tags] = await Promise.all([
-    readRows<MedicationRow>(db, medicationsQuery(groupId)),
+    paperMedications(db, groupId),
     readRows<GroupDoseRow>(db, groupDosesQuery(groupId)),
     readRows<TagRow>(db, tagsQuery(groupId)),
   ]);
@@ -89,26 +104,16 @@ export async function paperChecked(
     ...(pages && { pages }),
     unread,
     failed,
-    medications: toMedications(medications).map(
-      ({ id, name, strength, directions, schedule, dose, status }) => ({
-        id,
-        name,
-        strength,
-        directions,
-        schedule,
-        dose,
-        status,
-        title: [name, strength].filter(Boolean).join(" "),
-      }),
-    ),
+    medications,
     given,
     tags: tags.map(({ id, name }) => ({ id, name: name ?? "" })),
   };
 }
 
-const asPaperRow = ({ values, source }: { values: CheckValues; source: string }): PaperRow => ({
+const asPaperRow = ({ values, source, told }: PaperRow & { values: CheckValues }): PaperRow => ({
   values,
   source,
+  ...(told && { told }),
 });
 
 /** The medication each row's `which` picks, by the row's place. */
@@ -117,7 +122,7 @@ const picksOf = (rows: readonly { values: CheckValues }[]) =>
 
 /** Every row's act as the rows stand (`paperActs`), their picks taken. */
 export const actsOf = (
-  rows: readonly { values: CheckValues; source: string }[],
+  rows: readonly (PaperRow & { values: CheckValues })[],
   medications: readonly PaperMedication[],
   same?: SameMedicine,
 ): PaperAct[] => paperActs(rows.map(asPaperRow), medications, picksOf(rows), same);

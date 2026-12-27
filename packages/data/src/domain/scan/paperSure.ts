@@ -92,7 +92,7 @@ const BY_WHAT = new RegExp(
   "iu",
 );
 /** Words that go with a dose given and say nothing against it. */
-const DOSE_WORDS = set(
+export const DOSE_WORDS = set(
   `given administered yes gave received at on the a an of and in by via with over once dose doses
    first last started time date am pm noon h hr hrs hour hours min mins minute minutes
    iv im po sc sq subq subcut subcutaneous subcutaneously intravenous intravenously intramuscular oral orally mouth

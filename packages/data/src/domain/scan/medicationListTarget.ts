@@ -6,9 +6,9 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
-import { markGiven } from "./givenRows";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
+import { markTold } from "./plainOrder";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
 const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<ListedField>[] => [
@@ -79,9 +79,10 @@ export function medicationListTarget({
     fields: fieldsFor(matchName),
     rows: "many",
     readRows: (text) =>
-      markGiven(
+      markTold(
         medicationRows(text, { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) }, today()),
         text,
+        (word) => !!matchName(word)?.length,
       ),
     // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
     readMentions: ({ lines }) => {

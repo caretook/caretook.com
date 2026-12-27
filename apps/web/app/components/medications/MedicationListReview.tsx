@@ -122,8 +122,8 @@ export function MedicationListReview({
   const medicineOf = (id: string) => listed.current.find((one) => one.id === id);
   /** What a row would change in the one current medication of its name (`listedUpdate`). */
   const updateOf = (
-    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "given">,
-    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "given">[],
+    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">,
+    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
   const saidOf = useDosingChanges(passes);
   const rules: ReviewRules<ListedField> = {

@@ -6,8 +6,11 @@ import { isSameName, strengthKey } from "../medications/scannedMedications";
 
 // A paper's rows against the group's medications: what ticking each one would do. Pure.
 
-/** A paper's row as it stands: its values (the person's edits too) and the printed lines it came from. */
-export type PaperRow = { values: Partial<Record<PaperField, string>>; source: string };
+/**
+ * A paper's row as it stands: its values (the person's edits too) and the printed lines it came from. `told`: those
+ * are no plain current order (`ScanRow.told`).
+ */
+export type PaperRow = { values: Partial<Record<PaperField, string>>; source: string; told?: true };
 
 /** A medication of the group, as far as a paper's row is judged by it. */
 export type PaperMedication = {
@@ -116,6 +119,8 @@ export function paperActs(
       );
       return { act: "add", ...(beside && { beside: beside.id }) };
     }
+    // A dose refused or missed, or a line with a word nobody knows, changes nothing taken at home: it is linked.
+    if (current.length === 1 && !stops(row) && row.told) return { act: "here", id: current[0]!.id };
     const changes = row.values.said === "change";
     if (!stops(row) && !changes) {
       const alike = current.find((one) => isAlike(row, one));

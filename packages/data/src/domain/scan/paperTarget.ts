@@ -6,6 +6,7 @@ import type { PaperSaid } from "./paperParts";
 import type { ScanText } from "./scanText";
 import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
+import { markTold } from "./plainOrder";
 import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
@@ -59,26 +60,28 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       ...part.text.lines.map((line) => line.text.trim()),
     ]),
   );
+  // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
+  const rows = gated(
+    [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given].filter(
+      ({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult),
+    ),
+    parts,
+    lists,
+    {
+      // A label and what it says may stand in two cells of one row.
+      mixed: mixesPapers([
+        ...text.lines.map((line) => line.text),
+        ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
+      ]),
+      until: stay.to ?? stay.from,
+      dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
+    },
+  );
   return {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,
     stay,
-    // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
-    rows: gated(
-      [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given].filter(
-        ({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult),
-      ),
-      parts,
-      lists,
-      {
-        // A label and what it says may stand in two cells of one row.
-        mixed: mixesPapers([
-          ...text.lines.map((line) => line.text),
-          ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
-        ]),
-        until: stay.to ?? stay.from,
-        dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
-      },
-    ),
+    // One that is no plain order adds or is linked, and changes nothing the group has.
+    rows: markTold(rows, text, (word) => !!lists.matchName(word)?.length, parts),
   };
 }
 
