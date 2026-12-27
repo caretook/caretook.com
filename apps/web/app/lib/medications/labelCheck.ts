@@ -200,6 +200,23 @@ export const nameAnswers = (scanned: ScannedMedication): string[] =>
   ]);
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
   uniqueAnswers("strength", [scanned.strength ?? "", ...(scanned.others?.strength ?? [])]);
+
+/** Where an answer comes from that the row its value was read from doesn't show. */
+export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;
+/**
+ * Where a name or a strength to tap comes from: another look, with its printed row(s) where they are known, or only
+ * the list's nearest names. Null for the one the label's own row gives.
+ */
+export function answerFrom(scanned: ScannedMedication, key: "name" | "strength", value: string): AnswerFrom {
+  const same = (one: string) =>
+    one.trim().toLowerCase().replace(/\s+/g, "") === value.toLowerCase().replace(/\s+/g, "");
+  const own = key === "name" ? (scanned.nameRead ? "" : scanned.name) : (scanned.strength ?? "");
+  if (same(own)) return null;
+  const other = scanned.others?.[key]?.find(same);
+  if (other === undefined) return key === "name" ? "near" : null;
+  const rows = scanned.othersFrom?.[key]?.[other];
+  return rows?.length ? { rows } : "look";
+}
 const uniqueAnswers = (key: CheckField, said: readonly string[]) => {
   const all = new Map<string, string>();
   for (const one of said) {

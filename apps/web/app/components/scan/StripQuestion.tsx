@@ -17,7 +17,7 @@ export type StripAsk = {
   /** The row it was read from: as a picture, and in words, which stand where there is no picture. */
   strip?: Blob;
   printed?: string;
-  /** Over those words: what they were read off ("From the label:"). */
+  /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
@@ -245,6 +245,12 @@ export function StripQuestion({
                 {value || <span className="text-muted">{t("review.none")}</span>}
                 {under && <span className="text-muted block text-sm font-normal">{under}</span>}
               </span>
+            </span>
+          )}
+          {/* An answer is the person's to take back: the word the scanner has beside the kind it found. */}
+          {!above && (
+            <span className="text-primary shrink-0 text-sm font-semibold" data-scan-reopen="">
+              {t("kind.change")}
             </span>
           )}
         </button>

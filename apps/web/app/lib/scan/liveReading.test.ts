@@ -685,6 +685,8 @@ describe("a label read over one turn", () => {
       name: "Lisinopril",
       others: { name: ["Metformin"], strength: ["500 mg"] },
     });
+    // Each with the row it was read from.
+    expect(draft.othersFrom?.strength?.["500 mg"]?.join(" ")).toContain("500 MG");
   });
 
   it("runs no clock on a thing nobody knows for a label yet", () => {

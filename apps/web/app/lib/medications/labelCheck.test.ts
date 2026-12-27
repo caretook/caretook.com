@@ -7,6 +7,7 @@ import {
   checkedMedication,
   contactAnswers,
   labelRow,
+  answerFrom,
   nameAnswers,
   strengthAnswers,
   unlinked,
@@ -100,6 +101,13 @@ describe("the answers to a name or a strength in doubt", () => {
     };
     expect(nameAnswers(read)).toEqual(["Lisinopril", "Fosinopril", "Enalapril"]);
     expect(strengthAnswers(read)).toEqual(["10 mg", "16 mg"]);
+    // Each says where it comes from, but the one the label's own row gives.
+    expect(nameAnswers(read).map((one) => answerFrom(read, "name", one))).toEqual(["look", "near", "near"]);
+    const rows = { ...read, othersFrom: { strength: { "16 mg": ["TAB 16 MG"] } } };
+    expect(strengthAnswers(rows).map((one) => answerFrom(rows, "strength", one))).toEqual([
+      null,
+      { rows: ["TAB 16 MG"] },
+    ]);
     // On no list, it is asked about whatever its reading was.
     expect(labelRow(read).reading.unsure).toContain("name");
   });

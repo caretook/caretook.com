@@ -105,7 +105,11 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
    * `text`: what the reading was read from, where the draft says which printed row each value came from. `turned`:
    * what a turn has beside its reading.
    */
-  toDraft(reading: Reading<Key>, text?: ScanText, turned?: Pick<TurnReading<Key>, "others" | "from">): Draft;
+  toDraft(
+    reading: Reading<Key>,
+    text?: ScanText,
+    turned?: Pick<TurnReading<Key>, "others" | "from" | "othersFrom">,
+  ): Draft;
 };
 
 /**

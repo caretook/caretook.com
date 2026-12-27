@@ -93,7 +93,7 @@ export type ReviewOne<Key extends string> = {
   here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
   /** Under an open box whose value is in doubt: what to compare it with. */
   doubt: string;
-  /** Over the printed row a value in hand was read from: what it was read off ("From the label:"). */
+  /** Over the printed row a value in hand was read from: what it was read off ("Read from the label:"). */
   from?: string;
   /** `line`: over its button, what waits there, by how many values are in doubt and not asked about. */
   more?: { label: string; line?: (count: number) => string; onPress: (row: ReviewRow<Key>) => void };

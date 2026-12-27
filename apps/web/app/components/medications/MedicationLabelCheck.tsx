@@ -25,6 +25,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
 import {
   acceptChecked,
+  answerFrom,
   checkedInput,
   checkedMedication,
   contactAnswers,
@@ -123,17 +124,36 @@ export function MedicationLabelCheck({
             })
           : said("check.newContact"),
       }));
-    const plain = (all: readonly string[]) => all.map((value) => ({ value }));
+    // The printed rows shown give each answer, or it says under it where it comes from.
+    const plain = (key: "name" | "strength", all: readonly string[]) =>
+      all.map((value) => {
+        const from = answerFrom(scanned, key, value);
+        const look = from === "look" || (from !== null && from !== "near" && !!pictures?.[key]);
+        return {
+          value,
+          ...(from === "near" && { under: said("check.nearName") }),
+          ...(look && { under: said("check.otherLook") }),
+        };
+      });
+    const rowsOf = (key: (typeof ASKED)[number], answers: readonly { value: string }[]) => {
+      const rows = [...(scanned.from?.[SCANNED[key]] ?? [])];
+      if (key === "name" || key === "strength")
+        for (const { value } of answers) {
+          const from = answerFrom(scanned, key, value);
+          if (from && typeof from === "object") rows.push(...from.rows);
+        }
+      return [...new Set(rows)].join("\n");
+    };
     return ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
       const answers =
         key === "name"
-          ? plain(nameAnswers(scanned))
+          ? plain("name", nameAnswers(scanned))
           : key === "strength"
-            ? plain(strengthAnswers(scanned))
+            ? plain("strength", strengthAnswers(scanned))
             : contacts(key);
       // A pharmacy the group doesn't have is nothing an Update can write.
       if (refill && key === "pharmacy" && !answers.length) return [];
-      const printed = scanned.from?.[SCANNED[key]]?.join("\n");
+      const printed = rowsOf(key, answers);
       return [
         {
           key,

@@ -62,6 +62,8 @@ export type ScannedMedication = {
   from?: Partial<Record<ScannedField, readonly string[]>>;
   /** By field: what other looks at the label read there, most seen first, for the person to pick from. */
   others?: Partial<Record<ScannedField, readonly string[]>>;
+  /** The printed row(s) each of those names and strengths was read from, for the check to show with it. */
+  othersFrom?: Partial<Record<ScannedField, Readonly<Record<string, readonly string[]>>>>;
   /** The contact the person picked for the name beside it: its id, or "" for a new one of that name. */
   picked?: { prescriber?: string; pharmacy?: string };
 };
@@ -447,6 +449,7 @@ export function medicationTarget({
         ...(doubts.length > 0 && { doubt: doubts }),
         ...(Object.keys(from).length > 0 && { from }),
         ...(Object.keys(others).length > 0 && { others }),
+        ...(Object.keys(turned?.othersFrom ?? {}).length > 0 && { othersFrom: turned!.othersFrom }),
         ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
     },

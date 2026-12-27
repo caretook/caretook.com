@@ -361,8 +361,10 @@ export type TurnReading<Key extends string = string> = {
   reading: Reading<Key>;
   /** By field: the other values seen, most seen first. */
   others: Partial<Record<Key, readonly string[]>>;
-  /** By field: the printed row(s) its value, and each other value, was read from. */
+  /** By field: the printed row(s) its value was read from. */
   from: Partial<Record<Key, readonly string[]>>;
+  /** By vital field, by other value: the printed row(s) that one was read from, where a look gave them. */
+  othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
 };
 
 export function turnReading<Key extends string>(
@@ -373,6 +375,7 @@ export function turnReading<Key extends string>(
   const values: Partial<Record<Key, string>> = {};
   const others: TurnReading<Key>["others"] = {};
   const from: TurnReading<Key>["from"] = {};
+  const othersFrom: TurnReading<Key>["othersFrom"] = {};
   const doubt: Key[] = [];
   for (const key of [...spec.vital, ...(state.package ? [] : spec.links), ...spec.filled]) {
     const [leader, ...rivals] = ranked(state, key);
@@ -380,6 +383,9 @@ export function turnReading<Key extends string>(
     values[key] = spelling(leader);
     if (leader.from) from[key] = leader.from;
     if (rivals.length) others[key] = rivals.slice(0, RUNNERS).map(spelling);
+    const rows = rivals.slice(0, RUNNERS).flatMap((one) => (one.from ? [[spelling(one), one.from]] : []));
+    if (rows.length && spec.vital.includes(key))
+      othersFrom[key] = Object.fromEntries(rows) as Record<string, readonly string[]>;
     if (!isSure(spec, state, key)) doubt.push(key);
   }
   const absent = state.package ? spec.signs.filter((key) => values[key] === undefined) : [];
@@ -387,5 +393,6 @@ export function turnReading<Key extends string>(
     reading: { values, unsure: [], ...(doubt.length && { doubt }), ...(absent.length && { absent }) },
     others,
     from,
+    othersFrom,
   };
 }

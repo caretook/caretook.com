@@ -297,7 +297,11 @@ export const scan = defineNamespace("scan", {
     none: "Leave it empty if you don't know.",
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
-    from: "From the label:",
+    // Over the words as the camera read them, which may be wrong: never as if the label itself said so.
+    from: "Read from the label:",
+    // Under an answer no printed row shown gives: another look at the label did, or it is only a name like it.
+    otherLook: "Read in another look",
+    nearName: "Similar name",
     noContact: "Not linked to a contact: {{names}}. You can pick one on the form.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",

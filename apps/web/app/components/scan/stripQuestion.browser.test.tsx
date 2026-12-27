@@ -112,6 +112,8 @@ describe("a value in doubt, asked", () => {
     await expect.poll(() => [ask("size"), toCheck()]).toEqual([null, "1"]);
     const line = await found(() => at('[data-scan-answered="size"] button'));
     expect(line.textContent).toContain("16");
+    // It says that a tap takes the answer back.
+    expect(line.querySelector("[data-scan-reopen]")).not.toBeNull();
     expect(document.activeElement).toBe(line);
     await userEvent.click(line);
     // Opened again it is no more to check, and its value stands until another is tapped.

@@ -95,6 +95,18 @@ describe("a bottle's turn", () => {
     expect(doubted.read().reading.doubt).toEqual(["strength"]);
   });
 
+  it("keeps the printed row of each other strength, so what is offered can be shown", () => {
+    const turn = scan();
+    const read = (strength: string) =>
+      look({ name: "Lisinopril", strength }, [], { from: { strength: [`LISINOPRIL ${strength}`] } });
+    turn.see(read("20 mg"), read("80 mg"), read("20 mg"), read("80 mg"));
+    expect(turn.read()).toMatchObject({
+      from: { strength: ["LISINOPRIL 20 mg"] },
+      others: { strength: ["80 mg"] },
+      othersFrom: { strength: { "80 mg": ["LISINOPRIL 80 mg"] } },
+    });
+  });
+
   it("asks about a name that another look read with a release more", () => {
     const turn = scan();
     turn.see(look(NAME), look(NAME), look(NAME), look(NAME), look({ name: "Lisinopril ER" }));

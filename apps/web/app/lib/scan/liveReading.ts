@@ -44,7 +44,7 @@ type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
 
 /** How far a target's one turn is (`turnStep`), and what it has beside its reading. */
 export type LiveTurn<Key extends string> = Pick<TurnState<Key>, "phase" | "why"> &
-  Pick<TurnReading<Key>, "others" | "from"> & {
+  Pick<TurnReading<Key>, "others" | "from" | "othersFrom"> & {
     /** What its one ask names, while it asks. */
     asks: readonly Key[];
     /** It has asked. */
@@ -334,13 +334,14 @@ export function liveReading<Key extends string>(
     text,
     turn: () => {
       if (!turnOf) return null;
-      const { reading, others, from } = turnReading(turnOf, turned);
+      const { reading, others, from, othersFrom } = turnReading(turnOf, turned);
       const { phase, why, asks } = turned;
       return {
         phase,
         ...(why && { why }),
         others,
         from,
+        othersFrom,
         asks: phase === "asking" ? (asks?.fields ?? []) : [],
         asked: !!asks,
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
