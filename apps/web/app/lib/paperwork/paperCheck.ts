@@ -221,8 +221,9 @@ export function checkRows(
       );
     }
     if (!("row" in act.onto)) return false;
-    const home = found[act.onto.row]!;
-    return !!home.doubt && acts[act.onto.row]?.act === "add";
+    // Unticked by the reading, or below, as another form of a medicine the group takes.
+    const home = acts[act.onto.row];
+    return home?.act === "add" && !!(found[act.onto.row]!.doubt || home.beside);
   };
   return found
     .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))

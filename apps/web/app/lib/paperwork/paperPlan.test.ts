@@ -233,6 +233,16 @@ describe("paperActs", () => {
       );
       expect(found?.doubt).toBe("unsure");
     });
+
+    it("the second's hospital doses wait with it, the paper scanned again too", () => {
+      const found = [row("home", "Metoprolol succinate"), row("given", "Metoprolol succinate")].map(
+        ({ values, source }) => ({ reading: { values, unsure: [] }, source }),
+      );
+      const copy = medication("copy", "Metoprolol succinate", "50 mg", "discontinued");
+      for (const group of [[tartrate], [tartrate, copy]])
+        expect(checkRows(found, group, sameMedicine).map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
+      expect(checkRows(found, [], sameMedicine).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+    });
   });
 
   describe("hospital doses of a medicine the group has more than once", () => {
