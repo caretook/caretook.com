@@ -8,6 +8,7 @@ import type { QuickEntryPageContext } from "../../../domain/assistant/quickEntry
 import type { UnitChoices, VitalFieldSpec, VitalReading, VitalType } from "../timeline/vitals";
 import type { Portion } from "../timeline/nutrition";
 
+import { dateTimeFormat } from "../../../domain/core/dateFormat";
 import { DEVICE_FUTURE_SKEW_MS, FUTURE_DATE_MESSAGE, localDate } from "../../../domain/core/entryTiming";
 import {
   findTime,
@@ -4206,7 +4207,7 @@ const passReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
     return (h ?? 0) * 60 + (m ?? 0);
   };
   const clock = (d: Date) => {
-    const parts = new Intl.DateTimeFormat("en-GB", {
+    const parts = dateTimeFormat("en-GB", {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",

@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 
 import { Form } from "react-router";
 import { listDevMail, requireDevMail } from "~/.server/notifications";
+import { storedAt } from "../storedAt";
 import { Button, EmptyState, Field, LINK, List, ListRow } from "~/components/ui/plain";
 
 // The dev mailbox (web only, 404 in production): what the `log` sender
@@ -56,7 +57,7 @@ export default function DevMailList({ loaderData: { to, messages } }: Route.Comp
             <ListRow key={m.id} to={`/dev/mail/${m.id}`}>
               <span className="block font-medium">{m.subject}</span>
               <span className="text-muted block text-sm">
-                {m.to} · {m.name} · {new Date(m.createdAt).toLocaleString()}
+                {m.to} · {m.name} · {storedAt(m.createdAt)}
               </span>
             </ListRow>
           ))}

@@ -182,7 +182,10 @@ describe("a photo in the note", () => {
       url: `${entryPath(note.id)}?${PRINT_PARAM}=1`,
       role: "caretaker",
       connected: true,
-      api: { ...api, "documents.links": (input: unknown) => up.then(() => api["documents.links"](input)) },
+      api: {
+        ...api,
+        "documents.previewLinks": (input: unknown) => up.then(() => api["documents.previewLinks"](input)),
+      },
       fixtures: [other, note, doc, documentRows(store, "caretaker")],
     });
     await waitUntil(() => printed().length === 3, "the print view");

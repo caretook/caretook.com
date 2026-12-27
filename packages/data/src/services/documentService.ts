@@ -499,6 +499,41 @@ export const links = async (ctx: ServiceContext, id: string) => {
 };
 
 /**
+ * Links to the sealed previews of those of `ids` that are ready, have one and
+ * the actor may see (the model's reads), the files of a deleted entry or
+ * record apart. The rest are left out, with no reason given.
+ */
+export const previewLinks = async (ctx: ServiceContext, ids: readonly string[]) => {
+  const configured = storage();
+  const rows = await recipientDocumentModel.list({
+    ...ctx,
+    filter: { id: { type: "inArray", value: [...new Set(ids)] } },
+  });
+  if (isError(rows)) return rows;
+  if (!configured) return unavailable();
+  const { store } = configured;
+  const found = rows.data.flatMap((row) =>
+    row.state === "ready" && row.previewKey !== null ? [{ row, previewKey: row.previewKey }] : [],
+  );
+  const previews: { id: string; previewUrl: string }[] = [];
+  for (const groupId of new Set(found.map(({ row }) => row.groupId))) {
+    const inGroup = found.filter(({ row }) => row.groupId === groupId);
+    const owners = await liveOwners(
+      ctx,
+      groupId,
+      inGroup.map(({ row }) => row),
+    );
+    if (isError(owners)) return owners;
+    for (const { row, previewKey } of inGroup) {
+      const owner = fileOwnerOf(row);
+      if (owner && !owners.has(fileOwnerKey(owner))) continue;
+      previews.push({ id: row.id, previewUrl: await store.downloadUrl(previewKey, LINK_SECONDS) });
+    }
+  }
+  return { previews, expiresIn: LINK_SECONDS };
+};
+
+/**
  * Soft delete (writers; a file on an entry or a record: `ownerRefusal`). Its
  * bytes stay stored, so Undo can bring it back; it stops counting at once.
  */

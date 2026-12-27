@@ -1,4 +1,5 @@
 import { documentBeginZSchema, documentService, documentUpdateZSchema } from "@caretook/data";
+import { PREVIEW_LINKS_MAX } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
@@ -13,6 +14,14 @@ import { authedProcedure } from "../procedures";
 const id = z.uuid();
 const documentInput = z.object({ id });
 const groupInput = z.object({ groupId: id });
+/** The files whose previews a screen asks for together, a repeated id counted once. */
+const previewLinksInput = z.object({
+  ids: z
+    .array(id)
+    .min(1)
+    .transform((ids) => [...new Set(ids)])
+    .refine((ids) => ids.length <= PREVIEW_LINKS_MAX, `At most ${PREVIEW_LINKS_MAX} files`),
+});
 
 export const documents = {
   /** The group's file key (32 bytes, base64url), made on first use. Any member; kept in memory only. */
@@ -47,6 +56,14 @@ export const documents = {
   links: authedProcedure
     .input(documentInput)
     .handler(async ({ context, input }) => unwrap(await documentService.links(context, input.id))),
+
+  /**
+   * Links to GET the sealed previews of several documents, for ten minutes.
+   * One that isn't ready, has none, is removed or isn't the caller's to see is left out.
+   */
+  previewLinks: authedProcedure
+    .input(previewLinksInput)
+    .handler(async ({ context, input }) => unwrap(await documentService.previewLinks(context, input.ids))),
 
   /**
    * Rename a document, mark a picture disturbing with a reason, clear the

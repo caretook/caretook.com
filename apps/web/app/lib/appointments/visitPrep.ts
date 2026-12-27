@@ -35,6 +35,7 @@ import {
   passMovedText,
   scheduleText,
 } from "@caretook/data/schema";
+import { dateTimeFormatOf } from "@caretook/data/domain";
 import { ENGLISH, labelWords, localeOf, visitText } from "@caretook/data/i18n";
 import { periodTypeShort } from "@caretook/data/labels/carePeriods";
 import { vital } from "@caretook/data/labels/vitals";
@@ -128,23 +129,17 @@ const byTime = (a: { occurredAt: string }, b: { occurredAt: string }) => ms(a.oc
 const say = (words: Words) => words.of(visitText);
 const localeIn = (words: Words) => words.locale ?? localeOf(words.language);
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-const format = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
-  const key = `${locale}|${name}|${options.timeZone}`;
-  let made = formats.get(key);
-  if (!made) formats.set(key, (made = new Intl.DateTimeFormat(locale, options)));
-  return made;
-};
+const yearFormat = dateTimeFormatOf({ year: "numeric" });
+const dayFormat = dateTimeFormatOf({ month: "short", day: "numeric" });
+const dayOfYearFormat = dateTimeFormatOf({ month: "short", day: "numeric", year: "numeric" });
 
 /** "Nov 12" in the recipient's zone, with the year when it isn't `now`'s ("Nov 12, 2025"). */
 const dayText = (iso: string, { timeZone, now }: Pick<VisitPrepData, "timeZone" | "now">, words: Words) => {
   const locale = localeIn(words);
-  const year = format(locale, "year", { timeZone, year: "numeric" });
-  const day = { timeZone, month: "short", day: "numeric" } as const;
+  const year = yearFormat(locale, timeZone);
   const date = new Date(iso);
-  return year.format(date) === year.format(now)
-    ? format(locale, "day", day).format(date)
-    : format(locale, "dayOfYear", { ...day, year: "numeric" }).format(date);
+  const thisYear = year.format(date) === year.format(now);
+  return (thisYear ? dayFormat : dayOfYearFormat)(locale, timeZone).format(date);
 };
 
 const shown = (field: VitalFieldSpec, value: number, units: UnitChoices, words: Words) =>
