@@ -13,6 +13,7 @@ import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { addScannedContacts } from "~/lib/providers/addScannedContacts";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { phoneLabelText } from "~/lib/providers/contactActions";
@@ -113,18 +114,34 @@ export function ContactsReview({
         { key: "placeName", label: t("form.worksAt"), maxLength: PROVIDER_LIMITS.name, shows: isPerson },
       ]}
       accept={acceptContact}
+      rowQuestions={{
+        of: (row) =>
+          contactQuestions(row, {
+            ask: (key) => said(`contacts.asks.${key}`),
+            label: (key) =>
+              key === "phone2"
+                ? said("contacts.phone2")
+                : key === "specialty"
+                  ? t(`form.specialty.${isContactKind(row.values.kind) ? row.values.kind : "person"}`)
+                  : t(`form.${key === "placeName" ? "worksAt" : key}`),
+            kinds: KINDS.map((value) => ({ value, label: kindWords(value) })),
+            leaveOut: said("contacts.leaveOut"),
+          }),
+        pictures: listed.pictures,
+      }}
       words={{
         title: said("contacts.title"),
         add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
       }}
-      save={async (rows) => {
+      save={async (rows, left) => {
         const saved = await addScannedContacts(
           getSync(),
           groupId,
           rows.map((row) => contactDraft({ values: row.values, unsure: [] })),
           providers,
           shown,
+          left,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

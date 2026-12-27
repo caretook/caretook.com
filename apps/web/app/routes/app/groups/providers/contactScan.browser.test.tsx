@@ -309,6 +309,39 @@ describe("Scan on Add contact", () => {
     expect(FORM()?.querySelector<HTMLInputElement>('[name="name"]')?.value).toBe("Someone typed");
   });
 
+  test("two emails ask which, over both lines, and the one tapped is saved", async () => {
+    const device = await openAdd();
+    await userEvent.click(scanButton());
+    await pickPhoto(
+      [
+        "Ines Sample, DO",
+        "Neurology",
+        "555-555-0102",
+        "ines@cedar.example.com",
+        "front.desk@cedar.example.com",
+        "",
+        "Robin Placeholder, PA-C",
+        "Cardiology",
+        "555-555-0103",
+      ].map((text) => ({ text })),
+    );
+    const ask = await found(() =>
+      document.querySelector<HTMLElement>('[data-scan-part="check"] [data-scan-ask$="-email"]'),
+    );
+    const line = ask.querySelector("[data-scan-strip]")?.textContent;
+    expect(line).toContain("ines@cedar.example.com");
+    expect(line).toContain("front.desk@cedar.example.com");
+    const answer = (value: string) =>
+      page.elementLocator(ask.querySelector<HTMLElement>(`[data-scan-answer="${value}"]`)!);
+    await expect.element(answer("ines@cedar.example.com")).toBeVisible();
+    await userEvent.click(answer("front.desk@cedar.example.com"));
+    await expect.poll(() => reviewRows().map(([tick]) => tick)).toEqual(["ticked", "ticked"]);
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(() => device.query("SELECT email FROM provider WHERE name = 'Ines Sample, DO'", []))
+      .toEqual([{ email: "front.desk@cedar.example.com" }]);
+  });
+
   test("isn't there when editing", async () => {
     onPhone();
     const DEE = fx.provider({ name: "Dee Marsh", type: "person" });
