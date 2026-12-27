@@ -2,6 +2,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 import type { ScannedReading } from "./DisplayScan";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -123,6 +124,50 @@ test("a place's own camera fills the same strip and check: no second camera, the
   await expect.poll(() => saved.length).toBe(1);
   expect(saved[0]).toHaveLength(2);
   await expect.poll(strip).toBe(0);
+});
+
+test("a cuff's numbers read from a screen that showed more than one reading are filled in, each with a ? and why, and are saved once seen", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  phone.reads[0]?.({
+    kind: "cuff",
+    answers: ["a", "a"],
+    named: {
+      values: { systolic: 121, diastolic: 79, heartRate: 66 },
+      look: ["systolic", "diastolic", "heartRate"],
+    },
+  });
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  // Each of the three says the same plain reason: never an oximeter's "swapped", never a decimal point.
+  await expect.poll(() => page.getByText(scanText.text.display.why.check).elements().length).toBe(3);
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+});
+
+test("a cuff's numbers typed one after the other: each full number moves on to the next box, and none is red on the way", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(1);
+  // Read as a cuff, and no number came: all three are typed.
+  phone.reads[0]?.({ kind: "cuff", answers: ["a", "a"], named: { values: {}, look: [] } });
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-box]").length).toBe(3);
+  const box = (key: string) => document.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`);
+  box("systolic")!.focus();
+  await userEvent.keyboard("1");
+  // "1" is no pressure, and may yet be one: nothing is said under it.
+  expect(document.querySelector("[data-scan-refused]")).toBeNull();
+  await userEvent.keyboard("28");
+  await expect.poll(() => document.activeElement === box("diastolic")).toBe(true);
+  await userEvent.keyboard("82");
+  await expect.poll(() => document.activeElement === box("heartRate")).toBe(true);
+  await userEvent.keyboard("67");
+  await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
+  expect(document.querySelector("[data-scan-refused]")).toBeNull();
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
 });
 
 test("a place that closes for a while has its photos again when it is back, and none once it closes for good (B-3986)", async () => {

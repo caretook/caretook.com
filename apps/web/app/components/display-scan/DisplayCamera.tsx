@@ -213,12 +213,12 @@ export function DisplayCamera({
                   )}
                 </Message>
                 {state.failed === "cameraDenied" && (
-                  <Button size="sm" onClick={() => void openPhoneSettings()}>
+                  <Button className="min-h-11" onClick={() => void openPhoneSettings()}>
                     {t("settings")}
                   </Button>
                 )}
                 {!refused && (
-                  <Button size="sm" data-display-again="" onClick={() => setAgain((n) => n + 1)}>
+                  <Button className="min-h-11" data-display-again="" onClick={() => setAgain((n) => n + 1)}>
                     {t("camera")}
                   </Button>
                 )}

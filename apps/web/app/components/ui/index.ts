@@ -31,6 +31,7 @@ export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
 // One line where a camera or microphone feature would be, on a phone that can't run it.
 export { NotOnThisPhone } from "./NotOnThisPhone";
+export type { NotOnPhoneWhy } from "./NotOnThisPhone";
 // The hour-first time picker.
 export { TimeSelect } from "./TimeSelect";
 // The chosen colors' classes and the icons' glyphs.

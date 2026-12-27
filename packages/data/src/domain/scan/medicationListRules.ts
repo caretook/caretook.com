@@ -1204,7 +1204,7 @@ const nameShaped = (text: string) => {
   // Its form and its way in, at the end, are no part of the name ("Zentrafol XQ, oral cap 20 mg"). All before
   // them stays as printed: "Zentrafol 70/30" is no "Zentrafol", and "Zentra-Gel" no "Zentra".
   for (;;) {
-    const last = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]*\s[^\p{L}\p{N}]*(\p{L}+)$/u.exec(name);
+    const last = /(?<![^\p{L}\p{N}])(?!\p{Pd}\p{L})[^\p{L}\p{N}]+(\p{L}+)$/u.exec(name);
     if (!last || !(formOf(last[1]!) || ROUTE_WORDS.has(foldSearchText(last[1]!)))) break;
     name = name.slice(0, last.index);
   }
@@ -1221,18 +1221,44 @@ const nameShaped = (text: string) => {
 };
 /** How a medicine looks, which a line may tell it by with no word for what it is: "small white 25 mg". */
 const LOOKS =
-  /(?<![\p{L}])(?:white|yellow|orange|pink|red|blue|green|purple|brown|gr[ae]y|beige|round|oval|oblong|little|small|big|blanc[oa]s?|amarill[oa]s?|naranjas?|anaranjad[oa]s?|rosad[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|morad[oa]s?|caf[eé]s?|gris(?:es)?|redond[oa]s?|ovalad[oa]s?|peque[ñn][oa]s?|chiquit[oa]s?|grandes?)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:white|yellow|orange|pink|red|blue|green|purple|brown|gr[ae]y|beige|round|oval|oblong|little|small|big|blanc[oa]s?|amarill[oa]s?|naranjas?|anaranjad[oa]s?|rosad[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|morad[oa]s?|caf[eé]s?|gris(?:es)?|redond[oa]s?|ovalad[oa]s?|peque[ñn][oa]s?|chiquit[oa]s?|grandes?)(?![\p{L}])(?!\s+(?:sips?|amounts?|sorbos?|cantidad(?:es)?)(?![\p{L}]))/iu;
 /** The words for the thing itself, which there say nothing of how much is taken. */
 const THING =
   /(?<![\p{L}])(?:one|pill|tablet|tab|capsule|cap|pastilla|tableta|p[ií]ldora|c[aá]psula|comprimido)s?(?![\p{L}])/giu;
+/** Words between a count and what is counted: "one or two tablets of", "una o dos tabletas de". */
+const COUNT_JOINS = new Set("and or to of y o a de".split(" "));
+/**
+ * Whether a line opens by counting what is taken: "dos tabletas de 20 mg", "and one tablet 20 mg". Where it also
+ * says how the thing looks, only with how it is taken after it ("one small 25 mg tablet at bedtime"): "one blue
+ * pill 25 mg" may be another medicine.
+ */
+const countsPills = (head: string, rest: string) => {
+  const said = words(head);
+  const from = said.findIndex((word) => word !== "and" && word !== "y");
+  return (
+    from >= 0 &&
+    NUMBER_WORD.test(said[from]!) &&
+    said
+      .slice(from)
+      .every(
+        (word) =>
+          NUMBER_WORD.test(word) || COUNT_JOINS.has(word) || LOOKS.test(word) || !word.replace(THING, ""),
+      ) &&
+    (!LOOKS.test(head) || holdsHow(rest.replace(THING, " ")))
+  );
+};
 /**
  * Whether a line gives a strength to a medicine it only points at ("the little white one 25 mg") or tells by its
  * looks ("small white 25 mg"): it is of another medicine than the one it stands under, and no part of how that is
  * taken.
  */
-const strengthOfAnother = (line: string, at: number) => {
+const strengthOfAnother = (line: string, { at, text }: { at: number; text: string }) => {
   const head = line.slice(0, at);
-  return (POINTS.test(head) || LOOKS.test(head)) && !holdsHow(head.replace(THING, " "));
+  return (
+    (POINTS.test(head) || LOOKS.test(head)) &&
+    !holdsHow(head.replace(THING, " ")) &&
+    !countsPills(head, line.slice(at + text.length))
+  );
 };
 
 /**
@@ -2221,7 +2247,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             kept.some((one) => hasDirections(one.text))
               ? strengthIn(text)
               : null;
-          if (another && another !== "open" && strengthOfAnother(text, another.at)) {
+          if (another && another !== "open" && strengthOfAnother(text, another)) {
             loose = true;
             looseText.push(text);
           } else kept.push({ text, line });

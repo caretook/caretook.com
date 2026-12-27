@@ -72,6 +72,17 @@ export default {
         bottle: "Un frasco o etiqueta: que quepa en el contorno",
         list: "Una lista o informe: llena la imagen",
       },
+      point: "Apunta la cámara a uno de estos",
+      guide: {
+        typed: "Puedes escribir la lectura.",
+        device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
+        label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
+        list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
+        labs: {
+          name: "Informe de laboratorio",
+          how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
+        },
+      },
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },
@@ -453,6 +464,7 @@ export default {
         needed: "No se leyó. Escríbelo viendo la foto.",
         optional: "No se leyó. Escríbelo o déjalo vacío.",
         point: "Compara el punto decimal con la foto.",
+        check: "Compara este número con la foto.",
         swapped: "El oxígeno y el pulso pueden estar al revés. Compáralos con la foto.",
         unit: "¿Libras o kilogramos?",
       },

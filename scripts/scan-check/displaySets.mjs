@@ -32,6 +32,7 @@ import {
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ANSWER_FILES,
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
@@ -51,8 +52,8 @@ import {
   DISPLAY_ASKS,
   DISPLAY_FIELDS,
   displayKind,
-  kindAnswersAgree,
   nameDisplay,
+  thirdListOwed,
 } from "../../packages/data/src/domain/scan/displayNamer.ts";
 import {
   connectedPhone,
@@ -88,7 +89,11 @@ const known = (set) => {
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
-const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet|\.doc)\.json$/.test(name);
+// The answer files' names are the one list the phone's side keeps too (`ANSWER_FILES`).
+const TEXT_NAME = new RegExp(
+  `^[A-Za-z0-9-]{1,64}\\.(${ANSWER_FILES.map((name) => name.replace(".", "\\.")).join("|")})\\.json$`,
+);
+const isTextName = (name) => TEXT_NAME.test(name);
 /** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
 const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
 /** What the camera guide kept of a photo: the still whole and in its two cuts, and what was read. */
@@ -158,6 +163,8 @@ export function sendSet(run, phone, dir, set) {
   const now = filesOnPhone(run, phone, phoneFolder(set)) ?? [];
   return {
     pictures: isText(set) ? pages.length : whole.length / 2,
+    // What the set holds to send: a sheet with no note is one file, not two.
+    files: whole.length,
     sent,
     onPhone: whole.filter((name) => now.includes(name)).length,
   };
@@ -234,12 +241,18 @@ export function readSet(dir, set) {
 
 const texts = (runs) => runs.map((run) => (typeof run?.text === "string" ? run.text : null));
 
-/** The asks the app makes of a photo, of the ones a set's read made: the kind twice (a third time only when the two differ and there is one), the list three times. */
-function appAsks(model) {
+/**
+ * The asks the app makes of a photo, of the ones a set's read kept: the kind once, the list twice, and a third
+ * time only where the app's own rule owes one (`thirdListOwed`, by the device the photo shows).
+ */
+export function appAsks(model, device) {
   const kinds = Array.isArray(model.kindRuns) ? model.kindRuns : [];
-  const asked = texts(kinds).slice(0, DISPLAY_ASKS.kind);
-  const kindRuns = kinds.slice(0, DISPLAY_ASKS.kind + (kindAnswersAgree(asked) ? 0 : 1));
-  return { kindRuns, listRuns: model.listRuns.slice(0, DISPLAY_ASKS.list) };
+  const two = model.listRuns.slice(0, DISPLAY_ASKS.list);
+  const third = DISPLAY_FIELDS[device] ? thirdListOwed(device, texts(two)) : true;
+  return {
+    kindRuns: kinds.slice(0, DISPLAY_ASKS.kind),
+    listRuns: model.listRuns.slice(0, third ? DISPLAY_ASKS.most : DISPLAY_ASKS.list),
+  };
 }
 
 const emptyGroup = () => ({
@@ -261,7 +274,7 @@ const emptyGroup = () => ({
  * where the display shows none), `markedRight` and `markedWrong` (given with a mark to look at), `empty` (left
  * to the person). Per picture: `whole` (every number sure and right), `marked` (every number right, some or
  * all with a mark to look at), `partly` (some right, none wrong),
- * `anyWrong`, `nothing`. A number given in the wrong unit counts as wrong, beside `unit`'s own count. `kind`: what the two kind asks settle against the note's device (`none`: left to the
+ * `anyWrong`, `nothing`. A number given in the wrong unit counts as wrong, beside `unit`'s own count. `kind`: what the app's kind ask settles against the note's device (`none`: left to the
  * person). `slow`: pictures whose asks, as the app makes them, sum to over the bar's seconds.
  */
 export function scoreSet(photos, truth) {
@@ -272,7 +285,7 @@ export function scoreSet(photos, truth) {
     group.pictures += 1;
     if (!photo.model) continue;
     group.answered += 1;
-    const { kindRuns, listRuns } = appAsks(photo.model);
+    const { kindRuns, listRuns } = appAsks(photo.model, photo.device);
     const said = displayKind(texts(kindRuns));
     group.kind[said === null ? "none" : said === photo.device ? "right" : "wrong"] += 1;
     const took = [...kindRuns, ...listRuns].map((run) => run?.seconds);
@@ -387,9 +400,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (isText(set)) throw new Error(`${set} is a set of pages: its answers are fetched, not scored here`);
       console.log(reportSet(dir, set));
     } else if (mode === "--send") {
-      const { pictures, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
+      const { pictures, files, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
       console.log(
-        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${isText(set) && !isSheets(set) ? pictures : pictures * 2} files on the phone by its own list`,
+        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${files} files on the phone by its own list`,
       );
     } else if (mode === "--fetch") {
       const phone = connectedPhone(runQuiet);

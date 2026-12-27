@@ -72,7 +72,13 @@ const open = async (found: readonly ScanRow<Key>[], pictured = false) => {
     unit: (key) => (key === "level" ? "%" : undefined),
     why: (key) => `Not read: ${key}`,
     refuse: (key, value, values) =>
-      key === "low" && Number(value) >= Number(values.top) ? "Low must be under Top." : null,
+      !/^\d+$/.test(value)
+        ? "Whole numbers only."
+        : key === "top" && (Number(value) < 50 || Number(value) > 250)
+          ? "Top is 50 to 250."
+          : key === "low" && Number(value) >= Number(values.top)
+            ? "Low must be under Top."
+            : null,
     ready: (values) =>
       values.kind === "pair"
         ? !!values.top && !!values.low
@@ -195,6 +201,80 @@ test("a tap on a value opens that one box, and what is typed there is the row's"
   await expect.poll(() => save.mock.calls.length).toBe(1);
   const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
   expect(rows[0]?.values.top).toBe("125");
+});
+
+test("a number is judged on leaving its box, never at each key on the way; Save waits meanwhile", async () => {
+  await open([row({ kind: "pair", top: "120", low: "80" })]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  // Its digits stand selected: the first key replaces them. "1" is no top number yet, and may still become one.
+  await userEvent.keyboard("1");
+  expect(box(0, "top")?.value).toBe("1");
+  expect(card(0).querySelector('[data-scan-refused="top"]')).toBeNull();
+  await expect.element(button("Save")).toBeDisabled();
+  // Left as it stands, it is said, and its box stays open.
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .poll(() => card(0).querySelector('[data-scan-refused="top"]')?.textContent)
+    .toBe("Top is 50 to 250.");
+  expect(box(0, "top")).not.toBeNull();
+  await expect.element(button("Save")).toBeDisabled();
+});
+
+test("a number no further digit could mend is said at once", async () => {
+  await open([row({ kind: "pair", top: "120", low: "80" })]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  // "25" may still be 250; "259" is over, and no digit after it brings it back.
+  await userEvent.keyboard("25");
+  expect(card(0).querySelector('[data-scan-refused="top"]')).toBeNull();
+  await userEvent.keyboard("9");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="top"]')).not.toBeNull();
+});
+
+test("a whole number that is full moves on to the card's next empty or marked box, and after the last the typing ends", async () => {
+  const { save } = await open([row({ kind: "pair" }, ["top", "low"]), row({ kind: "one", level: "98" })]);
+  box(0, "top")!.focus();
+  await userEvent.keyboard("12");
+  // "12" may still be 120 to 129: it stays.
+  expect(document.activeElement).toBe(box(0, "top"));
+  await userEvent.keyboard("8");
+  await expect.poll(() => document.activeElement === box(0, "low")).toBe(true);
+  await userEvent.keyboard("82");
+  // The card's last box: nothing holds the focus, so a phone's pad goes down. Never on to another card.
+  await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows[0]?.values).toEqual({ kind: "pair", top: "128", low: "82" });
+});
+
+test("a marked number moved into stands selected: typing replaces it, and left untouched it stays as read", async () => {
+  const { save } = await open([
+    row({ kind: "pair", low: "80" }, ["top", "low"]),
+    row({ kind: "pair", low: "80" }, ["top", "low"]),
+  ]);
+  box(0, "top")!.focus();
+  await userEvent.keyboard("128");
+  await expect.poll(() => document.activeElement === box(0, "low")).toBe(true);
+  expect(box(0, "low")?.value).toBe("80");
+  // Left as it is: the number read stays.
+  await userEvent.keyboard("{Enter}");
+  box(1, "top")!.focus();
+  await userEvent.keyboard("128");
+  await expect.poll(() => document.activeElement === box(1, "low")).toBe(true);
+  // Typed into: the first key replaces the number read.
+  await userEvent.keyboard("79");
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows.map((one) => one.values.low)).toEqual(["80", "79"]);
+});
+
+test("a box left with a sure number after it is not moved on to", async () => {
+  await open([row({ kind: "pair", top: "", low: "80" }, ["top"])]);
+  box(0, "top")!.focus();
+  await userEvent.keyboard("128");
+  await expect.poll(() => document.activeElement?.tagName).toBe("BODY");
+  expect(box(0, "low")).toBeNull();
 });
 
 test("a card still being read says so and holds Save off; its values come in while the check is open", async () => {
