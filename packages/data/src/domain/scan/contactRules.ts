@@ -1267,28 +1267,56 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       if (!FILL_FIRST && (maybeName(said) || personOf(said))) closed = true;
     };
 
-    /** The line of a card's right over a place's own, in the same column, that may be the start of its name. */
-    const nameOver = (name: string): string | undefined => {
+    /**
+     * The lines of a card right over and right under a place's own, in the same column, that may be the start and
+     * the end of its name.
+     */
+    const nameRound = (name: string): { over?: string; under?: string } => {
       const cells = rows.flatMap((row) =>
         row.cells.map((cell, i) => ({ text: cell.text.trim(), ...row.places[i]! })),
       );
-      const its = cells.find(({ text }) => placeOf(text)?.name === name);
-      if (!its) return undefined;
-      const tall = its.bottom - its.top || 1;
-      const over = cells.find(
-        ({ left, bottom, top }) =>
-          top < its.top && Math.abs(left - its.left) <= tall && Math.abs(its.top - bottom) <= tall,
-      )?.text;
-      if (!over || !isNameLine(over) || personOf(over)?.proven || placeOf(over) || isSpecialty(over))
-        return undefined;
-      if (over === start.name || onlyPhoneWords(over) || UNREAD.test(fold(over)) || isTitle(over))
-        return undefined;
+      const its = cells.find(({ text }) => fold(text) === fold(name) || placeOf(text)?.name === name);
+      if (!its) return {};
+      type Cell = typeof its;
+      const near = (above: Cell, below: Cell) => {
+        const tall = above.bottom - above.top || 1;
+        return (
+          below.top > above.top &&
+          Math.abs(above.left - below.left) <= tall &&
+          Math.abs(below.top - above.bottom) <= tall
+        );
+      };
+      const over = cells.find((cell) => near(cell, its))?.text;
+      const below = cells.find((cell) => near(its, cell));
+      const under = below?.text;
       // Its letters over it ("MSC" over "Maple Skin Center") are its logo.
       const letters = words(name).map((word) => word[0]);
       const logo = [letters, letters.filter((_, i) => !SMALL.has(words(name)[i]!))].map((all) =>
         all.join(""),
       );
-      return logo.includes(words(over).join("")) ? undefined : over;
+      const starts =
+        !!over &&
+        isNameLine(over) &&
+        over !== start.name &&
+        !personOf(over)?.proven &&
+        !placeOf(over) &&
+        !isSpecialty(over) &&
+        !isTitle(over) &&
+        !onlyPhoneWords(over) &&
+        !UNREAD.test(fold(over)) &&
+        !logo.includes(words(over).join(""));
+      // "of Faketown", "& Wellness"; or a kind of place and no more ("Clinic"), that is no number's label.
+      const printed = under?.split(/\s+/) ?? [];
+      const goesOn =
+        /^(?:&|\p{Ll})/u.test(under ?? "") &&
+        (printed[0] === "&" || SMALL.has(fold(printed[0]!))) &&
+        printed.slice(1).some(isCapital) &&
+        printed.slice(1).every((word) => isCapital(word) || SMALL.has(fold(word)));
+      const kindAlone =
+        !!under && !onlyPhoneWords(under) && isNameLine(under) && words(under).every(isPlaceWord);
+      const labels = !!below && cells.some((cell) => near(below, cell) && DIGITS_ALONE.test(cell.text));
+      const ends = !!under && !/\d/.test(under) && (goesOn || (kindAlone && !labels));
+      return { ...(starts && { over }), ...(ends && { under }) };
     };
 
     /** One line, or one part of the first line, by what it says. */
@@ -1534,13 +1562,14 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         unsureOf.add("placeName");
       if (under.some((run) => run !== title && (placed || run !== practice?.run))) unsure = true;
       // In a column of its own beside the name, a practice's first line may stand on another row than its last.
-      const half = values.placeName && nameOver(values.placeName);
-      if (half) {
+      const { over: startOver, under: endUnder } = values.placeName ? nameRound(values.placeName) : {};
+      if (endUnder) values.placeName = `${values.placeName} ${endUnder}`;
+      if (startOver) {
         // Two words may be somebody's name ("Ana Example"): never joined to a place, unless printed as it is.
-        const asIts = !personOf(half) || (shouted && !/\p{Ll}/u.test(`${half}${values.placeName}`));
-        if (asIts) values.placeName = `${half} ${values.placeName}`;
-        unsureOf.add("placeName");
+        const asIts = !personOf(startOver) || (shouted && !/\p{Ll}/u.test(`${startOver}${values.placeName}`));
+        if (asIts) values.placeName = `${startOver} ${values.placeName}`;
       }
+      if (startOver || endUnder) unsureOf.add("placeName");
 
       const printed = numbers
         .sort((a, b) => a.top - b.top)

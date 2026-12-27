@@ -499,6 +499,25 @@ describe("a contact's lines", () => {
     expect(rowsOf(beside("MAPLE RIDGE", "SKIN CENTER"))).toMatchObject([
       { reading: { unsure: ["placeName"] }, doubt: "unsure" },
     ]);
+    // The end of a name may stand under it.
+    for (const [first, second] of [
+      ["Maple Clinic", "of Faketown"],
+      ["Maple Clinic", "& Wellness"],
+      ["The Maple Center", "for Kidney Care"],
+      ["Maple Ridge Family", "Clinic"],
+    ] as const)
+      expect(rowsOf(beside(first, second))).toMatchObject([
+        {
+          reading: { values: { placeName: `${first} ${second}` }, unsure: ["placeName"] },
+          doubt: "unsure",
+        },
+      ]);
+    // A slogan under a whole name is no part of it.
+    for (const under of ["Caring for every family", "for all of life"]) {
+      const [row] = rowsOf(beside("Maple Skin Center", under));
+      expect(row).toMatchObject({ reading: { values: { placeName: "Maple Skin Center" }, unsure: [] } });
+      expect(row).not.toHaveProperty("doubt");
+    }
     // Its letters over it are its logo.
     expect(rowsOf(beside("MSC", "Maple Skin Center"))).toMatchObject([
       { reading: { values: { placeName: "Maple Skin Center" }, unsure: [] } },
