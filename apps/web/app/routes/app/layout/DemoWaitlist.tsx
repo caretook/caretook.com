@@ -106,7 +106,7 @@ export function DemoWaitlist({ userId, email }: { userId: string; email: string 
           <Message tone="error" className="mt-2">
             {state === "failed" ? words.failed : null}
           </Message>
-          <div className="modal-action">
+          <div className="modal-action flex-wrap">
             {joined ? (
               <Button onClick={() => setOpen(false)}>{kit("kit.close")}</Button>
             ) : (

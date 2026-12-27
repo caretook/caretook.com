@@ -1,4 +1,4 @@
-import type { ScannedMedication } from "@caretook/data/domain";
+import type { ProposedSchedule, ScannedMedication } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
@@ -77,8 +77,13 @@ export function MedicationLabelCheck({
   const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
   const found = useMemo(() => [labelRow(scanned)], [scanned]);
-  const scheduleOf = (values: ReviewRow<CheckField>["values"]) =>
-    readers.listTarget.toDraft({ values: { directions: values.directions }, unsure: [] }).schedule;
+  const scheduleOf = (values: ReviewRow<CheckField>["values"]): ProposedSchedule | null => {
+    const { schedule, scheduleNear } = readers.listTarget.toDraft({
+      values: { directions: values.directions },
+      unsure: [],
+    });
+    return schedule && { schedule, ...(scheduleNear && { near: true }) };
+  };
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
     checkedMedication(scanned, row, scheduleOf(row.values));
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
@@ -94,6 +99,10 @@ export function MedicationLabelCheck({
     name: "name",
     isHere: (values) => isMedicationHere(values, current),
     same: () => "",
+    edited: (values, key) => ({
+      values,
+      unsure: key === "directions" && scheduleOf(values)?.near ? ["directions"] : [],
+    }),
   };
   return (
     <ScanReview
@@ -216,10 +225,12 @@ export function MedicationLabelCheck({
           // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
           const type = key === "name" ? checked({ values, unsure: [] }).type : null;
           if (type) return t("form.typeRead", { type: labelWords({ medicationType }, type, words) });
-          const schedule = key === "directions" ? scheduleOf(values) : null;
-          return schedule
-            ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
-            : null;
+          const proposed = key === "directions" ? scheduleOf(values) : null;
+          if (!proposed) return null;
+          const schedule = scheduleText(proposed.schedule, passes, null, words);
+          return proposed.near
+            ? said("list.scheduleNear", { schedule: schedule.replace(/\.$/, "") })
+            : said("list.schedule", { schedule });
         },
         warn: ({ name }) => allergyTo(name),
         picks: ({ values }) => {
