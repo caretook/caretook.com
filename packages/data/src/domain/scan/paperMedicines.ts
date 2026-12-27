@@ -16,7 +16,10 @@ import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTable
 import {
   mayTurn,
   LAB_HEAD,
+  givenAgain,
+  hasStrayNumber,
   NO_DOSE,
+  isLabResult,
   mayYetChange,
   onlyGiven,
   partOfOne,
@@ -33,9 +36,18 @@ import {
   sentencesOf,
   stopsOne,
   stopsSome,
+  withoutAmounts,
   withoutLater,
 } from "./paperSure";
-import { isWholeMoment, momentText, paperMoment, paperMoments, piecesOf } from "./paperMoment";
+import {
+  isBareTime,
+  isWholeMoment,
+  momentsAndRest,
+  momentText,
+  paperMoment,
+  paperMoments,
+  piecesOf,
+} from "./paperMoment";
 import { scanTokens } from "./scanText";
 
 // A paper's medicines for home: each medicine part read by the medication list's own reader, as a page of its
@@ -1383,6 +1395,8 @@ type GivenRecord = {
   skipped: boolean;
   /** A box beside it is unticked, on a paper that ticks none; a sentence told it; or an order's end: never sure. */
   loose?: true;
+  /** It prints a number that may be a dose and wasn't read as one: a row to look at, whatever else it says. */
+  unread?: true;
   /** Its heading, a column or its own words say that it was given. */
   told?: true;
   /** What its last row's column of what became of it said ("given", "stopped"). */
@@ -1600,6 +1614,33 @@ function momentsOf(
 }
 
 /**
+ * Whether words of what was given print a number that is accounted for by nothing: no amount, no how often, and
+ * no moment read from it. A piece that says its dose wasn't given accounts for one moment, not for two. `bare`:
+ * four digits are a time (a column of them); in a line they are one only after another moment.
+ */
+function leavesNumber(
+  text: string,
+  given: { stay?: PaperStay; foreign: PaperDates },
+  own: string,
+  bare: boolean,
+): boolean {
+  let after = bare;
+  return piecesOf(withoutAmounts(text)).some((piece) => {
+    const folded = foldHead(piece);
+    const { moments, rest } = momentsAndRest(piece, { ...given, bare: bare || (after && isBareTime(piece)) });
+    after ||= moments.length > 0;
+    if (notGiven(folded)) return moments.filter(({ time }) => time).length > 1;
+    if (NEXT_DUE.test(folded)) return wasGiven(piece);
+    return hasStrayNumber(rest, own);
+  });
+}
+/** Whether what a line says of later ("repeat at 7:10 AM", "given again 0710") prints a time of its own. */
+const againTimed = (text: string) =>
+  givenAgain(text).some(
+    (clause) => !notGiven(foldHead(clause)) && paperMoments(clause, { bare: true }).some(({ time }) => time),
+  );
+
+/**
  * The medicines given during the stay, a row a medicine: how much, how given, how often, and the moments the
  * paper prints (the first and the last, or every one). Only what is printed: a dose not given, refused or held
  * is none, the next one due is none, and a medicine never given makes no row. A first or last with no time or no
@@ -1615,6 +1656,8 @@ export function givenMedicines(
   const doses: GivenRecord[] = [];
   /** What tables of orders say: offered only where nothing tells of the medicine's own doses. */
   const orders: GivenRecord[] = [];
+  /** Lines among what was given that were read as no dose. */
+  const passed: string[] = [];
   const recordOf = (text: string, records = doses, own?: string): GivenRecord => {
     const name = nameIn(text, lists);
     const amount = own ?? amountIn(text);
@@ -1724,6 +1767,7 @@ export function givenMedicines(
         const alone = cells.length === 1 ? cells[0]!.text : "";
         const words = alone.split(/\s+/).filter((word) => /\p{L}{3}/u.test(word)).length;
         if ((named && alone && !nameIn(named.text, lists)) || (!named && words > 2)) {
+          if (!part.orders) passed.push(row.text);
           last = null;
           continue;
         }
@@ -1785,6 +1829,24 @@ export function givenMedicines(
         // A row that prints no amount where others of its medicine do has none that anybody said.
         if (named && !much && record.source.length && record.amount && !amountIn(named.text))
           record.loose = true;
+        // Every number of the row is accounted for, each by its own column: one left over may be a dose.
+        // Beside one column of times, a word that a dose was refused doesn't say which.
+        const turnedDown = cells.some(({ text, at }) => at?.kind !== "name" && notGiven(foldHead(text)));
+        const whens = cells.filter(({ at }) => at?.kind === "time");
+        const unread = cells.some(({ text, at }) => {
+          if (!text || !at || at.kind === "next" || at.kind === "end" || saysAside(at.head, text))
+            return false;
+          if (againTimed(text)) return true;
+          const own = nameWords(text, record, lists);
+          const words = withoutLater(at.kind === "name" ? mixed(text) : text);
+          if (WHEN_KINDS.has(at.kind)) return leavesNumber(words, given, own, true);
+          // When it was ordered or charted is that column's own; any other column has no time to print.
+          if (OTHER_TIME.test(foldHead(at.head)) && !GIVEN_HEAD.test(foldHead(at.head))) return false;
+          return momentsOf(withoutAmounts(words), given).some(({ time }) => time);
+        });
+        const several =
+          whens.flatMap(({ text }) => momentsOf(text, given)).filter(({ time }) => time).length > 1;
+        if (unread || (turnedDown && several)) record.loose = record.unread = true;
         record.source.push(row.text);
         if (much) record.amount ??= much;
         if (named) describe(record, named.text);
@@ -1829,6 +1891,7 @@ export function givenMedicines(
       if (!/\d/.test(text) && GAVE_HEAD.test(foldHead(text)) && OTHER_TIME.test(foldHead(text))) mixed = true;
       // Sentences among the lines: the time of one is never the next one's medicine's (`givenInSentences`).
       if (isProse(text) || (part.orders && !wasGiven(text))) {
+        if (!part.orders) passed.push(text);
         last = null;
         continue;
       }
@@ -1860,11 +1923,17 @@ export function givenMedicines(
       record.source.push(text);
       describe(record, dose);
       if (notGiven(foldHead(text))) record.skipped = true;
+      if (againTimed(text) || leavesNumber(dose, given, nameWords(dose, record, lists), false))
+        record.loose = record.unread = true;
+      let after = false;
       // "first dose 12/18 9:00 PM, last dose 12/20 9:00 PM": each piece by the word before its moment.
       for (const piece of piecesOf(dose)) {
         const folded = foldHead(piece);
+        // "at 0900 and 2100": four digits by themselves are a time after another one.
+        const how = { ...given, bare: after && isBareTime(piece) };
+        const moments = paperMoments(piece, how);
+        after ||= moments.length > 0;
         if (notGiven(folded) || NEXT_DUE.test(folded)) continue;
-        const moments = paperMoments(piece, given);
         if (/\b(?:first|started|primera|inicio)\b/.test(folded)) record.first.push(...moments);
         else if (/\b(?:last|ultima|final)\b/.test(folded)) record.last.push(...moments);
         else if (ORDER_END.test(folded)) record.loose ||= moments.length > 0 || undefined;
@@ -1877,6 +1946,39 @@ export function givenMedicines(
   const keyOf = (name: string) => medicineKey(name, lists.genericOf);
   for (const one of givenInSentences(parts, lists, given))
     if (!doses.some(({ name }) => name && keyOf(name) === keyOf(one.name!))) doses.push(one);
+  // A line that names a medicine and a time is never passed over unsaid, though it was read as no dose.
+  for (const text of passed) {
+    const said = withoutLater(text);
+    const name = nameIn(text, lists);
+    const moments = momentsOf(said, given).filter(({ time }) => time);
+    if (
+      !name ||
+      isLabResult(text) ||
+      NEXT_START.test(foldHead(text)) ||
+      (!moments.length && !againTimed(text))
+    )
+      continue;
+    const there = doses.find((one) => one.name && keyOf(one.name) === keyOf(name));
+    if (!there) {
+      const only = moments.length === 1 ? moments : [];
+      const made: GivenRecord = {
+        name,
+        nameRead: name,
+        first: [],
+        last: [],
+        times: only,
+        skipped: false,
+        loose: true,
+        unread: true,
+        source: [text],
+      };
+      describe(made, said);
+      doses.push(made);
+    } else if (!there.source.some((source) => source.includes(text) || text.includes(source))) {
+      there.loose = there.unread = true;
+      there.source.push(text);
+    }
+  }
   const keyIn = ({ name, nameRead }: GivenRecord) => (name ? keyOf(name) : nameRead);
   const records = [
     ...doses,
@@ -1898,7 +2000,7 @@ export function givenMedicines(
     if (stay?.from && stay.to && moments.some(({ day }) => !!day && (day < stay.from! || day > stay.to!)))
       record.loose = true;
     // Never given: every dose it prints was held or refused.
-    if (!moments.length && record.skipped) return [];
+    if (!moments.length && record.skipped && !record.unread) return [];
     // An amount of none is no dose.
     if (/^0+(?:[.,]0+)?(?![\d.,])/.test(record.amount ?? "")) record.loose = true;
     // Nothing says it is a medicine, nor that it was given: a test, a supply, a visit.

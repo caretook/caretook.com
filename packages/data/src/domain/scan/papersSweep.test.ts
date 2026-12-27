@@ -55,7 +55,8 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   home: [home(), 23],
   notes: [notes(), 124],
   names: [names(), 180],
-  places: [places(), 27],
+  // One right row waits: a grid's cell marks a slot "-0600-", a number nobody read.
+  places: [places(), 26],
   pageHeads: [pageHeads(), 27],
   marks: [marks(), 16],
   columns: [columns(), 7],

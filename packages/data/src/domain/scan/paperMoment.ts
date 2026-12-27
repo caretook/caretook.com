@@ -214,11 +214,17 @@ export function paperMoment(
   };
 }
 
+type Reading = { stay?: PaperStay; foreign?: PaperDates; bare?: boolean };
+
 /** Every moment the words print, in order: for a line that tells several ("given 11/02 14:10 and 11/02 18:25"). */
-export function paperMoments(
+export const paperMoments = (words: string, how: Reading = {}): PaperMoment[] =>
+  momentsAndRest(words, how).moments;
+
+/** … and the words without what those moments were read from: a number still in them is one nobody read. */
+export function momentsAndRest(
   words: string,
-  { stay, foreign = false, bare = false }: { stay?: PaperStay; foreign?: PaperDates; bare?: boolean } = {},
-): PaperMoment[] {
+  { stay, foreign = false, bare = false }: Reading = {},
+): { moments: PaperMoment[]; rest: string } {
   const blank = (text: string, at: number, length: number) =>
     text.slice(0, at) + READ.repeat(length) + text.slice(at + length);
   const dates: Read[] = [];
@@ -240,27 +246,41 @@ export function paperMoments(
       found.push(time.time);
       left = blank(left, time.at, time.length);
     }
-    return found;
+    return { found, left };
   };
   // A time stands after its date; what stands before the first date is a time alone, but for one tied to it by
   // a word ("at 3:40 PM on 02/18/2027"), where no time follows.
   const [only] = dates;
   const ahead = rest.slice(0, only?.at ?? rest.length);
-  if (only?.day && dates.length === 1 && !timesIn(READ + rest.slice(only.at + only.length)).length) {
+  if (only?.day && dates.length === 1 && !timesIn(READ + rest.slice(only.at + only.length)).found.length) {
     const tied = timeIn(ahead, bare);
     if (tied && /^[\s,]*(?:on|del?|el)\s+$/iu.test(ahead.slice(tied.at + tied.length)))
-      return [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }];
+      return {
+        moments: [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }],
+        rest: plain(blank(rest, tied.at, tied.length)),
+      };
   }
-  const before = timesIn(ahead).map((time) => ({ time }));
-  return [
-    ...before,
-    ...dates.flatMap((date, i): PaperMoment[] => {
-      const times = timesIn(READ + rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length));
-      const day = { ...(date.day && { day: date.day }), ...(date.doubt && { doubt: true as const }) };
-      return times.length ? times.map((time) => ({ ...day, time })) : [day];
-    }),
-  ];
+  const before = timesIn(ahead);
+  const after = dates.map((date, i) => ({
+    date,
+    ...timesIn(READ + rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length)),
+  }));
+  return {
+    moments: [
+      ...before.found.map((time) => ({ time })),
+      ...after.flatMap(({ date, found }): PaperMoment[] => {
+        const day = { ...(date.day && { day: date.day }), ...(date.doubt && { doubt: true as const }) };
+        return found.length ? found.map((time) => ({ ...day, time })) : [day];
+      }),
+    ],
+    rest: plain([before.left, ...after.map(({ left }) => left)].join(" ")),
+  };
 }
+const plain = (text: string) => text.replaceAll(READ, " ");
+
+/** A piece that is one time of four digits and nothing else ("2100", "at 0900"). */
+export const isBareTime = (piece: string) =>
+  /^\s*(?:(?:at|a las?)\s+)?(?:[01]\d|2[0-3])[0-5]\d(?:\s?(?:h|hrs?|hours|horas))?[\s.]*$/iu.test(piece);
 
 const DAY_ENDS = `\\b${MONTH_WORD}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?|\\b\\d{1,2}\\s+(?:de\\s+)?${MONTH_WORD}\\.?|(?<!\\d)\\d{1,4}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?|\\b(?:19|20)\\d{2}`;
 const COMMA_IN_MOMENT = new RegExp(

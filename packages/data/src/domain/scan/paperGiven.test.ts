@@ -144,6 +144,66 @@ describe("medicines given during the stay", () => {
     expect(dosesOf(rows[0]!.reading)).toEqual(["2026-12-18T21:00", "2026-12-20T21:00"]);
   });
 
+  /** What is read of one line among the doses given: its moments, and whether it waits for a look. */
+  const lineOf = (...texts: string[]) =>
+    rowsOf(
+      [
+        "Discharge Instructions",
+        "Admitted: 12/18/2026",
+        "Discharged: 12/21/2026",
+        "Medications given during your stay",
+        ...texts,
+      ].map((text) => ({ text })),
+    ).map(({ reading, doubt }) => ({ doses: dosesOf(reading), read: reading.values, sure: !doubt }));
+
+  it.each([
+    // Read whole where each time has its day.
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 0900, 12/20/2026 2100", 2, true],
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 0900 2100", 2, true],
+    // A time whose day isn't printed beside it: read, and asked about.
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 at 0900 and 2100", 2, false],
+    ["Metoprolol tartrate 25 mg by mouth 12/19 0900, 1400, 2100", 3, false],
+    ["Metoprolol tartrate 25 mg by mouth 12/18 2100, 12/19 0900, 2100", 3, false],
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 at 0900 y 2100", 2, false],
+    // A number nothing accounts for.
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 0900, 2100 IV", 1, false],
+    ["Metoprolol tartrate 25 mg by mouth given 12/20/2026 9:00 AM, given again at 7:10 PM", 1, false],
+  ])("never drops a printed time from a sure row: %s", (text, times, sure) => {
+    const [row, ...more] = lineOf(text);
+    expect(more).toEqual([]);
+    expect((row!.read.times ?? row!.read.first)!.split(" ")).toHaveLength(times);
+    expect(row!.sure).toBe(sure);
+  });
+
+  it.each([
+    "Ondansetron 4 mg IV 12/19/2026 6:40 AM - vomited, repeat at 7:10 AM",
+    "Ondansetron 4 mg IV 12/19/2026 6:40 AM refused, given again at 7:10 AM",
+    "Ondansetron 4 mg IV was hung 12/19/2026 6:40 AM. You felt better after it.",
+  ])("a line that names a medicine and a time always makes a row, to look at: %s", (text) => {
+    expect(lineOf(text)).toMatchObject([{ read: { name: "Ondansetron" }, sure: false }]);
+  });
+
+  it("holds a table's row whose other columns print a time nobody read", () => {
+    const row = (cells: string[]) =>
+      rowsOf(
+        paper(
+          [
+            [
+              title("Discharge Instructions"),
+              p("Admitted: 12/18/2026", "Discharged: 12/21/2026"),
+              h("Medications given during your stay"),
+              t(["Medication", "Dose", "Route", "Time given"], cells),
+            ],
+          ],
+          ["Cedar Hill Example Hospital"],
+          "Sampleton, Ana",
+        ),
+      ).map(({ doubt }) => !doubt);
+    expect(row(["ondansetron", "4 mg", "IV", "12/19/2026 0900, 12/19/2026 1400"])).toEqual([true]);
+    expect(row(["ondansetron", "4 mg 1400", "IV", "12/19/2026 0900"])).toEqual([false]);
+    expect(row(["ondansetron 12/19/2026 1400", "4 mg", "IV", "12/19/2026 0900"])).toEqual([false]);
+  });
+
   it("logs one dose for the same first and last moment, and none for the next one due", () => {
     const rows = rowsOf(
       [

@@ -39,7 +39,7 @@ import {
   carriedOver,
   checkRows,
   homeAct,
-  HOSPITAL_TAG,
+  hospitalTagNames,
   paperChecked,
   paperGiven,
   paperMedications,
@@ -531,7 +531,7 @@ export function PaperReview({
       passes,
       // One deleted since is made again, never named to a save that would refuse it.
       tags: await paperTags(db, groupId),
-      hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
+      hospitalTag: head.tagged ? { name: t("paper.tag"), names: await hospitalTagNames() } : null,
       lastDoseNote: t("paper.lastDose"),
       same,
     });

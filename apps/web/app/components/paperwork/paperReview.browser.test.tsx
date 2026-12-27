@@ -10,7 +10,7 @@ import * as entryRoute from "~/routes/app/groups/entry/route";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { postedDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
-import { fx, TEST_GROUP } from "../../../test/fixtures";
+import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
@@ -569,6 +569,15 @@ describe("a paper's check", () => {
       .poll(async () => (await waiting(null)).map((one) => one.target))
       .toMatchObject([{ entryId: stored!.id }]);
     expect(await medications(device)).toHaveLength(2);
+  });
+
+  test("the hospital's tag a Spanish phone made is the one an English phone uses", async () => {
+    const device = await open("owner", [tag("En el hospital")]);
+    await pick("pdf", [pdf()]);
+    await row("Ceftriaxone", GIVEN);
+    await save();
+    await expect.poll(() => doses(device)).toHaveLength(5);
+    expect(await device.query("SELECT name FROM tag")).toEqual([{ name: "En el hospital" }]);
   });
 
   /** The files kept for a paper, by the entry they are for. */

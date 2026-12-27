@@ -188,6 +188,20 @@ export function onlyGiven(text: string, own: string = ""): boolean {
     .every((word) => mine.has(word) || DOSE_WORDS.has(word));
 }
 
+/** Words without how much and how often: "2,5 mg" has a comma of its own, and is taken out before they are parted. */
+export const withoutAmounts = (text: string) =>
+  text.replace(UNIT, " ").replace(BY_NAME, " ").replace(HOW_OFTEN, " ");
+/**
+ * Whether a number stands in the words that is no amount, no how often and none of the medicine's own (`own`).
+ * Of a line of doses given less the moments read from it, such a number may be a dose nobody read.
+ */
+export const hasStrayNumber = (text: string, own: string = "") => {
+  const mine = new Set(foldHead(own).split(" "));
+  return foldHead(withoutAmounts(text))
+    .split(" ")
+    .some((word) => /\d/.test(word) && !mine.has(word));
+};
+
 export const WHY = set(
   `pain fever nausea vomiting infection pneumonia uti sepsis cellulitis blood pressure high low potassium sugar heart failure
    edema swelling cough allergy allergic reaction itching anxiety sleep clot clots prevention dvt prophylaxis constipation reflux
@@ -273,7 +287,7 @@ export const ORDER_SAYS = /^(?:continued?|stopped|completed?)$/;
 
 /** A cell or a line that says no dose was given then, in the words a record of doses uses. */
 export const NO_DOSE =
-  /\b(?:missed|skipped|npo|nil by mouth|asleep|sleeping|unavailable|off unit|not (?:done|available|charted|taken|on unit)|unable|cancel(?:l?ed)?|overdue|pending|scheduled|due|to be given|not yet|vomited|spit out|no iv access|pendiente|programad[oa]|ausente|dormid[oa]|cancelad[oa]|atrasad[oa]|perdid[oa]|no (?:dad[oa]|disponible|realizad[oa])|en ayunas)\b|^0(?: 0+)?(?: (?:units?|mg|mcg|g|ml|unidades))?$|\b0 of \d/;
+  /\b(?:missed|skipped|npo|nil by mouth|asleep|sleeping|unavailable|off unit|not (?:done|available|charted|taken|on unit)|unable|cancel(?:l?ed)?|overdue|pending|scheduled|due|to be given|not yet|no iv access|pendiente|programad[oa]|ausente|dormid[oa]|cancelad[oa]|atrasad[oa]|perdid[oa]|no (?:dad[oa]|disponible|realizad[oa])|en ayunas)\b|^0(?: 0+)?(?: (?:units?|mg|mcg|g|ml|unidades))?$|\b0 of \d/;
 
 /**
  * A line of one giving without what it says of a later one, or of something else with a time of its own
@@ -282,6 +296,15 @@ export const NO_DOSE =
  */
 const LATER =
   /[\s([–—-]*\b(?:(?:you )?(?:may|can)\b|ok to|okay to|again|repeat|next|until|do not|don[’']?t|due|removed|remove by|change|trough|peak|level|blood sugar|glucose|observed|(?:se )?puede|pueden|repetir|hasta|pr[oó]xim[oa]|siguiente|no tom[ae]r?|retirad[oa])\b[^.;,)]*(?:[.;,)]|$)/giu;
+/** What `withoutLater` takes out that says a dose was given again, or is to be ("given again at 7:10 AM"). */
+export const givenAgain = (text: string): string[] =>
+  [...text.matchAll(LATER)]
+    .map(([clause]) => clause)
+    .filter((clause) =>
+      /^(?:again|repeat|repetir)\b|\b(?<!be |ser )(?:given|gave|administered|administrad[oa]|dad[oa])\b/.test(
+        foldHead(clause),
+      ),
+    );
 export const withoutLater = (text: string) =>
   text
     .replace(LATER, " ")
