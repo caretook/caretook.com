@@ -1325,9 +1325,12 @@ describe("medicationListTarget", () => {
       "Take 1 1/2 tablets daily",
       "2 at night",
       "Take 1 tablet in the morning and 2 at night",
-      "Take 1 tablet daily for 5 days then 2 daily",
     ])
       expect(doubts(how), how).toEqual(["2.5 mg unsure strength"]);
+    // Two doses with no time of their own are a question of the directions too.
+    expect(doubts("Take 1 tablet daily for 5 days then 2 daily")).toEqual([
+      "2.5 mg unsure strength,directions",
+    ]);
   });
 
   it("keeps a medicine's own words out of its reason, and a mended digit in doubt whatever else the line holds", () => {

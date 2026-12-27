@@ -1,5 +1,5 @@
 import { foldSearchText } from "../search/search";
-import { BY_DAY, BY_OTHER, BY_WEEK } from "./doseDays";
+import { BY_DAY, BY_OTHER, BY_WEEK, WEEKDAY_WORDS } from "./doseDays";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { isReasonWord } from "./forWhom";
 
@@ -104,6 +104,8 @@ const DISAGREE = [
   ),
   // By the day and by the week: "daily weekly", "weekly daily".
   alone(`${DAY}(?:\\s+on)?\\s+${WEEK}`),
+  // "Daily Monday"; "daily Monday through Friday" is one thing.
+  alone(`${DAY}(?:\\s+on)?\\s+(?:${WEEKDAY_WORDS.join("|")})s?(?!\\s*(?:-|to|through|thru|and|a|al|y|,))`),
   alone(`${WEEK}\\s+${DAY}`),
   // Morning and night with nothing to join them, food and no food, one eye and the other.
   alone(`${EARLY}${SMALL}${LATE}`),
