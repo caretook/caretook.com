@@ -105,8 +105,7 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
  * (words nothing took, lines that ran together, a name with nothing beside it), or its `page` speaks of state
  * somewhere (a medicine stopped, held or changed) in a way that may be meant of any row: such a row is as sure
  * as it reads, and still not taken unseen. `missed`: no entry at all, but a printed line no entry took that looks
- * like one (a medicine's name, a strength) or a line of a lab report's own explanatory table: offered under the
- * entries for the person to add, never counted as read.
+ * like one (a medicine's name, a strength): offered under the entries for the person to add, never counted as read.
  */
 export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
