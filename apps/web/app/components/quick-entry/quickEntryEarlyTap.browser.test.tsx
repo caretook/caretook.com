@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jot } from "@caretook/data/i18n";
 import { anyUnsaved } from "~/lib/app-shell/unsaved";
+import { forgetAdded } from "~/lib/auth/onForget";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
@@ -9,6 +10,7 @@ import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
+import { dropOpeningLines } from "./openingLine";
 import { JOT } from "./quickEntryCopy";
 import { boxChunk } from "./useQuickEntryPart";
 
@@ -31,6 +33,8 @@ afterEach(() => {
   boxChunk.load = load;
   closeQuickEntry();
   dropWaitingScans();
+  dropOpeningLines();
+  document.documentElement.style.removeProperty("--motion-exit");
   vi.restoreAllMocks();
 });
 
@@ -46,8 +50,13 @@ const cardKinds = () =>
   );
 
 const openPage = async () => {
-  await renderWithDevice({ route: PROBE, url: `/app/groups/${TEST_GROUP.id}/contacts`, frame: true });
+  const device = await renderWithDevice({
+    route: PROBE,
+    url: `/app/groups/${TEST_GROUP.id}/contacts`,
+    frame: true,
+  });
   await expect.element(jotButton()).toBeVisible();
+  return device;
 };
 /** The tap, then React's flush of it (a microtask), with no frame run yet. */
 const tapJot = async () => {
@@ -208,4 +217,31 @@ test("a line kept over a close is the box's at the next open: closed again, it d
   await expect.element(sheet()).not.toBeInTheDocument();
   await tapJot();
   await expect.element(field()).toHaveValue("");
+});
+
+test("a list whose box failed is still there after the group's layout has gone and come back", async () => {
+  const { screen } = await openPage();
+  await tapJot();
+  await pasteList();
+  asks[0]!.fail();
+  await expect.element(field()).toHaveValue(LIST);
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await screen.unmount();
+  expect(anyUnsaved()).toBe(true);
+
+  await openPage();
+  await tapJot();
+  await expect.element(field()).toHaveValue(LIST);
+});
+
+test("signing out drops a line the box never had, also as the sheet closes after", async () => {
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  forgetAdded();
+  await expect.element(field()).toHaveValue("");
+  closeQuickEntry();
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(anyUnsaved()).toBe(false);
 });
