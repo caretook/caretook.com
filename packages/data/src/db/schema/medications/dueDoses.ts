@@ -251,8 +251,9 @@ type Working = {
 /**
  * A medication's one slot at a time: a pass's, the first, ahead of a time of
  * its own. When the others there have another amount, it has them all
- * ("1 tablet + 2 tablets"), given as one dose; null when that is longer than a
- * dose holds, never a part of it.
+ * ("1 tablet + 2 tablets"), given as one dose; null when they are together
+ * longer than a dose holds, never a part. One amount alone is always whole: a
+ * dose too long to hold it is refused, not logged without it.
  */
 const slotAtTime = (all: readonly TimedSlot[], time: string, dose: string | null) => {
   const here = all.filter((s) => s.time === time);
@@ -264,7 +265,7 @@ const slotAtTime = (all: readonly TimedSlot[], time: string, dose: string | null
   return {
     passId: first?.passId ?? null,
     isJoined: each.length > 1,
-    amount: amount && amount.length <= MEDICATION_LIMITS.doseAmount ? amount : null,
+    amount: amount && (each.length < 2 || amount.length <= MEDICATION_LIMITS.doseAmount) ? amount : null,
   };
 };
 
