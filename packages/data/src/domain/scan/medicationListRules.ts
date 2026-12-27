@@ -146,7 +146,7 @@ const ALLERGIES = new RegExp(
 );
 /** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
@@ -1498,14 +1498,19 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
         .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
     );
   };
-  // Under the allergies' own heading, a medicine with what it does ("Codeine - nausea") and not a word more is an
-  // allergy: it speaks of the rows it is of, which hold it already, and of no other.
+  // Under the allergies' own heading, a medicine, or one set off from what it does ("Codeine - GI upset"), is an
+  // allergy: it speaks of the rows it is of, which hold it already, and of no other. Not where more medicines, a
+  // kind of one or a change are named after it, or it ends open.
   const isAllergyLine = (line: string) => {
-    const all = words(line);
+    const [, name, does] = /^\W*(\p{L}[\p{L}\s/-]*?)\s*(?:$|(?:\s[-–—]\s|[–—:(])(.*)$)/u.exec(line) ?? [];
+    const isListed = (word: string) => lists.matchName(word) !== null;
     return (
-      [all[0], all.at(-1)].every((word) => word && !/^(?:and|or|no|none|other)$/.test(word)) &&
-      lists.matchName(all[0]!) !== null &&
-      isPartsOwn("allergies", line, (word) => lists.matchName(word) !== null) &&
+      name !== undefined &&
+      words(name).every(isListed) &&
+      !(does && (words(does).some(isListed) || allergyClassMembers(does).size > 0)) &&
+      !/(?<![\p{L}])(?:and|or|with|for|until|y|o|con|para|hasta)\W*$/iu.test(line) &&
+      !saysChange(line) &&
+      strengthIn(line) === null &&
       page.allergens.some(({ said, holds }) => said.trim() === line && (holds || !isOfRow(line)))
     );
   };
@@ -1555,7 +1560,7 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     );
   // Nor is what someone is allergic to a medicine to add, where it holds a row that shows the line.
   const isShown = ({ source }: ScanRow<ListedField>) =>
-    isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) &&
+    (isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) || isAllergyLine(source)) &&
     page.allergens.some(({ said, holds }) => holds && said.trim() === source) &&
     stay.some((row) => row.source.split("\n").includes(source));
   // Nor any line that speaks of an allergy, with no strength to it, where the rows it holds show it ("She had an

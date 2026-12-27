@@ -110,7 +110,7 @@ describe("'For:' on a line of its own among the medicines", () => {
     "FOR: J. EXAMPLE",
     "Para: María Ejemplo",
     "For: Pat",
-    "For: the upstairs apartment",
+    "Para: Dolores",
   ])("ticks nothing for %j, whatever is answered, and shows the line", (line) => {
     for (const target of [today, asking])
       for (const pages of [[[...MINE, line, ...THEIRS]], [MINE, [line, ...THEIRS]]]) {
@@ -127,6 +127,13 @@ describe("'For:' on a line of its own among the medicines", () => {
     "For: arthritis in both knees",
     "For: Dr. Example",
     "For: overactive bladder",
+    "For: Restless Legs",
+    "For: gout flares",
+    "For: allergies",
+    "Para: alergias",
+    "For: High Triglycerides",
+    "For: a reason nobody wrote down",
+    "For: Graves disease",
     "Para: la presión alta",
     "Para: dolor de cabeza",
   ])("says whose nothing is in %j", (line) => {

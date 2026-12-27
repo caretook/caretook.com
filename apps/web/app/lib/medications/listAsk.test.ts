@@ -593,6 +593,9 @@ describe("a line under the allergies' heading that names part of one listed medi
     ["Acetaminophen-Codeine 300-30 mg", "Codeine - nausea"],
     ["Norco 5-325 mg", "Hydrocodone - itching"],
     ["Norco 5-325 mg", "Hydrocodone"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine - GI upset"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine: made her sick"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine (throat swelling)"],
     ["Furosemide 20 mg", "Lasix - rash"],
   ])("beside %j, %j holds that row alone and is no row to add", (first, line) => {
     for (const pages of [
@@ -611,8 +614,11 @@ describe("a line under the allergies' heading that names part of one listed medi
     }
   });
 
-  it.each(["or codeine", "Codeine and"])("%j, which may be more, holds them all", (line) => {
-    const rows = read(asking, ["Norco 5-325 mg", PRN, ...PLAIN, "ALLERGIES", line]);
-    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
-  });
+  it.each(["or codeine", "Codeine and", "Codeine - or", "Codeine - stopped 3/4"])(
+    "%j, which may be more, holds them all",
+    (line) => {
+      const rows = read(asking, ["Norco 5-325 mg", PRN, ...PLAIN, "ALLERGIES", line]);
+      expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
 });
