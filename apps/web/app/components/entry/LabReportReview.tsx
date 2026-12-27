@@ -223,6 +223,8 @@ export function LabReportReview({
         mark: ({ flag }) =>
           (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : "",
         under: range,
+        short: ({ low, high, rangeText }) =>
+          rangeText ?? (low && high ? `${low}–${high}` : low ? `≥ ${low}` : high ? `≤ ${high}` : null),
       }}
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
       groups={{

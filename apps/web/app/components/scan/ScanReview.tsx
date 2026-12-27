@@ -306,6 +306,8 @@ export type ReviewCompact<Key extends string> = {
   mark?: (values: Partial<Record<Key, string>>) => string;
   /** The row's other values in one line under the name ("Range 135 to 145"). */
   under: (values: Partial<Record<Key, string>>) => string | null;
+  /** The same in a few signs ("135–145"): with `sections`, a row nothing is asked of is one line with it. */
+  short?: (values: Partial<Record<Key, string>>) => string | null;
 };
 
 /**
@@ -711,7 +713,8 @@ export function ScanReview<Key extends string>({
     });
     // Past results alone ask nothing: their day stands on them.
     return [...all.values()].filter(
-      ({ asked, ids }) => asked || (!!groups.confirm && ids.some((id) => found[id]?.doubt !== "past")),
+      ({ asked, ids }) =>
+        asked || (!!groups.confirm && ids.some((id) => !["past", "missed"].includes(found[id]?.doubt ?? ""))),
     );
   });
   /** The days asked about once over the page (`ReviewGroups.confirm`), and those over their own rows. */
@@ -785,11 +788,28 @@ export function ScanReview<Key extends string>({
     });
   };
   const chosen = chosenOf(rows);
+  const dayKeys = [by, day?.settles].filter((key) => key !== undefined);
+  /** With `sections`: a row whose day is still asked of the page, and once it is said is the row's. */
+  const dayOpen = (row: ReviewRow<Key>) =>
+    sectioned &&
+    dayKeys.some((key) => row.unsure.includes(key)) &&
+    ((!picked && dayRows.has(row.id)) || confirmed.some(({ ids }) => ids.includes(row.id)));
+  /** One with nothing else against it: it shows its tick, which the day's answer gives it. */
+  const ticksWithDay = (row: ReviewRow<Key>) =>
+    dayOpen(row) && !row.ticked && !row.unticked && dayKeys.some((key) => clearBut(row, key, rules));
+  /** The rows to add that wait for the day: none is saved, nor any beside them, before it is said. */
+  const forDay = (now: readonly ReviewRow<Key>[]) =>
+    now.filter((row) => ticksWithDay(row) || (row.ticked && dayOpen(row)));
+  /** The day is said in its question alone: no look at a row settles it. */
+  const rulesOf = (id: number): ReviewRules<Key> =>
+    confirmed.some(({ ids }) => ids.includes(id))
+      ? { ...rules, holds: (key, values) => key === by || !!rules.holds?.(key, values) }
+      : rules;
   /** Add waits for the page's day: a ticked row needs it, or nothing is ticked before it is picked. */
   const dayHolds =
     !!day && !picked && (!chosen.length || chosen.some(({ id }) => !day.settles || dayRows.has(id)));
   const unsettled = (all: readonly ReviewRow<Key>[]) =>
-    all.filter((row) => asksLook(row, rules) && !isMissed(row)).length;
+    all.filter((row) => asksLook(row, rules) && !isMissed(row) && !ticksWithDay(row)).length;
   // The list's one question (a try): its answer is read off the rows, but for "one by one", which changes none.
   const ask = one ? null : askOf(found);
   const seen = one ? null : seenChange(found);
@@ -814,8 +834,9 @@ export function ScanReview<Key extends string>({
     rows.some(
       (row) =>
         group.ids.includes(row.id) &&
-        asksLook(row, rules) &&
-        (group.asked ? headed(row) : !!by && row.unsure.includes(by)),
+        (group.asked
+          ? asksLook(row, rules) && headed(row)
+          : !!by && row.unsure.includes(by) && (row.ticked || asksLook(row, rules))),
     );
   /** The lines over the list that hold its rows, or the one question asked over them: a look, not one a row. */
   const listAsks =
@@ -1150,7 +1171,7 @@ export function ScanReview<Key extends string>({
     answeredRow.current = id;
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
     setRows((now) => {
-      if (key === WHOLE) return seeing(doneRow(now, id, rules), [id]);
+      if (key === WHOLE) return seeing(doneRow(now, id, rulesOf(id)), [id]);
       const own = key as Key;
       const row = now.find((each) => each.id === id);
       const sets = values
@@ -1199,11 +1220,18 @@ export function ScanReview<Key extends string>({
     looked.current = next;
     const folded = next.closest("details");
     if (folded) folded.open = true;
-    next.scrollIntoView({ block: "start" });
+    // The first of its section comes with the section's title over it.
+    const part = next.closest('[data-scan-part="to-check"]');
+    (part?.querySelector("[data-scan-look]") === next ? part : next).scrollIntoView({ block: "start" });
     (
       next.querySelector<HTMLElement>(`[data-scan-ask] ${ANSWERS}`) ??
       next.querySelector<HTMLElement>(`[role=spinbutton], ${ANSWERS}, input:not([type=hidden])`)
     )?.focus({ preventScroll: true });
+  };
+  /** To the page's day, the first thing to check while a row waits for it. */
+  const toDay = () => {
+    looked.current = null;
+    toNextLook();
   };
   /** A question of a row's own takes the focus; false where the row asks no such one. */
   const toAsk = (id: number, key: Key) => {
@@ -1352,7 +1380,7 @@ export function ScanReview<Key extends string>({
       return hold(null);
     }
     // Opened at the value its tick doesn't stand for, Done is the person's yes to it as its box holds it.
-    const looked = doneRow(boxed, held.id, rules);
+    const looked = doneRow(boxed, held.id, rulesOf(held.id));
     const after = seeing(apart && held.focus === rules.apart ? agree(looked, [held.id]) : looked, [held.id]);
     setRows(after);
     const at = order.doubted.indexOf(held.id);
@@ -1405,6 +1433,7 @@ export function ScanReview<Key extends string>({
       );
       return at?.scrollIntoView({ block: "nearest" });
     }
+    if (forDay(latest.current).length) return toDay();
     // An update is written only as the person saw it and then ticked it: where what the box held (or anything
     // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
     // is saved until Save is pressed again.
@@ -1603,7 +1632,8 @@ export function ScanReview<Key extends string>({
     return (
       <Item
         key={row.id}
-        row={row}
+        row={ticksWithDay(row) ? { ...row, ticked: true } : row}
+        line={sectioned && !look && !tag && !rowAsk}
         fields={lined}
         rules={rules}
         words={words}
@@ -1648,6 +1678,17 @@ export function ScanReview<Key extends string>({
             }
           }
           const now = latest.current.find((each) => each.id === row.id) ?? row;
+          // The day's answer ticks it, or no longer does.
+          if (
+            dayOpen(now) &&
+            !now.ticked &&
+            (ticksWithDay(now) || ticksWithDay({ ...now, unticked: undefined }))
+          )
+            return setRows((all) =>
+              all.map((each) =>
+                each.id === row.id ? { ...each, unticked: !each.unticked || undefined } : each,
+              ),
+            );
           // A tick is given on what the row showed: where a box still open, kept just now, made it say
           // something else (an update where it was an addition, or another update), nothing is ticked.
           // So where it took or gave this row's own tick, or made it a second of another row.
@@ -1765,6 +1806,11 @@ export function ScanReview<Key extends string>({
     );
   };
   /** Said before Save: how many rows nobody answered it leaves out. */
+  const waiting = forDay(rows).length;
+  /** While a row waits for the day, or nothing is to add yet: the primary goes on to what is left to check. */
+  const leads = sectioned && toLook > 0 && (waiting > 0 || !chosen.length);
+  /** Nothing to add and nothing to ask: the primary closes the check. */
+  const ends = sectioned && !toLook && !chosen.length && !waiting;
   const leftOut = chosen.length || saveNone ? unsettled(rows) : 0;
   /** And how many of those it adds go without the value nobody said is right: one the group has keeps its own. */
   const apartLeft = chosen.filter(
@@ -1857,7 +1903,7 @@ export function ScanReview<Key extends string>({
   const dayQuestions = groups?.confirm && confirmed.length > 0 && (
     <div ref={confirmRoot} className="space-y-3 py-1.5" data-scan-days="">
       {confirmed.map((group) => {
-        const own = byId(group.ids).filter((row) => row.doubt !== "past");
+        const own = byId(group.ids).filter((row) => row.doubt !== "past" && !isMissed(row));
         const now = own[0]?.values[by!] ?? group.key;
         const waiting = headAsks(group);
         const asks = groups.confirm!(
@@ -2453,9 +2499,9 @@ export function ScanReview<Key extends string>({
               {t("review.pickDay")}
             </p>
           )}
-          {rowQuestions && (toLook > 0 || leftOut > 0 || apartLeft > 0) && (
+          {rowQuestions && ((toLook > 0 && !leads) || leftOut > 0 || apartLeft > 0) && (
             <div className="flex items-center justify-between gap-3">
-              {toLook > 0 && countButton}
+              {toLook > 0 && !leads && countButton}
               {(leftOut > 0 || apartLeft > 0) && (
                 <div className="text-muted ms-auto text-end text-sm">
                   {leftOut > 0 && <p data-scan-left-out="">{t("review.notChecked", { count: leftOut })}</p>}
@@ -2477,11 +2523,12 @@ export function ScanReview<Key extends string>({
             {/* Too wide for one line with the count, the buttons go under it together: never one alone. */}
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
-              {(!(allHere && !chosen.length) || !!saveNone) && !(update && !update.changes.length) && (
-                <Button disabled={saving} className={NARROW} onClick={cancel}>
-                  {t("cancel")}
-                </Button>
-              )}
+              {((!(allHere && !chosen.length) && !ends) || !!saveNone) &&
+                !(update && !update.changes.length) && (
+                  <Button disabled={saving} className={NARROW} onClick={cancel}>
+                    {t("cancel")}
+                  </Button>
+                )}
               {onSkip && (
                 <Button disabled={saving} className={NARROW} data-scan-skip="" onClick={skip}>
                   {t("review.skip")}
@@ -2509,36 +2556,45 @@ export function ScanReview<Key extends string>({
                 variant="primary"
                 // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
                 disabled={
-                  cardsWait ||
-                  (!chosen.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
-                  (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
+                  !leads &&
+                  !ends &&
+                  (cardsWait ||
+                    (!chosen.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
+                    (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id))))
                 }
+                data-scan-leads={leads ? "" : undefined}
                 busy={saving}
                 className={NARROW}
                 data-scan-save=""
                 data-scan-update={update?.changes.length ? "" : undefined}
                 onClick={() =>
-                  update
-                    ? update.changes.length
-                      ? void saveUpdate()
-                      : cancel()
-                    : chosen.length || saveNone || neededAsk(rows[0]) !== undefined
-                      ? void submit()
-                      : cancel()
+                  leads
+                    ? waiting
+                      ? toDay()
+                      : toNextLook()
+                    : update
+                      ? update.changes.length
+                        ? void saveUpdate()
+                        : cancel()
+                      : chosen.length || saveNone || neededAsk(rows[0]) !== undefined
+                        ? void submit()
+                        : cancel()
                 }
               >
-                {update
-                  ? update.changes.length
-                    ? update.label
-                    : t("review.done")
-                  : chosen.length
-                    ? words.add(
-                        chosen.length,
-                        chosen.filter((row) => row.as === "update").length,
-                        chosen,
-                        rows,
-                      )
-                    : (saveNone ?? t(allHere ? "review.done" : "review.save"))}
+                {leads
+                  ? t("review.toCheck", { count: toLook })
+                  : update
+                    ? update.changes.length
+                      ? update.label
+                      : t("review.done")
+                    : chosen.length
+                      ? words.add(
+                          chosen.length,
+                          chosen.filter((row) => row.as === "update").length,
+                          chosen,
+                          rows,
+                        )
+                      : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
               </Button>
             </div>
           </div>
@@ -2655,6 +2711,8 @@ type ItemProps<Key extends string> = {
   tagDoubt?: boolean;
   /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
   look?: boolean;
+  /** The short form in one line, where its kind has the words for it (`ReviewCompact.short`). */
+  line?: boolean;
   /** It needs a look: the foot's count comes to it. */
   toLook?: boolean;
   /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
@@ -3110,6 +3168,7 @@ function CompactItem<Key extends string>({
   tag,
   tagDoubt,
   look,
+  line,
   aside,
   toLook,
   onOpen,
@@ -3131,6 +3190,8 @@ function CompactItem<Key extends string>({
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
+  const short = line ? compact.short?.(row.values) : undefined;
+  const inLine = !!line && !!compact.short;
   const warning = words.warn?.(row.values);
   /** The rest opens on its first value in doubt, else its first. */
   const restKey = (rest.find(doubted) ?? rest[0] ?? valued ?? named)?.key;
@@ -3143,7 +3204,7 @@ function CompactItem<Key extends string>({
       : t("review.addField", { label: labelOf(field) });
   return (
     <li
-      className="flex items-start gap-1 py-1"
+      className={`flex items-start gap-1 ${inLine ? "" : "py-1"}`}
       data-scan-row={row.ticked ? "ticked" : "unticked"}
       data-scan-form="compact"
       data-scan-line={String(row.id)}
@@ -3161,7 +3222,8 @@ function CompactItem<Key extends string>({
       </label>
       <div className="min-w-0 grow">
         <div className="flex items-start gap-x-1">
-          <div className="min-w-0 grow">
+          {/* In one line the range stands beside the name, or close under it where a narrow phone has no room. */}
+          <div className={`min-w-0 grow ${inLine ? "flex flex-wrap items-center gap-x-3" : ""}`}>
             {named && (
               <button
                 type="button"
@@ -3177,6 +3239,18 @@ function CompactItem<Key extends string>({
                 ) : (
                   <AddMark text={labelOf(named)} />
                 )}
+              </button>
+            )}
+            {inLine && short && restKey && (
+              <button
+                type="button"
+                className={`${WORD} text-muted -my-2.5 -ms-1.5 text-sm`}
+                aria-label={under ?? undefined}
+                data-scan-rest=""
+                onClick={() => onOpen(restKey)}
+              >
+                {rest.some(doubted) && <Doubt />}
+                <span className="min-w-0 wrap-anywhere">{short}</span>
               </button>
             )}
           </div>
@@ -3215,7 +3289,7 @@ function CompactItem<Key extends string>({
         </div>
         {/* The rest in a line, a row's day first where it stands away from its heading: a tap opens the row. With
             nothing to say the line isn't there. */}
-        {(tag || under) && restKey && (
+        {(tag || under) && restKey && !inLine && (
           <button
             type="button"
             className="text-muted hover:text-base-content motion-colors -mt-3 flex min-h-7 w-full items-center gap-1 text-start text-sm"

@@ -82,6 +82,7 @@ const press = async (selector: string) =>
   userEvent.click(page.elementLocator(await found(() => document.querySelector<HTMLElement>(selector))));
 const ticks = () =>
   [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
+const primary = () => document.querySelector("[data-scan-save]")?.textContent;
 const links = () =>
   [...document.querySelectorAll<HTMLElement>("[data-scan-to]")].map((one) => [
     one.dataset.scanTo,
@@ -117,15 +118,21 @@ test("what was read clearly stands first and open, then what is asked, then the 
 
 test("one day in doubt is asked once: a tap says it for every row, one with a question of its own too", async () => {
   const save = await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["size", "day"])]);
-  // The day, and Hotel's size: no row asks about its day, and none is ticked before it is said.
+  // The day, and Hotel's size: no row asks about its day. The rest show their tick, and none is saved before it is said.
   expect(asks()).toEqual([`day-${DAY}`, "5-size"]);
-  expect(new Set(ticks())).toEqual(new Set(["unticked"]));
+  expect(ticks()).toEqual(CLEAR.map(() => "ticked"));
+  expect(primary()).toBe("2 to check");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => document.activeElement?.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk)
+    .toBe(`day-${DAY}`);
+  expect(save).not.toHaveBeenCalled();
   expect(links()).toEqual([
     ["ticked", 5],
     ["to-check", 2],
   ]);
   await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer='${DAY}']`);
-  await expect.poll(ticks).toEqual(CLEAR.map(() => "ticked"));
+  await expect.poll(primary).toBe("Add 5 things");
   await press("[data-scan-ask='5-size'] [data-scan-answer]");
   await expect.poll(ticks).toEqual([...CLEAR, "Hotel"].map(() => "ticked"));
   await press("[data-scan-save]");
@@ -136,7 +143,7 @@ test("another day is taken by every row at once, and the answer can be changed",
   const save = await open(["Alpha", "Bravo"].map((name) => row(name, ["day"])));
   await press("[data-scan-answer=other]");
   await typeDay(`scan-day-${DAY}`, "2026-05-06");
-  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  await expect.poll(primary).toBe("Add 2 things");
   // Asked again by a tap on it, the day as printed is one tap away.
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press(`[data-scan-answer='${DAY}']`);
@@ -161,7 +168,8 @@ test("a row with a day of its own is asked apart, by its name, and the page's an
   expect(document.querySelector("[data-scan-ask='day-2026-02-01']")?.textContent).toContain("Hotel");
   await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer='${DAY}']`);
   await expect.poll(asks).toEqual(["day-2026-02-01"]);
-  expect(ticks().filter((tick) => tick === "ticked")).toHaveLength(5);
+  // Hotel's own day still holds the save.
+  expect(primary()).toBe("1 to check");
 });
 
 test("a page that names no day asks it first among what is to check, and the count goes to it", async () => {
@@ -174,11 +182,24 @@ test("a page that names no day asks it first among what is to check, and the cou
     ["ticked", 5],
     ["to-check", 1],
   ]);
-  await press("[data-scan-need-look]");
+  await press("[data-scan-save]");
   await expect.poll(() => !!document.activeElement?.closest("[data-scan-day]")).toBe(true);
   await typeDay("scan-day", DAY);
-  await expect.poll(ticks).toEqual(CLEAR.map(() => "ticked"));
+  await expect.poll(primary).toBe("Add 5 things");
   expect(links()).toEqual([["ticked", 5]]);
+});
+
+test("a row ticked off before the day is said stays off, and a look at a row says nothing of its day", async () => {
+  const save = await open(["Alpha", "Bravo", "Charlie"].map((name) => row(name, ["day"])));
+  await userEvent.click(page.getByRole("checkbox", { name: "Add Bravo" }));
+  await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked"]);
+  await userEvent.click(page.getByRole("button", { name: "Edit Name, Charlie" }));
+  await press("[data-scan-done]");
+  expect(primary()).toBe("1 to check");
+  await press(`[data-scan-answer='${DAY}']`);
+  await expect.poll(primary).toBe("Add 2 things");
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual(["Alpha", "Charlie"]);
 });
 
 test("a page of nothing but other lines opens them", async () => {
