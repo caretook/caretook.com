@@ -1727,6 +1727,224 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
   });
 
+  it("takes no doctor's title for a release: 'Dr.' before a name is left out, and one that may be either is asked about", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    // The title on the medicine's own row, in a piece by itself, or before a surname that is a salt's word.
+    for (const rows of [
+      ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET DR.PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET DR . PLACEHOLDER"],
+      ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Sodium"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", false]);
+    // With no name after it, nothing proves it a title.
+    for (const rows of [["LISINOPRIL 10 MG TABLET Dr."], ["LISINOPRIL 10 MG TABLET", "Dr.", "Placeholder"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", true]);
+    // Capitals with no point after them may be either.
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
+    for (const doctor of [
+      "Dr Placeholder",
+      "DR, PLACEHOLDER",
+      "DR: PLACEHOLDER",
+      "DR-PLACEHOLDER",
+      "DR MAY",
+      "DR. PATCH",
+    ])
+      expect(nameOf(`LISINOPRIL 10 MG TABLET ${doctor}`), doctor).toEqual(["Lisinopril", true]);
+    // A release stays one, wherever it is printed.
+    for (const rows of [
+      ["OMEPRAZOLE DR 20 MG CAPSULE", "Dr. Placeholder"],
+      ["Omeprazole Dr 20 mg capsule"],
+      ["Omeprazole Dr Capsule 20 mg"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR GENERIC FOR PRILOSEC"],
+      ["OMEPRAZOLE 20 MG", "DR CAPSULE"],
+      ["OMEPRAZOLE", "DR 20 MG CAPSULE"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Omeprazole DR", false]);
+  });
+
+  it("takes a release only from a row that says more of the medicine, and never Spanish's article", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA", "TOME 1 TABLETA POR LA BOCA"],
+      ["LOSARTAN 50 MG", "TRAGUE LA TABLETA ENTERA"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Losartan", false]);
+    // Alone on its row it may be a piece of anything, and so may the end of a person's name.
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA"],
+      ["LISINOPRIL 10 MG TABLET", "ER"],
+      ["LISINOPRIL 10 MG TABLET JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    // The medicine's own row says it, or the row its name goes on to.
+    for (const rows of [
+      ["METOPROLOL ER 25 MG TABLET", "ER"],
+      ["METOPROLOL", "ER 25 MG TABLET"],
+      ["METOPROLOL 25 MG TABLET ER"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
+    expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+    // Surely the article only after a verb of directions: any other row keeps the release, or asks.
+    for (const row of ["LOSARTAN 50 MG TABLETA POR LA BOCA", "LOSARTAN 50 MG POR LA"])
+      expect(nameOf(row), row).toEqual(["Losartan", true]);
+    for (const [first, second] of [
+      ["24 HORAS LA CAPSULA", ""],
+      ["ORAL LA TABLETA", ""],
+      ["LA CADA 24 HORAS", ""],
+      ["LA PARA PRESION", ""],
+      ["LA UNA CAPSULA", ""],
+      ["CAPSULA LA DIARIA", ""],
+      ["", "LA CAPSULA CADA 24 HORAS"],
+      ["", "24 HORAS LA CAPSULA"],
+      ["POR 24 HORAS LA", "CAPSULA"],
+    ] as const) {
+      const rows = [`METOPROLOL 60 MG ${first}`.trim(), second].filter(Boolean);
+      const [name, asks] = nameOf(...rows);
+      expect(name === "Metoprolol LA" || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // Whatever stands round it: with no verb before it, a "LA" on the medicine's row is never gone unasked.
+    const round = [
+      "",
+      "ORAL",
+      "24 HORAS",
+      "TABLETA",
+      "POR",
+      "CADA",
+      "DIARIA",
+      "PARA",
+      "UNA",
+      "CAPSULA ORAL",
+      "BOCA",
+    ];
+    for (const over of round)
+      for (const under of round)
+        for (const rows of [
+          [`METOPROLOL 60 MG ${over} LA ${under}`],
+          [`METOPROLOL LA ${under} 60 MG ${over}`],
+          ["METOPROLOL", `60 MG ${over} LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} CAPSULA LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} LA CAPSULA ${under}`],
+        ]) {
+          // Words of directions, on a row with no name or strength, lead to the article: "POR LA CAPSULA".
+          if (/^(?:UNA CAPSULA|(?:POR|CADA|DIARIA|PARA|UNA|BOCA) LA) /.test(rows[1] ?? "")) continue;
+          const said = rows.map((row) => row.replace(/\s+/g, " ").trim());
+          const [name, asks] = nameOf(...said);
+          expect(name !== "Metoprolol" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
+        }
+    // Another release kept, an English verb, or a sentence that ended before it proves nothing of a "LA".
+    for (const rows of [
+      ["METOPROLOL ER 60 MG POR LA"],
+      ["METOPROLOL 60 MG ORAL SPRAY LA CAPSULA"],
+      ["METOPROLOL 60 MG NO MASTIQUE. LA CAPSULA"],
+      ["METOPROLOL 60 MG TAKE DAILY LA A DAY"],
+    ]) {
+      const [name, asks] = nameOf(...rows);
+      expect(/ LA$/.test(name as string) || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // A release on the row under the medicine's, after other words of it.
+    for (const row of [
+      "FILM-COATED ER TABLET",
+      "COATED TABLET ER",
+      "ENTERIC COATED DR CAPSULE",
+      "24 HR ER",
+      "24HR ER",
+      "ORAL ER",
+      "24 HR LA",
+      "24 HR LA CAPSULE",
+      "COATED LA TABLET",
+      "ONCE-DAILY LA CAPSULE",
+      "CLORHIDRATO LA CAPSULA",
+      "12 H LA CAPSULA",
+    ]) {
+      const [name, asks] = nameOf("METOPROLOL 60 MG", row, "TAKE 1 TABLET DAILY");
+      expect(name !== "Metoprolol" || asks, `${row}: ${name}`).toBe(true);
+    }
+    // A row of directions or a place's, under the medicine's.
+    for (const row of [
+      "NO TRITURE LA TABLETA",
+      "TAKE 1 TABLET BY MOUTH EVERY 24 HOURS",
+      "DR. PLACEHOLDER 24 HR PHARMACY",
+      "UNA TABLETA POR LA BOCA AL DIA",
+      "AGITE BIEN LA SUSPENSION",
+      "TOME 5 ML POR LA BOCA CADA DIA",
+      "EXAMPLE TABLETS INC, ANYTOWN, LA 70112",
+    ])
+      expect(nameOf("METOPROLOL 60 MG TABLETA", row), row).toEqual(["Metoprolol", false]);
+    // The article before more than one is "las".
+    for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol LA", false]);
+  });
+
+  it.each(["ER", "XL", "SR", "LA", "CR", "DR"])("keeps %s before a form's word, or asks", (release) => {
+    const title = release[0]! + release[1]!.toLowerCase();
+    for (const form of [
+      ...["TABLET", "CAPSULE", "ORAL CAPSULE", "ORAL TABLET", "SUSPENSION", "INJECTION", "24 HR CAPSULE"],
+      ...["TABLETA", "CAPSULA", "CAPSULA ORAL", "SOLUCION", "INYECCION", "CREMA"],
+    ])
+      for (const said of [release, title, release.toLowerCase()])
+        for (const rows of [
+          [`METOPROLOL 30 MG ${said} ${form}`],
+          [`METOPROLOL ${said} 30 MG ${form}`],
+          ["METOPROLOL", `30 MG ${said} ${form}`],
+          ["METOPROLOL 30 MG", `${said} ${form}`],
+          [`Metoprolol 30 mg ${said} ${form.toLowerCase()}`],
+        ]) {
+          const { values, doubt } = filled(...rows, "QTY: 30");
+          const kept = values.name === `Metoprolol ${release}` || !!doubt?.includes("name");
+          expect(kept, `${rows.join(" / ")}: ${values.name}`).toBe(true);
+        }
+  });
+
+  it("never drops a release unasked, on the row a name wrapped to either", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    expect(nameOf("METOPROLOL", "25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "SUCCINATE 25 MG 24 HR TABLET ER")).toEqual([
+      "Metoprolol succinate ER",
+      false,
+    ]);
+    expect(nameOf("METOPROLOL 25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "25 MG TABLET ER MFG EXAMPLOR")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("OMEPRAZOLE", "20 MG DR ORAL CAPSULE")).toEqual(["Omeprazole DR", false]);
+    for (const rows of [
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG", "CAPSULE Dr"],
+      ["OMEPRAZOLE 20 MG CAPSULE Dr EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR EXAMPLOR"],
+      ["METOPROLOL", "25 MG TABLET EXAMPLOR ER"],
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR LABORATORIES"],
+      ["OMEPRAZOLE", "20 MG DR EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "ER TABLET EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "24 HR ORAL TABLET ER EXAMPLOR"],
+      // A doctor's initial with no point, a word of directions too.
+      ["LISINOPRIL 10 MG TABLET DR A PLACEHOLDER"],
+      // A town's state, or a person's name, bears no release out.
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA", "ANYTOWN LA 70112"],
+      ["LISINOPRIL 10 MG TABLET", "ER", "JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR A PLACEHOLDER")[0]).toBe("Lisinopril");
+    // The careful way ticks no name it lost a release of.
+    expect(read("OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR").values.name).toBeUndefined();
+    // A doctor's own row, clear of the medicine's, says nothing of its name.
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR PLACEHOLDER")).toEqual(["Lisinopril", false]);
+  });
+
   it("asks which date where a refill count's row and another row each give a past date no word names", () => {
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26", "7-02-26")).toContain("lastFilledOn");
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).not.toContain("lastFilledOn");
