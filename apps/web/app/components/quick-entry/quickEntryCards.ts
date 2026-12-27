@@ -12,13 +12,15 @@ import type {
 
 import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft";
 
-import { addDays, dayInZone } from "@caretook/data/domain";
+import { addDays, dayInZone, titledWarning } from "@caretook/data/domain";
 import { ENGLISH, jot } from "@caretook/data/i18n";
 import {
+  asNeededRounds,
   doseWarnings,
   doseWarningText,
   dueDoses,
   givenInBatch,
+  medicationTitle,
   nutritionDetailsOf,
   similarSymptoms,
   symptomKey,
@@ -363,7 +365,9 @@ export const withPassNotices = (
  * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
  * dose can be meant. Each is checked against the slot Save writes it against
  * (`slotNameFor`), so one between a given slot and an open one warns when
- * it's written against the given one. Only doses from yesterday on, whose rows are all here
+ * it's written against the given one. An as-needed med time given by name has
+ * its round's (`asNeededRounds`), each after its medication's title, as
+ * Today's Given all words them. Only doses from yesterday on, whose rows are all here
  * (`dueAt`, null until they're read: the same cards). Pure.
  */
 export const withDoseWarnings = (
@@ -372,7 +376,7 @@ export const withDoseWarnings = (
   now = new Date(),
   words: Words = ENGLISH,
 ): QuickEntryCard[] => {
-  if (!dueAt || !cards.some(givesDose)) return cards;
+  if (!dueAt || !cards.some((c) => givesDose(c) || givesPass(c))) return cards;
   const input = dueAt(now);
   const yesterday = addDays(dayInZone(now, input.timeZone), -1);
   let due: ReturnType<typeof dueDoses> | null = null;
@@ -380,6 +384,18 @@ export const withDoseWarnings = (
     if (card.blocking.length || card.opensDraft) return card;
     const notices: string[] = [];
     for (const action of card.reading.actions) {
+      if (action.type === "givePass") {
+        const at = new Date(action.occurredAt);
+        if (card.givenEarlier || dayInZone(at, input.timeZone) < yesterday) continue;
+        due ??= dueDoses(input);
+        const round = asNeededRounds(due, input.passes).find((r) => r.passId === action.passId);
+        for (const warning of round?.warnings(at) ?? []) {
+          const about = round!.medications.find((a) => a.medication.id === warning.medicationId);
+          const title = about ? medicationTitle(about.medication) : "";
+          notices.push(titledWarning(title, doseWarningText(warning, input.timeZone, words)));
+        }
+        continue;
+      }
       if (action.type !== "logDose" || action.status !== "given") continue;
       if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
       due ??= dueDoses(input);
