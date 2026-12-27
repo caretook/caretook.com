@@ -401,18 +401,20 @@ export const TICK_HEADING_FROM = 2;
 /**
  * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
  * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
- * tick they took off). The others are weighed again for twins, as `settleAll` weighs them.
+ * tick they took off). With `read`, the value as the page has it stands again, in doubt as it opened. The others
+ * are weighed again for twins, as `settleAll` weighs them.
  */
 export function takeBackAll<Key extends string>(
   rows: readonly ReviewRow<Key>[],
   ids: ReadonlySet<number>,
   key: Key,
   rules: ReviewRules<Key>,
+  read?: string,
 ): ReviewRow<Key>[] {
   const back = rows.map((row): ReviewRow<Key> => {
     if (!ids.has(row.id)) return row;
     const { [key]: _gone, ...values } = row.values;
-    const kept = values as Partial<Record<Key, string>>;
+    const kept = { ...values, ...(read && { [key]: read }) } as Partial<Record<Key, string>>;
     return {
       ...row,
       values: kept,
@@ -666,6 +668,8 @@ export function ScanReview<Key extends string>({
     setPicked(next);
     const key = day?.settles;
     if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
+    // Emptied again, it is said for no row: each waits for it as it did.
+    else if (key && picked) setRows((now) => takeBackAll(now, dayRows, key, rules));
   };
   /**
    * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
@@ -1073,6 +1077,12 @@ export function ScanReview<Key extends string>({
     if (!by || out.current) return;
     flushSync(close);
     setRows((now) => settleAll(now, new Set(group.ids), by, value, rules));
+  };
+  /** The day said for its rows is turned down or erased: they wait for one as they opened, and none is saved before. */
+  const unsayDay = (group: Doubted) => {
+    if (!by || out.current) return;
+    flushSync(close);
+    setRows((now) => takeBackAll(now, new Set(group.ids), by, rules, group.key));
   };
   /** Whether a row's tick only adds: "Tick all" takes no other. */
   const adds = (row: ReviewRow<Key>) => actOf(row, rows) === null;
@@ -1930,7 +1940,10 @@ export function ScanReview<Key extends string>({
               open={waiting || againDay === group.key}
               disabled={saving}
               onAnswer={({ value }) => {
-                if (value === OTHER_DAY) return setOtherDay(group.key);
+                if (value === OTHER_DAY) {
+                  setOtherDay(group.key);
+                  return unsayDay(group);
+                }
                 setOtherDay(null);
                 setAgainDay(null);
                 sayDay(group, value);
@@ -1947,7 +1960,7 @@ export function ScanReview<Key extends string>({
                     defaultValue={null}
                     required
                     onChange={(day) => {
-                      if (!day) return;
+                      if (!day) return unsayDay(group);
                       setAgainDay(null);
                       sayDay(group, day);
                     }}
@@ -2657,7 +2670,7 @@ function TickAll<Key extends string>({
   onTick,
 }: {
   rows: readonly ReviewRow<Key>[];
-  /** What a tap would tick (`tickAllOf`, or a heading's `tickAllBut`); null with too few. */
+  /** What a tap would tick (`tickAllOf`); null with too few. */
   all: { ids: number[]; look: number } | null;
   disabled: boolean;
   /** Ticks or unticks these rows, and gives back the ones it did: fewer, where a box still open changed one. */

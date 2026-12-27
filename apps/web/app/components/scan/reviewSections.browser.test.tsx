@@ -5,7 +5,7 @@ import type { ReviewDay, ReviewSaved } from "./ScanReview";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { typeDay } from "../../../test/dayField";
+import { blankPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -162,6 +162,35 @@ test("another day is taken by every row at once, and the answer can be changed",
     ]);
 });
 
+test("a day turned down or erased is saved for no row: the button goes to the question until a whole day stands", async () => {
+  const save = await open(["Alpha", "Bravo"].map((name) => row(name, ["day"])));
+  await press(`[data-scan-answer='${DAY}']`);
+  await expect.poll(primary).toBe("Add 2 things");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press("[data-scan-answer=other]");
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  await typeDay(`scan-day-${DAY}`, "2026-05-06");
+  await expect.poll(primary).toBe("Add 2 things");
+  // Half a day is no day either.
+  await blankPart(`scan-day-${DAY}`, "year");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  for (const part of ["month", "day"] as const) await blankPart(`scan-day-${DAY}`, part);
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe("Add 2 things");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "2026-05-07"],
+      ["Bravo", "2026-05-07"],
+    ]);
+});
+
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {
   await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["day"], { day: "2026-02-01" })]);
   expect(asks()).toEqual([`day-${DAY}`, "day-2026-02-01"]);
@@ -187,6 +216,11 @@ test("a page that names no day asks it first among what is to check, and the cou
   await typeDay("scan-day", DAY);
   await expect.poll(primary).toBe("Add 5 things");
   expect(links()).toEqual([["ticked", 5]]);
+  // Emptied again, it is asked again.
+  for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
+  await expect.poll(primary).toBe("1 to check");
+  await typeDay("scan-day", DAY);
+  await expect.poll(primary).toBe("Add 5 things");
 });
 
 test("a row ticked off before the day is said stays off, and a look at a row says nothing of its day", async () => {
