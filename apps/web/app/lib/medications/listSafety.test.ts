@@ -2379,3 +2379,31 @@ describe("a row whose words name another row's medicine", () => {
     expect(sure("Furosemide (Lasix) 40 mg - 1 tablet daily", ...THREE)).toHaveLength(4);
   });
 });
+
+describe("a doctor's name atop the next page that holds a medicine's", () => {
+  const read = (line: string, reader = target) =>
+    reader.readRows({
+      lines: [
+        { text: "Lisinopril 10 mg - 1 tablet daily", page: 1 },
+        { text: "Metformin 500 mg - 1 tablet twice daily", page: 1 },
+        { text: "Appointments", page: 1 },
+        { text: line, page: 2 },
+      ],
+      barcodes: [],
+    });
+
+  it.each(["Dr. Lee Coumadin January 5", "Dr. Coumadin January 5", "Dra. Ana Lipitor, January 5"])(
+    "%s holds the page before",
+    (line) => {
+      for (const reader of [target, asking])
+        expect(read(line, reader).filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
+
+  it.each(["Dr. Sam Example, January 5", "Dr. Lee January 5", "Dr. Maria Garcia Lopez January 5"])(
+    "%s holds nothing",
+    (line) => {
+      expect(read(line).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+    },
+  );
+});

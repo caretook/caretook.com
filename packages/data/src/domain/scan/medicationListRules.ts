@@ -1613,10 +1613,11 @@ export function medicationPage(
   const pageNote = (said: string) => isPageNote(said, listed);
   /**
    * Whether a line past a page's end is wholly of the part `parted`. A medicine's name is an allergy where that
-   * part's name stands on the same page ("Allergies" over "Warfarin"); after a page's end it may head a row.
+   * part's name stands on the same page ("Allergies" over "Warfarin"); after a page's end it may head a row. On an
+   * appointment's line it never is the doctor's name ("Dr. Lee Coumadin January 5").
    */
   const isOf = ({ kind, past }: NonNullable<Watch["parted"]>, said: string) =>
-    isPartsOwn(kind, said, (word) => past && listed(word));
+    isPartsOwn(kind, said, (word) => (past || kind === "appointments") && listed(word));
   /** The words printed as another language spells a listed name, each as printed with the name it stands for. */
   const otherSpelled = new Map<string, { printed: string; listed: string }>();
   /** The lines `clean` mended a misread name in. */
