@@ -88,14 +88,14 @@ const AMOUNTS = new RegExp(`(?<![\\d.,/:#$-])(?:${COUNT})(?![\\d/:])`, "gu");
 /** A dose stands here after all: "a day 2 tablets" is no "day 2". */
 const NO_FORM = `(?! ?(?:${FORMS})(?!\\p{L}))`;
 const N = `(?:${COUNT})`;
-const GLASS = "(?:full )?(?:cups?|glass(?:es)?|vasos?)";
+const GLASS = "(?:(?:full|large|tall|small) )?(?:cups?|glass(?:es)?|vasos?)";
 const VESSEL = `(?:oz|ounces?|${GLASS})`;
 /** Numbers that are no dose: how often, how long, a limit, a day, a pain's score, what it is mixed in. */
 const NO_DOSE = [
   `(?<!\\p{L})(?:max(?:imum)?|maximo|up to|hasta|(?:no |not )?(?:more|less|greater) than|not (?:to )?exceed|mas de|menos de)(?: of| de)? ${N}(?: ?(?:${FORMS}))?(?!\\p{L})`,
   `(?<!\\p{L})(?:over|above|below|under) ${N}(?!\\p{L})${NO_FORM}`,
   // "1 full glass (8 oz) of water" is one.
-  `(?:${N} ${GLASS} )?${N} ?(?:${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap) )?(?:water|juice|milk|agua|jugo|leche)`,
+  `(?:${N} ${GLASS} )?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap) )?(?:water|juice|milk|agua|jugo|leche)`,
   // "Mixed in 4 ounces of liquid"; "5 mL of liquid", or in mL, may be the medicine.
   `(?<!\\p{L})(?:in|with|en|con) ${N} ?${VESSEL} (?:(?:of|de) )?(?:liquid|fluid|liquido)`,
   `(?<!\\p{L})(?:q|x) ?${N}(?: ?(?:h|hrs?|hours?|d|days?|weeks?))?(?!\\p{L})${NO_FORM}`,
@@ -105,7 +105,7 @@ const NO_DOSE = [
   "\\d+ ?\\/ ?(?:day|dia)(?!\\p{L})",
   // Where it goes, and what it is breathed in from.
   `${N} (?:nostrils?|eyes?|ears?|sides?|ojos?|oidos?)(?!\\p{L})`,
-  "(?<!\\p{L})from 1 cap(?:sule)?(?!\\p{L})",
+  "(?<=(?:puffs?|inhalations?) (?:daily )?)from 1 cap(?:sule)?(?!\\p{L})",
   // "2 capsules after the first loose stool, then 1 after each".
   `(?<=after (?:the |your )?(?:first|1st) [^\\d]{0,40})${N}(?: ?(?:${FORMS}))?(?= after (?:each|every)(?!\\p{L}))`,
 ].map((one) => new RegExp(one, "gu"));

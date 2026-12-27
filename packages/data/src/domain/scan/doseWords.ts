@@ -18,7 +18,7 @@ const FORM =
   "tabletas?|capsulas?|pastillas?|comprimidos?|grageas?|gotas?|inhalacion(?:es)?|disparos?|parches?|unidad(?:es)?|" +
   "cucharad(?:it)?as?|sobres?|supositorios?|ampollas?|dosis|vasos?|aplicacion(?:es)?";
 /** What may stand between a count and its form: "2 oral tablets", "1 small amount", "1 full glass". */
-const KIND = "oral|small|full|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
+const KIND = "oral|small|full|large|tall|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
 const SPAN =
   "h|hrs?|hours?|seconds?|segundos?|min|mins|minutes?|d|days?|wks?|weeks?|months?|nights?|horas?|minutos?|dias?|semanas?|mes|meses|noches";
 /** A number and what makes it a dose, a time or a limit. Each is taken out whole; no number may be left. */
@@ -50,6 +50,7 @@ const NUMBERED = [
   "(?<=(?:pain|dolor) )[4-8] ?(?:-|to|a) ?(?:10|[6-9])(?=\\W*$|[,;.])",
   "(?<=(?:pain|dolor) )(?:score|level) (?:of )?(?:10|\\d) ?(?:-|to) ?(?:10|\\d)(?: ?\\/ ?10)?(?![\\d/])",
   "(?<![\\d/.])\\d{1,2} ?\\/ ?(?:day|dia)(?![\\p{L}])",
+  "(?<=(?:in|into) )1 (?:nostril|eye|ear)(?![\\p{L}])",
   "(?<=(?:daily|nightly|every day|each day|every (?:morning|evening|night)) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
 ];
 /** A count said again in letters: "4 (four) times", "1 (one) tablet". */
@@ -80,7 +81,7 @@ const SHORT = new Set(
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +
     "carb carbs drowsiness cause drive driving refrigerate apart separate shakes irritation both alternate nostrils cheek " +
-    "gum chewed swallowed whole crushed liquids plain cool tap"
+    "gum chewed swallowed whole crushed liquids plain cool tap large tall"
   ).split(" "),
 );
 const FORMS = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");
