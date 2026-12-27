@@ -255,6 +255,12 @@ export default {
       added_one: "{{count}} medicamento agregado",
       added_many: "{{count}} medicamentos agregados",
       added_other: "{{count}} medicamentos agregados",
+      updatedOne: "Se actualizó {{name}}",
+      updated_one: "{{count}} medicamento actualizado",
+      updated_many: "{{count}} medicamentos actualizados",
+      updated_other: "{{count}} medicamentos actualizados",
+      addedUpdated: "{{added}} agregados, {{updated}} actualizados",
+      changedSince: "Este medicamento cambió después del escaneo. Escanea la lista otra vez.",
     },
     contact: {
       button: "Escanear",

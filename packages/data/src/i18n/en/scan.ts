@@ -264,6 +264,11 @@ export const scan = defineNamespace("scan", {
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
+    updatedOne: "{{name}} updated",
+    updated_one: "{{count}} medication updated",
+    updated_other: "{{count}} medications updated",
+    addedUpdated: "{{added}} added, {{updated}} updated",
+    changedSince: "This medicine changed since the scan. Scan the list again.",
   },
   // A page of contacts, from Add contact.
   contact: {
