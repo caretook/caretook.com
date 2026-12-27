@@ -159,6 +159,10 @@ export const scan = defineNamespace("scan", {
     found_other: "{{count}} found. Compare each with the original, then tick what to add.",
     save: "Add",
     here: "Already here",
+    // On a row the group has: its tick updates that one, and this adds a second instead (and back).
+    addNew: "Add as a new one",
+    updateIt: "Update the one you have",
+    tickUpdate: "Update {{name}}",
     twice: "Listed twice",
     stopped: "Stopped",
     check: "Check this",
@@ -232,6 +236,7 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
+    updateChanged: "This changed. Look at it again.",
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {
@@ -248,6 +253,7 @@ export const scan = defineNamespace("scan", {
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",
+    changedSince: "This medicine changed since the scan. Scan the label again.",
     refillNone: "{{name}} is already in your medications, and this label says nothing new about it.",
     update: "Update",
     addNew: "Add as a new one",
@@ -279,6 +285,23 @@ export const scan = defineNamespace("scan", {
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
+    updatedOne: "{{name}} updated",
+    updated_one: "{{count}} medication updated",
+    updated_other: "{{count}} medications updated",
+    addedUpdated: "{{added}} added, {{updated}} updated",
+    changedSince: "This medicine changed since the scan. Scan the list again.",
+    firstNow: "{{schedule}}, first dose now",
+    // A row of a medicine the group has: what the list says anew of it, ticked to update it.
+    updates: "New for medicines you have",
+    updateNote: "{{name}} is in your medications. This list would change:",
+    nothingNew: "{{name}} is in your medications, and this list says nothing new about it.",
+    hereMore_one: "{{count}} you already have, with nothing new",
+    hereMore_other: "{{count}} you already have, with nothing new",
+    doseTimes: "Dose times",
+    timesStay: "Dose times stay as they are",
+    doseStays: "Dose stays {{dose}}",
+    addUpdate: "Add {{added}}, update {{updated}}",
+    updateOnly: "Update {{count}}",
   },
   // A page of contacts, from Add contact.
   contact: {

@@ -163,6 +163,8 @@ const parseChange = (
     };
   }
   if (d.medicationId !== medicationId || typeof d.change !== "string") return null;
+  // A refill alone changes no schedule and no dose.
+  if (d.change === "refilled") return null;
   const was = record(d.before);
   const before = was?.schedule;
   const own = {
