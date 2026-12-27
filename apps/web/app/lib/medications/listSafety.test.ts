@@ -18,14 +18,17 @@ import { listedNames, nameLists } from "./drugNames";
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
 );
-const target = medicationListTarget({
+const reads = {
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
   genericOf: (name: string) => genericOfDrug(name, names),
   nearName: (text: string) => nearDrug(text, names),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
-});
+};
+const target = medicationListTarget(reads);
+/** The reader that asks the list's one question. */
+const asking = medicationListTarget({ ...reads, ask: true });
 const rowsOf = (...lines: string[]) =>
   target.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
 /** The names of the rows that would open ticked. */
@@ -421,6 +424,56 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     const rows = rowsOf(...plain, "Allergy: hydrochlorothiazide");
     expect(rows.map((row) => row.doubt)).toEqual([undefined, "unsure", undefined]);
   });
+
+  // One part of a combination under the allergies' heading, on the medicine's own page and on the next.
+  const COMBINED: [row: string, ...under: string[]][] = [
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Codeine - nausea"],
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Penicillin", "Codeine - nausea"],
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Codeine - nausea", "Latex"],
+    ["Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily", "Hydrochlorothiazide - rash"],
+  ];
+  it.each(COMBINED.flatMap((one) => [0, 1].map((page) => ({ one, page }))))(
+    "an allergen under its heading holds the combination it is in, and is no medicine to add: $one, page $page",
+    ({ one: [row, ...under], page }) => {
+      const lines = [
+        ...["Metformin 500 mg - 1 tablet twice daily", row].map((text) => ({ text, page: 0 })),
+        ...["ALLERGIES", ...under].map((text) => ({ text, page })),
+      ];
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({ lines, barcodes: [] });
+        expect(rows).toHaveLength(2);
+        expect(rows[1]!.doubt).toBe("unsure");
+        expect(rows[1]!.source).toContain(under.find((said) => / - /.test(said)));
+      }
+    },
+  );
+
+  // A line under the allergies may be the end of the medicine's directions ("not with aspirin"). Two tries at the
+  // rule above let one of these tick a row (B-4188).
+  const PURE = ["Penicillin", "Latex", "NKDA", "Sulfa - rash", "Eggs"];
+  const ENDS = [
+    "with food, not with ibuprofen",
+    "not with ibuprofen",
+    "and ibuprofen for pain",
+    "or codeine",
+    "no aspirin",
+    "with milk",
+    "cough",
+    "muscle pain",
+  ];
+  it.each(PURE.flatMap((pure) => ENDS.map((end) => [pure, end])))(
+    "under the allergies, %j then %j leaves the medicine over them unticked",
+    (pure, end) => {
+      for (const over of [
+        ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily"],
+        ["Simvastatin 20 mg - 1 tablet at bedtime"],
+      ]) {
+        const lines = ["Metformin 500 mg - 1 tablet twice daily", ...over, "ALLERGIES", pure, end];
+        const page = { lines: lines.map((text) => ({ text })), barcodes: [] };
+        for (const reader of [target, asking]) expect(reader.readRows(page)[1]!.doubt).toBeTruthy();
+      }
+    },
+  );
 
   // With no page between, the word under the heading was read into the medicine over it.
   it.each([

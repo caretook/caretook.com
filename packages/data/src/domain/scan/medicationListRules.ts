@@ -1315,7 +1315,14 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 });
 
 /** A list's page as read: its rows, and the printed lines that tell of a medicine and that no row took. */
-export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
+export type ListedPage = {
+  rows: ScanRow<ListedField>[];
+  unread: string[];
+  /** The lines under the allergies' heading that name a medicine or a kind of one. */
+  allergens: Allergen[];
+};
+/** `holds`: a row of the page is of it, and waits with the line shown. */
+type Allergen = { page: number; said: string; holds?: true };
 
 /** The lists a page's rules read by. `genericOf`: the medicine a listed name is one of, a brand's generic. */
 export type ListLists = LabelLists & {
@@ -1453,6 +1460,7 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
         { ...text, lines: text.lines.filter((line) => !offered.has(line.text.trim())) },
         lists,
         today,
+        first.allergens,
       )
     : first;
   // Only where the page's medicines stay the ones they were: else the line is asked about as before, no row.
@@ -1491,7 +1499,12 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
           ? said(row.reading.values.name) === said(values.name)
           : said(row.reading.values.strength) === said(values.strength)),
     );
-  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row))];
+  // Nor is what someone is allergic to a medicine to add, where it holds a row that shows the line.
+  const isShown = ({ source }: ScanRow<ListedField>) =>
+    isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) &&
+    page.allergens.some(({ said, holds }) => holds && said.trim() === source) &&
+    stay.some((row) => row.source.split("\n").includes(source));
+  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row) && !isShown(row))];
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */
@@ -1512,7 +1525,13 @@ const kept = (lists: ListLists): ListLists => {
   };
 };
 
-export function medicationPage(text: ScanText, given: ListLists, today: string): ListedPage {
+export function medicationPage(
+  text: ScanText,
+  given: ListLists,
+  today: string,
+  /** Those another read of the page found: they hold their rows though their lines are off it now. */
+  known: readonly Allergen[] = [],
+): ListedPage {
   const lists = kept(given);
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
@@ -2778,7 +2797,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    */
   const barred = new Set<number>();
   /** The lines under allergies, each with its page: one that names a row's medicine speaks of that row. */
-  const allergic: { page: number; said: string }[] = [];
+  const allergic: Allergen[] = [];
+  const allergens: Allergen[] = known.map(({ page, said }) => ({ page, said }));
   /** The harmless lines that say whose list it is. */
   /** Whose each owned list is, with the line that says so: the same person twice is one. */
   const owners = new Map<string, string>();
@@ -3290,12 +3310,17 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       }
     }
   }
-  // A kind of medicine under the allergies' own name ("ALLERGIES" over "statins"), wherever they stand: with no page
-  // between, a bare word there is read as one more line of the medicine over them.
+  // A medicine or a kind of one under the allergies' own name ("ALLERGIES" over "statins", "Codeine - nausea"),
+  // wherever they stand: with no page between, a line there is read as one more line of the medicine over them. It
+  // only holds rows: whether that line is an allergy or the end of some directions, it frees none.
   let underAllergies = false;
   for (const row of rows) {
-    if (underAllergies && strengthIn(row.text) === null && allergyClassMembers(row.text).size)
-      allergic.push({ page: pageOf(row), said: row.text });
+    if (
+      underAllergies &&
+      strengthIn(row.text) === null &&
+      (allergyClassMembers(row.text).size > 0 || words(row.text).some(listed))
+    )
+      allergens.push({ page: pageOf(row), said: row.text });
     else {
       const kind = headingOf(row);
       if (kind) underAllergies = kind === "allergies";
@@ -4085,26 +4110,33 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     )
       ? { ...why, kind: "aside" }
       : why;
-  // "Allergies: Lisinopril (cough)" beside a Lisinopril row: is it taken? The page's rows wait, the line shown.
-  for (const { page, said } of allergic) {
-    // By a listed name, or one another language spells or a letter off ("Alergias: warfarina", "Lisinipril").
-    const named = words(said)
+  // By a listed name, or one another language spells or a letter off ("Alergias: warfarina", "Lisinipril").
+  const namedIn = (said: string) =>
+    words(said)
       .map((word) => lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null)
       .filter((name) => name !== null)
       .map((name) => key(name));
-    if (found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name)))) {
-      untie(page, "unread", said);
-      firm.add(page);
-      barred.add(page);
-      continue;
-    }
-    // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
-    // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
+  // "Allergies: Lisinopril (cough)" beside a Lisinopril row: is it taken? The page's rows wait, the line shown.
+  const rowOnly = allergic.filter(({ page, said }) => {
+    const named = namedIn(said);
+    if (!found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name))))
+      return true;
+    untie(page, "unread", said);
+    firm.add(page);
+    barred.add(page);
+    return false;
+  });
+  // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
+  // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
+  for (const allergen of [...rowOnly, ...allergens]) {
+    const { said } = allergen;
+    const named = namedIn(said);
     const kind = allergyClassMembers(said);
     for (const row of found) {
       const parts = key(row.reading.values.name ?? "").split("-");
       if (!parts.some((part) => named.includes(part) || part.split(" ").some((word) => kind.has(word))))
         continue;
+      allergen.holds = true;
       if (row.doubt !== "stopped") row.doubt = "unsure";
       delete row.byField;
       if (!row.source.includes(said)) row.source += `\n${said}`;
@@ -4615,5 +4647,6 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           : { ...row, ...(when && { source: `${when}\n${row.source}` }), ...(byField && { byField }) },
     ),
     unread,
+    allergens,
   };
 }
