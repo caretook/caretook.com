@@ -1373,10 +1373,35 @@ const rulesOf = (W: ScanWords) => {
   const isNamePart = (word: string) => isRelease(word) || isSaltOrSpelledRelease(word);
 
   /**
+   * Where a row says "Dr" as a doctor's title, not as delayed release: a word that may be a surname stands after it,
+   * or it ends its row with a point or as "Dr" among capitals. `unsure`: "DR" with no point before such a word, or
+   * with one at the end of a row in capitals, may be either.
+   */
+  const titleIn = (line: string): { at: number; unsure: boolean } | null => {
+    for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(\.?)(?![\p{L}\p{N}-])\s*([\p{L}'’]*)/giu)) {
+      const [said, point = "", next = ""] = found;
+      const over = line.slice(0, found.index);
+      const amongCapitals = said.startsWith("Dr") && /\p{Lu}{3}/u.test(over) && !/\p{Ll}/u.test(over);
+      const word = foldSearchText(next);
+      if (next) {
+        const plain = isNamePart(word) || DIRECTIONS_WORDS.has(word) || OTHER_LINE.test(next);
+        if (formOf(word) || (plain && !point && !amongCapitals)) continue;
+        return { at: found.index, unsure: !point && !amongCapitals };
+      }
+      if (line.slice(found.index + said.length).trim() || !(point || amongCapitals)) continue;
+      return { at: found.index, unsure: !amongCapitals && /\p{L}/u.test(over) };
+    }
+    return null;
+  };
+  const withoutTitle = (line: string) => line.slice(0, titleIn(line)?.at);
+
+  /**
    * What of a line may be the name: its words before the strength, but its form's, and the salt and release
    * printed after ("10 MEQ TABLET ER", "25 MG SUCCINATE"), which are still which medicine it is.
    */
-  const nameOn = (line: string, matchName: LabelLists["matchName"]): NamePart => {
+  const nameOn = (row: string, matchName: LabelLists["matchName"]): NamePart => {
+    const title = titleIn(row);
+    const line = row.slice(0, title?.at);
     const found = strengthIn(line);
     const strength = found === "open" ? null : found;
     const plain = line.replace(NAME_LABEL, "");
@@ -1393,7 +1418,9 @@ const rulesOf = (W: ScanWords) => {
         .join(" ")
         .replace(/^[\s,;:-]+|[\s,;:-]+$/g, ""),
       cut:
-        strange.some((word) => matchName(word)) || (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
+        !!title?.unsure ||
+        strange.some((word) => matchName(word)) ||
+        (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
     };
   };
 
@@ -1707,7 +1734,7 @@ const rulesOf = (W: ScanWords) => {
       .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
       .join(" ");
   /** A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name. */
-  const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
+  const lead = (line: string) => once(/^[^\d]*/.exec(withoutTitle(line).replace(NAME_LABEL, ""))![0].trim());
 
   /** The label's rows as the reader takes them (`printed`: each before another name was taken out), and its directions. */
   const labelRows = (seen: readonly ScanLine[], matchName: LabelLists["matchName"], fillFirst: boolean) => {
@@ -2161,6 +2188,12 @@ const rulesOf = (W: ScanWords) => {
         })
       );
     };
+    // A "DR" that may be a doctor's title as much as a release: alone on its row, or before a word that may be a surname.
+    const titleRelease = (name: string) => {
+      if (!/\sDR\b/.test(name)) return rest.some((line) => isName(line) && !!titleIn(line)?.unsure);
+      const rows = rest.filter((line) => words(withoutTitle(line)).some((word) => word === "dr"));
+      return rows.length > 0 && rows.every((line) => words(line).length === 1);
+    };
     const placeUnder = (shop: string) =>
       restLines.some((row, i) => {
         if (!row.text.includes(shop)) return false;
@@ -2313,7 +2346,7 @@ const rulesOf = (W: ScanWords) => {
         // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
         // comma, a date no word names, and one a label in Spanish may say day first.
         (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
-        (key === "name" && !!value && stateRelease(value)) ||
+        (key === "name" && !!value && (stateRelease(value) || titleRelease(value))) ||
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||

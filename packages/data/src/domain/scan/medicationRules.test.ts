@@ -1727,6 +1727,39 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
   });
 
+  it("takes no doctor's title for a release: 'Dr.' before a name is left out, and one that may be either is asked about", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    // The title on the medicine's own row, in a piece by itself, or before a surname that is a salt's word.
+    for (const rows of [
+      ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET Dr Placeholder"],
+      ["LISINOPRIL 10 MG TABLET Dr."],
+      ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET", "Dr.", "Placeholder"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Sodium"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", false]);
+    // Capitals with no point after them may be either.
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
+    // A release stays one, wherever it is printed.
+    for (const rows of [
+      ["OMEPRAZOLE DR 20 MG CAPSULE", "Dr. Placeholder"],
+      ["Omeprazole Dr 20 mg capsule"],
+      ["Omeprazole Dr Capsule 20 mg"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR GENERIC FOR PRILOSEC"],
+      ["OMEPRAZOLE 20 MG", "DR CAPSULE"],
+      ["OMEPRAZOLE", "DR 20 MG CAPSULE"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Omeprazole DR", false]);
+  });
+
   it("asks which date where a refill count's row and another row each give a past date no word names", () => {
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26", "7-02-26")).toContain("lastFilledOn");
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).not.toContain("lastFilledOn");
