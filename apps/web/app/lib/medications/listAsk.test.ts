@@ -475,3 +475,150 @@ describe("a line that is offered as a row to add is not asked about as well", ()
     expect(question(page)).toEqual(["Printed by the front desk"]);
   });
 });
+
+describe("a line that speaks of an allergy is never asked about nor offered", () => {
+  const LIST = [...DASHED, "Amoxicillin 500 mg - 1 capsule daily"];
+  const LINES = [
+    ["Alérgico a penicilina"],
+    ["No es alérgico a la penicilina"],
+    ["Not allergic to latex."],
+    ["Not allergic to latex.", "Allergic to statins."],
+    ["Allergic to statins.", "Not allergic to latex."],
+    ["She had an allergic reaction to Lipitor"],
+    ["Allergic to something in her heart pills"],
+    ["Mom is allergic to Lipitor"],
+    ["Allergy clinic said penicillin is out"],
+    ["For her amoxicillin allergy"],
+    ["Allergy shots: bad reaction"],
+  ];
+  it.each(
+    LINES.flatMap((lines) => [
+      [...lines, ...LIST],
+      [...LIST, ...lines],
+    ]).map((page) => [page]),
+  )("%j", (page) => {
+    expect(question(page)).toBeNull();
+    const rows = read(asking, page);
+    expect(rows.filter(({ doubt }) => doubt === "missed")).toEqual([]);
+    // Every line of it is shown with a row it holds.
+    for (const line of page.filter((one) => !LIST.includes(one)))
+      expect(rows.some(({ source, why }) => source.includes(line) || why?.lines.includes(line))).toBe(true);
+  });
+
+  it.each([
+    "No known drug allergies",
+    "Allergies: none",
+    "NKDA",
+    "Sin alergias conocidas",
+    "Asthma and allergy plan for K. Pretendo",
+    "Allergies: No known drug allergies",
+    "ALLERGIES: NO KNOWN ALLERGIES",
+    "No Known Allergies (NKA)",
+    "Allergies: None reported",
+    "No drug allergies reported",
+    "Drug allergies: No known",
+    "Allergies/Intolerances: none",
+    "No allergies on file",
+    "Allergies: Not on file",
+    "Pretendo Allergy Associates",
+  ])("%s says there is none, or titles the list: it may be asked about", (line) => {
+    expect(question([...LIST, line])).toEqual([line]);
+  });
+
+  it.each(["Zyrtec for allergies", "Zyrtec for seasonal allergies", "Zyrtec para la alergia"])(
+    "%s gives a reason: the medicine is still offered",
+    (line) => {
+      expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
+    },
+  );
+});
+
+describe("a label of what is bought without a prescription", () => {
+  it.each([
+    "OTC: Tylenol",
+    "OTC: Tylenol for headaches",
+    "Supplements: melatonin",
+    "Vitamins: melatonin",
+    "Sin receta: Tylenol",
+  ])("%s keeps the list's ticks and is offered", (line) => {
+    const rows = read(asking, [...DASHED, line]);
+    expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined, "missed"]);
+  });
+
+  it.each([
+    "With: aspirin",
+    "Avoid: aspirin",
+    "Not with: aspirin",
+    "OTC: avoid aspirin",
+    "OTC: Tylenol took the place of it",
+    "OTC: Tylenol for the pill above",
+    "OTC: Tylenol for the others",
+    "OTC: Tylenol for everything above",
+    "OTC: Tylenol para el resto",
+    "OTC: Tylenol ↑",
+    "OTC: Tylenol and",
+    "OTC: Tylenol, none of these",
+    "OTC: Tylenol only, nothing else",
+    "Vitamins: melatonin and nothing above",
+    "Tylenol took the place of it",
+  ])("%s is no such label: every row waits", (line) => {
+    expect(read(asking, [...DASHED, line]).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("holds a row whose directions end open", () => {
+    const rows = read(asking, ["Oxycodone 5 mg - 1 tablet every 6 hours as needed for", "OTC: Tylenol"]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});
+
+describe("a line that opens with a medicine's other name", () => {
+  const LIST = [
+    "Furosemide 20 mg - 1 tablet daily",
+    "Lisinopril 10 mg tablet",
+    "Take 1 tablet by mouth daily",
+  ];
+  it.each(["Lasix is done with", "Lasix - see Dr. Lee first"])("%s holds the rows", (line) => {
+    for (const page of [
+      [...LIST, line],
+      [line, ...LIST],
+    ])
+      expect(read(asking, page).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});
+
+describe("a line under the allergies' heading that names part of one listed medicine", () => {
+  const PLAIN = ["Lisinopril 10 mg", "Take 1 tablet daily", "Sertraline 50 mg", "Take 1 tablet daily"];
+  const PRN = "Take 1 tablet every 6 hours as needed";
+  it.each([
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine - nausea"],
+    ["Norco 5-325 mg", "Hydrocodone - itching"],
+    ["Norco 5-325 mg", "Hydrocodone"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine - GI upset"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine: made her sick"],
+    ["Acetaminophen-Codeine 300-30 mg", "Codeine (throat swelling)"],
+    ["Furosemide 20 mg", "Lasix - rash"],
+  ])("beside %j, %j holds that row alone and is no row to add", (first, line) => {
+    for (const pages of [
+      [[first, PRN, ...PLAIN, "ALLERGIES", line]],
+      [
+        [first, PRN, ...PLAIN.slice(0, 2)],
+        [...PLAIN.slice(2), "ALLERGIES", line],
+      ],
+    ]) {
+      const rows = asking.readRows({
+        lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
+        barcodes: [],
+      });
+      expect(rows.map(({ doubt }) => doubt)).toEqual(["unsure", undefined, undefined]);
+      expect(rows[0]!.source.split("\n").filter((one) => one === line)).toEqual([line]);
+    }
+  });
+
+  it.each(["or codeine", "Codeine and", "Codeine - or", "Codeine - stopped 3/4"])(
+    "%j, which may be more, holds them all",
+    (line) => {
+      const rows = read(asking, ["Norco 5-325 mg", PRN, ...PLAIN, "ALLERGIES", line]);
+      expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    },
+  );
+});

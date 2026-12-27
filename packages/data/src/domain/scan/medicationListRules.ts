@@ -18,6 +18,7 @@ import {
   startsDirections as labelStartsDirections,
   strengthIn as strengthAlone,
 } from "./medicationRules";
+import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { isPartsOwn, partKind, type PartKind } from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
@@ -143,6 +144,35 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
+/** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
+const ALLERGY_REASON =
+  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+/** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
+const NO_ALLERGY = (() => {
+  const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
+  const denied = `(?:(?:no|denies(?:\\s+any)?)\\s+(?:known\\s+)?${of}allerg(?:y|ies)|(?:sin|niega)\\s+alergias?(?:\\s+conocidas?)?)`;
+  const none = "(?:none|no(?:\\s+known)?|nkda|nka|not\\s+on\\s+file|ninguna(?:\\s+conocida)?)";
+  const label = `(?:${of}(?:allerg(?:y|ies)|alergias?)(?:\\s*/\\s*intolerances?)?)`;
+  const end = "(?:\\s+(?:known|reported|on\\s+file|\\(?(?:nkda|nka)\\)?))?";
+  return new RegExp(
+    `^\\W*(?:(?:${label}\\s*[:–—-]?\\s*)?(?:${denied}|nkda|nka)|${label}\\s*[:–—-]?\\s*${none})${end}\\W*$`,
+    "i",
+  );
+})();
+/** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
+const speaksAllergy = (line: string) =>
+  /allerg|al[eé]rgi/i.test(
+    // A line that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason.
+    allergyClassMembers(line).size > 0
+      ? line.normalize("NFC")
+      : line.normalize("NFC").replace(ALLERGY_REASON, " "),
+  ) && !NO_ALLERGY.test(line);
+/** What may stand before a medicine's name on a line that opens with it. */
+const NAMED_LEAD =
+  /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
+/** What a medicine is for or when it is taken, ending its line: a complaint by its name, never "for the others". */
+const REASON_END =
+  /\s+(?:(?:for|para)\s+(?:(?:my|her|his|the|bad|mild|occasional|seasonal|el|la|los|las|su|sus|mi)\s+)?(?:(?:back|joint|knee|muscle|stomach|nerve|tooth)\s+)?(?:headaches?|migraines?|pain|aches?|cramps?|fever|sleep|insomnia|allerg(?:y|ies)|colds?|cough|congestion|heartburn|reflux|nausea|constipation|diarrhea|gas|arthritis|itch(?:ing)?|dolor(?: de cabeza)?|fiebre|dormir|alergias?|tos|acidez|estre[nñ]imiento)|(?:as needed|if needed|prn|daily|sometimes))\W*$/iu;
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -685,6 +715,44 @@ const OWNER = new RegExp(
   "iu",
 );
 
+/** Anyone a list may be of beside the person: family, a friend, whoever shares the house. */
+const KIN = [
+  ...FAMILY_WORDS,
+  ...(
+    "husband wife spouse partner sister brother son daughter child kid baby twin parent mother-in-law father-in-law " +
+    "stepmom stepdad stepson stepdaughter grandmother grandfather grandson granddaughter aunt uncle auntie cousin " +
+    "niece nephew boyfriend girlfriend friend roommate neighbou?r " +
+    "madre padre esposo esposa marido mujer pareja hermano hermana hijo hija bebe nino nina hijastro hijastra tio tia " +
+    "primo prima sobrino sobrina suegro suegra nieto nieta novio novia amigo amiga vecino vecina"
+  ).split(" "),
+].join("|");
+const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|nuestr[oa])";
+/**
+ * A line that says whose the medicines by it are, by who that is to the writer: "My husband's medicines", "The next
+ * medicines are for my sister", "These are Dad's", "Las medicinas de mi esposo". A bare name tells nothing here.
+ */
+const FOR_KIN = [
+  `(${KIN})(?:['’]?s)?\\s+(?:\\p{L}+\\s+){0,2}(?:${NOUN}|pills?|vitamins?|supplements?|list|ones)(?![\\p{L}])`,
+  `(?:for|belongs? to|de|para)\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})(?:['’]?s)?(?![\\p{L}])`,
+  `(?:is|are)\\s+(?:${WHOSE}\\s+)?(${KIN})['’]?s\\W*$`,
+].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
+/** The person alone on the line, as a heading: "My sister", "Dad:". */
+const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
+/** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
+const FOOD_FOR =
+  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
+/** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
+const kinOf = (said: string): string | null => {
+  const line = said.normalize("NFD").replace(/\p{M}/gu, "");
+  if (words(line).length > 14 || strengthIn(line) !== null || startsDirections(line) || FOOD_FOR.test(line))
+    return null;
+  for (const way of [...FOR_KIN, KIN_ALONE]) {
+    const kin = way.exec(line)?.[1];
+    if (kin) return foldSearchText(kin).replace(/s$/, "");
+  }
+  return null;
+};
+
 /**
  * The watch kept past a medicine for the rest of its directions: its page, whether that page has ended (`cut`),
  * and the part that lists no medicines opened since, with whether its name stands past the page's end.
@@ -897,6 +965,9 @@ const saysState = (text: string) =>
 /** A word that says a list is in doubt, in any capitals: never a name's. */
 const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
+/** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
+const NOT_THEIRS =
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1394,13 +1465,61 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   if (!same) offered.clear();
   // An offered line may be the end of some medicine's directions ("not with aspirin"), or speak of any ("We're done
   // with Lasix"). Which one no place on the page tells for sure (a line of directions printed under several, a
-  // table's cell, two columns), so every row waits, the line shown. One that opens with its medicine's name
-  // ("Ibuprofen for headaches", "also gabapentin") is surely no end of directions that end whole.
-  const opensNamed = (line: string) =>
-    lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+  // table's cell, two columns half a line apart), so every row waits, the line shown. One that says no more than
+  // its medicine's name and what it is for ("Ibuprofen for headaches", "also gabapentin") is surely no end of
+  // directions that end whole.
+  // So is one under a label of what is bought without a prescription ("OTC: Tylenol"), and under no other
+  // ("Avoid: aspirin").
+  const opensNamed = (line: string) => {
+    const said = line.replace(NAMED_LEAD, "").replace(REASON_END, "");
+    const isListed = (word: string) => lists.matchName(word) !== null;
+    // The first is a name: "or codeine" is the end of something.
+    const all = words(said);
+    // Nor may it end open ("OTC: Tylenol and"), or with a mark that points ("Tylenol ↑").
+    return (
+      isListed(all[0] ?? "") &&
+      isListed(all.at(-1)!) &&
+      all.every((word) => isListed(word) || /^(?:and|or|y|o)$/.test(word)) &&
+      !/[^\p{L}\p{N}\s,.;:&()/+'’*•-]/u.test(line)
+    );
+  };
+  const partsOf = (said: string) => {
+    const name = lists.matchName(said);
+    return name
+      ? [name, lists.genericOf(name) ?? ""].flatMap((one) => medicineKey(one, lists.genericOf).split("-"))
+      : [];
+  };
+  // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
+  const isOfRow = (line: string) => {
+    const meant = words(line).flatMap(partsOf).filter(Boolean);
+    return page.rows.some(({ reading: { values } }) =>
+      medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf)
+        .split("-")
+        .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
+    );
+  };
+  // Under the allergies' own heading, a medicine, or one set off from what it does ("Codeine - GI upset"), is an
+  // allergy: it speaks of the rows it is of, which hold it already, and of no other. Not where more medicines, a
+  // kind of one or a change are named after it, or it ends open.
+  const isAllergyLine = (line: string) => {
+    const [, name, does] = /^\W*(\p{L}[\p{L}\s/-]*?)\s*(?:$|(?:\s[-–—]\s|[–—:(])(.*)$)/u.exec(line) ?? [];
+    const isListed = (word: string) => lists.matchName(word) !== null;
+    return (
+      name !== undefined &&
+      words(name).every(isListed) &&
+      !(does && (words(does).some(isListed) || allergyClassMembers(does).size > 0)) &&
+      !/(?<![\p{L}])(?:and|or|with|for|until|y|o|con|para|hasta)\W*$/iu.test(line) &&
+      !saysChange(line) &&
+      strengthIn(line) === null &&
+      page.allergens.some(({ said, holds }) => said.trim() === line && (holds || !isOfRow(line)))
+    );
+  };
+  const ownLines = new Set(
+    [...offered].filter((line) => (opensNamed(line) && !isOfRow(line)) || isAllergyLine(line)),
+  );
   const waiting = page.rows.map((row): ScanRow<ListedField> => {
     const whole = endsWhole(row.reading.values.directions ?? "");
-    const lines = [...offered].filter((line) => !(whole && opensNamed(line)));
+    const lines = [...offered].filter((line) => !(whole && ownLines.has(line)));
     if (!lines.length) return row;
     const { byField: _, ...rest } = row;
     return {
@@ -1441,10 +1560,21 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     );
   // Nor is what someone is allergic to a medicine to add, where it holds a row that shows the line.
   const isShown = ({ source }: ScanRow<ListedField>) =>
-    isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) &&
+    (isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) || isAllergyLine(source)) &&
     page.allergens.some(({ said, holds }) => holds && said.trim() === source) &&
     stay.some((row) => row.source.split("\n").includes(source));
-  return [...stay, ...missedRows([...untaken], lists, stay).filter((row) => !isRead(row) && !isShown(row))];
+  // Nor any line that speaks of an allergy, with no strength to it, where the rows it holds show it ("She had an
+  // allergic reaction to Lipitor").
+  const isAllergy = ({ reading, source }: ScanRow<ListedField>) =>
+    !reading.values.strength &&
+    speaksAllergy(source) &&
+    stay.some((row) => row.why?.lines.includes(source) || row.source.split("\n").includes(source));
+  return [
+    ...stay,
+    ...missedRows([...untaken], lists, stay).filter(
+      (row) => !isRead(row) && !isShown(row) && !isAllergy(row),
+    ),
+  ];
 };
 
 /** The lists with each answer kept for one read: a page asks the same words of them many times over. */
@@ -1478,10 +1608,11 @@ export function medicationPage(
   const pageNote = (said: string) => isPageNote(said, listed);
   /**
    * Whether a line past a page's end is wholly of the part `parted`. A medicine's name is an allergy where that
-   * part's name stands on the same page ("Allergies" over "Warfarin"); after a page's end it may head a row.
+   * part's name stands on the same page ("Allergies" over "Warfarin"); after a page's end it may head a row. On an
+   * appointment's line it never is the doctor's name ("Dr. Lee Coumadin January 5").
    */
   const isOf = ({ kind, past }: NonNullable<Watch["parted"]>, said: string) =>
-    isPartsOwn(kind, said, (word) => past && listed(word));
+    isPartsOwn(kind, said, (word) => (past || kind === "appointments") && listed(word));
   /** The words printed as another language spells a listed name, each as printed with the name it stands for. */
   const otherSpelled = new Map<string, { printed: string; listed: string }>();
   /** The lines `clean` mended a misread name in. */
@@ -2152,8 +2283,12 @@ export function medicationPage(
           said("stopped", false);
         continue;
       }
+      // "Stop taking: Warfarin 5 mg", "Stopped: Glipizide 5 mg": the line is the medicine, stopped, and no day.
+      const stopLead = STOP_LEAD.exec(whole);
+      const led = stopLead ? clean(whole.slice(stopLead[0].length)) : "";
+      const stopsOne = !!stopLead && (isName(led) || startsUnknown(led));
       const endLabel = END_LABEL.exec(whole);
-      if (endLabel) {
+      if (endLabel && !stopsOne) {
         if (isAnswer(whole.slice(endLabel[0].length))) said("stopped", false);
         continue;
       }
@@ -2168,10 +2303,7 @@ export function medicationPage(
         else if (/[\p{L}\d]/u.test(whole)) statusUnread = true;
         continue;
       }
-      // "Stop taking: Warfarin 5 mg": the line is the medicine, stopped.
-      const stopLead = STOP_LEAD.exec(whole);
-      const led = stopLead ? clean(whole.slice(stopLead[0].length)) : "";
-      if (stopLead && (isName(led) || startsUnknown(led))) said("stopped", false);
+      if (stopsOne) said("stopped", false);
       // Alone and nothing but the word, it may head what follows too; with a date it is this medicine's only.
       else if (
         !GOES_ON.test(before) &&
@@ -4100,6 +4232,58 @@ export function medicationPage(
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
   if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners.values());
+  // Another person's medicines, told by a line among the rows ("My husband's medicines"): the rows after it are
+  // theirs, and no answer to the question lifts that. A title over the first row says whose the whole list is.
+  {
+    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
+    let begun = false;
+    let whose = null as { of: string; line: string } | null;
+    for (const row of rows) {
+      const line = row.text.trim();
+      const first = firsts.has(line);
+      begun ||= first;
+      const kin = first ? null : kinOf(line);
+      const of = kin ?? (MEDICINES.test(line) && OWNER.test(line) && isPlainHeading(line) ? "own" : null);
+      if (of === null || of === whose?.of) continue;
+      if (begun && (whose || kin))
+        for (const page of new Set(foundOn)) {
+          untie(page, "unread", ...(whose ? [whose.line] : []), line);
+          firm.add(page);
+          barred.add(page);
+        }
+      whose = { of, line };
+    }
+  }
+  // Or by "For: John Example" on a line of its own: held where any word after it isn't known to be a reason's, a
+  // time's or a doctor's, a name or not. Not where all of it stands over the first row too, and not where no
+  // medicine follows it.
+  {
+    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
+    const over = new Set<string>();
+    const among: string[] = [];
+    let begun = false;
+    let last: string[] = [];
+    for (const row of rows) {
+      const line = row.text.trim();
+      if (firsts.has(line)) {
+        begun = true;
+        among.push(...last);
+        last = [];
+      } else if (!begun) for (const word of words(line)) over.add(word);
+      else if (
+        row.cells.length === 1 &&
+        maybeWhom(line)?.some((word) => !over.has(word)) &&
+        !words(line).some(listed)
+      )
+        last.push(line);
+    }
+    if (among.length)
+      for (const page of new Set(foundOn)) {
+        untie(page, "unread", ...among);
+        firm.add(page);
+        barred.add(page);
+      }
+  }
   // "Patient: Sam Sample" on one page and "Patient: Pat Example" on another: two people's lists, wherever the
   // labels stand (one straight under a medicine reads as that row's line). No answer to the list's question
   // lifts it: whose each row is, is no line's to say.
@@ -4121,6 +4305,28 @@ export function medicationPage(
   )
     for (const page of new Set(foundOn)) {
       untie(page, "unread", ...people.values());
+      barred.add(page);
+    }
+  // "Wrong patient", a short line anywhere: none of it is this person's, and no answer to the question lifts it.
+  for (const { text: said, page = 0 } of text.lines)
+    if (NOT_THEIRS.test(said) && words(said).length <= 6)
+      for (const on of new Set([...foundOn, page])) {
+        untie(on, "unread", said);
+        firm.add(on);
+        barred.add(on);
+      }
+  // A held line that speaks of an allergy ("Alérgico a penicilina", "Not allergic to latex"): who may not take what
+  // is never asked about, and never waved off. The whole of a line that says there is none at all may be.
+  for (const [page, { lines }] of untied)
+    if (
+      lines.some(
+        (line) =>
+          speaksAllergy(line) ||
+          // "For her amoxicillin allergy": a reason stands after its medicine ("Zyrtec for allergies").
+          (/allerg|al[eé]rgi/i.test(line) && words(line).slice(1).some(listed)),
+      )
+    ) {
+      firm.add(page);
       barred.add(page);
     }
   // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
