@@ -347,9 +347,24 @@ const slotAt = (
 };
 
 /**
+ * The slot a dose naming none is for with no slot in the window: last night's,
+ * while that is the nearest one and its time is far ahead again tonight
+ * (`isForNightBefore`), as it is for a dose naming it. So a 20:00 medicine
+ * logged at 00:45 from a plain choice is last night's; by day, none, nor once
+ * it's on an interval, whose own round the dose is for.
+ */
+const lastNightSlot = (own: readonly Working[], ms: number, windowMinutes: number, timeZone: string) => {
+  const near = nearest(own, ms);
+  if (!near || Math.abs(near.ms - ms) <= windowMinutes * MINUTE) return null;
+  if (near.slot.medication.schedule.type === "interval") return null;
+  const isYesterdays = near.slot.day === addDays(dayInZone(new Date(ms), timeZone), -1);
+  return isYesterdays && isForNightBefore(ms, near.slot.time, timeZone) ? near : null;
+};
+
+/**
  * The given slot a surplus dose would have answered (an extra dose), or null:
- * the slot its name points to, else the nearest given one in the window, as
- * `doseWarnings` finds it.
+ * the slot its name points to, else the nearest given one in the window, else
+ * last night's (`lastNightSlot`), as `doseWarnings` finds it.
  */
 const slotGivenTwice = (
   own: readonly Working[],
@@ -361,10 +376,10 @@ const slotGivenTwice = (
   const named = namedSlots(own, name);
   const slot = named
     ? slotAt(named, name, ms, windowMinutes, timeZone)
-    : nearest(
+    : (nearest(
         inWindow(own, ms, windowMinutes).filter((w) => w.dose?.details.status === "given"),
         ms,
-      );
+      ) ?? lastNightSlot(own, ms, windowMinutes, timeZone));
   return slot?.dose?.details.status === "given" ? slot : null;
 };
 
@@ -377,15 +392,11 @@ const slotToAnswer = (
   timeZone: string,
 ) => {
   const named = namedSlots(own, name);
-  if (!named)
-    return nearest(
-      inWindow(
-        own.filter((w) => !w.dose),
-        ms,
-        windowMinutes,
-      ),
-      ms,
-    );
+  if (!named) {
+    const open = own.filter((w) => !w.dose);
+    const lastNight = lastNightSlot(own, ms, windowMinutes, timeZone);
+    return nearest(inWindow(open, ms, windowMinutes), ms) ?? (lastNight?.dose ? null : lastNight);
+  }
   // The slot it's for, answered or not: one already answered makes this dose surplus.
   const slot = slotAt(named, name, ms, windowMinutes, timeZone);
   return slot && !slot.dose ? slot : null;
@@ -406,7 +417,7 @@ const slotToReplace = (
   const named = namedSlots(own, name);
   const slot = named
     ? slotAt(named, name, ms, windowMinutes, timeZone)
-    : nearest(inWindow(own, ms, windowMinutes), ms);
+    : (nearest(inWindow(own, ms, windowMinutes), ms) ?? lastNightSlot(own, ms, windowMinutes, timeZone));
   return slot?.dose && isReplacedBy(slot.dose, ms) ? slot : null;
 };
 

@@ -527,6 +527,32 @@ describe("doseWarnings", () => {
     expect(doseWarnings(due, { medicationId: "a", status: "given", scheduledFor: "20:00" }, now)).toEqual([]);
   });
 
+  it("a dose naming no time after midnight is last night's: it warns once that is given", () => {
+    const evening = [med({ id: "a", schedule: { type: "scheduled", slots: [{ time: "20:00" }] } })];
+    // 00:50 the next day; last night's 20:00 given at 20:05, or late at 23:30.
+    const now = plus(PM, 290);
+    const planned = { medicationId: "a", status: "given" } as const;
+    for (const late of [5, 210]) {
+      const givenAt = plus(PM, late).toISOString();
+      const due = run(evening, [dose("a", givenAt, "given", "20:00")], now);
+      expect(doseWarnings(due, planned, now)).toEqual([{ type: "alreadyGiven", time: "20:00", givenAt }]);
+    }
+    expect(doseWarnings(run(evening, [], now), planned, now)).toEqual([]);
+    // Left open last night: that dose answers it, so another warns.
+    const unnamed = [dose("a", plus(PM, 285).toISOString())];
+    const answered = run(evening, unnamed, now);
+    expect(answered.yesterday.map((s) => s.state)).toEqual(["given"]);
+    expect(answered.slots.map((s) => s.state)).toEqual(["upcoming"]);
+    expect(doseWarnings(answered, planned, now)).toMatchObject([{ type: "alreadyGiven", time: "20:00" }]);
+    // Refused last night: a dose now is the first.
+    const refused = run(evening, [dose("a", plus(PM, 5).toISOString(), "refused", "20:00")], now);
+    expect(doseWarnings(refused, planned, now)).toEqual([]);
+    // In the morning it's no longer last night's.
+    const morning = plus(PM, 11 * 60);
+    const before = run(evening, [dose("a", plus(PM, 5).toISOString(), "given", "20:00")], morning);
+    expect(doseWarnings(before, planned, morning)).toEqual([]);
+  });
+
   it("doesn't warn while an open slot is near, or for a skipped slot", () => {
     const open = run(m, [], plus(AM, 30));
     expect(doseWarnings(open, { medicationId: "a", status: "given" }, plus(AM, 30))).toEqual([]);
