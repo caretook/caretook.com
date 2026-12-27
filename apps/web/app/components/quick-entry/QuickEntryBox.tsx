@@ -166,6 +166,8 @@ function QuickEntryForm({
   };
   const giveFiles = (files: readonly File[]) => files.forEach((file) => give({ file }));
   const takeBack = () => {
+    // Jot is closing, and the box goes with it: what waits stays waiting, for the next time it opens.
+    if (section.current?.closest("[data-closing]")) return;
     // Nothing given is lost: pasted words go into the box, as they would with no reader; a file is still the
     // person's to pick again.
     const words = lines.flatMap(({ given, saved }) =>
