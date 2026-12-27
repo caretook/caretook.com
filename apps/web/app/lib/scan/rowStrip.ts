@@ -135,6 +135,38 @@ export function findPieces(lines: readonly ScanLine[], row: string): { box: Scan
   return { box: { x: x - width / 2, y: y - height / 2, width, height }, tilt };
 }
 
+/** An entry's lines stand under one another: farther apart than this, in a line's height, they are no one cut. */
+const LINES_APART = 2.5;
+
+/**
+ * Where the printed words of a question stand in the photo: a row (`findPieces`), or two under one another, cut as
+ * one. Null where one of them isn't found, or they stand apart: a strip that shows half says less than the words.
+ */
+export function findPrinted(lines: readonly ScanLine[], printed: string) {
+  const rows = printed.split("\n").filter((row) => row.trim());
+  const found = rows.map((row) => findPieces(lines, row));
+  const [first, ...more] = found;
+  if (!first || !more.every((one) => one !== null)) return null;
+  const { tilt } = first;
+  const sides = [first, ...more].map((one) => {
+    const { along, down } = turned(middle(one), tilt);
+    const { width, height } = one.box;
+    return {
+      from: along - width / 2,
+      to: along + width / 2,
+      top: down - height / 2,
+      foot: down + height / 2,
+    };
+  });
+  const [from, to] = [Math.min(...sides.map((one) => one.from)), Math.max(...sides.map((one) => one.to))];
+  const [top, foot] = [Math.min(...sides.map((one) => one.top)), Math.max(...sides.map((one) => one.foot))];
+  const heights = sides.reduce((sum, one) => sum + one.foot - one.top, 0);
+  if (foot - top > heights + LINES_APART * first.box.height * more.length) return null;
+  const { along: x, down: y } = turned({ x: (from + to) / 2, y: (top + foot) / 2 }, -tilt);
+  const [width, height] = [to - from, foot - top];
+  return { box: { x: x - width / 2, y: y - height / 2, width, height }, tilt };
+}
+
 /** Where a row is cut: its middle in the picture, its lean, and the cut's own size in the picture's pixels. */
 export const cutOf = ({ box, tilt = 0 }: { box: ScanBox; tilt?: number }) => {
   const room = box.height * ROOM;
@@ -154,7 +186,7 @@ export const cutOf = ({ box, tilt = 0 }: { box: ScanBox; tilt?: number }) => {
  * The rows these fields were read from, each cut out of the picture and turned level. `rows`: by field, the
  * printed rows as they were read; the first that the picture shows is the one. A field whose row isn't in it has
  * none, and nothing here throws: the words are shown then. `read`: the phone's reading of this very picture, its
- * rows placed in the picture's own pixels as it stands upright, and not turned level. `find`: `findPieces` for a
+ * rows placed in the picture's own pixels as it stands upright, and not turned level. `find`: `findPrinted` for a
  * page's rows.
  */
 export async function cutRows(

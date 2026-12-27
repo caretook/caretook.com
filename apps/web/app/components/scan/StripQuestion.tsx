@@ -6,8 +6,17 @@ import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { LINE, TAP } from "./reviewParts";
 
-/** One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's id, or "" for a new one. */
-export type StripAnswer = { value: string; label?: string; under?: string; pick?: string };
+/**
+ * One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's
+ * id, or "" for a new one. `values`: every field it sets, where it says more than its own (a range beside a number).
+ */
+export type StripAnswer = {
+  value: string;
+  label?: string;
+  under?: string;
+  pick?: string;
+  values?: Partial<Record<string, string>>;
+};
 
 /** What is asked of one value read in doubt. */
 export type StripAsk = {

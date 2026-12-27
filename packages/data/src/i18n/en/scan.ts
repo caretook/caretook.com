@@ -391,6 +391,17 @@ export const scan = defineNamespace("scan", {
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
+    // Asked of one value of a result not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Which test is it?",
+      result: "What is the result?",
+      unit: "What is the unit?",
+      low: "Where does the range start?",
+      high: "Where does the range end?",
+      rangeText: "What is the range?",
+      flag: "Is it flagged?",
+    },
+    leaveOut: "You can leave this out.",
     // A date whose day and month could be either way round, asked once over its results.
     askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",

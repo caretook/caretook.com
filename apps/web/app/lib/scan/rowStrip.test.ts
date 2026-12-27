@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cutOf, findPieces, findRow } from "./rowStrip";
+import { cutOf, findPieces, findPrinted, findRow } from "./rowStrip";
 
 // Which row of a still is the one a value was read from, and how much of the picture is cut for it. All words
 // here are made up.
@@ -88,5 +88,15 @@ describe("a page's row, read as pieces side by side", () => {
     // A number is never another number, and a unit alone is no row.
     expect(findPieces(page(REPORT), "Magnesium 2.0 mmol/L")).toBeNull();
     expect(findPieces([], "Sodium 139")).toBeNull();
+  });
+
+  test("of two printed lines is one cut over both, and none where they stand apart or one isn't there", () => {
+    const lines = page([["mlark@maple.example"], ["Cardiology"], ["tash@maple.example"], ...REPORT], 0.1);
+    const both = findPrinted(lines, "mlark@maple.example\nCardiology")!;
+    expect(both.box.height).toBeCloseTo(30 + 45);
+    expect(both.box.width).toBeCloseTo(19 * 15);
+    expect(findPrinted(lines, "mlark@maple.example\nPotassium 4.1 mmol/L 3.5-5.1")).toBeNull();
+    expect(findPrinted(lines, "Cardiology\nDermatology")).toBeNull();
+    expect(findPrinted(lines, "")).toBeNull();
   });
 });

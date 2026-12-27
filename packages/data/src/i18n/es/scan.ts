@@ -377,6 +377,16 @@ export default {
       unchecked:
         "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",
       askWhich: "Se leyó «{{value}}». ¿Qué número es?",
+      asks: {
+        name: "¿Qué prueba es?",
+        result: "¿Cuál es el resultado?",
+        unit: "¿Cuál es la unidad?",
+        low: "¿Dónde empieza el rango?",
+        high: "¿Dónde termina el rango?",
+        rangeText: "¿Cuál es el rango?",
+        flag: "¿Tiene alguna marca?",
+      },
+      leaveOut: "Puedes dejarlo vacío.",
       askDay: "Se leyó «{{value}}». ¿Qué día es?",
       twoWays: "Primero elige qué número es.",
       noDayYet: "Aún no se sabe el día de este resultado, así que no se puede agregar.",
