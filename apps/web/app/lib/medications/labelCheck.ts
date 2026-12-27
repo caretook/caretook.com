@@ -1,5 +1,5 @@
-import type { ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
-import type { MedicationContentInput, MedicationForm, MedicationSchedule } from "@caretook/data/schema";
+import type { ProposedSchedule, ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { MedicationContentInput, MedicationForm } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ReviewRow } from "../scan/reviewRows";
 
@@ -109,12 +109,13 @@ function checkedType(scanned: ScannedMedication, values: Checked) {
 
 /**
  * The scan as the check leaves it, for the full form ("More details"): each value as it stands now, the doubts
- * still open, the schedule its directions propose now.
+ * still open, the schedule its directions propose now. One only near what they say is in doubt with them, and
+ * settled with them.
  */
 export function checkedMedication(
   scanned: ScannedMedication,
   row: Pick<ReviewRow<CheckField>, "values" | "unsure">,
-  schedule: MedicationSchedule | null,
+  proposed: ProposedSchedule | null,
 ): ScannedMedication {
   const { values } = row;
   const picks = namePicks(scanned, values);
@@ -129,7 +130,8 @@ export function checkedMedication(
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
     type: checkedType(scanned, values),
-    schedule,
+    schedule: proposed?.schedule ?? null,
+    ...(proposed?.near && row.unsure.includes("directions") && { scheduleNear: true as const }),
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
     ...(row.unsure.length > 0 && {

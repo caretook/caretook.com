@@ -149,6 +149,11 @@ export function MedicationListReview({
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
     same: sameMedication,
+    // Dose times only near what the corrected directions say are asked about, as those of the read ones are.
+    edited: (values, key) => ({
+      values,
+      unsure: key === "directions" && draftOf(values).scheduleNear ? ["directions"] : [],
+    }),
   };
   return (
     <ScanReview
@@ -237,8 +242,11 @@ export function MedicationListReview({
           }
           // A row that stands as an update says its times in its own lines, and one added as stopped has none.
           if (key !== "directions" || asUpdate || doubt === "stopped") return null;
-          const { schedule } = draftOf(values);
-          if (schedule) return said("list.schedule", { schedule: newTimes(schedule) });
+          const { schedule, scheduleNear } = draftOf(values);
+          if (schedule)
+            return scheduleNear
+              ? said("list.scheduleNear", { schedule: newTimes(schedule).replace(/\.$/, "") })
+              : said("list.schedule", { schedule: newTimes(schedule) });
           return said(values.asNeeded ? "list.listedNeeded" : "list.noTimes");
         },
         warn: ({ name }) => allergyTo(name),

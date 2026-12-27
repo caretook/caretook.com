@@ -5,7 +5,7 @@ import type { LabelLists } from "./medicationRules";
 import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
-import { proposedSchedule, scheduleFrom } from "./directionsSchedule";
+import { proposedSchedule } from "./directionsSchedule";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
@@ -114,6 +114,7 @@ export function medicationListTarget({
     },
     toDraft({ values }) {
       const { name, nameRead, directions } = values;
+      const proposed = directions ? proposedSchedule(directions, passes, now()) : null;
       return {
         name: name ?? "",
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
@@ -128,7 +129,8 @@ export function medicationListTarget({
         // A best guess from its name alone, none where that is sold both ways. What else a page says of a type (a
         // heading, an Rx number) can be another row's (B-4143).
         type: guessMedicationType({ name: name ?? nameRead }),
-        schedule: directions ? scheduleFrom(directions, passes, now()) : null,
+        schedule: proposed?.schedule ?? null,
+        ...(proposed?.near && { scheduleNear: true as const }),
         prescriberName: null,
         pharmacyName: null,
       };

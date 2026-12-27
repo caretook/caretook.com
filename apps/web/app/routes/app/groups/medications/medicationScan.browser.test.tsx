@@ -854,6 +854,30 @@ describe("Scan label", () => {
     expect((JSON.parse(String(schedule)) as { slots: unknown[] }).slots).toHaveLength(2);
   });
 
+  test("dose times only near what the corrected directions say are in doubt, until the person changes them", async () => {
+    await open();
+    await scan(9, label("A"));
+    const mark = () =>
+      FORM()?.querySelector('[data-scanned-field="schedule"]')?.getAttribute("data-scanned") ?? null;
+    const asked = () => FORM()?.parentElement?.querySelector('[data-scan-look-field="schedule"]') ?? null;
+    expect(mark()).toBe("proposed");
+    await showFormTab("Details");
+    // By the clock, or only while there is pain?
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet every 4 hours for pain");
+    await expect.poll(scheduleIs).toBe("interval");
+    expect(mark()).toBe("doubt");
+    expect(asked()).not.toBeNull();
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet by mouth twice daily");
+    await expect.poll(mark).toBe("proposed");
+    expect(asked()).toBeNull();
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet every 4 hours for pain");
+    await expect.poll(mark).toBe("doubt");
+    await showFormTab("Essentials");
+    await userEvent.click(page.getByRole("radio", { name: "As needed" }));
+    await expect.poll(mark).toBeNull();
+    expect(asked()).toBeNull();
+  });
+
   test("the times misread go when the corrected directions can't be read (B-4166)", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     reader.gone = true;
@@ -1225,6 +1249,27 @@ describe("a whole list", () => {
     expect(underDirections("Carvedilol")).toBe(t("list.noTimes"));
     expect(underDirections("Ibuprofen")).toBe(t("list.listedNeeded"));
     expect(underDirections("Aspirin")).toBe(t("list.listedNeeded"));
+  });
+
+  test("a row's directions corrected to ones whose times are only near wait for a look", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Ibuprofen", "200 mg", "Take 1 tablet by mouth daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    const row = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-review] [data-scan-row]")].find((one) =>
+        one.querySelector('[data-scan-value="name"]')?.textContent?.includes("Ibuprofen"),
+      );
+    await expect.poll(() => row()?.getAttribute("data-scan-row")).toBe("ticked");
+    await userEvent.click(row()!.querySelector<HTMLElement>('[data-scan-value="directions"]')!);
+    const box = await found(() => document.querySelector<HTMLElement>('[data-scan-box="directions"]'));
+    await userEvent.fill(box, "Take 1 tablet every 4 hours for pain");
+    // Another row is opened, with no Done here: nobody has said the times are right.
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>('[data-scan-value="name"]')));
+    await expect.poll(() => row()?.getAttribute("data-scan-row")).toBe("unticked");
   });
 
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {
