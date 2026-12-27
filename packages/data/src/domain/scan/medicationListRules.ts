@@ -3712,22 +3712,16 @@ export function medicationPage(
       )
     );
   };
-  /** Known to say nothing of when: no word, how many ("take 1 tablet by mouth"), its form, or what it is for. */
-  const wantsOften = (text: string) => {
-    const [how = "", reason = ""] = text.split(/(?<![\p{L}])(?:for|para)(?![\p{L}])/iu);
-    return (
-      !holdsHow(reason) &&
-      !/\d/.test(reason) &&
-      words(how).every(
-        (word) =>
-          /^\d+$/.test(word) ||
-          formOf(word) ||
-          /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media|er|xr|sr|dr|ec|xl|hcl|extended|delayed|release)$/.test(
-            word,
-          ),
-      )
+  /** Known to say nothing of when: no word, how many ("take 1 tablet by mouth") or its form. */
+  const wantsOften = (text: string) =>
+    words(text).every(
+      (word) =>
+        /^\d+$/.test(word) ||
+        formOf(word) ||
+        /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media|er|xr|sr|dr|ec|xl|hcl|extended|delayed|release)$/.test(
+          word,
+        ),
     );
-  };
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   for (const page of new Set(rows.map(pageOf))) {
     const often = rows.filter(
@@ -3755,6 +3749,9 @@ export function medicationPage(
         return startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" "));
       // Straight under it, with no heading between them.
       if (strength === null || rows.indexOf(next) !== rows.indexOf(over!) + 1) return false;
+      // "At bedtime:" heads what is under it, and so may "AT BEDTIME" where the medicine isn't printed in capitals.
+      if (/:\s*$/.test(next.text)) return false;
+      if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
       under.push(next);
       return more.every(({ text }) => !holdsHow(text) && !/\d/.test(text));
     });

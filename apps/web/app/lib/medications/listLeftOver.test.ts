@@ -206,6 +206,23 @@ describe("how often alone under a medicine that may say it itself", () => {
 
   it.each([
     [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet"]],
+    [
+      [
+        "Losartan 50 mg - 1 tablet daily",
+        "Metformin 500 mg",
+        "At bedtime:",
+        "Atorvastatin 20 mg - 1 tablet daily",
+      ],
+    ],
+    [
+      [
+        "Losartan 50 mg - 1 tablet daily",
+        "Metformin 500 mg",
+        "AT BEDTIME",
+        "Atorvastatin 20 mg - 1 tablet daily",
+      ],
+    ],
+    [["Losartan 50 mg - 1 tablet for blood pressure BD", "At bedtime", "Metformin 500 mg", "Twice daily"]],
     [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet for morning sickness"]],
     [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet", "Do not take more than 2 a day"]],
     [["Losartan 50 mg", "At bedtime", "1 tablet twice a day", "Metformin 500 mg", "Twice daily"]],
@@ -224,6 +241,13 @@ describe("how often alone under a medicine that may say it itself", () => {
     ],
   ])("one line of the page not surely understood, and none is given out: %j", (page) => {
     expect(read(page).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it.each([
+    [["LOSARTAN 50 MG", "ONCE DAILY", "METFORMIN 500 MG", "TWICE DAILY"]],
+    [["Losartan 50 mg", "BID", "Metformin 500 mg", "Q8H"]],
+  ])("capitals of a page printed in them, or of a short form, are no heading: %j", (page) => {
+    expect(read(page).map(({ doubt }) => !doubt)).toEqual([true, true]);
   });
 
   it("each medicine's own line under it is its own, in two lists and with what it is for", () => {
