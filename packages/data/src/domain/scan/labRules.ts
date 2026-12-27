@@ -455,11 +455,11 @@ const EMPTY = /^(?:[-–—.]*|n\/?a|none|ninguno)$/i;
 const FLAGS: readonly (readonly ["high" | "low" | "abnormal" | "none", RegExp])[] = [
   [
     "high",
-    /^(?:h|hh|hi|high|h h|ch|c h|critical high|high critical|panic high|high panic|above|above range|above high normal|alto|alta|elevado|elevada|↑|↑↑)$/,
+    /^(?:h|hh|hi|high|h h|ch|c h|critical high|high critical|panic high|high panic|above|above range|above high(?: normal)?|alto|alta|elevado|elevada|↑|↑↑)$/,
   ],
   [
     "low",
-    /^(?:l|ll|lo|low|l l|cl|c l|critical low|low critical|panic low|low panic|below|below range|below low normal|bajo|baja|↓|↓↓)$/,
+    /^(?:l|ll|lo|low|l l|cl|c l|critical low|low critical|panic low|low panic|below|below range|below low(?: normal)?|bajo|baja|↓|↓↓)$/,
   ],
   [
     "abnormal",
@@ -4392,13 +4392,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     }
     if (table) {
       const from = table;
-      /** Words alone that hold the name of the row right under them: its heading, no end of the name over them. */
+      /**
+       * Words alone that hold the name of the row right under them, its heading, or that say the name of the row over
+       * them again, a small table's title: no end of the name over them.
+       */
       const heading =
-        row.cells.length === 1 &&
-        pageOf(at + 1) === pageOf(at) &&
-        (rows[at + 1]?.cells.length ?? 0) > 1 &&
-        !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)/.test(row.text) &&
-        headsOwn(row.text, rows[at + 1]!.cells[0]!.text);
+        (row.cells.length === 1 &&
+          last?.at === at - 1 &&
+          foldHead(row.text) === foldHead(last.row.cells[0]?.text ?? "")) ||
+        (row.cells.length === 1 &&
+          pageOf(at + 1) === pageOf(at) &&
+          (rows[at + 1]?.cells.length ?? 0) > 1 &&
+          !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)/.test(row.text) &&
+          headsOwn(row.text, rows[at + 1]!.cells[0]!.text));
       // On a later page than the header's, the columns are another page's: a row is read by them only where
       // each of its cells is what its column holds; any other is read by its own shape.
       const fit = pageOf(at) === tablePage || fits(row, from);
@@ -4953,6 +4959,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         !STARRED.test(text) &&
         // The row's own name over it heads its panel.
         !(over && headsOwn(text, name)) &&
+        // The row's own name again under it is a small table's title: the name is whole.
+        !(!over && foldHead(text) === foldHead(name)) &&
         // Nor does it end the name over it where it heads the row under it.
         !(
           !over &&
@@ -5061,13 +5069,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   // A line of the report's own explanatory table is probably no result: kept, and never asked about (`missed`).
   const levels = levelLines(rows);
   for (const row of found) {
-    const { low, rangeText, unit, flag } = row.reading.values;
-    if (row.doubt === "past" || !levels.has(row.at) || low !== undefined || rangeText || unit || flag)
+    // A unit read there is the bracket's words: the line's shape leaves no room for another.
+    const { unit: _, ...values } = row.reading.values;
+    if (
+      row.doubt === "past" ||
+      !levels.has(row.at) ||
+      values.low !== undefined ||
+      values.rangeText ||
+      values.flag
+    )
       continue;
     row.doubt = "missed";
     delete row.byField;
     // Its day is still the page's to say, for a person who adds the row.
-    row.reading = { ...row.reading, unsure: row.reading.unsure.filter((key) => key === "day") };
+    row.reading = { ...row.reading, values, unsure: row.reading.unsure.filter((key) => key === "day") };
   }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
@@ -5075,16 +5090,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
 }
 
-/** A line of words, then a bare bound or two numbers, and nothing else: "High risk <70", "Near optimal 100-129". */
+/**
+ * A line of words, then a bare bound or two numbers, and nothing else but words in a bracket that say when it
+ * holds: "High risk <70", "Near optimal 100-129", "Target <70 (if at high risk)".
+ */
 const LEVEL = new RegExp(
-  `^(\\p{L}[^\\d<>≤≥]*?)[\\s:|]+(?:([<>≤≥])\\s?=?\\s?(${NUMBER})|(${NUMBER})\\s*[-–—]\\s*(${NUMBER}))$`,
+  `^(\\p{L}[^\\d<>≤≥]*?)[\\s:|]+(?:([<>≤≥])\\s?=?\\s?(${NUMBER})|(${NUMBER})\\s*[-–—]\\s*(${NUMBER}))(\\s*\\(\\p{L}+\\s[^()]+\\))?$`,
   "u",
 );
 /**
  * The lines of a report's own explanatory tables (what a level means, a target for each risk), by their shape: a
  * run of lines of one page, each words that name no known test and a bare bound, whose numbers only climb or only
  * fall. Two lines are enough where they part the values between them ("<90" and ">130", "<100" and "100-129");
- * bounds all of one side ("<55", "<70", "<100") take three, for two tests may each be under their own limit. The
+ * bounds all of one side ("<55", "<70", "<100") take three, for two tests may each be under their own limit, or
+ * two that each say when they hold. The
  * two headings side by side right over a run ("Risk Category | LDL Target") are its own.
  */
 function levelLines(rows: readonly PageRow[]): ReadonlySet<number> {
@@ -5097,6 +5116,7 @@ function levelLines(rows: readonly PageRow[]): ReadonlySet<number> {
     return {
       side: said[2] ? (/[<≤]/.test(said[2]) ? "under" : "over") : "between",
       from: plain(said[3] ?? said[4]),
+      when: !!said[6],
     };
   };
   for (let at = 0; at < rows.length; at++) {
@@ -5109,7 +5129,8 @@ function levelLines(rows: readonly PageRow[]): ReadonlySet<number> {
     // "<100" and "100-129" share a number: they part the values all the same.
     const oneWay = steps.every((step) => step >= 0) || steps.every((step) => step <= 0);
     const sides = new Set(run.map(({ side }) => side));
-    if (oneWay && (sides.size > 1 ? run.length >= 2 : run.length >= 3 && !steps.includes(0))) {
+    const two = sides.size > 1 || (run.every(({ when }) => when) && !steps.includes(0));
+    if (oneWay && (two ? run.length >= 2 : run.length >= 3 && !steps.includes(0))) {
       run.forEach((_, i) => lines.add(at + i));
       const over = rows[at - 1];
       if (

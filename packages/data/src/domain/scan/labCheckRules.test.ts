@@ -101,6 +101,18 @@ describe("a report's own explanatory table", () => {
       "Low risk | <90 |  |  |  | missed",
       "High risk | >130 |  |  |  | missed",
     ]);
+    // Two bounds of one side, each with the words that say when it holds.
+    expect(
+      read(
+        RANGED,
+        SODIUM,
+        "Risk Group | Desired Level",
+        "Lower | <100 (if no other risk)",
+        "Higher | <70 (if two or more)",
+      )
+        .slice(1)
+        .every((row) => row.endsWith("missed")),
+    ).toBe(true);
     // None of them shows the page to be a lab report.
     expect(weighLabs(readLabReport(page(RANGED, SODIUM, "Low risk | <90", "High risk | >130")))).toBe(1);
   });
@@ -148,5 +160,60 @@ describe("a line over a row that is no part of its name", () => {
         "*includes free iron",
       ),
     ).toEqual(["Zinc | 80 | ug/dL | 60-120 |  | ticked", "Iron | 80 | ug/dL | 60-170 |  | ticked"]);
+  });
+});
+
+describe("a report whose flag's letter stands in a cell of its own, printed last", () => {
+  const LAB = [55, 276, 352, 530];
+  /** Rows by their cells' places; a flag's letter comes after the row's last cell, a little lower. */
+  const placed = (...lines: (string | [number, string])[]) =>
+    readLabReport({
+      barcodes: [],
+      lines: ["Collected: Jan 9, 2026", "Test Name | Value | Reference Range | Loc", ...lines].flatMap(
+        (line, y) => {
+          if (typeof line !== "string") return [at(line[0], y, line[1])];
+          const [cells, flag] = line.split(" > ");
+          return [
+            ...cells!.split(" | ").map((cell, x) => at(LAB[x]!, y, cell)),
+            ...(flag ? [at(294, y + 0.05, flag)] : []),
+          ];
+        },
+      ),
+    }).map(({ doubt, reading: { values, unsure } }) =>
+      [values.name, values.result, values.flag ?? "", doubt ? [doubt, ...unsure].join(" ") : "ticked"].join(
+        " | ",
+      ),
+    );
+
+  it("High beside < N is High where the page's legend says H = Above high", () => {
+    expect(
+      placed(
+        "Examplin B",
+        "Examplin B | 120 | < 90 mg/dL | 01 > H",
+        "Desirable | < 90",
+        "Borderline High | 90 - 99",
+        "High | 100 - 130",
+        "Very High | >130",
+        "H = Above high",
+      ),
+    ).toEqual([
+      "Examplin B | 120 | high | ticked",
+      "Desirable | < 90 |  | missed",
+      "Borderline High | 90 |  | missed",
+      "High | 100 |  | missed",
+      "Very High | >130 |  | missed",
+    ]);
+  });
+
+  it("the row's own name again under it is a small table's title, not the name's end", () => {
+    expect(
+      placed(
+        "Zinc | 80 | 60 - 120 ug/dL | 01",
+        "* Results cancelled due to non-performance",
+        "Examplin/Samplin Ratio | 4.4 | 0.0 - 5.0 ratio | 01 > H",
+        [161, "Examplin/Samplin Ratio"],
+        [183, "Men Women"],
+      ),
+    ).toEqual(["Zinc | 80 |  | ticked", "Examplin/Samplin Ratio | 4.4 | high | ticked"]);
   });
 });
