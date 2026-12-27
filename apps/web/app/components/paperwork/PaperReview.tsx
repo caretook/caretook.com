@@ -30,16 +30,18 @@ import { recordAction } from "~/lib/app-shell/recentActions";
 import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { listedAsSaid, printedDirections } from "~/lib/medications/listQuestions";
 import { acceptListed, sameMedication, strengthKey } from "~/lib/medications/scannedMedications";
 import { dosingUpdate } from "~/lib/medications/listedUpdate";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
+  actAsSaid,
   actsOf,
-  actsOnGroup,
   carriedOver,
   checkRows,
   homeAct,
   HOSPITAL_TAGS,
+  inPhotos,
   paperChecked,
   paperGiven,
   paperMedications,
@@ -48,6 +50,7 @@ import {
   tickedOf,
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
+import { paperQuestions } from "~/lib/paperwork/paperQuestions";
 import { directionsKey } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
@@ -97,7 +100,9 @@ type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
  * its heading (`ScanReview`). A new medicine opens ticked where it read clearly; one that would stop or change
  * a medicine of the group's opens unticked, as a row to look at, and says what its tick does. A dose the paper
  * prints no whole time for is asked for, never made up. With no row ticked, the paper alone is saved. One Save
- * writes all of it (`savePaper`) and one Undo takes it back. Who may add the paper but no medication (an Easy
+ * writes all of it (`savePaper`) and one Undo takes it back. What was read in doubt is asked over its printed line
+ * (`paperQuestions`), and a medicine for home is saved with its directions only once they are said right, as a
+ * scanned list's is. Who may add the paper but no medication (an Easy
  * helper) gets the paper alone. Adding or removing a file reads the paper again, keeping what the person did
  * to the rows that still stand.
  */
@@ -185,7 +190,9 @@ export function PaperReview({
     setTouched(true);
   };
 
-  const found = canWrite ? checkRows(checked.read?.rows ?? [], medications, same) : [];
+  const found = canWrite
+    ? inPhotos(checkRows(checked.read?.rows ?? [], medications, same), checked.pictures)
+    : [];
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
@@ -224,6 +231,7 @@ export function PaperReview({
 
   const rules: ReviewRules<CheckField> = {
     name: "name",
+    apart: "directions",
     isHere: (values) => (homeAct(values, medications, same)?.act === "here" ? "here" : false),
     same: (values) => (isGiven(values) ? "" : sameMedication(values)),
     // Which medication of several is meant is answered, never looked away.
@@ -233,15 +241,14 @@ export function PaperReview({
         ? waitsForPick(values, medications, same)
         : key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
-    // tick, so it waits for their look again.
+    // tick, and the review takes the tick off (`ReviewWords.acts`).
     edited: (values, key) => {
-      const act = homeAct(values, medications, same);
       if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
       if (key === "times" && !!values.times && !momentsOf(values).every(isWholeMoment))
         return { values, unsure: ["times"] };
       // Corrected directions whose dose times are only near ask, as the first reading's do.
       const near = key === "directions" && !!draftOf({ values, unsure: [] }).medication.scheduleNear;
-      return { values, unsure: near || actsOnGroup(act) ? [key] : [] };
+      return { values, unsure: near ? [key] : [] };
     },
   };
 
@@ -278,6 +285,18 @@ export function PaperReview({
   /** What a changed row writes, by the one rule for a list's row and a paper's (`dosingUpdate`). */
   const changeOf = ({ was, now }: Extract<PaperAct, { act: "change" }>, values: CheckValues) =>
     dosingUpdate(now, was, passes, draftOf({ values, unsure: [] }).medication.schedule);
+  /** Whether a row as it stands would write its directions, and whether it would write nothing else. */
+  const directionsIn = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]) => {
+    const act = actOf(row, rows);
+    const none = { asks: false, only: false };
+    if (act?.act === "add") return { asks: true, only: false };
+    // One the paper stops and the group doesn't have is asked once the person wants it.
+    if (act?.act === "addStopped") return { asks: row.ticked, only: false };
+    if (act?.act !== "change") return none;
+    const { patch } = changeOf(act, row.values);
+    if (!("directions" in patch)) return none;
+    return { asks: true, only: !("strength" in patch) };
+  };
   /** What a row does, judged with every other row as it stands: what is said is what Save writes. */
   const [saidBy, setSaidBy] = useState(() => same);
   // The names' own list may come late, and then a brand is its generic: `same` anew, all is judged anew.
@@ -298,7 +317,10 @@ export function PaperReview({
     rows: readonly ReviewRow<CheckField>[],
     given = checked.given,
   ) => {
-    const acts = chosen.map((row) => ({ act: actOf(row, rows), values: row.values }));
+    const acts = chosen.map((row) => {
+      const act = actOf(row, rows);
+      return { act: act && actAsSaid(act, row), values: row.values };
+    });
     return {
       added: chosen.filter((row, i) => {
         const { act } = acts[i]!;
@@ -328,10 +350,14 @@ export function PaperReview({
     }
     if (act.act === "add") {
       // Every so many hours starts at once: a row that opens ticked says the dose it makes due.
-      const { schedule } = draftOf({ values, unsure: [] }).medication;
+      const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
       const lines = [
         act.beside && t("paper.beside", { name: titleOf(act.beside) }),
-        schedule?.type === "interval" && t("list.schedule", { schedule: newTimes(schedule) }),
+        // The times its directions give are saved with them: they are said right together.
+        schedule &&
+          t(scheduleNear ? "list.scheduleNear" : "list.schedule", {
+            schedule: newTimes(schedule).replace(scheduleNear ? /\.$/ : "", ""),
+          }),
       ].filter(Boolean);
       return lines.length ? lines.join(" ") : null;
     }
@@ -398,6 +424,14 @@ export function PaperReview({
         {onto && t("paper.ontoHere", { name: onto })}
       </>
     );
+  };
+
+  /** The group's medicines a row may mean, each with its directions to tell it by. */
+  const whichOf = (values: CheckValues) => {
+    const ids = pickOf(values, medications, same) ?? [];
+    return medications
+      .filter((one) => ids.includes(one.id))
+      .map((one) => ({ value: one.id, label: [one.title, one.directions].filter(Boolean).join(", ") }));
   };
 
   const [reading, setReading] = useState(false);
@@ -530,8 +564,9 @@ export function PaperReview({
     }
     const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
       key,
-      act,
-      draft: draftOf(row),
+      act: actAsSaid(act, row),
+      // A medicine for home has the directions the person said are right; a given one's say how it was given.
+      draft: draftOf(isGiven(row.values) ? row : { ...row, values: { ...listedAsSaid(row) } }),
     }));
     const { added, updated } = tally(rows, all, logged);
     const title = head.title.trim();
@@ -574,6 +609,23 @@ export function PaperReview({
     return { ok: true };
   };
 
+  const askedOf = (row: ReviewRow<CheckField>) =>
+    paperQuestions(row, readers.nearestNames, {
+      ask: (key) => t(`list.asks.${key}`),
+      label: (key) => med(`form.${key}`),
+      form: formWord,
+      leaveOut: t("list.leaveOut"),
+      which: {
+        ask: t("paper.asks.which"),
+        label: t("paper.which"),
+        answers: whichOf(row.values),
+      },
+      when: (key, alone) => t(alone ? "paper.asks.once" : `paper.asks.${key}`),
+      whenLabel: (key) => t(`paper.${key}`),
+      moments: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      noDose: (count) => t("paper.asks.noDose", { count }),
+    });
+
   return (
     <ScanReview<CheckField>
       {...walk}
@@ -585,6 +637,22 @@ export function PaperReview({
       pages={checked.pages}
       rules={rules}
       top={top}
+      rowQuestions={{
+        of: askedOf,
+        pictures: checked.pictures,
+        whole: (row, rows) => ["add", "addStopped", "given"].includes(actOf(row, rows)?.act ?? ""),
+        apart: {
+          ask: t("list.askDirections"),
+          label: med("form.directions"),
+          yes: t("list.directionsYes"),
+          printed: ({ source, values }) => printedDirections(source, values.directions ?? ""),
+          all: (count) => t("list.directionsAll", { count }),
+          right: t("list.directionsRight"),
+          asks: (row, rows) => directionsIn(row, rows).asks,
+          only: (row, rows) => directionsIn(row, rows).only,
+          left: (count) => t("list.directionsLeft", { count }),
+        },
+      }}
       saveNone={t("paper.save")}
       onRows={(rows) => {
         rowsNow.current = rows;
@@ -594,15 +662,7 @@ export function PaperReview({
         {
           key: "which",
           label: t("paper.which"),
-          options: (values) => {
-            const ids = pickOf(values, medications, same) ?? [];
-            return medications
-              .filter((one) => ids.includes(one.id))
-              .map((one) => ({
-                value: one.id,
-                label: [one.title, one.directions].filter(Boolean).join(", "),
-              }));
-          },
+          options: whichOf,
           shows: (values) => !!pickOf(values, medications, same),
         },
         {

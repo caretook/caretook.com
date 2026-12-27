@@ -18,7 +18,7 @@
 - `fold`: from four rows read clearly, one line, while something is asked.
 - The foot's count goes to the next thing to look at (`data-scan-look`).
 
-A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
 
 ## A list's directions
 
@@ -28,6 +28,14 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 - **One tap under the rows** says it for those with no mark, from two of them; its Undo takes it back. Those rows ask nothing: they show their piece and "Fix it". Asked alone: directions the reader marked, a row or page in doubt, and words that say how often in two ways (`saysTwoOftens`, `checkListed`).
 - **An update** is worked out from the page as read, so saying its directions right keeps its tick. One that changes nothing else is ticked by saying them right, on its row or by the one tap; its own tick says so too, but where they are marked.
 - A name on no drug list never ticks by itself; the nearest listed ones are offered before the word as printed.
+
+## A paper's rows
+
+`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means; when a dose was given.
+
+- **When:** a day and time read whole is an answer. One short of its day or time is none: "Don't log this dose" keeps the medicine without it, and "Other" opens the row's own boxes (`RowAsk.opens`). A paper that prints only a last dose is asked about the last.
+- **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, and the tick is the person's. Only a change of nothing but directions is ticked by the yes to them.
+- **Several photos** (`inPhotos`): a row's piece is cut from the one photo its lines stand in; in none, or in two, its words show.
 
 ## The photo
 

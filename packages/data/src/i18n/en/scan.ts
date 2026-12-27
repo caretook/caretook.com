@@ -580,7 +580,7 @@ export const scan = defineNamespace("scan", {
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
   paper: {
     title: "Check this paperwork",
-    lead: "Tick what to add. Tap a row to fix it.",
+    lead: "Answer what is asked, then tick what to add.",
     leadNone: "Nothing to add was read. The paper is kept as it is.",
     photosKept_one: "{{count}} photo is kept without being read: photos are read in the phone app.",
     photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",
@@ -617,6 +617,16 @@ export const scan = defineNamespace("scan", {
     nowSame: "Marked changed, and nothing new was read. Type what changed.",
     pick: "You have more than one of these. Pick which this is.",
     which: "Which one",
+    // Asked of a value not read surely, over its printed line; `noDose`: an answer, for times not printed whole.
+    asks: {
+      which: "Which of yours is it?",
+      once: "When was it given?",
+      first: "When was the first dose?",
+      last: "When was the last dose?",
+      times: "When were the doses given?",
+      noDose_one: "Don't log this dose",
+      noDose_other: "Don't log these doses",
+    },
     doses_one: "{{count}} dose",
     doses_other: "{{count}} doses",
     once: "Once, {{at}}",

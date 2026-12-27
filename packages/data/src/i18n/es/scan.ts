@@ -568,7 +568,7 @@ export default {
     // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
     paper: {
       title: "Revisa estos papeles",
-      lead: "Marca lo que quieres agregar. Toca una fila para corregirla.",
+      lead: "Responde lo que se pregunta y marca lo que quieres agregar.",
       leadNone: "No se leyó nada para agregar. El papel se guarda tal como está.",
       photosKept_one: "{{count}} foto se guarda sin leerse: las fotos se leen en la aplicación del teléfono.",
       photosKept_other:
@@ -613,6 +613,16 @@ export default {
       nowSame: "Dice que cambió, y no se leyó nada nuevo. Escribe qué cambió.",
       pick: "Tienes más de uno de estos. Elige cuál es.",
       which: "Cuál",
+      asks: {
+        which: "¿Cuál de los tuyos es?",
+        once: "¿Cuándo se dio?",
+        first: "¿Cuándo fue la primera dosis?",
+        last: "¿Cuándo fue la última dosis?",
+        times: "¿Cuándo se dieron las dosis?",
+        noDose_one: "No registrar esta dosis",
+        noDose_many: "No registrar estas dosis",
+        noDose_other: "No registrar estas dosis",
+      },
       doses_one: "{{count}} dosis",
       doses_other: "{{count}} dosis",
       doses_many: "{{count}} dosis",

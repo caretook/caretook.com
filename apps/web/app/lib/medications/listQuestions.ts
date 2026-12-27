@@ -158,8 +158,10 @@ export function saysTwoOftens(directions: string) {
   return count !== undefined && moments > 0 && !MEALS.test(said) && moments !== count;
 }
 
-/** A list's rows as its check takes them: directions whose own words disagree about how often are in doubt. */
-export const checkListed = (found: readonly ScanRow<ListedField>[]): ScanRow<ListedField>[] =>
+/** A list's rows (a paper's too) as its check takes them: directions whose own words disagree about how often are in doubt. */
+export const checkListed = <Key extends string>(
+  found: readonly ScanRow<Key | "directions">[],
+): ScanRow<Key | "directions">[] =>
   found.map((row) => {
     const { values, unsure } = row.reading;
     return values.directions && !unsure.includes("directions") && saysTwoOftens(values.directions)

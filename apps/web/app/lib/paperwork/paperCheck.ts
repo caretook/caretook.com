@@ -1,7 +1,7 @@
 import type { PaperField, PaperRead, ScanRow } from "@caretook/data/domain";
 import type { Language } from "@caretook/data/language";
 import type { MedicationRow } from "../medications/medications.sync";
-import type { PagesRead } from "../scan/scanFound";
+import type { PagesRead, ScanPicture } from "../scan/scanFound";
 import type { ReviewRow } from "../scan/reviewRows";
 import type { SyncDb } from "../sync";
 import type { TagRow } from "../tags/tags.sync";
@@ -13,7 +13,9 @@ import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperR
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
+import { checkListed } from "../medications/listQuestions";
 import { pagesOf } from "../scan/readStill";
+import { findPieces } from "../scan/rowStrip";
 import { tagsQuery } from "../tags/tags.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { groupDosesQuery } from "./groupDoses.sync";
@@ -45,6 +47,8 @@ export type PaperChecked = {
   still: PaperStill["still"];
   read: PaperRead | null;
   pages?: PagesRead;
+  /** The paper's photos, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
   /** Photos kept without being read (the website reads none), and files that gave no words. */
   unread: number;
   failed: number;
@@ -83,7 +87,7 @@ export async function paperChecked(
   db: SyncDb,
   groupId: string,
   files: readonly PickedPaper[],
-  { still, unread, failed }: PaperStill,
+  { still, unread, failed, pictures }: PaperStill,
   paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
 ): Promise<PaperChecked> {
   const [medications, given, tags] = await Promise.all([
@@ -97,6 +101,7 @@ export async function paperChecked(
     still,
     read: still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null,
     ...(pages && { pages }),
+    ...(pictures && { pictures }),
     unread,
     failed,
     medications,
@@ -178,6 +183,28 @@ const printedName = (row: ScanRow<PaperField>): ScanRow<PaperField> => {
 /** A medicine's name without its salt and form, near enough to ask by: its first word. */
 const firstWord = (name: string | undefined) => name?.toLowerCase().match(/\p{L}+/u)?.[0];
 
+/**
+ * A paper's rows, each with the photo its lines are in, where the paper is several. One whose lines stand in none of
+ * them, or in more than one, says so: its words are shown and no piece, for it may be another page's.
+ */
+export const inPhotos = <Key extends string>(
+  rows: readonly ScanRow<Key>[],
+  pictures: readonly ScanPicture[] | undefined,
+): ScanRow<Key>[] => {
+  if (!pictures || pictures.length < 2) return [...rows];
+  return rows.map((row) => {
+    const printed = row.source.split("\n").filter((line) => line.trim());
+    const own = pictures.flatMap(({ lines }, at) =>
+      printed.every((line) => findPieces(lines, line)) ? [at] : [],
+    );
+    return { ...row, photo: own.length === 1 ? own[0]! : -1 };
+  });
+};
+
+/** What one tick writes of a home row where nobody said its directions are right: the group's own stand. */
+export const actAsSaid = (act: PaperAct, { said }: Pick<ReviewRow<CheckField>, "said">): PaperAct =>
+  act.act !== "change" || said ? act : { ...act, now: { ...act.now, directions: act.was.directions } };
+
 const plain = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
@@ -232,34 +259,41 @@ export function checkRows(
     const home = acts[act.onto.row];
     return home?.act === "add" && !!(found[act.onto.row]!.doubt || home.beside);
   };
-  return found
-    .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
-    .map(saidOnce(found))
-    .map(printedName)
-    .map((row, at): ScanRow<CheckField> => {
-      const act = acts[at]!;
-      // Several share its name, and the medicine's row for home says which: that one is its pick too.
-      if (
-        act.act === "given" &&
-        act.onto !== "new" &&
-        "id" in act.onto &&
-        pickOf(row.reading.values, medications, same)
-      )
-        return { ...row, reading: { ...row.reading, values: { ...row.reading.values, which: act.onto.id } } };
-      // Another form of a medicine the group takes: whether it is in its place, the person says.
-      if (act.act === "add" && act.beside) return { ...row, doubt: row.doubt ?? "unsure" };
-      if (!actsOnGroup(act)) return row;
-      if (act?.act === "pick")
-        return {
-          ...row,
-          reading: { ...row.reading, unsure: [...row.reading.unsure, "which"] },
-          doubt: row.doubt ?? "unsure",
-          ...(!row.doubt && { byField: true as const }),
-        };
-      // Not by a field: nothing typed answers it, only the person's own tick or their look (Done).
-      const { byField: _, ...rest } = row;
-      return { ...rest, doubt: "unsure" };
-    });
+  return (
+    found
+      // Directions whose own words disagree about how often are asked about by themselves, as a list's are.
+      .map((row) => (row.reading.values.part === "given" ? row : checkListed<PaperField>([row])[0]!))
+      .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
+      .map(saidOnce(found))
+      .map(printedName)
+      .map((row, at): ScanRow<CheckField> => {
+        const act = acts[at]!;
+        // Several share its name, and the medicine's row for home says which: that one is its pick too.
+        if (
+          act.act === "given" &&
+          act.onto !== "new" &&
+          "id" in act.onto &&
+          pickOf(row.reading.values, medications, same)
+        )
+          return {
+            ...row,
+            reading: { ...row.reading, values: { ...row.reading.values, which: act.onto.id } },
+          };
+        // Another form of a medicine the group takes: whether it is in its place, the person says.
+        if (act.act === "add" && act.beside) return { ...row, doubt: row.doubt ?? "unsure" };
+        if (!actsOnGroup(act)) return row;
+        if (act?.act === "pick")
+          return {
+            ...row,
+            reading: { ...row.reading, unsure: [...row.reading.unsure, "which"] },
+            doubt: row.doubt ?? "unsure",
+            ...(!row.doubt && { byField: true as const }),
+          };
+        // Not by a field: nothing typed answers it, only the person's own tick or their look (Done).
+        const { byField: _, ...rest } = row;
+        return { ...rest, doubt: "unsure" };
+      })
+  );
 }
 
 /**

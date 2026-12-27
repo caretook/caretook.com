@@ -3,7 +3,11 @@ import type { StripAsk } from "~/components/scan/StripQuestion";
 // What a page's rows ask: one question a value in doubt, over the printed line it was read from. Pure.
 
 /** What is asked of one of a row's values, with the line it was read from (`printed`). */
-export type RowAsk<Key extends string> = StripAsk & { key: Key };
+export type RowAsk<Key extends string> = StripAsk & {
+  key: Key;
+  /** "Other" opens the row at this value's own box (a day and a time), where a box of words would not do. */
+  opens?: true;
+};
 
 /** An entry of this many printed lines is shown whole: a result over its unit, a name over its number. */
 const FEW_LINES = 2;
