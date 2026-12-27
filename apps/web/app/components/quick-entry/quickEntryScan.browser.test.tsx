@@ -839,6 +839,20 @@ describe("one scan after another", () => {
     await turnLabel(8, LABEL);
   });
 
+  // The user, on the phone, 2026-12-27: "it jammed up after a few scans", at "Label kept. Show the next one."
+  test("bottle after bottle reads though the camera never answers for their stills", async () => {
+    capture.photoWait = new Promise<void>(() => {});
+    await keepFirst();
+    for (const [i, drug] of ["METFORMIN 500 MG TABLET", "ATORVASTATIN 40 MG TABLET"].entries()) {
+      await turnLabel(8, sibling(drug, `610455${i}`));
+      expect(fieldSays("Rx number")).toContain(`610455${i}`);
+      await userEvent.click(inScan("Done, scan another"));
+      await expect.poll(lines).toHaveLength(i + 2);
+      await expect.poll(() => capture.held).toBe(false);
+    }
+    expect(capture.photosQuick).toBeGreaterThan(1);
+  });
+
   // The iPhone starts a scan that reads on as a new one, and says at once that nothing is in view yet.
   test("Keep scanning at the stop is another turn, over in its own time", async () => {
     await open();

@@ -40,6 +40,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// How the running scan was asked for: a still's own camera takes the scanner's place for a moment, and the
     /// scanner that comes after it is made the same way.
     @MainActor private var way: (quality: DataScannerViewController.QualityLevel, languages: [String])?
+    /// The scanner on show was asked for a still while it ran. One that never answers leaves it dead: its picture
+    /// stands, and it says nothing though it starts again without a word (B-4037; the user, 2026-12-27: "it jammed
+    /// up after a few scans"). So it is held, and never run again: a fresh one takes its place.
+    @MainActor private var spent = false
+    /// The scan is held: a scanner still on its way to running waits for `resume`.
+    @MainActor private var holding = false
     /// A still is being taken: a second tap meanwhile is answered at once, with no second camera.
     @MainActor private var shooting = false
     /// Our own session while it has, or may still take, the camera: a scan that starts meanwhile ends it first.
@@ -66,6 +72,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             self.turn += 1
             let mine = self.turn
+            self.holding = false
             self.forget()
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return call.resolve(["failed": "unsupported"])
@@ -128,6 +135,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         )
         scanner.delegate = self
         self.scanner = scanner
+        spent = false
         return scanner
     }
 
@@ -159,6 +167,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// The scan said to stop: the scanner reads no more, and its picture stands still. Not proven on a phone.
     @objc func hold(_ call: CAPPluginCall) {
         Task { @MainActor in
+            self.holding = true
             self.gate.drop()
             self.scanner?.stopScanning()
             call.resolve()
@@ -172,7 +181,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // on a picture that stands still (B-3672).
             // What was in view before the hold is no part of what comes: it starts as a scan does, and says at
             // once that nothing is in view yet, so the page is never left waiting on a change.
+            self.holding = false
             self.forget()
+            if self.spent, let host = self.host, host.scanner != nil, let way = self.way {
+                await self.runFresh(in: host, way)
+                return call.resolve()
+            }
             // A scanner already gone can't start: that is told as a failure too, not left unsaid.
             guard let scanner = self.scanner else {
                 self.ended("failed")
@@ -187,6 +201,27 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve()
         }
+    }
+
+    /// A new scanner in the place of the one on show, which is let go: made as the first was, and run.
+    @MainActor private func runFresh(
+        in host: CaptureHostController, _ way: (quality: DataScannerViewController.QualityLevel, languages: [String])
+    ) async {
+        let mine = turn
+        host.scanner?.delegate = nil
+        host.scanner?.stopScanning()
+        let scanner = newScanner(way.quality, way.languages)
+        host.show(scanner)
+        if (try? scanner.startScanning()) == nil {
+            // A view only just added may not be ready: once more, a moment later, as at the start.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard mine == turn, self.scanner === scanner, !holding else { return }
+            if (try? scanner.startScanning()) == nil {
+                host.removeScanner()
+                return ended("failed")
+            }
+        }
+        send()
     }
 
     @objc func stop(_ call: CAPPluginCall) {
@@ -217,7 +252,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
         // session at once, with no moment lost on a call that won't answer.
         let ownFirst = call.getBool("own") == true
-        // `quick`: the scanner's own still or none at all. The scan is never stopped for it.
+        // `quick`: the scanner's own still or none at all. The scan is never stopped for it, and the scanner is
+        // not run again after it (`spent`).
         let quickOnly = call.getBool("quick") == true
         Task { @MainActor in
             let clock = ContinuousClock()
@@ -236,6 +272,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             var times: [String: Int] = [:]
             // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
             let before = StillTaker.look()
+            if quickOnly { self.spent = true }
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
             if let quick, let jpeg = quick.jpegData(compressionQuality: 0.9) {
