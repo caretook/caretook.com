@@ -100,4 +100,25 @@ describe("the last gate on a live scan's directions", () => {
     expect(asks(text, look(text), ...others)).toBe(true);
     expect(asks(text, ...others, look(text))).toBe(false);
   });
+
+  it.each([
+    "FOR 7 DAYS",
+    "FOR 2 WEEKS",
+    "EVERY 3 DAYS",
+    "EVERY 3 WEEKS SUNDAY",
+    "EVERY TWO MONTHS",
+    "EVERY 6 HOURS: MAX 4",
+    "OPEN 1 CAPSULE DAILY",
+    "USE BEFORE 8 AM",
+    "FINISH ALL IN 7 DAYS",
+    "ONE EACH DAY. CONTAINS IRON",
+    "FOR 7 DAYS. 30 DAY SUPPLY",
+    "SHAKE WELL AND GIVE 5 ML EVERY NIGHT",
+    "POR 7 DIAS",
+    "TERMINE TODO EN 7 DIAS",
+    "CADA 12 HORAS",
+  ])("swallows no time of a dose with those rows: %s", (row) => {
+    const text = "CHEW 1 TABLET BY MOUTH";
+    expect(asks(text, look(text, row))).toBe(true);
+  });
 });

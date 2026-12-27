@@ -186,15 +186,15 @@ export const en: ScanWords = {
     "nineteen twenty thirty forty sixty half quarter third"
   ).split(" "),
   notOfDose: [
-    "\\b(?:\\d+|one|two|three)[ -]*(?:day|week|month)s?'? *s(?:u\\w*)?(?: *$|(?<=supply)[:\\s]*\\d*)",
-    "\\bdays?'? *supply[:\\s]*\\d*",
+    "\\b(?:\\d+|one|two|three)[ -]*(?:day|week|month)(?:'?s|s')? +suppl\\w*[:\\s]*\\d*",
+    "\\bdays?'? *supply[:\\s]*\\d*|\\bsupply[:\\s]*\\d+ *days?\\b",
     "\\bshake(?: (?:well|gently))?(?: (?:before|prior to)(?: (?:each|every))?(?: (?:use|using|taking|giving|dose))?)?",
-    "\\b(?:use|discard) (?:before|by|after)[:\\s]*\\d.*|\\bdo not use if\\b.*",
-    "\\bfinish (?:all|this|the)\\b.*",
+    "\\b(?:use|discard) (?:before|by|after)[:\\s]*\\d+ ?[/-] ?\\d.*|\\bdo not use if\\b.*",
+    "\\bfinish (?:all )?(?:(?:of|this|the|your) )*(?:medic\\w*|prescription|antibiotics?)(?: unless.*)?",
     "\\b(?:please )?call\\b.*|\\b(?:if you have )?(?:any )?questions\\b.*|\\btime (?:for|to) (?:a |your )?refill\\b.*",
-    "\\bopen (?:24|\\d|mon|daily|7|every|until|late)\\b.*|\\b(?:store |pharmacy )?hours:.*",
-    "\\bmon\\w* *(?:-|to|thru) *(?:fri|sat|sun)\\w*[:\\s]*\\d.*",
-    "\\beach\\b.*\\bcontains?\\b.*|\\beach (?:bottle|box|pack)\\b.*",
+    "\\bopen (?:24|mon|sun|daily \\d|7 days|until|late|\\d+ ?[ap]m)\\b.*|\\b(?:store|pharmacy) hours\\b.*|\\bhours: *(?:mon|sun|open|m ?-).*",
+    "\\bmon\\w* *(?:-|to|thru) *(?:fri|sat|sun)\\w*[:\\s]*\\d[\\d:]* *(?:[ap]m?)? *(?:-|to) *\\d.*",
+    "\\beach (?:[\\d.]+ ?)?(?:ml|tab\\w*|cap\\w*|dose|teaspoon\\w*|packet|patch|spray) *contains?\\b|\\beach (?:bottle|box|pack)\\b",
   ],
   whenWords: (
     "once twice time times daily day days every everyday everynight each other morning mornings noon afternoon " +

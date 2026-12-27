@@ -159,9 +159,9 @@ export const es: ScanWords = {
   notOfDose: [
     "\\b(?:\\d+ (?:dias?|mes(?:es)?) de )?(?:suministro|abasto)\\b(?: (?:de|para) \\d+ (?:dias?|mes(?:es)?))?",
     "\\bagit(?:e|ar)(?: bien)?(?: antes de(?: cada)?(?: (?:usar\\w*|uso|tomar\\w*|dosis))?)?",
-    "\\bdesech\\w+\\b.*|\\b(?:use|usar)(?:se)? (?:antes|despues) del?\\b[:\\s]*\\d.*|\\btermin(?:e|ar) tod[oa]\\b.*",
+    "\\b(?:desech\\w+|use|usar)(?:se)? (?:antes|despues) del?\\b[:\\s]*\\d+ ?[/-] ?\\d.*",
     "\\bllam(?:e|ar)\\b.*|\\bsi tiene (?:alguna )?preguntas?\\b.*|\\babierto\\b.*|\\bhorario\\b.*",
-    "\\bcada\\b.*\\bcontiene\\b.*|\\bcada (?:frasco|caja|envase)\\b.*",
+    "\\bcada (?:[\\d.]+ ?)?(?:ml|tableta|capsula|pastilla|dosis|cucharadita) contiene\\b|\\bcada (?:frasco|caja|envase)\\b",
   ],
   whenWords: (
     "cada todos dia dias diario diarios diaria diarias diariamente vez veces hora horas minutos manana mananas tarde " +
