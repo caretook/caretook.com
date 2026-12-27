@@ -47,23 +47,20 @@ const pick = async (how: "pdf" | "photos", files: File[], within: ParentNode = d
 };
 const pdf = (pages?: readonly number[]) =>
   new File([madeUpPaperPdf("DischargeTable", pages)], "discharge.pdf", { type: "application/pdf" });
+/** A paper of these printed lines alone. */
+const typed = (name: string, lines: readonly string[]) =>
+  new File([madeUpPdf([lines.map((text, i) => ({ x: 40, top: 40 + i * 30, text }))])], name, {
+    type: "application/pdf",
+  });
 /** A paper that prints no day at all, with one medicine given twice at a time alone. */
 const noDay = () =>
-  new File(
-    [
-      madeUpPdf([
-        [
-          "Discharge Instructions",
-          "Medications",
-          "Metoprolol 25 mg tablet - 1 tablet twice a day",
-          "Medications given during your stay",
-          "ketorolac 30 mg IV 9:15 PM, 11:15 PM",
-        ].map((text, i) => ({ x: 40, top: 40 + i * 30, text })),
-      ]),
-    ],
-    "undated.pdf",
-    { type: "application/pdf" },
-  );
+  typed("undated.pdf", [
+    "Discharge Instructions",
+    "Medications",
+    "Metoprolol 25 mg tablet - 1 tablet twice a day",
+    "Medications given during your stay",
+    "ketorolac 30 mg IV 9:15 PM, 11:15 PM",
+  ]);
 const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
 const row = async (name: string, group?: string) =>
   found(() =>
@@ -264,6 +261,45 @@ describe("a paper's check", () => {
     const now = await medications(device);
     expect(now.find(({ id }) => id === night.id)?.strength).toBe("500 mg");
     expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
+  });
+
+  test("hospital doses of a medicine the group has twice wait for a pick, and go on the picked one alone", async () => {
+    const zofran = (directions: string) =>
+      fx.medication({ name: "Ondansetron", strength: "8 mg", directions });
+    const [day, night] = [zofran("1 in the morning"), zofran("1 at night")];
+    const device = await open("owner", [day, night]);
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Ondansetron", GIVEN)).toBe(false);
+    const at = page.elementLocator(await row("Ondansetron", GIVEN));
+    await userEvent.click(at.getByRole("button", { name: /Ondansetron/ }));
+    const which = await found(() => document.querySelector<HTMLSelectElement>('[data-scan-box="which"]'));
+    expect([...which.options].map((one) => one.value).sort()).toEqual(["", day.id, night.id].sort());
+    await userEvent.selectOptions(page.elementLocator(which), night.id);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Ondansetron", GIVEN)).toBe(true);
+    await save();
+    const now = await medications(device);
+    expect(now.filter(({ name }) => name === "Ondansetron")).toHaveLength(2);
+    const onIt = (await doses(device)).filter(({ details }) => details.includes(night.id));
+    expect(onIt).toHaveLength(1);
+    expect((await doses(device)).some(({ details }) => details.includes(day.id))).toBe(false);
+  });
+
+  test("a stop of another strength than the group's says both", async () => {
+    await open();
+    await pick("pdf", [
+      typed("stop.pdf", [
+        "Discharge Instructions",
+        "Discharge Date: 12/21/2026",
+        "Stop taking these medications",
+        "Lisinopril 20 mg tablet - 1 tablet daily",
+      ]),
+    ]);
+    const note = (await row("Lisinopril", HOME)).querySelector("[data-scan-note]")?.textContent;
+    expect(note).toContain("The paper says 20 mg, yours is 10 mg");
+    expect(await ticked("Lisinopril", HOME)).toBe(false);
   });
 
   test("with no row ticked, Save keeps the paper alone, with the title and summary typed", async () => {
