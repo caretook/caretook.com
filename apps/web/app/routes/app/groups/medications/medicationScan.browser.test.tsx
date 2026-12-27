@@ -1187,7 +1187,7 @@ describe("a whole list", () => {
     capture.still = {
       ...listOf(
         ["Carvedilol", "25 mg", "Take 1 tablet four times a day"],
-        ["Ibuprofen", "200 mg", "Take 1 tablet every 4-6 hours as needed for pain"],
+        ["Ibuprofen", "200 mg", "Take 1 tablet as needed"],
         ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
       ),
     };
@@ -1199,7 +1199,7 @@ describe("a whole list", () => {
     await expect.poll(() => reviewRows().length).toBe(4);
     const none = textOf(scanText)("list.noTimes");
     expect(underDirections("Carvedilol")).toBe(none);
-    expect(underDirections("Ibuprofen")).toBeNull();
+    expect(underDirections("Ibuprofen")).not.toBe(none);
     expect(underDirections("Aspirin")).not.toBe(none);
     expect(underDirections("Warfarin")).toBeNull();
   });

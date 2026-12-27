@@ -55,7 +55,6 @@ export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export { scheduleFrom } from "./directionsSchedule";
-export { saysAsNeeded } from "./directionsWords";
 export { type ScanLanguage, scanLanguagesFor } from "./words";
 export {
   type CutEnds,

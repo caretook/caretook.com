@@ -11,7 +11,6 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead } from "~/lib/scan/scanFound";
 import type { MedicationReaders } from "./useMedicationReaders";
 
-import { saysAsNeeded } from "@caretook/data/domain";
 import { useState } from "react";
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -239,9 +238,7 @@ export function MedicationListReview({
           // A row that stands as an update says its times in its own lines, and one added as stopped has none.
           if (key !== "directions" || asUpdate || doubt === "stopped") return null;
           const { schedule } = draftOf(values);
-          if (schedule) return said("list.schedule", { schedule: newTimes(schedule) });
-          // Taken as needed, it has no times to read, though the reader can't say how often ("every 4-6 hours").
-          return saysAsNeeded(values.directions ?? "") ? null : said("list.noTimes");
+          return schedule ? said("list.schedule", { schedule: newTimes(schedule) }) : said("list.noTimes");
         },
         warn: ({ name }) => allergyTo(name),
         picks: ({ values: { nameRead } }) =>
