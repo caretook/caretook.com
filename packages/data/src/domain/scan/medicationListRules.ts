@@ -144,9 +144,15 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
-/** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
+/** What a medicine is for: "Zyrtec for allergies". */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+/** All of a line that is a title: what is sold for it, with its name or not ("My allergy medicine: Zyrtec"), a clinic, a plan. */
+const ALLERGY_TITLE =
+  /^\W*(?:[\p{L}'’.&-]+\s+){0,4}allergy\s+(?:(?:relief|pills?|tablets?|drops|spray|medicines?|medications?|meds?)(?:\s+(?:relief|pills?|tablets?|drops|spray))?(?:\s*[:–—-]\s*.{1,60})?|(?:(?:action\s+)?plan(?:\s+for\s+.{1,40})?|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology)(?:\s+\p{L}+){0,2})[^\p{L}]*)$/iu;
+/** What says something happened, or is not to be: with one, a line is neither. */
+const REACTS =
+  /(?<![\p{L}])(?:rash\p{L}*|hives?|itch\p{L}*|swell\p{L}*|swollen|reacted|bad|worse|sick|vomit\p{L}*|anaphyla\p{L}*|from|due|caused?|causes|by|after|had|has|have|got|gets|gave|said|says|told|no|not|never|stop\p{L}*|avoid\p{L}*|cannot|can['’]?t|don['’]?t|is|was|to|ronchas|sarpullido|hinchaz[oó]n|por|tuvo|tiene|dio|sin|nunca|evit\p{L}*)(?![\p{L}])/iu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
@@ -162,10 +168,11 @@ const NO_ALLERGY = (() => {
 /** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
 const speaksAllergy = (line: string) =>
   /allerg|al[eé]rgi/i.test(
-    // A line that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason.
-    allergyClassMembers(line).size > 0
+    // A line that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason; nor is one that
+    // says what happened ("Rash from allergy tablets").
+    allergyClassMembers(line).size > 0 || REACTS.test(line)
       ? line.normalize("NFC")
-      : line.normalize("NFC").replace(ALLERGY_REASON, " "),
+      : line.normalize("NFC").replace(ALLERGY_TITLE, " ").replace(ALLERGY_REASON, " "),
   ) && !NO_ALLERGY.test(line);
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
@@ -719,36 +726,59 @@ const OWNER = new RegExp(
 const KIN = [
   ...FAMILY_WORDS,
   ...(
-    "husband wife spouse partner sister brother son daughter child kid baby twin parent mother-in-law father-in-law " +
+    "husband wife spouse partner sister brother son daughter children child kid baby babies twin triplet parent grandparent mother-in-law father-in-law in-law " +
     "stepmom stepdad stepson stepdaughter grandmother grandfather grandson granddaughter aunt uncle auntie cousin " +
-    "niece nephew boyfriend girlfriend friend roommate neighbou?r " +
+    "wives niece nephew boyfriend girlfriend friend roommate neighbou?r " +
     "madre padre esposo esposa marido mujer pareja hermano hermana hijo hija bebe nino nina hijastro hijastra tio tia " +
     "primo prima sobrino sobrina suegro suegra nieto nieta novio novia amigo amiga vecino vecina"
   ).split(" "),
 ].join("|");
-const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|nuestr[oa])";
+/** One or more of them, and theirs: "parent's", "parents'", "padres". */
+const KIN_ENDS = "(?:e?s)?['’]?s?";
+const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|los|las|nuestr[oa]s?)";
 /**
  * A line that says whose the medicines by it are, by who that is to the writer: "My husband's medicines", "The next
  * medicines are for my sister", "These are Dad's", "Las medicinas de mi esposo". A bare name tells nothing here.
  */
 const FOR_KIN = [
-  `(${KIN})(?:['’]?s)?\\s+(?:\\p{L}+\\s+){0,2}(?:${NOUN}|pills?|vitamins?|supplements?|list|ones)(?![\\p{L}])`,
-  `(?:for|belongs? to|de|para)\\s*:?\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})(?:['’]?s)?(?![\\p{L}])`,
-  `(?:is|are)\\s+(?:${WHOSE}\\s+)?(${KIN})['’]?s\\W*$`,
+  `(${KIN})${KIN_ENDS}\\s+(?:\\p{L}+\\s+){0,2}(?:${NOUN}|pills?|vitamins?|supplements?|list|ones)(?![\\p{L}])`,
+  `(?:for|belongs? to|de|para)\\s*:?\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})${KIN_ENDS}(?![\\p{L}])`,
+  `(?:is|are)\\s+(?:${WHOSE}\\s+)?(${KIN})(?:e?s['’]?|['’]s)\\W*$`,
+  // "My husband takes these", "Mi hermana toma estas".
+  `(${KIN})${KIN_ENDS}\\s+(?:takes?|uses?|needs?|gets?|toman?|usan?)\\s+(?:these|this|those|them|the\\s+(?:rest|others?|next|following)|est[aeo]s?|es[aeo]s?)(?![\\p{L}])`,
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */
-const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
+const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "iu");
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
+/** Whom to ask or who comes for them, and a caution: no word of whose they are. */
+const ASKED_FOR = new RegExp(
+  `^\\W*(?:ask|call|phone|text|wait|look|page|pregunt[ae]r?|llam[ae]r?|esper[ae]r?)\\s+(?:\\p{L}+\\s+)?(?:for|por|a)\\s+(?:${WHOSE}\\s+)?\\p{L}[\\p{L}-]*\\W*$|` +
+    `^\\W*(?:for|para que)\\s+(?:${WHOSE}\\s+)?\\p{L}[\\p{L}-]*\\s+(?:to\\s+)?(?:pick up|collect|fetch|bring|refill|order|read|see|sign|call|know|recoja|lea|vea|firme|llame)(?:\\s+(?:them|it|this|these|los|las|lo|la))?\\W*$|` +
+    `(?<![\\p{L}])(?:not|safe|unsafe|dos(?:e|es|ing|is)|no)\\s+(?:(?:recommended|meant|apto|es)\\s+)?(?:for|para)\\s+(?:children|kids|babies|ninos|bebes)(?![\\p{L}])|` +
+    // A product by its kind: "Children's vitamins".
+    `^\\W*(?:children|kid|baby|infant)s?['’]?s?\\s+(?:vitamins?|supplements?)\\W*$`,
+  "iu",
+);
 /** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
 const kinOf = (said: string): string | null => {
   const line = said.normalize("NFD").replace(/\p{M}/gu, "");
-  if (words(line).length > 14 || strengthIn(line) !== null || startsDirections(line) || FOOD_FOR.test(line))
+  if (
+    words(line).length > 14 ||
+    strengthIn(line) !== null ||
+    startsDirections(line) ||
+    FOOD_FOR.test(line) ||
+    ASKED_FOR.test(line)
+  )
     return null;
   for (const way of [...FOR_KIN, KIN_ALONE]) {
     const kin = way.exec(line)?.[1];
-    if (kin) return foldSearchText(kin).replace(/s$/, "");
+    if (kin)
+      return foldSearchText(kin)
+        .replace(/s$/, "")
+        .replace(/^children$/, "child")
+        .replace(/^babie$/, "baby");
   }
   return null;
 };
@@ -967,7 +997,7 @@ const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
-  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs)|no (?:es|son) (?:m[ií][oa]s?|suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1473,13 +1503,21 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   const opensNamed = (line: string) => {
     const said = line.replace(NAMED_LEAD, "").replace(REASON_END, "");
     const isListed = (word: string) => lists.matchName(word) !== null;
+    // Between "and" and commas each is a name whole ("fish oil", "metoprolol succinate"), every word of it the list's.
+    const isName = (part: string) => {
+      const all = words(part);
+      const name: string[] = words(lists.matchName(all.join(" ")) ?? "");
+      return all.length > 0 && (all.every(isListed) || all.every((word) => name.includes(word)));
+    };
     // The first is a name: "or codeine" is the end of something.
     const all = words(said);
     // Nor may it end open ("OTC: Tylenol and"), or with a mark that points ("Tylenol ↑").
     return (
-      isListed(all[0] ?? "") &&
-      isListed(all.at(-1)!) &&
-      all.every((word) => isListed(word) || /^(?:and|or|y|o)$/.test(word)) &&
+      all.length > 0 &&
+      foldSearchText(said)
+        .replace(/[\s,.;:]+$/, "")
+        .split(/\s*[,;/&+]\s*(?:(?:and|or|y|o)\s+)?|\s+(?:and|or|y|o)(?:\s+|$)/)
+        .every(isName) &&
       !/[^\p{L}\p{N}\s,.;:&()/+'’*•-]/u.test(line)
     );
   };
@@ -4235,12 +4273,11 @@ export function medicationPage(
   // Another person's medicines, told by a line among the rows ("My husband's medicines"): the rows after it are
   // theirs, and no answer to the question lifts that. A title over the first row says whose the whole list is.
   {
-    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
     let begun = false;
     let whose = null as { of: string; line: string } | null;
     for (const row of rows) {
       const line = row.text.trim();
-      const first = firsts.has(line);
+      const first = firstLines.has(line);
       begun ||= first;
       const kin = first ? null : kinOf(line);
       const of = kin ?? (MEDICINES.test(line) && OWNER.test(line) && isPlainHeading(line) ? "own" : null);
@@ -4258,14 +4295,13 @@ export function medicationPage(
   // time's or a doctor's, a name or not. Not where all of it stands over the first row too, and not where no
   // medicine follows it.
   {
-    const firsts = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
     const over = new Set<string>();
     const among: string[] = [];
     let begun = false;
     let last: string[] = [];
     for (const row of rows) {
       const line = row.text.trim();
-      if (firsts.has(line)) {
+      if (firstLines.has(line)) {
         begun = true;
         among.push(...last);
         last = [];
@@ -4288,10 +4324,9 @@ export function medicationPage(
   // labels stand (one straight under a medicine reads as that row's line). No answer to the list's question
   // lifts it: whose each row is, is no line's to say.
   // (A card's "Name: Metoprolol Succinate" is its medicine's: a row's first line, or a listed name, is nobody.)
-  const heads = new Set(found.map(({ source }) => source.split("\n")[0]!.trim()));
   for (const { text: said } of text.lines) {
     const name = personOver(said);
-    if (name && !heads.has(said.trim()) && !words(name).some(listed)) people.set(name, said.trim());
+    if (name && !firstLines.has(said.trim()) && !words(name).some(listed)) people.set(name, said.trim());
   }
   // One person written two ways is one: "Sam Sample" and "Sam J Sample". Only a single letter may be the
   // difference: "Sam Sample Jr" and "Mary Ann Sample" beside "Ann Sample" are someone else. Every two are weighed:

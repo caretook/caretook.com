@@ -78,6 +78,18 @@ describe("a second person's medicines on one list", () => {
     "para: mi esposa",
     "for my dad",
     "wife",
+    "My parents' medicines",
+    "My kids' medicines",
+    "My children's medicines",
+    "My twins' medicines",
+    "My grandparents' medicines",
+    "My children",
+    "For my children",
+    "Medicinas de mis padres",
+    "Para mis hijos",
+    "Las pastillas de los abuelos",
+    "My husband takes these",
+    "Mi hermana toma estas",
   ])("ticks none by a No after %j, and shows the line", (line) => {
     for (const title of [["My Medicines"], []]) {
       const rows = read(asking, [...title, ...MINE, line, ...THEIRS]);
@@ -104,6 +116,8 @@ describe("a second person's medicines on one list", () => {
     "My daughter fills the box on Sunday",
     "Copy for my daughter",
     "Refills for wife to pick up",
+    "Ask for my daughter",
+    "For my daughter to pick up",
   ])("still asks of %j, which says whose no medicine is", (line) => {
     const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
     expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
@@ -122,6 +136,9 @@ describe("'For:' on a line of its own among the medicines", () => {
     "For: mr. halloran",
     "Para: doña ana",
     "Para: Dolores",
+    "For: Ed",
+    "For: Al Long",
+    "For: J. L.",
   ])("ticks nothing for %j, whatever is answered, and shows the line", (line) => {
     for (const target of [today, asking])
       for (const pages of [[[...MINE, line, ...THEIRS]], [MINE, [line, ...THEIRS]]]) {
@@ -147,7 +164,9 @@ describe("'For:' on a line of its own among the medicines", () => {
     "For: Graves disease",
     "For: Raynaud's",
     "For: allergic reactions",
+    "For: severe allergic reaction",
     "For: ADD",
+    "For: ED",
     "Para: la presión alta",
     "Para: dolor de cabeza",
   ])("says whose nothing is in %j", (line) => {
@@ -177,6 +196,11 @@ describe("a line that says the page is someone else's", () => {
     "Wrong name: John Example",
     "From the other patient",
     "Otro paciente",
+    "Not mine",
+    "These are not mine",
+    "These aren't mine",
+    "No es mi lista",
+    "No son mías",
   ])("ticks nothing for %j, whatever is answered", (line) => {
     for (const target of [today, asking])
       for (const pages of [

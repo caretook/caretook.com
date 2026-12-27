@@ -490,6 +490,10 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["Allergy clinic said penicillin is out"],
     ["For her amoxicillin allergy"],
     ["Allergy shots: bad reaction"],
+    ["Allergy clinic said no more shots"],
+    ["Bad reaction to allergy relief"],
+    ["Rash from allergy tablets"],
+    ["RASH FROM ALLERGY TABLETS"],
   ];
   it.each(
     LINES.flatMap((lines) => [
@@ -525,12 +529,14 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     expect(question([...LIST, line])).toEqual([line]);
   });
 
-  it.each(["Zyrtec for allergies", "Zyrtec for seasonal allergies", "Zyrtec para la alergia"])(
-    "%s gives a reason: the medicine is still offered",
-    (line) => {
-      expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
-    },
-  );
+  it.each([
+    "Zyrtec for allergies",
+    "Zyrtec for seasonal allergies",
+    "Zyrtec para la alergia",
+    "My allergy medicine: Zyrtec",
+  ])("%s gives a reason: the medicine is still offered", (line) => {
+    expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
+  });
 });
 
 describe("a label of what is bought without a prescription", () => {
@@ -540,6 +546,11 @@ describe("a label of what is bought without a prescription", () => {
     "Supplements: melatonin",
     "Vitamins: melatonin",
     "Sin receta: Tylenol",
+    "Supplements: fish oil",
+    "Vitamins: Vitamin D3",
+    "Vitamins: folic acid",
+    "Supplements: calcium carbonate",
+    "also metoprolol succinate",
   ])("%s keeps the list's ticks and is offered", (line) => {
     const rows = read(asking, [...DASHED, line]);
     expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, undefined, "missed"]);
@@ -560,6 +571,8 @@ describe("a label of what is bought without a prescription", () => {
     "OTC: Tylenol, none of these",
     "OTC: Tylenol only, nothing else",
     "Vitamins: melatonin and nothing above",
+    "Supplements: fish oil instead",
+    "Supplements: no fish oil",
     "Tylenol took the place of it",
   ])("%s is no such label: every row waits", (line) => {
     expect(read(asking, [...DASHED, line]).filter(({ doubt }) => !doubt)).toEqual([]);
