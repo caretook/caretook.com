@@ -843,3 +843,68 @@ describe("an allergy's line holds what it is of, wherever its part stands", () =
     );
   });
 });
+
+describe("an allergies' line is told item by item, on the part's own line too", () => {
+  const taken = (name: string) => `${name} - Take 1 tablet by mouth once daily`;
+  const LIST = (medicine: string) => [taken("Finasteride 5 mg"), taken(medicine), taken("Metformin 500 mg")];
+  const PLACES = (allergy: string, medicine: string) => [
+    ["Allergies", allergy, "Medications", ...LIST(medicine)],
+    [`Allergies: ${allergy}`, "Medications", ...LIST(medicine)],
+    [...LIST(medicine), "Allergies", allergy],
+    [...LIST(medicine), "Allergies", "Latex", allergy],
+    [...LIST(medicine), `Allergies: ${allergy}`],
+  ];
+
+  it.each([
+    ["PCNs", "Amoxicillin 500 mg"],
+    ["Rocephin - hives", "Ceftriaxone 1 g"],
+    ["Biaxin", "Clarithromycin 500 mg"],
+    ["Omnicef - rash", "Cefdinir 300 mg"],
+    ["Z-Pack", "Azithromycin 250 mg"],
+    ["Percodan", "Oxycodone 5 mg"],
+    ["MS Contin", "Morphine 15 mg"],
+    ["MS Contin", "Tramadol 50 mg"],
+    ["Sulpha", "Sulfamethoxazole-Trimethoprim 800-160 mg"],
+    ["Tylenol #3", "Tramadol 50 mg"],
+    ["Potassium - rash", "Klor-Con 10 mEq"],
+    ["Latex, Zorblaxin", "Amoxicillin 500 mg"],
+    ["Codeine, Zorblaxin", "Amoxicillin 500 mg"],
+  ])("%j holds %j wherever it stands", (allergy, medicine) => {
+    for (const page of PLACES(allergy, medicine))
+      expect([page, !!read(page).find(({ source }) => source.includes(medicine))?.doubt]).toEqual([
+        page,
+        true,
+      ]);
+  });
+
+  it.each([
+    "Seasonal",
+    "Adhesive tape - skin irritation",
+    "Red dye",
+    "Bananas, avocado, kiwi",
+    "Latex, natural rubber",
+    "Neosporin - rash",
+    "Latex - contact dermatitis",
+    "Shellfish - shortness of breath, swelling",
+    "Penicillin - rash, noted 3/4/2015",
+  ])("%j costs the others nothing", (allergy) => {
+    const page = ["Allergies", allergy, "Medications", ...LIST("Losartan 50 mg")];
+    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
+  });
+
+  it.each(["1 at bedtime:", "One daily:", "Inject 10 units at bedtime:", "Take a tablet daily:"])(
+    "%j is no heading",
+    (line) => {
+      const page = [taken("Finasteride 5 mg"), "Metformin 500 mg", line, taken("Losartan 50 mg")];
+      expect(read(page).at(2)?.doubt).toBeFalsy();
+    },
+  );
+
+  it.each(["Refills:", "Qty:", "Pharmacy:"])("%j left blank at the end is no heading", (line) => {
+    expect(read([...LIST("Losartan 50 mg"), line]).map(({ doubt }) => !!doubt)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+});

@@ -32,23 +32,23 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
     "atorvastatin fluvastatin lovastatin pitavastatin pravastatin rosuvastatin simvastatin",
   ],
   [
-    /\bpenicillins?\b|\bpcn\b|\bpenicilinas?\b/,
+    /\bpenicillins?\b|\bpcns?\b|\bpenicilinas?\b|\bamox\b|\bpen[ -]?vk\b/,
     "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin",
   ],
   [
-    /\bcephalosporins?\b|\bcefalosporinas?\b/,
+    /\bcephalosporins?\b|\b(?:rocephin|ceftin|omnicef)\b|\bcefalosporinas?\b/,
     "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
       "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin",
   ],
   [
-    /\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b|\bseptra\b|\bsm[xz]\b/,
+    /\bsul(?:f|ph)as?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b|\bseptra\b|\bsm[xz]\b/,
     "sulfacetamide sulfadiazine sulfamethoxazole sulfisoxazole sulfasalazine celecoxib zonisamide",
   ],
   [
     /\bsulfonylureas?\b|\bsulfonilureas?\b/,
     "chlorpropamide glibenclamide glimepiride glipizide glyburide tolazamide tolbutamide",
   ],
-  [/\bmacrolid(?:e|o)s?\b/, "azithromycin clarithromycin erythromycin"],
+  [/\bmacrolid(?:e|o)s?\b|\bbiaxin\b|\bz-?pac?ks?\b/, "azithromycin clarithromycin erythromycin"],
   [
     /\b(?:fluoro)?quinolon(?:e|a)s?\b/,
     "besifloxacin ciprofloxacin delafloxacin gatifloxacin levofloxacin moxifloxacin ofloxacin",
@@ -63,7 +63,7 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
       "ketoprofen ketorolac mefenamic meloxicam nabumetone naproxen nepafenac oxaprozin piroxicam salsalate sulindac tolmetin",
   ],
   [
-    /\b(?:lortab|opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
+    /\btylenol (?:#|no\.? ?|number )?[34]\b|\b(?:ms contin|percodan|duragesic|lortab|opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
     "alfentanil benzhydrocodone buprenorphine butorphanol codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol meperidine " +
       "methadone morphine nalbuphine oxycodone oxymorphone pentazocine propoxyphene remifentanil sufentanil tapentadol tramadol",
   ],
@@ -136,7 +136,12 @@ const KIN: readonly (readonly [said: RegExp, members: string])[] = [
   [/\b(?:fish|pescado)\b/, "fish omega icosapent lovaza"],
   [/\b(?:wheat|gluten|trigo)\b/, "wheat"],
   [/\b(?:paracetamol|acetaminophen|acetaminofen)\b/, "acetaminophen paracetamol"],
-  [/\btriple antibiotic\b/, "neomycin bacitracin polymyxin"],
+  [/\btriple antibiotic\b|\bneosporin\b/, "neomycin bacitracin polymyxin"],
+  // Brands with one of these in them, whose parts the names' list doesn't give.
+  [/\b(?:aspirin|nsaids?)\b/, "aggrenox percodan excedrin fiorinal"],
+  [/\bpotassium\b/, "klor klorcon potassium"],
+  [/\b(?:sulfas?|sulfonamides?)\b/, "dapsone"],
+  [/\b(?:premarin|estrogens?|estradiol)\b/, "estradiol estrogen estrogens estropipate"],
   // Kinds said by name only: an allergy to one of these asks about no other of them.
   [
     /\b(?:cortico)?steroids?\b|(?<!\bno )\b(?:cortico)?esteroid(?:e|es)\b/,
