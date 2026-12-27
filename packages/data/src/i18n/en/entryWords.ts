@@ -13,6 +13,7 @@ export const entryWords = defineNamespace("entryWords", {
     conditionChange: "condition change at {{time}}",
     nutrition: "nutrition at {{time}}",
     labResults: "lab results at {{time}}",
+    paperwork: "paperwork at {{time}}",
     conditionSince: "condition change from {{since}}",
   },
   open: {
@@ -26,6 +27,7 @@ export const entryWords = defineNamespace("entryWords", {
     conditionChange: "Open condition change at {{time}}",
     nutrition: "Open nutrition at {{time}}",
     labResults: "Open lab results at {{time}}",
+    paperwork: "Open paperwork at {{time}}",
     conditionSince: "Open condition change from {{since}}",
   },
   edit: {
@@ -39,6 +41,7 @@ export const entryWords = defineNamespace("entryWords", {
     conditionChange: "Edit condition change at {{time}}",
     nutrition: "Edit nutrition at {{time}}",
     labResults: "Edit lab results at {{time}}",
+    paperwork: "Edit paperwork at {{time}}",
     conditionSince: "Edit condition change from {{since}}",
   },
   actions: {
@@ -51,6 +54,7 @@ export const entryWords = defineNamespace("entryWords", {
     conditionChange: "Actions for condition change at {{time}}",
     nutrition: "Actions for nutrition at {{time}}",
     labResults: "Actions for lab results at {{time}}",
+    paperwork: "Actions for paperwork at {{time}}",
     conditionSince: "Actions for condition change from {{since}}",
   },
   // What an empty timeline says: `what` is the kind, the readings or the symptoms looked for.

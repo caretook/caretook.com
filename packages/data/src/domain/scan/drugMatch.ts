@@ -143,6 +143,39 @@ export function medicineKey(name: string, genericOf: (name: string) => string | 
   if (parts.length < 2) return whole;
   return [...new Set(parts.map((part) => oneKey(part, genericOf)))].sort().join("-");
 }
+const FORMS: Record<string, string> = Object.fromEntries(
+  (
+    "er=er xr=er xt=er lp=er sr=sr dr=dr ec=dr ir=ir extended=er sustained=sr " +
+    "controlled=cr prolonged=er prolongada=er extendida=er sostenida=sr controlada=cr delayed=dr " +
+    "retardada=dr enteric=dr enterica=dr immediate=ir inmediata=ir succinato=succinate tartrato=tartrate " +
+    "besilato=besylate maleato=maleate fumarato=fumarate sulfato=sulfate fosfato=phosphate " +
+    "clorhidrato=hydrochloride hcl=hydrochloride citrato=citrate acetato=acetate sodico=sodium sodica=sodium"
+  )
+    .split(" ")
+    .map((pair) => pair.split("=") as [string, string]),
+);
+/** Which salt and release a name says it is, in one spelling: "metoprolol succinate ER" is "er succinate". */
+export function medicineForm(name: string, genericOf: (name: string) => string | null): string {
+  const words = `${name} ${genericOf(name) ?? ""}`.split(/[\s()]+/).slice(1);
+  const said = words.flatMap((word) => {
+    const letters = lettersOf(word);
+    return FORMS[letters] ?? (isSaltWord(word) || isReleaseWord(word) ? letters : []);
+  });
+  return [...new Set(said)].sort().join(" ");
+}
+const RELEASE_FORMS = new Set(["er", "sr", "dr", "ir", "cr", "cd", "la", "xl"]);
+/**
+ * Whether two names of one medicine each say which they are and say it otherwise: another salt ("metoprolol
+ * tartrate", "metoprolol succinate"), or another release. One that says neither may be either.
+ */
+export function isOtherForm(one: string, other: string, genericOf: (name: string) => string | null): boolean {
+  const [a, b] = [one, other].map((name) => medicineForm(name, genericOf).split(" ").filter(Boolean));
+  const apart = (is: (word: string) => boolean) => {
+    const [mine, theirs] = [a!.filter(is), b!.filter(is)];
+    return mine.length > 0 && theirs.length > 0 && !mine.some((word) => theirs.includes(word));
+  };
+  return apart((word) => RELEASE_FORMS.has(word)) || apart((word) => !RELEASE_FORMS.has(word));
+}
 /** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
 const JOINED = /\s*[-/]\s*/;
 /** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */

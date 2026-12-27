@@ -119,6 +119,8 @@ export type ScanRow<Key extends string = string> = {
    * hand was read from is. A value with none has no row to show.
    */
   from?: Partial<Record<Key, string>>;
+  /** Its line is no plain current order (a dose given, held or refused, a word nobody knows): it changes no entry. */
+  told?: true;
   /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
   entries?: number;
   /**

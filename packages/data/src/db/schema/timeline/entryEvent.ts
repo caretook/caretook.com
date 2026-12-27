@@ -18,7 +18,7 @@ import { timelineEntrySchema } from "./timelineEntry";
 // either end keeps the row (readers join live rows only).
 
 /** The kinds of entry that can belong to an event. Not events themselves, nor food and drink. */
-export const EVENT_LINK_KINDS = ["vital", "dose", "symptom", "note", "labResults"] as const;
+export const EVENT_LINK_KINDS = ["vital", "dose", "symptom", "note", "labResults", "paperwork"] as const;
 export type EventLinkKind = (typeof EVENT_LINK_KINDS)[number];
 export const canLinkToEvent = (kind: string): kind is EventLinkKind =>
   (EVENT_LINK_KINDS as readonly string[]).includes(kind);

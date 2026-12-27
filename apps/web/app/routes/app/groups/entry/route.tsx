@@ -27,6 +27,7 @@ import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
+import { EntryTagsSection } from "./EntryTagsSection";
 import { EntryTodos } from "./EntryTodos";
 import { EventLinkedEntries } from "./EventLinkedEntries";
 import { entryTiming } from "~/lib/appointments/upcoming";
@@ -41,7 +42,7 @@ import { useLiveEntry } from "./useLiveEntry";
 // Shared by web + native. A note (or an event, or lab results) is its live document: this page
 // is where it's written, by several people at once (Yjs), offline included.
 // Everything is local; edits sync through PowerSync like the rest of the
-// timeline. `/entries/new?kind=note|event|labResults` is a draft: the same route, so the
+// timeline. `/entries/new?kind=note|event|labResults|paperwork` is a draft: the same route, so the
 // editor stays mounted when it's saved (see useLiveEntry).
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -275,6 +276,10 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
+            )}
+            {/* A paper's tags stand last, after its to-dos; every other kind's are in the header. */}
+            {live.stored && entry.kind === "paperwork" && (
+              <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
             )}
             {/* An event lists the vitals, doses, symptoms, notes and lab results linked to it. */}
             {live.stored && entry.kind === "event" && <EventLinkedEntries event={entry} name={heading} />}

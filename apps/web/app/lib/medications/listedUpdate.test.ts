@@ -122,3 +122,9 @@ it("says a stored dose stays, and never patches it", () => {
   expect(update(SAME, { current })?.doseStays).toBeNull();
   expect(update(two)?.doseStays).toBeNull();
 });
+
+it("offers no update from a line that is no plain order", () => {
+  const given = { ...row(0, { name: "Lisinopril", strength: "20 mg" }), told: true as const };
+  expect(update(given)).toBeNull();
+  expect(update({ ...SAME, told: true as const } as typeof SAME)).toMatchObject({ changes: [] });
+});

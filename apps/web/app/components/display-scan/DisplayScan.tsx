@@ -12,6 +12,7 @@ import { common, labelWords, scan as scanText, timelineForms } from "@caretook/d
 import { vital, vitalField } from "@caretook/data/labels/vitals";
 import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { optionsOf } from "~/components/scan/reviewParts";
 import { ScanReview } from "~/components/scan/ScanReview";
 import { DoubtMark } from "~/components/scan/ScannedMark";
 import { toast } from "~/components/ui";
@@ -376,7 +377,9 @@ export function DisplayScan({
     },
     questions: (row) => {
       const standing = standingValues(row);
-      return fields.flatMap(({ key, label, maxLength, options, shows }) => {
+      return fields.flatMap((field) => {
+        const { key, label, maxLength, shows } = field;
+        const options = optionsOf(field, row.values);
         if (key === "kind" || !shows?.(row.values)) return [];
         const asked = {
           key,

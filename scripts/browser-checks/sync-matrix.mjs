@@ -60,6 +60,11 @@ export const ENTRY_EVENT_NAMESPACE = "9d5ea6b4-1117-4ad5-9bbd-d0c9d1cd6f2c";
 export const entryEventId = (entryId, eventId) =>
   uuidV5(`${entryId.toLowerCase()}:${eventId.toLowerCase()}`, ENTRY_EVENT_NAMESPACE);
 
+/** packages/data's ENTRY_MEDICATION_NAMESPACE: a link's id comes from its entry and medication, in that order. */
+export const ENTRY_MEDICATION_NAMESPACE = "5589c047-d3e0-4172-ba52-2f9e0cd2405f";
+export const entryMedicationId = (entryId, medicationId) =>
+  uuidV5(`${entryId.toLowerCase()}:${medicationId.toLowerCase()}`, ENTRY_MEDICATION_NAMESPACE);
+
 /** packages/data's SYMPTOM_TYPE_NAMESPACE: a catalog row's id comes from its group and folded name. */
 export const SYMPTOM_TYPE_NAMESPACE = "b4e7c2d9-6a13-4f58-9c0e-2d8a5f1b7e36";
 /** packages/data's `symptomKey`: case and spaces folded. */
@@ -122,6 +127,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
   const condition = randomUUID();
   const todo = randomUUID();
   const event = randomUUID();
+  const paper = randomUUID();
   const series = randomUUID();
   return {
     tag,
@@ -155,6 +161,8 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       groupRole: groupRoleId(groupId, matrixRoleName(tag)),
       seriesRole: seriesRoleId(series, "driver", null),
       entryEvent: entryEventId(entry, event),
+      paper,
+      entryMedication: entryMedicationId(paper, medication),
     },
   };
 };
@@ -587,6 +595,19 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // The matrix paper names the matrix medication (its writer writes the paper first).
+  device(
+    "timeline_entry_medication",
+    (ctx) => ctx.ids.entryMedication,
+    (ctx) =>
+      insert("timeline_entry_medication", {
+        id: ctx.ids.entryMedication,
+        group_id: ctx.groupId,
+        entry_id: ctx.ids.paper,
+        medication_id: ctx.ids.medication,
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -615,20 +636,21 @@ export const cleanupSql = (ctx, recordedAt) =>
     `UPDATE provider SET deleted_at = now() WHERE deleted_at IS NULL AND group_id = '${ctx.groupId}' AND name = '${ctx.tag} matrix place'`,
     `DELETE FROM timeline_entry_todo WHERE id = '${ctx.ids.entryTodo}'`,
     `DELETE FROM timeline_entry_event WHERE id = '${ctx.ids.entryEvent}'`,
+    `DELETE FROM timeline_entry_medication WHERE id = '${ctx.ids.entryMedication}'`,
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,
     `DELETE FROM timeline_entry_need WHERE id = '${ctx.ids.entryNeed}'`,
     `DELETE FROM group_role WHERE id = '${ctx.ids.groupRole}'`,
     `DELETE FROM appointment_series_role WHERE id = '${ctx.ids.seriesRole}'`,
-    `DELETE FROM note_update WHERE document_id = '${ctx.ids.event}'`,
-    `DELETE FROM note_document WHERE id = '${ctx.ids.event}'`,
+    `DELETE FROM note_update WHERE document_id IN ('${ctx.ids.event}', '${ctx.ids.paper}')`,
+    `DELETE FROM note_document WHERE id IN ('${ctx.ids.event}', '${ctx.ids.paper}')`,
     `DELETE FROM medication_condition WHERE id = '${ctx.ids.medicationCondition}'`,
     `DELETE FROM condition_manager WHERE id = '${ctx.ids.conditionManager}'`,
     `DELETE FROM note_update WHERE document_id = '${ctx.ids.provider}'`,
     `DELETE FROM note_document WHERE id = '${ctx.ids.provider}'`,
-    // The note, the event, and the medication's "started" entry the service wrote with it.
-    `UPDATE timeline_entry SET deleted_at = now() WHERE deleted_at IS NULL AND (id IN ('${ctx.ids.entry}', '${ctx.ids.event}') OR details->>'medicationId' = '${ctx.ids.medication}' OR details->>'conditionId' = '${ctx.ids.condition}')`,
+    // The note, the event, the paper, and the medication's "started" entry the service wrote with it.
+    `UPDATE timeline_entry SET deleted_at = now() WHERE deleted_at IS NULL AND (id IN ('${ctx.ids.entry}', '${ctx.ids.event}', '${ctx.ids.paper}') OR details->>'medicationId' = '${ctx.ids.medication}' OR details->>'conditionId' = '${ctx.ids.condition}')`,
     ...[
       "provider",
       "medication",

@@ -16,6 +16,10 @@ describe("what an Undo of a medication's add says it left", () => {
     });
     expect(said([], ["Bedtime"])).toEqual({ key: "medTime", values: { name: "Bedtime" } });
     expect(said([], [], ["Refill"])).toEqual({ key: "tag", values: { name: "Refill" } });
+    expect(undoStays({ contacts: [], medTimes: [], tags: [], medications: ["Furosemide"] })).toEqual({
+      key: "medication",
+      values: { name: "Furosemide" },
+    });
   });
 
   it("names up to three, contacts first, and past three the first two and how many more", () => {

@@ -16,6 +16,7 @@ export default {
       conditionChange: "cambio de afección, {{time}}",
       nutrition: "nutrición, {{time}}",
       labResults: "resultados de laboratorio, {{time}}",
+      paperwork: "papeles médicos, {{time}}",
       conditionSince: "cambio de afección desde {{since}}",
     },
     open: {
@@ -29,6 +30,7 @@ export default {
       conditionChange: "Abrir el cambio de afección, {{time}}",
       nutrition: "Abrir la nutrición, {{time}}",
       labResults: "Abrir los resultados de laboratorio, {{time}}",
+      paperwork: "Abrir los papeles médicos, {{time}}",
       conditionSince: "Abrir el cambio de afección desde {{since}}",
     },
     edit: {
@@ -42,6 +44,7 @@ export default {
       conditionChange: "Editar el cambio de afección, {{time}}",
       nutrition: "Editar la nutrición, {{time}}",
       labResults: "Editar los resultados de laboratorio, {{time}}",
+      paperwork: "Editar los papeles médicos, {{time}}",
       conditionSince: "Editar el cambio de afección desde {{since}}",
     },
     actions: {
@@ -54,6 +57,7 @@ export default {
       conditionChange: "Acciones del cambio de afección, {{time}}",
       nutrition: "Acciones de la nutrición, {{time}}",
       labResults: "Acciones de los resultados de laboratorio, {{time}}",
+      paperwork: "Acciones de los papeles médicos, {{time}}",
       conditionSince: "Acciones del cambio de afección desde {{since}}",
     },
     empty: {

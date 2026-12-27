@@ -37,7 +37,7 @@ export type EntrySearchSource = {
   kind: string;
   title?: Text;
   body?: Text;
-  /** The kind's details, parsed (a symptom's name, a vital's readings, a lab report's results, a dose's medication and note). */
+  /** The kind's details, parsed (a symptom's name, a vital's readings, a lab report's results, a paper's summary, a dose's medication and note). */
   details?: Record<string, unknown> | null;
   place?: Text;
   deletedAt?: Text;
@@ -165,6 +165,8 @@ export const entrySearchDocument = (entry: EntrySearchSource): SearchDocument | 
       // A dose's note, or a medication change's stop note.
       str(details?.note),
       str(details?.stopNote),
+      // A paper's summary.
+      entry.kind === "paperwork" ? str(details?.summary) : null,
       entry.place,
       entry.authorName,
     ]),

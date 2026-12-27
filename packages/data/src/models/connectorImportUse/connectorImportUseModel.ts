@@ -25,6 +25,7 @@ import {
   recordTagSchema,
   scheduleHasPass,
   timelineEntryEventSchema,
+  timelineEntryMedicationSchema,
   timelineEntryMemberSchema,
   timelineEntryNeedSchema,
   timelineEntryProviderSchema,
@@ -127,6 +128,11 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       column: timelineEntryEventSchema.eventId,
       otherEnd: { column: timelineEntryEventSchema.entryId, table: timelineEntrySchema },
     },
+    timeline_entry_medication_entry_fk: {
+      as: "part",
+      column: timelineEntryMedicationSchema.entryId,
+      otherEnd: { column: timelineEntryMedicationSchema.medicationId, table: medicationSchema },
+    },
     timeline_entry_rescheduled_to_fk: { as: "name", column: timelineEntrySchema.rescheduledTo },
     group_role_entry_fk: {
       as: "ignored",
@@ -163,6 +169,12 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       otherEnd: { column: medicationConditionSchema.conditionId, table: recipientConditionSchema },
     },
     todo_medication_fk: { as: "name", column: todoSchema.medicationId },
+    // A live paper needs the medications it names: undo keeps the medication.
+    timeline_entry_medication_medication_fk: {
+      as: "partAndName",
+      column: timelineEntryMedicationSchema.medicationId,
+      otherEnd: { column: timelineEntryMedicationSchema.entryId, table: timelineEntrySchema },
+    },
   },
   provider: {
     note_document_provider_fk: { as: "document", column: noteDocumentSchema.providerId },

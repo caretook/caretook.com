@@ -123,6 +123,10 @@ export type LiveEntry = {
    * whether they were saved. `undo: false`: the caller records the save's Undo itself.
    */
   commitResults: (results: LabResult[], options?: { undo?: boolean; quiet?: boolean }) => Promise<boolean>;
+  /**
+   * A paper's summary (blank clears it): a draft is saved first. Resolves to whether it was saved.
+   */
+  commitSummary: (summary: string) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -735,6 +739,14 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return scoped({ action: "edit" }, { details }, options);
   };
 
+  const commitSummary = async (summary: string) => {
+    // As a report's values: a draft's first save has none, so it's written to the stored entry.
+    const stored = !isNew || (await save());
+    if (!stored) return false;
+    const text = summary.trim();
+    return scoped({ action: "edit" }, { details: text ? { summary: text } : null });
+  };
+
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);
   const uncancel = () => void uncancelEvent(getSync(), draft.id).then(reportWrite);
 
@@ -856,6 +868,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     changeSchedule,
     commitPlace,
     commitResults,
+    commitSummary,
     cancel,
     uncancel,
     back: backTo(!!live || !isNew, new Date(), deleted),

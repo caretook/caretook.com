@@ -40,7 +40,8 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  * or change's medication and what happened; a condition change's "Added
  * Type 2 diabetes" and its before → after lines; a deleted one's "Removed
  * medication changed" or "Removed condition changed"), its vital readings, who it was
- * with (linked providers), its people (the timeline's line), a dose's or stop's note, and its text, in that order. The first of those can share a line
+ * with (linked providers), its people (the timeline's line), a dose's or stop's note, a paper's summary
+ * (two lines in a row, as its text), and its text, in that order. The first of those can share a line
  * with `aside` (the card's live dot and time), and `underLead` is the line right
  * under it (a row's time in the entry's own zone); `footer` comes last. Rows clamp
  * the text to two lines (`clamp`, with "More"); cards show all of it, a
@@ -84,7 +85,7 @@ export function EntryBody({
 }) {
   const t = useText(entries);
   const words = useWords();
-  const { heading, severity, readings, body } = entrySummary(entry, units, words, search);
+  const { heading, severity, readings, summary, body } = entrySummary(entry, units, words, search);
   const medication = medicationEntryText(entry);
   const condition =
     entry.kind === "conditionChange" && isConditionChangeDetails(entry.details)
@@ -142,6 +143,12 @@ export function EntryBody({
         <Highlight text={medication.note} ranges={marks(medication.note)} />
       </p>
     ),
+    summary &&
+      (clamp ? (
+        <ClampedText key="summary" text={summary} ranges={marks(summary)} />
+      ) : (
+        <FullText key="summary" text={summary} ranges={marks(summary)} />
+      )),
     body &&
       (clamp ? (
         <ClampedText key="body" text={body} ranges={marks(body)} />

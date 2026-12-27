@@ -151,17 +151,17 @@ const mayTag = async (db: SyncDb, groupId: string, target: TagTarget, createdBy:
   canTagRecord((await groupFor(db, groupId))?.role, { target, createdBy }, db.userId);
 
 /**
- * Add a tag to the group's list (anyone who may log). A name the group
- * already has, in any case or spacing, returns that tag; a new one takes the
- * next free counter among every tag on the device (`nextTagId`), so a name
- * freed by a rename is used again under a new id, and a color no group tag on
- * the device has (`pickTagColor`), written locally so the server keeps it.
+ * `createTag`'s checks and rule, without writing: the tag the group already has under the name, in any case or
+ * spacing (`row` null), or a new one's row, for a caller that writes it in its own transaction. A new one takes
+ * the next free counter among every tag on the device (`nextTagId`), so a name freed by a rename is used again
+ * under a new id, and a color no group tag on the device has (`pickTagColor`), written locally so the server
+ * keeps it.
  */
-export const createTag = async (
+export const newTagRow = async (
   db: SyncDb,
   groupId: string,
   name: string,
-): Promise<{ ok: true; id: string; made: boolean } | Refusal> => {
+): Promise<{ ok: true; id: string; row: (typeof tags.$inferInsert & { id: string }) | null } | Refusal> => {
   const parsed = tagNameZSchema.safeParse(name);
   if (!parsed.success)
     return {
@@ -177,23 +177,41 @@ export const createTag = async (
   });
   const key = tagKey(parsed.data);
   const same = known.find((t) => t.name_key === key);
-  if (same) return { ok: true, id: same.id, made: false };
+  if (same) return { ok: true, id: same.id, row: null };
 
   const id = nextTagId(groupId, key, new Set(known.map((t) => t.id)));
   if (!id) return refuse("This group has too many tags with that name.");
   const now = nowTimestamp();
-  await db.drizzle.insert(tags).values({
+  return {
+    ok: true,
     id,
-    groupId,
-    name: parsed.data,
-    nameKey: key,
-    color: pickTagColor(known.map((t) => t.color)),
-    createdAt: now,
-    updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
-  });
-  return { ok: true, id, made: true };
+    row: {
+      id,
+      groupId,
+      name: parsed.data,
+      nameKey: key,
+      color: pickTagColor(known.map((t) => t.color)),
+      createdAt: now,
+      updatedAt: now,
+      createdBy: db.userId,
+      updatedBy: db.userId,
+    },
+  };
+};
+
+/**
+ * Add a tag to the group's list (anyone who may log). A name the group
+ * already has returns that tag; a new one is written as `newTagRow` makes it.
+ */
+export const createTag = async (
+  db: SyncDb,
+  groupId: string,
+  name: string,
+): Promise<{ ok: true; id: string; made: boolean } | Refusal> => {
+  const planned = await newTagRow(db, groupId, name);
+  if (!planned.ok) return planned;
+  if (planned.row) await db.drizzle.insert(tags).values(planned.row);
+  return { ok: true, id: planned.id, made: !!planned.row };
 };
 
 /** The row a link inserts (also for writers that tag inside their own transaction). */

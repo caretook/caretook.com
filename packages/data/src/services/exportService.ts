@@ -39,6 +39,7 @@ import {
   tagModel,
   timelineEntryMemberModel,
   timelineEntryEventModel,
+  timelineEntryMedicationModel,
   timelineEntryNeedModel,
   timelineEntryModel,
   timelineEntryProviderModel,
@@ -129,6 +130,9 @@ export const EXPORT_SPEC = {
     }),
     timelineEntryEventSchema: table(timelineEntryEventModel, {
       parents: { entryId: "timelineEntrySchema", eventId: "timelineEntrySchema" },
+    }),
+    timelineEntryMedicationSchema: table(timelineEntryMedicationModel, {
+      parents: { entryId: "timelineEntrySchema", medicationId: "medicationSchema" },
     }),
     timelineEntryMemberSchema: table(timelineEntryMemberModel, {
       parents: { entryId: "timelineEntrySchema" },

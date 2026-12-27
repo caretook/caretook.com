@@ -232,6 +232,10 @@ import * as timelineEntryEventModel from "./timelineEntryEvent";
 export { timelineEntryEventModel };
 export type * from "./timelineEntryEvent/types";
 
+import * as timelineEntryMedicationModel from "./timelineEntryMedication";
+export { timelineEntryMedicationModel };
+export type * from "./timelineEntryMedication/types";
+
 import * as providerPlaceModel from "./providerPlace";
 export { providerPlaceModel };
 export type * from "./providerPlace/types";

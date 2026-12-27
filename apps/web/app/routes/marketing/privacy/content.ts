@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-25",
+  lastUpdated: "2026-12-26",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -79,6 +79,7 @@ export const content = {
             "If you scan a label, a list or another page with our phone app, the reading happens on your phone. We keep no picture, and neither it nor the words read are sent to us: we get only what you then save. On an iPhone, Apple counts scans (how many, how long and how much text, never the words), only from people who agreed to share analytics with Apple and app makers. In the Android app the reading is done by Google's text and barcode readers. Google says they never send it the picture or the words read. They do send Google usage numbers: your phone's make and model, its Android version, our app's name and version, an identifier for that installation, and how the reader ran, such as speeds, sizes, error codes and which actions it took. On our website, if you fill in medications, contacts or lab results from a PDF, the PDF is read in your browser: we get neither the file nor its words, only what you then save.",
             "On an iPhone that has Apple's on-device model, a photo of a health device's screen (a blood pressure cuff, a pulse oximeter, a thermometer or a scale) is read by that model, on your phone. The photo is kept only until you save or cancel, and neither it nor the numbers are sent to Apple or to us: we get only the reading you then save.",
             "If you speak to Jot in our iPhone app, the listening happens on your phone. We keep no sound, and neither it nor the words heard are sent to us: we get only what you then save.",
+            "If you add a paper as Paperwork, such as discharge papers or a visit's summary, the PDF or photos you choose are kept as that entry's files once the entry is saved, like any document you add. Reading them to suggest medicines happens on your phone, or for a PDF on our website, in your browser. No AI service is used to read them, and what was read is sent to us only when you save it.",
             "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },

@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
-// What list_timeline's text says for vitals, symptoms and nutrition, through
+// What list_timeline's text says for vitals, symptoms, nutrition and paperwork, through
 // /mcp with real tokens. All data is fictional.
 
 describe("list_timeline text", { timeout: 60_000 }, () => {
-  it("has vitals' numbers in the member's units, symptoms' severity and what was eaten and drunk", async () => {
+  it("has vitals' numbers in the member's units, symptoms' severity, what was eaten and drunk, and a paper's title and summary", async () => {
     const owner = await createUser("owner");
     const viewer = await createUser("viewer");
     const { group } = await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
@@ -51,6 +51,11 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
     const unrated = await add("symptom", { name: "Nausea" });
     const food = await add("nutrition", { item: "food", portion: "half", energy: 300 }, { title: "Oatmeal" });
     const drink = await add("nutrition", { item: "drink", volume: 240 }, { title: "Apple juice" });
+    const paper = await add(
+      "paperwork",
+      { summary: "Home after two nights." },
+      { title: "Discharge papers" },
+    );
 
     const handler = mcpHandler();
     const linesFor = async (who: typeof owner) => {
@@ -70,6 +75,7 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
     expect(fahrenheit(unrated)).toBe("symptom Nausea");
     expect(fahrenheit(food)).toBe("nutrition Oatmeal: Ate half · 300 kcal");
     expect(fahrenheit(drink)).toBe("nutrition Apple juice: 240 mL");
+    expect(fahrenheit(paper)).toBe("paperwork Discharge papers: Home after two nights.");
 
     const celsius = await linesFor(viewer);
     expect(celsius(vital)).toBe("vital BP 128/82 mmHg, Temp 37 °C");

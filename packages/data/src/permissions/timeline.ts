@@ -111,4 +111,16 @@ export const TIMELINE_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: groupEntry(WRITERS),
   },
+
+  // Which medications a paper names. Any member reads; writers link and
+  // unlink (a hard delete); nothing changes a row. Write through
+  // entryMedicationService, which checks both ends and the entry's kind.
+  timelineEntryMedicationSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
 } as const satisfies PartialPermissions;

@@ -20,6 +20,8 @@ export type ReviewRow<Key extends string = string> = {
   byField?: boolean;
   /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
   under?: true;
+  /** Its line is no plain current order (`ScanRow.told`): it changes no entry the group has. */
+  told?: true;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;
@@ -135,7 +137,7 @@ export function reviewRows<Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
   const page = found.map(({ reading }) => reading);
-  const rows = found.map(({ reading, source, doubt, byField, why, from }, id): ReviewRow<Key> => ({
+  const rows = found.map(({ reading, source, doubt, byField, why, from, told }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
     unsure: reading.unsure,
@@ -143,6 +145,7 @@ export function reviewRows<Key extends string>(
     ...(from && { from }),
     doubt: doubt ?? null,
     ...(byField && { byField }),
+    ...(told && { told }),
     ...(why && doubt && doubt !== "page" && { under: true as const }),
     here: rules.isHere(reading.values, page),
     twice: false,
@@ -253,7 +256,9 @@ export function editRow<Key extends string>(
     const values = { ...row.values };
     if (value) values[key] = value;
     else delete values[key];
-    const now = { ...row, values, ...answered(row, key), edited: true };
+    // What the person typed is their own word, whatever the printed line was.
+    const { told: _, ...own } = row;
+    const now = { ...own, values, ...answered(row, key), edited: true };
     const after = rules.edited?.(values, key);
     if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;
     return {

@@ -185,7 +185,7 @@ const searchEntries = async (
 
   // The entry's own text and its document's are parsed on write (the
   // `search_vector` columns, migration "search"); the rest is parsed here, once
-  // per medication, linked entry, author, vital and lab results entry, never per text row.
+  // per medication, linked entry, author, vital, lab results and paperwork entry, never per text row.
   const res = await dbMayFail(
     () =>
       txOrDb(ctx.tx).execute<HitRow>(sql`
@@ -228,6 +228,9 @@ const searchEntries = async (
             || CASE WHEN ${t.kind} = 'labResults'
                  THEN setweight(to_tsvector('english', immutable_unaccent(coalesce(${labNames}, ''))), 'A')
                  ELSE ''::tsvector END
+            || CASE WHEN ${t.kind} = 'paperwork'
+                 THEN setweight(to_tsvector('english', immutable_unaccent(coalesce(${details}->>'summary', ''))), 'B')
+                 ELSE ''::tsvector END
             || CASE WHEN ${t.kind} = 'conditionChange'
                  THEN setweight(to_tsvector('english', immutable_unaccent(concat_ws(E'\n',
                    ${details}->>'conditionName', ${details}->'before'->>'name'))), 'A')
@@ -249,7 +252,8 @@ const searchEntries = async (
             CASE WHEN page.kind = 'labResults' THEN (SELECT string_agg(r.value->>'name', ', ')
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'results') = 'array'
                 THEN page.details->'results' END) AS r(value)) END AS labs,
-            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', ${placeInSnippet ? sql`page.place` : sql`NULL`})
+            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote',
+              CASE WHEN page.kind = 'paperwork' THEN page.details->>'summary' END, ${placeInSnippet ? sql`page.place` : sql`NULL`})
               AS text
           FROM page
         )
