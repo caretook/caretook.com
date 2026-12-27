@@ -132,6 +132,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const tips = jotMode(useLanguage()) === "parse";
   // It opens with the tips shut, whatever they were as it closed.
   const [was, setWas] = useState(shown);
+  // Which opening this is: each has a box of its own, also one that comes while the last box is still fading out.
+  const [opening, setOpening] = useState(0);
   // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
   // with no outside to tap, a slip can't close it in the middle of ten scans.
   const devices = useDisplaysWaiting(displaysKey(group.id, group.userId));
@@ -141,6 +143,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     setWas(shown);
     if (shown) {
       ask.reset();
+      setOpening((n) => n + 1);
       setFull(holds);
       if (failed) retry();
     }
@@ -193,6 +196,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       >
         {part && reads ? (
           <part.QuickEntryBox
+            key={opening}
             groupId={group.id}
             units={units}
             fieldRef={field}

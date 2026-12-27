@@ -267,6 +267,25 @@ test("a list whose box failed is still there after the group's layout has gone a
   await expect.element(field()).toHaveValue(LIST);
 });
 
+test("Jot opened again while it is fading out is a new line, with the focus", async () => {
+  await openPage();
+  await tapJot();
+  asks[0]!.come();
+  await expect.poll(boxIsHere).toBe(true);
+  await userEvent.type(field(), "bp 120/80");
+  const panel = field().element().closest<HTMLElement>("[role=dialog]")!;
+  document.documentElement.style.setProperty("--motion-exit", "1500ms");
+  // As Done does: closed at once, the window fading after.
+  closeQuickEntry();
+  await Promise.resolve();
+  await tapJot();
+  // The same window: it never left.
+  expect(panel.isConnected).toBe(true);
+  await expect.element(field()).toHaveValue("");
+  expect(document.activeElement).toBe(field().element());
+  await expect.poll(abandons).toBe(1);
+});
+
 test("signing out drops a line the box never had, also as the sheet closes after", async () => {
   await openPage();
   await tapJot();
