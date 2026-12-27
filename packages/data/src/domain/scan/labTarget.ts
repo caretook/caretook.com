@@ -6,9 +6,9 @@ import { readLabReport } from "./labRules";
 /** One value as a report prints it, every field its printed text: what the review shows and the form reads. */
 export type ScannedLabValue = Partial<Record<LabKey, string>>;
 
-/** How much a text is a lab report: its rows that name a test and give its value. */
+/** How much a text is a lab report: its rows that name a test and give its value, a line only offered as one aside. */
 export const weighLabs = (rows: readonly ScanRow<LabKey>[]) =>
-  rows.filter(({ reading: { values } }) => values.name && values.result).length;
+  rows.filter(({ doubt, reading: { values } }) => doubt !== "missed" && values.name && values.result).length;
 
 /**
  * A printed or pasted lab report as a scan's target: a value a row, as printed. Nothing is read of the
