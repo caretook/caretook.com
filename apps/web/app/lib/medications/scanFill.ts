@@ -1,4 +1,4 @@
-import type { ScannedMedication } from "@caretook/data/domain";
+import type { ProposedSchedule, ScannedMedication } from "@caretook/data/domain";
 import type { MedicationSchedule, MedicationType } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ProviderRole } from "./medicationProviders";
@@ -38,6 +38,7 @@ export type ScanFill = { [Key in TextField]?: Filled<string> } & {
   nameRead?: ScannedMedication["nameRead"];
   type?: Filled<MedicationType>;
   /** `proposed`: from the directions; else "unknown". */
+  /** `doubt`: only near what the directions say. */
   /** `follows`: how many times it has followed the person's own words in the directions since. */
   schedule?: Filled<MedicationSchedule> & { proposed: boolean; follows?: number };
   prescriber?: Filled<SuggestedProvider>;
@@ -154,6 +155,7 @@ export function fillFromScan({
       value: scan.schedule ?? { type: "unknown" },
       proposed: scan.schedule !== null,
       scan: turn,
+      ...(scan.scheduleNear && { doubt: true }),
     };
   return fill;
 }
@@ -164,15 +166,21 @@ const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) =>
 
 /**
  * The fill once the person has changed the directions a scan filled: the schedule that came with them follows, to
- * what the words say now, or to none known where they say none. Asked only while the schedule is still the scan's.
+ * what the words say now (in doubt where it is only near that), or to none known where they say none. Asked only while the schedule is still the scan's.
  */
-export function followDirections(fill: ScanFill, says: MedicationSchedule | null): ScanFill {
+export function followDirections(fill: ScanFill, says: ProposedSchedule | null): ScanFill {
   const { schedule } = fill;
-  const value = says ?? { type: "unknown" };
-  if (!schedule || sameSchedule(schedule.value, value)) return fill;
+  const value = says?.schedule ?? { type: "unknown" };
+  if (!schedule || (sameSchedule(schedule.value, value) && !!schedule.doubt === !!says?.near)) return fill;
   return {
     ...fill,
-    schedule: { value, proposed: says !== null, scan: schedule.scan, follows: (schedule.follows ?? 0) + 1 },
+    schedule: {
+      value,
+      proposed: says !== null,
+      scan: schedule.scan,
+      follows: (schedule.follows ?? 0) + 1,
+      ...(says?.near && { doubt: true }),
+    },
   };
 }
 

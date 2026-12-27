@@ -65,7 +65,7 @@ export function useCopyLink(path: string) {
                 />
               )}
             </Field>
-            <div className="modal-action">
+            <div className="modal-action flex-wrap">
               <Button onClick={() => setOutcome(null)}>{t("copyLink.done")}</Button>
             </div>
           </div>
