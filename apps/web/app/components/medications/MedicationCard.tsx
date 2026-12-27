@@ -100,8 +100,9 @@ export function MedicationCard({
             {label}
           </p>
         )}
-        <div className="flex items-start gap-2">
-          <p className="flex min-w-0 flex-1 items-start justify-between gap-2">
+        {/* The actions go under a name whose longest word has no room beside them: a word isn't broken for them. */}
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+          <p className="flex max-w-full min-w-min flex-1 items-start justify-between gap-2">
             {removed ? (
               <span className={nameClass} data-medication-name>
                 {t("card.removed")}
@@ -133,7 +134,7 @@ export function MedicationCard({
             {!removed && badge}
           </p>
           {!removed && actions && (
-            <div className="relative z-10 flex shrink-0 items-center gap-1" data-card-actions="">
+            <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1" data-card-actions="">
               {actions}
             </div>
           )}
