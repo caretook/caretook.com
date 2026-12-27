@@ -6,6 +6,15 @@
 /** The installed app (opened from the home screen), which has no browser bar of its own. */
 export const STANDALONE_QUERY = "(display-mode: standalone)";
 
+/**
+ * Whether this is the installed app: the native build (its web view says display-mode browser), or the website
+ * opened from the home screen (`navigator.standalone` is Safari's own word for it).
+ */
+export const inInstalledApp = () =>
+  import.meta.env.BUILD_TARGET === "native" ||
+  window.matchMedia(STANDALONE_QUERY).matches ||
+  (navigator as { standalone?: boolean }).standalone === true;
+
 /** Chrome's `beforeinstallprompt` event, which TypeScript's DOM types don't have. */
 export type InstallPromptEvent = Event & {
   prompt(): Promise<unknown>;
