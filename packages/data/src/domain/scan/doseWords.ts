@@ -50,7 +50,7 @@ const NUMBERED = [
   "(?<=(?:pain|dolor) )[4-8] ?(?:-|to|a) ?(?:10|[6-9])(?=\\W*$|[,;.])",
   "(?<=(?:pain|dolor) )(?:score|level) (?:of )?(?:10|\\d) ?(?:-|to) ?(?:10|\\d)(?: ?\\/ ?10)?(?![\\d/])",
   "(?<![\\d/.])\\d{1,2} ?\\/ ?(?:day|dia)(?![\\p{L}])",
-  "(?<=(?:daily|every day|each day) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
+  "(?<=(?:daily|nightly|every day|each day|every (?:morning|evening|night)) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
 ];
 /** A count said again in letters: "4 (four) times", "1 (one) tablet". */
 const AGAIN =
@@ -80,7 +80,7 @@ const SHORT = new Set(
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +
     "carb carbs drowsiness cause drive driving refrigerate apart separate shakes irritation both alternate nostrils cheek " +
-    "gum chewed swallowed whole crushed liquids"
+    "gum chewed swallowed whole crushed liquids plain cool tap"
   ).split(" "),
 );
 const FORMS = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");

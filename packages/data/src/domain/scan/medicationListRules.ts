@@ -423,8 +423,20 @@ const CAUTION = new RegExp(`^\\W*(?:${HANDLING_CAUTION})\\W*$`, "i");
 const SUPPLY_ONLY =
   /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento|(?:discard|use)\s+(?:after|by|before)|desechar\s+despu[eé]s\s+del?)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
 /** A caution not to share them, and not a word more: "Not for another person" says nothing of a row, or of whose. */
-const NOT_TO_SHARE =
-  /^\W*(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?))\s+(?:(?:use|by|with|to|any|this|these|it|them|the|your|medicines?|medications?|meds|pills|a|con|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?)\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])(?:\s+(?:to use|use|this|these|it|them|the|your|medicines?|medications?|meds|pills|list|estas?|estos?|sus?|medicinas?|medicamentos?|pastillas?))*\W*$/iu;
+const NOT_TO_SHARE = (() => {
+  const them =
+    "(?:this|these|it|them|(?:(?:this|these|the|your|any)\\s+)?(?:medicines?|medications?|meds|pills))";
+  const other = "(?:another|any\\s+other|other)\\s+(?:person|people|patients?)";
+  const never = "(?:please\\s+)?(?:never|do\\s+not|don['’]?t)";
+  const estos = "(?:(?:est[ao]s?|l[ao]s|sus?)\\s+)?(?:medicinas?|medicamentos?|pastillas?)";
+  const otra = "otr[oa]s?\\s+(?:personas?|pacientes?)";
+  return new RegExp(
+    `^\\W*(?:${never}\\s+(?:give|lend)\\s+${other}\\s+${them}|${never}\\s+(?:give|share|lend)\\s+(?:${them}\\s+)?(?:to|with)\\s+${other}|` +
+      `not\\s+(?:meant\\s+)?for\\s+(?:use\\s+by\\s+)?${other}|not\\s+to\\s+be\\s+(?:used\\s+by|shared\\s+with|given\\s+to)\\s+${other}|` +
+      `no\\s+(?:l[oa]s?\\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?)\\s+(?:${estos}\\s+)?(?:a|con)\\s+${otra})\\W*$`,
+    "iu",
+  );
+})();
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;

@@ -298,6 +298,10 @@ describe("a caution not to share them", () => {
     "Do not use, another patient's list",
     "For another person",
     "Not for him but another person",
+    "Not for use different patient",
+    "Not for your use another patient",
+    "Do not give meds different patient list",
+    "No dar otro paciente",
     "No dar es de otra persona",
   ])("%j still holds it", (line) => {
     const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
