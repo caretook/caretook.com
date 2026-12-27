@@ -61,4 +61,18 @@ describe("the last gate on a live scan's directions", () => {
       expect(asks(text, look(text))).toBe(true);
     },
   );
+
+  it.each([
+    ["GIVE 75 ML TWICE DAILY", "GIVE 7 5 ML TWICE DAILY"],
+    ["GIVE 25 ML TWICE DAILY", "GIVE 2.5 ML TWICE DAILY"],
+    ["GIVE TWO PUFFS EVERY NIGHT", "GIVE TEN PUFFS EVERY NIGHT"],
+  ])("asks where another look showed another number in its place: %s, %s", (text, other) => {
+    expect(asks(text, look(text), look(other))).toBe(true);
+    expect(asks(text, look(text), look(text, "QTY: 30"))).toBe(false);
+  });
+
+  it("takes a number the edge of view cut for no other one", () => {
+    const cut = [box("CHEW 1 TABLET EVERY 1", 0, 0, { cutRight: true })];
+    expect(asks("CHEW 1 TABLET EVERY 12 HOURS", look("CHEW 1 TABLET EVERY 12 HOURS"), cut)).toBe(false);
+  });
 });

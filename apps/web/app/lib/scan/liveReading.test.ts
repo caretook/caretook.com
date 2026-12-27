@@ -438,7 +438,8 @@ describe("a second bottle in view while the first is read", () => {
   it("asks on until one view reads the value beside the first one's name, not once the first is back", () => {
     expect(asked([FRONT, 8], [SECOND, 2], [FRONT, 20])).toEqual(TAKEN);
     expect(asked([FRONT, 8], [SECOND, 2], [FRONT, 20], [BACK, 20])).toEqual(TAKEN);
-    expect(asked([FRONT, 8], [SECOND, 2], [[...FRONT, ...BACK], 20])).toEqual([]);
+    // Only the directions ask on: a look showed another number in them, and whose it was is no proof enough for a dose.
+    expect(asked([FRONT, 8], [SECOND, 2], [[...FRONT, ...BACK], 20])).toEqual(["directions"]);
   });
 
   it("takes a first look that misread two marks for no record of its own", () => {

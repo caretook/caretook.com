@@ -181,6 +181,10 @@ export const en: ScanWords = {
   way: ["by"],
   notWay:
     "for by with at and then until every in on as to daily twice once mon tue wed thu fri sat sun".split(" "),
+  howMany: (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen " +
+    "nineteen twenty thirty forty sixty half quarter third"
+  ).split(" "),
   whenWords: (
     "once twice time times daily day days every everyday everynight each other morning mornings noon afternoon " +
     "evening evenings night nights nightly bedtime hour hours hrs minute minutes week weeks weekly month months monthly " +

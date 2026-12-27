@@ -152,6 +152,8 @@ export type ScanWords = {
   notWay: Words;
   /** The words that say when, how often, how long or on what condition: one more is another dose. */
   whenWords: Words;
+  /** The words for numbers, folded: another one is another dose. */
+  howMany: Words;
   /** When or how long, at a row's start: the directions carry on. */
   carriesOn: Words;
   /** "For", before what it is for. */

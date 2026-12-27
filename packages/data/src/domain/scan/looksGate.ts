@@ -14,6 +14,8 @@ export type GateRules = {
   partOf(row: string): string;
   /** Whether a word says when, how often, how long or on what condition. */
   saysWhen(word: string): boolean;
+  /** Whether a word says a number: "two", "half". */
+  saysHowMany(word: string): boolean;
   /** Whether the way a dose is given is missing from the middle: "GIVE 2 PUFFS BY EVERY NIGHT". */
   lacksWay(text: string): boolean;
 };
@@ -54,8 +56,8 @@ const alike = (said: string, word: string) => {
   return slips && lettersApart(said, word, slips) <= slips ? 1 : -2;
 };
 
-/** Whether the words hold every one of the text's, in order, whatever stands between. */
-const holdsAll = (said: readonly string[], text: readonly string[]) => {
+/** Each word's place in the text, in order, null for one that is none of it. */
+const placesIn = (said: readonly string[], text: readonly string[]) => {
   const [n, m] = [said.length, text.length];
   const score = Array.from({ length: n + 1 }, (_, i) => new Array<number>(m + 1).fill(-i));
   for (let i = 1; i <= n; i++)
@@ -67,16 +69,13 @@ const holdsAll = (said: readonly string[], text: readonly string[]) => {
       );
   let [i, j] = [n, m];
   for (let k = 0; k <= m; k++) if (score[n]![k]! > score[n]![j]!) j = k;
-  let found = 0;
+  const at = new Array<number | null>(n).fill(null);
   while (i > 0 && j > 0) {
-    if (score[i]![j]! === score[i - 1]![j - 1]! + alike(said[i - 1]!, text[j - 1]!)) {
-      if (same(said[i - 1]!, text[j - 1]!)) found++;
-      i--;
-      j--;
-    } else if (score[i]![j]! === score[i - 1]![j]! - 1) i--;
+    if (score[i]![j]! === score[i - 1]![j - 1]! + alike(said[i - 1]!, text[j - 1]!)) at[--i] = --j;
+    else if (score[i]![j]! === score[i - 1]![j]! - 1) i--;
     else j--;
   }
-  return found === m;
+  return at.map((k, one) => (k !== null && same(said[one]!, text[k]!) ? k : null));
 };
 
 const middle = ({ box }: Row) => box.y + box.height / 2;
@@ -97,6 +96,24 @@ const isNear = (a: Row, b: Row) => {
   return Math.abs(middle(a) - middle(b)) <= NEXT_ROW * high && low >= LEAST_ALIKE * high;
 };
 
+/** Whether a row shows another amount where the text has one, beside a word they share: "GIVE 7 5 ML" for "GIVE 75 ML". */
+const showsOther = (row: Row, said: readonly string[], words: readonly string[], rules: GateRules) => {
+  const at = placesIn(said, words);
+  const isCut = (i: number) => (i === 0 && row.cutLeft) || (i === said.length - 1 && row.cutRight);
+  const isAmount = (word: string) => hasDigit(word) || rules.saysHowMany(word);
+  return said.some(
+    (one, i) =>
+      at[i] === null &&
+      !isCut(i) &&
+      isAmount(one) &&
+      [-1, 1].some((step) => {
+        const beside = at[i + step];
+        const there = beside == null ? undefined : words[beside - step];
+        return there !== undefined && isAmount(there) && !same(one, there);
+      }),
+  );
+};
+
 /** What one look says of a text: whether it showed the `whole` of it, and whether a row next to it says when, unread. */
 const lookAt = (look: readonly Row[], words: readonly string[], rules: GateRules) => {
   const has = (one: string) => words.some((word) => same(one, word));
@@ -111,20 +128,21 @@ const lookAt = (look: readonly Row[], words: readonly string[], rules: GateRules
   const lacks = rows.some(
     ({ row, said, isTheirs }) =>
       isTheirs &&
-      text.some((one) => one.row !== row && isNear(one.row, row)) &&
+      text.some((one) => isNear(one.row, row)) &&
       said.some((one, i) => {
         const isCut = (i === 0 && row.cutLeft) || (i === said.length - 1 && row.cutRight);
         const isPiece = isCut && words.some((word) => word.startsWith(one) || word.endsWith(one));
         return rules.saysWhen(one) && !has(one) && !isPiece;
       }),
   );
-  return {
-    whole: holdsAll(
+  const shown = new Set(
+    placesIn(
       rows.flatMap(({ said, shared }) => (shared ? said : [])),
       words,
     ),
-    lacks,
-  };
+  );
+  const isOther = text.some(({ row, said }) => showsOther(row, said, words, rules));
+  return { whole: words.every((_, k) => shown.has(k)), lacks: lacks || isOther };
 };
 
 export function looksGate(): LooksGate {

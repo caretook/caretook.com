@@ -152,6 +152,10 @@ export const es: ScanWords = {
   // Directions: where they end, and what puts them in doubt
   way: ["por"],
   notWay: "por para con cada hasta y luego en al diario diariamente".split(" "),
+  howMany: (
+    "un una uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis veinte treinta " +
+    "media medio cuarto cuarta tercio"
+  ).split(" "),
   whenWords: (
     "cada todos dia dias diario diarios diaria diarias diariamente vez veces hora horas minutos manana mananas tarde " +
     "tardes noche noches acostarse dormir semana semanas mes meses antes despues con sin durante hasta luego cuando si " +

@@ -2525,7 +2525,7 @@ const rulesOf = (W: ScanWords) => {
     return Object.fromEntries(filled.map(marked)) as Record<LabelField, Answer>;
   }
 
-  const WHEN_WORDS = new Set(W.whenWords);
+  const [WHEN_WORDS, HOW_MANY] = [new Set(W.whenWords), new Set(W.howMany)];
   const [WAYS, NOT_WAYS] = [new Set(W.way), new Set(W.notWay)];
   /** How long the bottle keeps, a printed line known whole, or cut at its end: "USE WITHIN 14 DAYS". */
   const KEEPS_FOR =
@@ -2556,6 +2556,7 @@ const rulesOf = (W: ScanWords) => {
         return plain && (plain + numbers) * 2 > before.length ? whole : part;
       },
       saysWhen: (word) => WHEN_WORDS.has(foldSearchText(word)),
+      saysHowMany: (word) => HOW_MANY.has(foldSearchText(word)),
       lacksWay(text) {
         const said = words(text).map((word) => foldSearchText(word));
         return said.some(
