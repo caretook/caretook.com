@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cutOf, findRow } from "./rowStrip";
+import { cutOf, findPieces, findRow } from "./rowStrip";
 
 // Which row of a still is the one a value was read from, and how much of the picture is cut for it. All words
 // here are made up.
@@ -35,5 +35,58 @@ describe("what is cut for a row", () => {
   test("a wide row is drawn smaller, in the same shape", () => {
     const cut = cutOf({ box: { x: 0, y: 0, width: 2960, height: 100 } });
     expect(cut).toMatchObject({ width: 1200, height: 56, tilt: 0 });
+  });
+});
+
+describe("a page's row, read as pieces side by side", () => {
+  /** A made-up report: four cells a row, 30 high and 45 apart, leaning by `tilt` about the picture's corner. */
+  const page = (rows: readonly string[][], tilt = 0) =>
+    rows.flatMap((cells, down) =>
+      cells.map((text, across) => {
+        const [width, height] = [text.length * 15, 30];
+        const [x, y] = [100 + across * 400 + width / 2, 200 + down * 45];
+        const at = {
+          x: x * Math.cos(tilt) - y * Math.sin(tilt),
+          y: x * Math.sin(tilt) + y * Math.cos(tilt),
+        };
+        return { text, tilt, box: { x: at.x - width / 2, y: at.y - height / 2, width, height } };
+      }),
+    );
+  const REPORT = [
+    ["Sodium", "139", "mmol/L", "135-145"],
+    ["Potassium", "4.1", "mmol/L", "3.5-5.1"],
+    ["Chloride", "102", "mmol/L", "98-107"],
+    ["Sodium, urine", "139", "mmol/L", "20-220"],
+  ];
+
+  test.each([0, 0.12, -0.12])("is cut as one, its neighbours' pieces left out, leaning by %f", (tilt) => {
+    const found = findPieces(page(REPORT, tilt), "Potassium 4.1 mmol/L 3.5-5.1")!;
+    const cut = cutOf(found);
+    expect(found.tilt).toBe(tilt);
+    // One row high, and as wide as from the first cell to the last.
+    expect(found.box.height).toBeCloseTo(30);
+    expect(found.box.width).toBeCloseTo(1200 + 7 * 15);
+    // Its middle, turned level again, is on the second row.
+    expect(cut.y * Math.cos(tilt) - cut.x * Math.sin(tilt)).toBeCloseTo(245);
+  });
+
+  test("is found where one line says it whole, a letter off in a long word", () => {
+    const lines = page([["Potassium 4.1 mmol/L"], ["Sodium 139 mmol/L"]]);
+    expect(findPieces(lines, "Potasslum 4.1 mmol/L")?.box.y).toBe(185);
+  });
+
+  test("takes the nearer of two columns' same words", () => {
+    const two = page([["Sodium", "139", "mmol/L", "Urea", "14", "mmol/L"]]);
+    const found = findPieces(two, "Sodium 139 mmol/L")!;
+    expect(found.box.x).toBeCloseTo(100);
+    expect(found.box.width).toBeCloseTo(800 + 6 * 15);
+  });
+
+  test("is none where two places say it alike, or its pieces say too little of it", () => {
+    const twice = page([...REPORT, ["Glucose", "95", "mg/dL"], ["Glucose", "95", "mg/dL"]]);
+    expect(findPieces(twice, "Glucose 95 mg/dL")).toBeNull();
+    // A number is never another number, and a unit alone is no row.
+    expect(findPieces(page(REPORT), "Magnesium 2.0 mmol/L")).toBeNull();
+    expect(findPieces([], "Sodium 139")).toBeNull();
   });
 });

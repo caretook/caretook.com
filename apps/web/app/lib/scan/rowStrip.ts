@@ -1,6 +1,6 @@
 import type { ScanBox, ScanLine } from "@caretook/data/domain";
 
-import { lettersApart } from "@caretook/data/domain";
+import { lettersApart, scanTokens } from "@caretook/data/domain";
 import { errorKind } from "./barcode";
 import { drawn } from "./displayPicture";
 
@@ -35,6 +35,106 @@ export function findRow(lines: readonly ScanLine[], row: string): (ScanLine & { 
   return best?.line ?? null;
 }
 
+type Placed = { box: ScanBox; tilt?: number };
+const middle = ({ box }: Placed) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+/** Where a point stands once the picture is turned back by `tilt`: how far along a row, and how far down. */
+const turned = ({ x, y }: { x: number; y: number }, tilt: number) => ({
+  along: x * Math.cos(tilt) + y * Math.sin(tilt),
+  down: y * Math.cos(tilt) - x * Math.sin(tilt),
+});
+
+/** A word this long may be a letter off; a shorter one, or a number, is another word then. */
+const LONG_WORD = 5;
+/** The pieces found say at least this much of the row's letters. */
+const MOST = 0.6;
+/** How far apart, in a piece's own height, two pieces of one row may stand once the lean is allowed for. */
+const LEVEL = 0.5;
+/** A line this many times as wide as it is high tells its lean well; the page leans there as the nearest of them do. */
+const TELLS_LEAN = 4;
+const NEAREST = 9;
+
+/** The words of `left` that these are, each once, with how many letters they say; null where one is not among them. */
+const takeWords = (words: readonly string[], left: readonly string[]) => {
+  const rest = [...left];
+  let letters = 0;
+  for (const word of words) {
+    let at = rest.indexOf(word);
+    let apart = 0;
+    if (at < 0 && word.length >= LONG_WORD && !/\p{N}/u.test(word)) {
+      at = rest.findIndex((one) => !/\p{N}/u.test(one) && lettersApart(word, one, 1) <= 1);
+      apart = 1;
+    }
+    if (at < 0) return null;
+    rest.splice(at, 1);
+    letters += word.length - apart;
+  }
+  return { rest, letters };
+};
+
+/**
+ * Where a page's row stands in its photo, as one box over the pieces side by side that together say it: a table's
+ * row is often read as several. Every word of a piece is the row's own, a letter off at most, so a neighbour's
+ * piece is never in it, and the pieces are level with one another by the page's lean there. Null where the pieces
+ * say too little of the row, or where two places say it equally well: a wrong strip is worse than none.
+ */
+export function findPieces(lines: readonly ScanLine[], row: string): { box: ScanBox; tilt: number } | null {
+  const said = scanTokens(row);
+  const all = said.join("").length;
+  if (all < 3) return null;
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const telling = placed.filter(({ box }) => box.width >= box.height * TELLS_LEAN);
+  const leanAt = (seed: Placed) => {
+    const far = (one: Placed) => Math.abs(middle(one).y - middle(seed).y);
+    const near = [...telling].sort((a, b) => far(a) - far(b)).slice(0, NEAREST);
+    const tilts = (near.length ? near : [seed]).map(({ tilt = 0 }) => tilt).sort((a, b) => a - b);
+    return tilts[Math.floor(tilts.length / 2)]!;
+  };
+  const pieces = placed.flatMap((line) => {
+    const words = scanTokens(line.text);
+    return words.length && takeWords(words, said) ? [{ line, words }] : [];
+  });
+  const groups = pieces.map((seed) => {
+    const tilt = leanAt(seed.line);
+    const at = turned(middle(seed.line), tilt);
+    const level = pieces
+      .map((piece) => ({ ...piece, at: turned(middle(piece.line), tilt) }))
+      .filter(
+        (one) =>
+          Math.abs(one.at.down - at.down) < LEVEL * Math.min(one.line.box.height, seed.line.box.height),
+      )
+      // The nearest first: of two columns' same unit, the row's own is taken.
+      .sort((a, b) => Math.abs(a.at.along - at.along) - Math.abs(b.at.along - at.along));
+    let left: readonly string[] = said;
+    let letters = 0;
+    const taken: typeof level = [];
+    for (const one of level) {
+      const took = takeWords(one.words, left);
+      if (!took) continue;
+      left = took.rest;
+      letters += took.letters;
+      taken.push(one);
+    }
+    const from = Math.min(...taken.map((one) => one.at.along - one.line.box.width / 2));
+    const to = Math.max(...taken.map((one) => one.at.along + one.line.box.width / 2));
+    const top = Math.min(...taken.map((one) => one.at.down - one.line.box.height / 2));
+    const foot = Math.max(...taken.map((one) => one.at.down + one.line.box.height / 2));
+    return { letters, taken: new Set(taken.map(({ line }) => line)), tilt, from, to, top, foot };
+  });
+  const [best, ...others] = groups
+    .filter(({ letters }) => letters >= all * MOST)
+    .sort((a, b) => b.letters - a.letters || a.to - a.from - (b.to - b.from));
+  if (!best) return null;
+  const elsewhere = others.some(
+    ({ letters, taken }) => letters === best.letters && [...taken].every((line) => !best.taken.has(line)),
+  );
+  if (elsewhere) return null;
+  const { tilt, from, to, top, foot } = best;
+  const [width, height] = [to - from, foot - top];
+  // The middle, turned back to where it lies in the picture.
+  const { along: x, down: y } = turned({ x: (from + to) / 2, y: (top + foot) / 2 }, -tilt);
+  return { box: { x: x - width / 2, y: y - height / 2, width, height }, tilt };
+}
+
 /** Where a row is cut: its middle in the picture, its lean, and the cut's own size in the picture's pixels. */
 export const cutOf = ({ box, tilt = 0 }: { box: ScanBox; tilt?: number }) => {
   const room = box.height * ROOM;
@@ -54,12 +154,14 @@ export const cutOf = ({ box, tilt = 0 }: { box: ScanBox; tilt?: number }) => {
  * The rows these fields were read from, each cut out of the picture and turned level. `rows`: by field, the
  * printed rows as they were read; the first that the picture shows is the one. A field whose row isn't in it has
  * none, and nothing here throws: the words are shown then. `read`: the phone's reading of this very picture, its
- * rows placed in the picture's own pixels as it stands upright, and not turned level.
+ * rows placed in the picture's own pixels as it stands upright, and not turned level. `find`: `findPieces` for a
+ * page's rows.
  */
 export async function cutRows(
   picture: Blob,
   rows: Partial<Record<string, readonly string[]>>,
   read: (picture: Blob) => Promise<readonly ScanLine[] | null>,
+  find: (lines: readonly ScanLine[], row: string) => { box: ScanBox; tilt?: number } | null = findRow,
 ): Promise<RowStrips> {
   const strips: RowStrips = {};
   try {
@@ -68,7 +170,7 @@ export async function cutRows(
     const image = await createImageBitmap(picture, { imageOrientation: "from-image" });
     try {
       for (const [field, printed = []] of Object.entries(rows)) {
-        const line = printed.map((row) => findRow(lines, row)).find((one) => one !== null);
+        const line = printed.map((row) => find(lines, row)).find((one) => one !== null);
         if (!line) continue;
         const cut = cutOf(line);
         strips[field] = drawn(cut, (context) => {
