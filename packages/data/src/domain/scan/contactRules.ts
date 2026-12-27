@@ -46,12 +46,21 @@ const set = (list: string) => new Set(list.split(" "));
 const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)(?![a-z])\.?\s*#?\s*(\d{1,6}))?`;
 const USUAL_DIGITS = String.raw`(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}`;
 /**
+ * A number with another country's code, or Mexico's old 01, before it: "+52 555 555 0100", "01 (555) 555-0100". Taken
+ * whole: without what stands before it, it is another number.
+ */
+const ABROAD = String.raw`(?<![\d/])\+(?!\s?1)\d{1,3}(?:[\s.-]?\(?\d{1,5}\)?){2,5}(?!\d)|(?<![\d/.-])0[14]\d?[\s.-]?\(?\d{2,3}\)?[\s.-]?\d{3,4}[\s.-]\d{4}(?!\d)`;
+/** Digits right before a number, under its label: a country's code, or more of the number ("Cel: 52 555 555 0100"). */
+const DIGITS_BEFORE =
+  /(?:^|[:：]|(?<!\p{L})(?:tel|cel|ph|phone|cell|telefono|teléfono|móvil|movil)\.?)\s*\(?\+?\d{2,3}\)?[\s.-]*$/iu;
+/**
  * A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. A slash
  * right against it is a date's or a fraction's, but where a whole number stands on its other side ("0100/555-…").
  */
 const USUAL_PHONE = new RegExp(
-  // ("P.555-555-0100": a letter's dot is no number's.)
-  String.raw`(?<![\d-])(?<!(?<![a-z])\.)(?<!(?<!\d{3}[\s.-]\d{4})\/)${USUAL_DIGITS}(?!\d|\/(?!${USUAL_DIGITS}(?!\d))\d)` +
+  String.raw`(?:${ABROAD}|` +
+    // ("P.555-555-0100": a letter's dot is no number's.)
+    String.raw`(?<![\d-])(?<!(?<![a-z])\.)(?<!(?<!\d{3}[\s.-]\d{4})\/)${USUAL_DIGITS}(?!\d|\/(?!${USUAL_DIGITS}(?!\d))\d))` +
     EXTENSION,
   "gi",
 );
@@ -97,7 +106,7 @@ const FAX_ALONE = new RegExp(String.raw`^\W*(?:${FAX_KIND}?${FAX}(?:\s*(?:${FAX_
 /** The words a phone number stands among, that say nothing else. */
 const PHONE_WORDS = set(
   "phone ph tel telephone voice v office main direct mobile cell cellular fax fx efax e facsimile telefax f p t o m c w h call " +
-    "appointments appointment appts scheduling number num no line front desk after hours toll free work or and " +
+    "text appointments appointment appts scheduling number num no line front desk after hours toll free work or and " +
     "telefono tel oficina cel celular movil numero y o citas",
 );
 
@@ -117,6 +126,8 @@ type Phone = {
   fax: boolean;
   /** A fax's word stands beside it, and whose it is can't be told: it may be the fax. */
   maybeFax?: true;
+  /** Digits in groups no phone we know has, read only for the label over them: "555 555-010". */
+  odd?: true;
   at: number;
   end: number;
   label?: string;
@@ -152,7 +163,15 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
       // A slash is no phone's mark where one is saved ("555/555-0100").
       const plain = digits.replace(/\//g, "-");
       const number = extension ? `${plain} x${extension}` : plain;
-      return [{ number, at: match.index, end: match.index + match[0].length }];
+      const whole = pattern === USUAL_PHONE || /^(?:1?\d{10})$/.test(digits.replace(/\D/g, ""));
+      return [
+        {
+          number,
+          at: match.index,
+          end: match.index + match[0].length,
+          ...(!whole && { odd: true as const }),
+        },
+      ];
     });
   const usual = found(USUAL_PHONE);
   const all = usual.length || !labelled ? usual : found(ANY_PHONE);
@@ -198,6 +217,8 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
     const unplaced =
       (FAX_SAID.test(lead) && !read[i - 1]?.fax) ||
       (FAX_SAID.test(text.slice(phone.end, all[i + 1]?.at)) && !read[i + 1]?.fax);
+    if (!phone.fax && DIGITS_BEFORE.test(text.slice(i ? all[i - 1]!.end : 0, phone.at)))
+      return { ...phone, odd: true };
     return !phone.fax && !both && unplaced ? { ...phone, maybeFax: true } : phone;
   });
 }
@@ -339,14 +360,17 @@ const UNIT = new RegExp(
 const isStreet = (text: string) => {
   const said = fold(text).trim();
   return (
-    /^(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\p{L}+\s+){1,3}(?:street|avenue|boulevard|road|drive|lane|way|court|place|parkway|circle|square|plaza)$/u.test(
+    /^(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\p{L}+\s+){1,3}(?:street|avenue|boulevard|road|drive|lane|way|court|place|parkway|circle|square|plaza)(?=$|,)/u.test(
       said,
     ) ||
     (/^\d{1,6}(?:-\d{1,6})?[a-z]?\s+(?:\p{L}|\d{1,3}(?:st|nd|rd|th)\s)/u.test(said) &&
       !COUNTS_TIME.test(said) &&
       (STREET_WORD.test(said) || (STREET_WORD_TOO.test(said) && !IN_SENTENCE.test(said)))) ||
     /^p\.?\s*o\.?\s*box\s*\d/.test(said) ||
+    // ("N48W16866 Lisbon Road": a county's grid.)
+    (/^[nsew]\d{1,3}\s?[nsew]\d{3,5}\s+\p{L}/u.test(said) && STREET_WORD.test(said)) ||
     /^(?:calle|avenida|ave?\.?|carretera|paseo|camino)\s+\p{L}.*\d/u.test(said) ||
+    /^\d{1,6}\s+(?:(?:[nsew]\.?|north|south|east|west)\s+)?main$/.test(said) ||
     // A rural route's box ("HC 01 Box 123"), a numbered road ("Highway 12 East").
     /^(?:hc|rr)\s*\d+,?\s+box\s+\d/.test(said) ||
     /^(?:highway|hwy|route|rte|(?:county|state) road)\s+\d+(?:\s+(?:north|south|east|west|[nsew]))?$/.test(
@@ -426,6 +450,10 @@ const isLabelWords = (said: string) =>
     .split(" ")
     .every((word) => PHONE_WORDS.has(word) || isFormLabel(word) || /^(?:\d{1,2}|hour)$/.test(word)) ||
   isFormLabel(said) ||
+  // Words for a further number that is theirs whatever the card is: no label the form suggests, and kept as printed.
+  /^(?:pager|beeper|home|back line|backline|answering service|secure line|provider line|on call|night|nights|for (?:an )?(?:appointments?|scheduling))$/.test(
+    said,
+  ) ||
   /^patients? (?:appointments?|line|scheduling|services?|registration|access|intake|support)(?: line| phone)?$/.test(
     said,
   );
@@ -446,7 +474,7 @@ const UNREAD_LABEL =
   /^(?:e ?mail|correo|correo electronico|website|web|web site|url|hours|office hours|horario|npi|license|lic|last visit|next visit|last seen|next appointment|since|languages?|idiomas?|accepting new patients|portal|gender|sex)$/;
 const DAYS = "mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom";
 const UNREAD = new RegExp(
-  String.raw`@|\bwww\.|\bhttps?:|${WEB_ENDING}|^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)s?\b(?!\s+(?!(?:${DAYS})|(?:to|thru|through|until|and|a|al|y|from|by|at|hours|only|open|closed|mornings?|afternoons?|evenings?|nights?|noon)\b)\p{L})(?!.*(?<!\d)\d{5}$).*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^accepting new patients|^by appointment(?: only)?$|^(?:open|closed|abierto|cerrado)(?:$|[\s:,-]+(?:(?:from |until |on )?\d|(?:on )?(?:${DAYS})|daily|week|by appointment|for lunch|de \d))|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$`,
+  String.raw`@|\bwww\.|\bhttps?:|${WEB_ENDING}|^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|lun(?:es)?|mar(?:tes)?|mie(?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|sab(?:ado)?|dom(?:ingo)?)s?\b(?!\s+(?!(?:${DAYS})|(?:to|thru|through|until|and|a|al|y|from|by|at|hours|only|open|closed|mornings?|afternoons?|evenings?|nights?|noon)\b)\p{L})(?!.*(?<!\d)\d{5}$).*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^lic(?:ense)?\b\.?\s*(?:no\b\.?|#)|^accepting new patients|^by appointment(?: only)?$|^(?:open|closed|abierto|cerrado)(?:$|[\s:,-]+(?:(?:from |until |on )?\d|(?:on )?(?:${DAYS})|daily|week|by appointment|for lunch|de \d))|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$`,
   "u",
 );
 
@@ -587,7 +615,7 @@ const NARROWER = set(
 /** What the jobs we know are about: "Discharge Planning Coordinator", "Office Manager". */
 const JOB_WORD = set(
   "diabetes wound nutrition discharge planning office life aging care case social patient program practice home health transition transitions " +
-    "referral referrals intake outreach service services",
+    "referral referrals intake outreach service services clinic pharmacy",
 );
 /** "Director of Admissions": the job stands first. */
 const JOB_OF = /^(?:\p{L}+ )?(?:director|manager|head|chief|president|coordinator|supervisor) of \p{L}/u;
@@ -703,7 +731,7 @@ const NOT_A_NAME = set(
     "list report reports visit visits appointment appointments team number numbers plan plans insurance portal " +
     "my your our preferred questions question hours phone fax address please call bring see note notes page date dates " +
     "discharge admission follow followup up after before next last today tomorrow " +
-    "near serving shield insurance printing printers formerly now across behind opposite adjacent beside inside affiliated affiliate",
+    "frames eyewear eyeglasses glasses onsite site near serving shield insurance printing printers formerly now across behind opposite adjacent beside inside affiliated affiliate",
 );
 const SMALL = set("of and the at for in on de del la las los y e el a &");
 const isCapital = (word: string) => /^[\p{Lu}\p{N}]/u.test(word);
@@ -728,7 +756,9 @@ function placeOf(text: string): Place | null {
   if (isStreet(plain) || isCity(plain) || /^\d/.test(plain)) return null;
   // ("Medical Assistant: Robin" is somebody and their job.)
   if (/[:：]/.test(plain) || (/\d/.test(plain) && UNREAD.test(fold(plain)))) return null;
-  if (!printed.every((word) => isCapital(word) || SMALL.has(fold(word)))) return null;
+  // (A shop's own number: "Walden Pharmacy #1042".)
+  if (!printed.every((word, i) => isCapital(word) || SMALL.has(fold(word)) || (i > 1 && /^#\d+$/.test(word))))
+    return null;
   if (said.some((word) => NOT_A_NAME.has(word)) || !said.some(isPlaceWord)) return null;
   // ("Clinic Scheduler", "Practice Owner": a job.)
   if (JOB_ENDING.has(said.at(-1)!)) return null;
@@ -766,6 +796,7 @@ const CREDENTIAL = set(
     "pmhcnsbc pnpbc pnpac pnppc nnpbc whnp whnpbc enpbc enpc aocn aocnp aocns ocn ccns cwcn cwocn cws cfcn chpn cchp " +
     "cctc rncob rncnic rncmnn rnclrn pccn tcrn scrn cgrn curn cvrnbc cphon cpon cohn cohns ccds faan faanp faha faen " +
     "nmd dnap cpht otd cota pta slpd msslp mtbc cdn lcpc acmrn rdh bcps bcop bcacp bcgp bcba aud atc ctrs cadc " +
+    "facfas facfaom ncc ccca faao abpp cssd lcdc ladc cadcii " +
     "medica medico enfermera enfermero",
 );
 /** Printed in capitals, but for the few that aren't: "Do" is a name, "DO" a degree. */
@@ -1006,18 +1037,117 @@ const isOffer = (name: string) => {
       (!REGION.has(word) && /(?:able|ible|ional|ized|ive|ative|ful)$/.test(word)),
   );
 };
-/** "Lakeside Primary Care", "Juniper Hollow Family Medicine": a name of its own before what only a practice is called. */
-const isProvenPractice = (name: string) => {
-  if (placeOf(name)) return !isPraise(name) && !isOffer(name) && !NO_WORKPLACE.test(words(name).join(" "));
-  const own =
-    /^(.+) (?:(?:primary|eye|skin|senior|home) care|family (?:medicine|practice|care|health))$/.exec(
-      words(name).join(" "),
-    )?.[1];
-  return (
-    !!own &&
-    own.split(" ").every((word) => !isTitleWord(word) && !NARROWER.has(word) && !SLOGAN_WORD.has(word)) &&
-    !/(?:ate|ing|ed|ive|ent)$/.test(own.split(" ")[0]!)
+/** Words places and practices are named after: land and water, trees and flowers, birds and beasts, saints. */
+const NAMING = set(
+  "lake lakes lakeshore river rivers riverbend riverwalk creek brook spring springs harbor harbour bay bayou ocean sea coast coastal shore " +
+    "shores beach island isle cove point cape bluff bluffs cliff cliffs canyon mesa valley hill hills hilltop mountain " +
+    "mountains mount summit peak peaks ridge meadow meadows meadowlark prairie plains fields forest woods woodland woodlands grove glen " +
+    "hollow heights park gardens orchard orchards vineyard farm farms ranch desert falls cascade rapids pond marsh " +
+    "landing crossing crossings crossroads bend fork forks mill mills rock rocks granite cobblestone sandy copper silver golden " +
+    "amber emerald maple maples oak oaks cedar cedars pine pines elm elms birch willow willows aspen spruce juniper sycamore magnolia " +
+    "dogwood cypress redwood sequoia hickory walnut chestnut tamarack alder laurel holly hazel hawthorn hawthorne linden poplar cottonwood " +
+    "mulberry palmetto evergreen fern ivy clover heather sage lavender lily rose violet daisy sunflower thistle bluebell marigold " +
+    "primrose aster lotus eagle hawk falcon robin lark heron dove swan raven wren cardinal bluebird sparrow osprey pelican " +
+    "finch quail kestrel fox bear wolf elk bison buffalo otter dolphin northern southern eastern western northwest northeast " +
+    "southwest southeast midtown downtown uptown village city metro heartland amity harmony concord cornerstone keystone gateway sunrise sunset horizon skyline lighthouse lantern atlantic pacific " +
+    "saint st san santa mercy providence trinity bethany bethel zion samaritan liberty heritage legacy pioneer " +
+    "colonial alabama alaska arizona arkansas california colorado connecticut delaware florida georgia hawaii idaho " +
+    "illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi " +
+    "missouri montana nebraska nevada ohio oklahoma oregon pennsylvania tennessee texas utah vermont virginia " +
+    "washington wisconsin wyoming carolina dakota sol luna rio lago monte valle cerro playa bosque roble encino pino cedro olivo flores",
+);
+/** How a town's or an estate's name ends: "Brookside", "Westfield", "Rosewood". */
+const NAMING_END =
+  /^(?!bedside|beside|inside|outside|alongside|gallstone|milestone|review|interview|overview|preview|afford|underwater)\p{L}{3,}(?:side|woods?|fields?|ville|brook|dale|ridge|bury|haven|crest|burg|mont|bridge|water|hurst|worth|stone|shore|town|view|ford|leaf|hill|hills|port)$/u;
+/** Words of a service, a sale or a promise that no other list has: never a practice's own name. */
+const NO_OWN = set(
+  "laser digital emergency shopping business professional visitor visitors office private duty bonded insured hands on site " +
+    "designer frames fillings crowns touch since starts here every moment because matters sessions hour hours solo " +
+    "affordable gentle modern total complete excellence outpatient inpatient ambulatory mobile online virtual support",
+);
+/** An insurer's name, a school's "Graduate of", a line of shops: near a practice's words, and no practice. */
+const NO_PRACTICE =
+  /\bdelta dental\b|\bblue (?:cross|shield)\b|\b(?:aetna|cigna|humana|metlife|united ?healthcare)\b|^(?:graduad|egresad|certificad|especializad)[oa]\b|^(?:graduate|alumn\p{L}+|trained|formerly|affiliated|serving|licensed|certified|accredited)\b|\b(?:trained|free|school|college)\b|\b(?:shopping|business|office|town|civic|convention|visitor|strip|retail) (?:center|centre|plaza|park|mall)\b/u;
+/** What only a practice is called, after its own name: "Family Medicine", "Primary Care". */
+const PRACTICE_END =
+  /(?:^| )(?:(?:primary|eye|skin|senior|home) care|family (?:medicine|practice|care|health))$/;
+/**
+ * The gate a practice's name passes to be shown as sure. It names what is right: a kind of place or of care, and a
+ * name of its own that something proves: a kind only a place has beside it ("Clinic", "Associates"), the words
+ * places are named after, or the card itself (`beside`: its town, its email or website, the person's own name).
+ * Capital words that nothing proves may be a service or a slogan ("Laser Dentistry"), and wait.
+ */
+const isProvenPractice = (name: string, beside: string) => {
+  const said = words(name);
+  const all = said.join(" ");
+  if (NO_WORKPLACE.test(all) || NO_PRACTICE.test(all)) return false;
+  const last = said.at(-1) ?? "";
+  const isCare = (word: string) =>
+    [SPECIALTY_PARTS, QUALIFIER, NARROWER, CARED_FOR].some((list) => list.has(word)) ||
+    FIELD_ENDING.test(word);
+  // ("Pediatric Associates", "Kidney Care Consultants": only a practice calls itself so.)
+  if (
+    /^(?:associates|partners|specialists|consultants)$/.test(last) &&
+    said.some((word) => isCare(word) || (isPlaceWord(word) && word !== "medical" && word !== last)) &&
+    !isPraise(name)
+  )
+    return true;
+  // ("The Neurology Center", "Family Foot & Ankle Clinic": a place by its last word, and nothing but care before it.)
+  if (
+    /^(?:center|centre|clinic|institute|hospital)$/.test(last) &&
+    said
+      .slice(0, -1)
+      .every((word) => (isCare(word) || SMALL.has(word)) && !NO_OWN.has(word) && !OFFERED.has(word)) &&
+    said.some((word) => SPECIALTY_PARTS.has(word) || NARROWER.has(word))
+  )
+    return true;
+  // "Three Rivers Heart & Vascular", "Pine Ridge Internal Medicine", "Women's Care of Alder County": what is cared
+  // for, with a name of its own (which has to prove itself: "Aquatic Therapy" is a service).
+  const field =
+    (isCare(last) && !TREATS.test(last)) ||
+    (TREATS.test(last) && isCare(said.at(-2) ?? "")) ||
+    /(?:^| )(?:care|therapy|center|medicine) of /.test(all);
+  if (!placeOf(name) && !PRACTICE_END.test(all) && !field) return false;
+  if (placeOf(name) && (isPraise(name) || isOffer(name))) return false;
+  const own: readonly string[] = said.filter(
+    (word) =>
+      word.length > 1 &&
+      !isPlaceWord(word) &&
+      !isTitleWord(word) &&
+      ![NARROWER, SLOGAN_WORD, OFFERED, CARED_FOR, SERVED, JOB_WORD, POST_WORD, NO_OWN].some((list) =>
+        list.has(word),
+      ) &&
+      !TREATS.test(word),
   );
+  const isNamed = (word: string) =>
+    NAMING.has(word) || NAMING_END.test(word) || (word.length > 3 && beside.includes(word));
+  if (said.some((word) => (own.includes(word) || REGION.has(word)) && isNamed(word))) return true;
+  // ("Sable Family Medicine": nothing but a practice has a word of its own before that.)
+  const before = /^(.+) (?:primary care|family (?:medicine|practice|care|health))$/
+    .exec(all)?.[1]
+    ?.split(" ");
+  if (before?.every((word) => own.includes(word)) && !/(?:ate|ing|ed|ive|ent|ful|.{3}able)$/.test(before[0]!))
+    return true;
+  if (!placeOf(name)) return false;
+  // "Children's Hospital of Example", "Kestner Skin Center": the noun is a place's, and what it is for is care.
+  // ("Clínica Dental Sonrisa", "Consultorio Arce": the kind first, and whatever it is called.)
+  if (/^(?:clinica|consultorio|centro (?:medico|dental|de salud)) \S/.test(all) && !isSpoken(name))
+    return true;
+  const noun =
+    said.some((word) => PLACE_NOUN.test(word) || PHARMACY_WORD.has(word)) ||
+    / dental arts(?: |$)/.test(` ${all}`) ||
+    // ("Franklin Home Health", "Baptist Hospice")
+    /(?:^| )(?:hospice|home health)(?: (?:agency|services|inc|llc))?$/.test(all);
+  const cares = said.some(
+    (word) =>
+      /^(?:clinics?|clinica|hospitals?|cancer|counseling|recovery|consejeria|(?:medic|pediatric|familiar|odontolog|oftalmolog).*)$/.test(
+        word,
+      ) ||
+      PHARMACY_WORD.has(word) ||
+      (isPlaceWord(word) && !PLACE_NOUN.test(word)) ||
+      [SPECIALTY_PARTS, QUALIFIER, NARROWER, CARED_FOR].some((list) => list.has(word)),
+  );
+  return noun && cares && own.some((word) => !/(?:able|ible|ional|ized|ive|ative|ful|ing|ed)$/.test(word));
 };
 /** An email whose first half holds a part of their name. */
 const isTheirEmail = (email: string, name = "") =>
@@ -1030,6 +1160,17 @@ const SHARED_MAILBOX =
 /** On a card an email is theirs: with their name, the practice's shared one, or one called as the practice is. */
 const isCardEmail = ({ email = "", name, placeName = "" }: Reading<ContactField>["values"]) => {
   const box = fold(email.split("@")[0]!);
+  const domain = fold(email.slice(email.indexOf("@")));
+  // (A word of care at a domain called as they are, or as the practice is: "smile@kapoorortho.example".)
+  const isCares = words(box).every(
+    (word) => SLOGAN_WORD.has(word) || CARED_FOR.has(word) || isPlaceWord(word) || SPECIALTY_PARTS.has(word),
+  );
+  const names = [
+    ...bareContactName(name ?? "").split(" "),
+    ...words(placeName).filter((word) => !isPlaceWord(word)),
+  ];
+  if (isCares && names.some((word) => word.length > 3 && !isTitleWord(word) && domain.includes(word)))
+    return true;
   return (
     isTheirEmail(email, name) ||
     SHARED_MAILBOX.test(box) ||
@@ -1082,9 +1223,56 @@ const isOthersJob = (said: string) => {
     );
   });
 };
+/** "Internal Medicine, Amity Health - Internal Medicine", "Social Worker, Department of Social Work": where, joined to what. */
+const isMoreThanWork = (said: string) =>
+  said
+    .split(", ")
+    .slice(1)
+    .some(
+      (part) =>
+        // ("Cardiology / Department of Cardiology" says it twice.)
+        (/^(?:department|dept|division) of /.test(words(part).join(" ")) &&
+          !words(part)
+            .slice(2)
+            .every((word) => words(said.split(", ")[0]!).includes(word))) ||
+        (!!kindNamed(part) &&
+          words(part).some(
+            (word) =>
+              !isPlaceWord(word) &&
+              !isTitleWord(word) &&
+              !NARROWER.has(word) &&
+              !JOB_WORD.has(word) &&
+              !JOB_ENDING.has(word) &&
+              !FIELD_ENDING.test(word),
+          )),
+    );
+/** "Medical Director, Family Medicine": a post at the office joined to what they do. */
+const isPostJoined = (said: string) => {
+  const parts = said.split(", ").map((part) => words(part).join(" "));
+  return (
+    parts.length > 1 &&
+    parts
+      .slice(0, -1)
+      .some(
+        (part) =>
+          JOB_OF.test(part) ||
+          /(?:^| )(?:director|directora|(?<!(?:case|care|nurse) )manager|gerente|chief|president|founder|owner|chair|chairman|supervisor|administrator|partner|lead|head|jef[ae])$/.test(
+            part,
+          ) ||
+          part.split(" ").some((word) => POST_WORD.has(word)),
+      )
+  );
+};
 /** Before a number: a licence's, a crisis line's, or somebody else's at the office (with their name: "Case manager" is a label). */
 const NOT_THEIRS =
   /(?<!\p{L})(?:lic(?:ense|encia)?|npi|dea|tax id|lifeline|hotline|crisis|suicide)(?!\p{L})|^(?=(?:\S+ ){2}).*(?<!\p{L})(?:secretary|assistant|manager|scheduler|coordinator)(?!\p{L})/u;
+/** Two streets are two places, whatever stands between them (a box at the post office is no second one). */
+const hasTwoPlaces = (address: readonly string[]) =>
+  address
+    .flatMap((line) => line.split(/\s*[•|;·]\s*|\s+(?:and|y)\s+/u))
+    .filter((line) => isStreet(line) && /\d/.test(line) && !/^p\.?\s*o\b/i.test(line)).length > 1 ||
+  // (One line may hold two, each with its town.)
+  (address.join("\n").match(new RegExp(HAS_TOWN, "gu")) ?? []).length > 1;
 /**
  * The last word on a person's row, whichever rule filled it: the values their own words don't prove. A rule may
  * fill a field on a guess; only what is positively known comes without a mark.
@@ -1097,11 +1285,16 @@ const unproven = (
   placeSaid: boolean,
   /** The same of the specialty. */
   specialtySaid: boolean,
+  /** The lines that may name the practice again: a card's all, folded. */
+  beside: string,
 ): ContactField[] => [
   ...(hasUnknownLetters(values.name ?? "") ? (["name"] as const) : []),
   ...(!specialtySaid &&
   values.specialty &&
-  (values.specialty.split(", ").some(isGuessedTitle) || isOthersJob(values.specialty))
+  (values.specialty.split(", ").some(isGuessedTitle) ||
+    isOthersJob(values.specialty) ||
+    isPostJoined(values.specialty) ||
+    isMoreThanWork(values.specialty))
     ? (["specialty"] as const)
     : []),
   ...(["phone", "phone2"] as const).filter((key) =>
@@ -1114,16 +1307,10 @@ const unproven = (
   ),
   ...(values.placeName &&
   (words(values.placeName).some((word) => POST_WORD.has(word)) ||
-    (!placeSaid && !isProvenPractice(values.placeName)))
+    (!placeSaid && !isProvenPractice(values.placeName, beside)))
     ? (["placeName"] as const)
     : []),
-  // Two streets are two places, whatever stands between them (a box at the post office is no second one).
-  ...(address
-    .flatMap((line) => line.split(/\s*[•|;·]\s*|\s+(?:and|y)\s+/u))
-    .filter((line) => isStreet(line) && /\d/.test(line) && !/^p\.?\s*o\b/i.test(line)).length > 1 ||
-  // (One line may hold two, each with its town.)
-  (address.join("\n").match(new RegExp(HAS_TOWN, "gu")) ?? []).length > 1 ||
-  address.some((line) => isGuessedStreet(line, address))
+  ...(hasTwoPlaces(address) || address.some((line) => isGuessedStreet(line, address))
     ? (["address"] as const)
     : []),
   // "Fax" on a line of its own, or "Tel/Fax" with one number: a number that has no word may be the fax's.
@@ -1137,6 +1324,10 @@ const unproven = (
 /** A line of what they are certified by. */
 const IS_CERTIFICATE =
   /^(?:diplomate|fellow|member|fellowship trained|board certified|certified by|american board)(?!\p{L})/u;
+/** What a card says beside its fields, word for word: no field of ours, and no cause for doubt. */
+const IS_ASIDE =
+  /^(?:(?:double )?board certified|(?:se )?habla(?:mos)? espanol|(?:hours )?by appointment(?: only)?|new patients welcome|walk ins welcome|telehealth (?:available|visits available))$/;
+const isAside = (text: string) => IS_ASIDE.test(words(text).join(" "));
 /** Whose the fax is, at the office: "Referral fax", "Medical records fax". */
 const FAX_OF =
   /^(?:(?:referrals?|medical|records|private|secure|confidential|billing|department|dept|clinical|patient|prescriptions?|rx|refills?) )+(?:e ?fax|fax)(?: (?:line|number|no))?$/;
@@ -1162,7 +1353,7 @@ const isAccounted = (text: string, values: Reading<ContactField>["values"]) => {
     if (isTaken(part) || emailOf(part) || FAX_ALONE.test(part)) return false;
     if (!phonesIn(part).length && UNREAD.test(fold(part))) return false;
     if (label && (UNREAD_LABEL.test(label.label) || isTaken(label.rest))) return false;
-    if (isPlainSlogan(part)) return false;
+    if (isPlainSlogan(part) || isAside(part)) return false;
     if (specialty && !/\d/.test(part) && IS_CERTIFICATE.test(fold(text).trim())) return false;
     const rest = words(withoutPhones(part, phones).replace(EMAIL, " ").replace(WEBSITE, " "));
     if (!rest.length) return false;
@@ -1990,12 +2181,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
 
     /** Only the numbers put `phone2` in doubt, so that a card's can be let go of once it is known for one. */
     const phone = (
-      { number, label, maybeFax }: Pick<Phone, "number" | "label" | "maybeFax">,
+      { number, label, maybeFax, odd }: Pick<Phone, "number" | "label" | "maybeFax" | "odd">,
       at: number,
       guess?: Guess,
     ) => {
       if (closed) return;
-      if (maybeFax) unsure = true;
+      if (maybeFax || odd) unsure = true;
       if (card) {
         if (!stranger || !numbers.length) numbers.push({ top: printedAt, number, label, guess });
         if (reachedAt < 0) reachedAt = at;
@@ -2385,6 +2576,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           return;
         }
       } else if (labelledPhone) return left(said);
+      if (card && !phones.length && isAside(line)) return;
       // (A town may start as a day does: "Marrow Falls, EX 00012".)
       if (UNREAD.test(fold(line)) && !isCity(line) && !isStreet(line)) return;
       if (
@@ -2452,7 +2644,16 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         const plain = line.replace(/[\s,;:–—-]+$/, "");
         if (before && values.specialty && isNameLine(line)) return void loose.push({ said: line, step });
         // (On a page of several it stays more of what they do: only a card prints its practice so.)
-        if (card && over && person && !values.placeName && reachedAt < 0 && isPracticeOf(plain, over))
+        // (Nor is a practice that proves itself, whatever the title over it: "Westfield Pediatrics" under "Nurse".)
+        if (
+          card &&
+          over &&
+          person &&
+          !values.placeName &&
+          reachedAt < 0 &&
+          (isPracticeOf(plain, over) ||
+            (isNameLine(plain) && !isDepartment(plain) && isProvenPractice(plain, "")))
+        )
           return worksAt(plain);
         // "Lakeside Primary Care" under "Family Medicine": more of what they do, or where. Shown with it, unsure.
         if (
@@ -2668,8 +2869,24 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
     if (vague) for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
     if (card && values.email && !isCardEmail(values)) unsureOf.add("email");
+    // What names a practice again: the person's own name, the address, and an email's or a website's words.
+    const besideIt = fold(
+      [
+        bareContactName(start.name),
+        ...address,
+        ...(card ? rows : entry).flatMap(({ text }) => [
+          ...(text.match(EMAIL) ?? []).map((one) => one.slice(one.indexOf("@"))),
+          ...(text.match(WEBSITE) ?? []),
+        ]),
+      ].join(" "),
+    );
     if (person)
-      for (const key of unproven(values, address, entry, placeSaid, specialtySaid)) unsureOf.add(key);
+      for (const key of unproven(values, address, entry, placeSaid, specialtySaid, besideIt))
+        unsureOf.add(key);
+
+    // Two addresses, and which one a number belongs to can't be told.
+    if (person && hasTwoPlaces(address))
+      for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
 
     // A name with nothing beside it may be one a page only mentions.
     const bare = !values.phone && !values.email && !values.address && !values.specialty && !values.placeName;
@@ -2865,6 +3082,30 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       else if (has("address") === 1 && has("phone") === 0) mark(at, ["address", "placeName"]);
     }
   }
+  // A street with no town, its town first in the row under it: read apart, and short.
+  if (!wholeCard)
+    order.forEach((row, i) => {
+      const { address } = row?.reading.values ?? {};
+      const next =
+        order
+          .slice(i + 1)
+          .find((one) => one !== null)
+          ?.reading.values.address?.split("\n")[0] ?? "";
+      if (address && !address.split("\n").some((line) => isCity(line) || HAS_TOWN.test(line)) && isCity(next))
+        mark(i, ["address"]);
+    });
+  // A second number under someone, where the one before them has none: that one's office line, as likely as theirs.
+  if (!wholeCard)
+    order.forEach((row, i) => {
+      const { phone, phone2 } = row?.reading.values ?? {};
+      const above = order
+        .slice(0, i)
+        .filter((one) => one !== null)
+        .at(-1);
+      if (!row || row.listed || !phone || !phone2 || !above || above.reading.values.phone) return;
+      if (rows.some((one) => holds(one, phone) && holds(one, phone2))) return;
+      mark(i, ["phone2"]);
+    });
   // Under the last contact of several stands the page's own number too ("After hours: 555-0199").
   const end = order.at(-1);
   const { phone: own, phone2: more } = end?.reading.values ?? {};

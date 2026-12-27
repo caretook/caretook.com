@@ -256,14 +256,21 @@ describe("a contact's lines", () => {
       expect(phone).toBe("555-555-0100");
       return [phone2, phone2Label, row!.doubt];
     };
-    // The practice's own kind, and the contact form's words in either language: surely theirs.
-    for (const label of ["Clinic", "Mostrador", "Noche", "Weekends", "24 hours"])
+    // The practice's own kind, the contact form's words in either language, a pager: surely theirs.
+    for (const label of [
+      "Clinic",
+      "Mostrador",
+      "Noche",
+      "Weekends",
+      "24 hours",
+      "Pager",
+      "Home",
+      "Back line",
+    ])
       for (const line of [`${label}: 555-555-0101`, `${label} 555-555-0101`])
         expect(second(line)).toEqual(["555-555-0101", label, undefined]);
     // A word nobody listed, or another kind of place's: kept, and the row waits.
     for (const label of [
-      "Pager",
-      "Home",
       "Voicemail",
       "Hospital",
       "Crisis line",
@@ -608,9 +615,9 @@ describe("a contact's lines", () => {
         "Faketown, EX 00001",
       ),
     );
-    // (Shown, and marked: "Robotic Surgery" under "Surgery" is written the same way and is no practice.)
+    // (Sure by the word places are named after: "Robotic Surgery" under "Surgery" has none, and is no practice.)
     expect(column).toMatchObject({
-      reading: { values: { placeName: "Maple Neurology" }, unsure: ["placeName"] },
+      reading: { values: { placeName: "Maple Neurology" }, unsure: [] },
     });
   });
 
@@ -726,10 +733,13 @@ describe("a contact's lines", () => {
       expect(row?.reading.values.placeName, name).toBe(name);
       expect(row?.doubt, name).toBeUndefined();
     }
-    // Under a specialty it doesn't repeat, it may be more of what they do: shown, and unsure.
-    expect(
-      rowsOf(typed("Mira Lark, MD", "Family Medicine", "Lakeside Primary Care", "555-555-0142"))[0]?.doubt,
-    ).toBe("unsure");
+    // Under a specialty it doesn't repeat too, where its name proves itself; else it may be more of what they do.
+    const under = (line: string) =>
+      rowsOf(typed("Mira Lark, MD", "Family Medicine", line, "555-555-0142"))[0]!;
+    expect(under("Lakeside Primary Care")).toMatchObject({
+      reading: { values: { specialty: "Family Medicine", placeName: "Lakeside Primary Care" }, unsure: [] },
+    });
+    expect(under("Better Primary Care").doubt).toBe("unsure");
   });
 
   it("reads a card's line that says several things between marks as those things", () => {
@@ -1828,9 +1838,9 @@ describe("a value that only looks sure", () => {
     expect(one("Mira Lark, MD", "Lakeside Family Medicine", P)).toMatchObject([
       { values: { placeName: "Lakeside Family Medicine" }, doubt: null },
     ]);
-    const [guessed] = rowsOf(typed("Mira Lark, MD", "Sunflower Pediatrics", P));
+    const [guessed] = rowsOf(typed("Mira Lark, MD", "Kestner Pediatrics", P));
     expect(guessed?.reading).toMatchObject({
-      values: { placeName: "Sunflower Pediatrics" },
+      values: { placeName: "Kestner Pediatrics" },
       unsure: ["placeName"],
     });
     for (const specialty of [
@@ -1878,9 +1888,11 @@ describe("a value that only looks sure", () => {
 
   it("asks about a practice on a list that a title no list has could be, and about a job or a membership", () => {
     const next = ["Paul Vale, MD", "Neurology", C];
-    const [first] = rowsOf(typed("Mira Lark, PA-C", "Physician Assistant", "Summit Orthopedics", P, ...next));
+    const [first] = rowsOf(
+      typed("Mira Lark, PA-C", "Physician Assistant", "Kestner Orthopedics", P, ...next),
+    );
     expect(first?.reading).toMatchObject({
-      values: { specialty: "Physician Assistant", placeName: "Summit Orthopedics" },
+      values: { specialty: "Physician Assistant", placeName: "Kestner Orthopedics" },
       unsure: ["placeName"],
     });
     expect(one("Mira Lark, DDS", "Practice Owner", P)[0]?.values.placeName).toBeUndefined();
@@ -2195,5 +2207,107 @@ describe("a value that only looks sure", () => {
       { values: { placeName: "Lark Heart Clinic", phone: P }, doubt: null },
       { values: { placeName: "Vale Neuro Center", phone: C }, doubt: null },
     ]);
+  });
+
+  it.each([
+    "Laser Dentistry",
+    "Emergency Dental Service",
+    "White Fillings & Dental Crowns",
+    "Digital Imaging",
+    "Dental Care With A Gentle Touch",
+    "Dental Excellence Since 1985",
+    "Better Health Starts Here",
+    "Post-Surgical Rehab",
+    "Hands On Rehab",
+    "Private Duty Home Care",
+    "Licensed & Bonded Home Care",
+    "Egresada Del Hospital Arce",
+    "Men's Sexual Health",
+    "Delta Dental Premier",
+    "Dove Shopping Center",
+    "On-Site Lab & Imaging",
+  ])("asks about a practice whose name nothing proves: %s", (line) => {
+    for (const lines of [
+      ["Mira Lark, MD", "Cardiology", line, P],
+      ["Mira Lark, MD", "Cardiology", P, line],
+    ])
+      expect(one(...lines)[0]?.doubt).toBe("unsure");
+  });
+
+  it.each([
+    "Maple Dentistry",
+    "Westfield Pediatrics",
+    "Three Rivers Heart & Vascular",
+    "Kestner Family Medicine",
+    "Kestner Cancer Center",
+    "Digestive Health Specialists",
+    "The Neurology Center",
+    "Women's Care of Cedar County",
+  ])("is sure of a practice with a name of its own, or a kind only a practice has: %s", (line) => {
+    expect(one("Mira Lark, MD", "Cardiology", line, P)).toMatchObject([
+      { values: { placeName: line, phone: P }, doubt: null },
+    ]);
+  });
+
+  it("is sure of a practice its own card names again: the town, the website, the person", () => {
+    for (const more of [["12 Oak Street", "Kestner, EX 00012"], ["www.kestnerdental.example"]])
+      expect(one("Mira Lark, DDS", "General Dentistry", "Kestner Dental", P, ...more)[0]?.doubt).toBeNull();
+    expect(one("Mira Kestner, DDS", "General Dentistry", "Kestner Dental", P)[0]?.doubt).toBeNull();
+    expect(one("Mira Lark, DDS", "General Dentistry", "Kestner Dental", P)[0]?.doubt).toBe("unsure");
+  });
+
+  it("keeps another country's code with its number, and asks about digits that may be one", () => {
+    for (const number of ["+52 555 555 0100", "+52 1 555 555 0100", "+34 555 555 010", "01 (555) 555-0100"])
+      for (const label of ["", "Tel. ", "Cel: "])
+        expect(one("Dra. Ana Pino", "Pediatra", `${label}${number}`)).toMatchObject([
+          { values: { phone: number }, doubt: null },
+        ]);
+    for (const line of ["Tel. 52 555 555 0100", "Tel: 555 555-010"])
+      expect(one("Dra. Ana Pino", "Pediatra", line)[0]?.doubt).toBe("unsure");
+  });
+
+  it("marks every number where two addresses stand on one card", () => {
+    const [row] = rowsOf(
+      typed(...H, "12 Oak St", "Cedar Bluff, EX 00012", P, "40 Elm Ave", "Dove Bend, EX 00013", C),
+    );
+    expect(row?.reading.unsure).toEqual(expect.arrayContaining(["address", "phone", "phone2"]));
+  });
+
+  it("asks about a post joined in front of what they do, and about where joined behind it", () => {
+    for (const lines of [
+      ["Medical Director", "Family Medicine"],
+      ["Social Worker", "Department of Social Work"],
+    ])
+      expect(rowsOf(typed("Mira Lark, MD", ...lines, P))[0]?.reading.unsure).toContain("specialty");
+  });
+
+  it("asks about a second number under a nurse where the doctor over them has none", () => {
+    const nurse = ["Robin Example, RN", "Nurse Navigator", P, `Scheduling: ${C}`];
+    const next = ["Ana Pine, LCSW", "Social Worker", F];
+    const rows = rowsOf(typed("Mira Lark, MD", "Medical Oncologist", ...nurse, ...next));
+    expect(rows[1]?.reading).toMatchObject({ values: { phone: P, phone2: C }, unsure: ["phone2"] });
+    const [, sure] = rowsOf(typed("Mira Lark, MD", "Oncology", "555-555-0104", ...nurse, ...next));
+    expect(sure?.reading.unsure).toEqual([]);
+  });
+
+  it("reads a pharmacy with its shop's number, and streets said in words or by a county's grid", () => {
+    expect(one(...H, P, "Walden Pharmacy #1042", C)).toMatchObject([
+      { values: { name: "Mira Lark, MD", phone: P } },
+      { values: { name: "Walden Pharmacy #1042", phone: C }, doubt: null },
+    ]);
+    for (const street of ["One Medical Plaza, Suite 410", "N48W16866 Lisbon Road", "600 N Main"])
+      expect(one(...H, street, "Marrow Falls, EX 00012", P)).toMatchObject([
+        { values: { address: `${street}\nMarrow Falls, EX 00012` }, doubt: null },
+      ]);
+  });
+
+  it("lets a card's usual asides pass", () => {
+    for (const aside of [
+      "Board Certified",
+      "Se habla español",
+      "New Patients Welcome",
+      "Hours by appointment",
+    ])
+      expect(one(...H, P, aside)[0]?.doubt).toBeNull();
   });
 });
