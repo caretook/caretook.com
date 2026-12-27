@@ -539,7 +539,7 @@ export default {
       here: "Ya está aquí",
       hereLine: "Se vincula a este papel si lo marcas.",
       hereStays:
-        "Se vincula a este papel si lo marcas. El tuyo queda como está: cámbialo en su propia página.",
+        "Se vincula a este papel si lo marcas. El tuyo queda como está: cámbialo desde Medicamentos.",
       stopLine: "Suspenderlo, a partir del {{day}}",
       stopOther: "El papel dice {{paper}}, el tuyo es {{was}}",
       beside: "También tienes {{name}}. Suspéndelo si este lo reemplaza.",

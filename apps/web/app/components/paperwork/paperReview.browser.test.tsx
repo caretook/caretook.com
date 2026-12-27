@@ -387,6 +387,7 @@ describe("a paper's check", () => {
     const said = (await row("Metformin", HOME)).querySelector("[data-scan-note]")?.textContent;
     expect(said).toContain("yours is 1 tablet daily");
     expect(said).toContain("Yours stays as it is");
+    expect((await row("Metformin", HOME)).textContent?.split("Already here")).toHaveLength(2);
     if (!(await ticked("Metformin", HOME))) await tick("Metformin", HOME);
     await save();
     expect(

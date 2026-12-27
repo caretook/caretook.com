@@ -293,7 +293,7 @@ export function PaperReview({
     };
   };
   /** What ticking a home row does, where it is more than adding it. */
-  const homeNote = (act: PaperAct, values: CheckValues, unsure: readonly CheckField[]): ReactNode => {
+  const homeNote = (act: PaperAct, { values, unsure, here }: ReviewRow<CheckField>): ReactNode => {
     if (act.act === "stop") {
       const stop = t("paper.stopLine", { day: dayWord(head.day) });
       const [paper, was] = [values.strength, act.was.strength];
@@ -328,16 +328,18 @@ export function PaperReview({
           ? [t("paper.stopOther", { paper: paper!, was: yours! })]
           : [];
       });
-      return differs.length
+      const does = differs.length
         ? [...differs, t("paper.hereStays")].join(". ").replaceAll("..", ".")
         : t(values.said === "change" ? "paper.hereStays" : "paper.hereLine");
+      // The review itself marks a row nothing tells from yours.
+      return here ? does : ofOurs(does);
     }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
   const note = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]): ReactNode => {
     const act = actOf(row, rows);
     if (!act) return null;
-    if (!isGiven(row.values)) return homeNote(act, row.values, row.unsure);
+    if (!isGiven(row.values)) return homeNote(act, row);
     if (act.act === "pick") return t("paper.pick");
     if (act.act !== "given") return null;
     // It goes on at home only as the row that adds it, while that one is ticked: else it is saved as stopped.
