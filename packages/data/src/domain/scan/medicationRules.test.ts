@@ -1175,10 +1175,19 @@ describe("medicationTarget's rules, filling first", () => {
       expect(filledOn(...rows), rows.join(" / ")).toEqual([undefined, false]);
     expect(filledOn("PREV FILL: 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
     // The word nearest the date names it, whatever another field says before it.
-    for (const row of ["MFR EXAMPLOR FILLED 01/12/2026", "MADE IN SAMPLELAND DATE FILLED 01/12/2026"])
+    for (const row of [
+      "MFR EXAMPLOR FILLED 01/12/2026",
+      "MADE IN SAMPLELAND DATE FILLED 01/12/2026",
+      "PRESCRIPTION DATE FILLED: 01/12/2026",
+    ])
       expect(filledOn(row), row).toEqual(["01/12/2026", false]);
     expect(filledOn("RECETA: 6104427 FECHA: 01/13/2026")).toEqual(["01/13/2026", false]);
     expect(filledOn("MFR: EXAMPLOR", "01/12/2026")).toEqual(["01/12/2026", true]);
+    // An earlier fill, or a day counted from one, is not this one.
+    expect(filledOn("PREV RX FILLED 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
+    expect(filledOn("DISCARD 1 YEAR FROM DATE FILLED", "12/12/2026")).toEqual([undefined, false]);
+    // Two headings read as one row, over two dates: the last word names no first date.
+    expect(filledOn("DATE OF BIRTH PATIENT DATE FILLED", "03/04/2025 01/12/2026")[1]).toBe(true);
   });
 
   it("names each date of a table by the heading over it", () => {
@@ -1226,6 +1235,22 @@ describe("medicationTarget's rules, filling first", () => {
         barcodes: [],
       });
       expect([values.lastFilledOn, doubt?.includes("lastFilledOn") ?? false], over).toEqual([
+        "12/04/2025",
+        false,
+      ]);
+    }
+    // Another field's words on its left don't hide the fill date's heading over it.
+    for (const beside of ["NO REFILLS", "DOB", "REFILLS: 2", "MFR EXAMPLOR"]) {
+      const { values, doubt } = target({}, true).read({
+        lines: [
+          at("LISINOPRIL 10 MG TABLET", 0, 0),
+          at("DATE FILLED", 150, 40),
+          at(beside, 0, 56),
+          at("12/04/2025", 150, 56),
+        ],
+        barcodes: [],
+      });
+      expect([values.lastFilledOn, doubt?.includes("lastFilledOn") ?? false], beside).toEqual([
         "12/04/2025",
         false,
       ]);
@@ -1282,6 +1307,11 @@ describe("medicationTarget's rules, filling first", () => {
       ["REFILLS: 2 TABS: 10", "2", "-"],
       ["CANTIDAD: 21 RESURTIDOS: 1 DIAS: 7", "1", "21"],
       ["2 REFILLS DAYS SUPPLY: 7", "2", "-"],
+      ["REFILLS AUTHORIZED: 2 DAYS SUPPLY: 7", "2", "-"],
+      ["REFILLS - 2 DAYS SUPPLY: 7", "2", "-"],
+      ["RESURTIDOS: 3 DIAS DE SUMINISTRO: 7", "3", "-"],
+      ["2 REFILLS: 7 DAYS SUPPLY", "2", "-"],
+      ["REFILLS 7 DAYS SUPPLY", "-", "-"],
       ["2 RESURTIDOS DIAS 10", "2", "-"],
       ["DAYS SUPPLY: 9 REFILLS", "-", "-"],
       ["DAYS SUPPLY 30 REFILLS", "-", "-"],
@@ -1290,6 +1320,9 @@ describe("medicationTarget's rules, filling first", () => {
       ["QTY: 3 O REFILLS: 2", "2", "3?"],
       ["QTY: 3 O TABLETS", "-", "3?"],
       ["QTY: 30 O REFILLS", "0", "30"],
+      ["QTY: 3OCT", "-", "3?"],
+      ["CANTIDAD: 3OTABLETAS", "-", "3?"],
+      ["QTY: 30OZ", "-", "30"],
       ["QTY: 30 2 REFILLS", "2", "30"],
       ["NO REFILLS: 3", "0?", "-"],
       ["QTY: 1KIT", "-", "1"],

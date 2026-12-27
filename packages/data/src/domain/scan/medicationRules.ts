@@ -152,16 +152,23 @@ const rulesOf = (W: ScanWords) => {
     "gi",
   );
   const SUPPLY = "(?:de\\s+)?(?:supply|suministro|tratamiento)";
-  /** Right after the refills' heading, with no count before it, a number is theirs ("REFILLS: 3 DAYS SUPPLY: 7"). */
-  const RIGHT_AFTER = `(?:${REFILL_WORD}\\b(?:\\s+${any(W.refillLeft)})?\\s*[:#]\\s*|(?<!(?:\\d|\\b${any(W.refillNoneBefore)})\\s+)${REFILL_WORD}(?:\\s+${any(W.refillLeft)})?[\\s.]+)`;
+  const OF_OTHERS = `(?:${any(W.countedAlone)}|${any(W.howLongSpans)}|${any(W.quantity)}|${SUPPLY})\\b`;
   /**
-   * A number of things or of time ("30 TABLETS", "24 HOURS", "REFILLS 5 DAYS BEFORE"), and the heading of one with
+   * The refills' heading, a word or two of its own after it, with no count before it: a number right after it that
+   * has another field's number behind it is theirs ("REFILLS ALLOWED: 3 DAYS SUPPLY: 7").
+   */
+  const REFILLS_HEAD =
+    `(?<!(?:\\d|\\b${any(W.refillNoneBefore)})\\s+)\\b${REFILL_WORD}` +
+    `(?:\\s+(?!${OF_OTHERS})[a-z\\u00c0-\\u024f]+){0,2}[\\s.:#=-]+`;
+  const THINGS = `(?:${any(W.countedAlone)}|${any(W.howLongSpans)}(?:\\s+${SUPPLY})?)\\b`;
+  /**
+   * A number of things or of time ("30 TABLETS", "24 HOURS", "REFILLS 7 DAYS SUPPLY"), and the heading of one with
    * its number after it ("DAYS SUPPLY: 7", "TABS: 10").
    */
   const NOT_REFILLS = new RegExp(
-    `(?<![\\d/-])(?<!${RIGHT_AFTER})\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.howLongSpans)})\\b(?:\\s+${SUPPLY}\\b)?|` +
-      `(?<![\\d/-])\\b\\d+\\s*${any(W.howLongSpans)}\\b(?!\\s+${SUPPLY})(?!\\W*\\d)|` +
-      `\\b(?:${any(W.howLongSpans)}(?:\\s+${SUPPLY})?|${SUPPLY})\\b[\\s.:#]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
+    `(?<![\\d/-])(?<!${REFILLS_HEAD})\\b\\d+\\s*${THINGS}|` +
+      `(?<![\\d/-])\\b\\d+\\s*${any(W.howLongSpans)}\\b(?!(?:\\s+${SUPPLY}\\b)?\\W*\\d{1,2}(?![\\d/-]))(?:\\s+${SUPPLY}\\b)?|` +
+      `\\b(?:${any(W.howLongSpans)}(?:\\s+${SUPPLY})?|${SUPPLY})\\b[\\s.:#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
     "gi",
   );
   /**
@@ -220,8 +227,14 @@ const rulesOf = (W: ScanWords) => {
     `^.*\\b${any(W.notFilled)}\\b\\W+(?!(?:${any(W.filled)}|${any(W.notFilled)})\\b)[\\p{L}\\d].*?(?=\\b(?:date\\s+filled|fill(?:ed)?|dispensed|surtid[oa]|despachad[oa])\\b)`,
     "iu",
   );
+  /** Written or issued, then filled: "PRESCRIPTION DATE FILLED", "FECHA DE RECETA SURTIDA". */
+  const WRITTEN_FILLED =
+    /^.*\b(?:issued|written|prescri[\p{L}]*|receta|escrit[oa])\W+(?=(?:date\s+)?(?:filled|dispensed|surtid[oa]|despachad[oa])(?!\p{L}))/iu;
+  /** An earlier fill, or a day counted from one ("ORIG RX FILL DATE", "1 YEAR FROM DATE FILLED"): no word near it helps. */
+  const EARLIER = /\b(?:prev(?:ious)?|orig(?:inal)?|last|first|from|anterior)\b/i;
   /** The words of a heading that name its date: the nearest to it. */
-  const nearDate = (said: string) => said.replace(FILLED_AFTER, "");
+  const nearDate = (said: string) =>
+    EARLIER.test(said) ? said : said.replace(WRITTEN_FILLED, "").replace(FILLED_AFTER, "");
 
   const PRESCRIBER_WORDS = W.prescriberWords;
   const PHARMACY_WORDS = [...W.shopWords, ...W.pharmacistWords];
@@ -1214,7 +1227,10 @@ const rulesOf = (W: ScanWords) => {
     const printed = text.slice(at);
     const letters = (/^\d[\p{L}\d]*/u.exec(printed)?.[0] ?? "").replace(/^\d+/, "");
     // Letters that stand for digits, alone or before what is counted ("3O", "3OEA"), or with digits among them.
-    const forDigits = new RegExp(`^(?:[oilzsb|]{1,2}|[oil]+(?:ml|${any(W.countedAlone)})|\\D*\\d.*)$`, "i");
+    const forDigits = new RegExp(
+      `^(?:[oilzsb|]{1,2}|o(?!zs?$).*|[il]+(?:ml|${any(W.countedAlone)})|\\D*\\d.*)$`,
+      "i",
+    );
     return (
       (!!letters && !COUNTS_OF.test(letters) && !formOf(letters) && forDigits.test(letters)) ||
       new RegExp(`^\\d (?:\\d|o{1,2})(?![\\p{L}\\d/-])(?!\\s*${REFILL_WORD}\\b)`, "iu").test(printed) ||
@@ -1248,8 +1264,8 @@ const rulesOf = (W: ScanWords) => {
   };
 
   /**
-   * What names a date alone on its row: a date's heading on its own line, left of it, else the headings it stands
-   * under (`underAt`), as in a table's columns, else the row before it.
+   * What names a date alone on its row: the fill date's heading on its own line, left of it, or another's that ends
+   * in a colon; else the headings it stands under (`underAt`), as in a table's columns, else the row before it.
    */
   const headingOf = (rows: readonly Row[], i: number) => {
     const box = rows[i]?.box;
@@ -1263,7 +1279,13 @@ const rulesOf = (W: ScanWords) => {
             Math.abs(row.box.y - box.y) < 0.5 * Math.max(row.box.height, box.height),
         )
         .sort((a, b) => b.box!.x - a.box!.x)[0]?.text;
-    if (beside && !HAS_DATE.test(beside) && (FILLED.test(beside) || NOT_FILLED.test(beside))) return beside;
+    const fills = (text: string) => FILLED.test(nearDate(text)) && !NOT_FILLED.test(nearDate(text));
+    if (
+      beside &&
+      !HAS_DATE.test(beside) &&
+      (fills(beside) || (NOT_FILLED.test(beside) && /:\s*$/.test(beside)))
+    )
+      return beside;
     const over = rows.flatMap((row, k) =>
       k !== i && /\p{L}/u.test(row.text) && underAt(rows, k) === i ? [row.text] : [],
     );
@@ -1280,7 +1302,11 @@ const rulesOf = (W: ScanWords) => {
         // The words between the last date and this one name it; a date alone is named by the line above.
         const before = line.slice(from, match.index);
         from = match.index + match[0].length;
-        const said = nearDate(/\p{L}/u.test(before) ? before : headingOf(placed, i));
+        // Over two dates a row of headings names each in turn: its last word is not the first date's.
+        const own = /\p{L}/u.test(before);
+        const several = !own && [...line.matchAll(DATE)].length > 1;
+        const heading = own ? before : headingOf(placed, i);
+        const said = several ? heading : nearDate(heading);
         if (!FILLED.test(said) || NOT_FILLED.test(said) || (said !== before && HAS_DATE.test(said))) continue;
         const day = printedDay(match[0]);
         if (day && day <= today) {
