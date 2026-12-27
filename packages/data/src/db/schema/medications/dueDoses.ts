@@ -120,8 +120,7 @@ export type AsNeededToday = {
    * null (one is allowed now). The later of two moments: the end of the gap
    * since the latest given dose, and, with none left, when enough counted doses
    * are 24 hours old to be under the maximum again (at the maximum the oldest;
-   * past it, a later one). For the gap, a dose up to a minute after `now`
-   * counts as given: a screen's `now` lags a dose just logged.
+   * past it, a later one). A dose dated a little ahead counts for both.
    */
   nextAt: string | null;
   /** Every given dose fed (`doses` and `lastAnswers`: the feed's, 8 days back), when it was given, in time order. */
@@ -206,9 +205,6 @@ export type DueDosesInput = {
 };
 
 const MINUTE = 60_000;
-
-/** How far after `now` a given dose still counts toward the next allowed one. */
-const NEXT_DOSE_GRACE_MS = MINUTE;
 
 /**
  * The given doses (`givenMs`, in time order) of the fullest 24 hours a dose at
@@ -917,7 +913,7 @@ export function dueDoses({
       const schedule = medication.schedule.type === "asNeeded" ? medication.schedule : null;
       const max = schedule?.maxPerDay ?? null;
       const minMinutes = schedule?.minMinutes ?? null;
-      const latest = recent.filter((d) => d.ms <= now.getTime() + NEXT_DOSE_GRACE_MS).at(-1);
+      const latest = recent.at(-1);
       const left = max === null ? null : Math.max(0, max - count);
       const gapEndMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : 0;
       // Under the maximum again once all but `max - 1` of the counted doses are 24 hours old.
@@ -1104,6 +1100,14 @@ export type PlannedDose = {
   /** ISO 8601; now when left out. */
   occurredAt?: string | null;
 };
+
+/**
+ * `doseWarnings` on an as-needed medication's limits alone: for a dose from
+ * before yesterday, whose slots `due` doesn't have. Its given doses it has, 8
+ * days back (`recentGivenAt`).
+ */
+export const asNeededWarnings = (due: DueDoses, planned: PlannedDose, now: Date) =>
+  doseWarnings(due, planned, now).filter((w) => w.type !== "alreadyGiven");
 
 /**
  * Why logging this dose might be a mistake, before it's saved: it would

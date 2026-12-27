@@ -592,7 +592,7 @@ describe("an as-needed least gap between doses", () => {
     expect(item(due).count).toBe(1);
   });
 
-  it("counts a dose just after now (a screen's clock lags), not one minutes ahead or not given", () => {
+  it("counts a dose dated a little ahead (a clock that lags or runs fast), not one not given", () => {
     const now = at(12);
     expect(
       item(run([gapped(240)], [dose("p", plus(now.toISOString(), 1 / 3).toISOString())], now)).nextAt,
@@ -604,7 +604,7 @@ describe("an as-needed least gap between doses", () => {
       dose("p", iso(10)),
     ];
     const due = run([gapped(240)], doses, now);
-    expect(item(due).nextAt).toBe(iso(14));
+    expect(item(due).nextAt).toBe(iso(16, 5));
     // Every given one fed, in time order, compared as moments.
     expect(item(due).recentGivenAt).toEqual([iso(10), iso(12, 5)]);
   });

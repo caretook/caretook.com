@@ -19,8 +19,8 @@ import {
 } from "@caretook/data/schema";
 
 /**
- * An as-needed Med time on Today: its name and limits ("As needed, up to 4 a
- * day, at least 4 hours apart"), its rounds ("1 of 4 in the last 24 hours") and when the
+ * An as-needed Med time on Today: its name and limits ("As needed, up to 4 in
+ * 24 hours, at least 4 hours apart"), its rounds ("1 of 4 in the last 24 hours") and when the
  * next is allowed (the round's `nextAt`), and, for writers, **Given all** (one dose of each of its
  * medications, given now, as one round; then Undo). Past its maximum or
  * within its gap Given all asks first ("Log anyway?") and still logs on

@@ -73,7 +73,7 @@ export const bookletLogs = defineNamespace("bookletLogs", {
   asNeeded: {
     title: "As-needed doses",
     purpose:
-      "A log of each as-needed dose given and whether it helped, under each medicine's gap and daily limit.",
+      "A log of each as-needed dose given and whether it helped, under each medicine's gap and 24-hour limit.",
     marks:
       "Write one row for each as-needed dose given: the date and time, the medicine, the dose, why it was given and your initials. Later, tick whether it helped.",
     none: "No as-needed medications",

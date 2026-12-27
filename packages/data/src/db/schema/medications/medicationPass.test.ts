@@ -427,7 +427,7 @@ describe("an as-needed pass", () => {
     const issues = (value: unknown) =>
       passTimingZSchema.safeParse(value).error?.issues.map((i) => [i.path.join("."), i.message]);
     expect(issues({ ...prn, minMinutes: 90 })).toEqual([["minMinutes", "Use whole hours"]]);
-    expect(issues({ ...prn, maxPerDay: 25 })).toEqual([["maxPerDay", "At most 24 a day"]]);
+    expect(issues({ ...prn, maxPerDay: 25 })).toEqual([["maxPerDay", "At most 24 in 24 hours"]]);
     expect(passTimingZSchema.safeParse({ ...prn, passId: KIT }).success).toBe(false);
     expect(passTimingZSchema.safeParse({ ...prn, everyMinutes: 240 }).success).toBe(false);
   });

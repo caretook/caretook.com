@@ -149,6 +149,16 @@ describe("log_dose: the Dose sheet's warnings", () => {
     expect(entryIdsOf(third)).toHaveLength(1);
   });
 
+  it("an as-needed dose from days ago is checked against the 24 hours around it", async () => {
+    const med = await medication("Naproxen", { type: "asNeeded", maxPerDay: 1 });
+    const daysAgo = (hours: number) => minutesAgo(3 * 24 * 60 + hours * 60);
+    const first = await logDose({ medicationId: med.id, status: "given", occurredAt: daysAgo(0) });
+    const before = await logDose({ medicationId: med.id, status: "given", occurredAt: daysAgo(20) });
+    const apart = await logDose({ medicationId: med.id, status: "given", occurredAt: daysAgo(-30) });
+    const warning = doseWarningText({ type: "overMax", count: 1, max: 1, around: true }, LA);
+    expect([first, before, apart].map(warningsOf)).toEqual([[], [warning], []]);
+  });
+
   it("a first dose, a repeat and a skipped dose answer as before", async () => {
     const [now] = slotMoments(0);
     const med = await medication("Metoprolol", { type: "scheduled", slots: [{ time: clockOf(now) }] });
