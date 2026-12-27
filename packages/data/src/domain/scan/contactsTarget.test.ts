@@ -1040,9 +1040,9 @@ describe("a contact's lines", () => {
       ["Dr. Ana Pine", "Neurology", "555-555-0150"],
       ["Maple Drugs", "555-555-0140"],
     ])
-      expect(rowsOf(typed(...lark, ...last, "After hours: 555-555-0199")).at(-1)?.reading.unsure).toEqual([
+      expect(rowsOf(typed(...lark, ...last, "After hours: 555-555-0199")).at(-1)?.reading.unsure).toContain(
         "phone2",
-      ]);
+      );
   });
 
   it("marks what a place apart from the person gives, and leaves one far below a contact", () => {
@@ -2282,7 +2282,7 @@ describe("a value that only looks sure", () => {
   });
 
   it("asks about a second number under a nurse where the doctor over them has none", () => {
-    const nurse = ["Robin Example, RN", "Nurse Navigator", P, `Scheduling: ${C}`];
+    const nurse = ["Robin Example, RN", "Nurse Navigator", `Office: ${P}`, `Scheduling: ${C}`];
     const next = ["Ana Pine, LCSW", "Social Worker", F];
     const rows = rowsOf(typed("Mira Lark, MD", "Medical Oncologist", ...nurse, ...next));
     expect(rows[1]?.reading).toMatchObject({ values: { phone: P, phone2: C }, unsure: ["phone2"] });
@@ -2390,5 +2390,28 @@ describe("a value that only looks sure", () => {
     expect(one(...H, "Department of Cardiology", "Lark Hospital", P)).toMatchObject([
       { values: { specialty: "Cardiology", placeName: "Lark Hospital" }, doubt: null },
     ]);
+  });
+
+  it("ticks a contact only where every line and number of theirs is known for what it is", () => {
+    // On a list as on a card, a line nobody took holds the tick of the contact it stands under.
+    const list = rowsOf(
+      typed(...H, `Phone: ${P}`, "Qvist Farrow Blent", "Tobin Ash, DO", "Neurology", `Phone: ${C}`),
+    );
+    expect(list.map(({ doubt }) => doubt ?? null)).toEqual(["unsure", null]);
+    for (const line of [
+      `Cardiology: Dr. Mira Lark ${P}`,
+      `Cardiology: Dr. Mira Lark 1-${P}`,
+      `Mira Lark, MD, Cardiology P ${P} F ${F}`,
+      `Mira Lark, MD (Lark Heart Clinic) ${P}`,
+      `Pharmacy: Maple Drugs ${P}`,
+    ])
+      expect(
+        rowsOf(typed("Care Team", line, `Neurology: Tobin Ash, DO ${C}`)).map(({ doubt }) => doubt),
+      ).toEqual([undefined, undefined]);
+    // Only a contact's one number may stand without a word.
+    expect(one(...H, P)[0]?.doubt).toBeNull();
+    expect(rowsOf(typed(...H, P, `Cell: ${C}`))[0]?.reading.unsure).toContain("phone");
+    expect(one(...H, `Office: ${P}`, `Cell: ${C}`)[0]?.doubt).toBeNull();
+    expect(one(...H, "Office", P, "Cell", C)[0]?.doubt).toBeNull();
   });
 });

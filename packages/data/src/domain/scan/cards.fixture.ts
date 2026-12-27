@@ -174,6 +174,8 @@ export const CARDS: readonly Card[] = [
       "Pharmacist",
     ],
     2,
+    // The pharmacy and its pharmacist are two contacts: asked about.
+    true,
   ),
   card(
     "DirectAndMain",
