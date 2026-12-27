@@ -4,6 +4,7 @@ import type { ListedField, ScanRow } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
+import type { ListedCurrent } from "~/lib/medications/listedUpdate";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead } from "~/lib/scan/scanFound";
@@ -30,8 +31,11 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
-/** A current medication of the group: what tells it from a scanned one, and its fill, which a refill's label updates. */
-type Current = RefillCurrent;
+/**
+ * A current medication of the group: what tells it from a scanned one, its fill, which a refill's label
+ * updates, and what a list's row may update.
+ */
+type Current = RefillCurrent & ListedCurrent;
 /** A scanned list's rows as the review takes them, with what the group has now. */
 export type ListedMedications = {
   found: ScanRow<ListedField>[];
@@ -49,10 +53,25 @@ export const listedMedications = async (
   return {
     found: fitListed(found as ScanRow<ListedField>[]),
     current: toMedications(rows).map(
-      ({ id, name, strength, refillsLeft, lastFilledOn, rxNumber, quantity, pharmacyId }) => ({
+      ({
         id,
         name,
         strength,
+        directions,
+        schedule,
+        dose,
+        refillsLeft,
+        lastFilledOn,
+        rxNumber,
+        quantity,
+        pharmacyId,
+      }) => ({
+        id,
+        name,
+        strength,
+        directions,
+        schedule,
+        dose,
         refillsLeft,
         lastFilledOn,
         rxNumber,

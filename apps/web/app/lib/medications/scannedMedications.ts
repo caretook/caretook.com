@@ -25,6 +25,12 @@ export const strengthKey = (strength: string | null | undefined) =>
     .replace(/(\d),(?=\d)/g, "$1.")
     .replace(/[\s,]+/g, "");
 
+/** Whether two texts say the same, however they are spaced or cased; none is the empty one. */
+export const sameText = (one: string | null | undefined, other: string | null | undefined) => {
+  const said = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return said(one) === said(other);
+};
+
 /** Words in brackets that say how a medicine comes out, not a brand: with them it is another medicine. */
 const RELEASE =
   /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
