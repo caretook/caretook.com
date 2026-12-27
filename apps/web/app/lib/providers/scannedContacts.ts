@@ -4,7 +4,7 @@ import type { Here } from "../scan/reviewRows";
 import type { ImportPlan } from "./providerImport";
 
 import { bareContactName, isContactKind, isPlaceContact, placeKindOf } from "@caretook/data/domain";
-import { canBeAt, isPlaceType, PROVIDER_LIMITS } from "@caretook/data/schema";
+import { canBeAt, isPlaceType, PROVIDER_LIMITS, providerEmailZSchema } from "@caretook/data/schema";
 import { phoneLabelFrom } from "./phoneLabels";
 import { foldName } from "./providerImport";
 
@@ -58,10 +58,13 @@ export const fitContacts = (found: readonly ScanRow<ContactField>[]): ScanRow<Co
     const long = (Object.keys(row.reading.values) as ContactField[]).filter(
       (key) => (row.reading.values[key]?.length ?? 0) > (LONGEST[key] ?? Infinity),
     );
-    if (!long.length) return row;
+    // An email no save would take ("mira..lark@…") would hold up the whole page: kept as seen, and asked about.
+    const email =
+      !long.includes("email") && !providerEmailZSchema.safeParse(row.reading.values.email).success;
+    if (!long.length && !email) return row;
     const values = { ...row.reading.values };
     for (const key of long) delete values[key];
-    const asked = long.filter((key) => !LABELS.includes(key));
+    const asked = [...long.filter((key) => !LABELS.includes(key)), ...(email ? (["email"] as const) : [])];
     return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...asked])] } };
   });
 

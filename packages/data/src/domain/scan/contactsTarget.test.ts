@@ -348,50 +348,71 @@ describe("a contact's lines", () => {
       expect(row?.reading.values).toMatchObject({ phone: "555-555-0142", phoneLabel: "Office" });
       expect(row?.reading.values).not.toHaveProperty("phone2");
     }
-    // A table's column of faxes, whatever its heading says before it.
-    const cells = (line: number, ...said: string[]) => said.map((text, i) => at(i * 300, line, text));
-    expect(
-      rowsOf([
-        ...cells(0, "Name", "Specialty", "Contact Phone", "Office Fax"),
-        ...cells(1, "Mira Lark, MD", "Cardiology", "555-555-0142", "555-555-0198"),
-        ...cells(2, "Dev Okafor, NP", "Neurology", "555-555-0143", "555-555-0199"),
-      ]).map(({ reading: { values }, doubt }) => [values.phone, values.phone2, doubt]),
-    ).toEqual([
-      ["555-555-0142", undefined, undefined],
-      ["555-555-0143", undefined, undefined],
-    ]);
   });
 
-  it("keeps the phone under a table's heading for both, and leaves out only a fax's own column", () => {
+  it("keeps the phones of a table whatever its heading for phone and fax, and is sure of no fax", () => {
     const cells = (line: number, ...said: string[]) => said.map((text, i) => at(i * 300, line, text));
-    const table = (heading: string, ...numbers: string[]) =>
+    const table = (headings: string[], ...rows: string[][]) =>
       rowsOf([
-        ...cells(0, "Name", "Specialty", heading),
-        ...cells(1, "Mira Lark, MD", "Cardiology", numbers[0]!),
-        ...cells(2, "Dev Okafor, NP", "Neurology", numbers[1]!),
-      ]).map(({ reading: { values }, doubt }) => [values.phone, values.phone2, doubt]);
-    for (const heading of [
-      "Phone/Fax",
-      "Tel/Fax",
-      "Phone & Fax",
-      "Phone and Fax",
-      "Teléfono y Fax",
-      "Phone",
-      "Office Phone",
-    ])
-      expect(table(heading, "555-555-0142", "555-555-0143"), heading).toEqual([
-        ["555-555-0142", undefined, undefined],
-        ["555-555-0143", undefined, undefined],
+        ...cells(0, "Name", "Specialty", ...headings),
+        ...rows.flatMap((numbers, i) =>
+          cells(i + 1, ["Mira Lark, MD", "Dev Okafor, NP"][i]!, "Cardiology", ...numbers),
+        ),
       ]);
-    expect(table("Phone/Fax", "555-555-0142 / 555-555-0198", "555-555-0143")).toEqual([
-      ["555-555-0142", undefined, "unsure"],
-      ["555-555-0143", undefined, undefined],
-    ]);
-    for (const heading of ["Fax", "Fax #", "Office Fax", "Fax number"])
+    for (const heading of [
+      "Phone/Fax Number",
+      "Phone No./Fax No.",
+      "Office Phone/Fax",
+      "Tel./Fax No.",
+      "Telephone/Facsimile",
+      "Phone/Fax",
+    ])
       expect(
-        table(heading, "555-555-0198", "555-555-0199").map(([phone]) => phone),
+        table([heading], ["555-555-0142"], ["555-555-0143"]).map(({ reading, doubt }) => [
+          reading.values.phone,
+          doubt,
+        ]),
         heading,
-      ).toEqual([undefined, undefined]);
+      ).toEqual([
+        ["555-555-0142", undefined],
+        ["555-555-0143", undefined],
+      ]);
+    // A table of one person is no card: its headings are nobody's practice.
+    expect(table(["Office Phone/Fax"], ["555-555-0142"])).toEqual([
+      expect.objectContaining({
+        reading: {
+          values: {
+            name: "Mira Lark, MD",
+            kind: "clinician",
+            specialty: "Cardiology",
+            phone: "555-555-0142",
+          },
+          unsure: [],
+        },
+      }),
+    ]);
+    for (const [headings, numbers] of [
+      [
+        ["Contact Phone", "Office Fax"],
+        ["555-555-0142", "555-555-0198"],
+      ],
+      [["Phone/Fax"], ["555-555-0142 / 555-555-0198"]],
+    ] as const)
+      expect(table([...headings], [...numbers])).toMatchObject([
+        { reading: { values: { phone: "555-555-0142" } }, doubt: "unsure" },
+      ]);
+    // A fax's column under a heading no list has, or two numbers in one cell: the phone, and a row that waits.
+    for (const rows of [
+      table(
+        ["Contact Phone", "Office Fax"],
+        ["555-555-0142", "555-555-0198"],
+        ["555-555-0143", "555-555-0199"],
+      ),
+      table(["Phone/Fax"], ["555-555-0142 / 555-555-0198"], ["555-555-0143 / 555-555-0199"]),
+    ]) {
+      expect(rows.map(({ reading }) => reading.values.phone)).toEqual(["555-555-0142", "555-555-0143"]);
+      expect(rows.map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
+    }
   });
 
   it("gives a number after a shared Tel/Fax its own label", () => {
@@ -400,6 +421,9 @@ describe("a contact's lines", () => {
     ).toMatchObject([
       { reading: { values: { phone: "555-555-0100", phone2: "555-555-0101", phone2Label: "Mobile" } } },
     ]);
+    // "or" says nothing of the second: it is the fax still.
+    const [row] = rowsOf(typed("Dr. Mira Lark", "Cardiology", "Tel/Fax: 555-555-0100 or 555-555-0199"));
+    expect(row?.reading.values).not.toHaveProperty("phone2");
   });
 
   it("gives a phone printed with a slash in a form that can be saved", () => {

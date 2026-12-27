@@ -77,6 +77,15 @@ describe("a page's rows", () => {
     ]);
     // A label has no line in the review to answer on: the number stays, in no doubt.
     expect(labelled?.reading).toEqual({ values: { name: "Dr. Lark", phone: "555-555-0100" }, unsure: [] });
+    // An email the saved contact's schema refuses is shown as seen, and unsure.
+    const mail = (email: string) =>
+      fitContacts([{ reading: { values: { name: "Dr. Lark", email }, unsure: [] }, source: "Dr. Lark" }])[0]!
+        .reading;
+    expect(mail("mira..lark@riverbend.example")).toEqual({
+      values: { name: "Dr. Lark", email: "mira..lark@riverbend.example" },
+      unsure: ["email"],
+    });
+    expect(mail("mira.lark@riverbend.example").unsure).toEqual([]);
     expect(acceptContact("kind", "wizard")).toBe("");
     expect(acceptContact("kind", "lab")).toBe("lab");
   });

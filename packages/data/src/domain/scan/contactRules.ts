@@ -156,7 +156,8 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
     const bracketed = (said: string) => !bracketsFirst && FAX_BRACKETED.test(said);
     const before = FAX_BEFORE.test(lead) && !(i > 0 && (bracketed(lead) || wordAfterEach));
     // ("Tel/Fax: … Mobile: …": a word between the two is the second's own.)
-    if (both && (i === 0 || (i === 1 && !/\p{L}/u.test(lead)))) return { ...phone, fax: i === 1 };
+    if (both && (i === 0 || (i === 1 && !SAYS_PHONE.test(lead) && !phoneWordsOf(lead, "end"))))
+      return { ...phone, fax: i === 1 };
     const over0 = i === 0 && FAX_BEFORE.test(first);
     const after =
       bracketed(tail) ||
@@ -333,9 +334,6 @@ const UNREAD = new RegExp(
   String.raw`@|\bwww\.|\bhttps?:|${WEB_ENDING}|^(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*\b.*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^accepting new patients|^(?:open|closed|abierto|cerrado)\b|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$`,
 );
 
-/** A column's name for both: "Phone/Fax", "Tel & Fax". Its number is a phone. */
-const BOTH_HEAD =
-  /^(?:phone|ph|telephone|tel|telefono|fax)(?: (?:and|y|or|o))? (?:fax|phone|ph|telephone|tel|telefono)$/;
 const HEADS: readonly [Column, RegExp][] = [
   [
     "name",
@@ -347,10 +345,9 @@ const HEADS: readonly [Column, RegExp][] = [
   ],
   [
     "phone",
-    /^(?:phone|telephone|tel|phone number|(?:office|contact|work|main|cell|direct) phone|contact number|number|phone no|telefono|numero)$/,
+    /^(?:phone|telephone|tel|phone number|office phone|contact number|number|phone no|telefono|numero)$/,
   ],
-  ["shared", BOTH_HEAD],
-  ["fax", /(?:^|\s)(?:fax|facsimile|telefax)(?:\s|$)/],
+  ["fax", /^(?:fax|fax number|fax no)$/],
   ["address", /^(?:address|office address|direccion|domicilio)$/],
   [
     "place",
@@ -361,7 +358,7 @@ const HEADS: readonly [Column, RegExp][] = [
     /^(?:e ?mail|correo|website|web|hours|horario|npi|last visit|next visit|last seen|date|dates|since|notes?|comments?|status|reason|for|fecha|notas|estado|motivo)$/,
   ],
 ];
-type Column = "name" | "specialty" | "phone" | "shared" | "fax" | "address" | "place" | "unread";
+type Column = "name" | "specialty" | "phone" | "fax" | "address" | "place" | "unread";
 type Header = readonly { place: PagePlace; kind: Column }[];
 
 /** A table's top row: every cell a column's name, one of them the contact's. */
@@ -373,6 +370,15 @@ const headerOf = (row: PageRow): Header | null => {
   });
   const known = header.every(({ kind }) => kind) && header.some(({ kind }) => kind === "name");
   return known ? (header as Header) : null;
+};
+
+/** A table's top row, though not every heading in it is one we know: "Name | Specialty | Office Phone/Fax". */
+const namesColumns = (row: PageRow) => {
+  const kinds = row.cells.flatMap((cell) => {
+    const said = words(cell.text).join(" ");
+    return HEADS.find(([, pattern]) => pattern.test(said))?.[0] ?? [];
+  });
+  return kinds.length > 1 && kinds.includes("name");
 };
 
 /** The column a line stands in: the one name it stands under, else the nearest; none under two. */
@@ -1103,7 +1109,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         if (!values.phone2) {
           values.phone2 = number;
           if (label) values.phone2Label = label;
-          if (!beside) unsureOf.add("phone2");
+          // (On a page of several, a further number on the same row with no word of its own may be a fax's column.)
+          if (!beside || (!label && at === reachedAt)) unsureOf.add("phone2");
         } else if (dialled(values.phone2) !== dialled(number)) {
           extra.push(number);
           unsureOf.add("phone2");
@@ -1266,12 +1273,6 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       step++;
       const wasOpen = addressOpen;
       addressOpen = false;
-      if (column === "shared") {
-        // Two under it are the phone, then the fax: the row waits, as the second is taken by nobody.
-        const [found] = phonesIn(line, true);
-        if (found && !found.fax) phone(found, at);
-        return;
-      }
       if (column === "phone") {
         for (const found of phonesIn(line, true)) if (!found.fax) phone(found, at);
         return;
@@ -1540,9 +1541,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     "entry" in part ? [{ first: part.entry[0]!, row: order[i]! }] : [],
   );
   const people = entries.filter(({ row }) => !isPlaceKind(row.reading.values.kind as ContactKind));
+  /** A table, whether or not we know its every heading: its rows are nobody's card, however few. */
+  const tabled = rows.some(namesColumns);
   const wholeCard =
     rows.length <= CARD_ROWS &&
     people.length === 1 &&
+    !tabled &&
     !rows.some((row) => headerFor.get(row) || row.cells.some((cell) => isPatient(cell.text))) &&
     entries.every(({ row: { reading } }) => {
       const { name: _n, kind, ...more } = reading.values;
@@ -1602,7 +1606,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
   // neighbour's: how many there are and where they stand leaves no row in doubt.
   // A table's rows are contacts of their own, however few.
   const listed = found.some((row) => row.listed);
-  const card = !listed && (found.length === 1 || (found.length === 2 && found.filter(isPerson).length === 1));
+  const card =
+    !listed && !tabled && (found.length === 1 || (found.length === 2 && found.filter(isPerson).length === 1));
   if (card && !wholeCard)
     found.forEach((row, i) => {
       const unsure = row.reading.unsure.filter((key) => key !== "phone2");
