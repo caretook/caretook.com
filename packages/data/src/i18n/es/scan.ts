@@ -316,6 +316,7 @@ export default {
     },
     contacts: {
       title: "Contactos encontrados",
+      phone2: "Teléfono 2",
       add_one: "Agregar {{count}} contacto",
       add_many: "Agregar {{count}} contactos",
       add_other: "Agregar {{count}} contactos",

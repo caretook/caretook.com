@@ -634,6 +634,7 @@ const SCHEMA_EXPORTS = [
   "problemReportSchema",
   "providerContentZSchema",
   "providerCreateZSchema",
+  "providerEmailZSchema",
   "providerPhoneZSchema",
   "providerPhonesZSchema",
   "providerPlaceId",

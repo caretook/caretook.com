@@ -15,6 +15,8 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addScannedContacts } from "~/lib/providers/addScannedContacts";
 import { contactDraft } from "~/lib/providers/contactReader";
+import { phoneLabelText } from "~/lib/providers/contactActions";
+import { phoneLabelFrom } from "~/lib/providers/phoneLabels";
 import { acceptContact, fitContacts, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
 import { getSync } from "~/lib/sync";
 
@@ -59,6 +61,11 @@ export function ContactsReview({
   const { id: groupId } = useGroup();
   const kindWords = (kind: string) => labelWords({ providerType }, kind as ContactKind, words);
   const isPerson = (values: { kind?: string }) => !isContactKind(values.kind) || !isPlaceContact(values.kind);
+  /** A number's field, with what the page calls the number: "Phone (Office)". */
+  const phoneNamed = (field: string, printed?: string) => {
+    const label = printed && phoneLabelText(phoneLabelFrom(printed), words);
+    return label ? `${field} (${label})` : field;
+  };
   const rules: ReviewRules<ContactField> = {
     name: "name",
     isHere: (values) => isContactHere(values, providers),
@@ -82,7 +89,19 @@ export function ContactsReview({
           label: (values) => t(`form.specialty.${isContactKind(values.kind) ? values.kind : "person"}`),
           maxLength: PROVIDER_LIMITS.specialty,
         },
-        { key: "phone", label: t("form.phone"), maxLength: PROVIDER_LIMITS.phoneNumber },
+        {
+          key: "phone",
+          label: ({ phoneLabel }) => phoneNamed(t("form.phone"), phoneLabel),
+          maxLength: PROVIDER_LIMITS.phoneNumber,
+        },
+        {
+          key: "phone2",
+          label: ({ phone2Label }) => phoneNamed(said("contacts.phone2"), phone2Label),
+          maxLength: PROVIDER_LIMITS.phoneNumber,
+          // A second one is asked for only after a first.
+          shows: ({ phone, phone2 }) => !!phone || !!phone2,
+        },
+        { key: "email", label: t("form.email"), maxLength: PROVIDER_LIMITS.email },
         { key: "address", label: t("form.address"), long: true, maxLength: PROVIDER_LIMITS.address },
         // Only a person works somewhere.
         { key: "placeName", label: t("form.worksAt"), maxLength: PROVIDER_LIMITS.name, shows: isPerson },
