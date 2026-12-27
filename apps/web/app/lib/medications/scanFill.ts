@@ -38,7 +38,8 @@ export type ScanFill = { [Key in TextField]?: Filled<string> } & {
   nameRead?: ScannedMedication["nameRead"];
   type?: Filled<MedicationType>;
   /** `proposed`: from the directions; else "unknown". */
-  schedule?: Filled<MedicationSchedule> & { proposed: boolean };
+  /** `follows`: how many times it has followed the person's own words in the directions since. */
+  schedule?: Filled<MedicationSchedule> & { proposed: boolean; follows?: number };
   prescriber?: Filled<SuggestedProvider>;
   pharmacy?: Filled<SuggestedProvider>;
 };
@@ -155,6 +156,24 @@ export function fillFromScan({
       scan: turn,
     };
   return fill;
+}
+
+/** Every so many hours counts from when it was read: as said again, it is the same schedule. */
+const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) =>
+  JSON.stringify({ ...a, startsAt: null }) === JSON.stringify({ ...b, startsAt: null });
+
+/**
+ * The fill once the person has changed the directions a scan filled: the schedule that came with them follows, to
+ * what the words say now, or to none known where they say none. Asked only while the schedule is still the scan's.
+ */
+export function followDirections(fill: ScanFill, says: MedicationSchedule | null): ScanFill {
+  const { schedule } = fill;
+  const value = says ?? { type: "unknown" };
+  if (!schedule || sameSchedule(schedule.value, value)) return fill;
+  return {
+    ...fill,
+    schedule: { value, proposed: says !== null, scan: schedule.scan, follows: (schedule.follows ?? 0) + 1 },
+  };
 }
 
 /** Whether a scan read anything a form can take. */
