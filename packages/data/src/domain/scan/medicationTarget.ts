@@ -10,7 +10,7 @@ import type { ScanBarcode, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
 import type { ScanLanguage } from "./words";
 
-import { scheduleFrom } from "./directionsSchedule";
+import { proposedSchedule } from "./directionsSchedule";
 import { guessMedicationType } from "./guessMedicationType";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST, scanTokens } from "./scanText";
@@ -364,6 +364,12 @@ export function medicationTarget({
       };
       // What a phone's model found is held to less than a row's own reading: no row is claimed for it.
       for (const key of found ?? []) delete from[key];
+      // Not from what a model found: a part left out ("for 5 days") would change it.
+      const proposed =
+        directions && !found?.includes("directions") ? proposedSchedule(directions, passes, now()) : null;
+      const doubts = (doubt ?? []).filter((key) => values[key] !== undefined);
+      // Dose times are checked with the directions they are read from: a near med time is theirs to ask about.
+      if (proposed?.near && !doubts.includes("directions")) doubts.push("directions");
       const typeSaid =
         !!values.type &&
         !!text &&
@@ -381,14 +387,10 @@ export function medicationTarget({
         lastFilledOn: values.lastFilledOn ? printedDay(values.lastFilledOn) : null,
         type: (values.type as MedicationType | undefined) ?? null,
         ...(typeSaid && { typeSaid }),
-        // Not from what a model found: a part left out ("for 5 days") would change it.
-        schedule:
-          directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
+        schedule: proposed?.schedule ?? null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
-        ...(doubt?.some((key) => values[key] !== undefined) && {
-          doubt: doubt.filter((key) => values[key] !== undefined),
-        }),
+        ...(doubts.length > 0 && { doubt: doubts }),
         ...(Object.keys(from).length > 0 && { from }),
         ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
