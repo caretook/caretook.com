@@ -855,9 +855,37 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   };
   const names = rows.flatMap((row) => row.cells.filter((cell) => isPerson(cell.text)));
   const none = !found.some(({ reading }) => !isPlaceKind(reading.values.kind as ContactKind));
-  return none && names.length === 1 && rows.length <= CARD_ROWS && !rows.some(headerOf)
-    ? contactsIn(byColumn(rows))
-    : found;
+  if (!none || rows.length > CARD_ROWS || rows.some(headerOf)) return found;
+  if (names.length) return names.length === 1 ? contactsIn(byColumn(rows)) : found;
+
+  // A name no letters prove on its own line: what stands right under it says it is a person's.
+  const cells = byColumn(rows);
+  const namesOver = (says: (line: string) => boolean) =>
+    cells.flatMap((row, i) => {
+      const next = cells[i + 1];
+      const tall = row.place.bottom - row.place.top || 1;
+      const near = next && next.place.top >= row.place.top && next.place.top - row.place.bottom <= tall;
+      return near && !isPatient(row.text) && maybeName(row.text) && personOf(row.text) && says(next.text)
+        ? [i]
+        : [];
+    });
+  // (After one we know, any other capitals are letters too.)
+  const lettersUnder = namesOver((line) => {
+    const [first, ...more] = line.split(/[\s,;|·•]+/).filter(Boolean);
+    return !!first && isCredential(first) && more.every((word) => isCredential(word) || isLetters(word));
+  });
+  if (lettersUnder.length === 1) {
+    const at = lettersUnder[0]!;
+    const text = `${cells[at]!.text.trim().replace(/,$/, "")}, ${cells[at + 1]!.text.trim()}`;
+    const whole = { ...cells[at]!, cells: [{ ...cells[at]!.cells[0]!, text }], text };
+    return contactsIn([...cells.slice(0, at), whole, ...cells.slice(at + 2)]);
+  }
+  // A title under it may be a practice's too: the one place read is shown with both lines, and waits.
+  const titleUnder = namesOver(isSpecialty)[0];
+  if (titleUnder === undefined || found.length !== 1) return found;
+  const { byField: _, ...place } = found[0]!;
+  const lost = `${cells[titleUnder]!.text}\n${cells[titleUnder + 1]!.text}`;
+  return [{ ...place, source: `${lost}\n${place.source}`, doubt: place.doubt ?? "unsure" }];
 }
 
 /** Numbers side by side with their labels side by side over them, or under: each read with its own. */
@@ -1239,6 +1267,30 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       if (!FILL_FIRST && (maybeName(said) || personOf(said))) closed = true;
     };
 
+    /** The line of a card's right over a place's own, in the same column, that may be the start of its name. */
+    const nameOver = (name: string): string | undefined => {
+      const cells = rows.flatMap((row) =>
+        row.cells.map((cell, i) => ({ text: cell.text.trim(), ...row.places[i]! })),
+      );
+      const its = cells.find(({ text }) => placeOf(text)?.name === name);
+      if (!its) return undefined;
+      const tall = its.bottom - its.top || 1;
+      const over = cells.find(
+        ({ left, bottom, top }) =>
+          top < its.top && Math.abs(left - its.left) <= tall && Math.abs(its.top - bottom) <= tall,
+      )?.text;
+      if (!over || !isNameLine(over) || personOf(over)?.proven || placeOf(over) || isSpecialty(over))
+        return undefined;
+      if (over === start.name || onlyPhoneWords(over) || UNREAD.test(fold(over)) || isTitle(over))
+        return undefined;
+      // Its letters over it ("MSC" over "Maple Skin Center") are its logo.
+      const letters = words(name).map((word) => word[0]);
+      const logo = [letters, letters.filter((_, i) => !SMALL.has(words(name)[i]!))].map((all) =>
+        all.join(""),
+      );
+      return logo.includes(words(over).join("")) ? undefined : over;
+    };
+
     /** One line, or one part of the first line, by what it says. */
     const take = (said: string, at: number, column?: Column, over?: string) => {
       const reached = !!values.phone;
@@ -1481,6 +1533,14 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       } else if (practice && !practice.unsure && fold(practice.name) !== fold(values.placeName ?? ""))
         unsureOf.add("placeName");
       if (under.some((run) => run !== title && (placed || run !== practice?.run))) unsure = true;
+      // In a column of its own beside the name, a practice's first line may stand on another row than its last.
+      const half = values.placeName && nameOver(values.placeName);
+      if (half) {
+        // Two words may be somebody's name ("Ana Example"): never joined to a place, unless printed as it is.
+        const asIts = !personOf(half) || (shouted && !/\p{Ll}/u.test(`${half}${values.placeName}`));
+        if (asIts) values.placeName = `${half} ${values.placeName}`;
+        unsureOf.add("placeName");
+      }
 
       const printed = numbers
         .sort((a, b) => a.top - b.top)

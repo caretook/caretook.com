@@ -483,6 +483,56 @@ describe("a contact's lines", () => {
     ).toHaveLength(2);
   });
 
+  it("joins a practice's two lines in a column beside the name, and marks them", () => {
+    const beside = (first: string, second: string) => [
+      at(60, 3, "Robin Placeholder, MD"),
+      at(60, 4, "Dermatology"),
+      at(60, 7, "12 Placeholder Rd"),
+      at(60, 8, "Faketown, EX 00001"),
+      at(500, 2, first),
+      at(500, 3, second),
+    ];
+    expect(rowsOf(beside("MAPLE", "SKIN CENTER"))).toMatchObject([
+      { reading: { values: { placeName: "MAPLE SKIN CENTER" }, unsure: ["placeName"] }, doubt: "unsure" },
+    ]);
+    // Two words that may be somebody's are marked too: never half a name shown as sure.
+    expect(rowsOf(beside("MAPLE RIDGE", "SKIN CENTER"))).toMatchObject([
+      { reading: { unsure: ["placeName"] }, doubt: "unsure" },
+    ]);
+    // Its letters over it are its logo.
+    expect(rowsOf(beside("MSC", "Maple Skin Center"))).toMatchObject([
+      { reading: { values: { placeName: "Maple Skin Center" }, unsure: [] } },
+    ]);
+  });
+
+  it("reads a card's person whose letters stand on the line under the name, and never loses one in silence", () => {
+    const practice = [
+      at(560, 9, "Maple Skin Center"),
+      at(560, 10, "12 Placeholder Rd"),
+      at(560, 11, "Faketown, EX 00001"),
+      at(560, 12, "Office 555-555-0131"),
+    ];
+    const letters = [at(60, 3, "Robin Placeholder"), at(60, 4, "MD, FAAD"), at(60, 5, "Dermatologist")];
+    expect(rowsOf([...letters, ...practice])).toMatchObject([
+      {
+        reading: {
+          values: {
+            name: "Robin Placeholder, MD, FAAD",
+            specialty: "Dermatologist",
+            placeName: "Maple Skin Center",
+            phone: "555-555-0131",
+            address: "12 Placeholder Rd\nFaketown, EX 00001",
+          },
+        },
+      },
+    ]);
+    // With a title alone, the practice's row waits and shows the name.
+    const [row, ...more] = rowsOf([letters[0]!, at(60, 4, "Dermatologist"), ...practice]);
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ reading: { values: { name: "Maple Skin Center" } }, doubt: "unsure" });
+    expect(row?.source).toContain("Robin Placeholder");
+  });
+
   it("gives a phone printed with a slash in a form that can be saved", () => {
     const [row] = rowsOf(typed("Dr. Mira Lark", "Tel: 555/555-0100"));
     expect(row?.reading.values.phone).toBe("555-555-0100");
