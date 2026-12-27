@@ -9,7 +9,7 @@ import { extraDoseText, nextAllowedText, overMaxText } from "@caretook/data/sche
  * past its maximum, read from what's due (`useDueDoses`, the same matching
  * Today uses). An as-needed medication still within its gap says when the
  * next dose is allowed, as plain text ("Next dose from 14:00"), as Today's
- * row does. Everyone sees it; nothing when there's none.
+ * row does (at the maximum, only when that is after today). Everyone sees it; nothing when there's none.
  */
 export function MedicationExtraDoses({
   medicationId,

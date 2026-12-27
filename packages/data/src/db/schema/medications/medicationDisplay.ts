@@ -595,8 +595,9 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
 
 /**
  * When an as-needed medication's next dose is allowed, in words, while its
- * gap since the latest dose hasn't passed or today's maximum is reached: "Next dose from 14:00", "Next dose
- * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
+ * gap since the latest dose gives a time (`nextAt`): "Next dose from 14:00",
+ * "Next dose from 2:00 tomorrow" when it falls after the recipient's today.
+ * Else null.
  */
 export const nextAllowedText = (
   item: Pick<AsNeededToday, "nextAt">,

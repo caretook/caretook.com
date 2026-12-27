@@ -112,9 +112,10 @@ export type AsNeededToday = {
   /**
    * When the gap since the latest given dose ends (ISO 8601), while that is
    * still ahead; else null (no gap, no dose, or the gap has passed). With none
-   * left today, never before the next day starts. A dose up
-   * to a minute after `now` counts as given: a screen's `now` lags a dose just
-   * logged.
+   * left today, only a gap that ends on a later day: when just the day's end
+   * holds the next dose back, null (the last one may be minutes before
+   * midnight). A dose up to a minute after `now` counts as given: a screen's
+   * `now` lags a dose just logged.
    */
   nextAt: string | null;
   /** Every given dose fed (from yesterday's start on), when it was given, in time order. */
@@ -896,10 +897,9 @@ export function dueDoses({
         .sort((a, b) => a.ms - b.ms);
       const latest = recent.filter((d) => d.ms <= now.getTime() + NEXT_DOSE_GRACE_MS).at(-1);
       const left = max === null ? null : Math.max(0, max - count);
-      const nextMs = Math.max(
-        minMinutes && latest ? latest.ms + minMinutes * MINUTE : 0,
-        left === 0 ? startOfDay(addDays(day, 1), timeZone).getTime() : 0,
-      );
+      const gapEndMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : 0;
+      // At the maximum, a gap over by midnight names no time, nor does midnight itself.
+      const heldByDay = left === 0 && gapEndMs < startOfDay(addDays(day, 1), timeZone).getTime();
       return {
         medication,
         passId: schedule?.passId ?? null,
@@ -909,7 +909,7 @@ export function dueDoses({
         extra: max === null ? [] : given.slice(max),
         givenAt: given.map((d) => d.occurredAt),
         minMinutes,
-        nextAt: nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
+        nextAt: !heldByDay && gapEndMs > now.getTime() ? new Date(gapEndMs).toISOString() : null,
         recentGivenAt: recent.map((d) => d.iso),
       };
     });
