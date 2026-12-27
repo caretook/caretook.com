@@ -1201,10 +1201,14 @@ const isProvenPractice = (name: string, beside: string) => {
   return noun && cares && own.some((word) => !/(?:able|ible|ional|ized|ive|ative|ful|ing|ed)$/.test(word));
 };
 /** An email whose first half holds a part of their name. */
-const isTheirEmail = (email: string, name = "") =>
-  bareContactName(name)
-    .split(" ")
-    .some((word) => word.length > 2 && fold(email.split("@")[0]!).includes(word));
+const isTheirEmail = (email: string, name = "") => {
+  const box = fold(email.split("@")[0]!);
+  // (Of "Crabtree-Solano" either half will do.)
+  const halves = [...fold(name).matchAll(/(\p{L}{4,})-(\p{L}{4,})/gu)].flatMap((one) => [one[1]!, one[2]!]);
+  return [...bareContactName(name).split(" "), ...halves].some(
+    (word) => word.length > 2 && box.includes(word),
+  );
+};
 /** What a practice calls its own mailbox. */
 const SHARED_MAILBOX =
   /^(?:info|hello|hola|contact|contacto|office|oficina|admin|care|team|clinic|clinica|front.?desk|reception|recepcion|appointments?|citas|scheduling|mail|email|correo|support|help|questions|ask|welcome|dr|doctor|doctora)\b/;

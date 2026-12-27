@@ -2474,4 +2474,10 @@ describe("a value that only looks sure", () => {
     // With a second number, one may be the person's own and one the practice's.
     expect(card(...plain, `Phone: ${P}`, `Phone: ${C}`)[0]?.doubt).toBe("unsure");
   });
+
+  it("knows an email that holds half of a double name for theirs", () => {
+    const lines = ["Lark Family Practice", "Imogen Crabtree-Solano, DO", "Family Medicine", P];
+    expect(one(...lines, "icrabtree@lark.example")[0]?.doubt).toBeNull();
+    expect(one(...lines, "ana@lark.example")[0]?.doubt).toBe("unsure");
+  });
 });
