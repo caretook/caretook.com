@@ -47,7 +47,7 @@ export const todaysDoses = defineTool({
   name: "todays_doses",
   title: "Today's doses",
   description:
-    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's missed doses, and as-needed medications with today's count against their maximum, their least hours between doses (minHoursBetween) and, while that gap since the latest given dose hasn't passed or today's maximum is reached, when the next is allowed (nextAllowedAt; else null). A medication every few hours (interval) is at its own times: today's doses so far and its next one, never the rest of the day laid out; counted from when given, the next is due an interval after the last answer, and an unanswered one stays overdue. For the days ahead, use dose_schedule.",
+    "Today's medication doses in the care recipient's day, as the app's Today shows them: each med time (such as Morning, with its id for give_pass) or medication's own time with its medications and their state (upcoming, due, overdue, given, skipped, refused), who logged the answered ones, yesterday's missed doses, and as-needed medications with today's count against their maximum, their least hours between doses (minHoursBetween) and, while that gap since the latest given dose hasn't passed, when the next is allowed (nextAllowedAt; else null). Once today's maximum is reached (left is 0), nextAllowedAt is given only when the gap ends after today; null then doesn't mean a dose is allowed now. A medication every few hours (interval) is at its own times: today's doses so far and its next one, never the rest of the day laid out; counted from when given, the next is due an interval after the last answer, and an unanswered one stays overdue. For the days ahead, use dose_schedule.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -83,7 +83,7 @@ export const todaysDoses = defineTool({
       maxPerDay: a.max,
       left: a.left,
       minHoursBetween: a.minMinutes ? a.minMinutes / 60 : null,
-      // When the gap since the latest given dose ends, while it is ahead; else null.
+      // When the gap since the latest given dose ends, while it is ahead; at the maximum, only if after today.
       nextAllowedAt: a.nextAt ? zonedIso(a.nextAt, timeZone) : null,
     }));
 
