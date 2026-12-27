@@ -278,6 +278,7 @@ describe("the camera", () => {
     capture.refuses = "cameraDenied";
     await open();
     await expect.poll(alert).toContain("Caretook can't use the camera.");
+    expect(button("Open settings").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await button("Open settings").click();
     expect(capture.settingsOpened).toBe(1);
   });
@@ -301,8 +302,10 @@ describe("the camera", () => {
     });
     capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
     await expect.poll(() => capture.running).toBe(true);
+    const before = reads;
     capture.show(LABEL);
-    await expect.poll(() => reads).toBeGreaterThan(2);
+    // The label has been in view for a few reads (its own look at the view is one of them).
+    await expect.poll(() => reads - before).toBeGreaterThan(3);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
@@ -416,6 +419,10 @@ describe("the cue to turn it on", () => {
     // Nothing more comes: it says not all is read, and reads on with no tap (the user, a first bottle: "It jammed
     // up on first scan here").
     await expect.poll(later).toBe("missing");
+    // By its name, as the row under it says it.
+    expect(document.querySelector("[data-scan-band] [aria-live]")?.textContent).toBe(
+      "Turn it to read: Count",
+    );
     expect(capture.held).toBe(false);
     expect(document.querySelector("[data-scan-resting]")).toBeNull();
     expect(document.querySelector("[data-scan-on]")).toBeNull();
@@ -465,6 +472,8 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("check");
     await expect.poll(states).toEqual(["doubt", "read"]);
+    // It says to tap Done and reads on: a longer look may settle it (B-4040).
+    expect(capture.held).toBe(false);
     // The same mark every check and the form draw, in the tick's place.
     expect(document.querySelector('[data-scan-field="doubt"] [data-doubt-mark="compact"]')).not.toBeNull();
     expect(document.querySelector('[data-scan-field="read"] [data-doubt-mark]')).toBeNull();
@@ -943,7 +952,7 @@ describe("a whole page", () => {
 
 // The seam to the reader of devices' screens (prd-scan-displays'), which reads the picture itself.
 describe("where devices are read too", () => {
-  const openWith = async () => {
+  const openWith = async (guide?: readonly ("device" | "label" | "list" | "labs")[]) => {
     onPhone("ios");
     const taken: Blob[] = [];
     const onCheck = vi.fn();
@@ -968,6 +977,7 @@ describe("where devices are read too", () => {
               count,
               onCheck,
             }}
+            guide={guide}
             onDone={onDone}
             onCancel={() => {}}
           />
@@ -978,6 +988,27 @@ describe("where devices are read too", () => {
     await expect.poll(() => capture.running).toBe(true);
     return { taken, onCheck, onDone };
   };
+
+  test("it opens with each kind it reads, its drawing and how to scan it; none is a button; gone once something is seen (B-4045)", async () => {
+    await openWith(["device", "label", "list", "labs"]);
+    const tiles = () =>
+      [...document.querySelectorAll("[data-scan-guide-kind]")].map((one) =>
+        one.getAttribute("data-scan-guide-kind"),
+      );
+    await expect.poll(tiles).toEqual(["device", "label", "list", "labs"]);
+    const guide = document.querySelector<HTMLElement>("[data-scan-guide]")!;
+    // It only tells: nothing is chosen before the camera sees it.
+    expect(guide.querySelector("button, a, input")).toBeNull();
+    expect(guide.querySelectorAll("svg")).toHaveLength(4);
+    expect(guide.textContent).toContain(scanText.text.kind.guide.labs.how);
+    // The band points at them; the quiet line they replace is not there too.
+    await expect
+      .poll(() => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent)
+      .toBe(scanText.text.kind.point);
+    expect(document.querySelector("[data-scan-for]")).toBeNull();
+    capture.show({ lines: [{ text: "SYS mmHg" }, { text: "DIA mmHg" }, { text: "PULSE" }] });
+    await expect.poll(() => document.querySelector("[data-scan-guide]")).toBeNull();
+  });
   const strip = () => document.querySelector("[data-test-strip]")?.textContent;
 
   test("the band's line is the screen's most noticeable words: 18 px, with room for two lines before a second comes (B-4044)", async () => {

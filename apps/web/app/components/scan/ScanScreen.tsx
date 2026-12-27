@@ -1,4 +1,5 @@
 import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
+import { formatList } from "~/lib/core/format";
 import type { ExampleKind } from "~/components/display-scan/ScanExamples";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
@@ -29,6 +30,9 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanOutline } from "./ScanOutline";
+import type { NotOnPhoneWhy } from "~/components/ui";
+import type { GuideKind } from "./ScanStartGuide";
+import { ScanStartGuide } from "./ScanStartGuide";
 import { DoubtMark } from "./ScannedMark";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
@@ -83,7 +87,8 @@ export type ScanAnother<Kind extends string> = {
  * seam to it. A photo nothing here places, or any photo once the person said "Device", goes to `onPhoto`.
  */
 export type ScanDevice = {
-  onPhoto: (picture: Blob) => void;
+  /** `seen`: the device its own words named, where they did: its reader then need not ask which it is. */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
   /** How many photos wait for their check. The place lists them among what it holds (`ScanAnother.kept`). */
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */
@@ -141,6 +146,13 @@ type Props<Kind extends string> = {
   device?: ScanDevice;
   /** A paper of several pages is one of the kinds: no camera reads it, and its tap goes on to choosing its files. */
   onPaper?: () => void;
+  /**
+   * Where the scan sorts what it sees: the kinds it reads here, shown as it opens, each with a drawing and how to
+   * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
+   */
+  guide?: readonly GuideKind[];
+  /** A kind this phone can't scan, said in the guide where it would be, with why (`ScanStartGuide`). */
+  guideLacks?: { kind: GuideKind; why: NotOnPhoneWhy };
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -182,6 +194,8 @@ function Screen<Kind extends string>({
   another,
   device,
   onPaper,
+  guide,
+  guideLacks,
   onDone,
   onCancel,
 }: Props<Kind> & { canCapture: boolean }) {
@@ -218,13 +232,13 @@ function Screen<Kind extends string>({
   const [shot, setShot] = useState(false);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
-  /** A file to read, however it came (chosen, dropped, pasted). */
-  const take = (one: Blob) => {
+  /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
+  const take = (one: Blob, live = false) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
     setGiven(givenAs({ file: one }));
-    void readFile(one);
+    void readFile(one, live);
   };
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
@@ -284,15 +298,15 @@ function Screen<Kind extends string>({
       return photo.current?.click();
     }
     setShot(true);
-    take(still.picture);
+    take(still.picture, true);
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
-  // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903).
-  const settling =
-    live && running && !(note.kind === "read" && (note.cue === "enough" || note.cue === "check"));
+  // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903). Told that Done is
+  // ready it reads on too, but what stands is what Done hands over now.
+  const settling = live && running && !(note.kind === "read" && note.cue && TAP_DONE.includes(note.cue));
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -353,19 +367,30 @@ function Screen<Kind extends string>({
   useEffect(() => {
     if (lined) setExamples(false);
   }, [lined]);
+  // The opening screen (B-4045): each kind with its drawing and how, until something is seen or kept, or words
+  // stand in view that nothing places (the kinds to pick from need the room).
+  const guides =
+    sorts &&
+    !!guide?.length &&
+    scan.kind === null &&
+    !scan.taken &&
+    !scan.unplaced &&
+    !(another?.kept.length ?? 0);
   // One line for everything, until a page is seen: only that changes what to do. While an example shows, the
   // line names it.
   const how = !sorts
     ? words.how
-    : showsExamples && example
-      ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
-      : // After a device's photo the next is most likely another: its line, until something else is seen.
-        scan.kind === null && (device?.count ?? 0) > 0
-        ? t("kind.example.device")
-        : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
-          scan.kind === "device"
-          ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
-          : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+    : guides
+      ? t("kind.point")
+      : showsExamples && example
+        ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
+        : // After a device's photo the next is most likely another: its line, until something else is seen.
+          scan.kind === null && (device?.count ?? 0) > 0
+          ? t("kind.example.device")
+          : // A device, by the person's say or seen by its own words: the photo is the way on, said plainly (B-4036).
+            scan.kind === "device"
+            ? t(scan.seesDevice ? "kind.seesDevice" : "kind.example.device")
+            : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -772,6 +797,8 @@ function Screen<Kind extends string>({
                       (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) ||
                       null
                     }
+                    lacks={(note.kind === "read" && note.lacks) || []}
+                    label={(key) => shown?.words.label(key) ?? ""}
                   />
                 )}
               </div>
@@ -878,11 +905,14 @@ function Screen<Kind extends string>({
                   ? keptList
                   : sorts && scan.kind === null
                     ? // One quiet line says what the camera is for: no kind is asked.
-                      note.kind !== "stopped" && (
+                      note.kind !== "stopped" &&
+                      (guides ? (
+                        <ScanStartGuide kinds={guide} lacks={guideLacks} />
+                      ) : (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}
                         </p>
-                      )
+                      ))
                     : // With no camera to tell a kind, what was scanned is listed between scans all the same.
                       !sorts && between && listed.length
                       ? keptList
@@ -896,7 +926,8 @@ function Screen<Kind extends string>({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {inputs}
-            {fold}
+            {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
+            {!guides && fold}
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
               {otherWays}
@@ -1041,9 +1072,23 @@ const CUES = {
     icon: Check,
     weight: "font-semibold",
   },
-  // Stopped with something still to read: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
+  // Something is still to be read, and it reads on: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
   missing: {
-    words: "notAll",
+    words: "lacking",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // Nothing new for a while: the same, and that Done is fine.
+  either: {
+    words: "lackingOrDone",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // Turned round and the rest never came: no green, since not all is read, and no warning, since many lack it.
+  ready: {
+    words: "ready",
     band: "bg-neutral/80 text-neutral-content",
     icon: null,
     weight: "font-semibold",
@@ -1051,15 +1096,32 @@ const CUES = {
   // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "far"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
+/** The cues that say to tap Done. */
+const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
+/** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
+const LACKS_NAMED = 2;
 
 /**
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
  * says of how far it is. All its faces stand on one another with one showing, so it is as tall as the tallest
- * whatever it says.
+ * whatever it says. `lacks`: the fields still empty, whose names (`label`) it says to turn for.
  */
-function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
+function ScanBand({
+  how,
+  cue,
+  lacks,
+  label,
+}: {
+  how: string;
+  cue: ScanCue | null;
+  lacks: readonly string[];
+  label: (key: string) => string;
+}) {
   const t = useText(scanText);
+  const fields = formatList(lacks.slice(0, LACKS_NAMED).map(label));
+  const says = (key: (typeof CUE_KEYS)[number]) =>
+    key === "missing" || key === "either" ? t(CUES[key].words, { fields }) : t(CUES[key].words);
   return (
     <div
       data-scan-band=""
@@ -1068,7 +1130,7 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
     >
       <p className={`col-start-1 row-start-1 font-semibold ${cue ? "invisible" : ""}`}>{how}</p>
       {CUE_KEYS.map((key) => {
-        const { words, icon: Icon, weight } = CUES[key];
+        const { icon: Icon, weight } = CUES[key];
         return (
           <p
             key={key}
@@ -1076,13 +1138,13 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
             className={`col-start-1 row-start-1 flex items-center gap-2 ${weight} ${key === cue ? "" : "invisible"}`}
           >
             {Icon && <Icon className="size-5 shrink-0" />}
-            {t(words)}
+            {says(key)}
           </p>
         );
       })}
       {/* Said once as it comes: a face that only shows itself isn't. */}
       <p className="sr-only" aria-live="polite">
-        {cue && t(CUES[cue].words)}
+        {cue && says(cue)}
       </p>
     </div>
   );
@@ -1123,7 +1185,7 @@ export function ScanStatus({
       <div className="space-y-2">
         <Message tone={note.why === "left" ? "info" : "error"}>{t(STOPPED[note.why])}</Message>
         {note.why === "cameraDenied" && (
-          <Button size="sm" onClick={() => void openPhoneSettings()}>
+          <Button className="min-h-11" onClick={() => void openPhoneSettings()}>
             {t("settings")}
           </Button>
         )}

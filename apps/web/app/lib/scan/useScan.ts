@@ -1,10 +1,20 @@
-import type { Cued, PhotoTaken, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type {
+  Cued,
+  DisplayKind,
+  PhotoTaken,
+  Reading,
+  ScanCue,
+  ScanLine,
+  ScanText,
+} from "@caretook/data/domain";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, PagesRead, ScanFound, ScreenReader } from "./scanFound";
 
 import {
   cueStep,
+  deviceKindSaid,
+  FEW_WORDS,
   forgetScanText,
   isDevicePhoto,
   NOT_CUED,
@@ -43,8 +53,11 @@ export type ScanNote =
   | { kind: "starting" | "looking" | "readingFile" | "sorting" | "waiting" }
   /** A still is held until what the readers read with is here. */
   | { kind: "loading" }
-  /** `cue`: what a live scan says of how far it is; a photo's or a PDF's record never has one. */
-  | { kind: "read"; count: number; cue?: ScanCue }
+  /**
+   * `cue`: what a live scan says of how far it is, `lacks` the fields it still looks for; a photo's or a PDF's
+   * record never has one.
+   */
+  | { kind: "read"; count: number; cue?: ScanCue; lacks?: readonly string[] }
   | { kind: "stopped"; why: CaptureFailure };
 
 const NO_PAUSE = { since: 0, stood: 0, missed: null };
@@ -64,8 +77,6 @@ const LABEL_FIELDS = 2;
  * (`saysDevice`), which are no label's (B-4036, B-4038).
  */
 export type ScanKind = "label" | "page" | "device";
-/** Fewer words than this in view say nothing of what it is. */
-const FEW_WORDS = 4;
 /**
  * With words in view for this long and nothing that places them (no label's fields, no page), the person is
  * shown the kinds to pick from: the app can't tell.
@@ -141,7 +152,8 @@ export function useScan<Kind extends string>({
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onAnother?: (found: ScanFound<Kind>) => void;
-  takesPicture?: (picture: Blob) => void;
+  /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
+  takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -173,7 +185,7 @@ export function useScan<Kind extends string>({
    */
   const pause = useRef<{ since: number; stood: number; missed: ScanText | null }>(NO_PAUSE);
   /**
-   * The scan said to stop (`enough` or `check`) and reads no more: what shows is what Done hands over, and
+   * The scan said there is enough, and reads no more: what shows is what Done hands over, and
    * nothing seen later changes it. The clock stands as for the page's question; "Keep scanning" reads on.
    */
   const [resting, setResting] = useState(false);
@@ -202,6 +214,7 @@ export function useScan<Kind extends string>({
   const shot = useRef<Blob | null>(null);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
+  const [lacks, setLacks] = useState<readonly string[]>([]);
 
   const cued = useRef<Cued>(NOT_CUED);
   /**
@@ -387,22 +400,24 @@ export function useScan<Kind extends string>({
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
+    const seen = view.current ? scanWords(view.current) : [];
     // Words in view: a picture blurred or moving shows next to none, and says nothing of what is still to come.
-    const inView = !!view.current && scanWords(view.current).length >= FEW_WORDS;
+    const inView = seen.length >= FEW_WORDS;
     // Words stand in view and nothing says what they are: after a while the kinds are offered.
     if (sorts && !kind) {
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, inView);
+    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, seen);
     if (step) {
       cued.current = step.cued;
       if (step.stops) void buzz();
       setCue(step.shows);
+      setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
-    if (step?.shows === "enough" || step?.shows === "check") {
-      // It stops here: a longer look only gives a worse reading the chance to unsettle a good one. With a needed
-      // field still empty it only says so and reads on: whatever comes into view goes in by itself.
+    if (step?.shows === "enough") {
+      // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
+      // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
@@ -486,12 +501,13 @@ export function useScan<Kind extends string>({
     // A photo nothing places is a device's, where the place reads those: it goes there, and the camera runs on.
     const picture = photo ? shot.current : null;
     const toDevice = () => {
+      const seen = deviceKindSaid(text);
       forget();
       // What the camera took it for before is no part of this photo: only the person's own say stays.
       setKind((now) => (now?.byHand ? now : null));
       setStopped(null);
       setPhase(followed ? "live" : "file");
-      takesPicture?.(picture!);
+      takesPicture?.(picture!, seen);
     };
     const mayBeDevice = !!picture && !!takesPicture;
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
@@ -598,12 +614,14 @@ export function useScan<Kind extends string>({
     park({ ...text, pages: 1, pagesRead: 1 });
   };
 
-  const readFile = async (picked: Blob) => {
+  /** `live`: the picture is the running camera's own still, so the words in view are this picture's. */
+  const readFile = async (picked: Blob, live = false) => {
     // A device by the person's own say: its picture is not read for words at all.
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
       setStopped(null);
-      return takesPicture(picked);
+      // A picture chosen from the phone's photos is not what the camera sees: it names its own kind.
+      return takesPicture(picked, live && view.current ? deviceKindSaid(view.current) : null);
     }
     forget();
     setStopped(null);
@@ -689,7 +707,7 @@ export function useScan<Kind extends string>({
           ? { kind: "stopped", why: failed }
           : (fileNote ??
             (count
-              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue }) }
+              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue, lacks }) }
               : !followed
                 ? { kind: "waiting" }
                 : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));

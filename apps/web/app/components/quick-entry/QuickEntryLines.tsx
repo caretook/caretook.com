@@ -16,6 +16,7 @@ import type { PaperGone, PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
 import type { ScanKept } from "~/components/scan/ScanScreen";
+import type { GuideKind } from "~/components/scan/ScanStartGuide";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { PhotoLead, ScanRow as KeptRow, ScanRowGone } from "~/components/scan/ScanRow";
@@ -52,7 +53,7 @@ import { paperChecked } from "~/lib/paperwork/paperCheck";
 import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
 import { hasText, pagesOf, pastedStill, readingsOf, readStill } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
-import { useDisplayKinds } from "~/lib/scan/displayRead";
+import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
   canKeepPdf,
@@ -209,6 +210,18 @@ function Lines({
       ...(labScan ? [labReader] : []),
     ],
     [labelScan, labScan, papers, readers],
+  );
+  // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
+  const displayMissing = useDisplayMissing();
+  // The scanner's opening screen: each kind it reads here. A list that takes one more.
+  const guide = useMemo<GuideKind[]>(
+    () => [
+      ...(displayKinds.length ? (["device"] as const) : []),
+      ...(labelScan ? (["label"] as const) : []),
+      "list",
+      ...(labScan ? (["labs"] as const) : []),
+    ],
+    [displayKinds.length, labelScan, labScan],
   );
   const ways: ReadAs[] = [
     "note",
@@ -696,6 +709,8 @@ function Lines({
           }}
           loading={loading}
           device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
+          guide={guide}
+          guideLacks={displayMissing ? { kind: "device", why: displayMissing } : undefined}
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>

@@ -1,7 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
-import { startOfDay } from "@caretook/data/domain";
+import { dateTimeFormat, startOfDay } from "@caretook/data/domain";
 
 // A condition's "added" entry that carries a since is dated at the start of
 // that year or month (a date, not a moment): the timeline shows the year or
@@ -39,7 +39,7 @@ export const entrySince = (entry: SinceEntry): EntrySince | null => {
 /** "2018", "Mar 2018" (short) or "March 2018" (long), in the words' language. */
 export const sinceText = (since: EntrySince, words: Words, style: "short" | "long") => {
   if (since.month == null) return String(since.year);
-  return new Intl.DateTimeFormat(words.locale ?? words.language, {
+  return dateTimeFormat(words.locale ?? words.language, {
     month: style === "short" ? "short" : "long",
     year: "numeric",
     timeZone: "UTC",

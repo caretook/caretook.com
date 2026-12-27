@@ -1,6 +1,7 @@
 // Reading printed text into a draft: what a scan looks for (a target), the lines
 // it gathers and how sure it is. Pure: no camera, no list, no screen.
 export {
+  FEW_WORDS,
   type Cued,
   type CueState,
   cueFor,
@@ -120,17 +121,20 @@ export {
   type DisplayKind,
   type DisplayUnit,
   DISPLAY_ASKS,
+  DISPLAY_ASKS_KEPT,
   displayKind,
   kindAnswersAgree,
   displayReadings,
   nameAnswer,
   nameDisplay,
+  thirdListOwed,
 } from "./displayNamer";
 export {
   isDevicePhoto,
   isDeviceWord,
   type PhotoTaken,
   saysDevice,
+  deviceKindSaid,
   scanWords,
   showsName,
   WORDY_PHOTO,

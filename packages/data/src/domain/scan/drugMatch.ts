@@ -187,6 +187,21 @@ export const genericOfDrug = (name: string, names: DrugNames): string | null =>
 /** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
 export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));
 
+/** The releases a row or a name holds, each a word of its own; not a doctor's title ("DR. A. PLACEHOLDER"). */
+export const releasesIn = (text: string) =>
+  words(text.replace(/\bdr\./gi, " ")).filter((word) => RELEASES.has(word));
+
+/** Whether `said` is the name `stands` with a release more, and nothing else: "Metoprolol ER" for "Metoprolol". */
+export function addsRelease(stands: string, said: string): boolean {
+  const [short, long] = [words(stands), words(said)];
+  return (
+    long.length > short.length &&
+    short.every((word, i) => long[i] === word) &&
+    long.slice(short.length).every((word) => RELEASES.has(word)) &&
+    !short.some((word) => RELEASES.has(word))
+  );
+}
+
 /** Whether a word says which salt it is, or is one of a release written out: a name without it is cut short. */
 export const isSaltOrSpelledRelease = (word: string) => {
   const folded = foldSearchText(word);

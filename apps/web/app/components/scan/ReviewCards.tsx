@@ -59,12 +59,16 @@ export type ReviewCards<Key extends string> = {
   reading: string;
 };
 
+/** How many further keys are looked ahead to tell whether a typed number could still come to fit. */
+const MORE_KEYS = 3;
+
 /**
  * One card: its name and time, the x that takes it out, its photo, and its values as lines to tap. A tap on a value is the whole
  * fix's start: its box takes the focus in that tap, its digits selected, so the pad is up and typing replaces
  * them. A card with something to check (a "?" or an empty box) draws its photo the card's full width, its values
  * under it, and stays so while it is typed in; a sure card keeps the small photo beside its values. Any card's
- * photo opens over the whole screen on a tap (`PhotoFull`), to be enlarged (B-4052).
+ * photo opens over the whole screen on a tap (`PhotoFull`), to be enlarged (B-4052). A typed number is judged
+ * on leaving its box, and a whole one that can take no further digit moves on to the card's next box.
  */
 export function CardItem<Key extends string>({
   row,
@@ -100,16 +104,51 @@ export function CardItem<Key extends string>({
   useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  const type = (key: Key, value: string) => {
+  const refusal = (key: Key, value: string) =>
+    value.trim() ? cards.refuse(key, value.trim(), { ...row.values, [key]: value.trim() }) : null;
+  /**
+   * Whether typing on could still make ANOTHER number the row takes: some further digits (a point among them),
+   * up to the box's length. "1" may yet be 128; "300" in a box that ends at 250 can't be mended by typing on;
+   * "128.0" is 128 again, so a whole number's box is full at 128.
+   */
+  const mayFit = (field: ReviewField<Key>, value: string, from = value, more = MORE_KEYS): boolean => {
+    if (more === 0 || value.length >= (field.maxLength ?? Infinity)) return false;
+    const other = (next: string) => Number(next.replace(",", ".")) !== Number(from.replace(",", "."));
+    return [..."0123456789", ...(/[.,]/.test(value) ? [] : ["."])].some(
+      (key) =>
+        (key !== "." && other(value + key) && !refusal(field.key, value + key)) ||
+        mayFit(field, value + key, from, more - 1),
+    );
+  };
+  /** A box's message held back while it is typed in: said on leaving the box. */
+  const held = useRef<Partial<Record<Key, string>>>({});
+  const type = (field: ReviewField<Key>, value: string) => {
+    const { key } = field;
+    const grew = value.length > (typing[key] ?? row.values[key] ?? "").length;
     setTyping((now) => ({ ...now, [key]: value }));
-    const no = value.trim() ? cards.refuse(key, value.trim(), { ...row.values, [key]: value.trim() }) : null;
-    setRefused((now) => ({ ...now, [key]: no ?? undefined }));
+    const no = refusal(key, value);
+    // Judged on leaving the box, never red at each key on the way to a number ("1", "12", "128"): only a
+    // number no further digit could mend is said at once. Save waits meanwhile either way.
+    const numbers = field.input === "number";
+    const now = no && !(numbers && mayFit(field, value.trim())) ? no : undefined;
+    held.current = { ...held.current, [key]: no && !now ? no : undefined };
+    setRefused((before) => ({ ...before, [key]: now }));
     onBlocked(key, !!no);
-    if (!no) onEdit(key, value);
+    if (no) return;
+    onEdit(key, value);
+    // A whole number that fits and can take no further digit is done (a phone's number pad has no Next): on
+    // to the card's next box that is empty or marked; after the last, the pad goes down. A temperature or a
+    // weight may still get its decimal, so it never moves on by itself.
+    if (!numbers || !grew || !value.trim() || mayFit(field, value.trim())) return;
+    const after = shown.slice(shown.indexOf(field) + 1);
+    const next = after.find((one) => !one.options && (!row.values[one.key] || row.unsure.includes(one.key)));
+    if (next) edit(next.key, row.values[next.key] ?? "");
+    else item.current?.querySelector<HTMLInputElement>(`[data-scan-box="${key}"]`)?.blur();
   };
   const leave = (key: Key) => {
     // A refused value keeps its box open, with its message: it was never the row's.
-    if (refused[key]) return;
+    const no = refused[key] ?? held.current[key];
+    if (no) return setRefused((before) => ({ ...before, [key]: no }));
     setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
   };
   const name = state === "read" ? words.summary(row.values) : "";
@@ -242,7 +281,7 @@ export function CardItem<Key extends string>({
                           disabled={disabled}
                           value={typing[key] ?? value}
                           data-scan-box={key}
-                          onChange={(e) => type(key, e.target.value)}
+                          onChange={(e) => type(field, e.target.value)}
                           onBlur={() => leave(key)}
                           onKeyDown={(e) => {
                             if (e.key !== "Enter") return;
