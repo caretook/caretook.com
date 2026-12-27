@@ -66,6 +66,11 @@ const SENT =
 const KNOWN_AS =
   /[\s,;(–—-]*\b(?:commonly known as|also known as|also called|known as|a\.?k\.?a\.?|brand names?|conocid[oa] como|nombre comercial|marca)\b\s*:?.*$/i;
 
+/** "Generic for Lipitor", alone on its line, at a line's end or in brackets: the brand the medicine is the generic of. */
+const GENERIC_FOR = "gen[eé]ric[ao]? (?:for|of|de|para)\\s*:?\\s+([\\p{L}\\p{N}][\\p{L}\\p{N}'’ -]*?)";
+const GENERIC_LINE = new RegExp(`^\\W*${GENERIC_FOR}[)\\].]*\\s*$`, "iu");
+const GENERIC_BESIDE = new RegExp(`\\s*[([]${GENERIC_FOR}[)\\]]|[\\s,;–—-]+${GENERIC_FOR}[\\s.]*$`, "iu");
+
 // Stopped, said plainly. A medicine is stopped only where the page says so as its state: under a heading, in a
 // status column or after "Status:", on a line of its own under it, straight after its name, strength and form,
 // or in brackets. Anywhere else the words are a part of its directions ("do not stop taking"), which they
@@ -3059,7 +3064,50 @@ export function medicationPage(
       };
     });
   });
-  const rows = pageRows({ lines: parted }, opens);
+  // "Generic for Lipitor" beside or under an atorvastatin says that medicine's other name and nothing more: it is
+  // left out. Under any other medicine ("Generic for Zocor") it stays, unread.
+  const isGenericOf = (over: string, brand: string) => {
+    const strength = strengthIn(over);
+    const head = clean(strength && strength !== "open" ? over.slice(0, strength.at) : over);
+    const generic = lists.matchName(brand) !== null ? lists.genericOf(brand) : null;
+    if (!head || !generic || medicineKey(head, lists.genericOf) !== medicineKey(brand, lists.genericOf))
+      return false;
+    // The brand's own salt and release: "Generic for Toprol XL" is not said of a metoprolol tartrate.
+    const said = words(over);
+    const mine = said.find((word) => isRelease(word));
+    const its = words(brand).find((word) => isRelease(word));
+    return (
+      words(generic).every((word) => said.includes(word) || word === "and") &&
+      (mine === its || (!!mine && !!its && (mine === "er" || its === "er")))
+    );
+  };
+  const unbranded = parted.map((line) => {
+    const beside = GENERIC_BESIDE.exec(line.text);
+    const brand = beside?.[1] ?? beside?.[2];
+    if (!beside || !brand || !isGenericOf(line.text.slice(0, beside.index), brand)) return line;
+    const rest = line.text.slice(beside.index + beside[0].length);
+    return { ...line, text: `${line.text.slice(0, beside.index)}${rest}` };
+  });
+  // One on a line of its own is taken out before the page's rows are placed, so that nothing stands between its
+  // medicine and the directions under it. The same words under another medicine too, and every one of them stays.
+  const placed = pageRows({ lines: unbranded }, opens);
+  const others = new Set<string>();
+  const own = new Set<string>();
+  for (const [at, row] of placed.entries()) {
+    const brand = row.cells.length === 1 ? GENERIC_LINE.exec(row.text)?.[1] : undefined;
+    if (!brand) continue;
+    // Straight under its medicine, or under that medicine's one line of directions.
+    const above = placed[at - 1];
+    const head = above && startsDirections(above.text) ? placed[at - 2] : above;
+    const isOwn =
+      !!head &&
+      head.cells[0]?.page === row.cells[0]?.page &&
+      strengthIn(head.text) !== null &&
+      isGenericOf(head.text, brand);
+    (isOwn ? own : others).add(row.text.trim());
+  }
+  const isOwnBrand = (line: ScanLine) => own.has(line.text.trim()) && !others.has(line.text.trim());
+  const rows = own.size ? pageRows({ lines: unbranded.filter((line) => !isOwnBrand(line)) }, opens) : placed;
   // A table of the person's own making: its top row's words are nobody's, and still it is a header where one
   // column under it is mostly medicines. That column is the name's, one mostly strengths the strength's, and a
   // column mostly saying how much or when is how it is taken; the rest aren't read.

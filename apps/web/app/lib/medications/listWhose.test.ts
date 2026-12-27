@@ -155,3 +155,47 @@ describe("a medicine after the word that stops it", () => {
     expect(rows[1]!.doubt).toBe("stopped");
   });
 });
+
+describe("a line that names the brand a medicine is the generic of", () => {
+  const LISINOPRIL = "Lisinopril 10 mg - 1 tablet daily";
+  const ATORVASTATIN = "Atorvastatin 20 mg - 1 tablet at bedtime";
+
+  it.each([
+    [[ATORVASTATIN, "Generic for Lipitor"]],
+    [[ATORVASTATIN, "Generic for: LIPITOR"]],
+    [[ATORVASTATIN, "(generic for Lipitor)"]],
+    [["Atorvastatin 20 mg tablet", "Generic for Lipitor", "Take 1 tablet at bedtime"]],
+    [["Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime", "Generic for Lipitor"]],
+    [["Atorvastatin 20 mg (generic for Lipitor) - 1 tablet at bedtime"]],
+    [["Metoprolol succinate ER 25 mg - 1 tablet daily", "Generic for Toprol XL"]],
+    [["Oxycodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed", "Generic for Percocet"]],
+  ])("holds nothing and adds no medicine: %j", (entry) => {
+    for (const target of [today, asking]) {
+      const rows = read(target, [...entry, LISINOPRIL]);
+      expect(rows).toHaveLength(2);
+      expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+      expect(rows[0]!.reading.values.directions).toBeTruthy();
+    }
+  });
+
+  // Another medicine's brand, salt or release, half of a combination, more words, or no line of that medicine's.
+  it.each([
+    [[ATORVASTATIN, "Generic for Zocor"]],
+    [["Metoprolol tartrate 25 mg - 1 tablet twice daily", "Generic for Toprol XL"]],
+    [["Metoprolol 25 mg - 1 tablet twice daily", "Generic for Toprol XL"]],
+    [["Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily", "Generic for Zestril"]],
+    [["Metformin 500 mg - 1 tablet twice daily", "Generic for Glucophage XR"]],
+    [["Bupropion XL 150 mg - 1 tablet daily", "Generic for Wellbutrin SR"]],
+    [[ATORVASTATIN, "Generic for Lipitor stopped in May"]],
+    [[ATORVASTATIN, "No generic for Lipitor"]],
+    [[ATORVASTATIN, "Generic for Lipitor 40 mg"]],
+  ])("still waits: %j", (entry) => {
+    for (const target of [today, asking])
+      expect(read(target, [...entry, LISINOPRIL])[0]!.doubt).toBe("unsure");
+  });
+
+  it("is not carried to a medicine further up", () => {
+    const rows = read(asking, [ATORVASTATIN, LISINOPRIL, "Generic for Lipitor"]);
+    expect(rows[1]!.doubt).toBe("unsure");
+  });
+});
