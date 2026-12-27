@@ -151,6 +151,27 @@ describe("the one medication card", () => {
     expect(bare.querySelector("a, button")).toBeNull();
   });
 
+  test("a word wider than a narrow card breaks inside it, and never runs over the page's edge", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      width: 320,
+      element: (
+        <List>
+          <MedicationCard
+            medication={{ ...SHOWN, name: "Pseudohypoparathyroidismextendedrelease" }}
+            groupId={GROUP}
+            actions={<button type="button">Log</button>}
+            data-medication-id="long"
+          />
+        </List>
+      ),
+    });
+    const row = card("", "long")!;
+    const name = nameOf(row)!.getBoundingClientRect();
+    expect(name.right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  });
+
   test("its quiet lines run the row's width under + Log, a dose's pill at their bottom right, with room by the type pill", async () => {
     await renderWithDevice({
       url: `/app/groups/${GROUP}/medications`,
