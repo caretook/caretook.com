@@ -279,6 +279,7 @@ export default {
       addedUpdated: "{{added}} agregados, {{updated}} actualizados",
       changedSince: "Este medicamento cambió después del escaneo. Escanea la lista otra vez.",
       firstNow: "{{schedule}}. La primera dosis toca ahora, {{time}}.",
+      noTimes: "No se leyeron las horas de las dosis. Nada aparecerá como pendiente.",
       updates: "Novedades de medicamentos que ya tienes",
       updateNote: "{{name}} ya está en tus medicamentos. Esta lista cambiaría:",
       nothingNew: "{{name}} ya está en tus medicamentos, y esta lista no dice nada nuevo.",

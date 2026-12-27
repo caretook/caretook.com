@@ -238,7 +238,7 @@ export function MedicationListReview({
           // A row that stands as an update says its times in its own lines, and one added as stopped has none.
           if (key !== "directions" || asUpdate || doubt === "stopped") return null;
           const { schedule } = draftOf(values);
-          return schedule ? said("list.schedule", { schedule: newTimes(schedule) }) : null;
+          return schedule ? said("list.schedule", { schedule: newTimes(schedule) }) : said("list.noTimes");
         },
         warn: ({ name }) => allergyTo(name),
         picks: ({ values: { nameRead } }) =>

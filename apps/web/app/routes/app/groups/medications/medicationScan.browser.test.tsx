@@ -2,11 +2,13 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type * as DirectionsSay from "~/lib/medications/directionsSay";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { formatTime } from "~/lib/core/format";
+import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, fx } from "../../../../../test/fixtures";
@@ -1177,6 +1179,29 @@ describe("a whole list", () => {
     await expect.poll(() => starts("Aspirin")).toBeTruthy();
     expect(added).toContain(formatTime((await starts("Aspirin"))!));
     expect(update).toContain(formatTime((await starts("Lisinopril"))!));
+  });
+
+  test("only a row added with directions that give no times says none were read", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = {
+      ...listOf(
+        ["Carvedilol", "25 mg", "Take 1 tablet four times a day"],
+        ["Ibuprofen", "200 mg", "Take 1 tablet as needed"],
+        ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+      ),
+    };
+    capture.still.lines = [
+      ...capture.still.lines,
+      { text: "Warfarin 5 mg tablet\t5 mg\tTake 1 tablet four times a day\tDiscontinued" },
+    ];
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(4);
+    const none = textOf(scanText)("list.noTimes");
+    expect(underDirections("Carvedilol")).toBe(none);
+    expect(underDirections("Ibuprofen")).not.toBe(none);
+    expect(underDirections("Aspirin")).not.toBe(none);
+    expect(underDirections("Warfarin")).toBeNull();
   });
 
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {

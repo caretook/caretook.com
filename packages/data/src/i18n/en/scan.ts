@@ -292,6 +292,8 @@ export const scan = defineNamespace("scan", {
     changedSince: "This medicine changed since the scan. Scan the list again.",
     // Every so many hours starts at once: the clock time is the one that is saved, so a wrong one is seen.
     firstNow: "{{schedule}}. First dose due now, {{time}}.",
+    // Under directions that give no times: the medication is saved with its schedule unknown.
+    noTimes: "No dose times read. Nothing will show as due.",
     // A row of a medicine the group has: what the list says anew of it, ticked to update it.
     updates: "New for medicines you have",
     updateNote: "{{name}} is in your medications. This list would change:",
