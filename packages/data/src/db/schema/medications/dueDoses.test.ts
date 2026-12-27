@@ -408,6 +408,41 @@ describe("dueDoses with passes", () => {
     expect(runWith([m], [], plus(AM, 10)).slots.map((s) => [s.time, s.passId])).toEqual([["08:00", MORNING]]);
   });
 
+  it("shows and writes both amounts when a pass and a time of its own fall together", () => {
+    const slots = (own?: string, inPass?: string, usual: string | null = "1 tablet") =>
+      runWith(
+        [
+          med({
+            id: "a",
+            dose: usual,
+            schedule: {
+              type: "scheduled",
+              slots: [
+                { time: "08:00", ...(own && { amount: own }) },
+                { passId: MORNING, ...(inPass && { amount: inPass }) },
+              ],
+            },
+          }),
+        ],
+        [],
+        plus(AM, 10),
+      ).slots;
+    const both = slots("2 tablets", "1 tablet");
+    expect(both.map((s) => [s.time, s.passId, s.amount])).toEqual([
+      ["08:00", MORNING, "1 tablet + 2 tablets"],
+    ]);
+    const [round] = duePasses({ slots: both }, [{ id: MORNING, name: "Morning" }]);
+    expect(givenAllWrites(round!, plus(AM, 10)).map((w) => [w.passId, w.amount])).toEqual([
+      [MORNING, "1 tablet + 2 tablets"],
+    ]);
+    // The usual dose stands in for an amount left out; the same one twice stays one.
+    expect(slots("2 tablets")[0]?.amount).toBe("1 tablet + 2 tablets");
+    expect(slots("1 tablet")[0]?.amount).toBe("1 tablet");
+    expect(slots("2 tablets", undefined, null)[0]?.amount).toBe("2 tablets");
+    // Too long together for a dose to hold: none, never a part.
+    expect(slots("a".repeat(70), "b".repeat(70))[0]?.amount).toBeNull();
+  });
+
   it("holds pass slots on the spring-forward day", () => {
     const early = [
       { id: MORNING, time: "02:30" },

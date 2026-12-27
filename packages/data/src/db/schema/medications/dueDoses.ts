@@ -8,7 +8,7 @@ import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain
 import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots, isReplacedBy } from "./intervalSlots";
-import { hasNoSlot, slotAmount } from "./medication";
+import { hasNoSlot, MEDICATION_LIMITS, slotAmount } from "./medication";
 import { scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 
@@ -243,12 +243,22 @@ type Working = {
   extra?: DueDose[];
 };
 
-/** One slot per time: a pass's, the first, ahead of a time of its own. */
-const onePerTime = (all: readonly TimedSlot[]) =>
-  all.filter((slot) => {
-    const first = all.find((s) => s.time === slot.time && s.passId) ?? all.find((s) => s.time === slot.time);
-    return first === slot;
-  });
+/**
+ * A medication's one slot at a time: a pass's, the first, ahead of a time of
+ * its own. When the others there have another amount, it has them all
+ * ("1 tablet + 2 tablets"), given as one dose; null when that is longer than a
+ * dose holds, never a part of it.
+ */
+const slotAtTime = (all: readonly TimedSlot[], time: string, dose: string | null) => {
+  const here = all.filter((s) => s.time === time);
+  const first = here.find((s) => s.passId) ?? here[0];
+  const amounts = [...(first ? [first] : []), ...here].flatMap((s) => slotAmount({ dose }, s) ?? []);
+  const amount = [...new Set(amounts)].join(" + ");
+  return {
+    passId: first?.passId ?? null,
+    amount: amount && amount.length <= MEDICATION_LIMITS.doseAmount ? amount : null,
+  };
+};
 
 /** Every medication's slots on `days`, as `slotsOn` gives them. */
 const expandSlots = (
@@ -262,15 +272,17 @@ const expandSlots = (
   for (const medication of medications) {
     for (const d of days) {
       if (!scheduledOn(medication, d, timeZone)) continue;
-      for (const { time, passId, amount } of onePerTime(slotsOn(medication, d))) {
+      const slots = slotsOn(medication, d);
+      for (const time of new Set(slots.map((s) => s.time))) {
         const at = zonedInstant(d, time, timeZone);
+        const { passId, amount } = slotAtTime(slots, time, doseAt(medication, at.getTime()));
         working.push({
           slot: {
             medication,
             day: d,
             time,
             passId,
-            amount: slotAmount({ dose: doseAt(medication, at.getTime()) }, { amount }),
+            amount,
             at: at.toISOString(),
           },
           ms: at.getTime(),
