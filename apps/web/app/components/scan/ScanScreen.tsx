@@ -12,7 +12,7 @@ import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { openPhoneSettings, scanStep, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ScanHold, ScanWay } from "~/lib/scan/scanRow";
@@ -302,8 +302,10 @@ function Screen<Kind extends string>({
   }, [running]);
   if (shooting && !running) setShooting(false);
   const shoot = async () => {
+    void scanStep("photo pressed");
     if (inShoot.current) return;
     if (!running || noStill.current) {
+      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     setShooting(true);
@@ -311,7 +313,9 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    const still = await takeStill(scan.kind === "device");
+    // The scanner's own quick still hangs over a device's lit screen and takes the scan with it (B-4037), so it is
+    // asked only of what is known to be none.
+    const still = await takeStill(scan.maybeDevice());
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
@@ -324,6 +328,7 @@ function Screen<Kind extends string>({
     // and at the next taps, where the tap itself opens it.
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
+      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     take(still.picture, { live: true, taken: true });

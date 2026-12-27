@@ -96,7 +96,15 @@ type TextCapturePlugin = {
 
 /** TRY ONLY, dropped before this lands: the scan's own steps, for the try's log. A name from here, never what was read. */
 export type ScanStep =
-  "decided" | "handed over" | "waits: the last one" | "opened" | "next one" | "start over" | "keep scanning";
+  | "photo pressed"
+  | "phone's camera asked"
+  | "decided"
+  | "handed over"
+  | "waits: the last one"
+  | "opened"
+  | "next one"
+  | "start over"
+  | "keep scanning";
 export async function scanStep(name: ScanStep): Promise<void> {
   if (!isNativeApp()) return;
   try {

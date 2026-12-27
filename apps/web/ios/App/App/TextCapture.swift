@@ -437,8 +437,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard mine == turn, self.scanner === scanner else { return }
-                // Nobody waits on it: its silence counts from when somebody does.
-                if holding || shooting {
+                // Nobody waits on it, or a photo has the camera (ours, or the phone's own camera screen over the page):
+                // its silence counts from when somebody does.
+                if holding || shooting || host?.presentedViewController != nil
+                    || host?.web.presentedViewController != nil {
                     quietSince = .now
                     continue
                 }
@@ -491,17 +493,21 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 let gone = (clock.now - began).components
                 return Int(gone.seconds) * 1000 + Int(gone.attoseconds / 1_000_000_000_000_000)
             }
+            TrySteps.say("still asked own=\(ownFirst)")
             guard let host = self.host, host.scanner != nil, let way = self.way else {
+                TrySteps.say("still refused: no scan")
                 return call.resolve(["failed": "none"])
             }
-            guard !self.shooting else { return call.resolve(["failed": "failed"]) }
+            guard !self.shooting else {
+                TrySteps.say("still refused: one is on its way")
+                return call.resolve(["failed": "failed"])
+            }
             self.shooting = true
             defer { self.shooting = false }
             let mine = self.turn
             var times: [String: Int] = [:]
             // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
             let before = StillTaker.look()
-            TrySteps.say("still asked own=\(ownFirst)")
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
             TrySteps.say("still came=\(quick != nil) runs=\(self.scanner?.isScanning ?? false)")
@@ -539,6 +545,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // Every wait on the camera has its limit here, outside the camera's own queue: a camera that
             // blocks there can't hold this call.
             let ready = await Self.within(.seconds(3), else: false) { await taker.start() }
+            TrySteps.say("own camera ready=\(ready)")
             times["started"] = passed()
             var data: Data?
             var camera: [String: Any] = [:]
@@ -576,6 +583,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 host.removeStand()
             }
             times["back"] = passed()
+            TrySteps.say("own camera photo=\(data != nil) back runs=\(self.scanner?.isScanning ?? false)")
             guard let data, let photo = UIImage(data: data), let jpeg = photo.jpegData(compressionQuality: 0.9)
             else {
                 return call.resolve([
@@ -1078,7 +1086,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         else { return nil }
         let path = folder.appendingPathComponent("scan-steps.log")
-        // One sitting's worth: each start of the app begins it anew.
+        // Three sittings' worth: each start of the app begins one, for a jam is often left by closing the app.
+        let older = [2, 1].map { folder.appendingPathComponent("scan-steps-\($0).log") }
+        try? FileManager.default.removeItem(at: older[0])
+        try? FileManager.default.moveItem(at: older[1], to: older[0])
+        try? FileManager.default.moveItem(at: path, to: older[1])
         try? Data().write(to: path)
         return try? FileHandle(forWritingTo: path)
     }()

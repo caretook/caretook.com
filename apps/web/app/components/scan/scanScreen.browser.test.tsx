@@ -597,6 +597,29 @@ describe("the cue to turn it on", () => {
     expect([capture.starts, hint()]).toEqual([2, null]);
   });
 
+  // The scanner's own still hangs over a lit screen and takes the scan with it: never asked where one may be in
+  // view, on a phone that reads no device too.
+  test.each([
+    ["before anything is known", null, true],
+    ["over a page", PAGE, false],
+    [
+      "over a device's words",
+      { lines: [{ text: "SYS mmHg 5" }, { text: "DIA mmHg" }, { text: "PULSE /min" }] },
+      true,
+    ],
+  ])("Take a photo %s asks for the still that comes", async (_, seen, own) => {
+    capture.photo = btoa("a still");
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    if (seen) {
+      capture.show(seen);
+      await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBeGreaterThan(0);
+    }
+    if (!own) await expect.element(page.getByText("Fill the box, then take a photo")).toBeVisible();
+    await button("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([own]);
+  });
+
   test("a light that doesn't come on leaves the scan as it is, with no hint", async () => {
     capture.lights = false;
     await open("ios", NEEDS);
