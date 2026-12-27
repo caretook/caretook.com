@@ -82,6 +82,15 @@ export {
   settledReading,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export {
+  NOT_TURNED,
+  type TurnLook,
+  type TurnReading,
+  turnReading,
+  type TurnSpec,
+  type TurnState,
+  turnStep,
+} from "./turn";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
 export {
