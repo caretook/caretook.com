@@ -510,7 +510,6 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
   });
 
   it.each([
-    "No known drug allergies",
     "Allergies: none",
     "NKDA",
     "Sin alergias conocidas",
@@ -634,4 +633,61 @@ describe("a line under the allergies' heading that names part of one listed medi
       expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
     },
   );
+});
+
+describe("a plain allergies' part at the end of a list", () => {
+  const LIST = ["Norco 5-325 mg", "Take 1 tablet every 6 hours as needed", ...DASHED];
+  const HEADS = [
+    "ALLERGIES",
+    "Drug Allergies",
+    "Medication Allergies:",
+    "Allergies / Intolerances",
+    "Allergies (2)",
+  ];
+  it.each([
+    [["Penicillin - rash"]],
+    [["No Known Drug Allergies"]],
+    [["NKDA"]],
+    [["None known"]],
+    [["Latex, sulfa"]],
+    [["Sulfa (Sulfonamide Antibiotics)", "Reaction: hives"]],
+    [["Penicillins", "Shellfish - swelling of the lips", "Codeine - nausea"]],
+  ])("costs no row its tick: %j", (lines) => {
+    for (const target of [today, asking])
+      for (const head of HEADS) {
+        const rows = read(target, [...LIST, head, ...lines]);
+        expect(rows.every(({ doubt }) => !doubt)).toBe(true);
+        expect(rows.some(({ source }) => lines.some((line) => source.includes(line)))).toBe(false);
+      }
+  });
+
+  it("holds the row an allergy is of, and no other", () => {
+    for (const [line, held] of [
+      ["Hydrocodone - itching", "Norco"],
+      ["Opioids", "Norco"],
+      ["Norco - rash", "Norco"],
+    ] as const) {
+      const rows = read(today, [...LIST, "ALLERGIES", "Penicillin - rash", line]);
+      expect(rows.filter(({ doubt }) => doubt).map(nameOf)).toEqual([held]);
+      expect(rows[0]!.source).toContain(line);
+    }
+  });
+
+  it.each([
+    "or codeine",
+    "Codeine and",
+    "no aspirin",
+    "cough",
+    "for 7 days",
+    "Penicillin - stopped 3/4",
+    "Wrong patient",
+  ])("%j under it may be more: the medicine over it waits", (line) => {
+    for (const target of [today, asking])
+      expect(read(target, [...LIST, "ALLERGIES", line]).at(-1)!.doubt).toBeDefined();
+  });
+
+  it("holds a medicine whose directions stand unfinished over the heading", () => {
+    const rows = read(today, [...LIST, "Sertraline 50 mg", "Take 1 tablet daily with", "ALLERGIES", "Milk"]);
+    expect(rows.at(-1)!.doubt).toBeDefined();
+  });
 });
