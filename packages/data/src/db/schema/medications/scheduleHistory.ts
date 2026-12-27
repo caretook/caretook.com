@@ -24,8 +24,15 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
+ * `resumed` on one a restart began: its chain may go on from the doses before.
  */
-export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
+export type IntervalSpan = {
+  rule: IntervalSchedule;
+  from: number;
+  to: number;
+  setAt?: number;
+  resumed?: true;
+};
 
 /** What the history needs of a pass. */
 export type HistoryPass = Pick<PassLike, "id" | "time" | "timing">;
@@ -373,7 +380,13 @@ export function scheduleHistory({
       const opens = earlier
         ? Math.max(first - intervalWindowMinutes(rule.everyMinutes) * MINUTE, startDay)
         : start;
-      intervals.push({ rule, from: opens, to: end, ...(earlier && { setAt: start }) });
+      intervals.push({
+        rule,
+        from: opens,
+        to: end,
+        ...(earlier && { setAt: start }),
+        ...(by?.type === "own" && by.change === "resumed" && { resumed: true }),
+      });
     }
   }
   const intervalsBetween = (fromMs: number, toMs: number) =>

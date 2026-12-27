@@ -7,7 +7,7 @@ import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
 import { intervalWindowMinutes } from "./intervalRule";
-import { intervalRounds, intervalSlots, isReplacedBy } from "./intervalSlots";
+import { intervalRounds, intervalSlots, isReplacedBy, nextAfterDoses } from "./intervalSlots";
 import { hasNoSlot, MEDICATION_LIMITS, slotAmount } from "./medication";
 import { scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
@@ -602,11 +602,26 @@ const inSpan = (span: IntervalSpan) => (d: DueDose) => {
   return ms >= span.from && ms < span.to;
 };
 
-/** The rule from a span's start on: a from-given chain never starts before it. */
-const ruleFrom = (rule: IntervalSpan["rule"], from: number) =>
-  rule.from === "given" && Date.parse(rule.startsAt) < from
-    ? { ...rule, startsAt: new Date(from).toISOString() }
-    : rule;
+/** When a restarted medication's next dose is due by its doses from before the restart (ms); null for none. */
+const nextAfterRestart = ({ rule, from, resumed }: IntervalSpan, doses: readonly DueDose[]) =>
+  resumed && rule.from === "given"
+    ? nextAfterDoses(
+        doses.filter((d) => msOf(d.occurredAt) < from),
+        rule.everyMinutes,
+      )
+    : null;
+
+/**
+ * The rule from a span's start on: a from-given chain never starts before it.
+ * One a restart began goes on from the medication's `doses` before, so a
+ * mistaken stop makes nothing due early; after a longer pause it's due at once.
+ */
+const ruleFrom = (span: IntervalSpan, doses: readonly DueDose[]) => {
+  const { rule, from } = span;
+  if (rule.from !== "given" || Date.parse(rule.startsAt) >= from) return rule;
+  const startMs = Math.max(from, nextAfterRestart(span, doses) ?? from);
+  return { ...rule, startsAt: new Date(startMs).toISOString() };
+};
 
 /** Whether a span's rounds are shared: an interval pass's, from given. */
 const inSharedRounds = ({ rule }: IntervalSpan) => !!rule.passId && rule.from === "given";
@@ -629,7 +644,7 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
   if (!spans.length) return [];
   const { recent, earlier } = intervalDoses(medication, input);
   return spans.flatMap((span) => {
-    const rule = ruleFrom(span.rule, span.from);
+    const rule = ruleFrom(span, [...earlier, ...recent]);
     const ended = span.to <= input.now.getTime();
     const slots = intervalSlots({
       ...input,
@@ -708,11 +723,12 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
   const nowMs = input.now.getTime();
   const shown = new Set(medications.map((m) => m.id));
   return sharedChains(input).flatMap((members) => {
-    const doses = members.map(({ medication, span }) => {
+    const all = members.map(({ medication }) => {
       const { recent, earlier } = intervalDoses(medication, input);
-      return [...earlier, ...recent].filter(inSpan(span));
+      return [...earlier, ...recent];
     });
-    const rule = ruleFrom(members[0]!.span.rule, members[0]!.span.from);
+    const doses = members.map(({ span }, m) => all[m]!.filter(inSpan(span)));
+    const rule = ruleFrom(members[0]!.span, all[0]!);
     // Each round's moment is read once, not again for every medication in it.
     const rounds = intervalRounds({ rule, doses: doses.flat(), timeZone: input.timeZone }).map((round) => {
       const at = new Date(round.ms);
@@ -726,6 +742,9 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
     return members.flatMap(({ medication, span }, m) => {
       if (!shown.has(medication.id)) return [];
       const ended = span.to <= nowMs;
+      // Restarted into a round others opened: its own dose from before may be too recent for it.
+      const ownNextMs = nextAfterRestart(span, all[m]!) ?? -Infinity;
+      const isTooSoon = nowMs < ownNextMs - intervalWindowMinutes(rule.everyMinutes) * MINUTE;
       const slots: DoseSlot[] = [];
       for (const [i, round] of rounds.entries()) {
         if (round.ms >= Math.min(input.to.getTime(), span.to)) continue;
@@ -734,6 +753,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
         // Due before it joined: its own only once it's in the pass, and the round still open then.
         const closedMs = Math.min(nowMs, round.answeredMs ?? Number.POSITIVE_INFINITY);
         if (!dose && round.ms < span.from && closedMs < span.from) continue;
+        if (!dose && isTooSoon && round.ms <= nowMs) continue;
         const next = rounds[i + 1]?.ms ?? Number.POSITIVE_INFINITY;
         const stateNow = (): SlotState => {
           if (dose) return dose.details.status;

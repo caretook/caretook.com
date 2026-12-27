@@ -1774,6 +1774,122 @@ describe("dueDoses: interval medications", () => {
   });
 });
 
+describe("dueDoses: an interval medication stopped and restarted", () => {
+  const PASS = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d5001";
+  const at = (minutes: number) => plus(AM, minutes);
+  const iso = (minutes: number) => at(minutes).toISOString();
+  const everyEight = {
+    type: "interval" as const,
+    everyMinutes: 480,
+    from: "given" as const,
+    startsAt: "2026-11-10T16:00:00.000Z",
+  };
+  const given = (id: string, minutes: number, status: DueDose["details"]["status"] = "given") =>
+    dose(id, iso(minutes), status);
+  /** Every 8 hours from given since the 10th, stopped and restarted at these minutes after 08:00. */
+  const restarted = (
+    doses: DueDose[],
+    {
+      stop,
+      restart,
+      now,
+      ids = ["a"],
+      shared = false,
+    }: {
+      stop: number;
+      /** Per id, or one for all. */
+      restart: number | number[];
+      now: number;
+      ids?: string[];
+      shared?: boolean;
+    },
+  ) => {
+    const from = Date.parse("2026-11-18T08:00:00Z");
+    const isRecent = (d: DueDose) => Date.parse(d.occurredAt) >= from;
+    return dueDoses({
+      medications: ids.map((id) =>
+        med({ id, schedule: shared ? { type: "scheduled", slots: [{ passId: PASS }] } : everyEight }),
+      ),
+      passes: shared ? [{ id: PASS, time: "08:00", timing: everyEight }] : [],
+      doses: doses.filter(isRecent),
+      lastAnswers: doses.filter((d) => !isRecent(d)),
+      changes: ids.flatMap((medicationId, i) => [
+        { id: `s${i}`, occurredAt: iso(stop), details: { medicationId, change: "stopped" } },
+        {
+          id: `r${i}`,
+          occurredAt: iso(Array.isArray(restart) ? restart[i]! : restart),
+          details: { medicationId, change: "resumed" },
+        },
+      ]),
+      now: at(now),
+      timeZone: LA,
+    });
+  };
+  const open = (due: ReturnType<typeof dueDoses>, id = "a") =>
+    [...due.slots, ...due.tomorrow]
+      .filter((s) => s.medication.id === id && !s.dose)
+      .map((s) => `${s.time} ${s.state}`);
+  const warnings = (due: ReturnType<typeof dueDoses>, minutes: number, id = "a") =>
+    doseWarnings(due, { medicationId: id, status: "given" }, at(minutes)).map((w) => w.type);
+  const mistake = { stop: 60, restart: 61, now: 65 };
+
+  it("after a mistaken stop the next is still an interval after the last dose, and an early one warns", () => {
+    for (const shared of [false, true]) {
+      const due = restarted([given("a", 0)], { ...mistake, shared });
+      expect(open(due)).toEqual(["16:00 upcoming"]);
+      expect(warnings(due, 65)).toEqual(["alreadyGiven"]);
+      // A window short of it, it's the next one's dose.
+      expect(warnings(due, 360)).toEqual([]);
+    }
+  });
+
+  it("goes on from a refused answer, a late dose and one given while stopped, not from an extra one", () => {
+    expect(open(restarted([given("a", 0, "refused")], mistake))).toEqual(["16:00 upcoming"]);
+    expect(open(restarted([given("a", -480), given("a", 50)], mistake))).toEqual(["16:50 upcoming"]);
+    expect(open(restarted([given("a", 0), given("a", 30)], mistake))).toEqual(["16:00 upcoming"]);
+    expect(open(restarted([given("a", -420), given("a", 70)], { stop: 60, restart: 80, now: 85 }))).toEqual([
+      "17:10 upcoming",
+    ]);
+  });
+
+  it("is due at once when the next came while it was stopped, or after a pause of days", () => {
+    for (const shared of [false, true]) {
+      expect(open(restarted([given("a", -480)], { ...mistake, shared }))).toEqual(["09:01 due"]);
+      const paused = { stop: -5 * 1440, restart: 60, now: 65, shared };
+      expect(open(restarted([given("a", -5 * 1440 - 30)], paused))).toEqual(["09:00 due"]);
+      expect(open(restarted([], paused))).toEqual(["09:00 due"]);
+    }
+  });
+
+  it("chains on from the first dose after the restart", () => {
+    const due = restarted([given("a", 0), given("a", 490)], { stop: 60, restart: 61, now: 500 });
+    expect(open(due)).toEqual(["00:10 upcoming"]);
+  });
+
+  it("in a shared Med time, one given before the stop isn't due with one that wasn't", () => {
+    // b restarts first, with no dose; a was given at 08:00.
+    const due = restarted([given("a", 0)], {
+      stop: 60,
+      restart: [62, 61],
+      now: 65,
+      ids: ["a", "b"],
+      shared: true,
+    });
+    expect(open(due, "b")).toEqual(["09:01 due"]);
+    expect(open(due, "a")).toEqual([]);
+    expect(warnings(due, 65)).toEqual(["alreadyGiven"]);
+    // Once its own next could be given it's open again, never lost.
+    const later = restarted([given("a", 0)], {
+      stop: 60,
+      restart: [62, 61],
+      now: 361,
+      ids: ["a", "b"],
+      shared: true,
+    });
+    expect(open(later, "a")).toEqual(["09:01 overdue"]);
+  });
+});
+
 describe("dueDoses: interval med times", () => {
   const P = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1004";
   const CLOCK = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9d1001";
