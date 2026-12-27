@@ -1777,8 +1777,7 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       return [values.name, doubt?.includes("name") ?? false];
     };
     for (const rows of [
-      ["LOSARTAN 50 MG TABLETA POR LA BOCA"],
-      ["LOSARTAN 50 MG POR LA"],
+      ["LOSARTAN 50 MG TABLETA", "TOME 1 TABLETA POR LA BOCA"],
       ["LOSARTAN 50 MG", "TRAGUE LA TABLETA ENTERA"],
     ])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Losartan", false]);
@@ -1798,6 +1797,49 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
     expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
     expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+    // Surely the article only after a verb of directions: any other row keeps the release, or asks.
+    for (const row of ["LOSARTAN 50 MG TABLETA POR LA BOCA", "LOSARTAN 50 MG POR LA"])
+      expect(nameOf(row), row).toEqual(["Losartan", true]);
+    for (const [first, second] of [
+      ["24 HORAS LA CAPSULA", ""],
+      ["ORAL LA TABLETA", ""],
+      ["LA CADA 24 HORAS", ""],
+      ["LA PARA PRESION", ""],
+      ["LA UNA CAPSULA", ""],
+      ["CAPSULA LA DIARIA", ""],
+      ["", "LA CAPSULA CADA 24 HORAS"],
+      ["", "24 HORAS LA CAPSULA"],
+      ["POR 24 HORAS LA", "CAPSULA"],
+    ] as const) {
+      const rows = [`METOPROLOL 60 MG ${first}`.trim(), second].filter(Boolean);
+      const [name, asks] = nameOf(...rows);
+      expect(name === "Metoprolol LA" || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // Whatever stands round it: with no verb before it, a "LA" on the medicine's row is never gone unasked.
+    const round = [
+      "",
+      "ORAL",
+      "24 HORAS",
+      "TABLETA",
+      "POR",
+      "CADA",
+      "DIARIA",
+      "PARA",
+      "UNA",
+      "CAPSULA ORAL",
+      "BOCA",
+    ];
+    for (const over of round)
+      for (const under of round)
+        for (const rows of [
+          [`METOPROLOL 60 MG ${over} LA ${under}`],
+          [`METOPROLOL ${over} LA ${under} 60 MG`],
+          ["METOPROLOL", `60 MG ${over} LA ${under}`],
+        ]) {
+          const said = rows.map((row) => row.replace(/\s+/g, " ").trim());
+          const [name, asks] = nameOf(...said);
+          expect(name === "Metoprolol LA" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
+        }
     // The article before more than one is "las".
     for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol LA", false]);
