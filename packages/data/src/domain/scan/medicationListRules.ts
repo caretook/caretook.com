@@ -4,7 +4,13 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
-import { allergyClassMembers, allergyKin, isAllergyKindMember, isTakenForAllergy } from "./allergyClasses";
+import {
+  allergyClassMembers,
+  allergyKin,
+  allergyRelatives,
+  isAllergyKindMember,
+  isTakenForAllergy,
+} from "./allergyClasses";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
 import {
@@ -4594,7 +4600,12 @@ export function medicationPage(
     // A combination by its parts, as the rows are: "Norco - rash" speaks of any row with one of them.
     const named = namedIn(said).flatMap((name) => name.split("-"));
     // A name no list has is met as printed ("Doxiciclina"), each written plainly.
-    const kind = new Set([...allergyClassMembers(said), ...allergyKin(said, named)].map(plainSpelling));
+    // One opioid named asks about the others too (the user's pick, B-4226).
+    const kind = new Set(
+      [...allergyClassMembers(said), ...allergyKin(said, named), ...allergyRelatives(named)].map(
+        plainSpelling,
+      ),
+    );
     // A name within a name is close kin ("Cortisone" and hydrocortisone): the row waits for a look.
     const isKin = (part: string, one: string) =>
       part === one || (Math.min(part.length, one.length) > 4 && (part.includes(one) || one.includes(part)));
