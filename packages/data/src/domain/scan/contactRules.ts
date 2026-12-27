@@ -1234,7 +1234,7 @@ const isMoreThanWork = (said: string) =>
         (/^(?:department|dept|division) of /.test(words(part).join(" ")) &&
           !words(part)
             .slice(2)
-            .every((word) => words(said.split(", ")[0]!).includes(word))) ||
+            .every((word) => ` ${words(said.split(", ")[0]!).join(" ")} `.includes(` ${word} `))) ||
         (!!kindNamed(part) &&
           words(part).some(
             (word) =>
