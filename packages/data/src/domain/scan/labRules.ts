@@ -1145,16 +1145,11 @@ const nearKnown = (name: string) => {
 
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
-/** A ratio to creatinine has a unit of its own (mg/g): unitless by no nature. */
+/** A ratio to creatinine has a unit of its own (mg/g), unitless by no nature; urea's (BUN's) to it has none. */
 const isUnitless = (name: string | undefined) =>
-  !!name && UNITLESS_TEST.test(foldHead(name)) && !/\bcreat/.test(foldHead(name));
-
-/** A name that says a ratio: the word, or one thing over another ("Chol/HDL"), which is no unit in the name. */
-const isRatio = (name: string) =>
-  /\b(?:ratio|razon|relacion|cociente)\b/.test(foldHead(name)) ||
-  name
-    .split(/\s+/)
-    .some((word) => /\p{L}\/\p{L}/u.test(word) && !PER_VOLUME.test(word.replace(/[()[\],]/g, "")));
+  !!name &&
+  UNITLESS_TEST.test(foldHead(name)) &&
+  (!/\bcreat/.test(foldHead(name)) || /\b(?:bun|urea)\b/.test(foldHead(name)));
 
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
@@ -4061,13 +4056,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
         ? ["unit" as const]
         : []),
-      // A number with no unit read is never sure, unless its test has none by its nature (pH) or its name says a
-      // ratio: the unit may stand on the page where nobody looked (a "%" the reader never saw).
+      // A number with no unit read is never sure, unless its test has none by its nature (a ratio, pH): the
+      // unit may stand on the page where nobody looked (a "%" the reader never saw).
       ...(!values.unit &&
       !more.past &&
       new RegExp(`^${COMPARED}$`).test((values.result ?? "").trim()) &&
-      !isUnitless(values.name) &&
-      !isRatio(values.name ?? "")
+      !isUnitless(values.name)
         ? ["unit" as const]
         : []),
       ...(values.rangeText &&

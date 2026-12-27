@@ -391,7 +391,7 @@ describe("the floor: what a row may never tick without", () => {
       [values.name, doubt ? unsure.join() || "row" : "ticked"].join(" | "),
     );
 
-  it("a number with no unit read asks its unit, unless its test has none by its nature or its name says a ratio", () => {
+  it("a number with no unit read asks its unit, unless its test has none by its nature", () => {
     expect(
       asks(
         "Test | Result | Reference Range",
@@ -402,14 +402,10 @@ describe("the floor: what a row may never tick without", () => {
         "HIV Screen | Negative | Negative",
       ),
     ).toEqual(["Glucose | unit", "INR | ticked", "pH | ticked", "Sodium | ticked", "HIV Screen | ticked"]);
-    // A ratio, by its word or its stroke (B-4468); one to creatinine too, though some have a unit (mg/g).
-    expect(
-      asks(
-        "Test | Result | Reference Range",
-        "Albumin/Creatinine Ratio | 45 | 0-30",
-        "Chol/HDL | 3.1 | <5.0",
-      ),
-    ).toEqual(["Albumin/Creatinine Ratio | ticked", "Chol/HDL | ticked"]);
+    // A ratio to creatinine has a unit of its own.
+    expect(asks("Test | Result | Reference Range", "Albumin/Creatinine Ratio | 45 | 0-30")[0]).toMatch(
+      /unit/,
+    );
   });
 
   it("a row with no range asks it where a line beside it that could hold one went unread", () => {

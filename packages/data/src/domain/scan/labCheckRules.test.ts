@@ -80,21 +80,25 @@ describe("a lone H or L beside a value", () => {
 });
 
 describe("a result with no unit read", () => {
-  it("is asked for one, for a percent sign may be lost, unless its name says a ratio", () => {
+  it("is asked for one, for it may be lost in the reading, unless its name says a ratio that has none", () => {
     expect(
       read(
         RANGED,
-        "Chol/HDL | 3.1 | <5.0",
+        "Chol/HDL Ratio | 3.1 | <5.0",
+        "BUN/Creatinine Ratio | 15 | 9-23",
         "Albumin/Creatinine Ratio | 25 | 0-30",
+        "AST/SGOT | 31 | 0-40",
         "Hematocrit | 41 | 36-46",
       ),
     ).toEqual([
-      "Chol/HDL | 3.1 |  | <5.0 |  | ticked",
-      "Albumin/Creatinine Ratio | 25 |  | 0-30 |  | ticked",
+      "Chol/HDL Ratio | 3.1 |  | <5.0 |  | ticked",
+      "BUN/Creatinine Ratio | 15 |  | 9-23 |  | ticked",
+      // Some print it in mg/g.
+      "Albumin/Creatinine Ratio | 25 |  | 0-30 |  | unsure unit",
+      // One test by two names.
+      "AST/SGOT | 31 |  | 0-40 |  | unsure unit",
       "Hematocrit | 41 |  | 36-46 |  | unsure unit",
     ]);
-    // A unit in the name is no ratio.
-    expect(read(RANGED, "Glucose mg/dL | 95 | 70-99")[0]).toMatch(/unit/);
   });
 });
 
