@@ -61,7 +61,7 @@ export const scheduleInput = z
         .min(1)
         .max(MEDICATION_LIMITS.maxPerDay)
         .optional()
-        .describe("At most this many a day, when the prescriber set a limit."),
+        .describe("At most this many in any 24 hours, when the prescriber set a limit."),
       minHoursBetween: z
         .number()
         .optional()

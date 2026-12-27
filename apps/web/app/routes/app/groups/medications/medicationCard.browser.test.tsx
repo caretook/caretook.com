@@ -155,7 +155,9 @@ describe("on the list", () => {
     await device.settle();
     expect(device.location()).toBe(LIST);
     await userEvent.click(await found(log));
-    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("1 of 1 already given today");
+    await expect
+      .poll(() => OPEN_DIALOG()?.textContent ?? "")
+      .toContain("1 of 1 already given in the last 24 hours");
     expect(await doses(device)).toHaveLength(1);
     await userEvent.click(await found(() => dialogButton("Log anyway")));
     await expect.poll(async () => (await doses(device)).length).toBe(2);

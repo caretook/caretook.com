@@ -63,7 +63,7 @@ const timingInput = z.union([
         .min(1)
         .max(MEDICATION_LIMITS.maxPerDay)
         .optional()
-        .describe("At most this many a day, when there is a limit."),
+        .describe("At most this many in any 24 hours, when there is a limit."),
       minHoursBetween: z
         .number()
         .optional()
