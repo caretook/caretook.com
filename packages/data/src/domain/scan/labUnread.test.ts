@@ -169,7 +169,8 @@ describe("a row is sure only when nothing on its lines went unread", () => {
         "WBC\t7.1\t4-11\tH",
         "Chloride\t101 98-107",
       ),
-    ).toEqual([]);
+      // The first two print no unit, and are read whole: nothing is asked (B-4468).
+    ).toEqual(["Sodium 140 135-145", "WBC 7.1 4-11 high"]);
     expect(
       sure(
         "Test\tResult\tUnits\tReference Range",
@@ -1355,13 +1356,16 @@ describe("a row ticks only on what is proved", () => {
       expect(rows("Collected: 03/04/2026", "Sodium 140 mmol/L 135-145", line)[1], line).toMatchObject({
         ticked: false,
       });
-    // A flag's letter in the unit's place is no litre.
+    // A flag's letter in the unit's place is no litre: it is the flag (B-4468).
     for (const line of [
       "Potassium\t3.1\tL mmol/L\t3.5-5.1",
       "Potassium\t3.1\tmmol/L L\t3.5-5.1",
       "INR\t0.8\tL\t0.9 - 1.2",
     ])
-      expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({ ticked: false });
+      expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({
+        ticked: true,
+        flag: "low",
+      });
   });
 
   it("a visit summary's other sections are no results, and a row with a number and a range is never dropped for its name's shape", () => {
@@ -3724,8 +3728,8 @@ describe("a range or a unit on a labelled line of its own under a table", () => 
           "Goal: 0.4-4.5",
         ],
       ),
-      // With no unit anywhere, each asks its unit too.
-    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `unit,low ${value}  0.4-4.5`));
+      // No unit stands anywhere, and none is asked.
+    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `low ${value}  0.4-4.5`));
   });
 
   it("a line with a date, a phone or a page after its colon is no range", () => {

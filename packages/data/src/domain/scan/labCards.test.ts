@@ -391,7 +391,7 @@ describe("the floor: what a row may never tick without", () => {
       [values.name, doubt ? unsure.join() || "row" : "ticked"].join(" | "),
     );
 
-  it("a number with no unit read asks its unit, unless its test has none by its nature", () => {
+  it("a number whose line prints no unit asks for none; one that prints a unit nothing took asks it (B-4468)", () => {
     expect(
       asks(
         "Test | Result | Reference Range",
@@ -401,11 +401,19 @@ describe("the floor: what a row may never tick without", () => {
         "Sodium | 140 mmol/L | 135-145",
         "HIV Screen | Negative | Negative",
       ),
-    ).toEqual(["Glucose | unit", "INR | ticked", "pH | ticked", "Sodium | ticked", "HIV Screen | ticked"]);
-    // A ratio to creatinine has a unit of its own.
-    expect(asks("Test | Result | Reference Range", "Albumin/Creatinine Ratio | 45 | 0-30")[0]).toMatch(
-      /unit/,
-    );
+    ).toEqual(["Glucose | ticked", "INR | ticked", "pH | ticked", "Sodium | ticked", "HIV Screen | ticked"]);
+    // A ratio's name has a stroke in it, and is no unit.
+    expect(
+      asks(
+        "Test | Result | Reference Range",
+        "Albumin/Creatinine Ratio | 45 | 0-30",
+        "Chol/HDL | 3.1 | <5.0",
+      ),
+    ).toEqual(["Albumin/Creatinine Ratio | ticked", "Chol/HDL | ticked"]);
+    // A unit printed in the name, where the rules leave it, is a unit printed.
+    expect(asks("Test | Result | Reference Range", "Neutrophils % | 55 | 40-70")).toEqual([
+      "Neutrophils % | unit",
+    ]);
   });
 
   it("a row with no range asks it where a line beside it that could hold one went unread", () => {
@@ -465,10 +473,10 @@ describe("a cell is what is in it, whatever heading it stands under", () => {
     expect(
       read(pasted(DAY, "Test | Flag | Result | Units | Reference Range", "Nitrite | Positive | Negative"))[0],
     ).toMatch(/asked$/);
-    // A lone letter under the unit's heading may be a litre or a flag: read as the flag, for a look.
+    // A lone letter under the unit's heading is the flag, no litre (B-4468).
     expect(
       read(pasted(DAY, "Test | Result | Units | Reference Range", "INR | 0.8 | L | 0.9 - 1.2"))[0],
-    ).toMatch(/^INR \| 0\.8 \| {2}\| 0\.9\.\.1\.2 \| low \| asked$/);
+    ).toMatch(/^INR \| 0\.8 \| {2}\| 0\.9\.\.1\.2 \| low \| ticked$/);
   });
 
   it("a site's code after the unit is where the test was run, no part of the unit", () => {
