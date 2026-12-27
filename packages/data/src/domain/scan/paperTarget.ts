@@ -13,6 +13,7 @@ import { medicationListTarget } from "./medicationListTarget";
 import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
 import { paperDates, paperStay } from "./paperMoment";
 import { paperParts } from "./paperParts";
+import { mixesPapers } from "./paperWhose";
 
 /** One row of a paper as a draft: the medicine, what the paper says to do with it, and the doses it prints. */
 export type ScannedPaperRow = {
@@ -52,6 +53,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       ),
       parts,
       lists,
+      mixesPapers(text.lines.map((line) => line.text)),
     ),
   };
 }

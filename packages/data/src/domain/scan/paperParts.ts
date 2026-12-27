@@ -68,7 +68,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   [
     "medicineChanges",
     new RegExp(
-      `^(?:(?:stop|do not take|don t take|quit|hold|pause|discontinue|do not (?:restart|resume))(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} (?:to stop|stopped|discontinued|on hold|to hold|held|you should stop(?: taking)?)|(?:stopped|discontinued|held) ${MEDS})$`,
+      `^(?:(?:stop|do not take|don t take|quit|hold|pause|discontinue|do not (?:restart|resume)|(?:you )?no longer (?:take|need))(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} (?:to stop|stopped|discontinued|on hold|to hold|held|you should stop(?: taking)?)|(?:stopped|discontinued|held) ${MEDS})$`,
     ),
     "stop",
   ],
@@ -132,6 +132,13 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
     "homeMedicines",
     new RegExp(
       `^(?:(?:(?:discharge|home|current|active|updated|prior to admission|regular|usual|daily|other) )*${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|(?:what to )?take (?:at|when you (?:get|are)) home|(?:to|for) (?:take )?(?:at )?home|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
+    ),
+  ],
+  // Whether to take these is what the person is to ask: never sure, and never lost.
+  [
+    "homeMedicines",
+    new RegExp(
+      `^(?:ask|talk to|check with|pregunte a|consulte (?:a|con)) (?:\\w+ ){1,4}(?:about|before taking|sobre|antes de tomar)${THESE}(?: (?:other |otros |otras )?(?:${MEDS}|${MEDS_ES}))?$`,
     ),
   ],
   [
@@ -314,7 +321,8 @@ const ABOUT =
   /\b(?:side effects?|about|information|safety|tips|how to|storing|storage|questions|why|learn|brought|bring(?:ing)?|traid[oa]s|traer|efectos|informacion|sobre|como|consejos|preguntas)\b/;
 
 /** "How to take your medicines" stands over the person's own. */
-const OWN = /\bhow (?:and when )?to (?:take|use) (?:your|these|my|each)\b/;
+const OWN =
+  /\bhow (?:and when )?to (?:take|use) (?:your|these|my|each)\b|^(?:ask|talk to|check with|pregunte a|consulte (?:a|con)) (?:\w+ ){1,4}(?:about|sobre) (?:these|estos|estas)\b/;
 export const isAbout = (heading: string) => ABOUT.test(foldHead(heading).replace(OWN, " "));
 
 /** The kind a set-off heading's words give it, or null. */
@@ -331,6 +339,9 @@ const byWord = (text: string): Known | null => {
   const said = TAIL_SAID.find(([, words]) => words.test(folded))?.[0];
   return said ? { kind: "medicineChanges", said } : { kind };
 };
+
+/** Whether a heading is one some rule here knows, by its words or by one word of it. */
+export const isKnownHeading = (heading: string) => !!(known(heading) ?? byWord(heading));
 
 /** One row of a page, with the lines it was made of as they came. */
 type Row = { lines: ScanLine[]; text: string; page: number; tall: number; placed?: PageRow; again?: true };
@@ -370,7 +381,13 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
     !!like && all.some((other, at) => at !== page && other[end].includes(like));
   const isHead = (row: Row) => {
     const kind = (known(row.text) ?? byWord(row.text))?.kind;
-    return kind === "homeMedicines" || kind === "medicineChanges" || kind === "given";
+    // Whatever else speaks of doses or medicines, or closes with a colon, may turn what stands under it.
+    return (
+      kind === "homeMedicines" ||
+      kind === "medicineChanges" ||
+      kind === "given" ||
+      (row.lines.length === 1 && !DOSE.test(row.text) && MAY_HEAD.test(foldHead(row.text)))
+    );
   };
   return pages.map((rows, page) =>
     rows.flatMap((row, at) => {
@@ -393,6 +410,14 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
     return (atHead && repeats(like, "head", page)) || (atFoot && repeats(like, "foot", page));
   }
 }
+
+/** A table's column headings, read as one line. */
+const COLUMN_WORDS =
+  /^(?:(?:medications?|medicines?|drugs?|name|dose|strength|route|time|date|given|frequency|how to take|directions?|reason|medicamentos?|medicinas?|dosis|via|hora|fecha|administrad[oa]|indicaciones|como tomar)(?: |$)){2,}$/;
+
+/** Words of a line printed page after page that may head what stands under it, and are no hospital's name. */
+const MAY_HEAD =
+  /\b(?:dos[ei]s?|dosis|medications?|medicines|meds|prescriptions?|drugs|refused|declined|held|missed|stop(?:ped)?|not (?:given|taken)|medicamentos?|medicinas|recetas?|rechazad[oa]s?|suspendid[oa]s?|no (?:dad|administrad)[oa]s?)\b/;
 
 const isCapitals = (text: string) => {
   const letters = text.replace(/[^\p{L}]/gu, "");
@@ -621,7 +646,10 @@ export function paperParts(text: ScanText): PaperPart[] {
     ) {
       const heading = row.text.trim().replace(/:$/, "");
       const { kind, said } = byWord(heading) ?? { kind: "other" as const };
-      parts.push({ kind, heading, ...(said && { said }), lines: [] });
+      // A table's head read as one line stands under the heading over it, and that one may be nobody's we know.
+      const under = within && !within.lines.length && within.heading && !isKnownHeading(within.heading);
+      const loose = under && COLUMN_WORDS.test(foldHead(heading));
+      parts.push({ kind, heading, ...(said && { said }), ...(loose && { loose: true as const }), lines: [] });
     } else {
       if (!parts.length) parts.push({ kind: "other", heading: "", lines: [] });
       // A table headed by a medicine's own columns is one wherever it stands, under its part's own heading.

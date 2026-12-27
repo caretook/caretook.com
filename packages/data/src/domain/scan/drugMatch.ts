@@ -163,6 +163,19 @@ export function medicineForm(name: string, genericOf: (name: string) => string |
   });
   return [...new Set(said)].sort().join(" ");
 }
+const RELEASE_FORMS = new Set(["er", "sr", "dr", "ir", "cr", "cd", "la", "xl"]);
+/**
+ * Whether two names of one medicine each say which they are and say it otherwise: another salt ("metoprolol
+ * tartrate", "metoprolol succinate"), or another release. One that says neither may be either.
+ */
+export function isOtherForm(one: string, other: string, genericOf: (name: string) => string | null): boolean {
+  const [a, b] = [one, other].map((name) => medicineForm(name, genericOf).split(" ").filter(Boolean));
+  const apart = (is: (word: string) => boolean) => {
+    const [mine, theirs] = [a!.filter(is), b!.filter(is)];
+    return mine.length > 0 && theirs.length > 0 && !mine.some((word) => theirs.includes(word));
+  };
+  return apart((word) => RELEASE_FORMS.has(word)) || apart((word) => !RELEASE_FORMS.has(word));
+}
 /** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
 const JOINED = /\s*[-/]\s*/;
 /** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */

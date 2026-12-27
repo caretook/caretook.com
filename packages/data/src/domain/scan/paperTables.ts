@@ -77,6 +77,33 @@ const isHomeTable = (kinds: readonly HomeKind[]) =>
   (kinds.some((kind) => kind === "strength" || kind === "how" || kind === "every" || kind === "action") ||
     (kinds.includes("was") && kinds.includes("now")));
 
+export type TableCell = { text: string; head: string; kind: HomeKind | undefined };
+/** The rows of a part's tables of medicines for home, each cell with the heading it stands under. */
+export function homeTableRows(text: Pick<ScanText, "lines">): TableCell[][] {
+  const lines = text.lines.filter((line) => line.text.trim() && line.text !== NO_CHOICE);
+  if (!lines.every((line) => line.box)) return [];
+  const out: TableCell[][] = [];
+  let columns: PageColumn<HomeKind>[] | null = null;
+  for (const row of pageRows({ lines })) {
+    const head = columnsOf(row, HOME_HEADS, isHomeTable);
+    if (head) {
+      columns = head;
+      continue;
+    }
+    if (!columns || row.cells.length < 2) continue;
+    const own = columns;
+    const cells = row.cells.map((cell, i): TableCell => {
+      const under = columnAt(own, row.places[i]!)?.column;
+      return { text: cell.text.trim(), head: under?.head ?? "", kind: under?.kind };
+    });
+    const over = out.at(-1);
+    // A row with no name goes on from the one over it.
+    if (over && !cells.some(({ kind }) => kind === "name")) over.push(...cells);
+    else out.push(cells);
+  }
+  return out;
+}
+
 /** What a row that heads a table of medicines opens: one for home, one of what was given, or no such table. */
 export function medicineTable(row: PageRow, within?: string): "homeMedicines" | "given" | null {
   const columns = columnsOf(row, HOME_HEADS, (kinds) => kinds.includes("name"));

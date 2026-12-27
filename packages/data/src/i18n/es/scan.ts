@@ -515,6 +515,8 @@ export default {
       here: "Ya está aquí",
       hereLine: "Se vincula a este papel si lo marcas.",
       stopLine: "Suspenderlo, a partir del {{day}}",
+      stopOther: "El papel dice {{paper}}, el tuyo es {{was}}",
+      beside: "También tienes {{name}}. Suspéndelo si este lo reemplaza.",
       stoppedNew: "Se guarda como suspendido.",
       nowStrength: "Ahora {{now}}, antes {{was}}",
       nowStrengthNew: "Ahora {{now}}",

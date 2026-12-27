@@ -129,3 +129,106 @@ describe("one dose, read from its own line", () => {
     expect(doses(line)).toEqual(sure);
   });
 });
+
+describe("whose paper it is", () => {
+  const other = [
+    h("Your medications"),
+    t(["Medicine", "Dose", "How to take"], ["warfarin", "5 mg", "1 tablet daily"]),
+  ];
+
+  it("holds every row where its pages are two people's", () => {
+    expect(sureOf([...TOP, ...HOME], [p("Patient: Zuri Madeup"), ...other])).toEqual([]);
+  });
+
+  it("holds every row where its pages are two stays'", () => {
+    expect(
+      sureOf(
+        [title("Discharge Instructions"), p("Admission Date: 06/14/2026"), ...HOME],
+        [title("Discharge Instructions"), p("Admission Date: 11/02/2026"), ...other],
+      ),
+    ).toEqual([]);
+  });
+
+  it("takes one person's name written two ways as one", () => {
+    expect(
+      sureOf([...TOP, ...HOME], [h("Follow-up"), p("Patient: Fictional, Pia M. DOB: 02/03/1948")]),
+    ).toEqual(["home Losartan", "home Furosemide"]);
+  });
+});
+
+describe("words that may head the rows under them", () => {
+  it.each(["Husband", "Held for now", "Comfort kit"])("holds what stands under them: %s", (line) => {
+    expect(
+      sureOf([
+        ...TOP,
+        h("Your medications"),
+        p("furosemide 40 mg 1 tablet daily", line, "losartan 50 mg 1 tablet daily"),
+      ]),
+    ).not.toContain("home Losartan");
+  });
+
+  it("holds the doses of a table headed by a person", () => {
+    expect(
+      sureOf([
+        ...TOP,
+        h("Medications given"),
+        p("Baby Girl Fictional:"),
+        t(["Medication", "Dose", "Given"], ["cefazolin", "80 mg", "12/18/2026 9:00 PM"]),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a cell beside a medicine", () => {
+  const withCell = (head: string, cell: string) =>
+    sureOf([
+      ...TOP,
+      h("Discharge medications"),
+      t(
+        ["Medicine", "Dose", "How to take", head],
+        ["losartan", "50 mg", "1 tablet daily", cell],
+        ["furosemide", "40 mg", "1 tablet every morning", ""],
+      ),
+    ]);
+
+  it.each([
+    ["Comments", "resume after biopsy"],
+    ["Comments", "start 12/26 if creatinine < 1.5"],
+    ["Status", "Restart 1/2/2027"],
+    ["For", "Husband"],
+    ["Next dose", "ask Dr. Reyes first"],
+  ])("holds its row where it may turn it: %s, %s", (head, cell) => {
+    expect(withCell(head, cell)).not.toContain("home Losartan");
+  });
+
+  it.each([
+    ["Status", "Continue"],
+    ["Refills", "2"],
+    ["For", "Blood pressure"],
+  ])("leaves its row as it is: %s, %s", (head, cell) => {
+    expect(withCell(head, cell)).toContain("home Losartan");
+  });
+});
+
+describe("a table of doses", () => {
+  const given = (...rows: string[][]) => sureOf([...TOP, h("Medications given"), t(...rows)]);
+
+  it("holds a dose some of which was thrown away", () => {
+    expect(
+      given(
+        ["Medication", "Dose", "Given", "Wasted"],
+        ["fentanyl", "100 mcg", "12/18/2026 9:00 PM", "50 mcg"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("holds a dose nobody signed for", () => {
+    expect(
+      given(
+        ["Medication", "Dose", "Time", "Initials"],
+        ["cefepime", "2 g", "12/18/2026 2100", "KT"],
+        ["ondansetron", "4 mg", "12/17/2026 0800", ""],
+      ),
+    ).toEqual([DOSES[0]]);
+  });
+});

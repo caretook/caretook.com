@@ -509,6 +509,8 @@ export const scan = defineNamespace("scan", {
     here: "Already here",
     hereLine: "Linked to this paper when ticked.",
     stopLine: "Stop it, as of {{day}}",
+    stopOther: "The paper says {{paper}}, yours is {{was}}",
+    beside: "You also have {{name}}. Stop that one if this takes its place.",
     stoppedNew: "Saved as stopped.",
     nowStrength: "Now {{now}}, was {{was}}",
     nowStrengthNew: "Now {{now}}",

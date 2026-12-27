@@ -90,7 +90,7 @@ const UNIT = new RegExp(`\\d[\\d.,/]*\\s?-?(?:${STRENGTH_UNITS})(?![\\p{L}])(?:/
 /** Words that go with a dose given and say nothing against it. */
 const DOSE_WORDS = set(
   `given administered yes gave received at on the a an of and in by via with over once dose doses
-   first last started time date am pm noon midnight h hr hrs hour hours min mins minute minutes
+   first last started time date am pm noon h hr hrs hour hours min mins minute minutes
    iv im po sc sq subq subcut subcutaneous subcutaneously intravenous intravenously intramuscular oral orally mouth
    topical inhaled nebulized nebulizer sublingual rectal under skin tongue into vein muscle arm left right push bolus infusion drip
    injection tablet tab capsule capsules cap caps solution suspension syrup patch cream ointment drops spray
@@ -123,6 +123,8 @@ const BY_NAME =
  * route, its moments, or that it was given. "Missed", "(0900)" and "2100 H" say something else.
  */
 export function onlyGiven(text: string, own: string = ""): boolean {
+  // A whole line in brackets is an aside: a dose planned, or one taken back.
+  if (/^\s*[([].*[)\]][\s.]*$/u.test(text)) return false;
   // From one moment to another: what was given between them, and at the end of it, isn't said.
   if (/\bdel?\b.*\d.*\bal\b.*\d/iu.test(text)) return false;
   if (/\d\s+[HAPMR]\b(?!\.?\s?m\b)/u.test(text.replace(/\d{1,2}:\d{2}\s*[AP]\b/g, " "))) return false;
@@ -143,7 +145,7 @@ export function onlyGiven(text: string, own: string = ""): boolean {
     .every((word) => mine.has(word) || DOSE_WORDS.has(word));
 }
 
-const WHY = set(
+export const WHY = set(
   `pain fever nausea vomiting infection pneumonia uti sepsis cellulitis blood pressure high low potassium sugar heart failure
    edema swelling cough allergy allergic reaction itching anxiety sleep clot clots prevention dvt prophylaxis constipation reflux
    heartburn diabetes seizure seizures fluid fluids dehydration anemia asthma copd wheezing breathing afib rate control and
@@ -184,6 +186,32 @@ const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
 /** Whether a cell under a column that isn't the dose's own says only what such a column may. */
 export const saysAside = (head: string, cell: string) =>
   ASIDES.some(([heads, allows]) => heads.test(foldHead(head)) && allows(cell.trim()));
+
+/** Somebody a paper's medicine may be for who isn't the one the paper is of. */
+export const SOMEBODY =
+  /\b(?:husband|wife|spouse|partner|mother|mom|father|dad|son|daughter|baby|infant|newborn|child|sister|brother|twin|caregiver|neighbor|family|esposo|esposa|marido|mama|papa|madre|padre|hij[oa]|bebe|hermano|hermana|cuidadora?)\b/;
+/** Columns of a list that say nothing of whether to take a medicine, and what each may say. */
+const LIST_ASIDES: readonly (readonly [RegExp, RegExp])[] = [
+  [
+    /^(?:refills?|qty|quantity|count|amount left|supply|days supply|disp(?:ense)?|cantidad|resurtidos?)$/,
+    /^\d{0,4}(?:\s*(?:refills?|tablets?|tabs?|capsules?|days?|dias?|each|ea|ml))?$/i,
+  ],
+  [
+    /^(?:prescriber|prescribed by|ordered by|doctor|provider|medico)$/,
+    /^(?:Dr\.?\s+)?\p{Lu}[\p{L}.'’-]*(?:\s\p{Lu}[\p{L}.'’-]*){0,2}(?:,?\s*(?:MD|DO|NP|PA))?$/u,
+  ],
+  [/^(?:still )?(?:taking|toma|tomando)$/, /^(?:yes|taking|s[ií])$/i],
+  [/^(?:rx(?: (?:number|no))?|ndc|number|no)$/, /^[\d-]*$/],
+  [
+    /^(?:morning|noon|midday|afternoon|evening|night|bedtime|a ?m|p ?m|manana|mediodia|tarde|noche|al acostarse)$/,
+    /^(?:[xX✓✔]|[\d½¼¾./ ]*(?:\s*(?:tablets?|tabs?|capsules?))?)$/,
+  ],
+];
+export const listAside = (head: string, cell: string) =>
+  LIST_ASIDES.some(([heads, says]) => heads.test(foldHead(head)) && says.test(cell.trim()));
+
+/** Whether a column is of who gave a dose: left blank beside a time, nobody did. */
+export const saysWho = (head: string) => ASIDES[0]![0].test(foldHead(head));
 
 /** A column of what became of the order, and what it may say of a medicine whose doses are printed as given. */
 export const ORDER_STATE = /^(?:order )?(?:status|action)$/;

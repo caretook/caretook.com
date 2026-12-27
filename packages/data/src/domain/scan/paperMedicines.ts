@@ -11,7 +11,7 @@ import { medicineForm, medicineKey } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
-import { isAbout } from "./paperParts";
+import { isAbout, isKnownHeading } from "./paperParts";
 import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTables";
 import {
   mayTurn,
@@ -19,6 +19,7 @@ import {
   NO_DOSE,
   onlyGiven,
   saysAside,
+  saysWho,
   ORDER_SAYS,
   ORDER_STATE,
   saysGiven,
@@ -136,7 +137,7 @@ const STATUS: readonly (readonly [PaperSaid, RegExp])[] = [
   ],
 ];
 /** A status cell's word, without an old dose printed after it ("CHANGED - was 20 mg"). */
-const statusOf = (text: string): PaperSaid | null => {
+export const statusOf = (text: string): PaperSaid | null => {
   const word = text.replace(/[\s(–—-]+(?:was|antes|previously|formerly)\b.*$/iu, "");
   const said = (words: string) => STATUS.find(([, pattern]) => pattern.test(foldHead(words)))?.[0] ?? null;
   // A note may follow the word ("HOLD - do not take until you see your doctor").
@@ -1249,7 +1250,16 @@ type GivenCell = { text: string; at: PageColumn<GivenKind> | null | undefined };
 const needed = (at: GivenCell["at"]) =>
   !!at &&
   at.kind !== "last" &&
-  (at.kind === "time" || at.kind === "amount" || GIVEN_HEAD.test(foldHead(at.head)));
+  (at.kind === "time" || at.kind === "amount" || GIVEN_HEAD.test(foldHead(at.head)) || saysWho(at.head));
+/** An amount where none belongs: thrown away, left in the bag, or a dose under the hours. */
+const strayAmount = ({ text, at }: GivenCell) =>
+  !!at &&
+  at.kind !== "name" &&
+  at.kind !== "amount" &&
+  at.kind !== "every" &&
+  at.kind !== "next" &&
+  !notGiven(foldHead(text)) &&
+  amountsIn(text).length > 0;
 /** Whether a row's columns tell two amounts, or two times of one giving (when it was due and when given). */
 const unlikeCells = (columns: readonly PageColumn<GivenKind>[], cells: readonly GivenCell[]) => {
   const amounts = columns.filter(
@@ -1551,7 +1561,11 @@ export function givenMedicines(
           : moment,
       );
     const said = saysGiven(part.heading);
-    const elsewhere = saysNotThere(part.heading);
+    // Under a heading nobody knows ("Baby Girl Fictional") a dose given may be somebody else's.
+    const elsewhere =
+      !!part.loose ||
+      saysNotThere(part.heading) ||
+      (!!part.heading && !said && !isKnownHeading(part.heading));
     let columns: PageColumn<GivenKind>[] | null = null;
     let last = null as GivenRecord | null;
     /** A table's head read as one line, with another time beside the giving's ("Dose Ordered Given"). */
@@ -1635,7 +1649,7 @@ export function givenMedicines(
         const blank =
           !!named &&
           columns.some((column) => needed(column) && !cells.some(({ at, text }) => at === column && text));
-        if (!plainly || blank || unlikeCells(columns, cells)) record.loose = true;
+        if (!plainly || blank || unlikeCells(columns, cells) || cells.some(strayAmount)) record.loose = true;
         // A row that prints no amount where others of its medicine do has none that anybody said.
         if (named && !much && record.source.length && record.amount && !amountIn(named.text))
           record.loose = true;
@@ -1744,6 +1758,8 @@ export function givenMedicines(
       record.loose = true;
     // Never given: every dose it prints was held or refused.
     if (!moments.length && record.skipped) return [];
+    // An amount of none is no dose.
+    if (/^0+(?:[.,]0+)?(?![\d.,])/.test(record.amount ?? "")) record.loose = true;
     // Nothing says it is a medicine, nor that it was given: a test, a supply, a visit.
     if (!record.name && !record.told) return [];
     // Words with no listed name, no amount and no moment are the paper's own: a heading, a page's head.

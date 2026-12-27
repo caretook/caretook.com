@@ -21,6 +21,7 @@ export {
   type DrugNames,
   drugNames,
   genericOfDrug,
+  isOtherForm,
   matchDrug,
   medicineKey,
   nearDrug,
