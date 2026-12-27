@@ -535,6 +535,12 @@ describe("doses and days in every way they are written", () => {
     "Metformin 500 mg - 1 tablet - 2 tablets at bedtime",
     "Metformin 500 mg - Take 2 tablets (5 mL) daily",
     "Metformin 500 mg - Take 5 mL (2 puffs) daily",
+    "Methotrexate 2.5 mg - 1 tablet for 2 days of the week, Monday",
+    "Methotrexate 2.5 mg - 1 tablet once daily on Monday and Thursday",
+    "Trazodone 50 mg - 1 tablet at bedtime, another tablet at bedtime",
+    "Fluticasone 50 mcg - 2 sprays (3 sprays in each nostril) daily",
+    "Morphine 20 mg/mL - 5 mL - 50 mL daily",
+    "Methotrexate 2.5 mg - 1 tablet 5 days a week except Friday",
   ])("%s waits", (line) => {
     expect(beside(line)).toEqual([true, false, true]);
   });
@@ -591,6 +597,26 @@ describe("doses and days in every way they are written", () => {
     "Metformin 500 mg - Take 1 to 2 tablets daily",
     "Metformin 500 mg - Take 1-2 tablets daily",
     "Doxycycline 100 mg - Take 1 tablet daily for 10 days",
+    "Fluticasone 50 mcg - 2 sprays (1 spray in each nostril) daily",
+    "Fluticasone 50 mcg - 2 sprays (1 in each nostril) daily",
+    "Fluticasone 50 mcg - 1 spray in each nostril (2 sprays) daily",
+    "Sumatriptan 50 mg - Take 1 tablet at onset of migraine, may take a second dose after 2 hours if needed",
+    "Fluconazole 150 mg - Take 1 tablet once, may take a second dose in 72 hours",
+    "Diclofenac 1% - Apply 2 g to each knee every Monday",
+    "Testosterone 1.62% - Apply 1 pump to each shoulder Monday through Friday",
+    "Methotrexate 2.5 mg - 1 tablet every Monday for up to 90 days",
+    "Methotrexate 2.5 mg - 1 tablet twice daily on Saturday and Sunday",
+    "Methotrexate 2.5 mg - 3 tablets every 12 hours on Friday",
+    "Methotrexate 2.5 mg - 1 tablet one time every Sunday",
+    "Methotrexate 2.5 mg - 1 tablet once every other Monday",
+    "Psyllium 500 mg - Take 1 capsule in a glass of warm water daily",
+    "Psyllium 500 mg - Take 1 capsule with 1 glass of orange juice daily",
+    "Psyllium 500 mg - Take 1 capsule in 4 oz of orange juice daily",
+    "Omeprazole 20 mg - Tomar 1 capsula con un vaso lleno de agua al día",
+    "Omeprazole 20 mg - Take 1 capsule daily with a teaspoon of applesauce",
+    "Albuterol 90 mcg - 1 puff - 2 puffs every 6 hours as needed",
+    "Fish oil 1000 mg - Take 3 capsules (3 mL) daily",
+    "Fluconazole 150 mg - Take 1 tablet for a single dose",
   ])("%s ticks", (line) => {
     expect(beside(line)).toEqual([true, true, true]);
   });

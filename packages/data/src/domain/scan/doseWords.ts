@@ -74,7 +74,7 @@ const SHORT = new Set(
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +
     "carb carbs drowsiness cause drive driving refrigerate apart separate shakes irritation both alternate nostrils cheek " +
-    "gum chewed swallowed whole crushed liquids plain cool tap large tall apple orange cranberry prune"
+    "gum chewed swallowed whole crushed liquids plain cool tap large tall single warm hot cold lleno grande apple orange cranberry prune"
   ).split(" "),
 );
 const FORM_WORD = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");

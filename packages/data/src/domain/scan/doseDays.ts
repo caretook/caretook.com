@@ -50,11 +50,16 @@ const STRETCH = new RegExp(
 /** What the words beside a list of days say of how often, once the week's own count and "daily" are taken out. */
 const DAILY_COUNTED = new RegExp(`(?<![\\p{L}\\d])${HOW_MANY}(?:${BY_DAY}|${EVERY_24})(?![\\p{L}\\d])`, "gu");
 /** "Once every Sunday", "once on Mondays". */
-const ON_DAY = `(?:(?:every|each|on|cada|el|los) )*(?:${DAY})(?!\\p{L})`;
+const ON_DAY = `(?:(?:every|each|other|on|cada|el|los) )*(?:${DAY})(?!\\p{L})`;
 /** "In each eye", "with each meal": where it goes, or what with. */
 const EACH_OF = "(?:meals?|comidas?|dose|eyes?|nostrils?|ears?|sides?|ojos?|oidos?|fosas?)";
+/** "Twice daily", "every 12 hours": how often within a day, whichever days those are. "Daily" is every one. */
+const WITHIN_DAY = new RegExp(
+  `(?<![\\p{L}\\d])(?:(?:twice|(?:[2-9]|1\\d)(?: ?(?:x|times|veces))?) (?:daily|(?:a|per|each|al|por) (?:day|dia))|bid|tid|qid|(?:every|cada|q) ?(?:[2-9]|1[0-2]) ?(?:h|hrs?|hours|horas))(?![\\p{L}\\d])`,
+  "gu",
+);
 const HOW_OFTEN = new RegExp(
-  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|1 vez(?! ${ON_DAY})|(?!1 vez)\\d+ ?(?:x|times?|vez|veces)|(?<!(?:for|por|x) )\\d+ ?(?:days?|nights?|dias?|noches?)|(?:every|each|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
+  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|\\d+ ?(?:x|times?|vez|veces)(?! ${ON_DAY})|\\d+ ?(?:days?|dias?)(?= (?:of|in|a|de) )|(?<!(?:for|por|x|durante|up to|hasta) )\\d+ ?(?:days?|nights?|dias?|noches?)|each (?:day|night|morning|afternoon|evening|week|month|hour|\\d)\\p{L}*|(?:every|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
   "u",
 );
 const EXCEPT = /(?<!\p{L})(?:except|excepto|salvo)(?!\p{L})/u;
@@ -65,7 +70,7 @@ const EXCEPT = /(?<!\p{L})(?:except|excepto|salvo)(?!\p{L})/u;
  */
 export function fightsWeekdays(directions: string): boolean {
   // "Two (2) times a week": the count said again. "3x/week", "every seven days", "q7d", as they are said in full.
-  const said = foldSearchText(directions)
+  let said = foldSearchText(directions)
     .replace(AGAIN, "")
     .replace(NUMBER_WORDS, (word) => String(COUNTED[word]))
     .replace(/[()]/g, " ")
@@ -83,12 +88,14 @@ export function fightsWeekdays(directions: string): boolean {
   // "Avoid the sun" and "after she sat up" name no day.
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
+  said = said.replace(WITHIN_DAY, " ");
   const daily = DAILY.test(said);
   const week = WEEKLY.exec(said);
   const count = week && (week[1] === undefined ? 1 : (COUNTED[week[1]] ?? Number(week[1])));
   // Any other word of how often ("every 6 hours", "weekly, 2 times a week") isn't weighed against the days: it asks.
   if (HOW_OFTEN.test(said.replace(WEEKLY, " ").replace(DAILY_COUNTED, " "))) return true;
-  if (EXCEPT.test(said)) return !daily || count !== null;
+  // "6 days a week except Friday".
+  if (EXCEPT.test(said)) return daily ? count !== null : count !== 7 - days.size;
   const stretch = STRETCH.exec(said);
   if (!stretch) return daily || (count !== null && days.size !== count);
   // A stretch and a day more ("Monday-Friday and Sunday", "Monday-Wednesday-Friday") is a list.
@@ -124,13 +131,17 @@ const N = `(?:${COUNT})`;
 /** What may stand between "a" and its form: "a new patch", "a full syringe". */
 const SIZES = "full|whole|single|small|large|big|tall|level|new|oral|chewable|soft|second|extra|more";
 const GLASS = "(?:(?:full|large|big|whole|tall|small) )?(?:cups?|glass(?:es)?|vasos?)";
-const VESSEL = `(?:oz|ounces?|${GLASS})`;
+const VESSEL = `(?:(?:oz|ounces?|${GLASS})(?: (?:lleno|grande))?)`;
 /** Numbers that are no dose: how often, how long, a limit, a day, a pain's score, what it is mixed in. */
 const NO_DOSE = [
   `(?<!\\p{L})(?:max(?:imum)?|maximo|up to|hasta|(?:no |not )?(?:more|less|greater) than|not (?:to )?exceed|mas de|menos de)(?: of| de)? ${N}(?: ?(?:${FORMS}))?(?!\\p{L})`,
   `(?<!\\p{L})(?:over|above|below|under) ${N}(?!\\p{L})${NO_FORM}`,
   // "1 full glass (8 oz) of water" is one.
-  `(?:${N} ${GLASS} (?=${N} ?(?:oz|ounces?)(?!\\p{L})))?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap) )?(?:water|juice|milk|agua|jugo|leche)`,
+  `(?:${N} ${GLASS} (?=${N} ?(?:oz|ounces?)(?!\\p{L})))?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap|apple|orange|cranberry|prune) )?(?:water|juice|milk|agua|jugo|leche)`,
+  `(?<!\\p{L})(?:in|with|en|con) ${N} (?:tea|table)spoon(?:ful)?s? (?:of )?(?:applesauce|pudding|yogurt|honey|food)`,
+  // "May take a second tablet after 2 hours" is once more, later; "take for a single dose" is the dose above.
+  `1 second (?:${FORMS})(?= (?:in|after|within|en|despues de) ${N} ?(?:h|hrs?|hours?|min|minutes?|days?|horas?|minutos?|dias?)(?!\\p{L}))`,
+  "(?<!\\p{L})(?:for|as|in) 1 (?:single )?dose(?!\\p{L})",
   // "Mixed in 4 ounces of liquid"; "5 mL of liquid", or in mL, may be the medicine.
   `(?<!\\p{L})(?:in|with|en|con) ${N} ?${VESSEL} (?:(?:of|de) )?(?:liquid|fluid|liquido)`,
   `(?<!\\p{L})(?:q|x) ?${N}(?: ?(?:h|hrs?|hours?|d|days?|weeks?))?(?!\\p{L})${NO_FORM}`,
@@ -183,6 +194,7 @@ const measured = (text: string): { of: string; much: number } | null => {
   const [, of, size] = units.find(([one]) => one.test(form)) ?? [null, form.slice(0, 4), 1];
   return { of, much: valueOf(count) * size };
 };
+const IN_EACH = /(?<!\p{L})(?:each|per|every|cada) (?:nostril|nare|eye|ear|side|fosa|ojo|oido)/u;
 /** "1 tablet (20 mg)", "5 mL (1 teaspoon)": said again, and dropped. "1 tablet (2 tablets)" is another dose. */
 const withoutSaidAgain = (text: string) =>
   text.replace(/\(([^()]*)\)/gu, (_, inside: string, at: number) => {
@@ -191,18 +203,25 @@ const withoutSaidAgain = (text: string) =>
     if (/(?:pain|dolor) ?$/u.test(before) && /^[\d\s/–—-]+$/u.test(inside)) return " ";
     if (/^ ?\d+ ?$/.test(inside))
       return Number(/(\d+) ?$/.exec(before)?.[1]) === Number(inside) ? " " : ` ${inside} `;
+    // "2 sprays (1 spray in each nostril)", "1 spray in each nostril (2 sprays)": twice the one is the other.
+    if (IN_EACH.test(before) !== IN_EACH.test(inside)) {
+      const [here, there] = [before.match(AMOUNTS)?.at(-1), inside.match(AMOUNTS)?.[0]];
+      const [each, both] = IN_EACH.test(before) ? [here, there] : [there, here];
+      if (each && both && (inside.match(AMOUNTS) ?? []).length === 1 && valueOf(both) === 2 * valueOf(each))
+        return " ";
+    }
     const [one, again] = [measured(before), measured(inside)];
     if ((inside.match(AMOUNTS) ?? []).length !== 1 || !one || !again) return ` ${inside} `;
     // "1 tablet (20 mg)", "1 packet (2 tablets)", "2 sprays (0.27 mL)" say how much is in it; "5 mL (2 tablets)" and
     // "2 tablets (5 mL)" are one or the other.
     const isCounted = (of: string) => of === "tablet" || of === "puff";
     if (one.of === "volume" && isCounted(again.of)) return ` ${inside} `;
-    if (one.of === "tablet" && again.of === "volume" && again.much > 2) return ` ${inside} `;
+    if (one.of === "tablet" && again.of === "volume" && again.much > 2 * one.much) return ` ${inside} `;
     return one.of !== again.of || Math.abs(one.much - again.much) < 0.01 * one.much ? " " : ` ${inside} `;
   });
 /** From less to more is one amount: "1-2 puffs", "0.25 mL to 0.5 mL", "1 or 2 tablets"; not "5 mL or 10 mL". */
 const RANGE = new RegExp(
-  `(?<![\\d.,/])(${COUNT})(?:(?: ?(?:${FORMS}))? ?(?<!\\p{L})(?:to|a)|(?: ?(?:mls?|cc))? ?(?:-|–|—)| (?:or|o)) ?(${COUNT})(?![\\d/:])`,
+  `(?<![\\d.,/])(${COUNT})(?:(?: ?(?:${FORMS}))? ?(?<!\\p{L})(?:to|a)|(?: ?(?!tab|cap|pill|softgel|gumm|pastilla|comprimido)(?:${FORMS}))? ?(?:-|–|—)| (?:or|o)) ?(${COUNT})(?![\\d/:])`,
   "gu",
 );
 /** "1 tablet daily tablet": a table's own column of forms, run into the directions. */
@@ -239,9 +258,10 @@ export function fightsDoses(directions: string): boolean {
     .replace(/(?<!\p{L})(?:an? |one[ -])?quarter(?: of)?(?: an?)?(?!\p{L})/gu, "1/4")
     .replace(/(\d\/\d)(?: of)? an? /g, "$1 ")
     .replace(NUMBER_WORDS, (word) => String(COUNTED[word]))
+    .replace(/(?<!\p{L})another (?=\p{L})/gu, "a second ")
     .replace(
       new RegExp(
-        `(?<!\\p{L}|\\d )an?(?:other)? (?!(?:(?:${SIZES}) )*(?:cups?|glass(?:es)?|vasos?)(?!\\p{L}))(?=(?:(?:${SIZES}) )*(?:${FORMS})(?!\\p{L}))`,
+        `(?<!\\p{L}|\\d )an? (?!(?:(?:${SIZES}) )*(?:cups?|glass(?:es)?|vasos?)(?!\\p{L}))(?=(?:(?:${SIZES}) )*(?:${FORMS})(?!\\p{L}))`,
         "gu",
       ),
       "1 ",
@@ -255,7 +275,11 @@ export function fightsDoses(directions: string): boolean {
     withoutSaidAgain(plain)
       .replace(/\s+/g, " ")
       .replace(CLOCK, partOfDay)
-      .replace(RANGE, (whole, from: string, to: string) => (valueOf(from) < valueOf(to) ? to : whole)),
+      .replace(RANGE, (whole, from: string, to: string) =>
+        valueOf(from) < valueOf(to) && (!/\p{L} ?[-–—]/u.test(whole) || valueOf(to) <= 4 * valueOf(from))
+          ? to
+          : whole,
+      ),
   );
   if (STRAY_FORM.test(plain)) return true;
   const amountsIn = (text: string) => (text.match(AMOUNTS) ?? []).length;
