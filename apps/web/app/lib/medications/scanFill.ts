@@ -76,6 +76,9 @@ const bareName = (name: string) =>
     .replace(/(?:,? (?:m\.?d|d\.?o|n\.?p|p\.?a|r\.?n|fnp|dds|dmd|dnp|pa-c)\.?)+$/, "")
     .trim();
 
+/** Whether two names are one contact's, their titles and letters aside. */
+export const isSamePerson = (a: string, b: string) => bareName(a) !== "" && bareName(a) === bareName(b);
+
 /** The group's contact of that name and kind, else a new one; none when two have the name. */
 export function suggestProvider(
   providers: readonly PickableProvider[],
@@ -87,6 +90,19 @@ export function suggestProvider(
     ? providers.filter((p) => !p.deletedAt && fitsRole(role, p.type) && bareName(p.name) === bare)
     : [];
   return { id: same.length === 1 ? same[0]!.id : null, newName: bare && !same.length ? name!.trim() : "" };
+}
+
+const NAMED = { prescriber: "prescriberName", pharmacy: "pharmacyName" } as const;
+/** The contact a scan's prescriber or pharmacy is: the one the person picked, else the one of that name. */
+export function scannedProvider(
+  providers: readonly PickableProvider[],
+  role: ProviderRole,
+  scan: Pick<ScannedMedication, "prescriberName" | "pharmacyName" | "picked">,
+): SuggestedProvider {
+  const name = scan[NAMED[role]];
+  const picked = name ? scan.picked?.[role] : undefined;
+  if (picked === undefined) return suggestProvider(providers, role, name);
+  return picked ? { id: picked, newName: "" } : { id: null, newName: name!.trim() };
 }
 
 const PICKERS = {
@@ -135,7 +151,7 @@ export function fillFromScan({
     const [isId, isNew] = [now(id), now(newName)];
     const last = before[role]?.value;
     if ((isId || isNew) && (isId !== (last?.id ?? "") || isNew !== last?.newName)) continue;
-    const value = suggestProvider(providers, role, scan[from]);
+    const value = scannedProvider(providers, role, scan);
     if (value.id || value.newName || isId || isNew)
       fill[role] = {
         value,

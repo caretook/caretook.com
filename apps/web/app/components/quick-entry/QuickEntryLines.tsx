@@ -821,8 +821,6 @@ function Lines({
           scanned={checking.scanned}
           current={checking.current}
           providers={checking.providers}
-          readers={readers}
-          passes={passes}
           onMore={(checked) => void more(checking.id, checked)}
         />
       )}

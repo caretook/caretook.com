@@ -1,20 +1,25 @@
-import type { ProposedSchedule, ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
 import type { MedicationContentInput, MedicationForm } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
+import type { ProviderRole } from "./medicationProviders";
+import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { guessMedicationType } from "@caretook/data/domain";
+import { fitsContact, guessMedicationType } from "@caretook/data/domain";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
-import { LONGEST, nameAsRead, suggestProvider } from "./scanFill";
+import { fitsRole } from "./medicationProviders";
+import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
 
 // One scanned label on its way through its quick check (`MedicationLabelCheck`): the label's reading as the
 // shared review's one row, what a typed value may be, and what the row is saved as or handed to the form as. Pure.
 
-/** The check's lines, in their order: the four to compare first, then what else was read. */
+/**
+ * The check's values, in their order: those to compare first, then what else was read. Never the directions: a
+ * label wraps round the bottle, so they are often read in part, and are the full form's to check.
+ */
 export const CHECK_FIELDS = [
   "name",
   "strength",
-  "directions",
   "refillsLeft",
   "form",
   "quantity",
@@ -58,7 +63,6 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
   const read: Checked = {
     name: scanned.name || nameAsRead(scanned),
     strength: scanned.strength ?? "",
-    directions: scanned.directions ?? "",
     refillsLeft: scanned.refillsLeft === null ? "" : String(scanned.refillsLeft),
     form: scanned.form ?? "",
     quantity: scanned.quantity ?? "",
@@ -75,15 +79,21 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
   }
   const doubted = (key: CheckField) =>
     !!scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField)) ||
-    // The check says the dose times under the directions: only near what those say, they are asked about there.
-    (key === "directions" && !!scanned.scheduleNear);
+    // Who prescribed it and which pharmacy filled it are always the person's to say: a tap links them.
+    key === "prescriber" ||
+    key === "pharmacy" ||
+    (key === "name" && !!scanned.nameRead);
   const from: Checked = {};
   for (const key of CHECK_FIELDS) {
     const rows = scanned.from?.[SCANNED_KEY[key] ?? (key as ScannedField)];
-    if (values[key] && rows?.length) from[key] = rows.join("\n");
+    if ((values[key] || key === "name") && rows?.length) from[key] = rows.join("\n");
   }
   return {
-    reading: { values, unsure: CHECK_FIELDS.filter((key) => values[key] && doubted(key)) },
+    // A name read as no name of its own has no value, and is asked for all the same.
+    reading: {
+      values,
+      unsure: CHECK_FIELDS.filter((key) => (values[key] || key === "name") && doubted(key)),
+    },
     source: "",
     ...(Object.keys(from).length > 0 && { from }),
   };
@@ -111,68 +121,152 @@ function checkedType(scanned: ScannedMedication, values: Checked) {
 }
 
 /**
- * The scan as the check leaves it, for the full form ("More details"): each value as it stands now, the doubts
- * still open, the schedule its directions propose now. One only near what they say is in doubt with them, and
- * settled with them.
+ * The scan as the check leaves it, for the full form ("Directions and schedule"): each value as it stands now, the
+ * doubts still open, the contacts picked, and the directions with the schedule they propose as they were scanned.
  */
 export function checkedMedication(
   scanned: ScannedMedication,
-  row: Pick<ReviewRow<CheckField>, "values" | "unsure">,
-  proposed: ProposedSchedule | null,
+  row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">,
 ): ScannedMedication {
-  const { values } = row;
+  const { values, unsure } = row;
   const picks = namePicks(scanned, values);
-  // In the form the dose times have a "?" of their own: the directions keep one only for how they were read.
-  const near = !!proposed?.near && row.unsure.includes("directions");
-  const misread = scanned.doubt?.includes("directions") && values.directions === scanned.directions?.trim();
-  const unsure = row.unsure.filter((key) => key !== "directions" || !near || misread);
+  const { prescriber, pharmacy } = row.picked ?? {};
+  const doubt = [
+    ...unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
+    ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
+  ];
   return {
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
     strength: values.strength ?? null,
     form: (values.form as MedicationForm | undefined) ?? null,
-    directions: values.directions ?? null,
+    directions: scanned.directions,
     quantity: values.quantity ?? null,
     refillsLeft: values.refillsLeft === undefined ? null : Number(values.refillsLeft),
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
     type: checkedType(scanned, values),
-    schedule: proposed?.schedule ?? null,
-    ...(near && { scheduleNear: true as const }),
+    schedule: scanned.schedule,
+    ...(scanned.scheduleNear && { scheduleNear: true as const }),
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
-    ...(unsure.length > 0 && {
-      doubt: unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
+    ...(doubt.length > 0 && { doubt }),
+    ...((prescriber !== undefined || pharmacy !== undefined) && {
+      picked: {
+        ...(prescriber !== undefined && { prescriber }),
+        ...(pharmacy !== undefined && { pharmacy }),
+      },
     }),
   };
 }
 
-/** The contact lines the check can't link: the group has no contact of that name, or two. */
-export const unlinked = (values: Checked, providers: readonly PickableProvider[]) =>
-  (["prescriber", "pharmacy"] as const).filter(
-    (role) => !!values[role] && !suggestProvider(providers, role, values[role]).id,
-  );
+const ROLES = ["prescriber", "pharmacy"] as const;
+/** The contact a checked label's prescriber or pharmacy is saved with: none while nobody has said yes to it. */
+const linkedAs = (checked: ScannedMedication, role: ProviderRole, providers: readonly PickableProvider[]) =>
+  checked.doubt?.includes(SCANNED_KEY[role]!)
+    ? { id: null, newName: "" }
+    : scannedProvider(providers, role, checked);
 
 /**
- * What the checked row is saved as. Its prescriber and pharmacy are linked when the group has the one contact
- * of that name and kind; a name it has none for is left to the full form, which adds contacts. The schedule is
- * the one its directions plainly say, else unknown; the type is the scan's guess, else none, which the full
- * form starts the same label on: the two ways save it alike (B-3654).
+ * The names the person gave that link to no contact: two contacts share one. `adds`: whether saving adds a new
+ * contact (an update of a medicine the group has adds none).
  */
-export const checkedInput = (
+export const unlinked = (
   checked: ScannedMedication,
   providers: readonly PickableProvider[],
-): MedicationContentInput => ({
-  name: checked.name || (checked.nameRead?.text ?? ""),
-  strength: checked.strength,
-  form: checked.form,
-  directions: checked.directions,
-  type: checked.type,
-  schedule: checked.schedule ?? { type: "unknown" },
-  quantity: checked.quantity,
-  refillsLeft: checked.refillsLeft,
-  rxNumber: checked.rxNumber,
-  lastFilledOn: checked.lastFilledOn,
-  prescriberId: suggestProvider(providers, "prescriber", checked.prescriberName).id,
-  pharmacyId: suggestProvider(providers, "pharmacy", checked.pharmacyName).id,
-});
+  adds: boolean,
+): string[] =>
+  ROLES.flatMap((role) => {
+    const name = checked[SCANNED_KEY[role] as "prescriberName" | "pharmacyName"];
+    if (!name || checked.doubt?.includes(SCANNED_KEY[role]!)) return [];
+    const { id, newName } = linkedAs(checked, role, providers);
+    return id || (newName && adds) ? [] : [name];
+  });
+
+/** How many answers a question gives, before "Other". */
+const MOST_ANSWERS = 3;
+
+/** The names the label may say, the likeliest first: as read, as other looks read it, the nearest on the list. */
+export const nameAnswers = (scanned: ScannedMedication): string[] =>
+  uniqueAnswers("name", [
+    scanned.name || nameAsRead(scanned),
+    ...(scanned.others?.name ?? []),
+    ...(scanned.nameRead?.nearest ?? []),
+  ]);
+export const strengthAnswers = (scanned: ScannedMedication): string[] =>
+  uniqueAnswers("strength", [scanned.strength ?? "", ...(scanned.others?.strength ?? [])]);
+const uniqueAnswers = (key: CheckField, said: readonly string[]) => {
+  const all = new Map<string, string>();
+  for (const one of said) {
+    const value = one.trim();
+    const same = value.toLowerCase().replace(/\s+/g, "");
+    if (value && acceptChecked(key, value) === value && !all.has(same)) all.set(same, value);
+  }
+  return [...all.values()].slice(0, MOST_ANSWERS);
+};
+
+/** An answer to who prescribed it or which pharmacy filled it: a contact of the group's, or a new one of the name read. */
+export type ContactAnswer = { name: string; contact: PickableProvider | null };
+
+/**
+ * The group's contacts the name read may be, the ones of exactly that name first, then that name as a new contact
+ * (`adds`) unless a contact has it already.
+ */
+export function contactAnswers(
+  scanned: ScannedMedication,
+  role: ProviderRole,
+  providers: readonly PickableProvider[],
+  adds: boolean,
+): ContactAnswer[] {
+  const read = scanned[SCANNED_KEY[role] as "prescriberName" | "pharmacyName"]?.trim();
+  if (!read) return [];
+  const exact = (one: PickableProvider) => isSamePerson(one.name, read);
+  const fit = providers.filter(
+    (one) =>
+      !one.deletedAt &&
+      fitsRole(role, one.type) &&
+      (exact(one) || fitsContact(read, { name: one.name, pharmacy: role === "pharmacy" })),
+  );
+  // Sorted by nothing but the exact name: the group's own order stands among the rest.
+  const ordered = [...fit.filter(exact), ...fit.filter((one) => !exact(one))];
+  const isNew = adds && !fit.some(exact);
+  return [
+    ...ordered.slice(0, MOST_ANSWERS - (isNew ? 1 : 0)).map((contact) => ({ name: contact.name, contact })),
+    ...(isNew ? [{ name: read, contact: null }] : []),
+  ];
+}
+
+/**
+ * What the checked row is saved as, and the contacts to add with it. The directions and the schedule are left out:
+ * the check never showed them, so nobody said they are right. A prescriber or pharmacy still asked about is left
+ * out too. The type is the scan's guess, else none, which the full form starts the same label on (B-3654).
+ */
+export function checkedInput(
+  checked: ScannedMedication,
+  providers: readonly PickableProvider[],
+): { input: MedicationContentInput; added: { prescriber?: string; pharmacy?: string } } {
+  const [prescriber, pharmacy] = ROLES.map((role) => linkedAs(checked, role, providers)) as [
+    SuggestedProvider,
+    SuggestedProvider,
+  ];
+  return {
+    input: {
+      name: checked.name || (checked.nameRead?.text ?? ""),
+      strength: checked.strength,
+      form: checked.form,
+      directions: null,
+      type: checked.type,
+      schedule: { type: "unknown" },
+      quantity: checked.quantity,
+      refillsLeft: checked.refillsLeft,
+      rxNumber: checked.rxNumber,
+      lastFilledOn: checked.lastFilledOn,
+      prescriberId: prescriber.id,
+      pharmacyId: pharmacy.id,
+    },
+    added: {
+      ...(prescriber.newName && { prescriber: prescriber.newName }),
+      ...(pharmacy.newName && { pharmacy: pharmacy.newName }),
+    },
+  };
+}

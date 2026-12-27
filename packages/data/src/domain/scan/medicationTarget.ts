@@ -62,6 +62,8 @@ export type ScannedMedication = {
   from?: Partial<Record<ScannedField, readonly string[]>>;
   /** By field: what other looks at the label read there, most seen first, for the person to pick from. */
   others?: Partial<Record<ScannedField, readonly string[]>>;
+  /** The contact the person picked for the name beside it: its id, or "" for a new one of that name. */
+  picked?: { prescriber?: string; pharmacy?: string };
 };
 
 /** What only a package prints: its facts box. */

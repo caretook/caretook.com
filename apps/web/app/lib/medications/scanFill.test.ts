@@ -3,7 +3,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 import type { ScanFill } from "./scanFill";
 
 import { describe, expect, it } from "vitest";
-import { fillFromScan, readAnything, suggestProvider } from "./scanFill";
+import { fillFromScan, readAnything, scannedProvider, suggestProvider } from "./scanFill";
 
 const NOTHING: ScannedMedication = {
   name: "",
@@ -171,4 +171,21 @@ it("suggests no contact of the wrong kind, a removed one, or one of two alike", 
 it("no refills left is a reading: a 0 fills the form's field", () => {
   expect(readAnything({ ...NOTHING, refillsLeft: 0 })).toBe(true);
   expect(fill({ refillsLeft: 0 }).refillsLeft).toMatchObject({ value: "0" });
+});
+
+it("a contact picked for a scan's name stands over the one of that name, and a new one is new", () => {
+  const all = [
+    contact("one", "Maple Example Pharmacy", "pharmacy"),
+    contact("two", "Maple Example Pharmacy", "pharmacy"),
+  ];
+  const scan = { prescriberName: null, pharmacyName: "Maple Example Pharmacy" };
+  expect(scannedProvider(all, "pharmacy", scan)).toEqual({ id: null, newName: "" });
+  expect(scannedProvider(all, "pharmacy", { ...scan, picked: { pharmacy: "two" } })).toEqual({
+    id: "two",
+    newName: "",
+  });
+  expect(scannedProvider(all, "pharmacy", { ...scan, picked: { pharmacy: "" } })).toEqual({
+    id: null,
+    newName: "Maple Example Pharmacy",
+  });
 });

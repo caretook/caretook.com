@@ -130,3 +130,15 @@ it("changes the pharmacy only to the one contact of that name", () => {
     [],
   );
 });
+
+it("a pharmacy still asked about changes nothing; the one picked is the one written", () => {
+  const label = { ...LABEL, refillsLeft: 5, pharmacyName: "Oak Example Pharmacy" };
+  const pharmacyOf = (more: Partial<ScannedMedication>) =>
+    refillUpdate({ ...label, ...more }, [HERE], CONTACTS)?.patch.pharmacyId;
+  expect(pharmacyOf({})).toBe("oak");
+  expect(pharmacyOf({ doubt: ["pharmacyName"] })).toBeUndefined();
+  const twin = pharmacy("oak-2", "Oak Example Pharmacy");
+  expect(
+    refillUpdate({ ...label, picked: { pharmacy: "oak-2" } }, [HERE], [...CONTACTS, twin])?.patch.pharmacyId,
+  ).toBe("oak-2");
+});
