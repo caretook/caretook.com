@@ -32,6 +32,7 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
   },
   { key: "reason", hint: "What it is taken for, such as blood pressure", rulesOnly: true },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
+  { key: "asNeeded", hint: "Whether the page lists it as needed", quiet: true },
 ];
 
 /**

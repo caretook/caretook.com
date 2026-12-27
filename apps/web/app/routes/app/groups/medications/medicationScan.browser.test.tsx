@@ -1204,6 +1204,29 @@ describe("a whole list", () => {
     expect(underDirections("Warfarin")).toBeNull();
   });
 
+  test("a row the page lists as needed, by a heading or a column, says so in place of no times read", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = {
+      lines: [
+        { text: "Medication\tDirections\tPRN" },
+        { text: "Carvedilol 25 mg tablet\tTake 1 tablet four times a day\tNo" },
+        { text: "Ibuprofen 200 mg tablet\tTake 1 tablet every 4-6 hours\tYes" },
+        { text: "As needed medications" },
+        { text: "Aspirin 81 mg tablet - Take 1 tablet every 4-6 hours" },
+      ],
+      barcodes: [],
+      pages: 1,
+      pagesRead: 1,
+    };
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(3);
+    const t = textOf(scanText);
+    expect(underDirections("Carvedilol")).toBe(t("list.noTimes"));
+    expect(underDirections("Ibuprofen")).toBe(t("list.listedNeeded"));
+    expect(underDirections("Aspirin")).toBe(t("list.listedNeeded"));
+  });
+
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {
     await open({
       fixtures: [

@@ -40,10 +40,12 @@ const startsDirections = (line: string) => labelStartsDirections(line) || LIST_V
 /**
  * What a list's row says of a medicine. `nameRead`: the name as printed, when it isn't a listed one, or beside
  * the listed `name` it stands for where the page spells that as another language does ("Metformina").
+ * `asNeeded`: "yes" where the page says so apart from its directions, by the heading it stands under or in a
+ * column of that name: said to the person, never made into a schedule.
  */
 export type ListedField =
   /** `reason`: what it is taken for, where the page says so beside it. */
-  Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason";
+  Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason" | "asNeeded";
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -567,6 +569,7 @@ type Kind =
   | "stopped"
   | "unread"
   | "route"
+  | "needed"
   | "unknown";
 const HEADS: readonly [Kind, RegExp][] = [
   [
@@ -607,6 +610,9 @@ const HEADS: readonly [Kind, RegExp][] = [
 
 /** A column's name for how a medicine is taken. */
 const HOW_HEAD = HEADS.find(([kind]) => kind === "directions")![1];
+/** A column's name that asks whether a medicine is taken only as needed ("PRN", "As needed?"). No heading: see `whenHeads`. */
+const NEEDED_HEAD =
+  /^(?:prn|p r n|(?:as|if|when) needed|as required|si es necesario|cuando sea necesario|segun (?:sea )?necesari[oa])$/;
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
   /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm|a m|p m)|[012]?\d \d{2}|[012]\d{3}|am|pm|a m|p m|day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
@@ -635,7 +641,8 @@ const headerOf = (row: PageRow): Header | null => {
     const kind =
       (/^(?:times?|hora)$/.test(said) && i < nameAt) || several
         ? ("directions" as const)
-        : HEADS.find(([, pattern]) => pattern.test(said))?.[0];
+        : (HEADS.find(([, pattern]) => pattern.test(said))?.[0] ??
+          (NEEDED_HEAD.test(said) ? ("needed" as const) : undefined));
     if (!kind && TIME_HEAD.test(said))
       return { place: row.places[i]!, kind: "directions" as const, time: cell.text.trim() };
     return { place: row.places[i]!, kind, schedule: said === "schedule" };
@@ -644,7 +651,8 @@ const headerOf = (row: PageRow): Header | null => {
   // without it: the medicine's column, or two that are read, and most of its cells known.
   const known = header.filter(({ kind }) => kind);
   const read = known.filter(
-    ({ kind }) => kind !== "unread" && kind !== "route" && kind !== "unknown" && kind !== "reason",
+    ({ kind }) =>
+      kind !== "unread" && kind !== "route" && kind !== "unknown" && kind !== "reason" && kind !== "needed",
   );
   // A top that names only whether it is taken and what isn't read ("Active | Refills") is a screen's tabs.
   const tells = read.some(({ kind }) => kind !== "status" && kind !== "stopped");
@@ -687,7 +695,7 @@ const runsInto = (place: PagePlace, header: Header) => {
   );
   return (
     under.length > 1 &&
-    under.some(({ kind }) => kind === "unknown" || kind === "unread" || kind === "route" || kind === "reason")
+    under.some(({ kind }) => ["unknown", "unread", "route", "reason", "needed"].includes(kind))
   );
 };
 
@@ -2167,6 +2175,8 @@ export function medicationPage(
 
   /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
   const heldEnd = new Set<PageRow>();
+  /** The rows under one whose last column asks whether it is taken as needed. */
+  const neededEnd = new Set<PageRow>();
   /** A typed table's top lines, each with the words of it that name no column anyone knows. */
   const typedTops = new Map<PageRow, string>();
   const read = (rows: readonly PageRow[], header: Header | null): Block => {
@@ -2177,6 +2187,8 @@ export function medicationPage(
     /** Whether anything but a word alone on its line said stopped. */
     let stoppedElse = false;
     let unsure = rows.some((row) => row.unsure);
+    /** A column of that name says it is taken as needed. */
+    let neededSaid = false;
     /** The values a doubt is all about: each is filled as read, and named for the person's look. */
     const doubted = new Set<ListedField>();
     /** What a misread digit or unit was mended to: the value that holds one is the one in doubt. */
@@ -2342,6 +2354,12 @@ export function medicationPage(
         continue;
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
+      // Under "PRN" a yes says it is taken as needed, and a no only that it isn't: never that it was stopped.
+      if (kind === "needed" && (YES_NO.test(whole.trim()) || NEEDED_HEAD.test(words(whole).join(" ")))) {
+        neededSaid ||= !/^n/i.test(whole.trim());
+        ignored.push(whole);
+        continue;
+      }
       // Words lost from a row are never sure: the way in is said, and no value took it.
       if (kind === "route" && /\p{L}/u.test(whole)) unsure = true;
       if (kind === "unread" || kind === "route" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
@@ -2416,7 +2434,7 @@ export function medicationPage(
         continue;
       }
       const aside = ASIDE_LABEL.exec(whole);
-      if (kind === "unknown" || aside) {
+      if (kind === "unknown" || kind === "needed" || aside) {
         if (statusOf(aside ? whole.slice(aside[0].length) : whole, true) === "stopped")
           said("stopped", false);
         continue;
@@ -2458,14 +2476,22 @@ export function medicationPage(
       // A state set off at the line's end by a gap, as a list with a Status column pastes: "…   EXPIRED".
       const atEnd = /\s{2,}(\p{L}+)\s*$/u.exec(text);
       // Under a last column headed "On hold", a yes is the stop and a no is none.
+      const asksNeeded = rows.some((row) => neededEnd.has(row));
       const asked = atEnd && rows.some((row) => heldEnd.has(row)) && YES_NO.test(atEnd[1]!);
       if (asked && strengthIn(text) !== null) excused.push(atEnd[1]!);
       if (
         atEnd &&
         strengthIn(text) !== null &&
+        !(asksNeeded && YES_NO.test(atEnd[1]!)) &&
         said(asked ? (isAnswer(atEnd[1]!) ? "stopped" : "active") : statusOf(atEnd[1]!, true), false)
       )
         text = text.slice(0, atEnd.index).trim();
+      // Under a last column headed "PRN", a yes is as needed and a no is a plain no: neither says stopped.
+      if (atEnd && asksNeeded && YES_NO.test(atEnd[1]!) && strengthIn(text) !== null) {
+        excused.push(atEnd[1]!);
+        neededSaid ||= !/^n/i.test(atEnd[1]!);
+        text = text.slice(0, atEnd.index).trim();
+      }
       const inBrackets = IN_BRACKETS.exec(text);
       if (inBrackets && (PLAINLY.test(inBrackets[1]!) || ONLY_A_DAY.test(inBrackets[2]!))) {
         said("stopped", false);
@@ -2952,6 +2978,7 @@ export function medicationPage(
       if (holds.length) for (const key of holds) doubted.add(key);
       else unsure = true;
     }
+    if (neededSaid) values.asNeeded = "yes";
     return {
       reading: { values, unsure: [...unsureOf] },
       unsureOf: [...doubted],
@@ -3385,6 +3412,7 @@ export function medicationPage(
   // under it answer that at their end.
   {
     let held = false;
+    let needed = false;
     for (const row of rows) {
       const heads = row.cells.length === 1 ? row.text.trim().split(/\s{2,}/) : [];
       const kinds = heads.map(
@@ -3392,9 +3420,11 @@ export function medicationPage(
       );
       if (kinds.length >= 3 && kinds.includes("name") && kinds.filter(Boolean).length * 2 >= kinds.length) {
         held = kinds.at(-1) === "stopped";
+        needed = !kinds.at(-1) && NEEDED_HEAD.test(words(heads.at(-1)!).join(" "));
         typedTops.set(row, heads.filter((_, i) => !kinds[i]).join(" "));
-      } else if (tableOf(row) || headingOf(row) !== null) held = false;
+      } else if (tableOf(row) || headingOf(row) !== null) held = needed = false;
       else if (held) heldEnd.add(row);
+      else if (needed) neededEnd.add(row);
     }
   }
   // Under the heading of a part that lists no medications, every row is that part's.
@@ -4221,7 +4251,10 @@ export function medicationPage(
     const spelledAs = spelled
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
-    const reading = spelledAs;
+    const reading =
+      headWhen?.adds === "as needed"
+        ? { ...spelledAs, values: { ...spelledAs.values, asNeeded: "yes" } }
+        : spelledAs;
     afterEnd = false;
     const row: Found = {
       // Which values a row's doubt is about is said only of a row in doubt for them.
