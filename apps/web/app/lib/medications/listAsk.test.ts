@@ -762,9 +762,14 @@ describe("a plain allergies' part at the end of a list", () => {
     },
   );
 
-  it("still offers what may be a medicine taken for allergies", () => {
-    const rows = read(asking, [...LIST, "ALLERGIES", "NKDA", "Benadryl - itching"]);
-    expect(rows.find(({ doubt }) => doubt === "missed")?.source).toBe("Benadryl - itching");
+  it.each([
+    ["NKDA", "Benadryl - itching"],
+    ["Penicillin - rash", "Benadryl - itching"],
+    ["Penicillin - rash", "Gabapentin - nausea"],
+    ["Penicillin - rash", "Codeine - cough"],
+  ])("beside %j still offers what may be a medicine that is taken: %j", (allergy, line) => {
+    const rows = read(asking, [...DASHED, "ALLERGIES", allergy, line]);
+    expect(rows.find(({ doubt }) => doubt === "missed")?.source).toBe(line);
   });
 
   it("one doubtful line and none of the part is let off: every row waits", () => {

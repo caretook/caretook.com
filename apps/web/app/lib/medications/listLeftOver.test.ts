@@ -840,6 +840,28 @@ describe("an allergies' line is told item by item, on the part's own line too", 
       ]);
   });
 
+  // A denial, and a name with a slash in it that is of neither medicine.
+  it.each([
+    ["Denies penicillin allergy", "Amoxicillin 500 mg"],
+    ["Denies amoxicillin allergy", "Ampicillin 500 mg"],
+    ["Denies codeine allergy", "Tramadol 50 mg"],
+    ["Denies codeine or aspirin allergy", "Naproxen 500 mg"],
+    ["Denies shellfish allergy", "Glucosamine 500 mg"],
+    ["SMZ/TMP - rash", "Losartan 50 mg"],
+  ])("%j costs %j nothing", (allergy, medicine) => {
+    const page = ["Allergies", allergy, "Medications", ...LIST(medicine)];
+    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
+  });
+
+  it("a denial of one allergy frees no other", () => {
+    const page = [
+      "Allergies: Denies latex allergy; codeine - rash",
+      "Medications",
+      ...LIST("Tramadol 50 mg"),
+    ];
+    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, true, false]);
+  });
+
   it("a medicine's salt is no allergy to it", () => {
     const page = [
       "Allergies: Losartan potassium - dizziness",

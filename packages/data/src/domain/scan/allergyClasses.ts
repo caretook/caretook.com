@@ -239,6 +239,30 @@ const isDenied = (before: string, after: string, next: string) => {
   return no !== null && (REACTS.test(no[1]!) ? REACTS_TO.test(no[1]!) : THEN_NOUN.test(after));
 };
 
+/**
+ * A line less the clauses that only deny an allergy ("Denies codeine allergy; penicillin - rash"), as `isDenied`
+ * tells one. `isAllergen`: a word that names what people are allergic to, a medicine's name included.
+ */
+export function lessDenied(line: string, isAllergen: (word: string) => boolean): string {
+  const said = foldSearchText(line);
+  if (!NONE.test(said)) return line;
+  const lessNames = (text: string) =>
+    text.replace(/[\p{L}\p{N}]+/gu, (word) => (isAllergen(word) && !REACTS.test(word) ? " " : word));
+  return said
+    .split(CLAUSE)
+    .filter(
+      (clause, at, clauses) =>
+        ![...clause.matchAll(/\p{L}{3,}/gu)].some(({ 0: word, index }) =>
+          isDenied(
+            lessNames(clause.slice(0, index)),
+            lessNames(clause.slice(index + word.length)),
+            clauses[at + 1] ?? "",
+          ),
+        ),
+    )
+    .join("; ");
+}
+
 /** The medicines of every kind a line under allergies names, or none ("statins", "PCN", "ACE inhibitors"). */
 export function allergyClassMembers(line: string): ReadonlySet<string> {
   const said = foldSearchText(line);
