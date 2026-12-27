@@ -469,8 +469,15 @@ describe("medicines given during the stay", () => {
       expect(read("ceftriaxone 1 g IV 12/18/2026 9:00 AM, 9:00 PM held").map(([sure]) => sure)).toEqual([
         false,
       ]);
-      // Never given: no row at all.
-      expect(row(heads, "ceftriaxone", "1 g", "12/18/2026 9:00 PM held")).toEqual([]);
+      for (const when of ["12/18/2026 9:00 AM, evening dose held", "12/18/2026, 12/19/2026 held"])
+        expect(row(heads, "ceftriaxone", "1 g", when)).toEqual([true]);
+      const comments = [...heads, "Comments"];
+      expect(row(comments, "ceftriaxone", "1 g", "12/18/2026 0900", "Evening dose held, low BP")).toEqual([
+        true,
+      ]);
+      // Never given, its time printed: to look at, never ticked. With no day or time at all: no row.
+      expect(row(heads, "ceftriaxone", "1 g", "12/18/2026 9:00 PM held")).toEqual([true]);
+      expect(row(heads, "ceftriaxone", "1 g", "Held")).toEqual([]);
     });
 
     it("takes the first and the last with nothing between them", () => {

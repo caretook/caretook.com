@@ -167,16 +167,21 @@ export function paperActs(
     const alike = rows
       .map((other, i) => ({ other, i, act: home[i]?.act }))
       .filter(({ other, act }) => act && same(nameOf(other), nameOf(row)));
-    // One medicine, one record: a home row that adds it takes its hospital doses.
-    const added = alike.find(({ act }) => act === "add" || act === "addStopped");
+    /** The group's own that the medicine's rows for home are judged by, or may mean. */
+    const theirs = new Set(
+      alike.flatMap(({ i }) => {
+        const act = home[i];
+        return act && "id" in act ? [act.id] : act?.act === "pick" ? act.ids : [];
+      }),
+    );
+    // One medicine, one record: a home row that adds it takes its hospital doses. Where the rows for home are
+    // several medicines ("warfarin 5 mg, 2 mg"), nothing says whose they are: they get a record of their own.
+    const [added, second] = alike.filter(({ act }) => act === "add" || act === "addStopped");
+    if (added && (second || theirs.size)) return { act: "given", onto: "new", goesOn: false };
     if (added) return { act: "given", onto: { row: added.i }, goesOn: added.act === "add" };
-    // Else the one its own pick says, or the one the medicine's row for home is judged by.
-    const theirs = alike.flatMap(({ i }) => {
-      const act = home[i];
-      return act && "id" in act ? [act.id] : [];
-    })[0];
+    // Else the one its own pick says, or the one the medicine's rows for home all mean.
     const meant = currentOf(row, at).filter(
-      (one, _, all) => all.length === 1 || !theirs || one.id === theirs,
+      (one, _, all) => all.length === 1 || !theirs.size || theirs.has(one.id),
     );
     const [one, another] = meant;
     if (!one) return { act: "given", onto: "new", goesOn: false };

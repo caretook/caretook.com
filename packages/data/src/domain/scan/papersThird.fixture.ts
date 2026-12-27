@@ -434,6 +434,8 @@ export const PAPERS_THIRD: readonly FixturePaper[] = [
       { name: "Atorvastatin", said: "continue" },
     ],
     given: [
+      // Refused or held, with its time printed: kept for a look, with no dose.
+      { name: "Epinephrine", amount: "0.3 mg", doses: [], doubt: true },
       { name: "Diphenhydramine", amount: "25 mg", doses: ["2027-01-09T22:58", "2027-01-10T01:32"] },
       { name: "Methylprednisolone", amount: "125 mg", doses: ["2027-01-09T23:01"] },
       { name: "Famotidine", amount: "20 mg", doses: ["2027-01-10T00:07"] },
@@ -984,6 +986,8 @@ export const PAPERS_THIRD: readonly FixturePaper[] = [
       { name: "Meloxicam", strength: "15 mg", directions: "1 tablet once a day", said: "stop" },
     ],
     given: [
+      // Refused or held, with its time printed: kept for a look, with no dose.
+      { name: "Oxycodone", amount: "5 mg", doses: [], doubt: true },
       { name: "Acetaminophen", amount: "1,000 mg", doses: ["2027-04-08T06:35"] },
       { name: "Celecoxib", amount: "200 mg", doses: ["2027-04-08T06:35"] },
       { name: "Cefazolin", amount: "2 g", doses: ["2027-04-08T07:22"] },

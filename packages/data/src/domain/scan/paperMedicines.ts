@@ -1650,14 +1650,9 @@ const againTimed = (text: string) =>
     // Two times in what is of later ("peak 1000 2100"): one of them may be the next dose.
     return timed.length > 1 || (MAY_BE_GIVEN.test(folded) && timed.some(({ day }) => day || !later));
   });
-/**
- * Whether what tells of a medicine prints more times than it says were held or refused: a dose of it was given
- * then, whatever became of the others. A piece that says so ("9:00 PM held") speaks of one time, not of two.
- */
-const givenBeside = (texts: readonly string[], times: number) => {
-  const held = texts.flatMap(piecesOf).filter((piece) => notGiven(foldHead(piece)));
-  return times > Math.max(held.filter((piece) => clockTimes(piece) > 0).length, held.length ? 1 : 0);
-};
+/** Whether words print a day or a time of day, whatever they say became of the dose. */
+const printsWhen = (text: string, given: { stay?: PaperStay; foreign: PaperDates }) =>
+  clockTimes(text, given) > 0 || paperMoments(text, given).length > 0;
 /** The moments with a time a record holds so far. */
 const timesOf = ({ first, last, times }: GivenRecord) =>
   [...first, ...last, ...times].filter(({ time }) => time).length;
@@ -1932,11 +1927,10 @@ export function givenMedicines(
             timed.splice(i, 2, { ...moment, time: next.time, ...(next.doubt && { doubt: next.doubt }) });
         });
         record.times.push(...onDay(timed));
-        if (timesOf(record) - had < printedTimes) {
-          record.loose = true;
-          const said = cells.filter(({ at }) => at?.kind !== "name").map(({ text }) => text);
-          record.unread ||= givenBeside(said, printedTimes) || undefined;
-        }
+        if (timesOf(record) - had < printedTimes) record.loose = true;
+        // Whatever it says was held: a row that prints a day or a time of its own never leaves unsaid.
+        if (cells.some(({ text, at }) => at?.kind !== "name" && printsWhen(text, given)))
+          record.unread = true;
         continue;
       }
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.
@@ -1997,11 +1991,8 @@ export function givenMedicines(
         else record.times.push(...onDay(moments));
       }
       // Counted as printed, whatever stands between: a time that became no dose makes the row wait.
-      const printedTimes = clockTimes(text, given);
-      if (timesOf(record) - had < printedTimes) {
-        record.loose = true;
-        record.unread ||= wasGiven(text) || givenBeside([text], printedTimes) || undefined;
-      }
+      if (timesOf(record) - had < clockTimes(text, given)) record.loose = true;
+      if (printsWhen(text, given)) record.unread = true;
     }
     if (adrift) for (const record of doses.slice(before)) record.loose = true;
   }
@@ -2060,8 +2051,12 @@ export function givenMedicines(
     // A day outside the stay is another stay's, or a slip.
     if (stay?.from && stay.to && moments.some(({ day }) => !!day && (day < stay.from! || day > stay.to!)))
       record.loose = true;
-    // Never given: every dose it prints was held or refused.
-    if (!moments.length && record.skipped && !record.unread) return [];
+    // Never given: it says held or refused, and prints no day or time that somebody could mean otherwise.
+    if (!moments.length && record.skipped) {
+      if (!record.unread) return [];
+      // Kept for a look alone: ticked, it would be saved as a medicine somebody was given.
+      record.loose = true;
+    }
     // An amount of none is no dose.
     if (/^0+(?:[.,]0+)?(?![\d.,])/.test(record.amount ?? "")) record.loose = true;
     // Nothing says it is a medicine, nor that it was given: a test, a supply, a visit.

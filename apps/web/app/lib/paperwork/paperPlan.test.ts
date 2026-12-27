@@ -179,6 +179,25 @@ describe("paperActs", () => {
     expect(paperActs([row("50 mg")], two)).toEqual([{ act: "here", id: "high" }]);
   });
 
+  it("gives hospital doses to a medicine only where the rows for home are that one alone", () => {
+    const row = (part: "home" | "given", strength?: string) => ({
+      values: { part, name: "Warfarin", ...(strength && { strength }) } as const,
+      source: "",
+    });
+    const alone = { act: "given", onto: "new", goesOn: false };
+    expect(paperActs([row("home", "5 mg"), row("home", "2 mg"), row("given")], [])[2]).toEqual(alone);
+    const five = medication("five", "Warfarin", "5 mg");
+    expect(paperActs([row("home", "5 mg"), row("home", "2 mg"), row("given")], [five])[2]).toEqual(alone);
+    const two = medication("two", "Warfarin", "2 mg");
+    expect(paperActs([row("home", "5 mg"), row("home", "2 mg"), row("given")], [five, two])[2]).toEqual({
+      act: "pick",
+      ids: ["five", "two"],
+    });
+    expect(paperActs([row("home", "5 mg"), row("given")], [five, two])[1]).toMatchObject({
+      onto: { id: "five" },
+    });
+  });
+
   describe("two forms of one medicine", () => {
     const { sameMedicine } = medicationReaders({
       labelWords: { label: (key) => key, value: (_key, value) => value },

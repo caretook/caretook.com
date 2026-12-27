@@ -122,7 +122,11 @@ describe("what is no medicine at all", () => {
       ["0900", "furosemide", "40 mg", "IV", "Given"],
       ["1400", "heparin", "5,000 units", "subq", "Refused"],
     );
-    expect(rowsOf([title("Medication Administration Record"), record])).toEqual(["given Furosemide"]);
+    // The refused one prints its time, so it stays to look at (`paperGiven.test.ts`: never ticked).
+    expect(rowsOf([title("Medication Administration Record"), record])).toEqual([
+      "given Furosemide",
+      "given Heparin",
+    ]);
   });
 
   it("makes no dose of the next page's top line, the person's name and record number", () => {

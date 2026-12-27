@@ -415,6 +415,8 @@ const FRESH_SUMMARY: FixturePaper = {
     { name: "Hydrochlorothiazide", strength: "25 mg", said: "stop" },
   ],
   given: [
+    // Refused or held, with its time printed: kept for a look, with no dose.
+    { name: "Pantoprazole", amount: "40 mg", doses: [], doubt: true },
     { name: "Sodium chloride", amount: "500 mL", doses: ["2026-06-02T21:45"] },
     { name: "Morphine", amount: "2 mg", doses: ["2026-06-02T21:50"] },
     {
@@ -1355,6 +1357,8 @@ const FRESH_TRANSFER: FixturePaper = {
     { name: "Furosemide", strength: "20 mg", said: "stop" },
   ],
   given: [
+    // Refused or held, with its time printed: kept for a look, with no dose.
+    { name: "Warfarin", amount: "2.5 mg", doses: [], doubt: true },
     { name: "Levothyroxine", amount: "50 mcg", doses: ["2026-12-09T06:02"] },
     { name: "Acetaminophen", amount: "1,000 mg", doses: ["2026-12-09T06:02", "2026-12-09T14:05"] },
     { name: "Cholecalciferol", amount: "1,000 units", doses: ["2026-12-09T09:10"] },
