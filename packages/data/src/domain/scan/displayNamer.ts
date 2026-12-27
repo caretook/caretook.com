@@ -14,10 +14,10 @@
 // The asks together: a number is given as sure only when every answer names it the same. Some are given with
 // a mark to look at them, each for a reason of its own (B-3913: a mark on every number teaches people to pass
 // over it): a temperature whose point the answer did not write where it is placed (placed here, a digit
-// dropped, or no digit after it), a weight with no decimal, and an oximeter's two numbers where each could be
-// the other, no printed word tells them apart, and the one named oxygen is the lower (on the kept photos every
-// such pair was the wrong way round, and no pair with the oxygen the higher was). Anything else is left
-// empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
+// dropped, or no digit after it), a weight with no decimal, and a cuff's numbers where the answer holds a digit
+// that is none of them. Anything else is left empty for the person, never guessed: an oximeter's two numbers too,
+// where each could be the other, no printed word tells them apart, and the first is the lower (on the kept photos
+// every such pair showed the pulse first, and no pair with the higher first did). Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
 // A display is not a page: it has no text read, so it is no scan target and no reader (whatIsIt.ts).
@@ -269,7 +269,10 @@ const isDate = (said: string) => {
  */
 const isAlone = (kept: readonly Row[], values: Values) => {
   if (values.systolic === undefined || values.diastolic !== undefined) return false;
-  const numbers = kept.filter((row) => row.digits);
+  // A row that can be none of a cuff's numbers (a stray digit, a decimal) is no company.
+  const numbers = kept.filter(
+    (row) => !row.fraction && DISPLAY_FIELDS.cuff.some((name) => inside(whole(row.digits), name as Whole)),
+  );
   return numbers.length === 1 && !numbers[0]?.label && !kept.some((row) => row.unread);
 };
 

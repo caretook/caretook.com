@@ -249,7 +249,16 @@ describe("a cuff's screen that shows more than one reading", () => {
     ])
       expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
     // One number alone is no top: it may as well be the pulse (B-4224). By its own word it is.
-    for (const text of ["72", "136/8?\n74", "118-74\n81", "cut off: 32/86\n71", "141/9 cut off\n85"])
+    for (const text of [
+      "72",
+      "72\n5",
+      "72\n36.5",
+      "72\nNo. 12",
+      "136/8?\n74",
+      "118-74\n81",
+      "cut off: 32/86\n71",
+      "141/9 cut off\n85",
+    ])
       expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
     expect(nameDisplay("cuff", ["SYS 120", "SYS 120"])).toEqual({ values: { systolic: 120 }, look: all });
     // A row cut off may be this reading's own top.
