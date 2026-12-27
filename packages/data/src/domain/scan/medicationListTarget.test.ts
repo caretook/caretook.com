@@ -1445,6 +1445,8 @@ describe("a line that gave no row and looks like a medicine", () => {
       "Zentrafol XQ capsule 20 mg (blue)",
       "Zentrafol XQ, oral cap 20 mg",
       "Zentrafol XQ - tablet 20 mg",
+      "Zentrafol XQ,tablet 20 mg",
+      "Zentrafol XQ/tab 20 mg",
     ])
       expect(nameRead(line), line).toBe("Zentrafol XQ");
     // A mark between two words is printed, and stays; a form's word after a hyphen is the name's.
