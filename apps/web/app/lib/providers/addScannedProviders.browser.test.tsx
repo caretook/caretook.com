@@ -1,6 +1,8 @@
 import type { ScannedContact } from "@caretook/data/domain";
 import type { ProviderRow } from "./providers.sync";
 
+import { providerUndoAddManyMetadata } from "@caretook/data/domain";
+import { providerPlaceId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { directory, GROUP, MERCY } from "../../routes/app/groups/providers/providerWorld";
@@ -98,11 +100,18 @@ describe("addScannedProviders", () => {
 
 describe("removeProviders", () => {
   test("takes back every contact and the place made for them, and leaves the place that was here", async () => {
-    const { db } = await device();
+    const { db, queued } = await device();
     const before = (await live(db)).map((one) => one.id).sort();
-    const result = await addScannedProviders(db, GROUP, await planFor(db, PAGE));
+    const plan = await planFor(db, PAGE);
+    const result = await addScannedProviders(db, GROUP, plan);
     if (!result.ok) throw new Error(result.error);
     expect((await removeProviders(db, result)).ok).toBe(true);
+    // Each person's delete names the place they came with: the server takes any other for a use since.
+    const flags = (await queued()).filter((op) => op.type === "provider" && op.data?.deleted_at);
+    for (const { providerId, placeId } of plan.links)
+      expect(flags.find((op) => op.id === providerId)?.metadata).toBe(
+        providerUndoAddManyMetadata(providerPlaceId(providerId, placeId)),
+      );
     expect((await live(db)).map((one) => one.id).sort()).toEqual(before);
   });
 
