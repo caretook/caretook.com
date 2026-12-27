@@ -444,6 +444,18 @@ describe("dueDoses with passes", () => {
     expect(slots("a".repeat(70), "b".repeat(70))[0]?.amount).toBeNull();
   });
 
+  it("one amount alone passes whole, too long for a dose too, so logging it is refused, not saved without it", () => {
+    const long = "1 tablet ".repeat(20).trim();
+    const amountOf = (slots: { time: string; amount?: string }[], usual: string) =>
+      run(
+        [med({ id: "a", dose: usual, schedule: { type: "scheduled", slots } })],
+        [],
+        new Date(AM),
+      ).slots.map((s) => s.amount);
+    expect(amountOf([{ time: "08:00" }], long)).toEqual([long]);
+    expect(amountOf([{ time: "08:00", amount: long }], "1 tablet")).toEqual([long]);
+  });
+
   it("once given, a slot of two amounts reads as the amount its dose recorded", () => {
     const m = med({
       id: "a",
