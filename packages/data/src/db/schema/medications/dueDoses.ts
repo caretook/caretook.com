@@ -366,17 +366,25 @@ const slotAt = (
   );
 };
 
+/** What a dose says about its slot, and whether its medication wasn't on clock times when it was given. */
+type AnswerName = DoseSlotName & { isOffClock?: boolean };
+
 /**
  * The slot a dose naming none is for with no slot in the window: last night's,
  * while that is the nearest one and its time is far ahead again tonight
  * (`isForNightBefore`), as it is for a dose naming it. So a 20:00 medicine
  * logged at 00:45 from a plain choice is last night's; by day, none, nor once
- * it's on an interval, whose own round the dose is for.
+ * its schedule is another kind (`isOffClock`): on an interval, that one's round.
  */
-const lastNightSlot = (own: readonly Working[], ms: number, windowMinutes: number, timeZone: string) => {
-  const near = nearest(own, ms);
+const lastNightSlot = (
+  own: readonly Working[],
+  { isOffClock }: AnswerName,
+  ms: number,
+  windowMinutes: number,
+  timeZone: string,
+) => {
+  const near = isOffClock ? null : nearest(own, ms);
   if (!near || Math.abs(near.ms - ms) <= windowMinutes * MINUTE) return null;
-  if (near.slot.medication.schedule.type === "interval") return null;
   const isYesterdays = near.slot.day === addDays(dayInZone(new Date(ms), timeZone), -1);
   return isYesterdays && isForNightBefore(ms, near.slot.time, timeZone) ? near : null;
 };
@@ -388,7 +396,7 @@ const lastNightSlot = (own: readonly Working[], ms: number, windowMinutes: numbe
  */
 const slotGivenTwice = (
   own: readonly Working[],
-  name: DoseSlotName,
+  name: AnswerName,
   ms: number,
   windowMinutes: number,
   timeZone: string,
@@ -399,14 +407,14 @@ const slotGivenTwice = (
     : (nearest(
         inWindow(own, ms, windowMinutes).filter((w) => w.dose?.details.status === "given"),
         ms,
-      ) ?? lastNightSlot(own, ms, windowMinutes, timeZone));
+      ) ?? lastNightSlot(own, name, ms, windowMinutes, timeZone));
   return slot?.dose?.details.status === "given" ? slot : null;
 };
 
 /** The open slot a dose would answer, or null (a surplus dose). */
 const slotToAnswer = (
   own: readonly Working[],
-  name: DoseSlotName,
+  name: AnswerName,
   ms: number,
   windowMinutes: number,
   timeZone: string,
@@ -414,7 +422,7 @@ const slotToAnswer = (
   const named = namedSlots(own, name);
   if (!named) {
     const open = own.filter((w) => !w.dose);
-    const lastNight = lastNightSlot(own, ms, windowMinutes, timeZone);
+    const lastNight = lastNightSlot(own, name, ms, windowMinutes, timeZone);
     return nearest(inWindow(open, ms, windowMinutes), ms) ?? (lastNight?.dose ? null : lastNight);
   }
   // The slot it's for, answered or not: one already answered makes this dose surplus.
@@ -429,7 +437,7 @@ const slotToAnswer = (
  */
 const slotToReplace = (
   own: readonly Working[],
-  name: DoseSlotName,
+  name: AnswerName,
   ms: number,
   windowMinutes: number,
   timeZone: string,
@@ -437,7 +445,8 @@ const slotToReplace = (
   const named = namedSlots(own, name);
   const slot = named
     ? slotAt(named, name, ms, windowMinutes, timeZone)
-    : (nearest(inWindow(own, ms, windowMinutes), ms) ?? lastNightSlot(own, ms, windowMinutes, timeZone));
+    : (nearest(inWindow(own, ms, windowMinutes), ms) ??
+      lastNightSlot(own, name, ms, windowMinutes, timeZone));
   return slot?.dose && isReplacedBy(slot.dose, ms) ? slot : null;
 };
 
@@ -457,9 +466,13 @@ const historiesOf = (
     intervalsOf: (m: DueMedication, from: Date, to: Date) =>
       histories.get(m.id)?.intervalsBetween(from.getTime(), to.getTime()) ?? [],
     doseAt: (m: DueMedication, ms: number) => histories.get(m.id)?.doseAt(ms) ?? m.dose,
-    nameOf: (dose: DueDose) => {
+    /** Whether a slot nothing answered is left out: its stop was set back over it (`isStoppedAsOf`). */
+    isDropped: (m: DueMedication, ms: number) => histories.get(m.id)?.isStoppedAsOf(ms) ?? false,
+    nameOf: (dose: DueDose): AnswerName | null => {
       const history = histories.get(dose.details.medicationId);
-      return history ? history.doseName(dose, windowMinutes) : dose.details;
+      if (!history) return dose.details;
+      const name = history.doseName(dose, windowMinutes);
+      return name && { ...name, isOffClock: !history.isOnClock(msOf(dose.occurredAt)) };
     },
   };
 };
@@ -477,7 +490,7 @@ const answerSlots = (
   doses: readonly DueDose[],
   windowMinutes: number,
   timeZone: string,
-  nameOf: (dose: DueDose) => DoseSlotName | null = (dose) => dose.details,
+  nameOf: (dose: DueDose) => AnswerName | null,
 ) => {
   // Doses that name a pass or a slot first, then the rest; each in time order,
   // so the earliest keeps the slot.
@@ -543,6 +556,12 @@ const bySlotTime = (a: DoseSlot, b: DoseSlot) =>
   a.at.localeCompare(b.at) || byName(a.medication, b.medication);
 
 const msOf = (iso: string) => new Date(iso).getTime();
+
+/** An unanswered slot a stop was set back over; an interval's open one stays, as its chain goes on from it. */
+const isLeftOut = (slot: DoseSlot, isDropped: (m: DueMedication, ms: number) => boolean) =>
+  !slot.dose &&
+  (slot.medication.schedule.type !== "interval" || slot.state === "missed") &&
+  isDropped(slot.medication, msOf(slot.at));
 
 /**
  * Of an interval medication's slots (one rule's instances), the one a dose at
@@ -917,7 +936,9 @@ export function dueDoses({
     answeredClock: clockAnswers(working),
     inRounds: live,
   });
-  const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval].sort(bySlotTime);
+  const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval]
+    .filter((s) => !isLeftOut(s, history.isDropped))
+    .sort(bySlotTime);
 
   // As they read: a medication in an as-needed Med time is stored as a slot in it.
   const asNeeded = active
@@ -1068,10 +1089,9 @@ export function doseSlotsBetween({
     answeredClock: clockAnswers(working),
     inRounds: taken,
   }).filter((s) => msOf(s.at) >= start.getTime());
-  return [
-    ...settle(inRange, { now: at, today: dayInZone(at, timeZone), overdueAfterMinutes }),
-    ...interval,
-  ].sort(bySlotTime);
+  return [...settle(inRange, { now: at, today: dayInZone(at, timeZone), overdueAfterMinutes }), ...interval]
+    .filter((s) => !isLeftOut(s, history.isDropped))
+    .sort(bySlotTime);
 }
 
 /** Per medication, the slots in `slots` that were missed, skipped or refused, most first; none when all were given. */
@@ -1173,7 +1193,7 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
     const slot = intervalSlotAt(mine, rule, ms);
     if (slot?.dose?.details.status === "given") given = { slot, ms: msOf(slot.at), dose: slot.dose };
   } else {
-    const args = [own, planned, ms, due.windowMinutes, due.timeZone] as const;
+    const args = [own, { ...planned, isOffClock: !!asNeeded }, ms, due.windowMinutes, due.timeZone] as const;
     if (!slotToAnswer(...args) && !slotToReplace(...args)) given = slotGivenTwice(...args);
   }
   if (given?.dose)

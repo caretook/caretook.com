@@ -100,6 +100,15 @@ export type ScheduleHistory = {
     dose: { occurredAt: string; details: DoseSlotName },
     windowMinutes?: number,
   ) => DoseSlotName | null;
+  /** Whether its schedule at a moment (ms) was clock times: not every few hours, as needed or unknown. */
+  isOnClock: (ms: number) => boolean;
+  /**
+   * Whether a moment (ms) is one a stop was set back over: typed later, as of
+   * a day at or before it, then restarted. It was still taken then as far as
+   * anyone knew, so a slot there stays where a dose answers it, and is never
+   * missed where none does. Never before the restart ahead of that stop.
+   */
+  isStoppedAsOf: (ms: number) => boolean;
   /** The usual dose at a moment (ms): the medication's dose then, as its change entries undo it. */
   doseAt: (ms: number) => string | null;
   /**
@@ -205,18 +214,6 @@ const undo = (state: State, change: Parsed): State => {
   return { ...state, schedule, dose };
 };
 
-/** A state from its moment until the next newer one's, and the change that made it. */
-type Span = { from: number; state: State; by?: Parsed };
-
-/** `spans` (newest first) with nothing taken in `[from, to)`: a stop set back to a day before it was typed. */
-const withoutTaking = (spans: readonly Span[], from: number, to: number): Span[] =>
-  spans.flatMap((span, i) => {
-    const end = spans[i - 1]?.from ?? Number.POSITIVE_INFINITY;
-    if (span.from >= to || end <= from) return [span];
-    const off = { from: Math.max(span.from, from), state: { ...span.state, taking: false } };
-    return span.from < from ? [off, span] : [off];
-  });
-
 const passList = (state: State): HistoryPass[] => [...state.passes].map(([id, pass]) => ({ id, ...pass }));
 
 /** The schedule as it read then, through its passes. */
@@ -282,16 +279,12 @@ export function scheduleHistory({
     taking: medication.status === "current" || (!stopRecorded && !!medication.stoppedOn),
     dose: medication.dose ?? null,
   };
-  let spans: Span[] = [];
+  const spans: { from: number; state: State; by?: Parsed }[] = [];
   for (const change of parsed) {
     spans.push({ from: change.ms, state, by: change });
     state = undo(state, change);
   }
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
-  // A stop typed days after the day it names: not taken from that day on, as `stoppedOn` reads while stopped.
-  for (const { stoppedOn, ms } of own)
-    if (stoppedOn && stoppedOn < dayInZone(new Date(ms), timeZone))
-      spans = withoutTaking(spans, zonedInstant(stoppedOn, "00:00", timeZone).getTime(), ms);
   const stateAt = (ms: number) => spans.find((s) => s.from <= ms)?.state ?? state;
 
   // No slot before the row was made. Its "started" entry may be dated
@@ -375,6 +368,14 @@ export function scheduleHistory({
   };
 
   const doseAt = (ms: number) => stateAt(ms).dose;
+  const isOnClock = (ms: number) => readSchedule(stateAt(ms)).type === "scheduled";
+
+  const setBack = own.flatMap(({ change, stoppedOn, ms }) => {
+    if (change !== "stopped" || !stoppedOn || stoppedOn >= dayInZone(new Date(ms), timeZone)) return [];
+    const restart = own.find((c) => c.ms < ms && c.change === "resumed")?.ms ?? Number.NEGATIVE_INFINITY;
+    return [{ from: Math.max(zonedInstant(stoppedOn, "00:00", timeZone).getTime(), restart), to: ms }];
+  });
+  const isStoppedAsOf = (ms: number) => setBack.some(({ from, to }) => ms >= from && ms < to);
 
   // Oldest first, each state from its change to the next; a stop with no entry ends at `stoppedOn`.
   const stopMs =
@@ -412,12 +413,12 @@ export function scheduleHistory({
       const earlier =
         began && !(last && last.to === start) && first < start && first >= start - rule.everyMinutes * MINUTE;
       // Never before its start day.
-      // Nor back into the rule before a restart: its slots there are that one's already.
+      // Nor back into the same rule before a restart that has its first dose already.
       const opens = earlier
         ? Math.max(
             first - intervalWindowMinutes(rule.everyMinutes) * MINUTE,
             startDay,
-            last?.to ?? Number.NEGATIVE_INFINITY,
+            last && last.to > first && sameRule(last.rule, rule) ? last.to : Number.NEGATIVE_INFINITY,
           )
         : start;
       intervals.push({ rule, from: opens, to: end, ...(earlier && { setAt: start }) });
@@ -426,5 +427,5 @@ export function scheduleHistory({
   const intervalsBetween = (fromMs: number, toMs: number) =>
     intervals.filter((span) => span.to > fromMs && span.from < toMs);
 
-  return { takenOn, slotsOn, doseName, doseAt, intervalsBetween };
+  return { takenOn, slotsOn, doseName, doseAt, isOnClock, isStoppedAsOf, intervalsBetween };
 }

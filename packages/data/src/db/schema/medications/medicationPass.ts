@@ -312,7 +312,18 @@ export const withOwnTime = (
   // Neither has one of its own: still the usual dose, whatever it becomes.
   const isUsual = !own?.amount && !passSlot?.amount;
   const each = [passSlot, own].flatMap((slot) => (slot && slotAmount({ dose }, slot)) || []);
-  const joined = each.filter((a, i) => each.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i);
+  // One already part of the other (two Med times deleted at one time) isn't added again.
+  const partsOf = (amount: string) => amount.toLowerCase().split(" + ");
+  const isPartOf = (a: string, b: string) => partsOf(a).every((part) => partsOf(b).includes(part));
+  const [first, second] = each;
+  const joined =
+    !first || !second
+      ? each
+      : isPartOf(second, first)
+        ? [first]
+        : isPartOf(first, second)
+          ? [second]
+          : [first, second];
   const whole = joined.join(" + ");
   const fits = joined.length < 2 || whole.length <= MEDICATION_LIMITS.doseAmount;
   const amount = isUsual ? null : fits ? whole : own?.amount;

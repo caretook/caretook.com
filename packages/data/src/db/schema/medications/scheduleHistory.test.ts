@@ -105,22 +105,21 @@ describe("scheduleHistory", () => {
     expect(times(h, "2026-11-19")).toEqual(["09:00"]);
   });
 
-  it("a stop set back to an earlier day leaves no slots from that day to the restart", () => {
-    const h = scheduleHistory({
-      medication: med({ schedule: timed("09:00") }),
-      changes: [
-        // Typed on the 19th at 10:00: stopped as of the 15th.
-        entry("2026-11-19T18:00:00.000Z", { medicationId: MED, change: "stopped", stoppedOn: "2026-11-15" }),
-        status("2026-11-25T18:00:00.000Z", "resumed"),
-      ],
-      timeZone: LA,
+  it("a stop set back to an earlier day covers that day up to the stop, never before a restart", () => {
+    const stop = entry("2026-11-19T18:00:00.000Z", {
+      medicationId: MED,
+      change: "stopped",
+      stoppedOn: "2026-11-15",
     });
-    expect(times(h, "2026-11-14")).toEqual(["09:00"]);
-    for (const day of ["2026-11-15", "2026-11-18", "2026-11-19", "2026-11-24"]) {
-      expect(h.takenOn(day)).toBe(false);
-      expect(times(h, day)).toEqual([]);
-    }
-    expect(times(h, "2026-11-26")).toEqual(["09:00"]);
+    const again = status("2026-11-25T18:00:00.000Z", "resumed");
+    const covers = (changes: ScheduleChange[], iso: string) =>
+      scheduleHistory({ medication: med(), changes, timeZone: LA }).isStoppedAsOf(Date.parse(iso));
+    expect(covers([stop, again], "2026-11-15T07:59:00Z")).toBe(false);
+    expect(covers([stop, again], "2026-11-15T08:00:00Z")).toBe(true);
+    expect(covers([stop, again], "2026-11-19T18:00:00Z")).toBe(false);
+    const earlier = status("2026-11-17T18:00:00.000Z", "resumed");
+    expect(covers([earlier, stop, again], "2026-11-16T18:00:00Z")).toBe(false);
+    expect(covers([earlier, stop, again], "2026-11-18T18:00:00Z")).toBe(true);
   });
 
   it("a medication added at 15:00 has no 08:00 slot that day", () => {

@@ -124,6 +124,9 @@ describe("withoutPass", () => {
     expect(joined(undefined, "2 tablets", null)).toEqual(at8("2 tablets"));
     // The same amount twice is one.
     expect(joined("1 Tablet", "1 tablet", null)).toEqual(at8("1 Tablet"));
+    // Nor is one that's already part of the other: two Med times deleted at one clock time.
+    expect(joined("2 tablets", "1 tablet + 2 tablets", null)).toEqual(at8("1 tablet + 2 tablets"));
+    expect(joined("1 tablet + 2 tablets", "2 tablets", null)).toEqual(at8("1 tablet + 2 tablets"));
   });
 
   it("gives a time of its own with no amount the pass's", () => {

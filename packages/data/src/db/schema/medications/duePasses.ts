@@ -543,7 +543,7 @@ const timeToday = (due: DueDoses, { passId }: Pick<DoseSlot, "passId">) =>
  * nearest moment within the window (a tie is the earlier's), today's or
  * earlier, so a 23:30 one given at 00:10 is last night's. A later day's is
  * never picked: a 00:00 one given at 23:45 stays today's round. With none in
- * reach, last night's when the pass's time today is far ahead
+ * reach, last night's when its own time, or the pass's today, is far ahead
  * (`isForNightBefore`): a 20:00 one given at 00:45, never while the pass is on
  * an interval (`onInterval`), whose own round is the one to give. Null with neither. A slot left open on a day that has ended reads by the clock again
  * (`due` or `overdue`), as it's still the one the dose answers.
@@ -566,7 +566,7 @@ const nearestClockRound = (
         (s) =>
           !onInterval &&
           s.day === lastNight &&
-          isForNightBefore(nowMs, timeToday(due, s) ?? s.time, due.timeZone),
+          [s.time, timeToday(due, s) ?? s.time].some((time) => isForNightBefore(nowMs, time, due.timeZone)),
       );
   const nearest = inReach.reduce<DoseSlot | null>(
     (best, s) => (!best || off(s) < off(best) || (off(s) === off(best) && s.at < best.at) ? s : best),
@@ -804,11 +804,12 @@ export function givenAllByName(
 ): GivenAllWrite[] {
   if (isAsNeededRound(pass)) return givenByName(input, passes, pass.passId).writes;
   const dueNow = pass.state === "due" || pass.state === "overdue";
-  if (!pass.passId || dueNow)
-    return givenAllWrites(
-      { ...pass, open: pass.open.filter((s) => isOfItsDay(s, input.now, input)) },
-      input.now,
-    );
+  if (!pass.passId || dueNow) {
+    const open = pass.open.filter((s) => isOfItsDay(s, input.now, input));
+    // Today's 00:00 still open near midnight: by name, its dose answers the next one, and only once.
+    const isTodays = pass.open.some((s) => s.day === dayInZone(input.now, input.timeZone));
+    if (open.length || !pass.passId || !isTodays) return givenAllWrites({ ...pass, open }, input.now);
+  }
   return givenByName(input, passes, pass.passId).writes;
 }
 

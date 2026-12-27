@@ -92,7 +92,8 @@ export type SheetDose =
  * form's time (`input.now`): tonight's 20:00 chosen at 00:45 is last night's,
  * in last night's round (`other`). That one answered already: a given dose is
  * still written, as the sheet asked first (`doseSheetWarnings`), while a skip
- * or refusal writes nothing. A dose with no slot, or none of today's, is as it came.
+ * or refusal writes nothing. With no slot last night (added since), a given
+ * dose is written as it came. A dose with no slot, or none of today's, is as it came.
  */
 export const sheetDose = (
   dose: ReturnType<typeof doseFromForm>,
@@ -109,6 +110,8 @@ export const sheetDose = (
   if (!slot) return { ok: true, dose, other: null };
   const tap = slotTap(input, passes, slot, status, { note });
   if (tap.type === "answered" && status === "given") return { ok: true, dose, other: tap.slot };
+  // No slot last night either (added since): given is given, so it's written and answers what it can.
+  if (tap.type === "tooEarly" && status === "given") return { ok: true, dose, other: null };
   if (tap.type !== "log") return { ok: false, tap, slot };
   if (!tap.other) return { ok: true, dose, other: null };
   const { scheduledFor: time, passId: pass, passLogId } = tap.dose;

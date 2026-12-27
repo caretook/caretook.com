@@ -99,6 +99,12 @@ describe("medicationStrip", () => {
     expect(textAt("21:00", all)).toBe("Next: Morning · tomorrow 8:00 · 2 meds");
   });
 
+  it("tomorrow's midnight dose given already tonight doesn't hide the row", () => {
+    const midnight = med("z", [{ time: "00:00" }]);
+    const doses = [given("z", "00:05", null), given("z", "23:50", null)];
+    expect(stripAt("23:55", doses, [midnight])).not.toBeNull();
+  });
+
   it("a medicine added today after its morning time: tomorrow morning's is next", () => {
     const added = { createdAt: at("10:00").toISOString() };
     const both = { ...med("n", [{ passId: MORNING }, { passId: EVENING }]), ...added };

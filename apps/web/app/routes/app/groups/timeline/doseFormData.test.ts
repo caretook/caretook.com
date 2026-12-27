@@ -128,6 +128,17 @@ describe("sheetDose", () => {
     expect(sheetDose(chosen("given"), skipped, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
   });
 
+  it("no slot last night (added since): a given dose is written as it came, a skip isn't", () => {
+    const input = inputAt("00:45");
+    const added = {
+      ...input,
+      medications: [{ ...input.medications[0]!, createdAt: "2026-11-19T00:10:00.000Z" }],
+    };
+    const given = chosen("given");
+    expect(sheetDose(given, added, [])).toEqual({ ok: true, dose: given, other: null });
+    expect(sheetDose(chosen("skipped"), added, [])).toMatchObject({ ok: false, tap: { type: "tooEarly" } });
+  });
+
   it("its own day's slot, or none chosen, is as it came", () => {
     const evening = chosen("given");
     expect(sheetDose(evening, inputAt("20:05"), [])).toEqual({ ok: true, dose: evening, other: null });

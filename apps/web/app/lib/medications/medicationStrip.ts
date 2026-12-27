@@ -25,7 +25,7 @@ export type MedicationStrip = {
 /**
  * Tomorrow's passes: the interval doses due then (`DueDoses.tomorrow`) and
  * its clock slots, read from its own schedule, so a medicine added today
- * after its morning time is there. Not one given already.
+ * after its morning time is there. One given already only when all are.
  */
 export const tomorrowPasses = (
   due: Pick<DueDoses, "day" | "matched" | "tomorrow">,
@@ -34,12 +34,11 @@ export const tomorrowPasses = (
   const tomorrow = addDays(due.day, 1);
   const clock = due.matched.filter(
     (s) =>
-      s.day === tomorrow &&
-      !s.dose &&
-      !isIntervalPassSlot(s) &&
-      (s.passId || s.medication.schedule.type !== "interval"),
+      s.day === tomorrow && !isIntervalPassSlot(s) && (s.passId || s.medication.schedule.type !== "interval"),
   );
-  return duePasses({ slots: [...clock, ...due.tomorrow] }, passes);
+  const slots = [...clock, ...due.tomorrow];
+  const open = slots.filter((s) => !s.dose);
+  return duePasses({ slots: open.length ? open : slots }, passes);
 };
 
 /**
