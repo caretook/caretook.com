@@ -20,7 +20,9 @@ import {
   isPharmacyType,
   isPrescriberType,
   medicationChange,
+  medicationChangeDetailsZSchema,
   medicationChangeId,
+  takesRefillBack,
   medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
@@ -196,8 +198,8 @@ const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule
 /**
  * Record what a save did on the timeline, as the actor: one
  * `medicationChange` entry for a new medication, a stop or restart, or an
- * edit to a tracked field; none for anything else (refills, reason,
- * providers). Its id comes from the medication and `changedAt`, so a replay
+ * edit to a tracked field or a refill (unless the save takes the last one
+ * back: `takesRefillBack`); none for anything else (reason, providers). Its id comes from the medication and `changedAt`, so a replay
  * (or the device's own copy of the entry, uploaded next) lands on the same
  * row and changes nothing.
  */
@@ -219,7 +221,12 @@ const writeChange = async (
     via?: string | null;
   },
 ) => {
-  const change = medicationChange(before, after);
+  // A save that takes the last refill back records no fill, as on the device that made it.
+  const last = before ? await timelineEntryModel.lastMedicationRefill(after.id, tx) : null;
+  if (isError(last)) return last;
+  const lastChange = medicationChangeDetailsZSchema.safeParse(last);
+  const takesBack = !!before && lastChange.success && takesRefillBack(lastChange.data, before, after);
+  const change = medicationChange(before, after, takesBack);
   if (!change) return null;
 
   const id = medicationChangeId(after.id, changedAt.key);
