@@ -84,7 +84,7 @@ export function ConfirmDialog({
           </p>
         )}
         {children && <div className="mt-3">{children}</div>}
-        <div className="modal-action">
+        <div className="modal-action flex-wrap">
           <Button disabled={busy} onClick={onClose}>
             {cancelLabel ?? words.cancel}
           </Button>
