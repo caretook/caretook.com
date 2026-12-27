@@ -91,6 +91,21 @@ export const papers = (): SweepPaper[] => {
         [["acetaminophen", "325 mg", ["1/2 tablet", "1/2", "1-2 tabs"][i]!, "12/18/2026 9:00 PM"]],
       ),
     ),
+    ...["1/2 tablet 12/18/2026 9:00 PM", "12/18/2026 9:00 PM (1/2 tablet)", "12/18/2026 9:00 PM 1/2"].map(
+      (cell, i) =>
+        mar(`half-given${i}`, ["Medication", "Dose", "Given"], [["acetaminophen", "325 mg", cell]]),
+    ),
+    mar(
+      "half-administered",
+      ["Medication", "Administered", "Date", "Time"],
+      [["acetaminophen 325 mg", "1/2 tablet", "12/18/2026", "9:00 PM"]],
+    ),
+    mar(
+      "every-range",
+      ["Medication", "Dose", "Frequency", "Given"],
+      [["acetaminophen", "325 mg", "every 4-6 hours as needed", "12/18/2026 9:00 PM"]],
+      { acetaminophen: "325 mg|2026-12-18T21:00" },
+    ),
     mar(
       "act-given-stopped",
       A,

@@ -65,7 +65,7 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   people: [people(), 35],
   twoLists: [twoLists(), 4],
   nursing: [nursing(), 42],
-  rates: [rates(), 24],
+  rates: [rates(), 25],
   sheets: [sheets(), 34],
   later: [later(), 8],
   visits: [visits(), 14],

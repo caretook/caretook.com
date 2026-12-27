@@ -20,6 +20,7 @@ import {
   mayYetChange,
   onlyGiven,
   partOfOne,
+  plainlyPart,
   saysAside,
   saysHowMany,
   saysWho,
@@ -1774,10 +1775,11 @@ export function givenMedicines(
         const blank =
           !!named &&
           columns.some((column) => needed(column) && !cells.some(({ at, text }) => at === column && text));
-        // "1/2 tablet" anywhere but in a column of days.
-        const portion = cells.some(
-          ({ at, text }) => !WHEN_KINDS.has(at?.kind) && partOfOne(at?.kind === "name" ? mixed(text) : text),
-        );
+        // "1/2 tablet", in any column; "1/2" alone in a column of days may be one.
+        const portion = cells.some(({ at, text }) => {
+          const said = at?.kind === "name" ? mixed(text) : text;
+          return WHEN_KINDS.has(at?.kind) ? plainlyPart(said, row.text) : partOfOne(said);
+        });
         if (!plainly || portion || blank || unlikeCells(columns, cells) || cells.some(strayAmount))
           record.loose = true;
         // A row that prints no amount where others of its medicine do has none that anybody said.

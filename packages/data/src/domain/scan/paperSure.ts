@@ -146,13 +146,17 @@ const PRINTED_TIME =
 const BY_NAME =
   /\b(?:by|por)\s+(?:\p{Lu}[\p{L}.'’-]*\s+){0,2}\p{Lu}[\p{L}.'’-]*,\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT)\b/gu;
 /**
- * "1/2 tablet", "1-2": a part of one, or one or two, wherever no hour after it makes it a day. How much was given
- * is then not the amount printed beside it.
+ * "1/2 tablet", "1-2": a part of one, or one or two, wherever no hour after it makes it a day, nor "every" before
+ * it how often. How much was given is then not the amount printed beside it.
  */
 export const partOfOne = (text: string) =>
   /(?<![\d/.-])\d\s?[/-]\s?\d(?![\d/-]|\.\d)(?!,?\s+(?:(?:at|a las?)\s+)?(?:\d{1,2}(?::\d{2}|\s?[ap]\.?\s?m\b)|\d{4}\b))/iu.test(
-    text,
+    text.replace(HOW_OFTEN, " "),
   );
+/** … and one that is no day in any column: tablets are named after it, or a day with its year stands beside it. */
+export const plainlyPart = (text: string, beside: string) =>
+  /\d\s?[/-]\s?\d\s?-?\s?(?:tab|pill|cap|comp|past|c[aá]ps|of\b|de\b)/iu.test(text) ||
+  (partOfOne(text) && /\d[/-]\d{1,2}[/-]\d{2,4}/.test(beside));
 /**
  * Whether every word a line or a cell of one giving says is known: the medicine's own (`own`), its amount, its
  * route, its moments, or that it was given. "Missed", "(0900)" and "2100 H" say something else.
