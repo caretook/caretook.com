@@ -89,6 +89,8 @@ const headRead = ({ read }: PaperChecked, today: string) => {
   };
 };
 
+type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
+
 /**
  * A paper's check, before anything is saved: the paper itself over the rows (its title, day, summary and
  * files), then the medicines it lists for home and those it says were given in the hospital, each kind under
@@ -134,7 +136,7 @@ export function PaperReview({
   keep?: (kept: PaperKept) => void;
   /** A file was added or taken out in the check. */
   onFiles?: (files: readonly PickedPaper[]) => void;
-  /** Save began to write (true), or was refused (false). */
+  /** Save was pressed (true), or it was refused or failed (false). */
   onSaving?: (now: boolean) => void;
   onSaved: (entryId: string) => void;
   onCancel: (worked?: boolean) => void;
@@ -492,6 +494,74 @@ export function PaperReview({
     </div>
   );
 
+  const write: Save = async (rows, _left, all) => {
+    // What is being read may add rows nobody has seen yet.
+    if (reading) return { failed: t("paper.stillReading") };
+    const db = getSync();
+    // Written only as it was shown: where the group's medications have changed since the paper was read and
+    // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
+    const fresh = await paperMedications(db, groupId);
+    // A dose logged since, here or on another phone, is not logged again.
+    const logged = await paperGiven(db, groupId);
+    // The names' own list may have come since, too: what it turned is said once before it is written.
+    const showed = actsOf(all, medications, saidBy);
+    const does = actsOf(all, fresh, same);
+    const other = rows.findIndex(({ id }) => {
+      const at = all.findIndex((row) => row.id === id);
+      // One of several of the group's, and nobody has said which: never left out unsaid.
+      return does[at]?.act === "pick" || JSON.stringify(showed[at]) !== JSON.stringify(does[at]);
+    });
+    if (other >= 0) {
+      setSaidBy(() => same);
+      setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh, given: logged } }));
+      return { failed: t("review.updateChanged"), row: other };
+    }
+    const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
+      key,
+      act,
+      draft: draftOf(row),
+    }));
+    const { added, updated } = tally(rows, all, logged);
+    const title = head.title.trim();
+    const plan = planPaper(ticked, {
+      canWrite,
+      paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
+      timeZone,
+      given: logged,
+      passes,
+      // One deleted since is made again, never named to a save that would refuse it.
+      tags: await paperTags(db, groupId),
+      hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
+      lastDoseNote: t("paper.lastDose"),
+      same,
+    });
+    const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
+    if (!result.ok) {
+      const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
+      return { failed: result.error, ...(at >= 0 && { row: at }) };
+    }
+    saved.current = result.entry;
+    const action = recordAction({
+      groupId,
+      quiet: !!shown,
+      label: updated
+        ? added
+          ? t("paper.savedAddedUpdated", { added, updated })
+          : t("paper.savedUpdated", { count: updated })
+        : added
+          ? t("paper.savedAdded", { count: added })
+          : t("paper.saved"),
+      toastData: { "data-paper-saved": result.entry },
+      undo: async () => {
+        const undone = await undoPaper(db, groupId, result);
+        if (undone.ok && undone.text) toast({ message: undone.text });
+        return undone;
+      },
+    });
+    shown?.(action);
+    return { ok: true };
+  };
+
   return (
     <ScanReview<CheckField>
       {...walk}
@@ -687,74 +757,17 @@ export function PaperReview({
           keep({ rows, head, checked: { ...checked, files: files.current } });
         })
       }
-      save={async (rows, _left, all) => {
-        // What is being read may add rows nobody has seen yet.
-        if (reading) return { failed: t("paper.stillReading") };
-        const db = getSync();
-        // Written only as it was shown: where the group's medications have changed since the paper was read and
-        // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
-        const fresh = await paperMedications(db, groupId);
-        // A dose logged since, here or on another phone, is not logged again.
-        const logged = await paperGiven(db, groupId);
-        // The names' own list may have come since, too: what it turned is said once before it is written.
-        const showed = actsOf(all, medications, saidBy);
-        const does = actsOf(all, fresh, same);
-        const other = rows.findIndex(({ id }) => {
-          const at = all.findIndex((row) => row.id === id);
-          // One of several of the group's, and nobody has said which: never left out unsaid.
-          return does[at]?.act === "pick" || JSON.stringify(showed[at]) !== JSON.stringify(does[at]);
-        });
-        if (other >= 0) {
-          setSaidBy(() => same);
-          setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh, given: logged } }));
-          return { failed: t("review.updateChanged"), row: other };
-        }
-        const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
-          key,
-          act,
-          draft: draftOf(row),
-        }));
-        const { added, updated } = tally(rows, all, logged);
-        const title = head.title.trim();
-        const plan = planPaper(ticked, {
-          canWrite,
-          paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
-          timeZone,
-          given: logged,
-          passes,
-          // One deleted since is made again, never named to a save that would refuse it.
-          tags: await paperTags(db, groupId),
-          hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
-          lastDoseNote: t("paper.lastDose"),
-          same,
-        });
+      save={async (...args) => {
+        // Said from its first line: the page may be left while the group is read again, before anything is written.
         onSaving?.(true);
-        const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
-        if (!result.ok) {
-          onSaving?.(false);
-          const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
-          return { failed: result.error, ...(at >= 0 && { row: at }) };
+        let done = false;
+        try {
+          const result = await write(...args);
+          done = "ok" in result;
+          return result;
+        } finally {
+          if (!done) onSaving?.(false);
         }
-        saved.current = result.entry;
-        const action = recordAction({
-          groupId,
-          quiet: !!shown,
-          label: updated
-            ? added
-              ? t("paper.savedAddedUpdated", { added, updated })
-              : t("paper.savedUpdated", { count: updated })
-            : added
-              ? t("paper.savedAdded", { count: added })
-              : t("paper.saved"),
-          toastData: { "data-paper-saved": result.entry },
-          undo: async () => {
-            const undone = await undoPaper(db, groupId, result);
-            if (undone.ok && undone.text) toast({ message: undone.text });
-            return undone;
-          },
-        });
-        shown?.(action);
-        return { ok: true };
       }}
       onSaved={() => saved.current && onSaved(saved.current)}
       onCancel={onCancel}

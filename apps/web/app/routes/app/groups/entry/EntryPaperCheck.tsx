@@ -41,7 +41,7 @@ export default function EntryPaperCheck({
   onFiles: (files: readonly PickedPaper[]) => void;
   /** Nothing to check, or the check was left: the paper is kept with these files and no more. */
   onPlain: () => void;
-  /** Its Save began to write (true), or was refused (false). */
+  /** Its Save was pressed (true), or it was refused or failed (false). */
   onSaving: (now: boolean) => void;
   onSaved: (entryId: string) => void;
 }) {

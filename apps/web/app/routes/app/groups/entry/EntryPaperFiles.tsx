@@ -4,7 +4,7 @@ import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type EntryPaperCheck from "./EntryPaperCheck";
 
 import { entrySections } from "@caretook/data/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { PaperFiles } from "~/components/paperwork/PaperFiles";
@@ -119,17 +119,20 @@ export function EntryPaperFiles({
   };
 
   // The page left while its files are read or checked: they are kept as they are, as the check's Cancel keeps them.
-  const latest = useRef(store);
+  // A Save under way keeps them itself; one refused once the page is gone has nobody to press it again.
+  const gone = useRef(false);
+  const keepLeft = () => {
+    if (gone.current && checking.current && !saving.current)
+      store().catch((error: unknown) => console.error("Couldn't keep a paper's files", error));
+  };
+  const left = useEffectEvent(() => keepLeft());
   useEffect(() => {
-    latest.current = store;
-  });
-  useEffect(
-    () => () => {
-      if (checking.current && !saving.current)
-        latest.current().catch((error: unknown) => console.error("Couldn't keep a paper's files", error));
-    },
-    [],
-  );
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      left();
+    };
+  }, []);
 
   if (stored && !awaits && !Check) return stored;
   return (
@@ -151,12 +154,17 @@ export function EntryPaperFiles({
           onto={{ id: entryId, title, summary }}
           onFiles={(files) => change(() => [...files])}
           onPlain={plain}
-          onSaving={(now) => (saving.current = now)}
+          onSaving={(now) => {
+            saving.current = now;
+            keepLeft();
+          }}
           onSaved={(saved) => {
             // Saved onto this very paper, the page stays: the check closes, and what was chosen is on the paper.
             change(() => []);
             setCheck(null);
             checking.current = false;
+            saving.current = false;
+            if (gone.current) return;
             void navigate(appUrls.entry(groupId, saved), { replace: true, state: here.state as unknown });
           }}
         />

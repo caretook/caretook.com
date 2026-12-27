@@ -529,6 +529,7 @@ export const errors = defineNamespace("errors", {
     passGone: "That med time is gone. It may have been deleted.",
     paperChanged: "That medication was changed after the paper was read.",
     paperTwice: "Two rows change that medication. Untick one of them.",
+    paperGone: "That paper was deleted meanwhile. Save again to add it as a new one.",
     allergyGone: "That allergy is gone. It may have been deleted.",
     doseInvalid: "The dose is invalid",
     aDoseInvalid: "A dose is invalid",

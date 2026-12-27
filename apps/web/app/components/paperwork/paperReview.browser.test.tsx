@@ -152,7 +152,7 @@ describe("a paper's check", () => {
     await tick("Lisinopril", HOME);
     await save();
     const [paper] = await papers(device);
-    expect(device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
+    await expect.poll(() => device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
     const now = await medications(device);
     const of = (name: string) =>
       now.filter((one) => one.name === name).map(({ strength, status }) => [strength, status]);
@@ -569,6 +569,58 @@ describe("a paper's check", () => {
       .poll(async () => (await waiting(null)).map((one) => one.target))
       .toMatchObject([{ entryId: stored!.id }]);
     expect(await medications(device)).toHaveLength(2);
+  });
+
+  /** The files kept for a paper, by the entry they are for. */
+  const kept = async () => (await waiting(null)).map((one) => one.target);
+
+  test("the page left as Save is pressed keeps the file once, on one paper", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    const press = await saveButton();
+    press.click();
+    await device.screen.unmount();
+    await expect.poll(async () => (await medications(device)).map((one) => one.name)).toContain("Metoprolol");
+    await expect.poll(kept).toHaveLength(1);
+    const all = await papers(device);
+    expect(all).toHaveLength(1);
+    expect(await kept()).toMatchObject([{ entryId: all[0]!.id }]);
+  });
+
+  test("a Save refused once the page is left still keeps the file", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    // What its ticked row would do has changed since it was read.
+    await device.db.powersync.execute("UPDATE medication SET name = 'Metoprolol' WHERE id = ?", [
+      LISINOPRIL.id,
+    ]);
+    const press = await saveButton();
+    press.click();
+    await device.screen.unmount();
+    await expect.poll(kept).toHaveLength(1);
+    expect(await papers(device)).toHaveLength(1);
+    expect(await medications(device)).toHaveLength(2);
+  });
+
+  test("a file picked after a Save and its Undo is kept too when the page is left", async () => {
+    const device = await open();
+    const field = await found(() =>
+      document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
+    );
+    await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => papers(device)).toHaveLength(1);
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    await save();
+    await userEvent.click(page.getByRole("button", { name: "Undo", exact: true }));
+    await expect.poll(kept).toEqual([]);
+    await pick("pdf", [pdf([0])]);
+    await found(review);
+    await device.screen.unmount();
+    await expect.poll(kept).toHaveLength(1);
   });
 
   test("left with Cancel, the paper is kept with its file and nothing else is written", async () => {

@@ -553,6 +553,7 @@ export default {
       passGone: "Esa ronda ya no está. Es posible que se haya eliminado.",
       paperChanged: "Ese medicamento se cambió después de leer el papel.",
       paperTwice: "Dos filas cambian ese medicamento. Desmarca una de ellas.",
+      paperGone: "Ese papel se eliminó mientras tanto. Guarda otra vez para agregarlo como uno nuevo.",
       allergyGone: "Esa alergia ya no está. Es posible que se haya eliminado.",
       doseInvalid: "La dosis no es válida",
       aDoseInvalid: "Una dosis no es válida",
