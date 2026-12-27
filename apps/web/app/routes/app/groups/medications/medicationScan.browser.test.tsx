@@ -904,6 +904,12 @@ describe("Scan label", () => {
       form()?.querySelector('[data-scanned-field="schedule"]')?.getAttribute("data-scanned") ?? null;
     await expect.poll(() => pill("bedtime")?.getAttribute("aria-pressed")).toBe("true");
     expect(mark()).toBe("doubt");
+    // The directions were read right: only the times made from them are asked about.
+    expect(
+      [...document.querySelectorAll("[data-scan-look-field]")].map((one) =>
+        one.getAttribute("data-scan-look-field"),
+      ),
+    ).toEqual(["schedule"]);
     await userEvent.click(await found(() => pill("morning")));
     await expect.poll(mark).toBeNull();
     // The tap that took the mark off is kept.

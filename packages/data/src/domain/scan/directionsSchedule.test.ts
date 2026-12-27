@@ -599,16 +599,17 @@ describe("the question a near med time asks", () => {
   const slots = { type: "scheduled", slots: [{ passId: "evening" }] };
 
   it.each([
-    ["18:00", ["directions"]],
+    ["18:00", true],
     ["20:00", undefined],
-  ])("stands on a label's directions: Evening at %s", (time, doubt) => {
+  ])("stands on a label's dose times, not on its directions: Evening at %s", (time, near) => {
     const label = medicationTarget({ ...lists, lookUpBarcode: () => null, passes: evening(time) });
     const draft = label.toDraft({
       values: { name: "Lisinopril", directions: "Take 1 tablet at bedtime" },
       unsure: [],
     });
     expect(draft.schedule).toEqual(slots);
-    expect(draft.doubt).toEqual(doubt);
+    expect(draft.scheduleNear).toBe(near);
+    expect(draft.doubt).toBeUndefined();
   });
 
   it.each([

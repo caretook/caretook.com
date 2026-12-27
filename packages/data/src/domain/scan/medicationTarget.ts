@@ -367,8 +367,6 @@ export function medicationTarget({
       const proposed =
         directions && !found?.includes("directions") ? proposedSchedule(directions, passes, now()) : null;
       const doubts = (doubt ?? []).filter((key) => values[key] !== undefined);
-      // Dose times are checked with the directions they are read from: a near med time is theirs to ask about.
-      if (proposed?.near && !doubts.includes("directions")) doubts.push("directions");
       const typeSaid =
         !!values.type &&
         !!text &&
