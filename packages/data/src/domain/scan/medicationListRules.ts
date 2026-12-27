@@ -143,15 +143,20 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
-/** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"): no word of what someone can't take. */
+/** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray)(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season)(?![\p{L}])/giu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY =
   /^\W*(?:(?:drug\s+|food\s+)?(?:allerg(?:y|ies)|alergias?)\s*[:–—-]?\s*(?:none(?:\s+known)?|no|nkda|nka|ninguna(?:\s+conocida)?)|(?:no|denies(?:\s+any)?)\s+(?:known\s+)?(?:(?:drug|food|medication|medicine|environmental)\s+)?allerg(?:y|ies)|(?:sin|niega)\s+alergias?(?:\s+conocidas?)?)\W*$/i;
 /** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
 const speaksAllergy = (line: string) =>
-  /allerg|al[eé]rgi/i.test(line.normalize("NFC").replace(ALLERGY_REASON, " ")) && !NO_ALLERGY.test(line);
+  /allerg|al[eé]rgi/i.test(
+    // A line that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason.
+    allergyClassMembers(line).size > 0
+      ? line.normalize("NFC")
+      : line.normalize("NFC").replace(ALLERGY_REASON, " "),
+  ) && !NO_ALLERGY.test(line);
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
   /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;

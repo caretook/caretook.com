@@ -487,6 +487,7 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["She had an allergic reaction to Lipitor"],
     ["Allergic to something in her heart pills"],
     ["Mom is allergic to Lipitor"],
+    ["Allergy clinic said penicillin is out"],
   ];
   it.each(
     LINES.flatMap((lines) => [
@@ -502,12 +503,15 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
       expect(rows.some(({ source, why }) => source.includes(line) || why?.lines.includes(line))).toBe(true);
   });
 
-  it.each(["No known drug allergies", "Allergies: none", "NKDA", "Sin alergias conocidas"])(
-    "%s says there is none: it may be asked about",
-    (line) => {
-      expect(question([...LIST, line])).toEqual([line]);
-    },
-  );
+  it.each([
+    "No known drug allergies",
+    "Allergies: none",
+    "NKDA",
+    "Sin alergias conocidas",
+    "Asthma and allergy plan for K. Pretendo",
+  ])("%s says there is none, or titles the list: it may be asked about", (line) => {
+    expect(question([...LIST, line])).toEqual([line]);
+  });
 
   it.each(["Zyrtec for allergies", "Zyrtec for seasonal allergies", "Zyrtec para la alergia"])(
     "%s gives a reason: the medicine is still offered",
