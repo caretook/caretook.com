@@ -155,6 +155,43 @@ const speaksAllergy = (line: string) =>
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
   /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
+/** How the end of some directions opens, cut from them: "or codeine", "not with aspirin", "no aspirin". */
+const CUT_END =
+  /^\W*(?:or|and|nor|with|without|not with|no|never with|avoid|o|y|ni|con|sin|no con)\s+\p{L}[\p{L}-]*(?:\s+(?:or|and|o|y)\s+\p{L}[\p{L}-]*)?\W*$/iu;
+/**
+ * The medicines a cut end may belong to, by their place among `rows`: the one it stands under, and the one that
+ * opens right below it. Null where the page doesn't prove that, and any may be meant: two lines side by side (a
+ * table, two columns), a line of these printed twice, a line between that isn't the medicine's over it.
+ */
+const besideCut = (text: ScanText, sources: readonly (readonly string[])[], cut: string): number[] | null => {
+  if (!CUT_END.test(cut) || saysChange(cut.replace(/^\W*no\b/i, ""))) return null;
+  const lines = text.lines.map((line) => ({ ...line, text: line.text.trim() })).filter((line) => line.text);
+  const boxed = lines.filter(({ box }) => box);
+  if (boxed.length > 0 && boxed.length < lines.length) return null;
+  const sideBySide = boxed.some((one, at) =>
+    boxed.slice(at + 1).some((two) => {
+      if ((one.page ?? 0) !== (two.page ?? 0)) return false;
+      const over = Math.min(one.box!.y + one.box!.height, two.box!.y + two.box!.height);
+      return over - Math.max(one.box!.y, two.box!.y) > 0.3 * Math.min(one.box!.height, two.box!.height);
+    }),
+  );
+  if (sideBySide || new Set(lines.map(({ page }) => page ?? 0)).size > 1) return null;
+  const placeOf = (said: string) => {
+    const places = [...lines.keys()].filter((at) => lines[at]!.text === said);
+    return places.length === 1 ? places[0]! : null;
+  };
+  const at = placeOf(cut);
+  const opens = sources.map((source) => placeOf(source[0]!));
+  if (at === null || opens.some((one) => one === null) || new Set(opens).size < opens.length) return null;
+  const over = opens.reduce<number | null>(
+    (best, one, row) => (one! < at && (best === null || one! > opens[best]!) ? row : best),
+    null,
+  );
+  if (over === null) return null;
+  if (!lines.slice(opens[over]!, at).every((line) => sources[over]!.includes(line.text))) return null;
+  const under = opens.indexOf(at + 1);
+  return under < 0 && at + 1 < lines.length ? null : under < 0 ? [over] : [over, under];
+};
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -1448,9 +1485,32 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // So is one under a label of what is bought without a prescription ("OTC: Tylenol"), and under no other
   // ("Avoid: aspirin").
   const opensNamed = (line: string) => lists.matchName(words(line.replace(NAMED_LEAD, ""))[0] ?? "") !== null;
-  const waiting = page.rows.map((row): ScanRow<ListedField> => {
+  // The end of some directions ("or codeine") is a neighbour's where the page proves its place: only those wait,
+  // and every row where it names a medicine that is, or is in, one of another row's.
+  const partsOf = (said: string) => {
+    const name = lists.matchName(said);
+    return name
+      ? [name, lists.genericOf(name) ?? ""].flatMap((one) => medicineKey(one, lists.genericOf).split("-"))
+      : [];
+  };
+  const near = new Map(
+    [...offered].map((line) => {
+      const sources = page.rows.map(({ source }) => source.split("\n").map((one) => one.trim()));
+      const meant = words(line).flatMap(partsOf).filter(Boolean);
+      const taken = page.rows.some(({ reading: { values } }) => {
+        const own = medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf).split("-");
+        return (
+          !values.name || meant.some((part) => own.some((one) => one.includes(part) || part.includes(one)))
+        );
+      });
+      return [line, taken || !meant.length ? null : besideCut(text, sources, line)] as const;
+    }),
+  );
+  const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
     const whole = endsWhole(row.reading.values.directions ?? "");
-    const lines = [...offered].filter((line) => !(whole && opensNamed(line)));
+    const lines = [...offered].filter(
+      (line) => !(whole && opensNamed(line)) && (near.get(line)?.includes(at) ?? true),
+    );
     if (!lines.length) return row;
     const { byField: _, ...rest } = row;
     return {

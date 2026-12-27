@@ -545,7 +545,9 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
             const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
             expect(row.doubt).toBeTruthy();
             expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
-            if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+            // Nor does the one under it open, which the line may head.
+            const next = rows.find(({ reading }) => reading.values.name === NAMES[cut + 1]);
+            if (reader === asking && next) expect(next.doubt).toBeTruthy();
           }
         }
       });

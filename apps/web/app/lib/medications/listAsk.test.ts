@@ -538,3 +538,56 @@ describe("a label of what is bought without a prescription", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
+
+describe("a cut end of some directions", () => {
+  const PAGE = [
+    ["Losartan 50 mg tablet", "Take 1 tablet by mouth every morning"],
+    ["Metformin 500 mg tablet", "Take 1 tablet by mouth twice daily"],
+    ["Sertraline 50 mg tablet", "Take 1 tablet by mouth daily"],
+    ["Amlodipine 5 mg tablet", "Take 1 tablet by mouth daily"],
+  ];
+  const waits = (lines: readonly string[]) =>
+    read(asking, lines)
+      .filter(({ doubt }) => doubt && doubt !== "missed")
+      .map(nameOf);
+  const under = (at: number, end: string, page = PAGE) =>
+    page.flatMap((lines, one) => (one === at ? [...lines, end] : lines));
+
+  it.each(["or codeine", "no aspirin", "or codeine or aspirin"])(
+    "%s holds the medicine over it and the one under it, no other",
+    (end) => {
+      expect(waits(under(0, end))).toEqual(["Losartan", "Metformin"]);
+      // Where two medicines have the same line of directions too.
+      expect(waits(under(2, end))).toEqual(["Sertraline", "Amlodipine"]);
+      expect(waits(under(3, end))).toEqual(["Amlodipine"]);
+    },
+  );
+
+  it.each([
+    "We're done with Lasix",
+    "no more Lasix",
+    "no longer Lasix",
+    "no Glucophage",
+    "or Zoloft",
+    "no Hyzaar",
+    "avoid aspirin while on this list",
+  ])("%s may be of any medicine: every row waits", (line) => {
+    expect(waits(under(3, line))).toHaveLength(4);
+  });
+
+  it("holds every row where the page doesn't prove whose it is", () => {
+    // Over the first medicine, printed twice, and with a medicine printed twice.
+    expect(waits(["or codeine", ...PAGE.flat()])).toHaveLength(4);
+    expect(waits([...under(0, "or codeine"), "or codeine"])).toHaveLength(4);
+    expect(waits([...under(0, "or codeine"), ...PAGE[2]!]).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("holds every row beside a second column", () => {
+    const lines = under(0, "or codeine").map((text, at) => ({
+      text,
+      box: { x: at > 4 ? 0.55 : 0.05, y: 0.1 + (at > 4 ? at - 5 : at) * 0.03, width: 0.35, height: 0.02 },
+    }));
+    const rows = asking.readRows({ lines, barcodes: [] });
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});
