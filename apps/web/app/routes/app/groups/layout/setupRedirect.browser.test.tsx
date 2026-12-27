@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { resetAppOffer } from "~/lib/app-shell/appOffer";
+import { STANDALONE_QUERY } from "~/lib/app-shell/installWatch";
 import { forgetSettings } from "~/lib/app-shell/me";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -184,6 +185,27 @@ describe("a creator's first open, in the installed app", () => {
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     expect(appPage()).toBeUndefined();
   });
+});
+
+test("the website opened from the home screen goes on with setup begun in the browser, once (B-3988)", async () => {
+  const asked = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    asked(query === STANDALONE_QUERY ? "all" : query),
+  );
+  knownSettings({ groupSetup: { [TEST_GROUP.id]: { opened: true } } });
+  const device = await open(TIMELINE, {
+    role: null,
+    fixtures: [fx.member({ userId: TEST_USER.id, role: "owner", createdAt: hoursAgo(1) })],
+  });
+  await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
+  await expect.poll(setupPage).toBe("providers");
+
+  // This page's own guard forgotten: the stored `openedInApp` is what keeps the Timeline.
+  forgetSetupRedirects();
+  await leave();
+  await expect.poll(device.location).toBe(TIMELINE);
+  await device.settle();
+  expect(device.location()).toBe(TIMELINE);
 });
 
 describe("in the installed app, a group whose setup was opened on the web (B-3985)", () => {

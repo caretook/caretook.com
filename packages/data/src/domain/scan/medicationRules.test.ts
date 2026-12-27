@@ -99,6 +99,16 @@ describe("medicationTarget's rules", () => {
     expect(directionsInDoubt("TAKE 1 TABLFT BY MOUTH ONCE DAILY")).toBe(true);
   });
 
+  it("says whether the label's own words gave the type, or only its number did (B-4023)", () => {
+    const draft = (...more: string[]) => {
+      const text = { lines: linesOf("ASPIRIN 81 MG TABLET", "Rx# 6104427", ...more), barcodes: [] };
+      return target({}, true).toDraft(target({}, true).read(text), text);
+    };
+    expect(draft("Rx only")).toMatchObject({ type: "prescription", typeSaid: true });
+    expect(draft().type).toBe("prescription");
+    expect(draft().typeSaid).toBeUndefined();
+  });
+
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "shows no row of label %s that fed no value, and each shown row is the label's own",
     (_, label) => {

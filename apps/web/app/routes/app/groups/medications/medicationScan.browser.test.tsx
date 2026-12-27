@@ -1,5 +1,6 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
+import type * as DirectionsSay from "~/lib/medications/directionsSay";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
@@ -40,6 +41,17 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
     keys: () => Promise.resolve({ value: [] }),
   },
 }));
+/** The reader of corrected directions, which can be made to fail as a chunk that can't be fetched does. */
+const reader = vi.hoisted(() => ({ gone: false }));
+vi.mock("~/lib/medications/directionsSay", async (original) => {
+  const { directionsSay } = await original<typeof DirectionsSay>();
+  return {
+    directionsSay: (...asked: Parameters<typeof directionsSay>) => {
+      if (reader.gone) throw new Error("no connection");
+      return directionsSay(...asked);
+    },
+  };
+});
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -141,6 +153,37 @@ describe("one scan after another, where the frame offers Jot", () => {
     await userEvent.click(inScan("Undo"));
     await expect.poll(rows).toBe(1);
     expect(waiting().filter((one) => !one.removed)).toHaveLength(1);
+  });
+
+  // B-4041: "photos should always go straight to more scanning for lists, like devices".
+  test("a list's photo is kept and the camera runs on, with no stop to tap away", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+    capture.still = { lines: [...list.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    const files = new DataTransfer();
+    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    let go = () => {};
+    capture.readWait = new Promise<void>((done) => (go = done));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    // Here the page is read first, and the wait shows the photo as Jot's list does.
+    await found(() =>
+      document.querySelector("[data-scan-screen] [role=status] [data-display-photo=reading]"),
+    );
+    go();
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    expect(document.querySelector("[data-scan-taken]")).toBeNull();
+    await expect.poll(() => [capture.running, capture.held]).toEqual([true, false]);
+    await expect.element(inScan("Take a photo")).toBeEnabled();
+    await expect.element(inScan("Done")).toBeEnabled();
   });
 
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
@@ -750,6 +793,55 @@ describe("Scan label", () => {
     await expect.element(added).toBeInTheDocument();
     await scan(9, { lines });
     await expect.element(added).toBeInTheDocument();
+  });
+
+  test("the schedule read follows the directions as they are corrected, and is cleared where they say none (B-4166)", async () => {
+    const device = await open();
+    await scan(9, label("A"));
+    const proposed = () => FORM()?.querySelector('[data-scanned="proposed"]');
+    expect(scheduleIs()).toBe("scheduled");
+    const directions = async (says: string) => {
+      await showFormTab("Details");
+      await userEvent.fill(await found(() => field("directions")), says);
+    };
+    await directions("Take 1 tablet by mouth as directed");
+    await expect.poll(scheduleIs).toBe("unknown");
+    expect(proposed()).toBeNull();
+    await directions("Take 1 tablet by mouth twice daily");
+    await expect.poll(scheduleIs).toBe("scheduled");
+    expect(proposed()).not.toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "Lisinopril")).length).toBe(2);
+    const { schedule } = (await saved(device, "Lisinopril")).find((one) => one.rx_number === "6104427")!;
+    expect((JSON.parse(String(schedule)) as { slots: unknown[] }).slots).toHaveLength(2);
+  });
+
+  test("the times misread go when the corrected directions can't be read (B-4166)", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    reader.gone = true;
+    onTestFinished(() => {
+      reader.gone = false;
+      said.mockRestore();
+    });
+    await open();
+    await scan(9, label("A"));
+    expect(scheduleIs()).toBe("scheduled");
+    await showFormTab("Details");
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet by mouth twice daily");
+    await expect.poll(scheduleIs).toBe("unknown");
+    expect(said).toHaveBeenCalled();
+  });
+
+  test("a schedule the person set stays when they correct the directions (B-4166)", async () => {
+    await open();
+    await scan(9, label("A"));
+    await userEvent.click(page.getByRole("radio", { name: "As needed" }));
+    await expect.poll(scheduleIs).toBe("asNeeded");
+    await showFormTab("Details");
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet by mouth twice daily");
+    // The reader has answered: a few frames go by.
+    for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
+    expect(scheduleIs()).toBe("asNeeded");
   });
 
   test("a box's barcode fills the name, strength, form and type", async () => {

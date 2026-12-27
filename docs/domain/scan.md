@@ -34,7 +34,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - `gatherLines` joins what each row showed over time: only words that lasted count, a mark at a seam stays ("2" + "2.5 MG" is no 25), a view sharing no words goes below.
 - **Directions** (`medicationRules.ts`) stop at the next field's line, a person's, a pharmacy's or a medicine's (misread ones too), a phone, a date, or a line that isn't plain words (`directionsWords.ts`); a "do not take" sentence is theirs.
 - **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, read a letter or two off, when only one listed name is that near (`nearDrug`). A salt or release printed after the strength or on the next line is part of it (`nameFrom`); when some of it can't be told, the name is unsure, and a shorter one already ticked goes. Else the name box takes what was read, the nearest names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
-- **A schedule** is proposed only when every word is plain (`scheduleFrom`), else unknown.
+- **A schedule** is proposed only when every word is plain (`scheduleFrom`), else unknown; the form's follows corrected directions till set by hand.
 - **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled no field the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Always on the phone, never a cloud.
 - Text and pictures stay in memory, till the scan ends or the app is left.
 
@@ -42,7 +42,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), what was read clearly first, then what has a "?". A printed line shows only for a value in hand. "More details" opens the form. The one current match by name and strength gets Update: its fill (`refillUpdate`). A touched form is filled as below.
 
-`MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces the first one's untouched values, so two labels never mix. A field it fills starts afresh by its key; the rest keep what was typed. A value too long is left out, never cut. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
+`MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces untouched values, so two labels never mix. A field it fills starts afresh by its key. A value too long is left out. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
 
 ## Lists
 

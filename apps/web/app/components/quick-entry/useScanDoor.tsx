@@ -57,8 +57,6 @@ export function useScanDoor<Kind extends ScanKind>({
   const all = useWaitingScans(group.id, group.userId);
   /** The lines this sitting made, the oldest first. */
   const ids = useRef<readonly number[]>([]);
-  /** The last scan kept: its line, and what that line held before when it only grew. */
-  const last = useRef<{ id: number; before: ScanFound<ScanKind> | null } | null>(null);
   const own = (to: readonly number[]) => {
     ids.current = to;
   };
@@ -81,13 +79,9 @@ export function useScanDoor<Kind extends ScanKind>({
   const keep = (found: ScanFound<Kind>) => {
     const before = held().at(-1);
     // A line the person has looked at keeps what they did there: the page is a line of its own then.
-    if (before?.found && !worked(before) && grows?.(before.found, found)) {
-      last.current = { id: before.id, before: before.found };
-      return growScan(before.id, found);
-    }
+    if (before?.found && !worked(before) && grows?.(before.found, found)) return growScan(before.id, found);
     const id = startScan(group.id, group.userId);
     keepScan(id, found);
-    last.current = { id, before: null };
     own([...ids.current, id]);
   };
   /** Done: `found` is the scan still in hand, if any. */
@@ -151,15 +145,6 @@ export function useScanDoor<Kind extends ScanKind>({
         })),
       onDone: keep,
       onAll: () => end(null),
-      onRetake: () => {
-        const kept = last.current;
-        last.current = null;
-        if (!kept) return;
-        // A page that only grew a line leaves the line as it was before it.
-        if (kept.before) return keepScan(kept.id, kept.before);
-        endScan(kept.id);
-        own(ids.current.filter((id) => id !== kept.id));
-      },
     },
   };
 }
