@@ -3174,10 +3174,21 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     parts = [{ entry: all }];
     // A place with a number of its own, apart from the person, may be a second contact: shown as theirs, and marked. (In a column beside them, `isSideBySide` says how sure.)
     const { unsure } = row.reading;
+    // (With one number and one street on the whole card there is nothing to mix up: it is the card's.)
+    const printed = all.flatMap(({ cells }) => cells.map(({ text }) => text));
+    const numbers = new Set(
+      printed.flatMap((text) => phonesIn(text).flatMap((one) => (one.fax ? [] : [dialled(one.number)]))),
+    );
+    const isPlain =
+      theirs.length === 1 &&
+      numbers.size === 1 &&
+      printed.filter((text) => isStreet(text) && /\d/.test(text)).length <= 1;
     // (So may a hospice or an agency, with nothing but an address: a hospital is where a doctor works.)
     const apart = theirs.some(({ row: { reading } }) => {
       const said = words(reading.values.name ?? "");
-      return !!reading.values.phone || said.some((word) => APART.has(word) && !WORKPLACE.has(word));
+      return (
+        (!!reading.values.phone && !isPlain) || said.some((word) => APART.has(word) && !WORKPLACE.has(word))
+      );
     });
     const marks = (["placeName", "phone", "address"] as const).filter(
       (key) => apart && !isSideBySide(rows) && row.reading.values[key] && !unsure.includes(key),

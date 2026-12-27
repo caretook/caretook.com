@@ -2457,4 +2457,21 @@ describe("a value that only looks sure", () => {
         doubt: null,
       });
   });
+
+  it("ticks a plain card printed as a photo shows it: one person, their practice, one address, one number", () => {
+    const card = (...lines: string[]) =>
+      rowsOf(lines.map((text, i) => at(200 - text.length * 5, 1 + i * 1.3 + (i > 1 ? 1 : 0), text)));
+    const plain = [...H, "Lark Heart Clinic", "47 Larch St", "Belfry, OH 45077"];
+    for (const number of [P, `Phone: ${P}`, `Tel. ${P}`]) {
+      const [row, ...more] = card(...plain, number);
+      expect(more).toEqual([]);
+      expect(row?.reading).toMatchObject({
+        values: { placeName: "Lark Heart Clinic", phone: P, address: "47 Larch St\nBelfry, OH 45077" },
+        unsure: [],
+      });
+      expect(row?.doubt).toBeUndefined();
+    }
+    // With a second number, one may be the person's own and one the practice's.
+    expect(card(...plain, `Phone: ${P}`, `Phone: ${C}`)[0]?.doubt).toBe("unsure");
+  });
 });
