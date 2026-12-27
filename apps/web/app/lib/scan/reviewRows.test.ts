@@ -4,11 +4,13 @@ import { takeBackAll, tickAllBut } from "~/components/scan/ScanReview";
 
 import { describe, expect, it } from "vitest";
 import {
+  apartOpen,
   asksLook,
   doneRow,
   editRow,
   lookOrder,
   reviewRows,
+  sayRight,
   settleAll,
   settleRow,
   settleUpdates,
@@ -136,6 +138,42 @@ describe("an edit that says something of the row's other values", () => {
       ticked: true,
       doubt: null,
     });
+  });
+});
+
+describe("a value the tick doesn't stand for", () => {
+  const APART: ReviewRules<Key> = { ...RULES, apart: "strength" };
+  const doubted = row("Losartan", "50 mg", {
+    reading: { values: { name: "Losartan", strength: "50 mg" }, unsure: ["strength"] },
+    doubt: "unsure",
+    byField: true,
+  });
+  it("holds no tick, in doubt or not, and is open until it is said right or typed", () => {
+    const opened = reviewRows([doubted, row("Warfarin", "5 mg"), row("Aspirin")], APART);
+    expect(ticks(opened)).toEqual([true, true, false]);
+    expect(opened.map((one) => apartOpen(one, APART))).toEqual([true, true, false]);
+    expect(asksLook({ ...opened[0]!, ticked: false }, APART)).toBe(false);
+    const [said, , ...rest] = sayRight(opened, [0, 2], APART);
+    expect(said).toMatchObject({ said: true, unsure: [], ticked: true });
+    // A row with none has nothing to say right.
+    expect(rest[0]?.said).toBeUndefined();
+    expect(sayRight([said!], [0], APART, false)[0]?.said).toBeUndefined();
+    expect(editRow(opened, 1, "strength", "2 mg", APART)[1]).toMatchObject({ said: true, ticked: true });
+    expect(editRow(opened, 1, "strength", "", APART)[1]?.said).toBeUndefined();
+  });
+  it("is not settled by a look at the whole row, nor by what is typed where that leaves it in doubt", () => {
+    const [done] = doneRow(reviewRows([doubted], APART), 0, APART);
+    expect(done).toMatchObject({ ticked: true, unsure: ["strength"] });
+    expect(done?.said).toBeUndefined();
+    const near: ReviewRules<Key> = { ...APART, edited: (values) => ({ values, unsure: ["strength"] }) };
+    const [typed] = editRow(reviewRows([doubted], near), 0, "strength", "25 mg", near);
+    expect(typed).toMatchObject({ ticked: true, unsure: ["strength"] });
+    expect(typed?.said).toBeUndefined();
+  });
+  it("leaves a row with lines of its own in doubt unticked", () => {
+    const [held] = reviewRows([{ ...doubted, byField: undefined }], APART);
+    expect(held?.ticked).toBe(false);
+    expect(asksLook(held!, APART)).toBe(true);
   });
 });
 

@@ -114,6 +114,8 @@ export async function addScannedMedications(
   inputs: readonly MedicationContentInput[],
   shown?: (action: RecentAction) => void,
   updates: readonly ScannedUpdate[] = [],
+  /** The rows nobody answered, which aren't among them: said with what was added. */
+  left = 0,
 ): Promise<ScannedWriteResult> {
   const t = textOf(scan);
   const changedSince = (update: number) => ({ ...refuse(t("list.changedSince")), update });
@@ -169,7 +171,7 @@ export async function addScannedMedications(
   const action = recordAction({
     groupId,
     quiet: !!shown,
-    label,
+    label: left ? `${label} · ${t("labs.notAdded", { count: left })}` : label,
     toastData: {
       "data-medications-scanned": String(medications.length),
       ...(updates.length > 0 && { "data-medications-updated": String(updates.length) }),

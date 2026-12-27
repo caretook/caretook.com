@@ -336,6 +336,23 @@ export const scan = defineNamespace("scan", {
     doseStays: "Dose stays {{dose}}",
     addUpdate: "Add {{added}}, update {{updated}}",
     updateOnly: "Update {{count}}",
+    // Asked of one value of a medicine not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Which medicine is it?",
+      strength: "What is the strength?",
+      form: "What form is it?",
+      reason: "What is it for?",
+    },
+    leaveOut: "You can leave this out.",
+    // Directions are asked by themselves: on each row, and once for all that have no question mark.
+    askDirections: "Are the directions right?",
+    directionsYes: "Yes",
+    directionsAll_one: "The directions are right ({{count}})",
+    directionsAll_other: "The directions are right ({{count}})",
+    directionsRight: "You said these are right",
+    // By Add: these rows are saved without the directions the page prints; one the group has keeps its own.
+    directionsLeft_one: "Directions not checked on {{count}}: left out",
+    directionsLeft_other: "Directions not checked on {{count}}: left out",
   },
   // A page of contacts, from Add contact.
   contact: {

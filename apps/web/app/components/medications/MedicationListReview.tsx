@@ -9,6 +9,7 @@ import type { ListedCurrent } from "~/lib/medications/listedUpdate";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
+import type { ListQuestionWords } from "~/lib/medications/listQuestions";
 import type { MedicationReaders } from "./useMedicationReaders";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
@@ -20,7 +21,8 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addScannedMedications } from "~/lib/medications/addScannedMedications";
-import { listedUpdate } from "~/lib/medications/listedUpdate";
+import { listedUpdate, updateAsSaid } from "~/lib/medications/listedUpdate";
+import { checkListed, listedAsSaid, listQuestions, printedDirections } from "~/lib/medications/listQuestions";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import {
   acceptListed,
@@ -56,7 +58,7 @@ export const listedMedications = async (
 ): Promise<ListedMedications> => {
   const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
   return {
-    found: fitListed(found as ScanRow<ListedField>[]),
+    found: checkListed(fitListed(found as ScanRow<ListedField>[])),
     current: toMedications(rows).map(
       ({
         id,
@@ -90,7 +92,9 @@ export const listedMedications = async (
 };
 
 /**
- * A scanned medication list, checked row by row and saved together, with one Undo (`addScannedMedications`).
+ * A scanned medication list, checked row by row and saved together, with one Undo (`addScannedMedications`). A
+ * tick stands for a row's name and strength: its directions are asked by themselves, and saved with their schedule
+ * only once said right.
  * Wherever a list is scanned from: the Add medication form, a setup step, Jot.
  */
 export function MedicationListReview({
@@ -133,8 +137,15 @@ export function MedicationListReview({
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
   const saidOf = useDosingChanges(passes);
   const newTimes = useNewTimes(passes);
+  const asks: ListQuestionWords = {
+    ask: (key) => said(`list.asks.${key}`),
+    label: (key) => t(`form.${key}`),
+    form: formWords,
+    leaveOut: said("list.leaveOut"),
+  };
   const rules: ReviewRules<ListedField> = {
     name: "name",
+    apart: "directions",
     isHere: (values) => isMedicationHere(values, listed.current),
     same: sameMedication,
     // Dose times only near what the corrected directions say are asked about, as those of the read ones are.
@@ -166,6 +177,19 @@ export function MedicationListReview({
         { key: "reason", label: t("form.reason"), maxLength: MEDICATION_LIMITS.reason },
       ]}
       accept={acceptListed}
+      rowQuestions={{
+        of: (row) => listQuestions(row, readers.nearestNames, asks),
+        pictures: listed.pictures,
+        apart: {
+          ask: said("list.askDirections"),
+          label: t("form.directions"),
+          yes: said("list.directionsYes"),
+          printed: ({ source, values }) => printedDirections(source, values.directions ?? ""),
+          all: (count) => said("list.directionsAll", { count }),
+          right: said("list.directionsRight"),
+          left: (count) => said("list.directionsLeft", { count }),
+        },
+      }}
       words={{
         title: said("list.title"),
         add: (count, updates = 0) =>
@@ -229,18 +253,22 @@ export function MedicationListReview({
             : null,
         note: (row) => (row.doubt === "stopped" ? said("list.asStopped") : null),
       }}
-      save={async (rows, _left, all) => {
+      save={async (rows, left, all) => {
         // Each ticked row by what its tick means: an update of the one the group has, else an addition.
         const adds: { at: number; input: ReturnType<typeof listedMedicationInput> }[] = [];
         const updates: (ScannedUpdate & { at: number })[] = [];
         for (const [at, row] of rows.entries()) {
           if (row.as !== "update") {
-            adds.push({ at, input: listedMedicationInput(draftOf(row.values), row.doubt === "stopped") });
+            adds.push({
+              at,
+              input: listedMedicationInput(draftOf(listedAsSaid(row)), row.doubt === "stopped"),
+            });
             continue;
           }
-          const update = updateOf(row, all);
+          const update = updateAsSaid(updateOf(row, all), row);
           // Never added in its place: a row ticked as an update writes one or nothing.
-          if (!update?.changes.length) return { failed: said("list.changedSince"), row: at };
+          if (!update || !Object.keys(update.patch).length)
+            return { failed: said("list.changedSince"), row: at };
           updates.push({
             at,
             id: update.id,
@@ -256,6 +284,7 @@ export function MedicationListReview({
           adds.map((one) => one.input),
           shown,
           updates,
+          left,
         );
         if (saved.ok) return { ok: true };
         const at = saved.update !== undefined ? updates[saved.update]?.at : adds[saved.row ?? -1]?.at;
