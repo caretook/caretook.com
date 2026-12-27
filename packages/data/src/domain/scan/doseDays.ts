@@ -68,17 +68,20 @@ const timesADay = (rate: string) => {
   );
   return /^(?:every|cada|q ?\d)/.test(rate) ? 24 / number : number;
 };
+/** A course of weeks or months is how long, and no count of a week's days. */
+const LONG_COURSE =
+  /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(?:\d+|the next \d+) ?(?:weeks?|months?|semanas?|mes(?:es)?)(?!\p{L})/gu;
+/** Words of weeks, months, a limit or an order left beside the days: "weekends Tuesday", "Monday, first week of the month". */
+const OTHER_TIME =
+  /(?<!\p{L})(?:weeks?|wks|weekends?|weekdays?|semanas?|months?|mes(?:es)?|years?|anos?|(?:a|per|al|por) (?:day|night|morning|evening|dia|noche)|max(?:imum)?|maximo|up to|hasta|at (?:most|least)|(?:more|less|fewer) than|mas de|menos de|repeat|repetir|first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|altern\p{L}+|none|other than|apart from|but|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|primer[oa]?s?|ultim[oa]s?|couple|few|several|some|most|algun[oa]s?|vari[oa]s)(?!\p{L})/u;
+/** A word that turns the days away or ends at one: "not on Monday", "skip Sundays", "until Monday". "Do not crush" does not. */
+const NOT_ON = new RegExp(
+  `(?<!\\p{L})(?:not|no|never|without|skip|omit|avoid|hold|off|stop|until|till|before|after|start\\p{L}*|begin\\p{L}*|sin|nunca|menos|hasta|desde|antes de|despues de|empe[zc]\\p{L}*|omit[ae]r?)[ ,:;]+(?:(?:on|every|each|any|el|los|cada|taken?|tomar) )*${alone(DAY)}`,
+  "u",
+);
 /** A course: "for 5 days". */
 const COURSE =
   /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(\d+) ?(?:days?|nights?|dias?|noches?)(?!\p{L})/gu;
-/**
- * Any word of how many times or days that is left once what is proved is taken out: it asks, whatever it says ("2 times
- * on", "up to 3 times", "a couple of days"). No list of what is wrong is ever whole.
- */
-const HOW_OFTEN = new RegExp(
-  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|thrice|1 ?(?:x|time|vez)(?! ${ON_DAY})|(?!1 ?\\p{L})\\d+ ?(?:x|time|vez)|times|veces|days|nights|dias|noches|bid|tid|qid|\\d+ ?(?:day|night|dia|noche)|each (?:day|night|morning|afternoon|evening|week|month|hour|\\d)\\p{L}*|(?:every|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|\\d(?:x|times|days|nights|veces|dias|noches)(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
-  "u",
-);
 const EXCEPT = /(?<!\p{L})(?:except|excepto|salvo)(?!\p{L})/u;
 
 /**
@@ -91,7 +94,8 @@ export function fightsWeekdays(directions: string): boolean {
     .replace(AGAIN, "")
     .replace(NUMBER_WORDS, (word) => String(COUNTED[word]))
     .replace(/[()]/g, " ")
-    .replace(/(?<=\d|times?)-(?=\p{L})/gu, " ")
+    // "Each-day", "3-times"; "Monday-Friday" stays as it is.
+    .replace(new RegExp(`(?<!${alone(DAY)})-(?=\\p{L})`, "gu"), " ")
     .replace(/\s+/g, " ")
     // "Monday/Wednesday/Friday" is a list.
     .replace(new RegExp(`(?<=${alone(DAY)}) ?/ ?(?=${alone(DAY)})`, "gu"), ", ")
@@ -120,8 +124,12 @@ export function fightsWeekdays(directions: string): boolean {
   const rest = said
     .replace(COURSE, (course, long: string) => (Number(long) === run || Number(long) >= 14 ? " " : course))
     .replace(WEEKLY, " ")
-    .replace(DAILY_COUNTED, " ");
-  if (HOW_OFTEN.test(rest)) return true;
+    .replace(DAILY_COUNTED, " ")
+    .replace(LONG_COURSE, " ");
+  if (HOW_OFTEN.test(rest) || OTHER_TIME.test(rest) || NOT_ON.test(rest) || LOOSE_NUMBER.test(rest))
+    return true;
+  // "Every other Monday" is one day; "every other Monday, Wednesday and Friday" may be two of the three.
+  if (days.size > 1 && /(?<!\p{L})(?:other|otr[oa]s?|or|o|u)(?!\p{L})/u.test(rest)) return true;
   // "6 days a week except Friday".
   if (EXCEPT.test(said)) return daily ? count !== null : count !== 7 - days.size;
   if (!stretch) return daily || (count !== null && days.size !== count);
@@ -151,12 +159,25 @@ const NUMBER_WORDS = new RegExp(
   ),
   "gu",
 );
+/** What may stand between "a" and its form: "a new patch", "a full syringe". */
+const SIZES = "full|whole|single|small|large|big|tall|level|new|oral|chewable|soft|second|extra|more";
+/**
+ * Any word of how many times or days that is left once what is proved is taken out: it asks, whatever it says ("2 times
+ * on", "up to 3 times", "a couple of days"). No list of what is wrong is ever whole.
+ */
+const HOW_OFTEN = new RegExp(
+  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|thrice|1 ?(?:x|time|vez)(?! ${ON_DAY})|(?!1 ?\\p{L})\\d+ ?(?:x|time|vez)|times|veces|\\d+ ?(?:doses|dosis)|single(?! (?:${FORMS})(?!\\p{L}))|days|nights|dias|noches|bid|tid|qid|\\d+ ?(?:day|night|dia|noche)|each (?:day|night|morning|afternoon|evening|week|month|hour|\\d)\\p{L}*|(?:every|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|\\d(?:x|times|days|nights|veces|dias|noches)(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
+  "u",
+);
+/** A number that is no dose, no hour and no time to wait: "max 2", "2 on". One straight after what to do is a dose. */
+const LOOSE_NUMBER = new RegExp(
+  `(?<![\\d.,/:]|(?:^|(?<!\\p{L})(?:take|give|use|apply|inject|inhale|instill|spray|chew|place|insert|dissolve|at|tom[aeo]r?|aplicar?|aplique|inyect(?:ar|e)|inhal(?:ar|e)|usar?|use|a las?)) ?)(?:${COUNT})(?![\\d.,/:]*\\d| ?(?:-|–|to|or|and|a|o|y) ?(?:${COUNT})| ?(?:\\d|:)| ?(?:(?:${SIZES}|extra strength) )*(?:${FORMS}|%|h|hrs?|hours?|horas?|min|mins|minutes?|minutos?|x|time|vez|am|pm|a\\.m|p\\.m|nostrils?|eyes?|ears?|sides?)(?!\\p{L}))`,
+  "u",
+);
 const AMOUNTS = new RegExp(`(?<![\\d.,/:#$-])(?:${COUNT})(?![\\d/:])`, "gu");
 /** A dose stands here after all: "a day 2 tablets" is no "day 2". */
 const NO_FORM = `(?! ?(?:${FORMS})(?!\\p{L}))`;
 const N = `(?:${COUNT})`;
-/** What may stand between "a" and its form: "a new patch", "a full syringe". */
-const SIZES = "full|whole|single|small|large|big|tall|level|new|oral|chewable|soft|second|extra|more";
 const GLASS = "(?:(?:full|large|big|whole|tall|small) )?(?:cups?|glass(?:es)?|vasos?)";
 const VESSEL = `(?:(?:oz|ounces?|${GLASS})(?: (?:lleno|grande))?)`;
 /** Numbers that are no dose: how often, how long, a limit, a day, a pain's score, what it is mixed in. */
