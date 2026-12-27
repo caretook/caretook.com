@@ -304,7 +304,9 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    const still = await takeStill(scan.kind === "device");
+    // The scanner's own quick still can hang over a device's lit screen and take the scan with it (B-4037), so it
+    // is asked only where nothing says a device may be in view.
+    const still = await takeStill(scan.maybeDevice());
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
