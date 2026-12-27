@@ -1,0 +1,381 @@
+import type { ReactNode, RefObject } from "react";
+
+import { scan as scanText } from "@caretook/data/i18n";
+import { useEffect, useRef, useState } from "react";
+import { Button, Field, Message } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { LINE, TAP } from "./reviewParts";
+
+/** One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's id, or "" for a new one. */
+export type StripAnswer = { value: string; label?: string; under?: string; pick?: string };
+
+/** What is asked of one value read in doubt. */
+export type StripAsk = {
+  ask: string;
+  /** What the value is called: the answered line's name, and the box's. */
+  label: string;
+  /** The row it was read from: as a picture, and in words, which stand where there is no picture. */
+  strip?: Blob;
+  printed?: string;
+  /** Over those words: what they were read off ("From the label:"). */
+  from?: string;
+  /** At most three. None is chosen beforehand. */
+  answers: readonly StripAnswer[];
+  maxLength?: number;
+  /** "Other" may be left empty, with what that means said under the box. */
+  none?: string;
+  /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
+  typed?: true;
+  /** The answers are all there are (a unit): no "Other". */
+  only?: true;
+  /** The keys the box asks for. */
+  inputMode?: "decimal";
+};
+
+/** A number a device showed, on its line in a card. */
+export const NUMBER = "text-end text-[1.625rem] font-semibold tabular-nums";
+/** That line as one button, as wide as the card's others. */
+export const NUMBER_TAP =
+  "rounded-field motion-colors hover:bg-base-300 flex min-h-13 w-full items-center gap-2 pe-1 text-start";
+
+/** Room round the box in use, for its ring, in pixels. */
+const RING = 8;
+
+type BoxControl = {
+  id?: string;
+  className?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
+};
+
+/** The box of "Other" with its label and what is said under it, or (`bare`) alone, named and described by the question over it. */
+function BoxFrame({
+  asked,
+  name,
+  refused,
+  bare,
+  children,
+}: {
+  asked: StripAsk;
+  name: string;
+  refused?: string;
+  bare: boolean;
+  children: (control: BoxControl) => ReactNode;
+}) {
+  if (!bare)
+    return (
+      <Field kind="input" label={asked.label} help={asked.none} error={refused}>
+        {children}
+      </Field>
+    );
+  return children({
+    className: `input min-w-0 grow ${refused ? "input-error" : ""}`,
+    "aria-label": asked.label,
+    ...(refused && { "aria-invalid": true as const }),
+    "aria-describedby": `scan-ask-${name}-says`,
+  });
+}
+
+/** A picture held in memory, as an address while it shows. */
+function useAddress(picture: Blob | undefined) {
+  const [address, setAddress] = useState<string>();
+  useEffect(() => {
+    if (!picture) return;
+    const made = URL.createObjectURL(picture);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is made with the effect that frees it
+    setAddress(made);
+    return () => {
+      setAddress(undefined);
+      URL.revokeObjectURL(made);
+    };
+  }, [picture]);
+  return address;
+}
+
+/**
+ * One value a scan isn't sure of, asked with a tap: the question, the printed row it was read from (cut out of the
+ * photo, else its words), a few answers and "Other", whose box opens under the row so the two are compared over
+ * the keys. Answered, it folds to the value's own line, and a tap opens it again.
+ */
+export function StripQuestion({
+  name,
+  asked,
+  value,
+  unit,
+  under,
+  open,
+  first,
+  disabled,
+  onAnswer,
+  onOpen,
+  onTyped,
+  refused,
+  above,
+  children,
+}: {
+  /** The field's key, for `data-scan-ask`. */
+  name: string;
+  asked: StripAsk;
+  /** The value as it stands, said on the answered line, and what stands under it. */
+  value: string;
+  /** After a number: its unit. */
+  unit?: string;
+  under?: string | null;
+  open: boolean;
+  /** Save waits for this answer: said under the question. */
+  first?: boolean;
+  disabled?: boolean;
+  /** An answer tapped, or the words typed in "Other" (none: there is no such value). */
+  onAnswer: (answer: StripAnswer) => void;
+  onOpen: () => void;
+  /** What the box of "Other" holds, at each key; "" once it closes. */
+  onTyped?: (text: string) => void;
+  /** Why what the box holds can't be the value: said under it. */
+  refused?: string;
+  /**
+   * The question stands in a card, under this picture: the picture is kept in view over the keys in place of a
+   * row of its own, the question has no box round it, and answered it is a line like the card's numbers.
+   */
+  above?: RefObject<HTMLElement | null>;
+  /** What stands with the value whether it is asked or answered (an allergy it matches). */
+  children?: ReactNode;
+}) {
+  const t = useText(scanText);
+  const address = useAddress(open ? asked.strip : undefined);
+  const root = useRef<HTMLElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const resting = asked.typed ? "" : null;
+  const [other, setOther] = useState<string | null>(resting);
+  const typing = other !== null;
+  /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
+  const tapped = useRef(false);
+  const type = (text: string | null) => {
+    setOther(text);
+    onTyped?.(text ?? "");
+  };
+  // The button tapped goes as the question folds or opens: the focus goes to what took its place, never nowhere.
+  const [was, setWas] = useState(open);
+  const moved = useRef(false);
+  if (was !== open) {
+    setWas(open);
+    setOther(resting);
+  }
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    (open ? root : line).current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [open]);
+  // The row stays in view over the keys while the person types what it says.
+  useEffect(() => {
+    if (!typing) return;
+    const show = () => {
+      const own = box.current;
+      if (!above?.current) return row.current?.scrollIntoView({ block: "start" });
+      // The box right under what stands over it (which is held at the top while the box is in use).
+      if (!own || document.activeElement !== own) return;
+      const asks = root.current?.querySelector("h3")?.offsetHeight ?? 0;
+      own.style.scrollMarginTop = `${above.current.offsetHeight + asks + 2 * RING}px`;
+      own.scrollIntoView({ block: "start" });
+    };
+    const own = box.current;
+    if (tapped.current || !above) own?.focus({ preventScroll: true });
+    tapped.current = false;
+    if (above) own?.addEventListener("focus", show);
+    show();
+    const view = window.visualViewport;
+    // Once more when the page is drawn anew for the keys: the picture is smaller then.
+    const again = () => {
+      show();
+      if (above) requestAnimationFrame(show);
+    };
+    view?.addEventListener("resize", again);
+    return () => {
+      own?.removeEventListener("focus", show);
+      view?.removeEventListener("resize", again);
+    };
+  }, [typing, above]);
+
+  const answer = (to: StripAnswer) => {
+    moved.current = true;
+    onAnswer(to);
+  };
+  if (!open)
+    return (
+      <div ref={line} data-scan-answered={name}>
+        <button
+          type="button"
+          className={above ? NUMBER_TAP : TAP}
+          disabled={disabled}
+          aria-label={
+            value
+              ? t("review.editValue", { label: asked.label, value: unit ? `${value} ${unit}` : value })
+              : t("review.addField", { label: asked.label })
+          }
+          onClick={() => {
+            moved.current = true;
+            onOpen();
+          }}
+        >
+          {above ? (
+            <>
+              <span className="text-muted min-w-0 grow text-sm">{asked.label}</span>
+              {value ? (
+                <span className={NUMBER}>{value}</span>
+              ) : (
+                <span className="text-muted">{t("review.none")}</span>
+              )}
+              {unit && value && <span className="text-muted text-sm">{unit}</span>}
+            </>
+          ) : (
+            <span className={`${LINE} min-w-0 grow items-start`}>
+              <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
+              <span className="min-w-0 wrap-anywhere">
+                {value || <span className="text-muted">{t("review.none")}</span>}
+                {under && <span className="text-muted block text-sm">{under}</span>}
+              </span>
+            </span>
+          )}
+        </button>
+        {children}
+      </div>
+    );
+
+  const stacked = asked.answers.some((one) => one.under);
+  const typed = other?.trim() ?? "";
+  const cantUse = !typed && !asked.none;
+  const says = above && (refused ?? (first ? t("review.answerFirst") : typing ? asked.none : undefined));
+  return (
+    <section
+      ref={root}
+      aria-labelledby={`scan-ask-${name}`}
+      className={above ? "space-y-2 py-2" : "bg-base-200 rounded-box space-y-3 p-4"}
+      data-scan-ask={name}
+    >
+      <h3 id={`scan-ask-${name}`} className="font-semibold">
+        {asked.ask}
+        {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
+        {says && (
+          <span
+            id={`scan-ask-${name}-says`}
+            role={refused || first ? "alert" : undefined}
+            className={`block text-sm font-normal ${refused || first ? "text-error-ink" : "text-muted"}`}
+          >
+            {says}
+          </span>
+        )}
+      </h3>
+      {(asked.strip ?? asked.printed) && (
+        <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
+          {address ? (
+            <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
+              <img
+                src={address}
+                alt={asked.printed ?? ""}
+                className="max-h-40 min-h-14 w-full object-contain"
+              />
+              <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
+            </figure>
+          ) : (
+            <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
+              <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
+              <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
+            </div>
+          )}
+        </div>
+      )}
+      {first && !above && <Message tone="error">{t("review.answerFirst")}</Message>}
+      {typing ? (
+        // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
+        // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
+        <div className={above ? "flex items-start gap-2" : "space-y-2"}>
+          <BoxFrame asked={asked} name={name} refused={refused} bare={!!above}>
+            {(control) => (
+              <input
+                {...control}
+                ref={box}
+                data-scan-other-box=""
+                maxLength={asked.maxLength}
+                enterKeyHint="done"
+                inputMode={asked.inputMode}
+                // What is typed during a Save would show and not be in it.
+                disabled={disabled}
+                value={other}
+                onChange={(e) => type(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    // It takes the answer, and submits no form the check stands in.
+                    e.preventDefault();
+                    if (!cantUse && !disabled) answer({ value: typed });
+                    return;
+                  }
+                  if (e.key !== "Escape") return;
+                  // The key is this box's: the review under it stays open.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (asked.typed) return e.currentTarget.blur();
+                  type(null);
+                }}
+              />
+            )}
+          </BoxFrame>
+          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse" : ""}`}>
+            {!asked.typed && (
+              <Button variant="ghost" onClick={() => type(null)}>
+                {t("review.back")}
+              </Button>
+            )}
+            <Button
+              variant="outlined"
+              disabled={cantUse || disabled}
+              data-scan-use=""
+              onClick={() => answer({ value: typed })}
+            >
+              {/* An empty box is an answer where there may be none: the button says what it does. */}
+              {t(!typed && asked.none ? "review.leaveOut" : "review.useThis")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <ul className={stacked ? "space-y-2" : "flex flex-wrap gap-2"}>
+          {asked.answers.map((one) => (
+            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? undefined : "max-w-full"}>
+              <Button
+                variant="outlined"
+                block={stacked}
+                disabled={disabled}
+                className={`bg-base-100 h-auto min-h-12 py-2 ${stacked ? "justify-start text-start" : ""}`}
+                data-scan-answer={one.pick ?? one.value}
+                onClick={() => answer(one)}
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  {one.label ?? one.value}
+                  {one.under && <span className="text-muted block text-sm font-normal">{one.under}</span>}
+                </span>
+              </Button>
+            </li>
+          ))}
+          {!asked.only && (
+            <li>
+              <Button
+                variant="outlined"
+                disabled={disabled}
+                className="bg-base-100 h-auto min-h-12 py-2"
+                data-scan-other=""
+                onClick={() => {
+                  tapped.current = true;
+                  type("");
+                }}
+              >
+                {t("review.other")}
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+      {children}
+    </section>
+  );
+}

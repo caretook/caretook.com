@@ -3,6 +3,7 @@ export { ReadAsMenu, type ReadAsChoice } from "./ReadAsMenu";
 export { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 export { ScanButton, useCanScan } from "./ScanButton";
 export { DoubtMark, ScannedMark } from "./ScannedMark";
+export type { StripAnswer, StripAsk } from "./StripQuestion";
 export { ScanDialog } from "./ScanDialog";
 export { givenAs, ScanScreen, ScanStatus, type ScanAnother, type ScanWords } from "./ScanScreen";
 export {
