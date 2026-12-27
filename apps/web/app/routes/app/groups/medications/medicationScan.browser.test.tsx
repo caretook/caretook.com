@@ -1340,7 +1340,7 @@ describe("a whole list", () => {
     await expect.poll(() => live(device)).toEqual([]);
   });
 
-  test("the one tap for all is taken back by another, and Other opens the row at its directions", async () => {
+  test("the one tap for all is taken back by another; the rows it covers ask nothing, and Fix it opens one at its directions", async () => {
     const device = await open();
     await userEvent.click(scanButton());
     capture.still = listOf(
@@ -1352,7 +1352,12 @@ describe("a whole list", () => {
     await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(2);
     await userEvent.click(await sayAll());
     await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(0);
-    await userEvent.click(await directionsAnswer("Aspirin", "fix"));
+    // Their piece, and one quiet way to change them: no question each.
+    expect(document.querySelectorAll("[data-scan-piece]")).toHaveLength(2);
+    expect(document.querySelector("[data-scan-ask]")).toBeNull();
+    await userEvent.click(
+      await found(() => lineOf("Aspirin")?.querySelector<HTMLElement>("[data-scan-fix]")),
+    );
     const box = await found(() => document.querySelector<HTMLElement>('[data-scan-box="directions"]'));
     await userEvent.fill(box, "Take 2 tablets every morning");
     await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-done]")));
@@ -1400,6 +1405,25 @@ describe("a whole list", () => {
     await expect
       .poll(async () => (await lisinoprils(device)).map((one) => one.directions))
       .toEqual(["Take 1 tablet by mouth twice daily"]);
+  });
+
+  test("the one tap for all ticks an update of nothing but directions, and its Undo takes the tick off", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "10 mg", "Take 1 tablet by mouth twice daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
+    await expect.element(tick).not.toBeChecked();
+    // Only the row to add would be saved with none: the medicine the group has keeps its own.
+    expect(document.querySelector("[data-scan-apart-left]")?.textContent).toBe("1 will have no directions");
+    await userEvent.click(await sayAll());
+    await expect.element(tick).toBeChecked();
+    await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
+    await userEvent.click(await sayAll());
+    await expect.element(tick).not.toBeChecked();
   });
 
   test("a name on no list never ticks by itself: it is asked, over its line, with a way to leave it out", async () => {

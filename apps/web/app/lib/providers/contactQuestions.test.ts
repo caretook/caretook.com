@@ -11,6 +11,7 @@ import { fitContacts, sameContact } from "./scannedContacts";
 const words = {
   ask: (key: string) => `${key}?`,
   label: (key: string) => key,
+  job: { ask: (title: string) => `no name, add as ${title}?`, yes: "yes" },
   kinds: [
     { value: "clinician" as const, label: "Clinician" },
     { value: "practice" as const, label: "Practice" },
@@ -53,7 +54,12 @@ describe("a scanned contact's questions", () => {
     const titled = made({ name: "Medical Director", kind: "person" }, [], "Medical Director\n555-555-0100");
     expect(titled.row.ticked).toBe(false);
     expect(titled.asks).toMatchObject([
-      { key: "name", answers: [{ value: "Medical Director" }], printed: "Medical Director" },
+      {
+        key: "name",
+        ask: "no name, add as Medical Director?",
+        answers: [{ value: "Medical Director", label: "yes" }],
+        printed: "Medical Director",
+      },
     ]);
     expect(titled.asks[0]?.none).toBeUndefined();
     expect(made({ name: "Mira Lark, MD", kind: "clinician" }, [], "Mira Lark, MD").asks).toEqual([]);

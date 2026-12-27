@@ -29,6 +29,7 @@ const STRENGTH =
 /** The strengths an entry's printed lines hold, as printed. */
 export const strengthsIn = (source: string) => source.match(STRENGTH) ?? [];
 
+const lower = (text: string) => text.toLowerCase();
 /** Each once, by what `key` says it is, the first as it stands. */
 const once = (all: readonly (string | undefined)[], key: (value: string) => string) => {
   const kept = new Map<string, string>();
@@ -40,8 +41,8 @@ const once = (all: readonly (string | undefined)[], key: (value: string) => stri
 };
 
 /**
- * What a scanned list's row asks: each value in doubt but its directions, over its printed line. As read first:
- * then the nearest listed names, or the other strengths the entry prints.
+ * What a scanned list's row asks: each value in doubt but its directions, over its printed line. A name: the
+ * nearest listed ones, then as printed. A strength: as read, then the others the entry prints.
  */
 export function listQuestions(
   { values, unsure, source }: Pick<ReviewRow<ListedField>, "values" | "unsure" | "source">,
@@ -62,9 +63,14 @@ export function listQuestions(
         none: words.leaveOut,
       };
     const read = values.nameRead?.trim();
+    const near = read ? nearestNames(read) : [];
     const answers =
       key === "name"
-        ? once([value, read, ...(read ? nearestNames(read) : [])], (name) => name.toLowerCase())
+        ? // A listed name first, the printed word last: where it is on no list it is most often a misprint.
+          once(
+            [...once([value === read ? undefined : value, ...near], lower).slice(0, MOST - 1), read],
+            lower,
+          )
         : key === "strength"
           ? once([value, ...strengthsIn(source)], strengthKey)
           : once([value], (reason) => reason);

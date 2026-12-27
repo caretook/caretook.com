@@ -2,6 +2,7 @@ import type { ContactField, ContactKind } from "@caretook/data/domain";
 import type { RowAsk } from "../scan/rowAsks";
 import type { ReviewRow } from "../scan/reviewRows";
 
+import { isJobTitle } from "@caretook/data/domain";
 import { providerEmailZSchema } from "@caretook/data/schema";
 import { linesHolding, printedFor } from "../scan/rowAsks";
 import { CONTACT_LONGEST, emailsIn, phonesIn } from "./scannedContacts";
@@ -21,6 +22,8 @@ export type ContactAsked = (typeof CONTACT_ASKED)[number];
 
 export type ContactQuestionWords = {
   ask: (key: ContactAsked) => string;
+  /** Asked of a job's title that stands where a name would, and the answer that keeps it as the contact's name. */
+  job: { ask: (title: string) => string; yes: string };
   label: (key: ContactAsked) => string;
   kinds: readonly { value: ContactKind; label: string }[];
   /** Under the box of a value a contact may do without. */
@@ -63,11 +66,13 @@ export function contactQuestions(
     // An email no save would take is shown in its line, and typed right.
     const kept = value && (key !== "email" || providerEmailZSchema.safeParse(value).success) ? [value] : [];
     const offered = [...kept, ...others].slice(0, MOST);
+    const job = key === "name" && value && isJobTitle(value) ? value : null;
     const lines = linesHolding(source, [...offered, ...(value ? value.split("\n") : [])]);
     return {
       ...asked,
       printed: lines.length ? lines.slice(0, MOST).join("\n") : printedFor(source, value),
-      answers: offered.map((one) => ({ value: one })),
+      answers: offered.map((one) => (job ? { value: one, label: words.job.yes } : { value: one })),
+      ...(job && { ask: words.job.ask(job) }),
       ...(!offered.length && { typed: true as const }),
       ...(CONTACT_LONGEST[key] && { maxLength: CONTACT_LONGEST[key] }),
       ...(key !== "name" && { none: words.leaveOut }),

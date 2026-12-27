@@ -22,12 +22,13 @@ const asks = (values: Partial<Record<ListedField, string>>, unsure: ListedField[
 const answers = (...args: Parameters<typeof asks>) => asks(...args)[0]?.answers.map(({ value }) => value);
 
 describe("listQuestions", () => {
-  it("asks a name on no list with the name as read first, then the nearest", () => {
+  it("asks a name on no list with the nearest listed ones first, then the word as printed", () => {
     expect(answers({ nameRead: "Lisinoprl" }, ["name"], "Lisinoprl 10 mg")).toEqual([
-      "Lisinoprl",
       "Lisinopril",
       "Fosinopril",
+      "Lisinoprl",
     ]);
+    expect(answers({ nameRead: "Zorbline" }, ["name"], "Zorbline 10 mg")).toEqual(["Zorbline"]);
   });
   it("asks a strength with the one read, then the entry's others, each once", () => {
     const [strength] = asks({ name: "Metoprolol", strength: "25 mg" }, ["strength"], "Metoprolol 25mg 50 mg");

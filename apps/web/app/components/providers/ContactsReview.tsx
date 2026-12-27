@@ -118,6 +118,10 @@ export function ContactsReview({
         of: (row) =>
           contactQuestions(row, {
             ask: (key) => said(`contacts.asks.${key}`),
+            job: {
+              ask: (title) => said("contacts.askJob", { title }),
+              yes: said("contacts.jobYes"),
+            },
             label: (key) =>
               key === "phone2"
                 ? said("contacts.phone2")

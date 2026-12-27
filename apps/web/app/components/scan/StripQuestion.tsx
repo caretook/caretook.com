@@ -108,6 +108,45 @@ export function useAddress(picture: Blob | undefined) {
 }
 
 /**
+ * The printed words a value was read from, quoted, or the piece of the photo that shows them. `kept`: it has the
+ * piece's height from the start, so nothing moves when that comes.
+ */
+export function PrintedPiece({
+  ref,
+  printed,
+  address,
+  kept,
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  printed: string;
+  /** The piece, as `useAddress` gives it. */
+  address?: string;
+  kept: boolean;
+}) {
+  const t = useText(scanText);
+  return (
+    <div ref={ref} data-scan-strip={address ? "picture" : "words"}>
+      <div
+        // Kept: a row's height, and the caption's under it, whichever of the two stands there.
+        className={`rounded-field border-base-300 bg-base-100 relative grid items-center overflow-hidden border px-3 ${kept ? "min-h-16 py-4.5" : "min-h-11 py-2"}`}
+      >
+        <blockquote
+          className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
+        >
+          {t("review.quoted", { text: printed })}
+        </blockquote>
+        {address && (
+          <figure className="bg-base-100 absolute inset-0 flex flex-col">
+            <img src={address} alt={printed} className="min-h-0 w-full grow object-contain" />
+            <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
+          </figure>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * One value a scan isn't sure of, asked with a tap: the question, the printed row it was read from (cut out of the
  * photo, else its words), a few answers and "Other", whose box opens under the row so the two are compared over
  * the keys. Answered, it folds to the value's own line, and a tap opens it again.
@@ -308,24 +347,7 @@ export function StripQuestion({
         )}
       </h3>
       {asked.quoted && asked.printed && (
-        <div ref={row} data-scan-strip={address ? "picture" : "words"}>
-          <div
-            // Kept: a row's height, and the caption's under it, whichever of the two stands there.
-            className={`rounded-field border-base-300 bg-base-100 relative grid items-center overflow-hidden border px-3 ${asked.quoted === "kept" ? "min-h-16 py-4.5" : "min-h-11 py-2"}`}
-          >
-            <blockquote
-              className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
-            >
-              {t("review.quoted", { text: asked.printed })}
-            </blockquote>
-            {address && (
-              <figure className="bg-base-100 absolute inset-0 flex flex-col">
-                <img src={address} alt={asked.printed} className="min-h-0 w-full grow object-contain" />
-                <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
-              </figure>
-            )}
-          </div>
-        </div>
+        <PrintedPiece ref={row} printed={asked.printed} address={address} kept={asked.quoted === "kept"} />
       )}
       {!asked.quoted && (asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>

@@ -65,7 +65,7 @@ import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
 import { useRowStrips } from "./useRowStrips";
-import { StripQuestion, useAddress, type StripAnswer, type StripAsk } from "./StripQuestion";
+import { PrintedPiece, StripQuestion, useAddress, type StripAnswer, type StripAsk } from "./StripQuestion";
 
 type ReviewOptions = readonly { value: string; label: string }[];
 
@@ -149,7 +149,7 @@ export type ReviewRowQuestions<Key extends string> = {
     all: (count: number) => string;
     /** Said under it once the person said it is right. */
     right: string;
-    /** By the foot: the ticked rows nobody said it of, saved without it. */
+    /** By the foot: the rows to add that nobody said it of, saved without it. */
     left: (count: number) => string;
   };
 };
@@ -1093,13 +1093,25 @@ export function ScanReview<Key extends string>({
     at?.querySelector<HTMLElement>("button:not(:disabled), input")?.focus({ preventScroll: true });
     return !!at;
   };
+  /** The value said right in these rows. An update that changes nothing else is ticked by it: that is what it asks. */
+  const agree = (now: readonly ReviewRow<Key>[], ids: readonly number[]) =>
+    ids.reduce<ReviewRow<Key>[]>(
+      (all, id) => {
+        const row = all.find((each) => each.id === id);
+        const update = row && row.as !== "new" && !row.ticked ? rowUpdate(row, all) : null;
+        return update && onlyApart(update)
+          ? tickUpdate(all, id, rules, writesOf(update), updateSaid(row!, all) ?? "", update.needs)
+          : all;
+      },
+      sayRight(now, ids, rules),
+    );
   /** The value a row's tick doesn't stand for, answered: right as it is read, or on to its box. */
   const answerApart = (id: number, { value }: StripAnswer) => {
     if (out.current || !rules.apart) return;
     if (value === "fix") return openRow(id, rules.apart);
     flushSync(close);
     answeredRow.current = id;
-    setRows((now) => sayRight(now, [id], rules));
+    setRows((now) => agree(now, [id]));
   };
   /** One tap for the rows with no mark, or the same taken back. */
   const sayAll = () => {
@@ -1115,7 +1127,7 @@ export function ScanReview<Key extends string>({
       .filter((row) => drawn.includes(row.id) && apartOpen(row, rules) && !apartMarked(row))
       .map(({ id }) => id);
     setSaidAll((now) => [...now, ...ids]);
-    setRows((now) => sayRight(now, ids, rules));
+    setRows((now) => agree(now, ids));
   };
   /** Save waits for an answer: the question takes the focus and says so. */
   const askFirst = (key: Key) => {
@@ -1386,6 +1398,16 @@ export function ScanReview<Key extends string>({
         onAnswer={(answer) => answerRow(row.id, doubt.key, answer)}
         onOpen={() => undefined}
       />
+    ) : apart && asksApart(row) && sharesApart && !apartMarked(row) ? (
+      <SharedPiece
+        name={`${row.id}-${rules.apart!}`}
+        printed={apart.printed(row)}
+        strip={strips[`${row.id}-${rules.apart!}`]}
+        kept={!!rowQuestions?.pictures?.length}
+        // A row that stands as an update has its own "Fix it", with its other act.
+        onFix={!drawn || row.as === "new" ? () => openRow(row.id, rules.apart!) : undefined}
+        disabled={saving}
+      />
     ) : apart && asksApart(row) ? (
       <StripQuestion
         name={`${row.id}-${rules.apart!}`}
@@ -1566,8 +1588,10 @@ export function ScanReview<Key extends string>({
   };
   /** Said before Save: how many rows nobody answered it leaves out. */
   const leftOut = chosen.length ? unsettled(rows) : 0;
-  /** And how many of those it saves go without the value nobody said is right. */
-  const apartLeft = chosen.filter(asksApart).length;
+  /** And how many of those it adds go without the value nobody said is right: one the group has keeps its own. */
+  const apartLeft = chosen.filter(
+    (row) => asksApart(row) && (row.as === "new" || !rowUpdate(row, rows)),
+  ).length;
   const countButton = (
     <Button
       variant="outlined"
@@ -1622,7 +1646,14 @@ export function ScanReview<Key extends string>({
               {update?.line ??
                 one?.line ??
                 (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
-                t("review.found", { count: rows.length })}
+                t(
+                  checks.length || (apart && rows.some((row) => apartOpen(row, rules)))
+                    ? "review.foundAsks"
+                    : "review.found",
+                  {
+                    count: rows.length,
+                  },
+                )}
               {pages && ` ${pagesSaid(pages, t)}`}
             </p>
           )}
@@ -2706,6 +2737,43 @@ function ReviewItem<Key extends string>({
   );
 }
 
+/** A row's value that one tap says of many: the piece it was read from, and the way to put this one right. */
+function SharedPiece({
+  name,
+  printed,
+  strip,
+  kept,
+  onFix,
+  disabled,
+}: {
+  name: string;
+  printed: string;
+  strip?: Blob;
+  kept: boolean;
+  onFix?: () => void;
+  disabled?: boolean;
+}) {
+  const t = useText(scanText);
+  const address = useAddress(strip);
+  return (
+    <div className="space-y-2" data-scan-piece={name}>
+      <PrintedPiece printed={printed} address={address} kept={kept} />
+      {onFix && (
+        <Button
+          size="sm"
+          variant="outlined"
+          className="min-h-11"
+          disabled={disabled}
+          data-scan-fix=""
+          onClick={onFix}
+        >
+          {t("review.fix")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** A value as a word to tap, in the short row: as tall as a touch needs, no wider than what it says. */
 const WORD =
   "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 flex min-h-11 items-center gap-1 px-1.5 text-start";
@@ -3020,7 +3088,9 @@ function OpenRow<Key extends string>({
           const label = labelOf(field);
           const options = optionsOf(field, values);
           const said = row.unsure.includes(key)
-            ? (field.doubt?.(row.values) ?? one?.doubt ?? t("review.unsureValue"))
+            ? (field.doubt?.(row.values) ??
+              one?.doubt ??
+              t(asked ? "review.unsurePiece" : "review.unsureValue"))
             : null;
           const picks =
             key === rules.name && (one || !canTick(row, rules))

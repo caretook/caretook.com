@@ -160,6 +160,8 @@ export const scan = defineNamespace("scan", {
   review: {
     found_one: "{{count}} found. Compare it with the original, then tick it to add it.",
     found_other: "{{count}} found. Compare each with the original, then tick what to add.",
+    foundAsks_one: "{{count}} found. Answer what is asked, then add.",
+    foundAsks_other: "{{count}} found. Answer what is asked, then add.",
     save: "Add",
     here: "Already here",
     // On a row the group has: its tick updates that one, and this adds a second instead (and back).
@@ -214,6 +216,7 @@ export const scan = defineNamespace("scan", {
     putBack: "Put back",
     // Under a box whose value was read but not surely, where the row's kind has no words of its own for it.
     unsureValue: "Not read surely. Compare it with the original.",
+    unsurePiece: "Not read clearly. Check it against the piece above.",
     checkRow: "Check this row",
     checked: "Checked",
     inDoubt: "read, but not sure",
@@ -350,9 +353,9 @@ export const scan = defineNamespace("scan", {
     directionsAll_one: "The directions are right ({{count}})",
     directionsAll_other: "The directions are right ({{count}})",
     directionsRight: "You said these are right",
-    // By Add: these rows are saved without the directions the page prints; one the group has keeps its own.
-    directionsLeft_one: "Directions not checked on {{count}}: left out",
-    directionsLeft_other: "Directions not checked on {{count}}: left out",
+    // By Add: these are added without the directions the page prints, for nobody said they are right.
+    directionsLeft_one: "{{count}} will have no directions",
+    directionsLeft_other: "{{count}} will have no directions",
   },
   // A page of contacts, from Add contact.
   contact: {
@@ -388,6 +391,9 @@ export const scan = defineNamespace("scan", {
       address: "What is the address?",
       placeName: "Where do they work?",
     },
+    // A job's title stands where the name would: the contact may be kept under it, or its name typed.
+    askJob: "No name was read. Add as “{{title}}”?",
+    jobYes: "Yes",
     leaveOut: "You can leave this out.",
     add_one: "Add {{count}} contact",
     add_other: "Add {{count}} contacts",
