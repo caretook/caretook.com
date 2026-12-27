@@ -904,7 +904,7 @@ describe("Scan label", () => {
       form()?.querySelector('[data-scanned-field="schedule"]')?.getAttribute("data-scanned") ?? null;
     await expect.poll(() => pill("bedtime")?.getAttribute("aria-pressed")).toBe("true");
     expect(mark()).toBe("doubt");
-    await userEvent.click(pill("morning")!);
+    await userEvent.click(await found(() => pill("morning")));
     await expect.poll(mark).toBeNull();
     // The tap that took the mark off is kept.
     expect(pill("morning")?.getAttribute("aria-pressed")).toBe("true");
@@ -1296,7 +1296,9 @@ describe("a whole list", () => {
         one.querySelector('[data-scan-value="name"]')?.textContent?.includes("Ibuprofen"),
       );
     await expect.poll(() => row()?.getAttribute("data-scan-row")).toBe("ticked");
-    await userEvent.click(row()!.querySelector<HTMLElement>('[data-scan-value="directions"]')!);
+    await userEvent.click(
+      await found(() => row()?.querySelector<HTMLElement>('[data-scan-value="directions"]')),
+    );
     const box = await found(() => document.querySelector<HTMLElement>('[data-scan-box="directions"]'));
     await userEvent.fill(box, "Take 1 tablet every 4 hours for pain");
     // Another row is opened, with no Done here: nobody has said the times are right.
