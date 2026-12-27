@@ -35,8 +35,8 @@ import type { GuideKind } from "./ScanStartGuide";
 import { ScanStartGuide } from "./ScanStartGuide";
 import { DoubtMark } from "./ScannedMark";
 
-/** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
-const WAY = "px-3";
+/** The buttons stand in one row at 360 px, with less at their sides, and less still at 320: a second row would hide the last fields. */
+const WAY = "px-3 max-[22rem]:px-2";
 /**
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
