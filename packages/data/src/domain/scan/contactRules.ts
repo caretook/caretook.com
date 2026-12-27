@@ -43,14 +43,15 @@ const set = (list: string) => new Set(list.split(" "));
 // Phones
 // ---------------------------------------------------------------------------
 
-const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)\b\.?\s*#?\s*(\d{1,6}))?`;
+const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)(?![a-z])\.?\s*#?\s*(\d{1,6}))?`;
 const USUAL_DIGITS = String.raw`(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}`;
 /**
  * A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. A slash
  * right against it is a date's or a fraction's, but where a whole number stands on its other side ("0100/555-…").
  */
 const USUAL_PHONE = new RegExp(
-  String.raw`(?<![\d.-])(?<!(?<!\d{3}[\s.-]\d{4})\/)${USUAL_DIGITS}(?!\d|\/(?!${USUAL_DIGITS}(?!\d))\d)` +
+  // ("P.555-555-0100": a letter's dot is no number's.)
+  String.raw`(?<![\d-])(?<!(?<![a-z])\.)(?<!(?<!\d{3}[\s.-]\d{4})\/)${USUAL_DIGITS}(?!\d|\/(?!${USUAL_DIGITS}(?!\d))\d)` +
     EXTENSION,
   "gi",
 );
@@ -64,7 +65,7 @@ const FAX_WITH = String.raw`(?:no|num|n[uú]m|number|n[uú]mero|line|office|main
 const FAX_KIND = String.raw`(?:(?:office|main|direct|work|toll[\s-]*free|cl[ií]nic[a]?)\s+)`;
 /** The words before a number that make it a fax, whatever marks stand between. */
 const FAX_BEFORE = new RegExp(
-  String.raw`(?:^|[^\p{L}])(?:${FAX}(?:[^\p{L}\d]|${FAX_WITH}(?!\p{L}))*|f[^\p{L}\d]*)$`,
+  String.raw`(?:^|[^\p{L}])(?:${FAX}(?:[^\p{L}\d]|${FAX_WITH}(?!\p{L})|24\/7)*|f(?:[^\p{L}\d]|24\/7)*)$`,
   "iu",
 );
 /** The same said after it: "555-0199 (fax)", "555-0199, office fax". */
@@ -338,7 +339,7 @@ const isStreet = (text: string) => {
     /^(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\p{L}+\s+){1,3}(?:street|avenue|boulevard|road|drive|lane|way|court|place|parkway|circle|square|plaza)$/u.test(
       said,
     ) ||
-    (/^\d{1,6}(?:-\d{1,6})?[a-z]?\s+\p{L}/u.test(said) &&
+    (/^\d{1,6}(?:-\d{1,6})?[a-z]?\s+(?:\p{L}|\d{1,3}(?:st|nd|rd|th)\s)/u.test(said) &&
       !COUNTS_TIME.test(said) &&
       (STREET_WORD.test(said) || (STREET_WORD_TOO.test(said) && !IN_SENTENCE.test(said)))) ||
     /^p\.?\s*o\.?\s*box\s*\d/.test(said) ||
@@ -413,7 +414,7 @@ const withoutMarks = (label: string) =>
 const isLabelWords = (said: string) =>
   said
     .split(" ")
-    .every((word) => PHONE_WORDS.has(word) || isFormLabel(word) || /^(?:\d+|hour)$/.test(word)) ||
+    .every((word) => PHONE_WORDS.has(word) || isFormLabel(word) || /^(?:\d{1,2}|hour)$/.test(word)) ||
   isFormLabel(said);
 const isFormLabel = (said: string) => FORM_LABELS.has(said) || FORM_LABELS.has(said.replace(/s$/, ""));
 const FAX_LABEL = /^(?:e ?fax|fax|fx|facsimile|telefax|f|fax number|fax no)$/;
@@ -569,6 +570,8 @@ const JOB_WORD = set(
   "diabetes wound nutrition discharge planning office life aging care case social patient program practice home health transition transitions " +
     "referral referrals intake outreach service services",
 );
+/** "Director of Admissions": the job stands first. */
+const JOB_OF = /^(?:\p{L}+ )?(?:director|manager|head|chief|president|coordinator|supervisor) of \p{L}/u;
 const isTitleWord = (word: string) =>
   QUALIFIER.has(word) || SPECIALTY_PARTS.has(word) || SMALL.has(word) || word === "and";
 const allCapitals = (text: string) =>
@@ -587,6 +590,7 @@ const isTitle = (text: string) => {
   if (/\d/.test(text) || !allCapitals(text)) return false;
   if (HEALTH_FIELD.test(said.join(" "))) return true;
   if (JOB_ENDING.has(last) && said.length >= 2 && said.length <= 5) return true;
+  if (JOB_OF.test(said.join(" ")) && said.length <= 6) return true;
   return (
     said.length > 0 &&
     said.length <= 4 &&
@@ -728,7 +732,7 @@ const TITLE = /^(?:dr|dra|doctor|doctora)\b\.?\s*/i;
 const CREDENTIAL = set(
   "md do np fnp fnpc fnpbc anp agnp agnpc acnp aprn arnp cnp pa pac rn lpn lvn bsn msn dnp cns pt dpt ot otr otrl " +
     "slp cccslp dds dmd dpm od pharmd rph phd psyd lcsw lmsw licsw msw lmft lpc lpcc lmhc rd rdn ldn cnm crna dc " +
-    "mbbs mdiv cpo jd bchis lac lmt cna lmhca lisw facc facp facs faap mph cde cdces rrt cma " +
+    "mbbs mdiv lsw cpo jd bchis lac lmt cna lmhca lisw facc facp facs faap mph cde cdces rrt cma " +
     "rnbc dns drnp edd apn npc npp crnp crnfa rnfa crni crrn crrna crnl crno cnor cnl cnml cnn cnrn ccrn cfrn cpan " +
     "cpen cpn cpnp cphq cmsrn ccm acnpbc acnpc acnpcag acnsbc agacnpbc agpcnpbc agnpbc anpbc anpc pmhnp pmhnpbc pmhbc " +
     "pmhcnsbc pnpbc pnpac pnppc nnpbc whnp whnpbc enpbc enpc aocn aocnp aocns ocn ccns cwcn cwocn cws cfcn chpn cchp " +
@@ -740,12 +744,21 @@ const CREDENTIAL = set(
 const isCredential = (word: string) => {
   const letters = fold(word).replace(/[^a-z]/g, "");
   return (
-    CREDENTIAL.has(letters) &&
-    (!/\p{Ll}/u.test(word) ||
-      /^(?:pharmd|phd|psyd|medic[ao]|enfermer[ao])$/.test(letters) ||
-      /^(?:AuD|DrNP|EdD|CPhT|LAc|RPh|MDiv)$/.test(word))
+    (CREDENTIAL.has(letters) &&
+      (!/\p{Ll}/u.test(word) ||
+        /^(?:pharmd|phd|psyd|medic[ao]|enfermer[ao])$/.test(letters) ||
+        /^(?:AuD|DrNP|EdD|CPhT|LAc|RPh|MDiv)$/.test(word.replace(/\./g, "")))) ||
+    // (Without its dots "ND" is a state.)
+    /^(?:N\.D\.|M\.Ed\.)$/.test(word)
   );
 };
+/** Letters that are a state, a word or a title too: a credential's only beside another. */
+const LETTERS_BESIDE = set(
+  "ma ms mba mha mph mhs med faao faota facog facep facpm fache faafp ocs scs cht ccc cfnp",
+);
+const isLettersBeside = (word: string) =>
+  /^(?:\p{Lu}{2,}|MEd)$/u.test(word.replace(/\./g, "")) &&
+  LETTERS_BESIDE.has(fold(word).replace(/[^a-z]/g, ""));
 /** Two to eight capitals and nothing else, as a credential is printed; "ENT" or "PCP" is what they do. */
 const isLetters = (word: string) =>
   /^(?=.{2,8}$)\p{Lu}+(?:-\p{Lu}+)?$/u.test(word.replace(/\./g, "")) && !isSpecialty(word);
@@ -772,7 +785,12 @@ type Person = {
 
 /** A person's name at the start of a text, and what follows it; null when it doesn't start with one. */
 function personOf(text: string): Person | null {
-  const plain = text.trim();
+  const printed = text.trim();
+  // (A nickname in brackets ends no part of the line: 'Robin (Rob) Example', read as 'Robin "Rob" Example'.)
+  const plain = printed.replace(
+    /(?<=^(?:Dra?\.? )?\p{Lu}\p{Ll}+(?: \p{Lu}\.?)? )\((\p{Lu}\p{Ll}+)\)(?= \p{Lu}[\p{L}'’-]+(?:,|$| ))/u,
+    (all, nick: string) => (isSpecialty(nick) || isPlaceWord(fold(nick)) ? all : `"${nick}"`),
+  );
   const parts: { text: string; end: number }[] = [];
   let from = 0;
   for (const cut of plain.matchAll(new RegExp(PARTS, "gu"))) {
@@ -783,7 +801,11 @@ function personOf(text: string): Person | null {
 
   const head = parts[0]!.text.trim();
   const titled = TITLE.test(head);
-  const tokens = head.replace(TITLE, "").split(/\s+/).filter(Boolean);
+  const tokens = head
+    .replace(TITLE, "")
+    .replace(/(?<=\S )["“'‘]\p{Lu}\p{L}+["”'’](?= \p{Lu})/u, "")
+    .split(/\s+/)
+    .filter(Boolean);
   let credentialed = false;
   // Letters no list has are a credential's too after one it has ("Ana Sample RN CHPN"), where the name isn't
   // printed in capitals itself.
@@ -835,6 +857,12 @@ function personOf(text: string): Person | null {
   while (taken < parts.length) {
     const letters = parts[taken]!.text.trim().split(/\s+/).filter(Boolean);
     const more = credentialed && plainName;
+    // ("M.A., CCC-SLP": the first is told by the second.)
+    const isFirst = letters.length === 1 && isLettersBeside(letters[0]!);
+    if (isFirst && isCredential(parts[taken + 1]?.text.trim().split(/\s+/)[0] ?? "")) {
+      taken++;
+      continue;
+    }
     if (!letters.length || !letters.every((one) => isCredential(one) || (more && isLetters(one)))) break;
     credentialed = true;
     taken++;
@@ -852,14 +880,14 @@ function personOf(text: string): Person | null {
       more[0] = more[0]!.slice(lead.length).trim();
     }
   }
-  const name = plain.slice(0, end).trim();
+  const name = printed.slice(0, end).trim();
   const rest = more.filter(Boolean);
   return { name, proven: titled || credentialed, rest };
 }
 
 /** A membership, a building, or words that stand on a card beside a practice: hardly its name. */
 const NO_WORKPLACE =
-  /\b(?:association|society|academy|chapter|building|excellence|private practice)$|^(?:a |part |top |best |voted |proud )|\bdivision of\b|\b(?:owned|accredited|bilingual|same day|walk in|patient centered|teaching hospital|solo practice)\b|^(?:independent|level (?:one|two|i|ii|\d)) |\bcenter of excellence\b/;
+  /\b(?:association|society|academy|chapter|building|excellence|private practice|(?:medical|professional|health|doctors) (?:plaza|pavilion|park|arts|tower)|professional center)$|^(?:a |part |top |best |voted |proud )|\bdivision of\b|\b(?:owned|accredited|bilingual|same day|walk in|patient centered|teaching hospital|solo practice)\b|^(?:independent|level (?:one|two|i|ii|\d)) |\bcenter of excellence\b/;
 /** "Quality Dental Care", "Advancing Heart Health": what is promised, in capitals, by nobody's name. */
 const isPraise = (name: string) => {
   const said = words(name);
@@ -925,13 +953,35 @@ const isGuessedStreet = (line: string, address: readonly string[]) =>
 const hasUnknownLetters = (name: string) => {
   const all = name.split(new RegExp(`${PARTS}|\\s+`, "u")).filter(Boolean);
   const from = all.findIndex((word, i) => i > 0 && isCredential(word));
-  return from > 0 && all.slice(from).some((word) => !isCredential(word));
+  return from > 0 && all.slice(from).some((word) => !isCredential(word) && !isLettersBeside(word));
 };
 /** A title no word list proves: "Ana Pine Office Manager" ends as a job does, and starts as a name. */
-const isGuessedTitle = (said: string) =>
-  !isSpecialty(said) &&
-  JOB_ENDING.has(words(said).at(-1) ?? "") &&
-  !words(said).every((word) => isTitleWord(word) || JOB_WORD.has(word) || JOB_ENDING.has(word));
+const isGuessedTitle = (said: string) => {
+  const all = words(said);
+  const unknown = (word = "") => !isTitleWord(word) && !JOB_WORD.has(word) && !JOB_ENDING.has(word);
+  if (!JOB_ENDING.has(all.at(-1) ?? "")) return false;
+  // ("Pat Sample Surgery Scheduler": two words of no job's, whatever follows them.)
+  return isSpecialty(said)
+    ? all.length > 3 && all.slice(0, 2).every((word) => unknown(word) && !isSpecialty(word))
+    : all.some(unknown);
+};
+/** "Pat Sample, Office Manager": somebody else, and their job. */
+const isOthersJob = (said: string) => {
+  const parts = said.split(", ");
+  return parts.some((part, i) => {
+    const next = parts[i + 1];
+    return (
+      !!next &&
+      JOB_ENDING.has(words(next).at(-1) ?? "") &&
+      words(part).length >= 2 &&
+      !isSpecialty(part) &&
+      !words(part).some((word) => isTitleWord(word) || JOB_WORD.has(word) || JOB_ENDING.has(word))
+    );
+  });
+};
+/** Before a number: a licence's, a crisis line's, or somebody else's at the office (with their name: "Case manager" is a label). */
+const NOT_THEIRS =
+  /(?<!\p{L})(?:lic(?:ense|encia)?|npi|dea|tax id|lifeline|hotline|crisis|suicide)(?!\p{L})|^(?=(?:\S+ ){2}).*(?<!\p{L})(?:secretary|assistant|manager|scheduler|coordinator)(?!\p{L})/u;
 /**
  * The last word on a person's row, whichever rule filled it: the values their own words don't prove. A rule may
  * fill a field on a guess; only what is positively known comes without a mark.
@@ -946,7 +996,19 @@ const unproven = (
   specialtySaid: boolean,
 ): ContactField[] => [
   ...(hasUnknownLetters(values.name ?? "") ? (["name"] as const) : []),
-  ...(!specialtySaid && values.specialty?.split(", ").some(isGuessedTitle) ? (["specialty"] as const) : []),
+  ...(!specialtySaid &&
+  values.specialty &&
+  (values.specialty.split(", ").some(isGuessedTitle) || isOthersJob(values.specialty))
+    ? (["specialty"] as const)
+    : []),
+  ...(["phone", "phone2"] as const).filter((key) =>
+    rows.some(({ text }) => {
+      const found = phonesIn(text).find(({ number }) => number === values[key]);
+      const before = words(text.slice(0, found?.at ?? 0));
+      const own = new Set<string>(words(`${values.name ?? ""} ${values.specialty ?? ""}`));
+      return !!found && NOT_THEIRS.test(before.filter((word) => !own.has(word)).join(" "));
+    }),
+  ),
   ...(values.placeName &&
   (words(values.placeName).some((word) => POST_WORD.has(word)) ||
     (!placeSaid && !isProvenPractice(values.placeName)))
@@ -969,6 +1031,9 @@ const unproven = (
     : []),
 ];
 
+/** Whose the fax is, at the office: "Referral fax", "Medical records fax". */
+const FAX_OF =
+  /^(?:(?:referrals?|medical|records|private|secure|confidential|billing|department|dept|clinical|patient|prescriptions?|rx|refills?) )+(?:e ?fax|fax)(?: (?:line|number|no))?$/;
 /**
  * A card's line that is positively accounted for: a value or a part of one, a number with a label's words, an
  * email or a website, a fax's or an hours' line, a slogan, or words that only invite a call. Any other line was
@@ -996,6 +1061,7 @@ const isAccounted = (text: string, values: Reading<ContactField>["values"]) => {
     return !(
       isTaken(said) ||
       isLabelWords(said) ||
+      (phones.length > 0 && phones.every(({ fax }) => fax) && FAX_OF.test(said)) ||
       onlyInvites(said) ||
       rest.every(
         (word) => known.has(word) || PHONE_WORDS.has(word) || EMAIL_WORDS.has(word) || isFormLabel(word),
@@ -1337,7 +1403,14 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
         .replace(/\s{40,}/g, " ".repeat(8))
         // Dots that lead to a number, and a number's long hyphens.
         .replace(/\s*(?:\.{4,}|(?:\s\.){3,}|…+)\s*/g, "  ")
-        .replace(/(?<=\d)[‐‑–−](?=\d{3,4}(?!\d))/g, "-"),
+        .replace(/(?<=\d)[‐‑–−](?=\d{3,4}(?!\d))/g, "-")
+        // An area code printed or read apart from its number: "( 555 ) 555-0100", "555 / 555-0100", "555•555•0100".
+        .replace(/(?<!\d)[([]? *(\d{3}) *[)\]] *[-./]? *(?=\d{3}[ .-]\d{4}(?!\d))/g, "($1) ")
+        .replace(
+          /(?<![\d#])(?<!(?:suite|ste|room|rm|unit|floor|box)\.? *)(\d{3})(?: +\/ *| *\/ +|- +| +- *)(?=\d{3}[ .-]\d{4}(?!\d))/gi,
+          "$1-",
+        )
+        .replace(/(?<!\d)(\d{3}) ?[·•|] ?(\d{3}) ?[·•|] ?(?=\d{4}(?!\d))/g, "$1.$2."),
     );
     return plain === line.text ? line : { ...line, text: plain };
   });
@@ -1367,7 +1440,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     cells.flatMap((row, i) => {
       const next = cells[i + 1];
       const tall = row.place.bottom - row.place.top || 1;
-      const near = next && next.place.top >= row.place.top && next.place.top - row.place.bottom <= tall;
+      const near = next && next.place.top >= row.place.top && next.place.top - row.place.bottom <= tall * 2;
       return near && !isPatient(row.text) && maybeName(row.text) && personOf(row.text) && says(next.text)
         ? [i]
         : [];
@@ -1384,7 +1457,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     return contactsIn([...cells.slice(0, at), whole, ...cells.slice(at + 2)]);
   }
   // A title under it may be a practice's too: the one place read is shown with both lines, and waits.
-  const titleUnder = namesOver((line) => isSpecialty(line) || !!placeOf(line))[0];
+  const titleUnder = namesOver((line) => isSpecialty(line) || isTitle(line) || !!placeOf(line))[0];
   if (titleUnder === undefined || found.length !== 1) return found;
   const { byField: _, ...place } = found[0]!;
   const lost = `${cells[titleUnder]!.text}\n${cells[titleUnder + 1]!.text}`;
@@ -1826,7 +1899,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         own && !(named && card) ? undefined : named ? { place: named, said } : known ? undefined : {};
       // A label that only says whose number it is calls it nothing.
       const says =
-        PERSON_LABEL.test(said) || onlyPhoneWords(label) || (!card && !!named && !isSpecialty(label));
+        /^\d+$/.test(said) ||
+        PERSON_LABEL.test(said) ||
+        onlyPhoneWords(label) ||
+        (!card && !!named && !isSpecialty(label));
       const called = says || PHONE_LABEL.test(said) ? undefined : withoutMarks(label);
       for (const [i, found] of numbers.entries()) {
         if (found.fax || FAX_LABEL.test(said)) continue;
@@ -2571,6 +2647,40 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       onlyPhoneWords(withoutPhones(over!.text, numbered)) &&
       !entries.at(-1)!.row.reading.values.phone;
     if (isShifted) order.forEach((_, i) => mark(i, ["phone", "phone2"]));
+    // What each one does printed over their name ("Cardiology / Mira Lark, MD / 555-0100"): one right over the first and over most, so each is that name's and not the one's before it.
+    const titles = entries.map(({ first }) => {
+      const above = rows[rows.indexOf(first) - 1];
+      const said = above?.text.trim().replace(/[\s,;:–—-]+$/, "") ?? "";
+      return above && !phonesIn(said).length && !startOf(said) && (isSpecialty(said) || isTitle(said))
+        ? said
+        : "";
+    });
+    const said = entries.map(({ row }) => row.reading.values.specialty ?? "");
+    const isTheirs = entries.map(({ row }) => people.some((one) => one.row === row));
+    // (One whose line no list knows, or a pharmacy among them, has none; the first and most of them do.)
+    const isOver =
+      !!titles[0] &&
+      titles.filter(Boolean).length > entries.length / 2 &&
+      entries.length > 1 &&
+      entries.every((_, i) => said[i] === (titles[i + 1] ?? "") || said[i] === "" || !isTheirs[i]);
+    // (With nothing between a name and the next such line, it may be that name's own, under a page's heading.)
+    const isTight = entries.some(
+      ({ first }, i) => i > 0 && rows.indexOf(first) - rows.indexOf(entries[i - 1]!.first) < 3,
+    );
+    if (isOver)
+      order.forEach((row, i) => {
+        const at = entries.findIndex((entry) => entry.row === row);
+        if (!row || at < 0 || !isTheirs[at]) return;
+        const unsure = row.reading.unsure.filter((key) => key !== "specialty");
+        const { byField, doubt, ...whole } = row;
+        order[i] = {
+          ...whole,
+          reading: { values: { ...row.reading.values, specialty: titles[at] || undefined }, unsure },
+          ...(doubt && !(byField && !unsure.length) && { doubt }),
+          ...(byField && unsure.length > 0 && { byField }),
+        };
+        if (isTight || isGuessedTitle(titles[at] ?? "")) mark(i, ["specialty"]);
+      });
     // One phone or address in all, under the last of several people, on lines of its own: all of theirs, maybe.
     const last = people.at(-1);
     const at = order.findIndex((row) => row !== null && row === last?.row);

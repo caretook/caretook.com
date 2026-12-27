@@ -1908,6 +1908,86 @@ describe("a value that only looks sure", () => {
     expect(row?.reading.unsure).toContain("address");
   });
 
+  it.each([
+    ["two spaces", "Tel (555)  555-0100   Fax (555)  555-0199", "(555) 555-0100"],
+    ["spaces in the brackets", "Phone ( 555 ) 555-0100 Fax ( 555 ) 555-0199", "(555) 555-0100"],
+    ["one bracket", "555) 555-0100", "(555) 555-0100"],
+    ["a slash between spaces", "Tel. 555 / 555-0100   Fax 555 / 555-0199", "555-555-0100"],
+    ["dots in the middle", "555•555•0100", "555.555.0100"],
+    ["a letter's dot", "P.555-555-0100  F.555-555-0199", "555-555-0100"],
+    ["an extension right after its x", "555-555-0100 x204", "555-555-0100 x204"],
+  ])("reads a whole number with its area code apart: %s", (_, line, phone) => {
+    const [row, ...more] = one(...H, line);
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ values: { phone }, doubt: null });
+    expect(row?.values.phone2).toBeUndefined();
+  });
+
+  it("lets go of a fax that says whose it is, and keeps a number's own label that is a job", () => {
+    for (const fax of [`Referral Fax: ${F}`, "Medical Records Fax: (555) 555-0199"])
+      expect(one(...H, `Tel ${P}`, fax)).toMatchObject([{ values: { phone: P }, doubt: null }]);
+    expect(one(...H, `Office: ${P}`, `Case manager: ${C}`)).toMatchObject([
+      { values: { phone: P, phone2: C, phone2Label: "Case manager" }, doubt: null },
+    ]);
+  });
+
+  it("takes no unit's number for an area code, and no digits it can't place for a label", () => {
+    expect(one(...H, "Suite 555 / 555-0100")[0]).toMatchObject({
+      values: { phone: "555-0100" },
+      doubt: "unsure",
+    });
+    expect(one(...H, "555, 555-0100")[0]?.doubt).toBe("unsure");
+    expect(one(...H, `F 24/7 ${F}`)[0]?.values.phone).toBeUndefined();
+  });
+
+  it("asks about somebody else's job, and about a number that is a licence's or somebody else's", () => {
+    for (const job of [
+      "Pat Sample, Office Manager",
+      "PAT SAMPLE, RECEPTIONIST",
+      "Pat Sample Surgery Scheduler",
+    ])
+      expect(rowsOf(typed("Mira Lark, MD", job, P))[0]?.reading.unsure).toContain("specialty");
+    for (const line of ["Lic. #555-0133", `Crisis Lifeline ${C}`, `Secretary Pat Sample ${C}`])
+      expect(rowsOf(typed(...H, line, `Phone ${P}`))[0]?.reading.unsure).toContain("phone");
+  });
+
+  it.each([
+    "Lane Vale, R.Ph.",
+    "Lane Vale, L.Ac.",
+    "Lane Vale, N.D.",
+    "Lane Vale, LSW",
+    "Lane Vale, M.A., CCC-SLP",
+    "Lane Vale, DDS, MS",
+    'Robin "Rob" Vale, MD',
+    "Robin (Rob) Vale, MD",
+  ])("knows a person by letters with dots, letters beside letters, and a nickname: %s", (name) => {
+    expect(one(name, "Whitcomb Hospital", P)).toMatchObject([
+      { values: { name, placeName: "Whitcomb Hospital", phone: P }, doubt: null },
+    ]);
+  });
+
+  it("reads a job that starts with its word, and a street with a number for a name", () => {
+    expect(one("Lane Vale, LSW", "Director of Admissions", P)).toMatchObject([
+      { values: { specialty: "Director of Admissions" }, doubt: null },
+    ]);
+    expect(one(...H, "1200 5th Avenue", "Faketown, EX 00012", P)).toMatchObject([
+      { values: { address: "1200 5th Avenue\nFaketown, EX 00012" }, doubt: null },
+    ]);
+    expect(one(...H, "Example Medical Plaza", P)[0]?.doubt).toBe("unsure");
+  });
+
+  it("gives what somebody does to the name under it, on a list that prints it there", () => {
+    const list = ["Cardiology", "Mira Lark, MD", "Maple Heart Clinic", P, "Neurology", "Paul Vale, MD", C];
+    expect(one("Care Team", ...list, "Case Manager", "Ana Vale, RN", "555-555-0103")).toMatchObject([
+      { values: { name: "Mira Lark, MD", specialty: "Cardiology", phone: P }, doubt: null },
+      { values: { name: "Paul Vale, MD", specialty: "Neurology", phone: C }, doubt: null },
+      { values: { name: "Ana Vale, RN", specialty: "Case Manager" }, doubt: null },
+    ]);
+    // (With nothing between them, the first may head the page.)
+    for (const row of rowsOf(typed("Cardiology", "Mira Lark, MD", "Neurology", "Paul Vale, MD")))
+      expect(row.reading.unsure).toEqual(["specialty"]);
+  });
+
   it("takes no town and no practice for opening hours", () => {
     expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)[0]?.doubt).toBe("unsure");
     expect(one(...H, "Open Door Health Center", P)).toMatchObject([
