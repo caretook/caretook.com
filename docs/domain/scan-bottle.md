@@ -1,0 +1,24 @@
+# Scanning a bottle in one turn
+
+A medicine's live label, in the medication scan and in Jot: turned partway once, decided once, then a check that asks only what isn't sure. Reading itself: [scan](scan.md). Lists, papers, cards, labs and devices have no turn.
+
+## The turn
+
+- **Pure, with no clock or camera:** `turnStep` and `turnReading` (`packages/data/src/domain/scan/turn.ts`). A target opts in with `turn` (`TurnSpec`): the vital fields (name, strength), the links (prescriber, pharmacy), and the rest, `filled`.
+- **A look is one changed view, read alone** (`readAlone`); a bottle held still is one look, however long. Per field it counts the looks that gave each value, and how many gave it unmarked. **Never decide by one read of everything gathered:** on real recordings that was worse.
+- **It ends** when each field that matters has a guess, or none has changed for `TURN_QUIET_MS`. What is missing is asked for once, one field by name, for `TURN_ASK_MS` at most. Decided, nothing seen changes it. Done works at any moment.
+- **Sure** is only for a name or strength: two unmarked looks, and every rival at most half as many. A second bottle's looks never make the first's sure. The lesser fields always keep a "?" (`safe: []`): on the recordings each had a wrong value that looked sure.
+- While it turns nothing is ticked (`useScan`).
+- **The prescriber and pharmacy** come from `labelContacts.ts`: the label's own word for them, the large chains, the group's contacts, each a letter or two off. It only offers; a tap links.
+- `replayTurn` (`lib/scan/replay.ts`) plays a recording through it; `replay` is the older way. The numbers were set on a small set of recordings: don't tune them there again.
+
+## The question
+
+- `StripQuestion` (`components/scan/`), through `ScanReview`'s `questions`, is **the one way a scan asks about a value in doubt**, for any kind: the printed row, up to three answers, Other. No answer is chosen beforehand.
+- **The strip** is cut from a still taken as the turn decides (`keepStrips`, `takeQuickStill`), by the row as that still reads it (`rowStrip.ts`), never by the live view's place: the hand has moved. Only that row, since a label names the patient. No still (Android, an older iPhone) or no such row: the printed words. Nothing waits for it, and it must never stop the scanner.
+- It is held in memory until the check closes or the app is left; Jot's kept lines show the words.
+
+## The check and the form
+
+- `MedicationLabelCheck` asks the name, the strength, the prescriber and the pharmacy. An open name or strength holds Save; an open contact is left unlinked. An answer carries the contact's id (`picked`), which stands over a match by name; a new one is saved, and undone, with the medicine.
+- **Directions are never in the scan or the check,** and Add from the check saves none, with the schedule unknown: nobody saw them. "Directions and schedule" opens the form with them filled, always marked "This is probably wrong" with why (`DirectionsNote`).
