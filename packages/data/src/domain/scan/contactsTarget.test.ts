@@ -2085,8 +2085,77 @@ describe("a value that only looks sure", () => {
     ]);
   });
 
+  it("takes no postcode, date or hours under a phone's label for a number", () => {
+    const office = "Office: 12 Oak St, Faketown, EX 00012-1201";
+    const address = "12 Oak St, Faketown, EX 00012-1201";
+    for (const lines of [
+      [office, `Phone: ${P}`],
+      [`Direct: ${P}`, office],
+      [office, P],
+    ])
+      expect(one(...H, ...lines)).toMatchObject([{ values: { phone: P, address }, doubt: null }]);
+    expect(one(...H, office)[0]?.values.phone).toBeUndefined();
+    expect(one(...H, "12 Oak St", "Faketown, EX 00012-1201", `Fax: ${F}`)[0]?.values.phone).toBeUndefined();
+    for (const line of ["Office: 830 - 1700 M-F", "Appointments: 01-12-2027"])
+      expect(one(...H, line, `Phone: ${P}`)[0]?.values).toMatchObject({ phone: P });
+  });
+
+  it("asks about a second number whose only word is an E, a fax's F read wrong", () => {
+    for (const lines of [[`P: ${P}`, `E: ${F}`], [`T: ${P} E: ${F}`], [P, `No. ${F}`]])
+      expect(rowsOf(typed(...H, ...lines))[0]?.reading.unsure).toContain("phone2");
+  });
+
+  it.each([
+    ["Mira Lark, DDS, Inc.", "General Dentistry"],
+    ["MIRA LARK, DDS, MS", "ORTHODONTICS"],
+    ["MIRA LARK, MD, FACOG", "OBSTETRICS & GYNECOLOGY"],
+    ["Mira Lark, M.D.", "Médico Internista"],
+  ])("keeps the letters with the name, and no title in it: %s", (name, specialty) => {
+    expect(one(name, specialty, P)).toMatchObject([{ values: { name, specialty, phone: P }, doubt: null }]);
+  });
+
+  it("reads a practice in capitals over three lines", () => {
+    expect(
+      one("LAKESIDE", "ORTHOPEDIC", "ASSOCIATES", "Mira Lark, MD", "Internal Medicine", P),
+    ).toMatchObject([
+      { values: { name: "Mira Lark, MD", placeName: "LAKESIDE ORTHOPEDIC ASSOCIATES" }, doubt: null },
+    ]);
+  });
+
+  it("reads a Spanish title after a comma, letters in brackets, and pronouns", () => {
+    expect(one("Mira Lark, M.D., Médico Internista", P)).toMatchObject([
+      { values: { name: "Mira Lark, M.D.", specialty: "Médico Internista" }, doubt: null },
+    ]);
+    expect(one("Mira Lark, MSW (LCSW)", P)[0]?.values.name).toBe("Mira Lark, MSW (LCSW)");
+    expect(one("Mira Lark, MD (she/her)", "Cardiology", P)).toMatchObject([
+      { values: { name: "Mira Lark, MD", specialty: "Cardiology" }, doubt: null },
+    ]);
+  });
+
+  it("keeps a hospital's switchboard on its doctor's card", () => {
+    const [row, ...more] = rowsOf(typed(...H, "Lark Heart Clinic", `Hospital Main ${C}`, `Direct ${P}`));
+    expect(more).toEqual([]);
+    expect(row?.reading).toMatchObject({
+      values: { phone: P, phone2: C, phone2Label: "Hospital Main" },
+      unsure: ["phone2"],
+    });
+  });
+
+  it.each([
+    "Individual, Couple & Group Therapy",
+    "Individual, Family and Group Counseling",
+    "PRACTICE LIMITED TO ENDODONTICS",
+    "Breast Imaging",
+    "Work Injury Rehabilitation",
+    "Attending Physician, St. Brendan's Hospital",
+  ])("asks about what somebody does where the practice may stand: %s", (line) => {
+    expect(rowsOf(typed("Mira Lark, LCSW", line, P))[0]?.reading.unsure).toContain("placeName");
+  });
+
   it("takes no town and no practice for opening hours", () => {
-    expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)[0]?.doubt).toBe("unsure");
+    expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)).toMatchObject([
+      { values: { address: "12 Oak Street\nMarietta, Georgia 30060" }, doubt: null },
+    ]);
     expect(one(...H, "Open Door Health Center", P)).toMatchObject([
       { values: { placeName: "Open Door Health Center" }, doubt: null },
     ]);
