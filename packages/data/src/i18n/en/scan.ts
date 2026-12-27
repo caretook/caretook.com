@@ -145,6 +145,10 @@ export const scan = defineNamespace("scan", {
     found_other: "{{count}} found. Compare each with the original, then tick what to add.",
     save: "Add",
     here: "Already here",
+    // On a row the group has: its tick updates that one, and this adds a second instead (and back).
+    addNew: "Add as a new one",
+    updateIt: "Update the one you have",
+    tickUpdate: "Update {{name}}",
     twice: "Listed twice",
     stopped: "Stopped",
     check: "Check this",
@@ -269,6 +273,17 @@ export const scan = defineNamespace("scan", {
     updated_other: "{{count}} medications updated",
     addedUpdated: "{{added}} added, {{updated}} updated",
     changedSince: "This medicine changed since the scan. Scan the list again.",
+    // A row of a medicine the group has: what the list says anew of it, ticked to update it.
+    updates: "New for medicines you have",
+    updateNote: "{{name}} is in your medications. This list would change:",
+    nothingNew: "{{name}} is in your medications, and this list says nothing new about it.",
+    hereMore_one: "{{count}} you already have, with nothing new",
+    hereMore_other: "{{count}} you already have, with nothing new",
+    doseTimes: "Dose times",
+    timesStay: "Dose times stay as they are",
+    doseStays: "Dose stays {{dose}}",
+    addUpdate: "Add {{added}}, update {{updated}}",
+    updateOnly: "Update {{count}}",
   },
   // A page of contacts, from Add contact.
   contact: {
