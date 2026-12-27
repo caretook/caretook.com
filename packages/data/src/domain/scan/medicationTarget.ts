@@ -3,6 +3,7 @@ import type {
   MedicationSchedule,
   MedicationType,
 } from "../../db/schema/medications/medication";
+import { addsRelease, releasesIn } from "./drugMatch";
 import type { SchedulePass } from "./directionsSchedule";
 import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
 import type { ScanBarcode, ScanText } from "./scanText";
@@ -126,6 +127,7 @@ const fieldsFor = (
     unsureShows: "nameRead",
     needed: true,
     marks: true,
+    keeps: { words: releasesIn, more: addsRelease },
     // A model would name the known part of a longer name, or a medicine a warning names.
     rulesOnly: true,
   },
@@ -140,21 +142,34 @@ const fieldsFor = (
   { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
   {
     key: "directions",
+    views: "once",
     hint: "The full directions for taking or using it, word for word, and nothing after them",
     accept: asDirections,
     prove: saysDirections(matchName),
     needed: true,
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
-  { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, tells: true },
+  {
+    key: "refillsLeft",
+    hint: "The refills left, the number only",
+    accept: asCount,
+    prove: saysRefills,
+    wanted: true,
+    // On a real bottle one misread was held for 15 seconds, against 25 readings of the right number after it.
+    views: "mostly",
+  },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, wanted: true, tells: true },
   {
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
     accept: (value) => ((printedDay(value) ?? "9") <= today() ? value : null),
   },
-  { key: "prescriberName", hint: "The name of the doctor who prescribed it", prove: saysPrescriber },
-  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy },
+  {
+    key: "prescriberName",
+    hint: "The name of the doctor who prescribed it",
+    prove: saysPrescriber,
+  },
+  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy, views: "mostly" },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
   { key: "type", hint: "Prescription or over the counter", quiet: true },
 ];
@@ -317,6 +332,16 @@ export function medicationTarget({
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
         ...(edge.length && { edge }),
+        // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
+        ...(isPackage({ lines }) &&
+          // Unless a pharmacy's label stands on it: a store's own box names the shop too, in doubt.
+          !(
+            values.rxNumber ??
+            values.refillsLeft ??
+            (doubt.includes("pharmacyName") ? undefined : values.pharmacyName)
+          ) && {
+            absent: ["refillsLeft", "rxNumber"] as const,
+          }),
       };
     },
     toDraft({ values, found, doubt }, text) {
