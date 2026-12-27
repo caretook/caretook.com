@@ -9,6 +9,7 @@ import type { ScanFound, ScanMatch } from "./scanFound";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
+import { onDemo } from "../marketing/noindex";
 import { useDisplaysWaitingIn } from "./displaysWaiting";
 
 // What Jot was given and hasn't saved: each paste, file and scan is a line under its box until it is saved,
@@ -50,14 +51,14 @@ export type WaitingScan = {
   of?: number;
   /**
    * The one file it was read from, which the person picked: a PDF, and a photo too where files are documents
-   * (`keepScan`'s `document`). In memory only, unless they tick `keepPdf`.
+   * (`keepScan`'s `document`). In memory only, unless it is kept (`keepPdf`).
    */
   pdf?: File;
   /** Every file it was made of, photos too: what a paper is kept with. In memory only, as the PDF. */
   files?: readonly PickedPaper[];
   /** The paper's own title, day and summary, as its check was left. */
   paper?: PaperHead;
-  /** The person ticked to keep the PDF with the entry made of it. Unticked until they do. */
+  /** Whether the file is kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
   keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
@@ -148,6 +149,7 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: {
       as: readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
       ...(files && { files }),
       ...(file && (document || isPdf(found)) && { pdf: file }),
+      ...(document && !onDemo() && { keepPdf: true }),
     };
   });
 /** The file a line was given, which the person picked; undefined for words, a paper's files, or a bare picture. */
@@ -157,9 +159,9 @@ export const pickedFile = (given: Given | undefined) =>
 const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
 /** Whether the entry made of a line can keep its file: a note or lab results have Files; medicines and contacts don't. */
 export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
-/** The person's tick to keep the PDF, or not. */
+/** The person's switch: the file is kept, or not. */
 export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ ...one, keepPdf }));
-/** The PDF to keep with what a line's save made: none unless it was ticked. */
+/** The PDF to keep with what a line's save made: none where the switch is off. */
 export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
 
 /** A scan's rows, each saying which photo it is from once there may be more than one: `before` it come others'. */

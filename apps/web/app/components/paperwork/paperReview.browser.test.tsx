@@ -23,18 +23,22 @@ import { madeUpPdf } from "../../../test/madeUpPdf";
 const LISINOPRIL = fx.medication({ name: "Lisinopril", strength: "10 mg" });
 const FUROSEMIDE = fx.medication({ name: "Furosemide", strength: "20 mg" });
 
+const LARK = fx.provider({ name: "Mira Lark, MD" });
+
 const open = async (
   role: GroupRole = "owner",
   more: readonly ReturnType<typeof fx.medication>[] = [],
   /** The moment the paper is being added on, as a past day's "+" gives it. */
   at?: string,
+  contacts: readonly ReturnType<typeof fx.provider>[] = [],
+  events: readonly ReturnType<typeof fx.event>[] = [],
 ) =>
   renderWithDevice({
     route: [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }],
     url: `${appUrls.newEntry(TEST_GROUP.id, "paperwork")}${at ? `&at=${at}` : ""}`,
     role,
     connected: false,
-    fixtures: [[LISINOPRIL, FUROSEMIDE, ...more]],
+    fixtures: [[LISINOPRIL, FUROSEMIDE, ...more, ...contacts, ...events]],
   });
 type Device = Awaited<ReturnType<typeof open>>;
 
@@ -186,7 +190,8 @@ describe("a paper's check", () => {
     const change = (await row("Furosemide", HOME)).querySelector("[data-scan-note]")?.textContent;
     expect(change).toContain("40 mg");
     expect(change).toContain("20 mg");
-    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("4");
+    // Those two and what isn't sure, and the three contacts the paper names.
+    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("7");
     // The stop is said on its own row, not once more over them all.
     expect(document.querySelector("[data-scan-held]")).toBeNull();
     // Taken off and put back by "Tick all": still never the ones that wait.
@@ -199,6 +204,83 @@ describe("a paper's check", () => {
     // The paper's own day, and nothing written yet.
     expect(postedDay("paper-day")).toBe("2026-12-21");
     expect(await papers(device)).toEqual([]);
+  });
+
+  test("the contacts it names stand last, the group's own marked; one Save adds and links them", async () => {
+    const device = await open("owner", [], undefined, [LARK]);
+    await pick("pdf", [
+      typed("visit.pdf", [
+        "After Visit Summary",
+        "Medications",
+        "Metoprolol 25 mg tablet - 1 tablet twice a day",
+        "Your care team",
+        "Mira Lark, MD",
+        "Cardiology",
+        "(555) 555-0142",
+        "Ola Fenn, NP",
+        "Family Medicine",
+        "(555) 555-0143",
+      ]),
+    ]);
+    const CONTACT = "0contact";
+    const theirs = await row("Mira Lark, MD", CONTACT);
+    expect(theirs.textContent).toContain("Already here");
+    const fresh = await row("Ola Fenn, NP", CONTACT);
+    const medicine = await row("Metoprolol", HOME);
+    expect(medicine.compareDocumentPosition(fresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    if (theirs.dataset.scanRow !== "ticked") await tick("Mira Lark, MD", CONTACT);
+    if ((await row("Ola Fenn, NP", CONTACT)).dataset.scanRow !== "ticked")
+      await tick("Ola Fenn, NP", CONTACT);
+    await save();
+    const providers = await device.query<{ name: string }>(
+      "SELECT name FROM provider WHERE deleted_at IS NULL ORDER BY name",
+    );
+    expect(providers.map(({ name }) => name)).toEqual(["Mira Lark, MD", "Ola Fenn, NP"]);
+    expect(await device.query("SELECT id FROM timeline_entry_provider")).toHaveLength(2);
+    // A contact is no medicine: none was made of one.
+    expect((await medications(device)).map(({ name }) => name)).not.toContain("Ola Fenn, NP");
+  });
+
+  const visitPaper = () =>
+    typed("visit.pdf", [
+      "After Visit Summary",
+      "Date of visit: 12/21/2026",
+      "Metoprolol 25 mg tablet - 1 tablet twice a day",
+      "Attending: Mira Lark, MD",
+    ]);
+  const VISIT = fx.event({ title: "Heart check", occurredAt: "2026-12-21T16:00:00.000Z" });
+  const line = (kind: string) => document.querySelector<HTMLElement>(`[data-paper-link="${kind}"]`);
+  const chip = (kind: string) => found(() => line(kind)?.querySelector<HTMLButtonElement>("[aria-pressed]"));
+  const linked = async (device: Device) => ({
+    about: (await device.query<{ id: string }>("SELECT provider_id AS id FROM timeline_entry_provider")).map(
+      ({ id }) => id,
+    ),
+    visit: (await device.query<{ id: string }>("SELECT event_id AS id FROM timeline_entry_event")).map(
+      ({ id }) => id,
+    ),
+  });
+
+  test("whom it is about and its visit are suggested, and linked only by their tap", async () => {
+    const device = await open("owner", [], undefined, [LARK], [VISIT]);
+    await pick("pdf", [visitPaper()]);
+    expect((await chip("about")).textContent).toContain("Mira Lark, MD");
+    expect((await chip("visit")).textContent).toContain("Heart check");
+    for (const kind of ["about", "visit"]) {
+      expect((await chip(kind)).ariaPressed).toBe("false");
+      await userEvent.click(await chip(kind));
+      await expect.poll(async () => (await chip(kind)).ariaPressed).toBe("true");
+    }
+    await save();
+    await expect.poll(() => linked(device)).toEqual({ about: [LARK.id], visit: [VISIT.id] });
+  });
+
+  test("left alone, neither is linked", async () => {
+    const device = await open("owner", [], undefined, [LARK], [VISIT]);
+    await pick("pdf", [visitPaper()]);
+    await chip("visit");
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect(await linked(device)).toEqual({ about: [], visit: [] });
   });
 
   test("a half-typed day stops Save: never saved on the day it showed before", async () => {

@@ -103,7 +103,8 @@ export default function EntryPaperCheck({
       onto={onto}
       onFiles={onFiles}
       onSaving={onSaving}
-      onSaved={onSaved}
+      // Read on its own page, the paper is always kept.
+      onSaved={(id) => id && onSaved(id)}
       onCancel={onPlain}
     />
   );

@@ -16,6 +16,8 @@ import { carriedOver, checkRows, type CheckField } from "./paperCheck";
 import { reviewRows } from "../scan/reviewRows";
 import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
+import { hasField, headingOf } from "./paperKinds";
+import { contactDraft } from "../providers/contactReader";
 import { paperActs } from "./paperRows";
 
 // The acts of a paper's rows and the plan of its save, over the made-up papers. Nobody here is real.
@@ -313,6 +315,24 @@ describe("paperActs", () => {
   });
 });
 
+describe("a contact among a paper's rows", () => {
+  it("is never a medicine, though it is called as one", () => {
+    const rows = [
+      { values: { part: "contact", name: "Lisinopril" }, source: "Lisinopril" },
+      { values: { part: "home", name: "Lisinopril", strength: "10 mg" }, source: "Lisinopril 10 mg" },
+    ];
+    expect(paperActs(rows, GROUP).map(({ act }) => act)).toEqual(["none", "here"]);
+    expect(paperActs(rows, []).map(({ act }) => act)).toEqual(["none", "add"]);
+  });
+
+  it("has a contact's fields and heading, and a medicine none of them", () => {
+    expect(hasField({ part: "contact" }, "phone")).toBe(true);
+    expect(hasField({ part: "contact" }, "strength")).toBe(false);
+    expect(hasField({ part: "home" }, "phone")).toBe(false);
+    expect(headingOf({ part: "contact" }) < headingOf({ part: "given" })).toBe(true);
+  });
+});
+
 describe("checkRows", () => {
   it("holds a medicine's hospital doses where its row for home waits for a look", () => {
     const row = (part: "home" | "given", doubt?: "unsure"): ScanRow<PaperField> => ({
@@ -385,6 +405,16 @@ describe("carriedOver", () => {
     const before = [row("Ibuprofen", line, { ticked: true, own: true }), row("Naproxen", line)];
     const now = [row("Ibuprofen", `${line}\nibuprofen 200 mg`), row("Naproxen", line)];
     expect(carriedOver(before, now).map(({ values }) => values.name)).toEqual(["Ibuprofen", "Naproxen"]);
+  });
+
+  it("keeps a contact's tick through another reading, by who it is", () => {
+    const contact = (name: string, source: string, more: object = {}) => {
+      const made = row(name, source, more);
+      return { ...made, values: { ...made.values, part: "contact", kind: "clinician" } };
+    };
+    const before = [contact("Mira Lark, MD", "Attending: Mira Lark, MD", { ticked: false, own: true })];
+    const now = [contact("Mira Lark", "Dr. Mira Lark"), contact("Ola Fenn", "Ola Fenn, NP")];
+    expect(carriedOver(before, now).map(({ ticked }) => ticked)).toEqual([false, true]);
   });
 
   it("holds an edited row that the new page puts in doubt, but not one the person looked at", () => {
@@ -573,7 +603,49 @@ describe("planPaper", () => {
       doses: [],
       tag: null,
       links: [],
+      contacts: { rows: [], links: [] },
+      about: [],
+      events: [],
     });
+  });
+
+  it("adds a new contact and its place, and only links the one the group has", () => {
+    const clinic = { id: "hill", type: "practice", name: "Hillside Clinic", deletedAt: null } as const;
+    const lark = { id: "lark", type: "clinician", name: "Mira Lark, MD", deletedAt: null } as const;
+    const draft = (name: string) => contactDraft({ values: { name, kind: "clinician" }, unsure: [] });
+    const plan = planPaper(
+      [],
+      context({
+        contacts: [
+          { key: 4, draft: draft("Mira Lark"), here: "lark" },
+          { key: 6, draft: { ...draft("Ola Fenn, NP"), placeName: "Hillside Clinic" }, here: null },
+        ],
+        contactsHere: [clinic, lark],
+      }),
+    );
+    // Its row is the paper's own, so a refusal names it there.
+    expect(plan.contacts.rows).toMatchObject([{ sourceId: "6", content: { name: "Ola Fenn, NP" } }]);
+    expect(plan.contacts.links).toHaveLength(1);
+    expect(plan.about).toEqual(["lark", plan.contacts.rows[0]!.id]);
+  });
+
+  it("links what the person took of what was suggested, once", () => {
+    const plan = planPaper([], context({ taken: { about: "lark", event: "visit" } }));
+    expect(plan).toMatchObject({ about: ["lark"], events: ["visit"] });
+    expect(planPaper([], context({ taken: { about: null, event: null } }))).toMatchObject({
+      about: [],
+      events: [],
+    });
+  });
+
+  it("keeps nothing of the paper where it isn't kept, and all that is ticked", () => {
+    const { all } = read("DischargeTable");
+    const [on, off] = [true, false].map((keep) =>
+      planPaper(all, context({ keep, taken: { about: "lark", event: "visit" } })),
+    );
+    expect(off).toMatchObject({ entry: null, links: [], about: [], events: [] });
+    expect(off).toEqual({ ...on, entry: null, links: [], about: [], events: [] });
+    expect(off!.medications.length).toBeGreaterThan(0);
   });
 
   it("places a dose on a day the clocks change once, at a moment that exists", () => {

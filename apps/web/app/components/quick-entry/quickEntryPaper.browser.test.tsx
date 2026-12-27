@@ -66,6 +66,13 @@ const pickPdf = async () =>
   give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
     new File([madeUpPaperPdf()], "discharge.pdf", { type: "application/pdf" }),
   ]);
+/** A paper that names no medicine and nobody. */
+const pickPlain = async () =>
+  give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+    new File([madeUpPdf([[{ x: 0, top: 0, text: "Rest and drink water." }]])], "plain.pdf", {
+      type: "application/pdf",
+    }),
+  ]);
 const LABEL = SCAN_LABELS.find((one) => one.id === "A")!;
 const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
 const lines = () => all().map((one) => one.dataset.quickLine);
@@ -122,6 +129,45 @@ describe("a paper in Jot", () => {
     await expect.poll(lines).toEqual(["paperwork"]);
     expect(await papers()).toEqual([]);
     expect(await filesHeld()).toBe(0);
+  });
+
+  test("with Keep this document off, only what is ticked is saved, and Undo takes that back", async () => {
+    const { device, papers } = await open();
+    const medicines = async () =>
+      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL")).length;
+    const before = await medicines();
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const keep = await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]"));
+    expect(keep.checked).toBe(true);
+    await userEvent.click(keep);
+    // The paper's own title goes with it: nothing would hold it.
+    await waitUntil(() => !document.querySelector("[name=paper-title]"), "no title to fill");
+    await save();
+    expect(await papers()).toEqual([]);
+    expect(await filesHeld()).toBe(0);
+    expect(await medicines()).toBeGreaterThan(before);
+    await userEvent.click(
+      page.elementLocator(await found(() => all()[0])).getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await expect.poll(medicines).toBe(before);
+  });
+
+  test("off with nothing ticked, there is nothing to save, and it says so", async () => {
+    await open();
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]")),
+    );
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
+    );
+    await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
+    expect(lines()).toEqual(["paperwork"]);
   });
 
   test("read as a list and back, the paper has its file, and what was typed of it", async () => {

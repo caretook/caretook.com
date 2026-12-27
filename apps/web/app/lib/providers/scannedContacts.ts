@@ -26,16 +26,19 @@ const isPlaceRow = (values: Listed) => isContactKind(values.kind) && isPlaceCont
 /** A name as duplicates compare it: a person without title and letters, a place as it is. */
 const nameKey = (name: string, place: boolean) => (place ? foldName(name) : bareContactName(name));
 
-/** Whether the group has a live contact of this name: people among people, places among places. */
-export function isContactHere(values: Listed, here: readonly ContactHere[]): Here {
-  if (!values.name?.trim()) return false;
+/** The group's live contact of this name: a person among people, a place among places. */
+export function contactHere(values: Listed, here: readonly ContactHere[]): ContactHere | undefined {
+  if (!values.name?.trim()) return undefined;
   const place = isPlaceRow(values);
   const key = nameKey(values.name, place);
-  return key &&
-    here.some((one) => !one.deletedAt && isPlaceType(one.type) === place && nameKey(one.name, place) === key)
-    ? "here"
-    : false;
+  if (!key) return undefined;
+  return here.find(
+    (one) => !one.deletedAt && isPlaceType(one.type) === place && nameKey(one.name, place) === key,
+  );
 }
+/** Whether the group has it already (`contactHere`). */
+export const isContactHere = (values: Listed, here: readonly ContactHere[]): Here =>
+  contactHere(values, here) ? "here" : false;
 
 /** What two rows of one contact share; empty for a row with no name. */
 export const sameContact = (values: Listed) => {

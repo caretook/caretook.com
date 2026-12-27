@@ -17,7 +17,7 @@ import { madeUpPdf } from "../../../test/madeUpPdf";
 import { pasteText } from "../../../test/pasteText";
 
 // A lab report put into Jot on the website: told from a list, contacts and a note by itself, checked over Jot
-// and saved as Lab results entries; anything read as something else; and a PDF kept only on a tick. What each
+// and saved as Lab results entries; anything read as something else; and a file kept while its switch is on. What each
 // page reads as is the rules' own tests' (packages/data/src/domain/scan). Every report is made up.
 
 const report = (id: string) => LAB_PAGES.find((one) => one.id === id)!;
@@ -82,8 +82,7 @@ const kindsOffered = async () => {
 };
 const pickKind = async (kind: string) =>
   userEvent.click(page.getByRole("menuitemradio", { name: kind, exact: true }));
-const keepPdf = () =>
-  document.querySelector<HTMLInputElement>("[data-quick-keep-pdf] input, input[data-quick-keep-pdf]");
+const keepPdf = () => document.querySelector<HTMLInputElement>("[data-keep-document]");
 const filesHeld = async () => (await waiting(TEST_USER.id)).length;
 
 beforeEach(async () => {
@@ -249,8 +248,8 @@ describe("Read as", () => {
   });
 });
 
-describe("the PDF a line was read from", () => {
-  test("unticked, nothing of it is stored or sent, before the save or after", async () => {
+describe("the document a line was read from", () => {
+  test("switched off, nothing of it is stored or sent, before the save or after", async () => {
     const { entries } = await open();
     // The reader itself is a chunk this page fetches; anything else is counted.
     const sent = vi.spyOn(XMLHttpRequest.prototype, "send");
@@ -259,7 +258,8 @@ describe("the PDF a line was read from", () => {
     await pick(madeUpLabPdf("L01TablePdf"));
     await expect.poll(lines).toEqual(["labResults"]);
     await check();
-    expect((await found(keepPdf)).checked).toBe(false);
+    await userEvent.click(await found(keepPdf));
+    await expect.poll(() => keepPdf()?.checked).toBe(false);
     await userEvent.click(await inReview(/^Add \d+ results$/));
     await expect.poll(lines).toEqual(["added"]);
     expect((await entries("labResults")).length).toBe(before + 1);
@@ -272,13 +272,12 @@ describe("the PDF a line was read from", () => {
     vi.restoreAllMocks();
   });
 
-  test("ticked, it is kept with the entry only once that is saved, and Undo drops it", async () => {
+  test("on at first, it is kept with the entry only once that is saved, and Undo drops it", async () => {
     await open();
     await pick(madeUpLabPdf("L01TablePdf"));
     await expect.poll(lines).toEqual(["labResults"]);
     await check();
-    await userEvent.click(await found(keepPdf));
-    await expect.poll(() => keepPdf()?.checked).toBe(true);
+    expect((await found(keepPdf)).checked).toBe(true);
     const add = await inReview(/^Add \d+ results$/);
     await expect.element(add).toBeVisible();
     expect(await filesHeld()).toBe(0);
@@ -288,6 +287,15 @@ describe("the PDF a line was read from", () => {
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["labResults"]);
     await expect.poll(filesHeld).toBe(0);
+  });
+
+  test("where files are no documents, its PDF is kept only once switched on", async () => {
+    setFlagOverride("paperwork", false);
+    await open();
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await check();
+    expect((await found(keepPdf)).checked).toBe(false);
   });
 
   test("isn't offered for medicines, contacts or pasted words, which have no file or nowhere to keep one", async () => {

@@ -1,12 +1,14 @@
-import type { PaperField, PaperRead, ScanRow } from "@caretook/data/domain";
+import type { ContactField, PaperField, PaperRead, ScanRow } from "@caretook/data/domain";
 import type { Language } from "@caretook/data/language";
 import type { MedicationRow } from "../medications/medications.sync";
+import type { LocalProvider, ProviderRow } from "../providers/providers.sync";
 import type { PagesRead, ScanPicture } from "../scan/scanFound";
 import type { ReviewRow } from "../scan/reviewRows";
 import type { SyncDb } from "../sync";
 import type { TagRow } from "../tags/tags.sync";
 import type { PickedPaper } from "../../components/paperwork/PaperFiles";
 import type { GroupDoseRow } from "./groupDoses.sync";
+import type { CheckField, CheckValues } from "./paperKinds";
 import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
@@ -15,12 +17,16 @@ import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
 import { checkListed } from "../medications/listQuestions";
+import { contactReader } from "../providers/contactReader";
+import { providersQuery, toProviders } from "../providers/providers.sync";
+import { fitContacts, sameContact } from "../providers/scannedContacts";
 import { pagesOf } from "../scan/readStill";
 import { findPieces } from "../scan/rowStrip";
 import { tagsQuery } from "../tags/tags.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { groupDosesQuery } from "./groupDoses.sync";
 import { givenTimes } from "./paperPlan";
+import { isMedicine, partOf } from "./paperKinds";
 import { paperActs } from "./paperRows";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
@@ -34,12 +40,21 @@ import { paperActs } from "./paperRows";
  */
 export const HOSPITAL_TAGS: Readonly<Record<Language, string>> = { en: "In hospital", es: "En el hospital" };
 
-/** A check row's fields: the paper's, and the person's pick of a medication. */
-export type CheckField = PaperField | "which";
-export type CheckValues = Partial<Record<CheckField, string>>;
+export type { CheckField, CheckValues } from "./paperKinds";
 
-/** What the paper itself is saved with, as the check stands: its title, day and summary, and the hospital's tag. */
-export type PaperHead = { title: string; day: string; summary: string; tagged: boolean };
+/**
+ * What the paper itself is saved with, as the check stands: its title, day and summary, the hospital's tag, the
+ * suggested contact and event taken for it, by id, and whether the paper is kept at all (`keep`).
+ */
+export type PaperHead = {
+  title: string;
+  day: string;
+  summary: string;
+  tagged: boolean;
+  about: string | null;
+  event: string | null;
+  keep: boolean;
+};
 
 /** A paper as its check takes it. `read`: null where no file gave words (the paper is kept all the same). */
 export type PaperChecked = {
@@ -47,6 +62,8 @@ export type PaperChecked = {
   /** Every file's words as one text; null where no file gave any. */
   still: PaperStill["still"];
   read: PaperRead | null;
+  /** The people and places the paper names (`contactRows`), as a page of contacts gives them. */
+  named: readonly ScanRow<ContactField>[];
   pages?: PagesRead;
   /** The paper's photos, for the check's questions. In memory only. */
   pictures?: readonly ScanPicture[];
@@ -58,7 +75,13 @@ export type PaperChecked = {
   /** When each medication already has a given dose. */
   given: Readonly<Record<string, readonly string[]>>;
   tags: readonly { id: string; name: string }[];
+  /** The group's contacts. */
+  contacts: readonly LocalProvider[];
 };
+
+/** The group's contacts, as this device has them now. */
+export const paperContacts = async (db: SyncDb, groupId: string): Promise<LocalProvider[]> =>
+  toProviders(await readRows<ProviderRow>(db, providersQuery(groupId)));
 
 /** The group's medications as a paper's rows are judged by them, as this device has them now. */
 export const paperMedications = async (db: SyncDb, groupId: string) =>
@@ -91,16 +114,18 @@ export async function paperChecked(
   { still, unread, failed, pictures }: PaperStill,
   paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
 ): Promise<PaperChecked> {
-  const [medications, given, tags] = await Promise.all([
+  const [medications, given, tags, contacts] = await Promise.all([
     paperMedications(db, groupId),
     paperGiven(db, groupId),
     paperTags(db, groupId),
+    paperContacts(db, groupId),
   ]);
   const pages = still ? pagesOf(still.text) : undefined;
   return {
     files,
     still,
     read: still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null,
+    named: still ? fitContacts(contactReader.target.readRows(still.text) as ScanRow<ContactField>[]) : [],
     ...(pages && { pages }),
     ...(pictures && { pictures }),
     unread,
@@ -108,6 +133,7 @@ export async function paperChecked(
     medications,
     given,
     tags,
+    contacts,
   };
 }
 
@@ -137,7 +163,7 @@ export const homeAct = (
   medications: readonly PaperMedication[],
   same?: SameMedicine,
 ): PaperAct | null =>
-  values.part === "given"
+  partOf(values) !== "home"
     ? null
     : (paperActs([{ values, source: "" }], medications, picksOf([{ values }]), same)[0] ?? null);
 
@@ -348,6 +374,16 @@ export function checkRows(
 }
 
 /**
+ * The contacts a paper names, as rows of its check. Each opens ticked or not as a page of contacts opens it; one the
+ * group has is "Already here", and its tick links it to the paper.
+ */
+export const contactRowsOf = ({ named }: Pick<PaperChecked, "named">): ScanRow<CheckField>[] =>
+  named.map((row) => ({
+    ...row,
+    reading: { ...row.reading, values: { ...row.reading.values, part: "contact" } },
+  }));
+
+/**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
  * still stand: a row printed as it was before keeps its values, its tick and their look at it.
  */
@@ -356,14 +392,19 @@ export function carriedOver(
   now: readonly ReviewRow<CheckField>[],
 ): ReviewRow<CheckField>[] {
   const left = [...before];
+  const sameName = (one: ReviewRow<CheckField>, other: ReviewRow<CheckField>) =>
+    isMedicine(other.values)
+      ? isSameName(one.values.name, other.values.name)
+      : sameContact(one.values) === sameContact(other.values);
   return now.map((row) => {
+    // A contact is one wherever a page prints it: another page may name it first.
+    const who = isMedicine(row.values) ? "" : sameContact(row.values);
     const alike = (one: ReviewRow<CheckField>) =>
-      one.source === row.source && one.values.part === row.values.part;
+      one.values.part === row.values.part &&
+      (one.source === row.source || (!!who && sameContact(one.values) === who));
     // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
     const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
-    const at = left.findIndex(
-      (one) => alike(one) && (!several || isSameName(one.values.name, row.values.name)),
-    );
+    const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
     const [was] = at < 0 ? [] : left.splice(at, 1);
     const worked = was && (was.edited || was.own || was.unticked);
     if (!worked) return row;

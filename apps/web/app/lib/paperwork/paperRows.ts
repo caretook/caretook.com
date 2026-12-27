@@ -1,8 +1,9 @@
-import type { PaperField } from "@caretook/data/domain";
 import type { MedicationStatus } from "@caretook/data/schema";
 import type { Dosing } from "../medications/listedUpdate";
+import type { CheckValues } from "./paperKinds";
 
 import { isSameName, strengthKey } from "../medications/scannedMedications";
+import { isMedicine, partOf } from "./paperKinds";
 
 // A paper's rows against the group's medications: what ticking each one would do. Pure.
 
@@ -10,7 +11,7 @@ import { isSameName, strengthKey } from "../medications/scannedMedications";
  * A paper's row as it stands: its values (the person's edits too) and the printed lines it came from. `told`: those
  * are no plain current order (`ScanRow.told`).
  */
-export type PaperRow = { values: Partial<Record<PaperField, string>>; source: string; told?: true };
+export type PaperRow = { values: CheckValues; source: string; told?: true };
 
 /** A medication of the group, as far as a paper's row is judged by it. */
 export type PaperMedication = {
@@ -38,6 +39,7 @@ export type PaperOnto = { row: number } | { id: string } | "new";
  * - `pick`: several of the group's have that name, and nobody knows which the paper means: current ones, or for
  *   a given medicine that is none of those, stopped ones.
  * - `given`: its printed doses are logged `onto` a medication. `goesOn`: the medicine is taken at home after.
+ * - `none`: no medicine, so nothing here says what its tick does (a contact: `PaperContactTicked`).
  */
 export type PaperAct =
   | { act: "add"; beside?: string }
@@ -46,10 +48,11 @@ export type PaperAct =
   | { act: "stop"; id: string; was: Dosing; line: string }
   | { act: "change"; id: string; was: Dosing; now: PaperDosing }
   | { act: "pick"; ids: readonly string[] }
-  | { act: "given"; onto: PaperOnto; goesOn: boolean };
+  | { act: "given"; onto: PaperOnto; goesOn: boolean }
+  | { act: "none" };
 
 const nameOf = ({ values }: PaperRow) => values.name ?? values.nameRead;
-const isGiven = ({ values }: PaperRow) => values.part === "given";
+const isGiven = ({ values }: PaperRow) => partOf(values) === "given";
 const stops = ({ values }: PaperRow) => values.said === "stop";
 const dosing = ({ strength, directions, schedule, dose }: Dosing): Dosing => ({
   strength,
@@ -111,7 +114,7 @@ export function paperActs(
   };
 
   const home = rows.map((row, at): PaperAct | null => {
-    if (isGiven(row)) return null;
+    if (isGiven(row) || !isMedicine(row.values)) return null;
     const current = currentOf(row, at);
     if (!current.length) {
       // A medicine the paper stops and the group has already stopped is as the paper says it.
@@ -142,6 +145,7 @@ export function paperActs(
         (other) =>
           other !== row &&
           !isGiven(other) &&
+          isMedicine(other.values) &&
           !stops(other) &&
           !!strengthKey(other.values.strength) &&
           !!strengthKey(row.values.strength) &&
@@ -166,6 +170,7 @@ export function paperActs(
   });
 
   return rows.map((row, at): PaperAct => {
+    if (!isMedicine(row.values)) return { act: "none" };
     const own = home[at];
     if (own) return own;
     const alike = rows

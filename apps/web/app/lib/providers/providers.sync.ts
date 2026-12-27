@@ -8,6 +8,7 @@ import type {
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
+import type { SyncTx } from "../medications/medications.sync";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries, users } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
@@ -634,24 +635,30 @@ const linkableEntry = async (db: SyncDb, entryId: string) => {
   return { id: entry.id, groupId: entry.group_id };
 };
 
-/** A new link's row, timed after the entry's latest link so it reads back last (`linkTimes`). */
-const linkRow = async (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
-  const now = nowTimestamp();
+const latestLink = async (db: SyncDb, entryId: string) => {
   const [latest] = await readRows<DeviceRow<typeof timelineEntryProviders, "created_at">>(db, {
     sql: "SELECT created_at FROM timeline_entry_provider WHERE entry_id = ? ORDER BY created_at DESC LIMIT 1",
     params: [entryId],
   });
-  const [linkedAt = now] = linkTimes(now, 1, latest?.created_at);
-  return {
-    id: entryProviderId(entryId, providerId),
-    groupId,
-    entryId,
-    providerId,
-    createdAt: linkedAt,
-    updatedAt: linkedAt,
-    createdBy: db.userId,
-    updatedBy: db.userId,
-  };
+  return latest?.created_at;
+};
+
+const newLinkRow = (db: SyncDb, groupId: string, entryId: string, providerId: string, linkedAt: string) => ({
+  id: entryProviderId(entryId, providerId),
+  groupId,
+  entryId,
+  providerId,
+  createdAt: linkedAt,
+  updatedAt: linkedAt,
+  createdBy: db.userId,
+  updatedBy: db.userId,
+});
+
+/** A new link's row, timed after the entry's latest link so it reads back last (`linkTimes`). */
+const linkRow = async (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
+  const now = nowTimestamp();
+  const [linkedAt = now] = linkTimes(now, 1, await latestLink(db, entryId));
+  return newLinkRow(db, groupId, entryId, providerId, linkedAt);
 };
 
 const isLinked = async (db: SyncDb, id: string) =>
@@ -848,7 +855,7 @@ export const createProviderDocument = async (
 };
 
 /** A planned import's rows, validated, or the refusal. */
-const importRows = (db: SyncDb, groupId: string, plan: ImportPlan, now: string) => {
+const importRows = (db: SyncDb, groupId: string, plan: Pick<ImportPlan, "rows">, now: string) => {
   const rows: (typeof providers.$inferInsert)[] = [];
   for (const { id, content } of plan.rows) {
     const parsed = providerContentZSchema.safeParse(content);
@@ -904,15 +911,17 @@ export type AddedProviders = { ids: string[]; links: string[] };
 export type ProvidersWriteResult = ({ ok: true } & AddedProviders) | (Refusal & { row?: number });
 
 /**
- * Add a scanned page's contacts (`planScannedContacts`'s rows and place links), all or none, in one local
- * transaction: the rows first, places before the people at them, then the links, as an import writes its own.
- * One bad row refuses them all, naming it. Only writers may.
+ * A read page's contacts (`planScannedContacts`'s rows and place links) checked, and the write that adds them, all or
+ * none, inside the caller's own local transaction: the rows first, places before the people at them, then the links,
+ * as an import writes its own. One bad row refuses them all, naming it. Only writers may.
  */
-export const addScannedProviders = async (
+export const plannedProviders = async (
   db: SyncDb,
   groupId: string,
-  plan: ImportPlan,
-): Promise<ProvidersWriteResult> => {
+  plan: Pick<ImportPlan, "rows" | "links">,
+): Promise<
+  { ok: true; added: AddedProviders; write: (tx: SyncTx) => Promise<void> } | (Refusal & { row?: number })
+> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   for (const { content, sourceId } of plan.rows) {
     const parsed = providerContentZSchema.safeParse(content);
@@ -922,18 +931,43 @@ export const addScannedProviders = async (
   const by = linkedNow(db, groupId);
   const rows = importRows(db, groupId, plan, by.now);
   if ("ok" in rows) return rows;
-  if (rows.length)
-    await db.drizzle.transaction(async (tx) => {
-      for (const row of rows) await tx.insert(providers).values(row);
-      await addPlaceLinks(tx, by, plan.links);
-    });
   const places = new Set(plan.rows.filter((row) => isPlaceType(row.content.type)).map((row) => row.id));
   const ids = plan.rows.map((row) => row.id);
   return {
     ok: true,
-    ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))],
-    links: plan.links.map(({ providerId, placeId }) => providerPlaceId(providerId, placeId)),
+    added: {
+      ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))],
+      links: plan.links.map(({ providerId, placeId }) => providerPlaceId(providerId, placeId)),
+    },
+    write: async (tx) => {
+      for (const row of rows) await tx.insert(providers).values(row);
+      await addPlaceLinks(tx, by, plan.links);
+    },
   };
+};
+
+/** Add a scanned page's contacts (`plannedProviders`) in one local transaction of their own. */
+export const addScannedProviders = async (
+  db: SyncDb,
+  groupId: string,
+  plan: ImportPlan,
+): Promise<ProvidersWriteResult> => {
+  const planned = await plannedProviders(db, groupId, plan);
+  if (!planned.ok) return planned;
+  if (planned.added.ids.length) await db.drizzle.transaction(planned.write);
+  return { ok: true, ...planned.added };
+};
+
+/** The rows that link one entry to each of these contacts, in their order, timed after its latest link. */
+export const entryProviderRows = async (
+  db: SyncDb,
+  groupId: string,
+  entryId: string,
+  providerIds: readonly string[],
+) => {
+  const now = nowTimestamp();
+  const times = linkTimes(now, providerIds.length, await latestLink(db, entryId));
+  return providerIds.map((providerId, i) => newLinkRow(db, groupId, entryId, providerId, times[i] ?? now));
 };
 
 /**

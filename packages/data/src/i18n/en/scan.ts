@@ -534,8 +534,8 @@ export const scan = defineNamespace("scan", {
     readNoteAs: "Read as…",
     // The PDF a line was read from, kept only when ticked.
     keepPdf: "Keep the PDF",
-    pdfKept: "PDF kept in Files",
-    pdfNotKept: "The PDF couldn't be kept",
+    pdfKept: "Document kept in Files",
+    pdfNotKept: "The document couldn't be kept",
     addNote: "Add note",
     addAsNote: "Add as a note",
     noteAdded: "Note added",
@@ -597,6 +597,8 @@ export const scan = defineNamespace("scan", {
     leaveOut: "You can leave this out.",
   },
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
+  // The one switch on every check of a file put into Jot: on, the file is kept with what it makes.
+  keepDocument: "Keep this document",
   paper: {
     title: "Check this paperwork",
     lead: "Answer what is asked, then tick what to add.",
@@ -617,6 +619,7 @@ export const scan = defineNamespace("scan", {
     photos_other: "{{count}} photos",
     addPage: "Add a page",
     home: "Medications",
+    contacts: "Contacts",
     given: "Given in the hospital",
     count_one: "{{count}} ticked",
     count_other: "{{count}} ticked",
@@ -624,6 +627,20 @@ export const scan = defineNamespace("scan", {
     saveAdd: "Save and add {{count}}",
     saveUpdate: "Save and update {{count}}",
     saveAddUpdate: "Save, add {{added}}, update {{updated}}",
+    // Over the rows: what the paper may be linked to, each taken by its tap.
+    about: "About",
+    visit: "Visit",
+    change: "Change",
+    linkChange: "Change: {{what}}",
+    aboutFind: "Find a contact",
+    aboutNone: "No contact by that name",
+    // "Keep this document" switched off: only what is ticked is saved.
+    notKept: "The file and its text aren't saved. Only what you tick is.",
+    hereNothing: "You have this one. Nothing to add.",
+    nothingTicked: "Nothing is ticked to add. Tick something, or keep the document.",
+    onlyAdd: "Add {{count}}",
+    onlyAdded: "{{count}} added",
+    onlyUpdated: "{{count}} updated",
     // What a row does, under it.
     said: { new: "New", continue: "Continue", change: "Changed", stop: "Stop" },
     here: "Already here",

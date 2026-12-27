@@ -20,6 +20,7 @@ import type { ScanKept } from "~/components/scan/ScanScreen";
 import type { GuideKind } from "~/components/scan/ScanStartGuide";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { KeepDocument } from "~/components/scan/KeepDocument";
 import { PhotoLead, ScanRow as KeptRow, ScanRowGone } from "~/components/scan/ScanRow";
 import { onDemo } from "~/lib/marketing/noindex";
 import { QuickEntryNote } from "./QuickEntryNote";
@@ -991,6 +992,7 @@ function Lines({
           line={inCheck}
           ways={waysOf(inCheck)}
           busy={busy.includes(inCheck.id)}
+          papers={papers}
           failed={failed?.id === inCheck.id ? failed.why : undefined}
           step={review.step}
           named={namedLine(inCheck) ? 0 : (namedIn(inCheck)?.count ?? 0)}
@@ -1041,6 +1043,7 @@ function Lines({
           keep={({ rows, head, checked: { files, still, read, pages } }) =>
             keepPaper(checking.id, { rows, paper: head, files }, paperFound(still, read?.rows ?? [], pages))
           }
+          mayLeave
           onSaved={next}
           onSkip={review.onSkip}
           onCancel={review.onCancel}
@@ -1053,20 +1056,15 @@ function Lines({
           key={review.key}
           kept={kept()}
           keptDay={inCheck.keptDay?.labResults}
-          // The report's own PDF may be kept with what it makes: asked here, with the report in view.
+          // The report's own file may be kept with what it makes: asked here, with the report in view.
           extra={
             canKeepPdf(inCheck) &&
             !onDemo() && (
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="checkbox checkbox-sm"
-                  checked={!!inCheck.keepPdf}
-                  data-quick-keep-pdf=""
-                  onChange={(e) => tickPdf(inCheck.id, e.target.checked)}
-                />
-                <span>{t("jot.keepPdf")}</span>
-              </label>
+              <KeepDocument
+                keep={!!inCheck.keepPdf}
+                pdf={!papers}
+                onChange={(keep) => tickPdf(inCheck.id, keep)}
+              />
             )
           }
           listed={checking.listed}
@@ -1076,7 +1074,7 @@ function Lines({
               timeZone: checking.timeZone,
               today: checking.today,
               left,
-              pdf: pdfToKeep(inCheck),
+              file: pdfToKeep(inCheck),
               text: textOf(pdfToKeep(inCheck)),
               shown: review.shown,
             })
