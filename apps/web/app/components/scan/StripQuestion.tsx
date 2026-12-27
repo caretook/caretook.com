@@ -330,7 +330,7 @@ export function StripQuestion({
               />
             )}
           </BoxFrame>
-          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse" : ""}`}>
+          <div className={`flex justify-end gap-2 ${above ? "shrink-0" : ""}`}>
             {!asked.typed && (
               <Button variant="ghost" onClick={() => type(null)}>
                 {t("review.back")}
