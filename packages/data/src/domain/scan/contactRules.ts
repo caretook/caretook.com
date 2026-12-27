@@ -53,6 +53,8 @@ const ABROAD = String.raw`(?<![\d/])(?:\(\+(?!\s?1)\d{1,3}\)|\+(?!\s?1)\d{1,3})(
 /** Digits right before a number, under its label: a country's code, or more of the number ("Cel: 52 555 555 0100"). */
 const DIGITS_BEFORE =
   /(?:^|[:：]|(?<!(?<!\p{L})(?:suite|ste|room|rm|unit|floor|fl|box|apt|bldg|ext|x|piso|local))(?<=\p{L})\.?)\s*\(?\+?\d{2,3}\)?[\s.-]*$/iu;
+/** One digit is enough before seven ("Tel 5 555-0100"): an area code read in part. */
+const DIGIT_BEFORE = new RegExp(DIGITS_BEFORE.source.replace("\\d{2,3}", "\\d{1,3}"), "iu");
 /**
  * A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. A slash
  * right against it is a date's or a fraction's, but where a whole number stands on its other side ("0100/555-…").
@@ -226,7 +228,8 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
     const unplaced =
       (FAX_SAID.test(lead) && !read[i - 1]?.fax) ||
       (FAX_SAID.test(text.slice(phone.end, all[i + 1]?.at)) && !read[i + 1]?.fax);
-    if (!phone.fax && DIGITS_BEFORE.test(text.slice(i ? all[i - 1]!.end : 0, phone.at)))
+    const before = phone.number.replace(/\D/g, "").length === 7 ? DIGIT_BEFORE : DIGITS_BEFORE;
+    if (!phone.fax && before.test(text.slice(i ? all[i - 1]!.end : 0, phone.at)))
       return { ...phone, odd: true };
     return !phone.fax && !both && unplaced ? { ...phone, maybeFax: true } : phone;
   });
@@ -387,8 +390,13 @@ const isStreet = (text: string) => {
     )
   );
 };
-const isUnit = (text: string) =>
-  [UNIT, UNIT_SAID, BUILDING, NEIGHBORHOOD].some((pattern) => pattern.test(fold(text).trim()));
+const isUnit = (text: string) => {
+  const said = fold(text).trim();
+  return (
+    [UNIT, UNIT_SAID, NEIGHBORHOOD].some((pattern) => pattern.test(said)) ||
+    (BUILDING.test(said) && !ABOUT_BUILDING.test(said))
+  );
+};
 /** A number and capital words: a street whatever it is called, right over its town or its suite. */
 const maybeStreet = (text: string) => {
   // ("210 Riverwalk, 2nd Floor": its floor or suite may stand on the line.)
@@ -417,6 +425,9 @@ const NEIGHBORHOOD =
 /** A building by its name, between a street and its town: "Medical Arts Building", "Tisdale Pavilion". */
 const BUILDING =
   /^(?:[\p{L}\d'’.&-]+\s+){1,4}(?:building|bldg|pavilion|tower|plaza|campus)\.?(?:\s+(?:[a-z]|\d{1,3}))?$/u;
+/** What a sentence says of a building: "Moving to Hayes Tower", "Free parking at Hayes Plaza". */
+const ABOUT_BUILDING =
+  /(?<!\p{L})(?:moving|moved|formerly|also|now|at|in|inside|for|our|new|visit|closed|closing|parking|near|next|behind|across|from|to|opposite|above|below|opening|coming|located|enter|entrance|see|en|frente|junto|nuevo|nueva)(?!\p{L})/u;
 /** An address that has come to its town. */
 const HAS_TOWN = new RegExp(String.raw`(?:\p{Lu}{2}|${STATE})\.?,?\s+\d{5}(?!\d)`, "u");
 /** A town and its state with no postcode: an address's line only right under one. */
@@ -1099,7 +1110,7 @@ const NO_OWN = set(
 );
 /** An insurer's name, a school's "Graduate of", a line of shops: near a practice's words, and no practice. */
 const NO_PRACTICE =
-  /\bdelta dental\b|\bblue (?:cross|shield)\b|\b(?:aetna|cigna|humana|metlife|united ?healthcare)\b|^(?:graduad|egresad|certificad|especializad)[oa]\b|^(?:graduate|alumn\p{L}+|trained|formerly|affiliated|serving|licensed|certified|accredited)\b|\b(?:trained|free|school|college)\b|\b(?:shopping|business|office|town|civic|convention|visitor|strip|retail) (?:center|centre|plaza|park|mall)\b/u;
+  /\bdelta dental\b|\bblue (?:cross|shield)\b|\b(?:aetna|cigna|humana|metlife|united ?healthcare)\b|^(?:graduad|egresad|certificad|especializad)[oa]\b|^(?:graduate|alumn\p{L}+|trained|formerly|affiliated|serving|licensed|certified|accredited)\b|\b(?:trained|free|school|college|benefits|licensed|evaluations|pioneers?|leaders?|shots?|vaccines?|screenings?|replacement)\b|\b(?:shopping|business|office|town|civic|convention|visitor|strip|retail) (?:center|centre|plaza|park|mall)\b/u;
 /** What only a practice is called, after its own name: "Family Medicine", "Primary Care". */
 const PRACTICE_END =
   /(?:^| )(?:(?:primary|eye|skin|senior|home) care|family (?:medicine|practice|care|health))$/;
@@ -1198,7 +1209,11 @@ const isTheirEmail = (email: string, name = "") =>
 const SHARED_MAILBOX =
   /^(?:info|hello|hola|contact|contacto|office|oficina|admin|care|team|clinic|clinica|front.?desk|reception|recepcion|appointments?|citas|scheduling|mail|email|correo|support|help|questions|ask|welcome|dr|doctor|doctora)\b/;
 /** On a card an email is theirs: with their name, the practice's shared one, or one called as the practice is. */
-const isCardEmail = ({ email = "", name, placeName = "" }: Reading<ContactField>["values"]) => {
+const isCardEmail = (
+  { email = "", name, placeName = "", address = "" }: Reading<ContactField>["values"],
+  /** The card's websites, folded. */
+  sites: readonly string[],
+) => {
   const box = fold(email.split("@")[0]!);
   const domain = fold(email.slice(email.indexOf("@")));
   // (A word of care at a domain called as they are, or as the practice is: "smile@kapoorortho.example".)
@@ -1211,9 +1226,20 @@ const isCardEmail = ({ email = "", name, placeName = "" }: Reading<ContactField>
   ];
   if (isCares && names.some((word) => word.length > 3 && !isTitleWord(word) && domain.includes(word)))
     return true;
+  // (Anybody has an "info@": a printer's or an insurer's stands on a card too. Its domain says whose it is.)
+  const initials = words(placeName)
+    .map((word) => word[0])
+    .join("");
+  const isCalledSo =
+    [...names, ...words(placeName), ...words(address)].some(
+      (word) => word.length > 3 && !isPlaceWord(word) && !STREET_WORD.test(word) && domain.includes(word),
+    ) ||
+    (initials.length > 2 && domain.startsWith(`@${initials}`)) ||
+    sites.some((site) => site.includes(domain.slice(1)));
+  if (/(?:assistant|asst|secretary|billing)/.test(box)) return false;
   return (
     isTheirEmail(email, name) ||
-    SHARED_MAILBOX.test(box) ||
+    (SHARED_MAILBOX.test(box) && isCalledSo) ||
     words(placeName).some((word) => word.length > 3 && box.includes(word))
   );
 };
@@ -3042,7 +3068,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     if (mayBeFax || hasLooseLabels(header ? entry : all, values.specialty))
       for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
     if (vague) for (const key of ["phone", "phone2"] as const) if (values[key]) unsureOf.add(key);
-    if (card && values.email && !isCardEmail(values)) unsureOf.add("email");
+    const sites = rows.flatMap(({ text }) => (text.replace(EMAIL, " ").match(WEBSITE) ?? []).map(fold));
+    if (card && values.email && !isCardEmail(values, sites)) unsureOf.add("email");
     // What names a practice again: the person's own name, the address, and an email's or a website's words.
     const besideIt = fold(
       [
@@ -3458,6 +3485,37 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       source: `${row.source}\n${line}`,
       doubt: row.doubt ?? "unsure",
       ...(!whole && { byField: true as const }),
+    };
+  });
+  // Several people beside one address ("Mira Lark, MD" is a town in Maryland too): whose it is, and where it ends,
+  // can't be told; nor is a town alone, or with somebody's name in it, anyone's whole address.
+  const said = rows.flatMap(({ cells }) => cells.map(({ text }) => text));
+  // ("Troy Hill, PA 15999" is a town for sure.)
+  const isPersonRow = ({ reading }: (typeof found)[number]) =>
+    !isPlaceKind(reading.values.kind as ContactKind);
+  const isSomebody = (text: string) => !isCity(text) && !!personOf(text)?.proven;
+  const several = said.filter(isSomebody).length > 1;
+  const streets = said.filter((text) => isStreet(text) && /\d/.test(text)).length;
+  // (Each with a phone of their own under a practice's address: a staff page.)
+  const ownPhones =
+    found.every(({ reading }) => reading.values.phone) && found.filter(isPersonRow).length > 1;
+  const shared = several && !tabled && !listed && streets === 1 && !ownPhones && isSideBySide(rows);
+  found.forEach((row, i) => {
+    const lines = row.reading.values.address?.split("\n") ?? [];
+    const cut =
+      several &&
+      lines.length > 0 &&
+      !row.listed &&
+      (lines.some(isSomebody) || lines.every((line) => isCity(line) || isCityBare(line)));
+    if (!shared && !cut) return;
+    const { byField: _, ...whole } = row;
+    const keys = (["address", "phone", "phone2", "placeName"] as const).filter(
+      (key) => row.reading.values[key] && (shared || key === "address"),
+    );
+    found[i] = {
+      ...whole,
+      reading: { ...row.reading, unsure: [...new Set<ContactField>([...row.reading.unsure, ...keys])] },
+      doubt: row.doubt ?? "unsure",
     };
   });
   return found.map(({ listed: _, alone: _a, extra: _e, held: _h, ...row }) => row);

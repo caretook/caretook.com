@@ -1017,7 +1017,8 @@ describe("a contact's lines", () => {
   });
 
   it("marks a card's email that names someone else, and no shared one", () => {
-    const email = (said: string) => one("Mira Lark, MD", "Cardiology", "555-555-0100", said)[0]?.doubt;
+    const email = (said: string) =>
+      one("Maple Clinic", "Mira Lark, MD", "Cardiology", "555-555-0100", said)[0]?.doubt;
     expect(email("ana@maple.example")).toBe("unsure");
     for (const said of ["mlark@maple.example", "info@maple.example"]) expect(email(said), said).toBeNull();
   });
@@ -2413,5 +2414,47 @@ describe("a value that only looks sure", () => {
     expect(rowsOf(typed(...H, P, `Cell: ${C}`))[0]?.reading.unsure).toContain("phone");
     expect(one(...H, `Office: ${P}`, `Cell: ${C}`)[0]?.doubt).toBeNull();
     expect(one(...H, "Office", P, "Cell", C)[0]?.doubt).toBeNull();
+  });
+
+  it("ticks no one of several people beside one address", () => {
+    const beside = (left: string[], right: string[]) =>
+      rowsOf(
+        left.flatMap((text, i) => [
+          at(30, 2 + i * 1.2, text),
+          ...(right[i] ? [at(380, 2 + i * 1.2, right[i])] : []),
+        ]),
+      );
+    const address = ["47 Larch St", "Belfry, OH 45077", P];
+    for (const left of [
+      ["Lark Senior Health", "Mireille Church, MD", "Suzette Marlow, FNP", "Geriatrics"],
+      ["Mireille Church, MD", "Suzette Marlow, FNP", "Geriatrics"],
+    ])
+      expect(beside(left, address).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("takes no sentence about a building for a line of the address", () => {
+    for (const line of ["Moving to Hayes Tower", "Free parking at Hayes Plaza", "Visit our new campus"]) {
+      const [row] = one(...H, line, "47 Larch St", "Belfry, OH 45077", P);
+      expect(row?.values.address).toBe("47 Larch St\nBelfry, OH 45077");
+    }
+  });
+
+  it("asks about a shared mailbox at a domain nothing on the card names", () => {
+    const marked = (email: string) => rowsOf(typed("Lark Heart Clinic", ...H, P, email))[0]?.reading.unsure;
+    expect(marked("info@larkheart.example")).toEqual([]);
+    expect(marked("info@cardprinthouse.example")).toEqual(["email"]);
+    expect(marked("larks.assistant@larkheart.example")).toEqual(["email"]);
+  });
+
+  it("asks about a digit before a number of seven", () => {
+    expect(one(...H, "Tel 5 555-0188")[0]?.doubt).toBe("unsure");
+  });
+
+  it("takes a town in Pennsylvania or Maryland for no person", () => {
+    for (const town of ["Troy Hill, PA 15999", "Easton Bay, MD 21699"])
+      expect(one("Lark Heart Clinic", ...H, "61 Larch Rd", town, P)[0]).toMatchObject({
+        values: { address: `61 Larch Rd\n${town}` },
+        doubt: null,
+      });
   });
 });
