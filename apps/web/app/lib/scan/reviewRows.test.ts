@@ -12,6 +12,7 @@ import {
   settleAll,
   settleRow,
   settleUpdates,
+  standUpdate,
   tickAllOf,
   tickedRows,
   tickNew,
@@ -535,6 +536,15 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     expect(other[0]?.ticked).toBe(false);
     expect(other[0]).not.toHaveProperty("as");
     expect(other[0]).not.toHaveProperty("seen");
+    // Back from "Add as a new one": it stands as an update again, unticked.
+    expect(standUpdate(tickNew(opened(), 0, RULES), 0)[0]).toMatchObject({ ticked: false });
+    expect(standUpdate(tickNew(opened(), 0, RULES), 0)[0]).not.toHaveProperty("as");
+    // Ticked to be added while it was no update, and an update now: that tick was never for an update.
+    const added = tickRow(opened(), 0, RULES);
+    expect(added[0]).toMatchObject({ ticked: true });
+    expect(settleUpdates(added, () => null)).toBe(added);
+    expect(settleUpdates(added, said)[0]).toMatchObject({ ticked: false });
+    expect(settleUpdates(added, () => "")[0]).toMatchObject({ ticked: false });
     // Renamed to a medicine the group hasn't: an edit ticks such a row, but not one that was an update.
     const renamed = settleUpdates(editRow(ticked, 0, "name", "Warfarin", RULES), said);
     expect(renamed[0]).toMatchObject({ ticked: false, here: false });

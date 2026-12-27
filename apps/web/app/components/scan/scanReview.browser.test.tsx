@@ -907,8 +907,9 @@ describe("a row that would update an entry the group has", () => {
           summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
           hereMore: (count) => `${count} here already`,
           updates: "New for things you have",
-          update: ({ values }) =>
-            values.name === "Golf"
+          // Two rows of its name: nothing says which is the one the group has.
+          update: ({ id, values }, all) =>
+            values.name === "Golf" && !all.some((other) => other.id !== id && other.values.name === "Golf")
               ? {
                   note: "Golf is here. This would change:",
                   changes:
@@ -980,6 +981,32 @@ describe("a row that would update an entry the group has", () => {
     await userEvent.click(page.elementLocator(done));
     await expect.element(tick()).not.toBeChecked();
     expect(update()?.querySelector('[data-scan-badge="check"]')).toBeNull();
+    await userEvent.click(tick());
+    await expect.element(tick()).toBeChecked();
+  });
+
+  test("a row ticked to be added that becomes an update loses that tick: it is never an update nobody ticked, nor a second entry", async () => {
+    const save = await openUpdates([row("Golf", "large"), row("Golf", "tiny"), row("Hotel", "small")]);
+    // Two rows named Golf: neither is an update, and the person ticks the first to add it.
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, large" }));
+    await expect.element(page.getByRole("checkbox", { name: "Add Golf, large" })).toBeChecked();
+    // The second is set right: the first is now the one row of Golf, an update, and its tick is off.
+    await userEvent.click(page.getByRole("button", { name: "Edit Size, tiny" }));
+    await page.getByRole("textbox", { name: "Name" }).fill("India");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    await expect.element(tick()).not.toBeChecked();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test("a tap on a tick while another row's box is still open ticks nothing where that box changes what the tick means", async () => {
+    await openUpdates([row("Golf", "large"), row("Golf", "tiny"), row("Hotel", "small")]);
+    await userEvent.click(page.getByRole("button", { name: "Edit Size, tiny" }));
+    await page.getByRole("textbox", { name: "Name" }).fill("India");
+    // No Done: the tap on the first row's tick keeps the box, which makes that row an update.
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, large" }));
+    await expect.element(tick()).not.toBeChecked();
     await userEvent.click(tick());
     await expect.element(tick()).toBeChecked();
   });
@@ -1103,6 +1130,27 @@ describe("the quick check of one record", () => {
     expect(save).not.toHaveBeenCalled();
     await userEvent.click(page.getByRole("button", { name: "Add a second" }));
     await expect.poll(() => save.mock.calls).toHaveLength(1);
+  });
+
+  test("Update with a box still open that makes it another record's update writes nothing: its lines show first", async () => {
+    const write = vi.fn<() => Promise<ReviewSaved>>();
+    write.mockResolvedValue({ ok: true });
+    await openOne({ name: "Golf", size: "large" }, [], [], undefined, ({ values }) => ({
+      note: `${values.name} is here already`,
+      line: "Compare, then update",
+      changes: [{ key: "size", label: "Size", text: "small → large", heard: "Size: was small, now large" }],
+      label: "Update it",
+      addNew: "Add a second",
+      save: write,
+    }));
+    await userEvent.click(page.getByRole("button", { name: /^Edit Name/ }));
+    await page.getByRole("textbox", { name: "Name" }).fill("Hotel");
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    await expect.element(page.getByText("Hotel is here already")).toBeVisible();
+    expect(write).not.toHaveBeenCalled();
+    // Seen now, Update writes it.
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    await expect.poll(() => write.mock.calls).toHaveLength(1);
   });
 
   test("with nothing new for the record the group has, the primary only closes, and adding a second stays beside it", async () => {

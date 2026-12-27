@@ -174,6 +174,7 @@ export function MedicationListReview({
           return {
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
             name,
+            id: update.id,
             changes: update.changes.map((change) => {
               const [what, was, now] =
                 change.field === "schedule"

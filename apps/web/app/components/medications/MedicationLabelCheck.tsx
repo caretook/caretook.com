@@ -142,6 +142,7 @@ export function MedicationLabelCheck({
                     : said("check.changeHeard", { label, from: was, to: now }),
               };
             }),
+            by: ["strength"],
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
@@ -149,7 +150,14 @@ export function MedicationLabelCheck({
               const db = getSync();
               // Written only over what the check showed as the old values: one changed since is left alone.
               const live = await liveMedication(db, refill.id);
-              if (!live || !holds(live, refill.before)) return { failed: said("check.changedSince") };
+              // Nor one stopped or renamed since: it may be another medicine now.
+              if (
+                !live ||
+                live.status !== "current" ||
+                live.name !== refill.name ||
+                !holds(live, refill.before)
+              )
+                return { failed: said("check.changedSince") };
               const written = await updateMedication(db, refill.id, refill.patch);
               if (!written.ok) return { failed: written.error };
               // The edit page's Undo: the same columns, back to what they were.

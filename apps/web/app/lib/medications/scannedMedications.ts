@@ -45,7 +45,7 @@ const isReleaseAlone = (part: string) => {
 };
 
 /** Brackets that open by adding something to the medicine, in the app's two languages. */
-const WITH_MORE = /^(?:with|w\/|plus|and|con|más|mas|y)\b|^[+&]/;
+const WITH_MORE = /^(?:w\/|(?:with|plus|and|con|más|mas|y)\b|[+&])/;
 
 /**
  * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. A release said there

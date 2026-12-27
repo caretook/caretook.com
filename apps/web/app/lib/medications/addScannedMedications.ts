@@ -78,11 +78,16 @@ export async function addScannedMedications(
   updates: readonly ScannedUpdate[] = [],
 ): Promise<ScannedWriteResult> {
   const t = textOf(scan);
-  for (const [update, { id, before }] of updates.entries()) {
+  for (const [update, { id, name, before }] of updates.entries()) {
     const medication = await liveMedication(db, id);
     const twice = updates.findIndex((one) => one.id === id) !== update;
-    if (twice || !medication || medication.status !== "current" || !holds(medication, before))
-      return { ...refuse(t("list.changedSince")), update };
+    // Renamed since, it may be another medicine: its name is the one the row showed, or nothing is written.
+    const changed =
+      !medication ||
+      medication.status !== "current" ||
+      medication.name !== name ||
+      !holds(medication, before);
+    if (twice || changed) return { ...refuse(t("list.changedSince")), update };
   }
   const added = await planMedications(db, groupId, inputs);
   if (!added.ok) return added;

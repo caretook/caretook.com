@@ -379,17 +379,31 @@ export const tickNew = <Key extends string>(
     return { ...rest, ticked: true, unticked: false, own: true as const, as: "new" as const };
   });
 
+/** The rows with one standing as an update again, unticked: the person ticks it once its lines are in view. */
+export const standUpdate = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    if (row.id !== id) return row;
+    const { as: _as, own: _own, seen: _seen, ...rest } = row;
+    return { ...rest, ticked: false };
+  });
+
 /**
- * The rows after any change, and rows kept from an earlier look: one ticked as an update loses its tick unless
- * its update says now exactly what it said as the person ticked it (`said`: what a row would change in the
- * entry the group has, null for nothing). So an update writes only what was seen and then ticked, and an edit
- * never turns an update into an addition or into another update. A row ticked as new stays.
+ * The rows after any change, and rows kept from an earlier look. `said` is what a row would change in the entry
+ * the group has, as shown: null where it is no update of one, the empty text where it says nothing new. A
+ * ticked row loses its tick unless that is exactly what its tick was given on (`seen`; none for a row ticked to
+ * be added): one ticked as an update that says something else now, and one ticked to be added that has become
+ * an update. So an update writes only what was seen and then ticked, and no edit turns one tick into the
+ * other. A row ticked as new stays.
  */
 export const settleUpdates = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
   said: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null,
 ): ReviewRow<Key>[] => {
-  const stale = (row: ReviewRow<Key>) => row.as === "update" && said(row, rows) !== (row.seen ?? null);
+  const stale = (row: ReviewRow<Key>) =>
+    (row.ticked || row.as === "update") && row.as !== "new" && said(row, rows) !== (row.seen ?? null);
   if (!rows.some(stale)) return rows as ReviewRow<Key>[];
   return rows.map((row) => {
     if (!stale(row)) return row;

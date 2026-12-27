@@ -1024,9 +1024,10 @@ describe("a whole list", () => {
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["strength"]);
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
     await expect.element(page.getByRole("checkbox", { name: /^Add Lisinopril/ })).toBeChecked();
-    // Back, and again: it is an update, then a second medicine.
+    // Back: it stands as an update again, unticked, for its lines are only now in view. Then a second medicine.
     await userEvent.click(page.getByRole("button", { name: "Update the one you have" }));
-    await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).toBeChecked();
+    await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).not.toBeChecked();
+    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
     await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
