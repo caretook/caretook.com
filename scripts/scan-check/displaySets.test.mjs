@@ -296,12 +296,12 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("g", "cuff", answers(["other", "cuff", "cuff"], [good, good, good])),
       photo("h", "cuff", undefined),
       photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n45", "97\n45", "97\n45"]), false),
-      // Two numbers that could each be the other, the oxygen the lower, and a temperature with no point
-      // written: right, with a mark to look at.
+      // Two numbers that could each be the other, the first the lower: neither is named, though it was right.
       photo("n", "oximeter", answers(["oximeter", "oximeter"], ["88\n97", "88\n97", "88\n97"]), false),
       // A temperature with no decimal is given with a mark; a weight's unit is scored where the truth has one.
       photo("j", "thermometer", answers(["thermometer", "thermometer"], ["98", "98", "98"])),
-      // A screen that lies sideways in the picture is scored apart.
+      // A screen that lies sideways in the picture is scored apart; its temperature, no point written, is right
+      // with a mark to look at.
       {
         ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["368", "368", "368"])),
         sideways: true,
@@ -331,7 +331,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
     numbers: { right: 15, wrong: 2, markedRight: 0, markedWrong: 0, empty: 4 },
     kind: { right: 5, wrong: 1, none: 1 },
   });
-  expect(groups["oximeter, a picture of one"].photo).toMatchObject({ whole: 1, marked: 1 });
+  expect(groups["oximeter, a picture of one"].photo).toMatchObject({ whole: 1, marked: 0, nothing: 1 });
   expect(groups.thermometer.numbers).toMatchObject({ right: 0, wrong: 0, markedWrong: 1 });
   expect(groups.thermometer.unit).toEqual({ right: 1, wrong: 0 });
   expect(groups["thermometer, sideways"].photo).toMatchObject({ whole: 0, marked: 1 });

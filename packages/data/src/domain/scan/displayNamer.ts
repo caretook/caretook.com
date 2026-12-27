@@ -14,10 +14,10 @@
 // The asks together: a number is given as sure only when every answer names it the same. Some are given with
 // a mark to look at them, each for a reason of its own (B-3913: a mark on every number teaches people to pass
 // over it): a temperature whose point the answer did not write where it is placed (placed here, a digit
-// dropped, or no digit after it), a weight with no decimal, and an oximeter's two numbers where each could be
-// the other, no printed word tells them apart, and the one named oxygen is the lower (on the kept photos every
-// such pair was the wrong way round, and no pair with the oxygen the higher was). Anything else is left
-// empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
+// dropped, or no digit after it), a weight with no decimal, and a cuff's numbers where the answer holds a digit
+// that is none of them. Anything else is left empty for the person, never guessed: an oximeter's two numbers too,
+// where each could be the other, no printed word tells them apart, and the first is the lower (on the kept photos
+// every such pair showed the pulse first, and no pair with the higher first did). Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
 // A display is not a page: it has no text read, so it is no scan target and no reader (whatIsIt.ts).
@@ -170,12 +170,14 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
   // which is which rests on their order alone. With the one named oxygen the lower, that order is likely the
-  // other way round (a screen that shows the pulse first): both are for the person to look at.
+  // other way round (a screen that shows the pulse first): neither is named. On the kept photos (2026-12-27)
+  // it was so every time (2 of 2); turned round instead, a truly low oxygen level would show as a good one.
   const { spo2, heartRate } = named.values;
   const told = kept.some((row) => row.label === "spo2" || row.label === "heartRate");
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
-    return { ...named, unsure: ["spo2", "heartRate"] };
+    return { values: {}, several: [] };
+  if (kind === "cuff" && isAlone(kept, named.values)) return { values: {}, several: [] };
   if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, named.values))
     return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
@@ -212,10 +214,14 @@ function namePair(text: string): Named | null {
   if (second) return nothing;
   const { line, found, top, bottom, fits: inRange } = pair;
   const unfit = !inRange || line.includes("?") || CUT_OFF.test(line) || MEMORY.test(line);
-  const beside = rowsOf(text.replace(unfit ? line : found, " ")).filter((row) => reads(row) && !row.unread);
+  const others = rowsOf(text.replace(unfit ? line : found, " ")).filter(reads);
+  const beside = others.filter((row) => !row.unread);
   if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
   if (unfit) return nothing;
-  const pulse = whole(beside[0]?.fraction ? undefined : beside[0]?.digits);
+  // A "?" before it holds the pulse's place: the number after it is the pulse only by its own word (B-4235).
+  const [other] = beside;
+  const its = other && !other.fraction && (other === others[0] || other.label === "heartRate");
+  const pulse = whole(its ? other.digits : undefined);
   return {
     values: {
       systolic: top,
@@ -235,8 +241,10 @@ function namePair(text: string): Named | null {
  * kept cuffs (2026-12-26, 37) it marks both that were sure and wrong, and three whole ones that were right.
  */
 const isAccounted = (answer: string, values: Values) => {
-  // A top with no bottom may be any number that stood alone: the pulse, as likely as the top.
-  if (pairsIn(answer).length || values.diastolic === undefined) return false;
+  // A top with no bottom may be another number. A row the photo cut off over a number may be this
+  // reading's own.
+  if (pairsIn(answer).length || values.diastolic === undefined || /cut\s*off[^]*\d/i.test(answer))
+    return false;
   const left = answer
     .split(/\n+/)
     .filter((line) => !MEMORY.test(line))
@@ -253,6 +261,19 @@ const isDate = (said: string) => {
   const day = rest.findIndex((part) => part >= 1 && part <= 31);
   const year = rest.filter((_, at) => at !== day);
   return month >= 0 && day >= 0 && year.every((part) => part < 100 || (part >= 2000 && part < 2100));
+};
+
+/**
+ * Whether a cuff's top is a number that stands alone, with no word beside it and no row under it that holds the
+ * bottom one's place: the pulse, as likely as the top, so it is named neither (B-4224).
+ */
+const isAlone = (kept: readonly Row[], values: Values) => {
+  if (values.systolic === undefined || values.diastolic !== undefined) return false;
+  // A row that can be none of a cuff's numbers (a stray digit, a decimal) is no company.
+  const numbers = kept.filter(
+    (row) => !row.fraction && DISPLAY_FIELDS.cuff.some((name) => inside(whole(row.digits), name as Whole)),
+  );
+  return numbers.length === 1 && !numbers[0]?.label && !kept.some((row) => row.unread);
 };
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
