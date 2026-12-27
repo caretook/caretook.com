@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import type { NotOnPhoneWhy } from "~/components/ui";
 
+import type { DisplayKind } from "@caretook/data/domain";
+
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
@@ -11,6 +13,9 @@ import { useText } from "~/lib/i18n/useText";
  */
 export const GUIDE_KINDS = ["device", "label", "list", "labs"] as const;
 export type GuideKind = (typeof GUIDE_KINDS)[number];
+
+/** The devices it names, in this order. */
+const DEVICES = ["cuff", "oximeter", "thermometer", "scale"] as const satisfies readonly DisplayKind[];
 
 /** The outline's four corners, as the camera draws them, round a square of this half-width. */
 const corners = (r: number) =>
@@ -81,14 +86,21 @@ const DRAWN: Record<GuideKind, ReactNode> = {
  */
 export function ScanStartGuide({
   kinds,
+  devices = [],
   lacks,
 }: {
   kinds: readonly GuideKind[];
+  /** Which devices' screens this phone reads: named on the device's line. */
+  devices?: readonly DisplayKind[];
   lacks?: { kind: GuideKind; why: NotOnPhoneWhy };
 }) {
   const t = useText(scanText);
   const phone = useText(common);
   const why = lacks ? phone(`phone.${lacks.why}`) : "";
+  const named = DEVICES.filter((one) => devices.includes(one))
+    .map((one) => t(`kind.guide.devices.${one}`))
+    .join(", ");
+  const list = named.charAt(0).toLocaleUpperCase() + named.slice(1);
   const shown = lacks ? [...kinds.filter((kind) => kind !== lacks.kind), lacks.kind] : kinds;
   return (
     <ul className="space-y-3 max-[40rem]:space-y-2" data-scan-guide="">
@@ -116,7 +128,7 @@ export function ScanStartGuide({
             <p className="leading-snug">
               {kind === lacks?.kind
                 ? `${why}${why.endsWith(".") ? "" : "."} ${t("kind.guide.typed")}`
-                : t(`kind.guide.${kind}.how`)}
+                : t(`kind.guide.${kind}.how`, { list })}
             </p>
           </div>
         </li>
