@@ -233,10 +233,29 @@ export function medicationTarget({
   };
   const rules = labelRules(languages);
   const { knowsLabelWord, labelLines, printedDay, readLabel } = rules;
+  const rowRules = rules.directionsRows(matchName);
   return {
     fields: fieldsFor(rules, matchName, today),
     rows: "one",
     knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
+    byVotes(votes) {
+      const voted = votes.read(rowRules);
+      if (!voted) return null;
+      const { value, doubt, cut } = readLabel(
+        voted.lines,
+        { matchName, nearestNames, nearName },
+        today(),
+        fillFirst,
+      ).directions;
+      if (!value) return null;
+      return {
+        key: "directions",
+        value,
+        ...((doubt || voted.split) && { doubt: true as const }),
+        ...(cut && { cut: true as const }),
+        ...(voted.open && { open: true as const }),
+      };
+    },
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();

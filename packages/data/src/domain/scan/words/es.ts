@@ -173,6 +173,8 @@ export const es: ScanWords = {
   someSpans: ["los", "las", "todos"],
   times: ["veces"],
   every: ["cada"],
+  beforeWay: [],
+  neverAWay: [],
   everyBeforeRange: [],
   rangeWord: [],
   upTo: [],

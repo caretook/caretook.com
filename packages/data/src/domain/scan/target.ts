@@ -1,4 +1,5 @@
 import type { KnowsWord, ScanText } from "./scanText";
+import type { RowVotes } from "./voteRows";
 
 /** One thing a target looks for. */
 export type ScanField<Key extends string = string> = {
@@ -88,6 +89,12 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
   rows: "one";
   read(text: ScanText): Reading<Key>;
+  /**
+   * A field put together from every look of a live scan by votes, over what the gathered text read of it: its value,
+   * and whether to ask about it. `open`: nothing was seen under it, so what the gathered text has more of it stands.
+   * Null while the looks show none.
+   */
+  byVotes?(votes: RowVotes): { key: Key; value: string; doubt?: true; cut?: true; open?: true } | null;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
   /** `text`: what the reading was read from, where the draft says which printed row each value came from. */

@@ -40,6 +40,7 @@ export {
   scanMemo,
   withIds,
 } from "./gatherLines";
+export { type RowVotes, rowVotes } from "./voteRows";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";

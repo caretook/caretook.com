@@ -185,6 +185,9 @@ export type ScanWords = {
   times: Words;
   /** "Every", which needs a count or a time after it. */
   every: Words;
+  /** "By", which needs the way it is taken after it, and the words that are none: "BY NIGHTLY" lost it. */
+  beforeWay: Words;
+  neverAWay: Words;
   /** "Every", before a range that lost an end: "EVERY TO 6". */
   everyBeforeRange: Words;
   /** A range's joining word, where one of its ends may be lost. */

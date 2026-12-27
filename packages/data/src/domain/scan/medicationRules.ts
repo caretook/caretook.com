@@ -4,6 +4,7 @@ import type { ScanLanguage, ScanWords } from "./words";
 
 import { FORM_WORDS, STRENGTH_UNITS, UNIT_TEXT, wordsIn } from "../medications/medicationWords";
 import { foldSearchText } from "../search/search";
+import type { RowRules } from "./voteRows";
 import { directionsWordsOf } from "./directionsWords";
 import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
@@ -724,6 +725,10 @@ const rulesOf = (W: ScanWords) => {
           (i === 0 && !counts(after)) ||
           (BEFORE_COUNT.test(before) && !(W.joinOnlyFirst.includes(before) && i > 1))
         );
+      // The way it is taken, lost: "GIVE 5 ML BY NIGHTLY", with the rest of its row out of view.
+      if (W.beforeWay.includes(word) && W.neverAWay.includes(after)) return true;
+      // What was counted, lost: "INTO EACH EYE FOUR DAILY", with "TIMES" out of view. "GIVE 2 DAILY" is whole.
+      if (i > 0 && counts(word) && W.neverAWay.includes(after) && !BEFORE_COUNT.test(before)) return true;
       if (W.every.includes(word)) return !counts(after) && !EVERY.has(after);
       // A range lost an end: "4 TO HOURS", "EVERY TO 6", "TAKE TO 2".
       if (!W.rangeWord.includes(word)) return false;
@@ -2347,7 +2352,27 @@ const rulesOf = (W: ScanWords) => {
     return Object.fromEntries(filled.map(marked)) as Record<LabelField, Answer>;
   }
 
+  /** What each row of a look is to directions, for the votes that put them together (`voteRows.ts`). */
+  const directionsRows = (matchName: LabelLists["matchName"]): RowRules => {
+    const isName = isNameLine(matchName);
+    return {
+      kindOf(text) {
+        const at = directionsStart(text);
+        const starts = at >= 0 && !NOT_A_DOSE.test(text.slice(at)) && !HOLDS_FIRST.test(text);
+        const head = headOf(starts ? text.slice(at) : text, isName);
+        if (typeof head === "string") return head;
+        // Another field's row, but for a short word before it: "MY QTY: 45".
+        if (!head.whole && words(head.text).every((word) => word.length < 3)) return "stop";
+        return starts && at === 0 ? "start" : "more";
+      },
+      isPlain: (word) => DIRECTIONS_WORDS.has(foldSearchText(word)),
+      needsMore,
+      saysDose: (text) => SAYS_DOSE.test(text),
+    };
+  };
+
   return {
+    directionsRows,
     knowsLabelWord,
     saysStrength,
     asStrength,

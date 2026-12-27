@@ -232,6 +232,8 @@ export const en: ScanWords = {
   someSpans: ["few", "several", "many", "all"],
   times: ["times"],
   every: ["every"],
+  beforeWay: ["by"],
+  neverAWay: ["daily", "nightly", "once", "twice", "every"],
   everyBeforeRange: ["every"],
   rangeWord: ["to", "or"],
   upTo: ["up"],

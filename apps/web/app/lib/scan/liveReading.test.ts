@@ -557,6 +557,23 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...apart, [NAME, TAKE, DAILY]).doubt ?? []).not.toContain("directions");
   });
 
+  it("mends directions an early look misread and read sure, once more looks read them right", () => {
+    const early = times(2, [NAME, ["TAKE 1 TABLET BY NIGHTLY", 1] as [string, number]]);
+    const later = times(9, [NAME, ["TAKE 1 TABLET BY MOUTH TWICE DAILY", 1] as [string, number]]);
+    expect(read(...early).doubt).toContain("directions");
+    const mended = read(...early, ...later);
+    expect(mended.values.directions).toBe("TAKE 1 TABLET BY MOUTH TWICE DAILY");
+    expect(mended.doubt ?? []).not.toContain("directions");
+  });
+
+  it("asks about directions while looks disagree on how many", () => {
+    const [one, two] = ["1", "2"].map((n) => [
+      NAME,
+      [`TAKE ${n} TABLET BY MOUTH TWICE DAILY`, 1] as [string, number],
+    ]);
+    expect(read(...times(4, one!), ...times(4, two!)).doubt).toContain("directions");
+  });
+
   it("asks about a pharmacy most views read otherwise, and one a single view read", () => {
     // The rows about the shop's say it reaches no edge of view: a wider one, and three that start where it does.
     const shop = (name: string): [string, number][] => [

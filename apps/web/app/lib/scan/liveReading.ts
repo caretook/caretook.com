@@ -24,6 +24,7 @@ import {
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
+  rowVotes,
   scanTokens,
   settle,
   settledReading,
@@ -33,7 +34,7 @@ import { mayBeOne, oneRecord } from "./oneRecord";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
-  Partial<Pick<ScanTarget<Key>, "fields">>;
+  Partial<Pick<ScanTarget<Key>, "fields" | "byVotes">>;
 
 /** One scan so far, in memory only: what the camera saw over time, and the fields it settled on. */
 export type LiveReading<Key extends string> = {
@@ -95,7 +96,7 @@ export function liveReading<Key extends string>(
   };
   /** The filled fields, with a "?" on what too few views read (`ScanField.views`) and on what may be another record's. */
   const asked = (fields: readonly ScanField<Key>[]): Reading<Key> => {
-    const reading = record.ask(withKept(fields, filledReading(filled)));
+    const reading = record.ask(withVoted(withKept(fields, filledReading(filled))));
     const few = fields.flatMap(({ key, views: needs }) => {
       const value = reading.values[key];
       if (!needs || value === undefined) return [];
@@ -190,6 +191,26 @@ export function liveReading<Key extends string>(
       }
     }
   };
+  /** Every look's votes on the rows of the field a target puts together by them (`ScanTarget.byVotes`), and its last. */
+  const votes = rowVotes();
+  let voted: ReturnType<NonNullable<ScanTarget<Key>["byVotes"]>> = null;
+  const withVoted = (read: Reading<Key>): Reading<Key> => {
+    if (!voted) return read;
+    const { key, doubt, cut, open } = voted;
+    // Its rows were never in view together: the gathered text joined them, and no single view bears that out.
+    const gatheredMore =
+      open && ` ${wordsOf(read.values[key] ?? "")} `.startsWith(` ${wordsOf(voted.value)} `);
+    const value = gatheredMore ? read.values[key]! : voted.value;
+    const others = (keys: readonly Key[] = []) => keys.filter((other) => other !== key);
+    const asks = [...others(read.doubt), ...(doubt ? [key] : [])];
+    const cuts = [...others(read.cut), ...(doubt && cut ? [key] : [])];
+    return {
+      ...read,
+      values: { ...read.values, [key]: value },
+      doubt: asks.length ? asks : undefined,
+      cut: cuts.length ? cuts : undefined,
+    };
+  };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -223,6 +244,10 @@ export function liveReading<Key extends string>(
       }
       const all = text();
       const read = target.read(all);
+      if (fillFirst && target.byVotes) {
+        for (const lines of views) votes.add(lines);
+        voted = target.byVotes(votes);
+      }
       if (fillFirst) countKept(target);
       views = views.slice(-1);
       seenSince = false;
@@ -232,7 +257,7 @@ export function liveReading<Key extends string>(
         filled = fill(filled, read, marks);
         clearOfEdge(all.lines, read);
         const inViewNow = views.at(-1) ?? [];
-        record.follow(fields, inViewNow, withKept(fields, filledReading(filled)), at, () =>
+        record.follow(fields, inViewNow, withVoted(withKept(fields, filledReading(filled))), at, () =>
           readAlone(target, inViewNow),
         );
         if (inViewNow.length && fields.some(({ views: needs }) => needs)) {
