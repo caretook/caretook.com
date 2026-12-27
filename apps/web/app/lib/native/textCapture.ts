@@ -268,8 +268,11 @@ export async function holdCapture(held: boolean): Promise<void> {
   }
 }
 
-/** How long a still may take. The phone's own stages each end sooner (TextCapture.swift), so this is the last guard. */
-export const STILL_LIMIT_MS = 8000;
+/**
+ * How long a still may take. The phone's own stages end sooner, all of them together (TextCapture.swift, about 13
+ * seconds at the very worst), so this is the last guard: said earlier, the next tap would be refused.
+ */
+export const STILL_LIMIT_MS = 15_000;
 
 const jpegOf = (data: string) =>
   new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });

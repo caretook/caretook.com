@@ -4,17 +4,17 @@ import { useEffect, useState } from "react";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { setLight, watchLight } from "~/lib/native/textCapture";
-import { LIGHT_HINT_MS } from "~/lib/scan/scanLight";
+import { chooseLight, LIGHT_HINT_MS, lightChoice } from "~/lib/scan/scanLight";
 
 /**
  * TRY ONLY: the phone's own light. It comes on by itself once the camera runs (`LIGHT_AT_OPEN`), and the phone says
- * when it did, or when it went out. The first time, a line beside the button says when to turn it off, for a few
- * seconds or until the button is used. `onSay`: the person turned it on or off.
+ * when it did, or when it went out. Until the person has made their own choice, a line beside the button says when
+ * to turn it off, for a few seconds or until the button is used. Their choice is kept (`chooseLight`).
  */
-export function ScanLight({ onSay }: { onSay: (on: boolean) => void }) {
+export function ScanLight() {
   const t = useText(scanText);
   const [on, setOn] = useState(false);
-  const [hint, setHint] = useState<"due" | "shown" | "gone">("due");
+  const [hint, setHint] = useState<"due" | "shown" | "gone">(() => (lightChoice() === null ? "due" : "gone"));
   useEffect(
     () =>
       watchLight((lit) => {
@@ -39,7 +39,7 @@ export function ScanLight({ onSay }: { onSay: (on: boolean) => void }) {
         data-scan-light=""
         onClick={() => {
           setHint("gone");
-          onSay(!on);
+          chooseLight(!on);
           void setLight(!on).then(setOn);
         }}
       />

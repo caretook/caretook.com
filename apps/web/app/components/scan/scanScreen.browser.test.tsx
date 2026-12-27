@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { lightChoice } from "../../lib/scan/scanLight";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -128,6 +129,7 @@ const show = () => {
 const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
 beforeEach(() => {
   capture.reset();
+  localStorage.removeItem("caretook:scan-light");
   forgetNotice();
   onTestFinished(forgetNotice);
 });
@@ -594,7 +596,17 @@ describe("the cue to turn it on", () => {
     await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
     await button("Light").click();
     await expect.poll(() => capture.light).toBe(true);
-    expect([capture.starts, hint()]).toEqual([2, null]);
+    expect([capture.starts, hint(), lightChoice()]).toEqual([2, null, true]);
+  });
+
+  test("the person's own choice of the light is kept for the next opening: off, it opens dark with no hint", async () => {
+    localStorage.setItem("caretook:scan-light", "off");
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.light).toBe(false);
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
   });
 
   // The scanner's own still hangs over a lit screen and takes the scan with it: never asked where one may be in
@@ -952,6 +964,22 @@ describe("a whole page", () => {
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
     expect(capture.photos).toBe(2);
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a photo that fails and leaves no camera: the screen says the camera stopped, and Start over brings it back", async () => {
+    const { take } = await ready();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
+    capture.photoFails = true;
+    await take().click();
+    await expect
+      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
+      .toContain(scanText.text.display.noPhoto);
+    capture.end("failed");
+    await expect.poll(alert).toContain("The camera stopped.");
+    await button("Start over").click();
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(alert).toBeUndefined();
   });
 
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
