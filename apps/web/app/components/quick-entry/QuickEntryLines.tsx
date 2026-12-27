@@ -8,6 +8,7 @@ import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
+import { deviceKindSaid } from "@caretook/data/domain";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -45,7 +46,8 @@ import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
-import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
+import { ofDevice } from "~/lib/scan/devicePhoto";
+import { hasText, pastedStill, readingsOf, readStill, type Still, stillFrom } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
 import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
@@ -76,7 +78,7 @@ import { labReader } from "~/lib/timeline/labScan";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { ReadAsMenu } from "~/components/scan/ReadAsMenu";
-import { lineDoubt, lineIcon, QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
+import { lineDoubt, lineFailed, lineLead, QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
@@ -97,6 +99,8 @@ type Checking = { id: number } & (
 );
 /** One step of a walk: every device reading together, or one line. */
 type Step = "devices" | number;
+/** A photo from the scanner still being read behind its camera. */
+const stillRead = (one: WaitingScan) => !!one.shot && !!one.given && !one.removed;
 /** Several checked in a row ("Check all"): the steps, and which one is up. */
 type Walk = { steps: readonly Step[]; at: number };
 
@@ -216,20 +220,27 @@ function Lines({
   ].sort((a, b) => b.at - a.at);
   /**
    * What "Check all" walks: all the devices' readings first, as one step, then each line that opens, from the
-   * top of the list (the newest) down. As the lines stand this moment: a handler may have just kept one.
+   * top of the list (the newest) down. As the lines stand this moment: a handler may have just kept one. A photo
+   * still being read comes last, so it holds up nothing that is read.
    */
-  const stepsNow = (): Step[] => [
-    ...(door.count > 0 ? (["devices"] as const) : []),
-    ...scansNow()
-      .filter((one) => one.groupId === group.id && one.userId === userId && opens(one))
-      .reverse()
-      .map((one) => one.id),
-  ];
+  const stepsNow = (): Step[] => {
+    const mine = scansNow()
+      .filter((one) => one.groupId === group.id && one.userId === userId)
+      .reverse();
+    return [
+      ...(door.count > 0 ? (["devices"] as const) : []),
+      ...[...mine.filter(opens), ...mine.filter(stillRead)].map((one) => one.id),
+    ];
+  };
   /** How many rows wait: a device's photo is a row as a line is. */
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
   const [walk, setWalk] = useState<Walk | null>(null);
+  /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
+  const [awaited, setAwaited] = useState<Walk | null>(null);
+  /** The scanner's photos that turned out a device's: its photos' check is their step. */
+  const [turned] = useState(() => new Set<number>());
   /** The lines at work, each till its own work ends (B-3728), and one that couldn't be: said on it. */
   const [busy, setBusy] = useState<readonly number[]>([]);
   const [atWork] = useState(() => new Set<number>());
@@ -240,11 +251,43 @@ function Lines({
   // Android's notice comes before Google's reader does, which every file there goes through.
   const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const asksNotice =
-    noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given) : [];
+    noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given && !one.shot) : [];
 
-  const read = async (id: number, given: Given) => {
+  /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const reading = useRef(new Set<number>());
+  /** Whether a photo's words are a device's. A reader's fault says no: its words are kept, as anything's are. */
+  const isDevice = (still: Still) => {
+    try {
+      return ofDevice(still, all);
+    } catch (error) {
+      console.error("Couldn't tell a device's photo in Jot", error);
+      return false;
+    }
+  };
+  const read = async ({ id, given, shot, at }: WaitingScan & { given: Given }) => {
+    // Jot closed on a scanner's photo: its line waits as it was given, and is read when Jot is back.
+    if (shot && !here.current) return;
     const still = "text" in given ? pastedStill(given.text) : await stillFrom(given.file, canScan === true);
+    if (shot && !here.current) return;
+    // Taken away meanwhile: nothing more is made of it.
+    if (!scansNow().some((one) => one.id === id)) return;
     if (!("text" in still)) return refuseScan(id, still);
+    // A photo nothing here places is a device's, where this phone reads those: its row goes on as that photo's.
+    if (shot && "file" in given && displayKinds.length > 0 && isDevice(still)) {
+      // The x took it away meanwhile: its row stands with its Undo, which has it read again.
+      if (scansNow().some((one) => one.id === id && one.removed)) return void reading.current.delete(id);
+      turned.add(id);
+      // Handed on before its line goes: Jot's list stands only while something waits in it.
+      door.onPhoto(given.file, deviceKindSaid(still.text), at);
+      return endScan(id);
+    }
     if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
     try {
       keepScan(id, await readStill(still, all));
@@ -254,15 +297,24 @@ function Lines({
       keepScan(id, { text: still.text.lines.map((one) => one.text).join("\n"), readings: [], still });
     }
   };
-  const reading = useRef(new Set<number>());
+  /** The scanner's photos are read in turn: several whole photos at once are more than a phone holds. */
+  const inTurn = useRef(Promise.resolve());
   const ready = passRows !== NOT_YET && !loading && canScan !== null;
   useEffect(() => {
     if (!ready) return;
-    for (const { id, given } of oldestFirst) {
-      if (!given || reading.current.has(id)) continue;
-      if ("file" in given && noticeDue && canScan) continue;
+    for (const line of oldestFirst) {
+      const { id, given, shot, removed } = line;
+      if (!given || reading.current.has(id) || (shot && removed)) continue;
+      if ("file" in given && !shot && noticeDue && canScan) continue;
       reading.current.add(id);
-      void read(id, given);
+      const start = () => read({ ...line, given });
+      if (shot)
+        // One that fails says so on its row, and the next is read all the same.
+        inTurn.current = inTurn.current.then(start).catch((error: unknown) => {
+          console.error("Couldn't read a scanner's photo in Jot", error);
+          refuseScan(id, { kind: "unreadable" });
+        });
+      else void start();
     }
   });
   // Said once each is read; a line there as Jot opens is not news.
@@ -378,6 +430,7 @@ function Lines({
 
   /** Opens a line's check, its rows weighed against what the group has at this moment. */
   const check = (line: WaitingScan, on: Walk | null) => {
+    setAwaited(null);
     const match = toCheck(line);
     if (!match) {
       // Words no reader takes have a step all the same: to read them, read them another way, or add them.
@@ -425,6 +478,7 @@ function Lines({
     });
   };
   const leave = () => {
+    setAwaited(null);
     setChecking(null);
     setWalk(null);
     // Asked for by a form's scanner (`askCheck`): left, Jot closes and the scanner is back.
@@ -451,21 +505,48 @@ function Lines({
     const rest = on.at + 1 < on.steps.length;
     const onward = (): void => go({ ...on, at: on.at + 1 });
     setChecking(null);
+    setAwaited(null);
     if (step === undefined) return leave();
-    if (step === "devices") {
+    if (step === "devices" || turned.has(step)) {
+      // A photo that became a device's while the devices' check was up was a card there: saved with the rest, it
+      // has no check of its own left to open.
+      if (door.left() === 0) return onward();
       setWalk(on);
       return door.onCheck({
         step: on.steps.length > 1 ? { at: on.at + 1, of: on.steps.length } : undefined,
         onNext: onward,
-        onSkip: rest ? onward : undefined,
+        onSkip: rest
+          ? () => {
+              // Skipped, every photo in that check was: none of them opens it again.
+              turned.clear();
+              onward();
+            }
+          : undefined,
         onCancel: leave,
       });
     }
     // As it stands now: a step before it may have changed it, or taken it away.
     const line = scansNow().find((one) => one.id === step);
+    if (line && stillRead(line)) {
+      setWalk(null);
+      return setAwaited(on);
+    }
     if (!line || !opens(line)) return onward();
     void check(line, on);
   };
+  const goOn = useEffectEvent(() => {
+    if (!awaited) return;
+    // Never over something the person has opened since, or is typing: the row waits then as any other.
+    const at = document.activeElement;
+    const typing = (at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && !!at.value;
+    if (checking || door.checking || camera || typing) return setAwaited(null);
+    go(awaited);
+  });
+  const waitsFor = awaited?.steps[awaited.at];
+  const isRead = waitsFor !== undefined && !lines.some((one) => one.id === waitsFor && stillRead(one));
+  useEffect(() => {
+    if (isRead) queueMicrotask(goOn);
+  }, [isRead]);
   /** This one is saved or skipped: the walk's next opens, or Jot is back. */
   const next = () => (walk ? go({ ...walk, at: walk.at + 1 }) : leave());
   /** Everything that waits, walked from the first: the scanner's Done, and "Check all". */
@@ -542,14 +623,22 @@ function Lines({
   /** A line as the scanner's list draws it: the same row, the same tap, the same x. */
   const keptOf = (one: WaitingScan): ScanKept => ({
     id: one.id,
-    icon: lineIcon(one.as),
+    icon: lineLead(one),
     name: words(one).title,
     under: words(one).under,
-    says: t(`another.kept.${one.as}`),
+    says: one.refused
+      ? t("display.notRead")
+      : one.found
+        ? t(`another.kept.${one.as}`)
+        : t("another.kept.photo"),
+    failed: lineFailed(one),
     doubt: lineDoubt(one),
     busy: busy.includes(one.id),
-    onOpen: () => void check(one, null),
-    remove: { label: t("jot.remove", { name: words(one).title }), onPress: () => removeScan(one.id, true) },
+    onOpen: one.found ? () => void check(one, null) : undefined,
+    remove: {
+      label: one.found ? t("jot.remove", { name: words(one).title }) : t("jot.removeThis"),
+      onPress: () => (one.refused ? endScan(one.id) : removeScan(one.id, true)),
+    },
     ...(one.removed && {
       gone: { said: t("jot.removed", { name: words(one).title }), onUndo: () => removeScan(one.id, false) },
     }),
@@ -604,7 +693,11 @@ function Lines({
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>
-              device ? [deviceKept(device)] : line && line.found && !line.added ? [keptOf(line)] : [],
+              device
+                ? [deviceKept(device)]
+                : line && (line.found || line.shot) && !line.added
+                  ? [keptOf(line)]
+                  : [],
             ),
             // Done: the scanner closes on one walk through everything that waits (the devices' readings first).
             onAll: () => {
@@ -619,7 +712,11 @@ function Lines({
                 onChange={(as) => void readAs(newest, as as ReadAs)}
               />
             ),
-            onRetake: () => newest && endScan(newest.id),
+            // A photo is a row at once and read here, behind the camera: the next can be taken (B-4041).
+            onPhoto: (picture, taken) => {
+              setAwaited(null);
+              startScan(group.id, userId, { file: picture }, { shot: taken ? "taken" : "chosen" });
+            },
             onDone: (found) => {
               // The next one's line first: the camera's screen never finds itself without one.
               startScan(group.id, userId);

@@ -28,9 +28,11 @@ export type QueuedDisplay = {
 );
 
 export type DisplayQueue = {
-  /** Takes a photo in and starts its reading; answers its id at once. */
-  /** `seen`: the device the words round its screen named, which saves asking the model which it is. */
-  add: (picture: Blob, known?: DisplayKind, seen?: DisplayKind | null) => number;
+  /**
+   * Takes a photo in and starts its reading; answers its id at once. `seen`: the device the words round its screen
+   * named, which saves asking the model which it is. `at`: when it was taken, if not now.
+   */
+  add: (picture: Blob, known?: DisplayKind, seen?: DisplayKind | null, at?: number) => number;
   items: () => readonly QueuedDisplay[];
   /** Whether any photo is still being read. */
   reading: () => boolean;
@@ -88,9 +90,9 @@ export function displayQueue({
       () => settle(id, { failed: true }, known),
     );
   return {
-    add(picture, known, seen) {
+    add(picture, known, seen, at = now()) {
       const id = next++;
-      set([...list, { id, picture, takenAt: now(), state: "reading" }]);
+      set([...list, { id, picture, takenAt: at, state: "reading" }]);
       start(id, picture, known, seen);
       return id;
     },

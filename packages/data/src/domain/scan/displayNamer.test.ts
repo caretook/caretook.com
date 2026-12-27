@@ -220,6 +220,19 @@ describe("a cuff's screen that shows more than one reading", () => {
     ]);
   });
 
+  it("marks them too beside an older reading written on one line with a slash, which no date can be (B-4180)", () => {
+    const pair = "135/85\n128\n82\n67";
+    expect(nameDisplay("cuff", [pair, pair])).toEqual({
+      values: { systolic: 128, diastolic: 82, heartRate: 67 },
+      look: ["systolic", "diastolic", "heartRate"],
+    });
+    // A day and a month, with a year or none, are no pair of pressures.
+    for (const date of ["11/24", "24/11", "12/26/2026", "2026/12/26", "85/135"]) {
+      const dated = `128\n82\n67\n${date}`;
+      expect(nameDisplay("cuff", [dated, dated]).look).toEqual([]);
+    }
+  });
+
   it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
     expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72"]).look).toEqual([]);
     const digits = "1\n2\n0\n8\n0\n7\n2";

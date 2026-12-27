@@ -1,4 +1,5 @@
 import type { DisplayKind } from "@caretook/data/domain";
+import type * as devicePhoto from "~/lib/scan/devicePhoto";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
@@ -36,7 +37,19 @@ const phone = vi.hoisted(() => ({
   seen: [] as unknown[],
   /** Why this phone reads no device, where it says. */
   missing: null as "unsupported" | "notReady" | null,
+  /** The rule whether a photo is a device's fails. */
+  faulty: false,
 }));
+vi.mock("~/lib/scan/devicePhoto", async (original) => {
+  const real = await original<typeof devicePhoto>();
+  return {
+    ...real,
+    ofDevice: (...of: Parameters<typeof real.ofDevice>) => {
+      if (phone.faulty) throw new Error("A made-up fault");
+      return real.ofDevice(...of);
+    },
+  };
+});
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayKinds: () => phone.kinds,
@@ -82,8 +95,12 @@ const photoOf = async (...lines: string[]) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
-/** A photo with no words in it. */
-const wordless = () => photoOf();
+/** A photo with no words in it, which goes on to the device's reader once its words were looked for. */
+const wordless = async () => {
+  const before = phone.reads.length;
+  await photoOf();
+  await expect.poll(() => phone.reads.length).toBe(before + 1);
+};
 /** What a cuff prints round its screen, and things lying behind it. Made up. */
 const CUFF = ["SYSTOLIC mmHg", "DIASTOLIC mmHg", "PULSE /min", "START STOP", "MEMORY"];
 const BEHIND = [
@@ -118,6 +135,7 @@ beforeEach(() => {
   phone.reads = [];
   phone.seen = [];
   phone.missing = null;
+  phone.faulty = false;
 });
 
 test("a device's photo on Jot's scanner is a row there and, the scanner closed, in Jot's list; its tap opens the check and one Save saves it", async () => {
@@ -187,7 +205,8 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
   await photoOf(...list.lines.map(({ text }) => text));
-  await found(() => document.querySelector("[data-scan-taken]"));
+  // The list is a row at once, beside the device's, and is read behind the camera.
+  await expect.poll(() => document.querySelectorAll(`${SCANNER} [data-scan-kept]`).length).toBe(2);
   // Done walks what waits: the devices' readings first, as one step. Skip keeps them.
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
@@ -212,6 +231,84 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   await expect.poll(lines).toEqual(["medicationList"]);
 });
 
+/** Photos' words wait to be read until what this gives back is called. */
+const slowWords = () => {
+  let go = () => {};
+  capture.readWait = new Promise((done) => (go = done));
+  return () => go();
+};
+const rowsIn = (within: string) => document.querySelectorAll(`${within} [data-scan-item]`).length;
+const quickDone = async () =>
+  userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-quick-done]"))));
+
+test("a device's photo still read when Jot closes waits, and is a device's row once Jot is back", async () => {
+  await open(BOTH);
+  const go = slowWords();
+  await photoOf();
+  await expect.poll(() => rowsIn(SCANNER)).toBe(1);
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
+  await quickDone();
+  await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
+  go();
+  // Read with Jot closed, it goes to no list that is gone: it still waits.
+  await expect.element(page.getByRole("button", { name: "Jot, 1 waiting", exact: true })).toBeVisible();
+  expect(phone.reads).toHaveLength(0);
+  await page.getByRole("button", { name: "Jot, 1 waiting", exact: true }).click();
+  await expect.poll(() => phone.reads.length).toBe(1);
+  await expect.poll(lines).toEqual(["device"]);
+});
+
+test("two photos still read at Done become devices: their one check saves both, and no empty check follows", async () => {
+  const device = await open(BOTH);
+  const go = slowWords();
+  await photoOf();
+  await expect.poll(() => rowsIn(SCANNER)).toBe(1);
+  await photoOf();
+  await expect.poll(() => rowsIn(SCANNER)).toBe(2);
+  await userEvent.click(inScan("Done"));
+  go();
+  await expect.poll(() => phone.reads.length).toBe(2);
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  phone.reads[1]!(cuff({ systolic: 118, diastolic: 76, heartRate: 64 }));
+  await expect.poll(() => document.querySelectorAll('[data-scan-card="read"]').length).toBe(2);
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect.poll(async () => (await vitals(device)).length).toBe(2);
+  await expect.poll(review).toBeNull();
+  await expect.poll(lines).toEqual([]);
+});
+
+test("a photo taken away while still read keeps its Undo when it turns out a device's, and Undo has it read", async () => {
+  await open(BOTH);
+  const go = slowWords();
+  await photoOf();
+  await expect.poll(() => rowsIn(SCANNER)).toBe(1);
+  await userEvent.click(inScan("Remove"));
+  await expect.element(inScan("Undo")).toBeVisible();
+  go();
+  // The photo after it is read, so this one's words were too; its row still offers its Undo.
+  await photoOf();
+  await expect.poll(() => phone.reads.length).toBe(1);
+  await userEvent.click(inScan("Undo"));
+  await expect.poll(() => phone.reads.length).toBe(2);
+  await expect.poll(() => taken(SCANNER)).toBe(2);
+});
+
+test("a fault in telling a device's photo keeps its words, and the next photo is read all the same", async () => {
+  await open(BOTH);
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  phone.faulty = true;
+  await photoOf("Kitchen calendar", "Tuesday market");
+  await expect.poll(() => said.mock.calls.length).toBe(1);
+  phone.faulty = false;
+  await wordless();
+  await expect.poll(() => rowsIn(SCANNER)).toBe(2);
+  await userEvent.click(inScan("Done"));
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect.poll(lines).toEqual(["device", "note"]);
+  said.mockRestore();
+});
+
 test("a phone that reads no device says why in the opening screen, last of the kinds, and still reads the rest (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
@@ -232,17 +329,18 @@ test("a phone that reads no device: a photo with no words is said to have none, 
   await open([]);
   // Where saying why helps no one (the website, Android, a switch off), no device is named at all.
   expect(document.querySelector('[data-scan-guide-kind="device"]')).toBeNull();
-  await wordless();
+  await photoOf();
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);
-  expect(document.querySelector("[data-display-photo]")).toBeNull();
+  // The photo's row says why, and is no device's.
+  expect(document.querySelector("[data-quick-device]")).toBeNull();
 });
 
 test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
   await open(BOTH);
   await photoOf(...CUFF, ...BEHIND);
-  await expect.poll(() => taken(SCANNER)).toBe(1);
-  expect(phone.reads).toHaveLength(1);
+  await expect.poll(() => phone.reads.length).toBe(1);
+  expect(taken(SCANNER)).toBe(1);
   // Nothing was kept of it as words, the camera runs on, and its picture is not held.
   expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
   await expect.poll(() => capture.running && !capture.held).toBe(true);
