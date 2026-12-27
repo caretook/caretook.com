@@ -20,6 +20,12 @@ describe("KIND_META's colours", () => {
     expect(KIND_META.dose.look).not.toBe(KIND_META.medicationChange.look);
   });
 
+  test("no two kinds share an icon, or an accent in one look", () => {
+    const metas = Object.values(KIND_META);
+    expect(new Set(metas.map((meta) => meta.Icon)).size).toBe(metas.length);
+    expect(new Set(metas.map((meta) => `${meta.accent} ${meta.look}`)).size).toBe(metas.length);
+  });
+
   test("a note is neutral and quick entry's to-do is soft orange", () => {
     expect(KIND_META.note.accent).toBe("neutral");
     expect(TODO_CHIP).toEqual({ accent: "orange", look: "soft" });
