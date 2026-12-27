@@ -3,7 +3,7 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
 import { isContactKind, isPlaceContact } from "@caretook/data/domain";
 import { labelWords, providerParts, scan } from "@caretook/data/i18n";
@@ -23,15 +23,21 @@ import { getSync } from "~/lib/sync";
 const KINDS: readonly ContactKind[] = ["clinician", "person", "practice", "pharmacy", "lab", "place"];
 
 /** A scanned page's contacts as the review takes them. */
-export type ListedContacts = { found: ScanRow<ContactField>[]; pages?: PagesRead };
+export type ListedContacts = {
+  found: ScanRow<ContactField>[];
+  pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
+};
 
 /** A scanned page's rows, fitted to their fields. */
 export const listedContacts = (
   found: readonly ScanRow[],
-  pages?: ListedContacts["pages"],
+  { pages, pictures }: Pick<ListedContacts, "pages" | "pictures"> = {},
 ): ListedContacts => ({
   found: fitContacts(found as ScanRow<ContactField>[]),
   pages,
+  pictures,
 });
 
 /**

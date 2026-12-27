@@ -236,6 +236,18 @@ export const scan = defineNamespace("scan", {
     // A value not read surely, asked with a tap: how many are open (beside the title), the caption of the row cut
     // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
     toCheck: "{{count}} to check",
+    // A page's row asked about whole, and one the person says not to add; what Save leaves unsaid; and the rows
+    // nothing is asked of, in one line that opens.
+    addThis: "Add this?",
+    addYes: "Yes, add it",
+    leaveItOut: "Leave it out",
+    leftOut: "Left out",
+    notAnswered_one: "{{count}} not answered: left out",
+    notAnswered_other: "{{count}} not answered: left out",
+    clearly_one: "{{count}} read clearly",
+    clearly_other: "{{count}} read clearly",
+    showAll: "Show all",
+    showLess: "Show less",
     cut: "Cut from your photo",
     quoted: "“{{text}}”",
     other: "Other",
@@ -392,9 +404,6 @@ export const scan = defineNamespace("scan", {
     noDay: "No date",
     count_one: "{{count}} result",
     count_other: "{{count}} results",
-    ask: "Read as “{{value}}”. Is that right?",
-    askLikely: "Read as “{{value}}”. Is it {{likely}}?",
-    askRead: "Read as “{{value}}”.",
     leadPickDay_one: "It doesn't say clearly when the sample was taken. Pick the day this result is from.",
     leadPickDay_other:
       "It doesn't say clearly when the sample was taken. Pick the day these results are from.",
@@ -407,7 +416,6 @@ export const scan = defineNamespace("scan", {
     askSaidDay: "It says “{{value}}”. Taken that day?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
-    askWhich: "Read as “{{value}}”. Which number is it?",
     // Asked of one value of a result not read surely, over its printed line; under a box that may stay empty.
     asks: {
       name: "Which test is it?",
@@ -423,7 +431,6 @@ export const scan = defineNamespace("scan", {
     askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
-    yes: "Yes, {{value}}",
     here_one: "{{count}} is already here",
     here_other: "{{count}} are already here",
     save_one: "Add {{count}} result",

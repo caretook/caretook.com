@@ -370,17 +370,20 @@ describe("the review of a scanned page", () => {
       .toEqual([...names, "Lima"]);
   });
 
-  test("rows their page holds unticked are counted at the foot, each till it is ticked; one unticked by hand is not", async () => {
+  test("rows their page holds unticked count as one look at the foot, till none waits; one unticked by hand doesn't", async () => {
     const held = ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "page" }));
     await open(undefined, held);
     const count = () => document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look");
-    await expect.poll(count).toBe("3");
+    await expect.poll(count).toBe("1");
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
-    await expect.poll(count).toBe("2");
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("ticked");
     // The person's own untick is their answer: it asks for no look again.
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
     await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
-    expect(count()).toBe("2");
+    expect(count()).toBe("1");
+    for (const name of ["Hotel", "India"])
+      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+    await expect.poll(() => count() ?? null).toBeNull();
   });
 
   test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {

@@ -28,10 +28,10 @@ export default function ContactScan({
   const said = useText(scan);
   const [listed, setListed] = useState<ListedContacts | null>(null);
   const door = useScanDoor<"contacts">({
-    onOne: ({ readings, pages }) => {
+    onOne: ({ readings, ...from }) => {
       const first = readings[0];
       if (first?.rows !== "many") return onCancel();
-      setListed(listedContacts(first.found, pages));
+      setListed(listedContacts(first.found, from));
     },
     onMany: onCancel,
     onCancel,

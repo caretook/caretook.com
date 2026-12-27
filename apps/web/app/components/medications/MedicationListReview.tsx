@@ -8,7 +8,7 @@ import type { ScannedUpdate } from "~/lib/medications/addScannedMedications";
 import type { ListedCurrent } from "~/lib/medications/listedUpdate";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import type { MedicationReaders } from "./useMedicationReaders";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
@@ -44,13 +44,15 @@ export type ListedMedications = {
   found: ScanRow<ListedField>[];
   current: Current[];
   pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
 };
 
 /** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
 export const listedMedications = async (
   groupId: string,
   found: readonly ScanRow[],
-  pages?: ListedMedications["pages"],
+  { pages, pictures }: Pick<ListedMedications, "pages" | "pictures"> = {},
 ): Promise<ListedMedications> => {
   const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
   return {
@@ -83,6 +85,7 @@ export const listedMedications = async (
       }),
     ),
     pages,
+    pictures,
   };
 };
 
