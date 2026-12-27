@@ -78,9 +78,10 @@ type Row = { digits: string; text: string; label: Label | null; fraction: boolea
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
 const TIME = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
+const CUT_OFF = /cut\s*off/i;
 const MEMORY = /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i;
 const LABELS: readonly (readonly [Label, RegExp])[] = [
-  ["cutoff", /cut\s*off/i],
+  ["cutoff", CUT_OFF],
   ["memory", MEMORY],
   ["systolic", /sys/i],
   ["diastolic", /dia/i],
@@ -181,42 +182,43 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
 }
 
 /**
- * Two numbers with a slash between that are a top and a bottom pressure ("135/85") and no day and month: a whole
- * reading on one line. `fits` is false for one outside the ranges a cuff's numbers must lie in ("65/38"): no date
- * either, so it is never dropped as one (B-4187). `rest` is the line without it.
+ * The pairs in an answer, wherever they stand, several on one line too: two numbers with a slash between that are a
+ * top and a bottom pressure ("135/85") and no day and month, a whole reading written in one. `fits` is false for one
+ * outside the ranges a cuff's numbers must lie in ("65/38"): no date either, so it is never dropped as one (B-4187).
  */
-const pairIn = (line: string) => {
-  const found = /(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/.exec(line);
-  const [top, bottom] = [whole(found?.[1]), whole(found?.[2])];
-  // Every month is 12 or under; a top pressure is always over the bottom one.
-  if (!found || !(top > bottom && bottom > 12)) return null;
-  return {
-    top,
-    bottom,
-    fits: inside(top, "systolic") && inside(bottom, "diastolic"),
-    rest: line.replace(found[0], " "),
-  };
-};
+const pairsIn = (answer: string) =>
+  answer.split(/\n+/).flatMap((line) =>
+    [...line.matchAll(/(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/g)].flatMap(([found, ...parts]) => {
+      const [top, bottom] = [whole(parts[0]), whole(parts[1])];
+      // Every month is 12 or under; a top pressure is always over the bottom one.
+      if (!(top > bottom && bottom > 12)) return [];
+      return [{ line, found, top, bottom, fits: inside(top, "systolic") && inside(bottom, "diastolic") }];
+    }),
+  );
 
 /**
  * A cuff's answer whose reading is one pair, with at most the pulse beside it (B-4186): the pair is the top and the
- * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). A pair outside
- * the ranges names nothing: the number beside it is not the top. Null for any other answer, a
- * memory's row among them.
+ * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). Nothing is
+ * named, the number beside it least of all, by a pair outside the ranges, by one whose own line says it wasn't
+ * read whole ("?", "cut off"), or where there are several: which is this reading's, nobody can say. Null for any
+ * other answer, a memory's pair among them.
  */
 function namePair(text: string): Named | null {
-  const lines = text.split(/\n+/);
-  const pairs = lines.map(pairIn);
-  const [pair, second] = pairs.filter((one) => one !== null);
-  if (!pair || second || MEMORY.test(pair.rest)) return null;
-  const beside = rowsOf(lines.map((line, at) => pairs[at]?.rest ?? line).join("\n")).filter(reads);
+  const [pair, second] = pairsIn(text);
+  if (!pair) return null;
+  const nothing: Named = { values: {}, several: [] };
+  if (second) return nothing;
+  const { line, found, top, bottom, fits: inRange } = pair;
+  if (MEMORY.test(line)) return null;
+  const partly = line.includes("?") || CUT_OFF.test(line);
+  const beside = rowsOf(text.replace(partly ? line : found, " ")).filter(reads);
   if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
-  if (!pair.fits) return { values: {}, several: [] };
+  if (!inRange || partly) return nothing;
   const pulse = whole(beside[0]?.fraction ? undefined : beside[0]?.digits);
   return {
     values: {
-      systolic: pair.top,
-      diastolic: pair.bottom,
+      systolic: top,
+      diastolic: bottom,
       ...(inside(pulse, "heartRate") ? { heartRate: pulse } : {}),
     },
     several: [],
@@ -232,7 +234,7 @@ function namePair(text: string): Named | null {
  * that were sure and wrong, and three whole ones that were right.
  */
 const isAccounted = (answer: string, kept: readonly Row[], values: Values) =>
-  !answer.split(/\n+/).some((line) => pairIn(line)) &&
+  !pairsIn(answer).length &&
   kept.map((row) => row.digits).join("").length === Object.values(values).join("").length;
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */

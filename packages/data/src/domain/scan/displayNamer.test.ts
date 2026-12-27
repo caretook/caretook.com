@@ -261,7 +261,16 @@ describe("a cuff's screen that shows more than one reading", () => {
         look: all,
       });
     // Two pairs: which is this reading's, nobody can say. A memory's pair is an older reading, not this one.
-    for (const text of ["135/85\n120/80", "M 135/85\n67"])
+    for (const text of [
+      "135/85\n120/80",
+      "135/85 120/80",
+      "135/85 120/80\n88",
+      "135/85\n120/80\n88",
+      "M 135/85\n67",
+    ])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // Its own line says it wasn't read whole: no value comes from it, nor from the number beside it.
+    for (const text of ["135/85 ?\n88", "135/85 cut off\n88", "cut off 135/85"])
       expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
     // Another device has no such pair.
     expect(nameDisplay("oximeter", ["135/85\n97\n64", "135/85\n97\n64"]).values).toEqual({
