@@ -102,7 +102,7 @@ export function MedicationCard({
         )}
         {/* The actions go under a name whose longest word has no room beside them: a word isn't broken for them. */}
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
-          <p className="flex max-w-full min-w-min flex-1 items-start justify-between gap-2">
+          <p className="flex w-min max-w-full min-w-0 flex-auto items-start justify-between gap-2">
             {removed ? (
               <span className={nameClass} data-medication-name>
                 {t("card.removed")}
