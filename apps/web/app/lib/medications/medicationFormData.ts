@@ -17,7 +17,9 @@ import {
   intervalWindowMinutes,
   isIntervalPassSlot,
   isIntervalTiming,
+  isPassSlot,
   MEDICATION_FORMS,
+  normalizeSchedule,
   passKeyOf,
 } from "@caretook/data/schema";
 import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
@@ -221,6 +223,30 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     conditionIds: [
       ...new Set(form.getAll(FIELD.conditionId).flatMap((v) => (typeof v === "string" && v ? [v] : []))),
     ],
+  };
+};
+
+/**
+ * The schedule the form holds now, for the words that say it: null while it isn't one yet (no hours typed, a
+ * time listed twice). A new med time reads as its clock time. `text` tells one from another, a new med time's
+ * name and what isn't finished included.
+ */
+export const postedSchedule = (form: FormData): { schedule: MedicationSchedule | null; text: string } => {
+  const { input, added } = medicationFromForm(form);
+  const made = new Map(added.passes?.map((pass) => [pass.id, pass]));
+  const schedule: MedicationSchedule =
+    input.schedule.type === "scheduled"
+      ? {
+          type: "scheduled",
+          slots: input.schedule.slots.map((slot) => {
+            const pass = isPassSlot(slot) ? made.get(slot.passId) : undefined;
+            return pass ? { time: pass.time, ...(slot.amount && { amount: slot.amount }) } : slot;
+          }),
+        }
+      : input.schedule;
+  return {
+    schedule: normalizeSchedule(schedule),
+    text: JSON.stringify([schedule, added.passes?.map((pass) => pass.name)]),
   };
 };
 

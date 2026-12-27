@@ -245,6 +245,7 @@ export function medicationTarget({
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
       const guessed: ScannedField[] = [];
+      const asking: ScannedField[] = [];
       let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(
@@ -255,13 +256,14 @@ export function medicationTarget({
         ),
       ) as [
         LabelField,
-        { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true },
+        { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true; asks?: true },
       ][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
+          if (answer.doubt && answer.asks) asking.push(key);
           if (answer.doubt && answer.guess) guessed.push(key);
           // Off the edge and in no other doubt: asked about, as a row cut there, and named as the edge's alone.
           if (answer.edge && !answer.doubt) {
@@ -327,12 +329,14 @@ export function medicationTarget({
       cut = cut.filter((key) => doubt.includes(key));
       const guesses = guessed.filter((key) => doubt.includes(key));
       edge = edge.filter((key) => doubt.includes(key));
+      const asks = asking.filter((key) => doubt.includes(key));
       return {
         values,
         unsure: [...unsure],
         ...(doubt.length && { doubt }),
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
+        ...(asks.length && { asks }),
         ...(edge.length && { edge }),
         // A box's own facts say it is sold over the counter: it is turned for no refills and no number.
         ...(isPackage({ lines }) &&

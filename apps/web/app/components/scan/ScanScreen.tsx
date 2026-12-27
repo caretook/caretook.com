@@ -39,6 +39,9 @@ import { DoubtMark } from "./ScannedMark";
 const WAY = "px-3";
 /** The three ends of a scan after another stay on one row at 320 px too. */
 const END = `${WAY} max-[22rem]:px-2.5`;
+/** So do a photo, a file and the paste icon, the photo's without its own icon there. */
+const WAY_OF_THREE = `${WAY} max-[22rem]:px-2`;
+const PHOTO_OF_THREE = `${WAY_OF_THREE} max-[22rem]:[&_svg]:hidden`;
 /**
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
@@ -930,7 +933,7 @@ function Screen<Kind extends string>({
                   icon={Camera}
                   variant={photoLeads ? "primary" : undefined}
                   data-scan-leads={photoLeads ? "" : undefined}
-                  className={WAY}
+                  className={pastes ? PHOTO_OF_THREE : WAY}
                   disabled={busy || shooting}
                   onClick={() => void shoot()}
                 >
@@ -938,7 +941,12 @@ function Screen<Kind extends string>({
                 </Button>
               )}
               {!pdfFirst && (
-                <Button icon={FileUp} className={WAY} disabled={busy} onClick={() => file.current?.click()}>
+                <Button
+                  icon={FileUp}
+                  className={pastes ? WAY_OF_THREE : WAY}
+                  disabled={busy}
+                  onClick={() => file.current?.click()}
+                >
                   {t("file")}
                 </Button>
               )}
