@@ -19,7 +19,15 @@ import { ALL_WORDS, any, SCAN_LANGUAGES, wordsFor } from "./words";
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
 /** `edge`: the value was read off the edge of view (`offEdge`): a mark of its own, which changes nothing else. */
-type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true };
+type Answer = {
+  value?: string;
+  unsure?: true;
+  doubt?: true;
+  cut?: true;
+  guess?: true;
+  edge?: true;
+  asks?: true;
+};
 
 type Found = { text: string; at: number; end: number };
 
@@ -35,6 +43,8 @@ type NamePart = {
   text: string;
   /** More of the name stands there than could be told. */
   cut: boolean;
+  /** A release left out of it that may be its own, or may be a doctor's title or the end of a person's name. */
+  loose: boolean;
 };
 
 export type LabelLists = {
@@ -1373,10 +1383,107 @@ const rulesOf = (W: ScanWords) => {
   const isNamePart = (word: string) => isRelease(word) || isSaltOrSpelledRelease(word);
 
   /**
+   * Where a row says "Dr" as a doctor's title, not as delayed release. Sure only by proof: a point, and then a
+   * word that may be a surname and is no plain one. `unsure`: "DR" or "Dr" with no point before such a word (a maker's
+   * name may follow the release), a plain word after a "Dr." ("Dr. May"), or nothing after it. Before a form's word it
+   * is the release.
+   */
+  const titleIn = (line: string): { at: number; unsure: boolean } | null => {
+    for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(?![\p{L}\p{N}])([\s.,:;-]*)([\p{L}'’]*)/giu)) {
+      const [said, gap = "", next = ""] = found;
+      const point = gap.includes(".");
+      const ends = !line.slice(found.index + said.length).trim();
+      const over = line.slice(0, found.index);
+      const amongCapitals = said.startsWith("Dr") && /\p{Lu}{3}/u.test(over) && !/\p{Ll}/u.test(over);
+      const word = foldSearchText(next);
+      if (next) {
+        const ofForm = !!formOf(word) || ofItsUse(word) || STANDARD.test(word);
+        if (ofForm && !point) continue;
+        // One letter is a doctor's initial, whatever word it is besides ("DR A PLACEHOLDER").
+        const plain =
+          word.length > 1 &&
+          (isNamePart(word) || DIRECTIONS_WORDS.has(word) || namesPeople(word) || OTHER_LINE.test(next));
+        // Ending its row such a word may be a surname still ("DR MAY").
+        if (plain && !point && !amongCapitals && !(ends && DIRECTIONS_WORDS.has(word))) continue;
+        return { at: found.index, unsure: ofForm || plain || !point };
+      }
+      if (!ends || !(point || amongCapitals)) continue;
+      return { at: found.index, unsure: true };
+    }
+    return null;
+  };
+  /**
+   * A phrase of Spanish directions, from its verb to the row's end or a full stop: "TOME 1 TABLETA POR ". An English
+   * verb leads to no Spanish article ("SPRAY LA").
+   */
+  const SPANISH = wordsFor(["es"]);
+  const FROM_VERB = new RegExp(`\\b${any(SPANISH.verbs)}\\b((?:[^.]|\\.(?=\\d))*)$`, "iu");
+  const PHRASE_WORDS = directionsWordsOf(ALL_WORDS);
+  const ofPhrase = (word: string) =>
+    /^\d/.test(word) || PHRASE_WORDS.has(word) || Object.hasOwn(ALL_WORDS.forms, word) || !!formOf(word);
+  const feminine = (word: string) => /..(?:a|cion|che|iel)$/.test(word);
+  /**
+   * What each "la" of a row may be besides the release: Spanish's article. `sure` only in a phrase of directions that
+   * began with its verb ("TOME 1 TABLETA POR LA BOCA"). Elsewhere it may be either: `after` a word like "por" it is
+   * read as the article, `before` a feminine word as the release, and the name is asked about both ways.
+   */
+  const articlesIn = (line: string) =>
+    [...line.matchAll(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])/giu)].flatMap(({ index }) => {
+      const over = line.slice(0, index);
+      const next = words(line.slice(index + 2))[0] ?? "";
+      const after = /^(?:por|en|bajo|sobre|con|de|a|toda)$/.test(words(over).at(-1) ?? "");
+      const before = feminine(next) && ofPhrase(next);
+      if (!after && !before) return [];
+      const phrase = FROM_VERB.exec(over)?.[1];
+      // Right after a strength it is the medicine's still; after "por" a strength is the dose's ("TOME 5 ML POR LA").
+      const sure =
+        phrase !== undefined && (after || strengthIn(phrase) === null) && words(phrase).every(ofPhrase);
+      return [{ index, is: sure ? ("sure" as const) : after ? ("after" as const) : ("before" as const) }];
+    });
+  /** The row with each "la" that is read as the article blanked, letter for letter. */
+  const withoutArticle = (line: string) =>
+    articlesIn(line)
+      .filter(({ is }) => is !== "before")
+      .reduce((text, { index }) => `${text.slice(0, index)}  ${text.slice(index + 2)}`, line);
+  /** Whether a "la" of the row may be the article or the release. */
+  const mayBeArticle = (line: string) => articlesIn(line).some(({ is }) => is !== "sure");
+  /**
+   * Whether a row has a "la" that isn't surely the article: a name read without it may have lost its release. On a row
+   * with no name or strength (`bare`) only one that follows the medicine's own words ("24 HORAS LA CAPSULA",
+   * "CLORHIDRATO LA CAPSULA") or stands before a form's English word, where no article does; never "AGITE BIEN LA
+   * SUSPENSION" or a place's.
+   */
+  const leavesLa = (row: string, bare: boolean) => {
+    const line = row.slice(0, titleIn(row)?.at);
+    const said = articlesIn(line);
+    return [...line.matchAll(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])(?!\W+\d{5}\b)/giu)].some(({ index }) => {
+      if (said.some((one) => one.index === index && one.is === "sure")) return false;
+      const last = words(line.slice(0, index)).at(-1);
+      const next = words(line.slice(index + 2))[0] ?? "";
+      return (
+        !bare ||
+        !last ||
+        /^(?:tablets?|capsules?|caplets?|softgels?)$/.test(next) ||
+        /^(?:\d+|h|horas?)$/.test(last) ||
+        !!formOf(last) ||
+        ofItsUse(last) ||
+        // A salt, in Spanish by its ending: "CLORHIDRATO", "CLORURO".
+        isNamePart(last) ||
+        /...(?:ato|uro)$/.test(last)
+      );
+    });
+  };
+  /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
+  const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^\d*(?:hr|hrs|hour|hours)$/.test(word);
+  const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
+
+  /**
    * What of a line may be the name: its words before the strength, but its form's, and the salt and release
    * printed after ("10 MEQ TABLET ER", "25 MG SUCCINATE"), which are still which medicine it is.
    */
-  const nameOn = (line: string, matchName: LabelLists["matchName"]): NamePart => {
+  const nameOn = (row: string, matchName: LabelLists["matchName"]): NamePart => {
+    const title = titleIn(row);
+    const line = withoutTitle(row);
     const found = strengthIn(line);
     const strength = found === "open" ? null : found;
     const plain = line.replace(NAME_LABEL, "");
@@ -1387,13 +1494,20 @@ const rulesOf = (W: ScanWords) => {
       : [];
     const strange = after.filter((word) => !isNamePart(word));
     // Among words that aren't a name's, a salt may be anything ("LOW SODIUM"), so the name can't be told.
-    const parts = strange.length ? after.filter(isRelease) : after;
+    // Past a word that is no name's, a release may be the end of a person's name ("JANE PARK ER").
+    const foreign = after.findIndex((word) => !isNamePart(word) && !ofItsUse(word));
+    const until = foreign < 0 ? after.length : foreign;
+    const parts = strange.length ? after.slice(0, until).filter(isRelease) : after;
+    const loose = !!title?.unsure || after.slice(until).some(isRelease);
     return {
       text: [...kept.map((word) => word.raw), ...parts.map((word) => word.toUpperCase())]
         .join(" ")
         .replace(/^[\s,;:-]+|[\s,;:-]+$/g, ""),
+      loose,
       cut:
-        strange.some((word) => matchName(word)) || (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
+        loose ||
+        strange.some((word) => matchName(word)) ||
+        (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
     };
   };
 
@@ -1426,7 +1540,11 @@ const rulesOf = (W: ScanWords) => {
       const more = nameOn(lines[next]!, matchName);
       const said = words(more.text).filter((word) => !formOf(word));
       // Another medicine's own line, unless this one's goes on.
-      if (!said.length || (!open && matchName(more.text))) break;
+      if (!said.length || (!open && matchName(more.text))) {
+        // A row of its strength that lost a release: maybe this name's.
+        if (!said.length && more.loose && strengthIn(lines[next]!)) cut = true;
+        break;
+      }
       if (!open && !said.every(isNamePart)) {
         const [first = "", second = ""] = words(lines[next]!);
         // A name's word among others, or words beside the strength this name lacks: a part misread.
@@ -1707,7 +1825,7 @@ const rulesOf = (W: ScanWords) => {
       .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
       .join(" ");
   /** A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name. */
-  const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
+  const lead = (line: string) => once(/^[^\d]*/.exec(withoutTitle(line).replace(NAME_LABEL, ""))![0].trim());
 
   /** The label's rows as the reader takes them (`printed`: each before another name was taken out), and its directions. */
   const labelRows = (seen: readonly ScanLine[], matchName: LabelLists["matchName"], fillFirst: boolean) => {
@@ -2161,6 +2279,63 @@ const rulesOf = (W: ScanWords) => {
         })
       );
     };
+    // A release is the name's own only on a row that says something else of the medicine too. Alone on its row it may
+    // be a doctor's title, Spanish's article or the end of a name the camera cut ("PARK" and "ER"): asked about.
+    const looseRelease = (name: string) => {
+      const releases = words(name).filter(isRelease);
+      // A row of the medicine's: its name, its strength, or only its form and such words.
+      const drugRow = (line: string) =>
+        isName(line) || (!!strengthIn(line) && (words(line).some(formOf) || !isPlaceRow(line, isName)));
+      // The row under the name, with more on it than the name goes on to: "ER TABLET EXAMPLOR LABS".
+      const opensWithRelease = (line: string) => {
+        const [one = "", two = ""] = words(withoutTitle(line)).filter(
+          (word) => !/^\d/.test(word) && !ofItsUse(word),
+        );
+        return (isRelease(one) && !!formOf(two)) || (!!formOf(one) && isRelease(two));
+      };
+      // Or a release anywhere on it, right beside a form's word or after how long it lasts: "FILM-COATED ER TABLET",
+      // "24 HR LA". Spanish's article stands by a form's word too, and has its own rule (`leavesLa`).
+      const releaseByForm = (line: string) => {
+        const said = words(withoutTitle(line));
+        return (
+          !isPlaceRow(line, isName) &&
+          said.some((word, at) => {
+            const [last = "", next = ""] = [said[at - 1], said[at + 1]];
+            return (
+              isRelease(word) && (ofItsUse(last) || (word !== "la" && (!!formOf(last) || !!formOf(next))))
+            );
+          })
+        );
+      };
+      const own = (line: string, release: string) =>
+        words(nameOn(line, matchName).text).some((word) => word === release) &&
+        !(release === "la" && mayBeArticle(line)) &&
+        !words(line).every(isRelease) &&
+        (drugRow(line) || words(line).every((word) => isNamePart(word) || !!formOf(word)));
+      // Read without a "LA" that a row of the medicine's may print as its release.
+      const lost =
+        !releases.includes("la") &&
+        rest.some((line) =>
+          isName(line)
+            ? leavesLa(line, false)
+            : strengthIn(line)
+              ? !isPlaceRow(line, isName) &&
+                (words(line).some(formOf) ? leavesLa(line, false) : mayBeArticle(line))
+              : words(line).some(formOf) && leavesLa(line, true),
+        );
+      if (lost) return true;
+      return releases.length
+        ? releases.some((release) => !rest.some((line) => own(line, release)))
+        : rest.some(
+            (line, i) =>
+              opensWithRelease(line) ||
+              releaseByForm(line) ||
+              // A "Dr." alone under the medicine's row, its surname unread or on a piece of its own.
+              (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
+              ((isName(line) || !!strengthIn(line) || words(line).some(formOf)) &&
+                nameOn(line, matchName).loose),
+          );
+    };
     const placeUnder = (shop: string) =>
       restLines.some((row, i) => {
         if (!row.text.includes(shop)) return false;
@@ -2313,7 +2488,7 @@ const rulesOf = (W: ScanWords) => {
         // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
         // comma, a date no word names, and one a label in Spanish may say day first.
         (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
-        (key === "name" && !!value && stateRelease(value)) ||
+        (key === "name" && !!value && (stateRelease(value) || looseRelease(value))) ||
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
@@ -2334,6 +2509,7 @@ const rulesOf = (W: ScanWords) => {
         !!value &&
         (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
       const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+      const asks = key === "name" && !!value && looseRelease(value);
       return [
         key,
         {
@@ -2341,6 +2517,7 @@ const rulesOf = (W: ScanWords) => {
           ...(doubt && { doubt: true as const }),
           ...(cut && { cut: true as const }),
           ...(guess && { guess: true as const }),
+          ...(asks && { asks: true as const }),
         },
       ];
     });

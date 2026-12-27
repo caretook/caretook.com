@@ -49,6 +49,9 @@ const holds = (known: ReadonlySet<string>, word: string) =>
     known.has(one),
   );
 
+/** Whether a word is one of a condition's name. */
+export const isConditionWord = (word: string) => holds(CONDITION_WORDS, word);
+
 /** Which of these a part's heading opens. */
 export const partKind = (heading: string): PartKind =>
   /^\W*(?:drug |food |medication |known )*(?:allerg|intoleranc|adverse)/i.test(heading)
