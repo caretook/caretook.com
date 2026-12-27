@@ -163,6 +163,9 @@ const fieldsFor = (
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
     accept: (value) => ((printedDay(value) ?? "9") <= today() ? value : null),
+    // One look's misread year is a date too, and nothing else about it says it is wrong.
+    views: "apart",
+    means: (value) => printedDay(value) ?? value,
   },
   {
     key: "prescriberName",

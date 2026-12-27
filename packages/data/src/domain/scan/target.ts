@@ -39,9 +39,12 @@ export type ScanField<Key extends string = string> = {
    * What a live scan's readings of the view alone must say of the value for it to stand with no "?": that one read
    * it whole (`once`: directions put together from pieces of several views can be a sentence no label says), or that
    * two did, and at least half of those that read the field at all (`mostly`: a misread shop is a few views' word
-   * against many).
+   * against many). `apart`: two separate looks did, and more than read any other value (a date whose year one look
+   * misread is a date too). A view still in sight unchanged is the same look, until it has stood a while.
    */
-  views?: "once" | "mostly";
+  views?: "once" | "mostly" | "apart";
+  /** What a value says, however it is printed, for `views` to count by: "2/14/26" and "02/14/2026" are one day. */
+  means?: (value: string) => string;
   /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
   marks?: true;
 };

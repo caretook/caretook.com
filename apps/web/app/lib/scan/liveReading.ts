@@ -52,6 +52,8 @@ export type LiveReading<Key extends string> = {
 export const READ_EVERY_MS = 200;
 /** The most views looked at in one reading: with no reading for a while (a device in view) they would pile up. */
 const MOST_VIEWS = 6;
+/** Readings of one unchanged view after which it counts as another look: a label held still never changes. */
+const LOOKS_AGAIN_AFTER = 3;
 /** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
 const KEPT_AFTER = 2;
 
@@ -85,25 +87,42 @@ export function liveReading<Key extends string>(
   const record = oneRecord<Key>();
   /** By a field with `views`: how many readings of the view alone said each value. */
   const byView: Partial<Record<Key, Record<string, number>>> = {};
+  /** By a field that needs looks `apart`: the view last counted for it, and the readings since that gave the same one. */
+  const counted: Partial<Record<Key, { rows: string; since: number }>> = {};
+  const isNewLook = (key: Key) => {
+    const [last, rows] = [counted[key], alone?.rows ?? ""];
+    if (last?.rows === rows && ++last.since < LOOKS_AGAIN_AFTER) return false;
+    counted[key] = { rows, since: 0 };
+    return true;
+  };
   const wordsOf = (value: string) => scanTokens(value).join(" ");
+  const meant = ({ means }: ScanField<Key>, value: string) => wordsOf(means?.(value) ?? value);
   const countViews = (fields: readonly ScanField<Key>[], { values }: Reading<Key>) => {
-    for (const { key, views: needs } of fields) {
-      if (!needs || values[key] === undefined) continue;
+    for (const field of fields) {
+      const { key, views: needs } = field;
+      if (!needs || values[key] === undefined || (needs === "apart" && !isNewLook(key))) continue;
       const said = (byView[key] ??= {});
-      const value = wordsOf(values[key]);
+      const value = meant(field, values[key]);
       said[value] = (said[value] ?? 0) + 1;
     }
   };
   /** The filled fields, with a "?" on what too few views read (`ScanField.views`) and on what may be another record's. */
   const asked = (fields: readonly ScanField<Key>[]): Reading<Key> => {
     const reading = record.ask(withVoted(withKept(fields, filledReading(filled))));
-    const few = fields.flatMap(({ key, views: needs }) => {
-      const value = reading.values[key];
-      if (!needs || value === undefined) return [];
+    const few = fields.flatMap((field) => {
+      const { key, views: needs } = field;
+      if (!needs || reading.values[key] === undefined) return [];
+      const value = meant(field, reading.values[key]);
       const said = byView[key] ?? {};
-      const times = said[wordsOf(value)] ?? 0;
+      const times = said[value] ?? 0;
       const all = Object.values(said).reduce((sum, n) => sum + n, 0);
-      return (needs === "once" ? times >= 1 : times >= 2 && times * 2 >= all) ? [] : [key];
+      const others = Object.entries(said).flatMap(([other, n]) => (other === value ? [] : [n]));
+      const bornOut = {
+        once: times >= 1,
+        mostly: times >= 2 && times * 2 >= all,
+        apart: times >= 2 && others.every((n) => n < times),
+      };
+      return bornOut[needs] ? [] : [key];
     });
     few.push(...leftBehind(fields, reading));
     return few.length ? { ...reading, doubt: [...new Set([...(reading.doubt ?? []), ...few])] } : reading;

@@ -574,6 +574,25 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...times(4, one!), ...times(4, two!)).doubt).toContain("directions");
   });
 
+  it("asks about a fill date until two separate looks read the same one, its year too", () => {
+    const seen = (date: string, quantity = "30"): [string, number][] => [
+      NAME,
+      TAKE,
+      DAILY,
+      [`DATE FILLED: ${date}`, 3],
+      [`QTY: ${quantity}`, 4],
+    ];
+    const asks = (...views: [string, number][][]) => (read(...views).doubt ?? []).includes("lastFilledOn");
+    const [right, wrongYear] = ["02/14/26", "02/14/20"];
+    expect(asks(seen(right))).toBe(true);
+    expect(asks(...times(2, seen(right)))).toBe(true);
+    expect(asks(seen(right), seen(right, "60"))).toBe(false);
+    expect(asks(seen(right), seen("2/14/2026"))).toBe(false);
+    expect(asks(...times(4, seen(right)))).toBe(false);
+    expect(asks(seen(wrongYear), seen(right))).toBe(true);
+    expect(asks(seen(wrongYear), seen(right), seen(wrongYear, "60"), seen(right, "60"))).toBe(true);
+  });
+
   it("asks about a pharmacy most views read otherwise, and one a single view read", () => {
     // The rows about the shop's say it reaches no edge of view: a wider one, and three that start where it does.
     const shop = (name: string): [string, number][] => [
