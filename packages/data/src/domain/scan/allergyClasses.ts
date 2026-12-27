@@ -137,6 +137,18 @@ export const allergyKin = (line: string, named: readonly string[]): string[] => 
   return KIN.flatMap(([one, members]) => (one.test(said) ? members.split(" ") : []));
 };
 
+/**
+ * The other medicines of each kind a named one is of ("codeine": every opioid): an allergy to one asks about them.
+ * One penicillin asks about the penicillins, not about every beta-lactam.
+ */
+export const allergyRelatives = (named: readonly string[]): string[] => {
+  const said = new Set(named.flatMap((name) => foldSearchText(name).split(/[\s-]+/)));
+  return KINDS.filter(([kind]) => !kind.source.includes("lactam"))
+    .map(([, members]) => members.split(" "))
+    .filter((members) => members.some((member) => said.has(member)))
+    .flat();
+};
+
 /** A line with a denial of an allergy anywhere in it: with none, every kind it names holds. */
 const NONE =
   /\b(?:no|denies|without)\b.*\b(?:allerg\w*|reactions?|intoleranc\w*)\b|\bdenies\b|\b(?:sin|niega|ninguna?)\b.*\b(?:alergi\w*|reaccion\w*|intoleranci\w*)\b|\bniega\b/;
