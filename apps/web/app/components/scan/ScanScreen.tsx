@@ -5,16 +5,7 @@ import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
-import {
-  Camera,
-  Check,
-  Circle,
-  CircleQuestionMark,
-  ClipboardPaste,
-  FileUp,
-  Image,
-  Rows3,
-} from "lucide-react";
+import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, Image, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
@@ -24,24 +15,20 @@ import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
+import type { ScanHold, ScanWay } from "~/lib/scan/scanRow";
+import { scanRow } from "~/lib/scan/scanRow";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
+import { ScanFoot } from "./ScanFoot";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
 import { ScanStartGuide } from "./ScanStartGuide";
 import { DoubtMark } from "./ScannedMark";
 
-/** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
-const WAY = "px-3";
-/** The three ends of a scan after another stay on one row at 320 px too. */
-const END = `${WAY} max-[22rem]:px-2.5`;
-/** So do a photo, a file and the paste icon, the photo's without its own icon there. */
-const WAY_OF_THREE = `${WAY} max-[22rem]:px-2`;
-const PHOTO_OF_THREE = `${WAY_OF_THREE} max-[22rem]:[&_svg]:hidden`;
 /**
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
@@ -139,8 +126,8 @@ type Props<Kind extends string> = {
   takesWords?: boolean;
   /**
    * What is scanned here mostly comes as a PDF (a lab report): "Choose a PDF" leads, on the camera's screen and on
-   * the sheet, and the photo is second. A picture the person has gets a button of its own, for the shared "Photo or
-   * PDF" would say PDF twice on one screen. Only where no camera runs (pages alone are read).
+   * the sheet, and the photo is second. A picture the person has gets a quiet button of its own over the row, for the
+   * shared "Photo or PDF" would say PDF twice on one screen. Only where no camera runs (pages alone are read).
    */
   pdfFirst?: boolean;
   /** Whether pasted text is one of the ways in beside the camera's: not where the place has its own box (Jot). */
@@ -180,6 +167,10 @@ type Props<Kind extends string> = {
  * which shows the kinds to pick from: a tap wins and stays. The kinds come by themselves only when words stand
  * in view that nothing places.
  *
+ * The buttons are one row with one primary, always last at the bottom right: `scanRow` alone decides them, and
+ * `ScanFoot` draws them (B-4373). What few need stands over the row, quiet: "Paste text", a picture where a PDF
+ * leads, and "Start over" by the message of a camera that stopped.
+ *
  * Text can be pasted in place of any of them ("Paste text"), and where the phone or the browser can't scan
  * that is the whole screen (`PasteSheet`): pasted text or a chosen file is read at once. It reads what was
  * pasted or typed, never the clipboard, and nothing of it is sent or kept.
@@ -217,6 +208,12 @@ function Screen<Kind extends string>({
   const [given, setGiven] = useState<ScanGiven>("photo");
   /** The picture last given, which the wait for its words shows. */
   const [inHand, setInHand] = useState<Blob | null>(null);
+  /** What the row of buttons holds on to (`scanRow`): it never flaps. */
+  const [hold, setHold] = useState<ScanHold>(null);
+  /** The phone refused the app its camera. */
+  const [refused, setRefused] = useState(false);
+  /** The hand-over under way is by "Done, scan another": the next starts, with nothing just kept to be done with. */
+  const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const scan = useScan({
@@ -226,12 +223,25 @@ function Screen<Kind extends string>({
     canCapture,
     loading,
     onDone,
-    takesPicture: device?.onPhoto,
-    takesPhoto: another?.onPhoto,
+    takesPicture:
+      device &&
+      ((picture, seen) => {
+        setHold("photo");
+        device.onPhoto(picture, seen);
+      }),
+    takesPhoto:
+      another?.onPhoto &&
+      ((picture, taken) => {
+        setHold("photo");
+        another.onPhoto?.(picture, taken);
+      }),
     onAnother:
       another &&
       ((found: ScanFound<string>) => {
         setHanded(true);
+        // A page read from a photo is kept by itself: its row says so until the person goes on.
+        setHold(onward.current ? null : "photo");
+        onward.current = false;
         // The readers given are this caller's: what they found is of its kinds.
         another.onDone(found as ScanFound<Kind>);
       }),
@@ -240,7 +250,7 @@ function Screen<Kind extends string>({
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const picture = useRef<HTMLInputElement>(null);
-  const photoButton = useRef<HTMLButtonElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
@@ -250,6 +260,7 @@ function Screen<Kind extends string>({
     setExamples(false);
     setGiven(how.taken ? "shot" : givenAs({ file: one }));
     setInHand(one.type.startsWith("image/") ? one : null);
+    onward.current = false;
     void readFile(one, how);
   };
   const picked = (input: HTMLInputElement) => {
@@ -310,8 +321,6 @@ function Screen<Kind extends string>({
     }
     take(still.picture, { live: true, taken: true });
   };
-  // With no camera to follow a label, a photo is the way on.
-  const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
   // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903). Told that Done is
@@ -343,30 +352,14 @@ function Screen<Kind extends string>({
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
-  // Until a label is in hand a photo is the way on for everything else, and the one primary; then Done is.
-  const photoLeads = sorts && scan.kind !== "label";
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
-  // A label the person named by hand, with nothing of one read since, holds nothing: the devices' photos that
-  // wait keep their strip, and Done is theirs (B-3927).
-  const labelInHand =
-    scan.kind === "label" && !(devicesTaken && !Object.values(reading?.values ?? {}).some(Boolean));
-  const done = (
-    <Button
-      variant={photoLeads ? undefined : "primary"}
-      // A still on its way belongs to this scan: Done waits for it, so it is never read into the next one.
-      disabled={busy || shooting || !(scan.canFinish || devicesTaken)}
-      // With no label in hand and no page's rows taken, Done is for the devices' photos that wait.
-      onClick={() => (devicesTaken && !labelInHand && !scan.taken ? device.onCheck() : void scan.finish())}
-    >
-      {t("done")}
-    </Button>
-  );
-  // Where one scan follows another, both ways on wait, greyed in place, until something is read. Done alone
-  // is open whenever something waits: it goes back to it.
-  // A page's photo is kept already: nothing of it is in hand.
+  // Something of a label is read and shows: where the scan sorts, only once it has named it a label. A page's photo is kept already: nothing of it is in hand. Nor is
+  // anything of a label only named by hand (B-3927).
   const has =
-    !scan.taken && scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label"));
+    !scan.taken &&
+    scan.canFinish &&
+    (!live || (note.kind === "read" && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
   // The example drawings: one full turn as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
@@ -427,97 +420,77 @@ function Screen<Kind extends string>({
       )?.focus();
     if (to === "picked") change.current?.focus();
   }, [changing]);
-  const startOver = hasCamera && (
+  const listed = another?.kept ?? [];
+  /** What is kept and still there: a row the x took away stands in the list a while, and counts no more. */
+  const kept = listed.filter((one) => !one.gone);
+  // The phone keeps the camera from the app, its own camera screen with it: no photo is offered till one runs.
+  const refusedNow =
+    note.kind === "stopped" && (note.why === "cameraDenied" || note.why === "cameraRestricted");
+  if (refusedNow && !refused) setRefused(true);
+  if (running && refused) setRefused(false);
+  const row = scanRow(
+    {
+      filled: has,
+      seen: scan.kind,
+      running,
+      stopped: note.kind === "stopped",
+      // A still on its way belongs to this scan: Done waits for it, so it is never read into the next one.
+      working: busy || shooting,
+      kept: kept.length > 0 || devicesTaken,
+      another: !!another,
+      pdfFirst,
+      noPhoto: refused || refusedNow,
+    },
+    hold,
+  );
+  if (row.hold !== hold) setHold(row.hold);
+  // By the message that names it, or over what a photo gave, never in the row: only while the camera isn't on.
+  const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
     <Button
-      disabled={note.kind === "sorting"}
+      className="min-h-11"
       onClick={() => {
-        // A still on its way is of what was started over from: dropped when it comes.
-        turn.current++;
-        setShooting(false);
+        setHold(null);
         scan.startOver();
       }}
     >
       {live ? t("startOver") : t("camera")}
     </Button>
   );
-  // By the kind's name where the scan sorts what it sees: once a label is read, or the camera stopped.
-  const over =
-    another && (note.kind === "stopped" || (note.kind === "read" && scan.kind === "label")) && startOver;
-  const listed = another?.kept ?? [];
-  /** What is kept and still there: a row the x took away stands in the list a while, and counts no more. */
-  const kept = listed.filter((one) => !one.gone);
+  const onWay: Partial<Record<ScanWay, () => void>> = {
+    cancel: onCancel,
+    // What is in hand first; then everything kept, the devices' photos among it: the place's one walk.
+    done: () => {
+      onward.current = false;
+      if (!has && another && (kept.length || devicesTaken)) return another.onAll();
+      if (!has && devicesTaken) return device.onCheck();
+      void scan.finish();
+    },
+    another: () => {
+      onward.current = has;
+      if (!has) setHold(null);
+      if (has || scan.taken) void scan.finish(true);
+    },
+    photo: () => void shoot(),
+    file: () => file.current?.click(),
+    pdf: () => file.current?.click(),
+  };
+  // The ways in few people need, quiet, over the row and never in it: only while nothing is in hand.
+  const quietWays = !row.inHand && !row.working && (pastes || pdfFirst) && (
+    <div className="-ms-3 flex flex-wrap" data-scan-quiet="">
+      {pdfFirst && (
+        <Button variant="ghost" className="px-3" icon={Image} onClick={() => picture.current?.click()}>
+          {t("pickPhoto")}
+        </Button>
+      )}
+      {pastes && (
+        <Button variant="ghost" className="px-3" icon={ClipboardPaste} onClick={() => setPasting(true)}>
+          {t("paste.open")}
+        </Button>
+      )}
+    </div>
+  );
   // Between scans nobody knows what comes: the box is the default one, with what was scanned in it.
   const between = !scan.taken && (sorts ? scan.kind === null : !live && !has);
-  const twoEnds = another && (
-    <span data-scan-another="" className="flex w-full flex-wrap justify-end gap-2">
-      {/* With something kept and nothing in hand there is nothing to cancel: Done is the way out, its place kept. */}
-      <Button className={`${END} ${between && kept.length ? "invisible" : ""}`} onClick={onCancel}>
-        {t("cancel")}
-      </Button>
-      <Button
-        className={END}
-        disabled={busy || shooting || !(has || scan.taken)}
-        data-scan-again=""
-        onClick={() => void scan.finish(true)}
-      >
-        {t("another.done")}
-      </Button>
-      <Button
-        className={END}
-        variant={photoLeads && !has ? undefined : "primary"}
-        disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
-        // What is in hand first; then everything kept, the devices' photos among it: the place's one walk.
-        onClick={() => (has ? void scan.finish() : another.onAll())}
-      >
-        {t("done")}
-      </Button>
-    </span>
-  );
-  // The PDF's own foot: until a page is read or kept, choosing one is the way on and there is nothing to be done with.
-  const pdfLeads = pdfFirst && !has && !scan.taken && !kept.length;
-  const choosePdf = (
-    <Button
-      variant={pdfLeads ? "primary" : undefined}
-      icon={FileUp}
-      className={pdfLeads ? undefined : WAY}
-      disabled={busy || shooting}
-      onClick={() => file.current?.click()}
-    >
-      {t("paste.choosePdf")}
-    </Button>
-  );
-  /** With the PDF first, the other ways in: in words while the PDF has the row under them, else icons beside it. */
-  const otherWays = pdfFirst && (
-    <>
-      {pdfLeads ? (
-        <>
-          <Button icon={Camera} className={WAY} disabled={busy || shooting} onClick={() => void shoot()}>
-            {t("photo")}
-          </Button>
-          <Button
-            icon={Image}
-            className={`${WAY} max-[351px]:w-10 max-[351px]:px-0 max-[351px]:[&_svg]:size-6`}
-            disabled={busy || shooting}
-            onClick={() => picture.current?.click()}
-          >
-            {/* The narrowest phones have room for its icon alone, named by the same words. */}
-            <span className="max-[351px]:sr-only">{t("pickPhoto")}</span>
-          </Button>
-        </>
-      ) : (
-        <>
-          {choosePdf}
-          <Button icon={Camera} label={t("photo")} disabled={busy || shooting} onClick={() => void shoot()} />
-          <Button
-            icon={Image}
-            label={t("pickPhoto")}
-            disabled={busy || shooting}
-            onClick={() => picture.current?.click()}
-          />
-        </>
-      )}
-    </>
-  );
   // Every kind is the one row (`ScanRow`): a tap opens its check, the x takes it away, Undo in its place.
   const keptRow = (one: ScanKept, fresh: boolean) => (
     <li key={one.id}>
@@ -549,7 +522,7 @@ function Screen<Kind extends string>({
         {listed.map((one) => keptRow(one, one === kept[0] && scan.next))}
       </ul>
       {/* How to hold the next one is said only where the camera reads: a door for pages alone has no bottle. */}
-      {sorts && <p className="text-muted px-2 text-sm">{t("another.how")}</p>}
+      {sorts && !row.inHand && <p className="text-muted px-2 text-sm">{t("another.how")}</p>}
     </div>
   );
   // While a label is followed live the list folds to one line, in a place kept for it so nothing moves: its
@@ -641,7 +614,7 @@ function Screen<Kind extends string>({
 
   if (pasting) {
     // A label's fields show once its words are read: then Done hands them over.
-    const sorted = !!shown && scan.canFinish;
+    const sorted = !!shown && has;
     return (
       <ScanDialog titleId={titleId} modal data-scan-screen="paste" onCancel={onCancel}>
         <PasteSheet
@@ -663,41 +636,36 @@ function Screen<Kind extends string>({
           status={
             note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
           }
-          foot={
-            <>
-              {canCapture &&
-                (hasCamera ? (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setPasting(false);
-                      scan.startOver();
-                    }}
-                  >
-                    {t("camera")}
-                  </Button>
-                ) : (
-                  <>
-                    {photoInput}
-                    <Button icon={Camera} disabled={busy || shooting} onClick={() => void shoot()}>
-                      {t("photo")}
-                    </Button>
-                  </>
-                ))}
-              <Button onClick={onCancel}>{t("cancel")}</Button>
-              {sorted && done}
-            </>
+          other={
+            canCapture && (
+              <Button
+                disabled={busy}
+                className="w-full max-w-xs"
+                icon={Camera}
+                onClick={() => {
+                  if (!hasCamera) return void shoot();
+                  setPasting(false);
+                  scan.startOver();
+                }}
+              >
+                {t(hasCamera ? "camera" : "photo")}
+              </Button>
+            )
           }
+          onCancel={onCancel}
+          onDone={sorted ? onWay.done : undefined}
           onText={(text) => {
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
             if (another) setPasting(false);
+            onward.current = false;
             setGiven("pasted");
             setInHand(null);
             void scan.readPasted(text);
           }}
           onFile={(one) => take(one)}
         >
+          {canCapture && !hasCamera && photoInput}
           {sorted && read}
         </PasteSheet>
       </ScanDialog>
@@ -769,7 +737,7 @@ function Screen<Kind extends string>({
                     data-scan-on=""
                     onClick={() => {
                       scan.readOn();
-                      photoButton.current?.focus();
+                      foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
                     }}
                   >
                     {t("page.keep")}
@@ -787,7 +755,8 @@ function Screen<Kind extends string>({
                       ? t("still.hold")
                       : again
                         ? t("display.noPhoto")
-                        : between && kept[0]
+                        : // The page just kept is still in view: it is not asked for again.
+                          (between || (row.hold === "photo" && row.inHand && !has)) && kept[0]
                           ? kept[0].says
                           : scan.next
                             ? t("another.next")
@@ -808,13 +777,9 @@ function Screen<Kind extends string>({
         <div className="bg-base-100 flex min-h-0 grow flex-col">
           <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
             {/* The switch's row says what the title did, and a short phone's ten fields need its room. */}
-            <div className={sorts ? "sr-only" : "flex items-center justify-between gap-2"}>
-              <h2 id={titleId} className="text-lg font-semibold">
-                {words.title}
-              </h2>
-              {/* By the list it empties, once there is something to empty; the way back to the camera always. */}
-              {another && !sorts && (!live || note.kind === "read" || note.kind === "stopped") && startOver}
-            </div>
+            <h2 id={titleId} className={sorts ? "sr-only" : "text-lg font-semibold"}>
+              {words.title}
+            </h2>
             {/* Said once as it is known, and again as it changes. */}
             {sorts && (
               <p className="sr-only" aria-live="polite" data-scan-kind-said="">
@@ -822,8 +787,8 @@ function Screen<Kind extends string>({
               </p>
             )}
             {sorts && picking && (
-              // The kinds stand alone on their line, in equal parts; Start over under them, where it always is.
-              <div className="space-y-2">
+              // The kinds stand alone on their line, in equal parts.
+              <div>
                 {/* The radios inside are what is tapped or keyed (a key on one clicks it too): this only hears them. */}
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
                 <div
@@ -855,33 +820,28 @@ function Screen<Kind extends string>({
                     onChange={(kind) => (kind === "paper" ? onPaper?.() : pick(kind))}
                   />
                 </div>
-                {over && <div className="flex justify-end">{over}</div>}
               </div>
             )}
-            {sorts && !picking && (scan.kind || over) && (
+            {sorts && !picking && scan.kind && (
               <div className="flex min-h-10 items-center gap-2">
-                {scan.kind && (
-                  <>
-                    <p className="text-lg font-semibold" data-scan-kind={scan.kind}>
-                      {t(`kind.${scan.kind}`)}
-                    </p>
-                    {/* Straight after the name it changes. */}
-                    <Button
-                      ref={change}
-                      variant="ghost"
-                      className="text-primary min-h-10"
-                      data-scan-change=""
-                      onClick={() => {
-                        moved.current = "opened";
-                        setChanging(true);
-                      }}
-                    >
-                      {t("kind.change")}
-                    </Button>
-                  </>
-                )}
-                {/* A stopped camera says "Start over": the button is here whatever was in hand (m405). Far right. */}
-                <span className="ms-auto">{over}</span>
+                <>
+                  <p className="text-lg font-semibold" data-scan-kind={scan.kind}>
+                    {t(`kind.${scan.kind}`)}
+                  </p>
+                  {/* Straight after the name it changes. */}
+                  <Button
+                    ref={change}
+                    variant="ghost"
+                    className="text-primary min-h-10"
+                    data-scan-change=""
+                    onClick={() => {
+                      moved.current = "opened";
+                      setChanging(true);
+                    }}
+                  >
+                    {t("kind.change")}
+                  </Button>
+                </>
               </div>
             )}
             {!hasCamera && <p data-scan-how="">{words.howStill ?? words.how}</p>}
@@ -894,6 +854,7 @@ function Screen<Kind extends string>({
                     ? null
                     : status
                   : status}
+              {startOver}
               {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
               {!sorts && another && scan.taken && saidHere(t("another.taken"))}
               {!sorts && between && handed && kept[0] && saidHere(kept[0].says)}
@@ -920,75 +881,19 @@ function Screen<Kind extends string>({
                         ? read
                         : // A page: the line in the picture says what to do, and nothing here repeats it.
                           null}
+              {quietWays}
             </div>
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div
+            ref={foot}
+            className="flex flex-col gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          >
             {inputs}
             {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
             {!guides && fold}
-            {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
-            <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
-              {otherWays}
-              {!pdfFirst && (!photoFirst || another) && (
-                <Button
-                  ref={photoButton}
-                  icon={Camera}
-                  variant={photoLeads ? "primary" : undefined}
-                  data-scan-leads={photoLeads ? "" : undefined}
-                  className={pastes ? PHOTO_OF_THREE : WAY}
-                  disabled={busy || shooting}
-                  onClick={() => void shoot()}
-                >
-                  {t("photo")}
-                </Button>
-              )}
-              {!pdfFirst && (
-                <Button
-                  icon={FileUp}
-                  className={pastes ? WAY_OF_THREE : WAY}
-                  disabled={busy}
-                  onClick={() => file.current?.click()}
-                >
-                  {t("file")}
-                </Button>
-              )}
-              {/* Words where there is room for them: beside a photo's and a file's buttons, its icon alone, so the
-                  three stay on one row and the control is the same in every scanner that has all three. */}
-              {!pastes ? null : !photoFirst || another || pdfFirst ? (
-                <Button
-                  icon={ClipboardPaste}
-                  label={t("paste.open")}
-                  disabled={busy}
-                  onClick={() => setPasting(true)}
-                />
-              ) : (
-                <Button icon={ClipboardPaste} disabled={busy} onClick={() => setPasting(true)}>
-                  {t("paste.open")}
-                </Button>
-              )}
-            </span>
-            {(!pdfLeads && twoEnds) || (
-              <span className="flex w-full justify-end gap-2">
-                {startOver}
-                <Button onClick={onCancel}>{t("cancel")}</Button>
-                {pdfLeads ? (
-                  choosePdf
-                ) : photoFirst ? (
-                  <Button
-                    variant="primary"
-                    icon={Camera}
-                    disabled={busy || shooting}
-                    onClick={() => void shoot()}
-                  >
-                    {t("photo")}
-                  </Button>
-                ) : (
-                  done
-                )}
-              </span>
-            )}
+            <ScanFoot ways={row.ways} working={row.working} onWay={onWay} />
           </div>
         </div>
       </div>

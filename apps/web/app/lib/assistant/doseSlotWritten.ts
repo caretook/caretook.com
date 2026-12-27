@@ -13,6 +13,7 @@ import {
   dueDoses,
   intervalSlotFor,
   isIntervalPassSlot,
+  lastNightSlotFor,
   scheduleWithPasses,
   slotIdReach,
   withBatchDoses,
@@ -20,7 +21,8 @@ import {
 
 // The slot a dose logged by quick entry is written against, by the server's
 // rule (its quick entry's `scheduledDose`, a connector's `slotWrittenFor`):
-// the medication's nearest clock slot within the window, answered or not; on an
+// the medication's nearest clock slot within the window, answered or not, else
+// last night's (`lastNightSlotFor`); on an
 // interval, the instance the dose answers (`intervalSlotFor`, the server's own
 // rule). The device's runner names it on the dose, and the cards check their
 // warnings against it, so a line saves and warns as the server's quick entry
@@ -30,12 +32,12 @@ import {
 /**
  * The clock slot a dose of `medicationId` at `at` is written against: the
  * nearest of `due`'s slots within its window, answered or not, a round of an
- * interval med time aside. Null for none (as needed, an interval, or off
+ * interval med time aside, else last night's (`lastNightSlotFor`). Null for none (as needed, an interval, or off
  * schedule): the dose stays unnamed.
  */
 export const slotWrittenFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
   const off = (s: DoseSlot) => Math.abs(new Date(s.at).getTime() - at.getTime());
-  return due.matched
+  const near = due.matched
     .filter(
       (s) =>
         s.medication.id === medicationId &&
@@ -44,6 +46,7 @@ export const slotWrittenFor = (due: DueDoses, medicationId: string, at: Date): D
         off(s) <= due.windowMinutes * 60_000,
     )
     .reduce<DoseSlot | null>((best, s) => (!best || off(s) < off(best) ? s : best), null);
+  return near ?? lastNightSlotFor(due, medicationId, at);
 };
 
 /**

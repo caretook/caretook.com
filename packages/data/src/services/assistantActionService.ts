@@ -37,6 +37,7 @@ import {
   intervalSlotFor,
   intervalWindowMinutes,
   isIntervalPassSlot,
+  lastNightSlotFor,
   slotIdReach,
   FALLBACK_TIME_ZONE,
   givenInBatch,
@@ -530,7 +531,8 @@ const repeatedGivenDose = (
 
 /**
  * The scheduled slot a `logDose` is for, as a named dose finds its own: the
- * medication's nearest slot within the window, answered or not; for an
+ * medication's nearest slot within the window, answered or not, else last
+ * night's (`lastNightSlotFor`); for an
  * interval, the instance the dose would answer, else the answered one it
  * comes after (`intervalSlotAt`). With one, the dose names it and takes its id
  * (`doseSlotIdFor`, with the schedule's `slotIdReach`: an interval dose's is
@@ -625,6 +627,12 @@ const scheduledDose = async (
     slot = due.matched
       .filter((s) => !isIntervalPassSlot(s) && off(s.at) <= due.windowMinutes * 60_000)
       .reduce<DoseSlot | null>((best, s) => (!best || off(s.at) < off(best.at) ? s : best), null);
+    if (!slot && lastNightSlotFor(due, medication.id, when)) {
+      // Last night's, unless a dose hours before answered it: this one is then a dose of its own.
+      const doses = await readDoses();
+      if (isError(doses)) return doses;
+      slot = lastNightSlotFor(slotsWith(doses), medication.id, when);
+    }
   }
   const repeatOf = (
     rule: IntervalRule,

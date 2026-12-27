@@ -15,6 +15,7 @@ import {
   doseWarningText,
   intervalSlotFor,
   isIntervalPassSlot,
+  lastNightSlotFor,
   medicationTitle,
   type AsNeededRound,
   type DoseSlot,
@@ -34,7 +35,8 @@ const loadDue = (ctx: ToolContext, timeZone: string) =>
  * schedule, an interval med time's too, the instance the dose answers
  * (`intervalSlotFor`, read from what's due at `at`); else the medication's
  * nearest clock slot within the window, answered or not, a round of an
- * interval med time aside. Null for none (as needed, or off schedule).
+ * interval med time aside, else last night's (`lastNightSlotFor`). Null for
+ * none (as needed, or off schedule).
  */
 const slotWrittenFor = (
   { due, input }: { due: DueDoses; input: DueDosesInput },
@@ -51,7 +53,7 @@ const slotWrittenFor = (
     return intervalSlotFor(slotsWith, input.doses, rule, dose, at);
   }
   const off = (s: DoseSlot) => Math.abs(new Date(s.at).getTime() - at.getTime());
-  return due.matched
+  const near = due.matched
     .filter(
       (s) =>
         s.medication.id === dose.medicationId &&
@@ -60,6 +62,7 @@ const slotWrittenFor = (
         off(s) <= due.windowMinutes * 60_000,
     )
     .reduce<DoseSlot | null>((best, s) => (!best || off(s) < off(best) ? s : best), null);
+  return near ?? lastNightSlotFor(due, dose.medicationId, at);
 };
 
 /**

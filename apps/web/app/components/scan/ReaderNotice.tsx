@@ -1,5 +1,6 @@
 import { scan } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
+import { ScanFoot } from "./ScanFoot";
 import { useText } from "~/lib/i18n/useText";
 import { nativePlatform, openExternal } from "~/lib/native/platform";
 
@@ -31,30 +32,30 @@ export function ReaderNotice({
 }) {
   const t = useText(scan);
   return (
-    <div className="bg-base-100 flex h-full flex-col justify-center gap-4 px-6 pb-[env(safe-area-inset-bottom)]">
-      <h2 id={titleId} className="text-xl font-semibold">
-        {t("notice.title")}
-      </h2>
-      <p>{t("notice.body")}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          onClick={() => {
+    <div className="bg-base-100 flex h-full flex-col px-4 pt-[env(safe-area-inset-top)] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex min-h-0 grow flex-col items-start justify-center gap-4 overflow-y-auto px-2">
+        <h2 id={titleId} className="text-xl font-semibold">
+          {t("notice.title")}
+        </h2>
+        <p>{t("notice.body")}</p>
+        <Button variant="link" onClick={() => void openExternal(privacyPage())}>
+          {t("notice.privacy")}
+        </Button>
+      </div>
+      <ScanFoot
+        ways={onCancel ? ["cancel", "start"] : ["start"]}
+        onWay={{
+          cancel: onCancel,
+          start: () => {
             try {
               localStorage.setItem(SHOWN_KEY, "1");
             } catch {
               // Shown again next time, then.
             }
             onStart();
-          }}
-        >
-          {t("notice.start")}
-        </Button>
-        {onCancel && <Button onClick={onCancel}>{t("cancel")}</Button>}
-        <Button variant="link" onClick={() => void openExternal(privacyPage())}>
-          {t("notice.privacy")}
-        </Button>
-      </div>
+          },
+        }}
+      />
     </div>
   );
 }

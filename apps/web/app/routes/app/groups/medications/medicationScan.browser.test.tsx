@@ -191,8 +191,9 @@ describe("one scan after another, where the frame offers Jot", () => {
     await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
     expect(document.querySelector("[data-scan-taken]")).toBeNull();
     await expect.poll(() => [capture.running, capture.held]).toEqual([true, false]);
-    await expect.element(inScan("Take a photo")).toBeEnabled();
     await expect.element(inScan("Done")).toBeEnabled();
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.element(inScan("Take a photo")).toBeEnabled();
   });
 
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
@@ -1395,6 +1396,8 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     await expect.poll(() => capture.running).toBe(false);
+    // Nothing is read yet: a file is the way on, and there is no Done.
+    expect(document.querySelector("[data-scan-primary]")?.getAttribute("data-scan-way")).toBe("choose");
     // The phone's own Paste on the sheet's one line: read at once.
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
@@ -1537,6 +1540,7 @@ describe("a whole list", () => {
         () => (capture.show({ lines: PORTAL.lines }), !!document.querySelector('[data-scan-kind="page"]')),
       )
       .toBe(true);
-    await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(page.getByRole("button", { name: "Done" }).query()).toBeNull();
+    await expect.element(page.getByRole("button", { name: "Take a photo" })).toBeEnabled();
   });
 });

@@ -105,18 +105,37 @@ describe("names and the cap", () => {
 describe("withoutPass", () => {
   it("turns the pass's slot into its time, keeping the amount", () => {
     expect(
-      withoutPass(scheduled({ passId: MORNING, amount: "1000 mg" }, { passId: EVENING }), morning),
+      withoutPass(scheduled({ passId: MORNING, amount: "1000 mg" }, { passId: EVENING }), morning, null),
     ).toEqual({
       type: "scheduled",
       slots: [{ passId: EVENING }, { time: "08:00", amount: "1000 mg" }],
     });
   });
 
-  it("keeps a time of its own already at that time", () => {
+  it("joins its amount with a time of its own already at that time, as one dose", () => {
+    const joined = (passAmount: string | undefined, amount: string, dose: string | null) => {
+      const slot = passAmount ? { passId: MORNING, amount: passAmount } : { passId: MORNING };
+      return withoutPass(scheduled(slot, { time: "08:00", amount }), morning, dose);
+    };
+    const at8 = (amount: string) => ({ type: "scheduled", slots: [{ time: "08:00", amount }] });
+    expect(joined("2 tablets", "1 tablet", null)).toEqual(at8("2 tablets + 1 tablet"));
+    // The Med time's slot has no amount: it is the usual dose.
+    expect(joined(undefined, "2 tablets", "1 tablet")).toEqual(at8("1 tablet + 2 tablets"));
+    expect(joined(undefined, "2 tablets", null)).toEqual(at8("2 tablets"));
+    // The same amount twice is one.
+    expect(joined("1 Tablet", "1 tablet", null)).toEqual(at8("1 Tablet"));
+    // Nor is one that's already part of the other: two Med times deleted at one clock time.
+    expect(joined("2 tablets", "1 tablet + 2 tablets", null)).toEqual(at8("1 tablet + 2 tablets"));
+    expect(joined("1 tablet + 2 tablets", "2 tablets", null)).toEqual(at8("1 tablet + 2 tablets"));
+    // Two of the same are never made one.
+    expect(joined(undefined, "1 tablet + 1 tablet", "1 tablet")).toEqual(at8("1 tablet + 1 tablet"));
+    expect(joined("1 tablet + 1 tablet", "1 tablet", null)).toEqual(at8("1 tablet + 1 tablet"));
+  });
+
+  it("gives a time of its own with no amount the pass's", () => {
     expect(
-      withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00", amount: "1" }), morning),
-    ).toEqual({ type: "scheduled", slots: [{ time: "08:00", amount: "1" }] });
-    expect(withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00" }), morning)).toEqual({
+      withoutPass(scheduled({ passId: MORNING, amount: "2" }, { time: "08:00" }), morning, null),
+    ).toEqual({
       type: "scheduled",
       slots: [{ time: "08:00", amount: "2" }],
     });
@@ -124,9 +143,9 @@ describe("withoutPass", () => {
 
   it("leaves a schedule without the pass alone", () => {
     const schedule = scheduled({ passId: EVENING });
-    expect(withoutPass(schedule, morning)).toBe(schedule);
+    expect(withoutPass(schedule, morning, null)).toBe(schedule);
     const asNeeded: MedicationSchedule = { type: "asNeeded", maxPerDay: 3 };
-    expect(withoutPass(asNeeded, morning)).toBe(asNeeded);
+    expect(withoutPass(asNeeded, morning, null)).toBe(asNeeded);
   });
 });
 
@@ -315,13 +334,13 @@ describe("an interval pass's slots", () => {
   });
 
   it("becomes the medication's own interval schedule without the pass", () => {
-    expect(withoutPass(scheduled({ passId: COMFORT, amount: "5 mg" }), comfort)).toEqual({
+    expect(withoutPass(scheduled({ passId: COMFORT, amount: "5 mg" }), comfort, null)).toEqual({
       ...every4,
       amount: "5 mg",
     });
-    expect(withoutPass(scheduled({ passId: COMFORT }, { passId: EVENING }), comfort)).toEqual(every4);
+    expect(withoutPass(scheduled({ passId: COMFORT }, { passId: EVENING }), comfort, null)).toEqual(every4);
     const elsewhere = scheduled({ passId: EVENING });
-    expect(withoutPass(elsewhere, comfort)).toBe(elsewhere);
+    expect(withoutPass(elsewhere, comfort, null)).toBe(elsewhere);
   });
 });
 
@@ -466,12 +485,12 @@ describe("an as-needed pass", () => {
   });
 
   it("becomes the medication's own as-needed schedule without the pass", () => {
-    expect(withoutPass(scheduled({ passId: KIT, amount: "5 mg" }), kit)).toEqual(prn);
-    expect(withoutPass(scheduled({ passId: KIT }), { ...kit, timing: { type: "asNeeded" } })).toEqual({
+    expect(withoutPass(scheduled({ passId: KIT, amount: "5 mg" }), kit, null)).toEqual(prn);
+    expect(withoutPass(scheduled({ passId: KIT }), { ...kit, timing: { type: "asNeeded" } }, null)).toEqual({
       type: "asNeeded",
     });
     const elsewhere = scheduled({ passId: EVENING });
-    expect(withoutPass(elsewhere, kit)).toBe(elsewhere);
+    expect(withoutPass(elsewhere, kit, null)).toBe(elsewhere);
   });
 
   it("has no clock time in slotTimes", () => {

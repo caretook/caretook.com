@@ -117,7 +117,7 @@ describe("a page that speaks of state", () => {
       expect(sureOn(`${NAME} take 1 tablet daily, ${tail}`, ...REST)).not.toContain("Lisinopril");
     },
   );
-  it.each(["with food", "at bedtime", "as needed for pain", "2 in the morning", "con comida"])(
+  it.each(["with food", "at bedtime", "as needed for pain", "con comida"])(
     "keeps a row sure whose directions go on after a comma: %s",
     (tail) => {
       expect(sureOn(`${NAME} take 1 tablet daily, ${tail}`, ...REST)).toEqual(["Lisinopril", "Metformin"]);

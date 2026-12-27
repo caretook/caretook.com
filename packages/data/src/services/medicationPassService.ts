@@ -325,7 +325,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
         ...ctx,
         tx,
         filter: { id: { type: "eq", value: medication.id } },
-        data: { schedule: withoutPass(medication.schedule, pass) },
+        data: { schedule: withoutPass(medication.schedule, pass, medication.dose) },
       });
       if (isError(rewritten)) return rewritten;
     }
@@ -375,7 +375,7 @@ const restoreSchedule = async (
   if (isError(medication)) return medication;
   if (!medication || medication.groupId !== pass.groupId) return false;
   const current = normalizeSchedule(medication.schedule);
-  if (!current || !sameSchedule(withoutPass(schedule, pass), current)) return false;
+  if (!current || !sameSchedule(withoutPass(schedule, pass, medication.dose), current)) return false;
 
   const live = new Set(passes.map((p) => p.id));
   if (!schedulePassIds(schedule).every((id) => live.has(id))) return false;

@@ -132,7 +132,7 @@ export async function clientAction({
       // then the condition links, each only when the save changed it.
       write: async ({ conditionIds: priorIds, ...prior }) => {
         if (Object.keys(prior).length) {
-          const reverted = await updateMedication(db, params.medicationId, prior, {}, true);
+          const reverted = await updateMedication(db, params.medicationId, prior, {}, !result.tookRefillBack);
           if (!reverted.ok) return reverted;
         }
         return priorIds ? setMedicationConditions(db, params.medicationId, priorIds) : { ok: true };

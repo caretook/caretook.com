@@ -50,14 +50,14 @@ test("a camera the phone refuses the app says so, with the way to its settings, 
   expect(button("Open settings").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   expect(outline()).toBeNull();
   // The phone's own camera screen is refused with it: nothing is offered that would open on nothing.
-  await expect.element(button("Take a photo")).toBeDisabled();
+  expect(button("Take a photo").query()).toBeNull();
 });
 
 test("a camera that stopped is no dead end: the phone's own camera's photo is handed on whole", async () => {
   onPhone();
   capture.refuses = "failed";
   const onPhoto = vi.fn<(picture: Blob) => void>();
-  await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
+  await render(<DisplayCamera onPhoto={onPhoto} onDone={() => {}} onCancel={() => {}} />);
   await expect.element(page.getByRole("alert")).toBeVisible();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
@@ -71,6 +71,8 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
   const [whole] = onPhoto.mock.calls[0]!;
   expect(await sizeOf(whole)).toEqual(STILL);
+  // Kept, though the live camera is still down: Done, or on to the next.
+  await expect.element(button("Done, scan another")).toBeEnabled();
 });
 
 test("a live camera that gives no photo says so, and the next tap opens the phone's own camera", async () => {
@@ -160,14 +162,15 @@ test("it stays open for one device after another: one small outline whatever the
   // The cut is the small outline's part of the still, with a little room.
   const cut = await sizeOf(picture);
   expect(cut.width).toBeLessThan(STILL.width * 0.7);
-  // The camera is still there, the outline as it was, and a second photo is one more tap.
+  // The camera is still there, the outline as it was; Done leads until the person goes on to the next.
+  await button("Done, scan another").click();
   await button("Take a photo").click();
   await expect.poll(() => onPhoto.mock.calls.length).toBe(2);
   const after = outline()!.getBoundingClientRect();
   expect(after.width).toBe(small.width);
   // The words go back once it has been said.
   await expect.element(page.getByText("Fill the box with the device's screen")).toBeVisible();
-  await button("Done").click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   expect(onDone).toHaveBeenCalledOnce();
 });
 
@@ -176,7 +179,7 @@ test("a photo still on its way is dropped by Cancel, and Done waits for it", asy
   const onPhoto = vi.fn<(picture: Blob) => void>();
   const onDone = vi.fn();
   /** A camera whose still waits; the tap is made, and `come` lets the still through. */
-  const tapped = async (onCancel: () => void) => {
+  const tapped = async (onCancel: () => void, onDone?: () => void) => {
     let come = () => {};
     capture.photoWait = new Promise<void>((done) => (come = done));
     const screen = await render(
@@ -198,12 +201,13 @@ test("a photo still on its way is dropped by Cancel, and Done waits for it", asy
   cancelled.come();
   await expect.poll(() => capture.photosGiven).toBe(1);
 
-  const { come } = await tapped(() => {});
+  const { come } = await tapped(() => {}, onDone);
   // Neither way on to the check can be taken while the photo is coming.
-  await expect.element(button("Done")).toBeDisabled();
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  await expect.element(done).toBeDisabled();
   expect(button("The photos so far").element().closest("[inert]")).not.toBeNull();
   come();
-  await expect.element(button("Done")).toBeEnabled();
+  await expect.element(done).toBeEnabled();
   // Only this one: the cancelled one, long since come, went nowhere.
   expect(onPhoto).toHaveBeenCalledOnce();
 });

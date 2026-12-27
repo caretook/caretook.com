@@ -18,6 +18,8 @@ import {
   startsDirections as labelStartsDirections,
   strengthIn as strengthAlone,
 } from "./medicationRules";
+import { fightsDoses, fightsWeekdays, WEEKDAY_WORDS, WEEKDAYS_SHORT } from "./doseDays";
+import { isOfMore, leftOfDose, opensOnMass } from "./doseWords";
 import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { isPartsOwn, partKind, type PartKind } from "./partWords";
@@ -298,11 +300,6 @@ const REACH =
 const TITLES = new Set(
   "dr dra doctor doctora nurse enfermera enfermero mr mrs ms miss sr sra srta aunt uncle tia tio".split(" "),
 );
-const WEEKDAY_WORDS =
-  "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
-    " ",
-  );
-const WEEKDAYS_SHORT = "mon tue tues wed weds thu thur thurs fri sat sun".split(" ");
 const MONTH_WORDS = (
   "january february march april may june july august september october november december enero febrero marzo " +
   "abril mayo junio julio agosto septiembre octubre noviembre diciembre"
@@ -425,10 +422,25 @@ const CAUTION = new RegExp(`^\\W*(?:${HANDLING_CAUTION})\\W*$`, "i");
  */
 const SUPPLY_ONLY =
   /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento|(?:discard|use)\s+(?:after|by|before)|desechar\s+despu[eé]s\s+del?)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
+/** A caution not to share them, and not a word more: "Not for another person" says nothing of a row, or of whose. */
+const NOT_TO_SHARE = (() => {
+  const them =
+    "(?:this|these|it|them|(?:(?:this|these|the|your|any)\\s+)?(?:medicines?|medications?|meds|pills))";
+  const other = "(?:another|any\\s+other|other)\\s+(?:person|people|patients?)";
+  const never = "(?:please\\s+)?(?:never|do\\s+not|don['’]?t)";
+  const estos = "(?:(?:est[ao]s?|l[ao]s|sus?)\\s+)?(?:medicinas?|medicamentos?|pastillas?)";
+  const otra = "otr[oa]s?\\s+(?:personas?|pacientes?)";
+  return new RegExp(
+    `^\\W*(?:${never}\\s+(?:give|lend)\\s+${other}\\s+${them}|${never}\\s+(?:give|share|lend)\\s+(?:${them}\\s+)?(?:to|with)\\s+(?:${other}|others|anyone(?:\\s+else)?)|` +
+      `not\\s+(?:meant\\s+)?for\\s+(?:use\\s+by\\s+)?${other}|not\\s+to\\s+be\\s+(?:used\\s+by|shared\\s+with|given\\s+to)\\s+${other}|` +
+      `no\\s+(?:l[oa]s?\\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?)\\s+(?:${estos}\\s+)?(?:a|con)\\s+${otra})\\W*$`,
+    "iu",
+  );
+})();
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
-  if (SUPPLY_ONLY.test(text)) return true;
+  if (SUPPLY_ONLY.test(text) || NOT_TO_SHARE.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
   // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
   return (
@@ -857,6 +869,14 @@ const FOR_KIN = [
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "iu");
+/**
+ * A heading of someone's, with no word who: "Their meds:", "Her medicines". Among the rows it turns the list to another
+ * person; "sus medicinas" may be "your medicines".
+ */
+const THIRD_PERSON = new RegExp(
+  `^\\W*(his|her|their)\\s+(?:own\\s+|current\\s+|daily\\s+)?(?:${NOUN}|pills|vitamins|supplements|list|ones)(?:\\s+list)?\\W*$`,
+  "iu",
+);
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
@@ -1082,11 +1102,44 @@ const WANTS_MORE =
   /^(?:with|without|before|after|at|every|each|if|when|take|use|apply|by mouth|prn|needed|con|sin|antes|despu[eé]s|cada|si|necesari\p{L}*|tomar?|usar?)$/iu;
 /** Where a piece of a line is set off from what stands before it: a dash, a comma, brackets, a label after a stop. */
 const SET_OFF = /(\s+[-–—]+\s+|\s*[,;]\s+|\s*\(|\)\s*|\.\s+(?=\p{L}[\p{L} ]{1,24}:))/u;
+/** How often or when, and not a word more: "once daily", "at bedtime", "every 8 hours as needed", "dos veces al día". */
+const OFTEN_ALONE = (() => {
+  const day = "(?:(?:a|per|each|every)\\s+day|daily)";
+  const every = "(?:in\\s+the|each|every)\\s+";
+  const morning = `(?:${every}morning|q\\s?am)`;
+  const evening = `(?:${every}evening|q\\s?pm)`;
+  const night = `(?:nightly|${every}night|at\\s+(?:bedtime|night)|${every}bedtime|qhs)`;
+  const noon = `(?:at\\s+noon|${every}(?:afternoon|noon))`;
+  // Once a day says no time, so a time of day or one meal may follow; twice a day may not end "at bedtime".
+  const once = `(?:once\\s+${day}|1\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|daily|every\\s+day|qd)`;
+  // Weekly may be "in the morning", never "every morning".
+  const seldom = `(?:once\\s+(?:a|per)\\s+week|once\\s+weekly|weekly|every\\s+(?:other\\s+day|week))(?:,?\\s+(?:in\\s+the\\s+(?:morning|evening)|at\\s+(?:bedtime|night|noon)))?`;
+  const more = `(?:(?:twice|(?:two|three|four|[2-4])\\s+times)\\s+${day}|[2-4]\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|every\\s+\\d{1,2}(?:\\s?(?:-|to)\\s?\\d{1,2})?\\s+(?:hours|hrs)|q\\s?\\d{1,2}\\s?h(?:rs?|ours?)?|bid|tid|qid)`;
+  const at = (meals: string) => `(?:with|before|after)\\s+(?:(?:each|every|the)\\s+)?(?:${meals})`;
+  // "With food" goes with any time, "with meals" with none of its own, "with each meal" with more than once a day.
+  const food = "(?:,?\\s+(?:with|after)\\s+food)?";
+  const aMeal = "(?:with|before|after)\\s+(?:a\\s+)?(?:food|meals?)";
+  const time = (said: string, meals: string) => `${said}(?:,?\\s+${at(meals)})?`;
+  const times = `(?:${time(morning, "breakfast")}|${time(evening, "dinner|supper")}|${time(noon, "lunch")}|${time(night, "bed")})`;
+  const often =
+    `(?:${once}(?:,?\\s+(?:${times}|${at("breakfast|lunch|dinner|supper|bed")}|${aMeal}))?|${seldom}|${more}(?:,?\\s+${at("food|meals?")})?|${times}|nightly,?\\s+at\\s+bedtime|every\\s+night,?\\s+at\\s+bedtime|` +
+    `(?:(?:twice\\s+${day}|bid),?\\s+)?${morning}\\s+and\\s+(?:${evening}|${night}|evening|night|bedtime))`;
+  const una = "(?:una\\s+vez\\s+(?:al|por)\\s+d[ií]a|diari(?:o|a|amente)|cada\\s+d[ií]a)";
+  const noche = "(?:cada\\s+noche|(?:por|en)\\s+la\\s+noche|al\\s+acostarse|antes\\s+de\\s+dormir)";
+  const manana = "(?:cada\\s+ma[ñn]ana|(?:por|en)\\s+la\\s+ma[ñn]ana)";
+  const comidas = "(?:,?\\s+con\\s+(?:las\\s+)?(?:comidas?|alimentos))?";
+  const cuando = `(?:${una}(?:,?\\s+(?:${noche}|${manana})|${comidas})|${noche}|${manana}|(?:(?:dos|tres|cuatro|[2-4])\\s+veces\\s+(?:al|por)\\s+d[ií]a|cada\\s+\\d{1,2}\\s+horas)${comidas})`;
+  return new RegExp(
+    `^(?:${often}${food}(?:,?\\s+(?:as\\s+needed|prn))?|` +
+      `${cuando}(?:,?\\s+con\\s+alimentos)?(?:,?\\s+si\\s+es\\s+necesario)?)\\W*$`,
+    "iu",
+  );
+})();
 const oddClause = (directions: string) =>
   directions
     .split(/[,;–—]|\s-\s|\.\s/)
     .slice(1)
-    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause));
+    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause) && !ONLY_WEEKDAYS.test(clause));
 /** A cross printed beside a medicine: it may strike it out, or any other. */
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
@@ -1636,10 +1689,15 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
   const isOfRow = (line: string) => {
     const meant = words(line).flatMap(partsOf).filter(Boolean);
+    // By whole words: "metoprolol" is of "metoprolol succinate", cetirizine is no levocetirizine. But an allergy to
+    // omeprazole is one to esomeprazole: there a name within a name holds the row.
+    const loose = page.allergens.some(({ said }) => said.trim() === line);
+    const holdsWhole = (long: string, short: string) =>
+      loose ? long.includes(short) : ` ${long} `.includes(` ${short} `);
     return page.rows.some(({ reading: { values } }) =>
       medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf)
         .split("-")
-        .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
+        .some((one) => one !== "" && meant.some((part) => holdsWhole(one, part) || holdsWhole(part, one))),
     );
   };
   // Under the allergies' own heading, a medicine, or one set off from what it does ("Codeine - GI upset"), is an
@@ -2171,6 +2229,12 @@ export function medicationPage(
     asides.has(row) ||
     outside.has(row);
 
+  /**
+   * The lines that say how often and nothing else, each straight under a medicine. Only on a page where every
+   * medicine with no directions on its line has one and none stands over the first: else "Once daily" may head the
+   * medicines under it.
+   */
+  const oftenUnder = new Set<PageRow>();
   /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
   const heldEnd = new Set<PageRow>();
   /** The rows under one whose last column asks whether it is taken as needed. */
@@ -2554,6 +2618,12 @@ export function medicationPage(
             continue;
           }
         }
+      }
+      // "Losartan 50 mg" / "once daily": how often and nothing else, on a page whose medicines each have theirs.
+      if (kept.length > 0 && rows.some((row) => oftenUnder.has(row) && row.cells.includes(line))) {
+        told.push({ text, line, proven: true });
+        wrote = "told";
+        continue;
       }
       // A line under the medicine that opens with how much ("1 tablet twice a day") is how it is taken, and
       // so is the line such directions wrap onto. Where a verb's directions came first it is their next line.
@@ -3583,7 +3653,82 @@ export function medicationPage(
       else if (strengthIn(row.text) !== null) underAllergies = false;
     }
   }
+  /** What a medicine's line says after its strength. */
+  const afterStrength = (text: string) => {
+    const strength = strengthIn(text);
+    return strength && strength !== "open" ? text.slice(strength.end) : "";
+  };
+  /**
+   * Surely says when or how often it is taken. "1 tablet for 10 days" doesn't, and neither what it is for
+   * ("for morning sickness") nor a limit ("not more than 2 a day") says it.
+   */
+  const saysOften = (full: string) => {
+    const text = full.replace(
+      /(?<![\p{L}])(?:for|para|not|don['’]?t|no|max(?:imum)?|m[aá]ximo|up to|hasta)(?![\p{L}]).*$/iu,
+      "",
+    );
+    return (
+      holdsHow(text) &&
+      /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|\d\s?x|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|(?:\d{1,2}\s?)?(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|(?:\d+|two|three|four|six|eight|twelve)(?:\s*(?:[-–]|to)\s*(?:\d+|two|three|four|six|eight|twelve))?\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|todos los d[ií]as|(?:cada|al|por|a la)\s+(?:(?:\d+|dos|tres|cuatro|seis|ocho|doce)\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
+        text,
+      )
+    );
+  };
+  /** Known to say nothing of when: no word, how many ("take 1 tablet by mouth") or its form. */
+  const wantsOften = (text: string) =>
+    words(text).every(
+      (word) =>
+        /^\d+$/.test(word) ||
+        formOf(word) ||
+        /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media|er|xr|sr|dr|ec|xl|hcl|extended|delayed|release)$/.test(
+          word,
+        ),
+    );
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
+  for (const page of new Set(rows.map(pageOf))) {
+    const often = rows.filter(
+      (row) => pageOf(row) === page && row.cells.length === 1 && OFTEN_ALONE.test(row.text.trim()),
+    );
+    if (!often.length) continue;
+    // A count written as a sum ("3/day", "1-0-1"), which may pass for the strength's end.
+    const SUM = /\d\s*x?\s*\/\s*(?:day|d[ií]a|d)(?![\p{L}])|(?<![\d-])\d-\d-\d(?![\d-])/iu;
+    // Every medicine of the page must be of one of three kinds, or none of its lines is given out: one that says when
+    // on its own line, one whose next line is how often alone and all there is of it, or one whose own lines under it
+    // open directions that say when.
+    const under: PageRow[] = [];
+    const isPlain = entries.every((one) => {
+      if (!("entry" in one) || pageOf(one.entry[0]) !== page) return true;
+      const [over, next, ...more] = one.entry;
+      const strength = strengthIn(over!.text);
+      const before = strength && strength !== "open" ? over!.text.slice(0, strength.at) : "";
+      // Where the strength ends isn't known ("500 mg - BD"), so neither is what follows it.
+      if (strength === "open") return false;
+      if (SUM.test(over!.text) || holdsHow(before)) return false;
+      const how = afterStrength(over!.text);
+      if (saysOften(how)) return true;
+      if (!next || !wantsOften(how)) return false;
+      if (!often.includes(next))
+        return startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" "));
+      // Straight under it, with no heading between them.
+      if (strength === null || rows.indexOf(next) !== rows.indexOf(over!) + 1) return false;
+      // "At bedtime:", or with a dash, heads what is under it, and so may "AT BEDTIME" where the medicine isn't printed in capitals.
+      if (/[:–—-]\s*$/.test(next.text)) return false;
+      if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
+      // So may a page's last line head the next page's first medicine, where that one doesn't say when itself.
+      // No medicine starts under it on its page: whatever stands there ("Page 1 of 2", a rule, a phone) is the foot.
+      const at = rows.indexOf(next);
+      const starting = entries.flatMap((other) => ("entry" in other ? [other.entry] : []));
+      const later = starting.filter(([top]) => rows.indexOf(top!) > at);
+      const [first] = later;
+      if (first && pageOf(first[0]) !== page) {
+        const [top, ...rest] = first;
+        if (!saysOften([afterStrength(top!.text), ...rest.map(({ text }) => text)].join(" "))) return false;
+      }
+      under.push(next);
+      return more.every(({ text }) => !holdsHow(text) && !/\d/.test(text));
+    });
+    if (isPlain && under.length === often.length) for (const row of under) oftenUnder.add(row);
+  }
   {
     // On any page after it: a page's last line may head the next page's first medicine.
     let under = false;
@@ -4038,7 +4183,9 @@ export function medicationPage(
     const wasBelow = doubtBelow;
     if (!stopped && WARY.test(last) && words(last).length <= 4 && !startsDirections(last)) doubtBelow = true;
     // A time of day alone on a line of the entry ("8:00 AM" between medicines) may be the next one's.
-    const loneTime = one.entry.some((row) => TIME_HEAD.test(words(row.text).join(" ")));
+    const loneTime = one.entry.some(
+      (row) => !oftenUnder.has(row) && TIME_HEAD.test(words(row.text).join(" ")),
+    );
     // With no strength, a number that opens the directions may be the strength ("25-100 TAB").
     const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
@@ -4159,6 +4306,17 @@ export function medicationPage(
         [SENTENCE, TELLS, WARY, STATE_WORD].some((kind) => kind.test(values.nameRead ?? "")))
     )
       untie(on, "unread", ...one.entry.map((row) => row.text));
+    // A medicine's name and words that point, with no strength, no form and nothing of how it is taken ("Tylenol
+    // for that instead"), speak of another row.
+    if (
+      !stopped &&
+      !values.strength &&
+      !values.form &&
+      values.directions &&
+      TELLS.test(values.directions) &&
+      !holdsHow(values.directions)
+    )
+      untie(on, "unread", ...one.entry.map((row) => row.text));
     const doubted = new Set(block.unsureOf);
     if (oddClause(values.directions ?? "") || saysTwoWays(values.directions ?? "") || bareNumber)
       doubted.add("directions");
@@ -4195,15 +4353,16 @@ export function medicationPage(
     // another unit is no second strength ("100 units/mL - 10 units").
     // None taken ("0 tablets"), two counts ("1 tablet daily 1/2 tablet daily"), two times how often, or the
     // strength's unit again later on ("1 tablet at bedtime - 40 mg"): a dose struck or changed.
-    const unit = /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
+    // What it is in is no dose: "250 mg/5 mL - give 7.5 mL".
+    const unit = /\/\s*\d[\d.,]*\s*m?l\s*$/i.test(values.strength ?? "")
+      ? undefined
+      : /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
     if (
       /(?<![\d.,/:])0(?![\d.,/:])/.test(how) ||
-      (
-        how.match(
-          /(?<![\p{L}])(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|tabletas?|c[aá]psulas?|pastillas?|comprimidos?)(?![\p{L}])/giu,
-        ) ?? []
-      ).length > 1 ||
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
+      // More than one dose, or days of the week, not proved to be what the words beside them say.
+      fightsDoses(how) ||
+      fightsWeekdays(how) ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
         [...how.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*${escaped(unit)}(?![\\p{L}/])`, "giu"))].some(
@@ -4212,10 +4371,19 @@ export function medicationPage(
     )
       doubted.add("directions");
     const unitOf = (text: string) => /^\s*\d[\d.,/]*\s*([\p{L}µ%/]+)/u.exec(text)?.[1]?.toLowerCase();
-    if (values.strength && unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) {
+    if (
+      values.strength &&
+      ((unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) ||
+        opensOnMass(values.strength, how))
+    ) {
       doubted.add("strength");
       doubted.add("directions");
     }
+    // One strength for one medicine, one for each part of a combination.
+    if (values.strength && values.name && isOfMore(values.strength, key(values.name).split("-").length))
+      doubted.add("strength");
+    // Every word and number of the directions belongs to a known way of saying a dose.
+    if (leftOfDose(values.directions ?? "", formOf).length) doubted.add("directions");
     // Under a heading that says when ("PRN medications", "Weekly"), a row that says so itself ("… as needed",
     // "if dizzy", "… weekly") is whole as printed. Any other waits, as printed, the heading shown with its line:
     // whether the heading is still its own the page doesn't prove, and nothing is written into its directions.
@@ -4406,9 +4574,11 @@ export function medicationPage(
     let whose = null as { of: string; line: string } | null;
     for (const row of rows) {
       const line = row.text.trim();
-      const first = firstLines.has(line);
+      const third = THIRD_PERSON.exec(line)?.[1]?.toLowerCase();
+      // "Her pills" reads as a row with no name: it is a heading still.
+      const first = !third && firstLines.has(line);
       begun ||= first;
-      const kin = first ? null : kinOf(line);
+      const kin = first ? null : (kinOf(line) ?? (third ? `third ${third}` : null));
       const of = kin ?? (MEDICINES.test(line) && OWNER.test(line) && isPlainHeading(line) ? "own" : null);
       if (of === null || of === whose?.of) continue;
       if (begun && (whose || kin))
@@ -4473,7 +4643,7 @@ export function medicationPage(
     }
   // "Wrong patient", a short line anywhere: none of it is this person's, and no answer to the question lifts it.
   for (const { text: said, page = 0 } of text.lines)
-    if (NOT_THEIRS.test(said) && words(said).length <= 6)
+    if (NOT_THEIRS.test(said) && !NOT_TO_SHARE.test(said) && words(said).length <= 6)
       for (const on of new Set([...foundOn, page])) {
         untie(on, "unread", said);
         firm.add(on);

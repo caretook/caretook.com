@@ -322,9 +322,10 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 
 /**
  * `entry`: the "started" entry a new medication was written with, if any. `made`: the new contacts and med times
- * a new medication was written with, if any.
+ * a new medication was written with, if any. `tookRefillBack`: an edit took a refill back, and its line with it.
  */
-export type MedicationWriteResult = { ok: true; id: string; entry?: string; made?: MadeBeside } | Refusal;
+export type MedicationWriteResult =
+  { ok: true; id: string; entry?: string; made?: MadeBeside; tookRefillBack?: true } | Refusal;
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -408,7 +409,7 @@ const badPass = refuse("Choose med times in this care group", [
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
-  schedule: MedicationSchedule,
+  { schedule, dose }: Pick<MedicationContent, "schedule" | "dose">,
   stored: MedicationSchedule | null = null,
   pending: readonly PendingPass[] = [],
 ): Promise<MedicationSchedule | Refusal> => {
@@ -436,7 +437,9 @@ const checkPasses = async (
   }
   const mix = intervalPassMixIssue(schedule, passes, stored);
   if (mix) return refuse(mix.message, [mix]);
-  return passes.filter((p) => p.deletedAt).reduce<MedicationSchedule>(withoutPass, schedule);
+  return passes
+    .filter((p) => p.deletedAt)
+    .reduce<MedicationSchedule>((s, pass) => withoutPass(s, pass, dose), schedule);
 };
 
 /**
@@ -663,7 +666,7 @@ export const newMedicationRows = async (
   if (!parsed.success) return invalid("The medication is invalid", parsed.error);
   const badProviders = await checkProviders(db, groupId, parsed.data, added.providerIds);
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, groupId, parsed.data.schedule, null, added.passes);
+  const schedule = await checkPasses(db, groupId, parsed.data, null, added.passes);
   if ("ok" in schedule) return schedule;
   const content = { ...parsed.data, schedule };
   return medicationRows(content, {
@@ -857,14 +860,17 @@ export const updateMedication = async (
   id: string,
   patch: MedicationUpdateInput,
   newWith: NewWithMedication = {},
-  /** An Undo's write, putting values back: whatever its fill says, it records no refill. */
+  /**
+   * An Undo's write, putting values back: whatever its fill says, it records no refill. Not the Undo of an
+   * edit that took a refill back (`tookRefillBack`): it brings that refill back, so its line too.
+   */
   undo = false,
 ): Promise<MedicationWriteResult> => {
   const planned = await planMedicationUpdate(db, id, patch, newWith, undefined, undo);
   if (!planned.ok) return planned;
-  const { write } = planned;
+  const { write, tookRefillBack } = planned;
   if (write) await db.drizzle.transaction(async (tx) => write(tx));
-  return { ok: true, id };
+  return { ok: true, id, ...(tookRefillBack && { tookRefillBack }) };
 };
 
 /** A local transaction's handle. */
@@ -876,8 +882,12 @@ export type SyncTx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>
  */
 export type PendingPass = Pick<PassLike, "id" | "name" | "time" | "timing">;
 
-/** A checked write, to run in the caller's transaction; null when it changes nothing. */
-export type PlannedWrite = { ok: true; id: string; write: ((tx: SyncTx) => Promise<void>) | null } | Refusal;
+/**
+ * A checked write, to run in the caller's transaction; null when it changes nothing. `tookRefillBack`: it
+ * deletes the last refill's line.
+ */
+export type PlannedWrite =
+  { ok: true; id: string; write: ((tx: SyncTx) => Promise<void>) | null; tookRefillBack?: true } | Refusal;
 
 /**
  * `updateMedication`'s checks, without writing: its write, for a caller that
@@ -916,7 +926,7 @@ export const planMedicationUpdate = async (
     added.providerIds,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule, [
+  const schedule = await checkPasses(db, existing.groupId, merged.data, before.schedule, [
     ...added.passes,
     ...(pass ? [pass] : []),
   ]);
@@ -984,7 +994,7 @@ export const planMedicationUpdate = async (
               AND json_extract(details, '$.change') = 'started'`,
       );
   };
-  return { ok: true, id, write };
+  return { ok: true, id, write, ...(undone && { tookRefillBack: true }) };
 };
 
 export type MedicationStatusChange =
@@ -1105,10 +1115,10 @@ export const removeMedication = async (db: SyncDb, id: string): Promise<Medicati
 };
 
 /** The kept schedule with any Med time deleted since made a time of its own (as the server does), or as kept. */
-const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown) => {
+const restoredSchedule = async (db: SyncDb, groupId: string, kept: unknown, dose: string | null) => {
   const schedule = typeof kept === "string" ? parseMedicationSchedule(kept) : null;
   if (!schedule) return kept;
-  const checked = await checkPasses(db, groupId, schedule, schedule);
+  const checked = await checkPasses(db, groupId, { schedule, dose }, schedule);
   return "ok" in checked || checked === schedule ? kept : JSON.stringify(checked);
 };
 
@@ -1136,7 +1146,12 @@ export const restoreMedication = async (db: SyncDb, kept: KeptMedication): Promi
     ...kept.content,
     prescriber_id: await linked("prescriber_id", isPrescriberType),
     pharmacy_id: await linked("pharmacy_id", isPharmacyType),
-    schedule: await restoredSchedule(db, kept.groupId, kept.content.schedule),
+    schedule: await restoredSchedule(
+      db,
+      kept.groupId,
+      kept.content.schedule,
+      typeof kept.content.dose === "string" ? kept.content.dose : null,
+    ),
   };
   const set = Object.entries(content).map(([column, value]) => sql`${sql.identifier(column)} = ${value}`);
   const now = nowTimestamp();
