@@ -395,6 +395,7 @@ const DOMAIN_EXPORTS = [
   "ruleText",
   "sameState",
   "savedDetails",
+  "saysAsNeeded",
   "saysDevice",
   "saysFuture",
   "scanLanguagesFor",

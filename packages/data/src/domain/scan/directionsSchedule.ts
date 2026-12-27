@@ -65,6 +65,16 @@ const ONE_A_DAY = /\b(?:1|one|1\/2|half|a|an)\b/;
 const SAID_AGAIN = new RegExp(`\\(\\s*(?:\\d+|${Object.keys(NUMBERS).join("|")})\\s*\\)`, "g");
 const EVERY = new RegExp(`\\bevery ${HOURS} (?:hours?|hrs?)\\b`);
 const AS_NEEDED = /\b(?:as|if|when) needed\b/;
+/** The same in the other ways a page says it, in the app's two languages: "PRN", "si es necesario", "según se necesite". */
+const AS_NEEDED_SAID = new RegExp(
+  `${AS_NEEDED.source}|\\bp\\.?r\\.?n\\b|\\b(?:si|cuando|seg[uú]n)(?: (?:es|sea|se|lo|la))* neces\\p{L}+`,
+  "iu",
+);
+/**
+ * Whether directions say the medicine is taken as needed, those no schedule is proposed for included ("every 4-6
+ * hours as needed"): it has no times to miss.
+ */
+export const saysAsNeeded = (directions: string) => AS_NEEDED_SAID.test(directions.replace(/\s+/g, " "));
 
 /**
  * Any other word about how often, when, for how long or on what condition ("if", "for 6 doses"): then these
