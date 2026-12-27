@@ -62,10 +62,10 @@ export const scan = defineNamespace("scan", {
     label: "Label",
     page: "List or report",
     // The one line over the small outline, whatever is shown; and the line once a page is seen.
-    show: "Hold it back to fit the outline",
-    flat: "Fill the outline, then take a photo",
+    show: "Hold it back to fit the box",
+    flat: "Fill the box, then take a photo",
     // Under the picture as it opens: what the camera is for. No kind is asked.
-    forWhat: "A label, a list or report.",
+    forWhat: "A label, a list or a report.",
     // Where devices' screens are read too.
     forWhatDevice: "Hold a label in view. For a device, a list or a report, take a photo.",
     // The scan saw a device by the words round its screen.
@@ -73,8 +73,8 @@ export const scan = defineNamespace("scan", {
     device: "Device",
     // The line while an example drawing shows in the outline, naming what is drawn.
     example: {
-      device: "A device: fill the outline with its screen",
-      bottle: "A bottle or label: fit it inside the outline",
+      device: "A device: fill the box with its screen",
+      bottle: "A bottle or label: fit it inside the box",
       list: "A list or report: fill the picture",
     },
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
@@ -171,8 +171,8 @@ export const scan = defineNamespace("scan", {
     source: "It says:",
     // Lines of the page that went into no row and say nothing of stopping or changing: shown word for word over
     // the rows, with the one tap that says so. Until it, none of the page's rows is ticked.
-    aside_one: "This line on the page wasn't read:",
-    aside_other: "These lines on the page weren't read:",
+    aside_one: "This line wasn't read:",
+    aside_other: "These lines weren't read:",
     asideNone: "Doesn't change these medications",
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
@@ -262,7 +262,7 @@ export const scan = defineNamespace("scan", {
     title: "Scan a label or a list",
     sheet: "Add from a list or a label",
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
-    how: "Hold it back to fit the outline. You don't need to read it.",
+    how: "Hold it back to fit the box. You don't need to read it.",
     // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
     howStill: "Take a photo of a medication list, or pick one you have.",
     nothing: "No medications found in this.",
@@ -275,7 +275,7 @@ export const scan = defineNamespace("scan", {
     otherStrength: "Another strength is here",
     asStopped: "It says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
-    printed: "On the page: {{text}}",
+    printed: "It says: {{text}}",
     addedOne: "{{name}} added",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
@@ -429,10 +429,10 @@ export const scan = defineNamespace("scan", {
     title: "Scan a reading",
     // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
     // lcd seemed to work well").
-    far: "Fill the outline with the device's screen",
+    far: "Fill the box with the device's screen",
     got: "Got it",
     notRead: "Not read",
-    better: "Closer and straight on reads better.",
+    better: "Straight on reads better.",
     which: "Which reading?",
     noPhoto: "Couldn't take the photo. Try again.",
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
