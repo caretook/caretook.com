@@ -463,16 +463,21 @@ test("every card's photo is as wide as the card, and nothing jumps as its last n
 });
 
 test("on a small phone with its keys up the photo and the box typed in are both in view", async () => {
-  // The room a 320 by 568 phone leaves over its number keys.
-  await page.viewport(320, 308);
+  // An iPhone's page stays as tall, its keys over it: only the visual viewport says so.
+  const OVER_KEYS = 308;
+  await page.viewport(320, 568);
+  const view = window.visualViewport ?? expect.fail("no visual viewport");
+  const real = vi.spyOn(view, "height", "get");
   try {
     await open([row({ kind: "trio" }, ["top", "low", "beat"])], true);
+    real.mockReturnValue(OVER_KEYS);
+    view.dispatchEvent(new Event("resize"));
     for (const key of ["top", "beat"] as const) {
       otherBox(0, key)!.focus();
       const list = document.querySelector("[data-scan-cards]")!.parentElement!;
       const inside = (one: Element) => {
         const [at, room] = [one.getBoundingClientRect(), list.getBoundingClientRect()];
-        return at.top >= room.top - 1 && at.bottom <= window.innerHeight;
+        return at.top >= room.top - 1 && at.bottom <= OVER_KEYS;
       };
       await expect
         .poll(() => [
@@ -484,6 +489,7 @@ test("on a small phone with its keys up the photo and the box typed in are both 
         .toEqual([true, true, true]);
     }
   } finally {
+    real.mockRestore();
     await page.viewport(420, 900);
   }
 });

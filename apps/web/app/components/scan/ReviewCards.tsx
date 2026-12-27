@@ -8,8 +8,10 @@ import { Maximize2, X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button, ChipGroup } from "~/components/ui";
+import { KEYBOARD_SHRINK } from "~/lib/app-shell/keyboard";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
+import { NUMBER } from "./reviewParts";
 import { DoubtMark } from "./ScannedMark";
 import { StripQuestion } from "./StripQuestion";
 
@@ -146,6 +148,8 @@ export function CardItem<Key extends string>({
   const [judged, setJudged] = useState<readonly Key[]>([]);
   const photo = useRef<HTMLButtonElement>(null);
   const seen = useSyncExternalStore(watchView, inView, () => 0);
+  /** What a phone's keys cover of the page: room to scroll the box in use clear of them. */
+  const covered = seen && seen < window.innerHeight * KEYBOARD_SHRINK ? window.innerHeight - seen : 0;
   const { id } = row;
   useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
@@ -333,7 +337,8 @@ export function CardItem<Key extends string>({
               // Named with its card: two devices ask the same number.
               name={`${row.id}-${key}`}
               asked={asked}
-              value={value && unit ? `${value} ${unit}` : value}
+              value={value}
+              unit={unit}
               open={isOpen(key)}
               first={waitsFor === key && isOpen(key)}
               disabled={disabled}
@@ -430,7 +435,7 @@ export function CardItem<Key extends string>({
                       ) : (
                         <button
                           type="button"
-                          className="rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 text-end text-[1.625rem] font-semibold tabular-nums"
+                          className={`rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 ${NUMBER}`}
                           aria-label={t("review.editValue", { label: labelOf(field), value })}
                           disabled={disabled}
                           data-scan-value={key}
@@ -456,6 +461,12 @@ export function CardItem<Key extends string>({
         <p className="text-error text-sm" role="alert">
           {error}
         </p>
+      )}
+      {covered > 0 && (
+        <div
+          className="hidden group-has-[[data-scan-other-box]:focus]/card:block"
+          style={{ height: covered }}
+        />
       )}
       {full && picture && (
         <PhotoFull

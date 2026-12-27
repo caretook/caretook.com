@@ -4,7 +4,7 @@ import { scan as scanText } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { LINE, TAP } from "./reviewParts";
+import { LINE, NUMBER, NUMBER_TAP, TAP } from "./reviewParts";
 
 /** One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's id, or "" for a new one. */
 export type StripAnswer = { value: string; label?: string; under?: string; pick?: string };
@@ -58,6 +58,7 @@ export function StripQuestion({
   name,
   asked,
   value,
+  unit,
   under,
   open,
   first,
@@ -74,6 +75,8 @@ export function StripQuestion({
   asked: StripAsk;
   /** The value as it stands, said on the answered line, and what stands under it. */
   value: string;
+  /** After a number: its unit. */
+  unit?: string;
   under?: string | null;
   open: boolean;
   /** Save waits for this answer: said under the question. */
@@ -86,7 +89,10 @@ export function StripQuestion({
   onTyped?: (text: string) => void;
   /** Why what the box holds can't be the value: said under it. */
   refused?: string;
-  /** What is kept in view over the keys, where that is not the question's own row (a card's picture). */
+  /**
+   * The question stands in a card, under this picture: the picture is kept in view over the keys in place of a
+   * row of its own, the question has no box round it, and answered it is a line like the card's numbers.
+   */
   above?: RefObject<HTMLElement | null>;
   /** What stands with the value whether it is asked or answered (an allergy it matches). */
   children?: ReactNode;
@@ -135,10 +141,15 @@ export function StripQuestion({
     if (above) own?.addEventListener("focus", show);
     show();
     const view = window.visualViewport;
-    view?.addEventListener("resize", show);
+    // Once more when the page is drawn anew for the keys: the picture is smaller then.
+    const again = () => {
+      show();
+      if (above) requestAnimationFrame(show);
+    };
+    view?.addEventListener("resize", again);
     return () => {
       own?.removeEventListener("focus", show);
-      view?.removeEventListener("resize", show);
+      view?.removeEventListener("resize", again);
     };
   }, [typing, above]);
 
@@ -151,11 +162,11 @@ export function StripQuestion({
       <div ref={line} data-scan-answered={name}>
         <button
           type="button"
-          className={TAP}
+          className={above ? NUMBER_TAP : TAP}
           disabled={disabled}
           aria-label={
             value
-              ? t("review.editValue", { label: asked.label, value })
+              ? t("review.editValue", { label: asked.label, value: unit ? `${value} ${unit}` : value })
               : t("review.addField", { label: asked.label })
           }
           onClick={() => {
@@ -163,13 +174,25 @@ export function StripQuestion({
             onOpen();
           }}
         >
-          <span className={`${LINE} min-w-0 grow items-start`}>
-            <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
-            <span className="min-w-0 wrap-anywhere">
-              {value || <span className="text-muted">{t("review.none")}</span>}
-              {under && <span className="text-muted block text-sm">{under}</span>}
+          {above ? (
+            <>
+              <span className="text-muted min-w-0 grow text-sm">{asked.label}</span>
+              {value ? (
+                <span className={NUMBER}>{value}</span>
+              ) : (
+                <span className="text-muted">{t("review.none")}</span>
+              )}
+              {unit && value && <span className="text-muted text-sm">{unit}</span>}
+            </>
+          ) : (
+            <span className={`${LINE} min-w-0 grow items-start`}>
+              <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
+              <span className="min-w-0 wrap-anywhere">
+                {value || <span className="text-muted">{t("review.none")}</span>}
+                {under && <span className="text-muted block text-sm">{under}</span>}
+              </span>
             </span>
-          </span>
+          )}
         </button>
         {children}
       </div>
@@ -182,7 +205,7 @@ export function StripQuestion({
     <section
       ref={root}
       aria-labelledby={`scan-ask-${name}`}
-      className="bg-base-200 rounded-box space-y-3 p-4"
+      className={above ? "space-y-2 py-2" : "bg-base-200 rounded-box space-y-3 p-4"}
       data-scan-ask={name}
     >
       <h3 id={`scan-ask-${name}`} className="font-semibold">
@@ -210,8 +233,9 @@ export function StripQuestion({
       {first && <Message tone="warning">{t("review.answerFirst")}</Message>}
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
-        <div className="space-y-2">
-          <Field label={asked.label} help={asked.none} error={refused}>
+        // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
+        <div className={above ? "flex items-start gap-2" : "space-y-2"}>
+          <Field kind="input" className="min-w-0 grow" label={asked.label} help={asked.none} error={refused}>
             {(control) => (
               <input
                 {...control}
@@ -239,7 +263,7 @@ export function StripQuestion({
               />
             )}
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse pt-[2.375rem]" : ""}`}>
             {!asked.typed && (
               <Button variant="ghost" onClick={() => type(null)}>
                 {t("review.back")}
