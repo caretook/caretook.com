@@ -699,6 +699,19 @@ describe("a photo or a PDF", () => {
       .poll(() => words.onDone.mock.calls)
       .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
+
+  test("a photo of a barcode nothing here knows says it has no words, where words are wanted too", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader], true);
+    capture.still = {
+      ...textOf(undefined, { value: "555000142", kind: "code128" }),
+      pages: 1,
+      pagesRead: 1,
+    };
+    pick(await photo());
+    await expect.poll(alert).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   // A fault in a reader's rules is no reason to leave the screen at "reading" for good.
   test("a file whose reading fails says so, and hands nothing over", async () => {
     const failing: ScreenReader<"label" | "rows"> = {

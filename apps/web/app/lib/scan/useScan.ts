@@ -520,6 +520,8 @@ export function useScan<Kind extends string>({
     const pages = pagesOf(text);
     const most = matches[0];
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
+    // A barcode nothing here knows, and no words beside it: there is nothing to hand over.
+    if (!most && !text.lines.length) return setFileNote({ kind: "noWords" });
     if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
