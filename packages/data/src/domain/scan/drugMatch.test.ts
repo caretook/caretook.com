@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+import { drugNames, matchDrug, medicineKey, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 
 const NAMES = drugNames([
   "Hydralazine",
@@ -29,6 +29,14 @@ describe("matchDrug", () => {
       expect(match(text)).toBeNull();
     },
   );
+});
+
+describe("medicineKey", () => {
+  it("is one medicine with a salt as Spanish writes it and without", () => {
+    const key = (name: string) => medicineKey(name, () => null);
+    for (const salt of ["fumarato", "fosfato", "clorhidrato"])
+      expect(key(`Zorbexina ${salt}`), salt).toBe(key("Zorbexina"));
+  });
 });
 
 describe("nearestDrugs", () => {
