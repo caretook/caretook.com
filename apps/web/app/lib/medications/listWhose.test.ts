@@ -63,6 +63,12 @@ describe("a second person's medicines on one list", () => {
     "My neighbor's pills",
     "The ones below belong to my brother",
     "Las medicinas de mi esposo",
+    "My husband's medicines, not child under 12",
+    "Medicines for my child under 12",
+    "Refills for Dad's pills below",
+    "Refills for Mom pills",
+    "Copy for my husband's medicines",
+    "Reminder for my husband: his pills",
     "Los siguientes son para mi hermana",
     "Para mi mamá",
   ])("ticks none by a No after %j, and shows the line", (line) => {
@@ -86,13 +92,15 @@ describe("a second person's medicines on one list", () => {
     },
   );
 
-  it.each(["Call my daughter with questions", "My daughter fills the box on Sunday"])(
-    "still asks of %j, which says whose no medicine is",
-    (line) => {
-      const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
-      expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
-    },
-  );
+  it.each([
+    "Call my daughter with questions",
+    "My daughter fills the box on Sunday",
+    "Copy for my daughter",
+    "Refills for wife to pick up",
+  ])("still asks of %j, which says whose no medicine is", (line) => {
+    const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
+    expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
+  });
 });
 
 describe("a line that says the page is someone else's", () => {
@@ -101,6 +109,8 @@ describe("a line that says the page is someone else's", () => {
     "WRONG LIST",
     "Not the right patient",
     "Another patient's list",
+    "Wrong name: John Example",
+    "From the other patient",
     "Otro paciente",
   ])("ticks nothing for %j, whatever is answered", (line) => {
     for (const target of [today, asking])

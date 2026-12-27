@@ -488,6 +488,8 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["Allergic to something in her heart pills"],
     ["Mom is allergic to Lipitor"],
     ["Allergy clinic said penicillin is out"],
+    ["For her amoxicillin allergy"],
+    ["Allergy shots: bad reaction"],
   ];
   it.each(
     LINES.flatMap((lines) => [
@@ -549,6 +551,12 @@ describe("a label of what is bought without a prescription", () => {
     "Not with: aspirin",
     "OTC: avoid aspirin",
     "OTC: Tylenol took the place of it",
+    "OTC: Tylenol for the pill above",
+    "OTC: Tylenol for the others",
+    "OTC: Tylenol for everything above",
+    "OTC: Tylenol para el resto",
+    "OTC: Tylenol ↑",
+    "OTC: Tylenol and",
     "OTC: Tylenol, none of these",
     "OTC: Tylenol only, nothing else",
     "Vitamins: melatonin and nothing above",

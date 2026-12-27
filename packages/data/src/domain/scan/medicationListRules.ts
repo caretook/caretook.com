@@ -145,7 +145,7 @@ const ALLERGIES = new RegExp(
 );
 /** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|shots?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
@@ -169,9 +169,9 @@ const speaksAllergy = (line: string) =>
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
   /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
-/** What a medicine is for or when it is taken, ending its line, and nothing that points at another. */
+/** What a medicine is for or when it is taken, ending its line: a complaint by its name, never "for the others". */
 const REASON_END =
-  /\s+(?:(?:for|para)\s+(?:(?!(?:it|them|that|this|these|those|now|instead|all|eso|esto|ahora)(?![\p{L}]))[\p{L}-]+\s*){1,3}|(?:as needed|if needed|prn|daily|sometimes))\W*$/iu;
+  /\s+(?:(?:for|para)\s+(?:(?:my|her|his|the|bad|mild|occasional|seasonal|el|la|los|las|su|sus|mi)\s+)?(?:(?:back|joint|knee|muscle|stomach|nerve|tooth)\s+)?(?:headaches?|migraines?|pain|aches?|cramps?|fever|sleep|insomnia|allerg(?:y|ies)|colds?|cough|congestion|heartburn|reflux|nausea|constipation|diarrhea|gas|arthritis|itch(?:ing)?|dolor(?: de cabeza)?|fiebre|dormir|alergias?|tos|acidez|estre[nñ]imiento)|(?:as needed|if needed|prn|daily|sometimes))\W*$/iu;
 /** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
@@ -739,7 +739,7 @@ const FOR_KIN = [
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})(?:['’]?s)?\\W*$`, "iu");
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
-  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for(?![\p{L}])|(?<![\p{L}])child(?:ren)?\s+under\s+\d/iu;
+  /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
 /** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
 const kinOf = (said: string): string | null => {
   const line = said.normalize("NFD").replace(/\p{M}/gu, "");
@@ -966,7 +966,7 @@ const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
-  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)|(?<!(?:share|shared|sharing) with )(?<!(?:from|see) the )(?:an)?other|different) (?:patient|person|chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1473,9 +1473,13 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     const said = line.replace(NAMED_LEAD, "").replace(REASON_END, "");
     const isListed = (word: string) => lists.matchName(word) !== null;
     // The first is a name: "or codeine" is the end of something.
+    const all = words(said);
+    // Nor may it end open ("OTC: Tylenol and"), or with a mark that points ("Tylenol ↑").
     return (
-      words(said).every((word, at) => isListed(word) || (at > 0 && /^(?:and|or|y|o)$/.test(word))) &&
-      /\p{L}/u.test(said)
+      isListed(all[0] ?? "") &&
+      isListed(all.at(-1)!) &&
+      all.every((word) => isListed(word) || /^(?:and|or|y|o)$/.test(word)) &&
+      !/[^\p{L}\p{N}\s,.;:&()/+'’*•-]/u.test(line)
     );
   };
   const partsOf = (said: string) => {
@@ -4265,7 +4269,14 @@ export function medicationPage(
   // A held line that speaks of an allergy ("Alérgico a penicilina", "Not allergic to latex"): who may not take what
   // is never asked about, and never waved off. The whole of a line that says there is none at all may be.
   for (const [page, { lines }] of untied)
-    if (lines.some(speaksAllergy)) {
+    if (
+      lines.some(
+        (line) =>
+          speaksAllergy(line) ||
+          // "For her amoxicillin allergy": a reason stands after its medicine ("Zyrtec for allergies").
+          (/allerg|al[eé]rgi/i.test(line) && words(line).slice(1).some(listed)),
+      )
+    ) {
       firm.add(page);
       barred.add(page);
     }
