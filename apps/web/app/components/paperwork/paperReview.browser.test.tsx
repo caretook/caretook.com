@@ -238,6 +238,8 @@ describe("a paper's check", () => {
     await userEvent.fill(await box(), `Dec 13, 2026 9:15 PM, 12/13/2026 11:15 PM`);
     await done();
     await expect.poll(() => ticked("Ketorolac", GIVEN)).toBe(true);
+    // Another year than this one is said.
+    expect((await row("Ketorolac", GIVEN)).textContent).toContain("Dec 13, 2026");
     await save();
     expect(await doses(device)).toHaveLength(2);
   });

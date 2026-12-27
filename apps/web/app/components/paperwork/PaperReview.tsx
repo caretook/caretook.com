@@ -173,7 +173,13 @@ export function PaperReview({
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
   const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
-  const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDay", "UTC");
+  /** A day, with its year where that isn't this one: a December paper is often read in January. */
+  const dayWord = (day: string) =>
+    formatDate(
+      `${day}T00:00:00Z`,
+      day.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "monthDayYear",
+      "UTC",
+    );
   /** A moment as its paper prints it, in the paper's own clock: "Dec 18, 9:00 PM", or the part it gives. */
   const momentWord = (moment: string) => {
     const [day, time] = moment.includes("T")
@@ -224,7 +230,7 @@ export function PaperReview({
         [...moments.map(momentWord), values.every].filter(Boolean).join(" · "),
       ]
         .filter(Boolean)
-        .join(" ");
+        .join("\n");
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
     if (whole.length === 1)
       return values.every

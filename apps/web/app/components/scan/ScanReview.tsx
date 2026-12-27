@@ -1839,7 +1839,7 @@ function CompactItem<Key extends string>({
               </span>
             )}
             {rest.some(doubted) && <Doubt />}
-            {under && <span className="min-w-0 wrap-anywhere">{under}</span>}
+            {under && <span className="min-w-0 whitespace-pre-line wrap-anywhere">{under}</span>}
           </button>
         )}
         {warning && (
