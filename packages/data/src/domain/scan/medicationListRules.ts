@@ -144,19 +144,82 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
-/** A line that ends on what something is for: "Zyrtec for allergies", "For: seasonal allergies", with what stands before it. */
-const FOR_ALLERGY =
-  /^(.*?)(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?:\s+(?:as needed|if needed|prn|daily|only|season|symptoms|relief))?\W*$/iu;
-/** The reason alone, or what is sold for it with whose it is and no more: "Seasonal allergies", "My allergy medicine: …". */
+/** What an allergy is to that is no medicine, how bad it is, or when: "seasonal allergies", "her dust allergy". */
+const ALLERGY_KIND =
+  "seasonal|environmental|spring|summer|fall|autumn|winter|year[- ]round|mild|severe|bad|indoor|outdoor|pollen|dust|mold|grass|pet|cat|dog|food|nut|peanut|bee|skin|eye|nasal|sinus|estacional(?:es)?";
+const SYMPTOM =
+  "itch(?:ing|y (?:eyes?|skin|nose))?|sneez(?:e|es|ing)|runny nose|stuffy nose|watery eyes?|congestion|sinus(?:es)?|hay fever|colds?|cough(?:ing)?|asthma|picazon|estornudos|congestion nasal";
+const ALLERGY_REASON =
+  `(?:(?:${ALLERGY_KIND})\\s+){0,2}(?:allerg(?:y|ies)(?:\\s+(?:symptoms?|relief|season))?|alergias?)|` +
+  "(?:(?:mild|severe)\\s+)?allergic\\s+(?:reactions?|rhinitis)|reacci(?:on|ones)\\s+alergicas?|rinitis\\s+alergica";
+/** What a medicine is for, folded: "for allergies", "is for her seasonal allergies", "- seasonal allergies". */
+const FOR_ALLERGY = new RegExp(
+  "(?<![\\p{L}])(?:(?:is|are|es)\\s+)?(?:(?:used|taken)\\s+)?(?:for|para)\\s*:?\\s+" +
+    `(?:(?:my|his|her|our|the|mi|mis|su|sus|la|las|el)\\s+(?!(?:\\p{L}+\\s+)?(?:allergic|reacci)))?` +
+    `(?:(?:${SYMPTOM}|hives|sleep)\\s*(?:,|&|\\/|and|or|y|o)\\s*){0,2}(?:${ALLERGY_REASON})(?![\\p{L}])|` +
+    // With no "for" only where the word before says it is no allergy to the medicine itself.
+    "(?:\\s[-–—]\\s*|[:,(]\\s*)(?:seasonal|spring|summer|fall|winter|indoor|outdoor)\\s+allergies(?![\\p{L}])",
+  "u",
+);
+/** The label of what is sold for it, with whose it is and no more: "My allergy medicine: …", "Children's allergy relief". */
 const ALLERGY_SOLD =
-  /^\W*(?:(?:my|his|her|our|the|mom['’]?s|dad['’]?s|daily|otc|children['’]?s|kids['’]?|adult|day|night|nighttime|indoor|outdoor|seasonal|24[- ]hour)\s+){0,3}(?:allergies|allergy\s+(?:relief|pills?|tablets?|drops|spray|medicines?|medications?|meds?)(?:\s+(?:relief|pills?|tablets?|drops|spray))?)\s*(?:[:–—-]\s*(.*))?$/iu;
+  /^(?:(?:my|his|her|our|the|mom['’]?s|dad['’]?s|daily|otc|children['’]?s|kids['’]?|adult|day|night|nighttime|indoor|outdoor|seasonal|24[- ]hour)\s+){0,3}allergy\s+(?:relief|pills?|tablets?|drops|spray|medicines?|medications?|meds?)(?:\s+(?:relief|pills?|tablets?|drops|spray))?\s*(?:$|[:–—-]\s*)/u;
 const SEASONAL = /^\W*(?:my\s+)?(?:seasonal|spring|fall|summer|winter)\s+allergies\W*$/iu;
+/** How much, how often, when and how, folded: each taken out whole, so no number and no "after" is let by alone. */
+const HOW_TAKEN =
+  /(?<![\p{L}\d./-])over the counter|as (?:directed|prescribed)|(?:\d+(?:[.,]\d+|\/\d)?(?:\s*(?:-|to|or|a|o)\s*\d+)?[\s-]*(?:mg|mcg|g|ml|units?|times?|x|veces|h|hrs?|hours?|horas?|days?|dias?|weeks?|tab(?:let)?s?|cap(?:sule|let)?s?|pills?|puffs?|sprays?|drops?|tabletas?|capsulas?|pastillas?|teaspoons?|tsp)|\d{1,2}(?=\s+(?:daily|nightly|at|by|every|each|a|per|in|once|twice|as|cada|al))|(?:before|after|with|without|on)\s+(?:(?:a|an|the)\s+)?(?:breakfast|lunch|dinner|supper|meals?|food|eating|water|milk|bed|bedtime|empty stomach)|con (?:comida|alimentos|agua)|(?:in|during|through) (?:the\s+)?(?:(?:spring|summer|fall|autumn|winter)(?:\s+and\s+(?:spring|summer|fall|autumn|winter))?|season|(?:allergy|pollen) season|day)|en (?:la\s+)?(?:primavera|temporada|noche|manana))(?![\p{L}\d/])/gu;
+const HOW_WORDS = new Set(
+  (
+    "as if when needed prn once twice one two three half a an per each every other day daily week weekly month night nights nightly " +
+    "bedtime morning mornings evening evenings noon at in the and or by mouth oral orally only also otc take takes use uses " +
+    "give spray put place inhale apply time times bid tid qd qhs hour hours seasonal seasonally sometimes occasionally symptoms symptom " +
+    "relief generic brand store children childrens kids adult adults child non drowsy nondrowsy d chewables occasional nostril " +
+    "nostrils eye eyes nose both " +
+    "tome tomar use usar una un uno dos vez veces al dia cada noche noches manana por via boca oral si es necesario segun sea y o " +
+    "tableta tabletas capsula capsulas pastilla pastillas"
+  ).split(" "),
+);
+/** Harmless only after the reason: "Losartan - itching for allergic reaction" says what it did. */
+const SYMPTOMS = new RegExp(`(?<![\\p{L}])(?:${SYMPTOM})(?![\\p{L}])`, "gu");
+/**
+ * Whether every word is accounted for: a listed medicine's, its salt, release or form, or one of how it is taken. Asks
+ * what is harmless, never what harm is called ("sent her to the ER", "throat closed"): no list of that ever ends.
+ */
+const saysOnlyHow = (said: string, isListed: (word: string) => boolean) =>
+  !/[^\p{L}\p{N}\s,.;:&()/+'’*•%–—-]/u.test(said) &&
+  (
+    said
+      .replace(HOW_TAKEN, " ")
+      .replace(/['’]s?(?![\p{L}])/gu, "")
+      .match(/[\p{L}]+|\d+/gu) ?? []
+  ).every(
+    (word) =>
+      HOW_WORDS.has(word) ||
+      formOf(word) !== undefined ||
+      FORM_SAID.has(word) ||
+      isSaltOrSpelledRelease(word) ||
+      isListed(word),
+  );
+/** What may open such a line, folded: "OTC meds:", "PRN medicines:", "I take", "She uses". */
+const ALLERGY_LEAD =
+  /^(?:(?:(?:otc|over[- ]the[- ]counter|prn|other|daily)\s+)?(?:meds?|medicines?|medications?)\s*:\s*|(?:i|he|she|we)\s+(?:also\s+)?(?=(?:takes?|uses?)\s))/u;
 /** The whole of a line that titles a page: a clinic, or a plan and whose. */
 const ALLERGY_TITLE =
   /^\W*(?:[\p{L}'’.&-]+\s+){0,4}allergy\s+(?:(?:action\s+)?plan(?:\s+for\s+.{1,40})?|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology)(?:\s+(?:clinic|cent(?:er|re)|associates|specialists?|group|plan))?)(?:\s+of\s+\p{L}+)?[^\p{L}]*$/iu;
-/** What says something happened, or is not to be: with one, a line is neither. */
+/** What says something happened: with one, a line is no title. */
 const REACTS =
-  /(?<![\p{L}])(?:rash\p{L}*|hives?|itch\p{L}*|swell\p{L}*|swollen|react(?:s|ed|ions?)|bad|worse|sick|vomit\p{L}*|anaphyla\p{L}*|due|caused?|causes|gave|from|no|not|never|stop\p{L}*|avoid\p{L}*|cannot|can['’]?t|don['’]?t|ronchas|sarpullido|hinchaz[oó]n|sin|nunca|evit\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:rash\p{L}*|hives?|itch\p{L}*|swell\p{L}*|swollen|react(?:s|ed|ions?)|bad|worse|sick|vomit\p{L}*|anaphyla\p{L}*|due|caused?|causes|gave|from|sent|was|after|no|not|never|stop\p{L}*|avoid\p{L}*|cannot|can['’]?t|don['’]?t|sin|nunca|evit\p{L}*)(?![\p{L}])/iu;
+/** A title's words are written large but for its small ones: "Sent her to allergy clinic" is a sentence. */
+const isTitled = (said: string) =>
+  (said.match(/\p{L}[\p{L}'’]*/gu) ?? []).every(
+    (word, at) =>
+      /^\p{Lu}/u.test(word) ||
+      /^(?:and|of|for|the)$/.test(word) ||
+      (at > 0 &&
+        /^(?:allergy|action|plan|clinic|cent(?:er|re)|season|associates|specialists?|asthma|immunology|group)$/.test(
+          word,
+        )),
+  );
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
@@ -171,26 +234,42 @@ const NO_ALLERGY = (() => {
 })();
 /**
  * Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. Not
- * where the whole of it says there is none, titles a page, or is a medicine, or how one is taken, with its reason.
+ * where the whole of it says there is none, titles a page, or is a medicine, or how one is taken, with its reason and
+ * no word more.
  */
 const speaksAllergy = (line: string, isListed: (word: string) => boolean): boolean => {
-  const said = line.normalize("NFC");
+  const said = line.normalize("NFC").replace(LEAD, "");
   if (!/allerg|al[eé]rgi/i.test(said) || NO_ALLERGY.test(line)) return false;
   // One that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason.
   if (allergyClassMembers(line).size > 0) return true;
   if (SEASONAL.test(said)) return false;
   const holdsOne = (text: string) => words(text).some(isListed);
-  const before = FOR_ALLERGY.exec(said)?.[1];
-  if (before !== undefined)
-    // "Hospitalized for allergic reaction" has neither before its "for".
-    return (
-      REACTS.test(before) || (/\p{L}/u.test(before) && !holdsOne(before) && !startsDirections(before.trim()))
+  const plain = foldSearchText(said)
+    .replace(/⁄/g, "/")
+    .replace(NAMED_LEAD, "")
+    .trim()
+    .replace(ALLERGY_LEAD, "");
+  const sold = ALLERGY_SOLD.exec(plain);
+  const rest = sold ? plain.slice(sold[0].length) : plain;
+  if (sold && !/\p{L}/u.test(rest)) return false;
+  const reason = FOR_ALLERGY.exec(rest);
+  if (sold || reason) {
+    const before = reason ? rest.slice(0, reason.index) : rest;
+    const after = reason ? rest.slice(reason.index + reason[0].length) : "";
+    // What it is of: a medicine by its name, or how the one over it is taken. "For: allergies" is a reason alone.
+    const isOf =
+      holdsOne(before) || (!sold && (!/[\p{L}\d]/u.test(before) || startsDirections(before.trim())));
+    // "For allergic reaction: Lipitor", "… for allergic reaction, itchy skin": it may be what the medicine did.
+    const mayBeHarm = !!reason && /allergic\s+reaction|reacci/.test(reason[0]);
+    const tail = mayBeHarm ? after : after.replace(SYMPTOMS, " ");
+    return !(
+      isOf &&
+      !(mayBeHarm && holdsOne(after)) &&
+      saysOnlyHow(before, isListed) &&
+      saysOnlyHow(tail, isListed)
     );
-  const sold = ALLERGY_SOLD.exec(said);
-  // After the label a medicine's name, and nothing that happened: "Allergy pills: throat closes" is no label.
-  if (sold && /allergy/i.test(said))
-    return !!sold[1]?.trim() && (REACTS.test(sold[1]) || !isListed(words(sold[1])[0] ?? ""));
-  return !ALLERGY_TITLE.test(said) || REACTS.test(said) || holdsOne(said);
+  }
+  return !(ALLERGY_TITLE.test(said) && isTitled(said)) || REACTS.test(said) || holdsOne(said);
 };
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
@@ -743,6 +822,10 @@ const OWNER = new RegExp(
 /** Anyone a list may be of beside the person: family, a friend, whoever shares the house. */
 const KIN = `(?:(?:(?:great|grand|step|half|god|foster|ex|bis)[- ]?){0,3}(?:${[
   ...FAMILY_WORDS,
+  // Not "for ex. Tylenol", nor Ex-Lax.
+  "ex(?!\\.\\s|[- ]?lax)",
+  // "For folks with diabetes" is anyone.
+  "(?<=(?:my|his|her|our|your|their) )folks",
   ...(
     "husband wife wives spouse partner fianc[e]{1,2} sister brother sibling son daughter children child kid baby babies twin " +
     "triplet parent mom dad mother father aunt uncle auntie cousin " +
@@ -1014,7 +1097,7 @@ const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
-  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:his|hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(

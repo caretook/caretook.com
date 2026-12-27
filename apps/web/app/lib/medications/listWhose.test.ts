@@ -102,6 +102,8 @@ describe("a second person's medicines on one list", () => {
     "My in-laws' medicines",
     "My great-aunt's medicines",
     "My ex-husband's pills",
+    "My ex's medicines",
+    "My folks' medicines",
     "My fiancé's medicines",
     "Baby's vitamins",
     "Kids vitamins",
@@ -134,6 +136,7 @@ describe("a second person's medicines on one list", () => {
     "Refills for wife to pick up",
     "Ask for my daughter",
     "For my daughter to pick up",
+    "Folks over 65 should ask a pharmacist",
   ])("still asks of %j, which says whose no medicine is", (line) => {
     const rows = read(asking, ["My medicines", ...MINE, ...THEIRS, line]);
     expect(rows.map(({ why }) => why?.kind)).toEqual(ALL.map(() => "ask"));
@@ -217,6 +220,7 @@ describe("a line that says the page is someone else's", () => {
     "Not mine",
     "These are not for me",
     "Hers",
+    "His",
     "These are not mine",
     "These aren't mine",
     "No es mi lista",

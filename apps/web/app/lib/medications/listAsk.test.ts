@@ -499,6 +499,21 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["Hospitalized for allergic reaction"],
     ["Seasonal allergies bother her"],
     ["Hates allergy pills"],
+    // Something happened to her, by words no list of harm holds: the medicine named is the culprit.
+    ["Losartan sent her to the ER for allergic reaction"],
+    ["Losartan - was treated for allergic reaction"],
+    ["Losartan: had to go to the ER for allergic reaction"],
+    ["She was hospitalized after Lipitor for allergic reaction"],
+    ["Lipitor sent her to the ER for allergic reaction"],
+    ["Lipitor after for allergic reaction"],
+    ["For severe allergic reaction: Lipitor"],
+    ["OTC: Lipitor for allergic reaction, itchy skin"],
+    ["Zyrtec - allergy"],
+    ["Losartan - itching for allergic reaction"],
+    ["Allergy medicine: Zyrtec - itching"],
+    ["Allergy medicine: Zyrtec gave her a rash"],
+    ["Zyrtec for allergies, throat closed"],
+    ["Sent her to allergy clinic"],
   ];
   it.each(
     LINES.flatMap((lines) => [
@@ -545,8 +560,62 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     "Zyrtec tablets by mouth for allergies",
     "Zyrtec is for allergies",
     "Allergy pills: Zyrtec",
+    "OTC: Zyrtec for allergies when needed",
+    "OTC: Zyrtec for allergies once a day",
+    "OTC: Zyrtec for allergies at night",
+    "also Zyrtec for allergies in the spring",
+    "OTC: Zyrtec - seasonal allergies",
+    "Allergy medicine: generic Zyrtec",
+    "OTC: Zyrtec for allergies and itching",
+    "Children's Zyrtec for itchy eyes and allergies",
+    "Zyrtec 1 tablet at bedtime for her seasonal allergies",
+    "Zyrtec every 24 hours as needed for allergies",
+    "Zyrtec over the counter for allergies",
+    "OTC meds: Zyrtec for allergies",
+    "I take Zyrtec for allergies",
+    "Also Zyrtec-D for allergies",
+    "OTC: Zyrtec as directed for allergies",
+    "OTC: Zyrtec 1/2 tablet daily for allergies",
+    "OTC: Zyrtec ½ tablet daily for allergies",
+    "OTC: Zyrtec for hives and allergies",
+    "Allergy medicine: Zyrtec in spring and fall",
   ])("%s gives a reason: the medicine is still offered", (line) => {
-    expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
+    expect(read(asking, [...LIST, line]).map(nameOf)).toContainEqual(expect.stringMatching(/^Zyrtec/));
+  });
+
+  // The rule asks what is harmless: one word more than it knows, wherever it stands, and the line holds the list.
+  it.each(
+    [
+      "hospital",
+      "ER",
+      "sent",
+      "her",
+      "was",
+      "after",
+      "rash",
+      "throat",
+      "stopped",
+      "avoid",
+      "no",
+      "bad",
+      "dizzy",
+      "blorp",
+    ].flatMap((word) =>
+      [
+        "OTC: Zyrtec for allergies when needed",
+        "Allergy medicine: generic Zyrtec",
+        "Take 1 tablet by mouth daily for allergies",
+        "OTC: Zyrtec - seasonal allergies",
+      ].flatMap((line) => {
+        const all = line.split(" ");
+        const at = all.indexOf("Zyrtec") + 1 || 5;
+        return [`${line} ${word}`, [...all.slice(0, at), word, ...all.slice(at)].join(" ")];
+      }),
+    ),
+  )("%s holds the list, and offers nothing", (line) => {
+    const rows = read(asking, [...LIST, line]);
+    expect(question([...LIST, line])).toBeNull();
+    expect(rows.filter(({ doubt }) => !doubt || doubt === "missed")).toEqual([]);
   });
 });
 
