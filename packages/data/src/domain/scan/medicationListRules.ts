@@ -1097,21 +1097,24 @@ const OFTEN_ALONE = (() => {
   const once = `(?:once\\s+${day}|1\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|daily|every\\s+day|qd)`;
   // Weekly may be "in the morning", never "every morning".
   const seldom = `(?:once\\s+(?:a|per)\\s+week|once\\s+weekly|weekly|every\\s+(?:other\\s+day|week))(?:,?\\s+(?:in\\s+the\\s+(?:morning|evening)|at\\s+(?:bedtime|night|noon)))?`;
-  const more = `(?:(?:twice|(?:two|three|four|[2-4])\\s+times)\\s+${day}|[2-4]\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|every\\s+\\d{1,2}\\s+hours|q\\s?\\d{1,2}\\s?h(?:rs?|ours?)?|bid|tid|qid)`;
+  const more = `(?:(?:twice|(?:two|three|four|[2-4])\\s+times)\\s+${day}|[2-4]\\s?x\\s*(?:/\\s*)?(?:a\\s+)?da(?:y|ily)|every\\s+\\d{1,2}(?:\\s?(?:-|to)\\s?\\d{1,2})?\\s+(?:hours|hrs)|q\\s?\\d{1,2}\\s?h(?:rs?|ours?)?|bid|tid|qid)`;
   const at = (meals: string) => `(?:with|before|after)\\s+(?:(?:each|every|the)\\s+)?(?:${meals})`;
-  const food = at("food|meals?");
+  // "With food" goes with any time, "with meals" with none of its own, "with each meal" with more than once a day.
+  const food = "(?:,?\\s+(?:with|after)\\s+food)?";
+  const aMeal = "(?:with|before|after)\\s+(?:a\\s+)?(?:food|meals?)";
   const time = (said: string, meals: string) => `${said}(?:,?\\s+${at(meals)})?`;
   const times = `(?:${time(morning, "breakfast")}|${time(evening, "dinner|supper")}|${time(noon, "lunch")}|${time(night, "bed")})`;
   const often =
-    `(?:${once}(?:,?\\s+(?:${times}|${at("breakfast|lunch|dinner|supper|bed")}))?|${seldom}|${more}|${times}|nightly,?\\s+at\\s+bedtime|every\\s+night,?\\s+at\\s+bedtime|` +
+    `(?:${once}(?:,?\\s+(?:${times}|${at("breakfast|lunch|dinner|supper|bed")}|${aMeal}))?|${seldom}|${more}(?:,?\\s+${at("food|meals?")})?|${times}|nightly,?\\s+at\\s+bedtime|every\\s+night,?\\s+at\\s+bedtime|` +
     `(?:(?:twice\\s+${day}|bid),?\\s+)?${morning}\\s+and\\s+(?:${evening}|${night}|evening|night|bedtime))`;
   const una = "(?:una\\s+vez\\s+(?:al|por)\\s+d[ií]a|diari(?:o|a|amente)|cada\\s+d[ií]a)";
   const noche = "(?:cada\\s+noche|(?:por|en)\\s+la\\s+noche|al\\s+acostarse|antes\\s+de\\s+dormir)";
   const manana = "(?:cada\\s+ma[ñn]ana|(?:por|en)\\s+la\\s+ma[ñn]ana)";
-  const cuando = `(?:${una}(?:,?\\s+(?:${noche}|${manana}))?|${noche}|${manana}|(?:dos|tres|cuatro|[2-4])\\s+veces\\s+(?:al|por)\\s+d[ií]a|cada\\s+\\d{1,2}\\s+horas)`;
+  const comidas = "(?:,?\\s+con\\s+(?:las\\s+)?(?:comidas?|alimentos))?";
+  const cuando = `(?:${una}(?:,?\\s+(?:${noche}|${manana})|${comidas})|${noche}|${manana}|(?:(?:dos|tres|cuatro|[2-4])\\s+veces\\s+(?:al|por)\\s+d[ií]a|cada\\s+\\d{1,2}\\s+horas)${comidas})`;
   return new RegExp(
-    `^(?:${often}(?:,?\\s+${food})?(?:,?\\s+(?:as\\s+needed|prn))?|` +
-      `${cuando}(?:,?\\s+con\\s+(?:las\\s+)?(?:comidas?|alimentos))?(?:,?\\s+si\\s+es\\s+necesario)?)\\W*$`,
+    `^(?:${often}${food}(?:,?\\s+(?:as\\s+needed|prn))?|` +
+      `${cuando}(?:,?\\s+con\\s+alimentos)?(?:,?\\s+si\\s+es\\s+necesario)?)\\W*$`,
     "iu",
   );
 })();
@@ -1137,9 +1140,11 @@ const dosesByTime = (how: string): number | null => {
     : null;
 };
 const DAY_BY_DAY =
-  /(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a|every other day|alternate days|cada (?:dos|tercer) d[ií]as?)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a)(?![\p{L}])/iu;
+const DAY_ABOUT =
+  /(?<![\p{L}])(?:every (?:other|second|third|\d) days?|alternate days|cada (?:dos|tres|tercer|\d) d[ií]as?)(?![\p{L}])/iu;
 const WEEK_BY_WEEK =
-  /(?<![\p{L}\d])(?:(once|twice|one|two|three|four|five|six|una|dos|tres|cuatro|cinco|seis|\d)\s*(?:x|times|vez|veces)?\s*)?(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana|por semana)(?![\p{L}])/iu;
+  /(?<![\p{L}\d])(?:(once|twice|one|two|three|four|five|six|una|dos|tres|cuatro|cinco|seis|\d)\s*(?:x|times|days?|vez|veces|d[ií]as?)?\s*)?(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana|por semana)(?![\p{L}])/iu;
 const COUNTED = "zero one two three four five six cero una dos tres cuatro cinco seis".split(" ");
 const countOf = (word: string | undefined) => {
   const said = word?.toLowerCase();
@@ -1156,12 +1161,19 @@ const DAYS_DASHED = new RegExp(`(?:(?:${WEEKDAY})\\s*[-–—]\\s*){2}`, "iu");
 const fightsWeekdays = (directions: string) => {
   // "Daily, Monday-Friday" is one stretch of days; "Monday-Wednesday-Friday" is a list of them.
   const between = DAYS_BETWEEN.test(directions) && !DAYS_DASHED.test(directions);
+  if (DAY_ABOUT.test(directions)) return true;
   if (DAY_BY_DAY.test(directions)) return !between;
   const week = WEEK_BY_WEEK.exec(directions);
   const days = words(directions).filter(
     (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
   );
-  return week !== null && (between || new Set(days.map((day) => day.slice(0, 3))).size !== countOf(week[1]));
+  if (week === null) return false;
+  const said = [...new Set(days.map((day) => foldSearchText(day).slice(0, 3)))];
+  if (!between) return said.length !== countOf(week[1]);
+  const [from, to] = said.map(
+    (day) => "mon tue wed thu fri sat sun lun mar mie jue vie sab dom".split(" ").indexOf(day) % 7,
+  );
+  return said.length !== 2 || ((to! - from! + 7) % 7) + 1 !== countOf(week[1]);
 };
 const A_LIQUID_DOSE =
   /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu;
@@ -3684,11 +3696,22 @@ export function medicationPage(
     const strength = strengthIn(text);
     return strength && strength !== "open" ? text.slice(strength.end) : "";
   };
-  /** When or how often it is taken: "1 tablet", "1 tablet for sleep" and "for 10 days" still want a time. */
+  /** Surely says when or how often it is taken. "1 tablet for sleep" and "for 10 days" don't. */
   const saysOften = (text: string) =>
     holdsHow(text) &&
-    /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|am|pm|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|\d+\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|(?:cada|al|por|a la)\s+(?:\d+\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
+    /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|\d\s?x|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|(?:\d{1,2}\s?)?(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|(?:\d+|two|three|four|six|eight|twelve)(?:\s*(?:[-–]|to)\s*(?:\d+|two|three|four|six|eight|twelve))?\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|todos los d[ií]as|(?:cada|al|por|a la)\s+(?:(?:\d+|dos|tres|cuatro|seis|ocho|doce)\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
       text,
+    );
+  /** Nothing of how it is taken but, at most, how many: "1 tablet", "take 1 tablet by mouth". */
+  const wantsOften = (text: string) =>
+    (!holdsHow(text) && !/\d/.test(text)) ||
+    words(text).every(
+      (word) =>
+        /^\d+$/.test(word) ||
+        formOf(word) ||
+        /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media)$/.test(
+          word,
+        ),
     );
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   for (const page of new Set(rows.map(pageOf))) {
@@ -3696,18 +3719,28 @@ export function medicationPage(
       (row) => pageOf(row) === page && row.cells.length === 1 && OFTEN_ALONE.test(row.text.trim()),
     );
     if (!often.length) continue;
-    // The entries that say on their own line nothing of how they are taken.
-    const wants = entries.flatMap((one) =>
-      "entry" in one && pageOf(one.entry[0]) === page && !saysOften(afterStrength(one.entry[0]!.text))
-        ? [one.entry]
+    const own = entries.flatMap((one) =>
+      "entry" in one && pageOf(one.entry[0]) === page
+        ? [{ entry: one.entry, how: afterStrength(one.entry[0]!.text) }]
         : [],
     );
+    // One that says something of it, and not surely when, may be the one a line is of: none is given out.
+    // Nor beside a count written as a sum ("3/day", "1-0-1"), which may pass for the strength's end.
+    const SUM = /\d\s*x?\s*\/\s*(?:day|d[ií]a|d)(?![\p{L}])|(?<![\d-])\d-\d-\d(?![\d-])/iu;
+    if (own.some(({ entry, how }) => SUM.test(entry[0]!.text) || (!wantsOften(how) && !saysOften(how))))
+      continue;
+    const wants = own.filter(({ how }) => wantsOften(how)).map(({ entry }) => entry);
     const under = wants.flatMap(([over, next]) =>
       next && often.includes(next) && strengthIn(over!.text) !== null ? [next] : [],
     );
     if (
       under.length === often.length &&
-      wants.every(([, next]) => next && (often.includes(next) || startsDirections(next.text)))
+      wants.every(
+        ([, next, ...more]) =>
+          next &&
+          (often.includes(next) ||
+            (startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" ")))),
+      )
     )
       for (const row of under) oftenUnder.add(row);
   }

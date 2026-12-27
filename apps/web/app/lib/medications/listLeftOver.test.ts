@@ -139,6 +139,11 @@ describe("how often alone under a medicine", () => {
     "Cada mañana al acostarse",
     "Every other day nightly",
     "Once a week daily",
+    "Once daily with each meal",
+    "At bedtime with meals",
+    "Every morning before each meal",
+    "Al acostarse con las comidas",
+    "Cada mañana con comidas",
   ])("%j says two things, so no row is sure", (how) => {
     expect(under(how).filter(({ doubt }) => !doubt)).toEqual([]);
   });
@@ -164,8 +169,42 @@ describe("how often alone under a medicine", () => {
     "Cada noche",
     "Dos veces al día con comidas",
     "Every evening with dinner",
+    "Once daily with meals",
+    "Three times a day with each meal",
+    "Every 4-6 hours as needed",
+    "At bedtime with food",
+    "Una vez al día con comidas",
   ])("%j says one, so its row is sure", (how) => {
     expect(under(how).map(({ doubt }) => !doubt)).toEqual([true, true, true]);
+  });
+});
+
+describe("how often alone under a medicine that may say it itself", () => {
+  it.each([
+    "1 tablet every 4-6 hours",
+    "1 capsule every eight hours",
+    "1 tablet 2x/day",
+    "1 tab/day",
+    "3/day",
+    "1-0-1",
+    "1 tableta todos los días",
+    "1 tablet every two weeks",
+    "1 tablet at 8am",
+    "1 tablet b.i.d.",
+    "1 tablet every so many hours",
+  ])("%j keeps the line under it from every row", (how) => {
+    const rows = read([
+      "Losartan 50 mg - 1 tablet once daily",
+      `Metformin 500 mg - ${how}`,
+      "At bedtime",
+      "Atorvastatin 20 mg - 1 tablet daily",
+    ]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("a bare count on the next medicine's own next line is no time", () => {
+    const rows = read(["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet"]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
 
@@ -182,6 +221,8 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Metformin 500 mg - 1 tablet daily, Monday-Wednesday-Friday",
     "Metformin 500 mg - 1 tablet 3 times weekly, Monday-Thursday",
     "Metformin 500 mg - 1 tablet weekly, Monday-Friday",
+    "Metformin 500 mg - 1 tablet every other day, Monday-Friday",
+    "Metformin 500 mg - 1 tablet 4 times weekly, Monday-Friday",
     "Morphine 20 mg/mL - Take 0.5 mL to 0.25 mL by mouth every 4 hours",
   ])("%s waits for a look", (line) => {
     expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
@@ -192,6 +233,8 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Hydrocodone-acetaminophen 5-325 mg - Take 1 tablet every 6 hours as needed for severe pain (7-10)",
     "Amoxicillin 250 mg/5 mL - take 5 mL every 8 hours, max 15 mL daily",
     "Alendronate 70 mg - 1 tablet weekly, Monday",
+    "Metformin 500 mg - 1 tablet 5 times weekly, Monday-Friday",
+    "Metformin 500 mg - 1 tablet 3 days a week, Monday, Wednesday, Friday",
     "Metformin 500 mg - 1 tablet 3 times weekly, Monday, Wednesday, Friday",
     "Morphine 20 mg/mL - Take 0.25 mL to 0.5 mL by mouth every 4 hours as needed for pain",
     "Lorazepam 2 mg/mL - Take 0.25 mL - 0.5 mL by mouth every 4 hours as needed",
