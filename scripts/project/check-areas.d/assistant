@@ -4,6 +4,9 @@
 # ones roundtrip already uploads. The parser and actions are packages/data
 # (unit tests). session-end checks the recent lines are wiped at sign-out.
 apps/web/app/components/quick-entry/     -
+# The box's own chunk: layout-offline opens Jot for the first time with no network.
+apps/web/app/components/quick-entry/useQuickEntryPart.ts layout-offline
+apps/web/app/components/quick-entry/quickEntryPart.ts layout-offline
 apps/web/app/lib/assistant/recentLines.ts session-end
 # Easy mode (slices 5 and 6): the view, the tiles, the lock and the Members
 # switch are component tests (timeline/timelineEasy*.browser.test.tsx,

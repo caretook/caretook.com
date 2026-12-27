@@ -5,7 +5,9 @@ import type { ReviewRow } from "./reviewRows";
 import type { ScanFound, ScanMatch } from "./scanFound";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
+import { useDisplaysWaitingIn } from "./displaysWaiting";
 
 // What Jot was given and hasn't saved: each paste, file and scan is a line under its box until it is saved,
 // removed or Jot closes on it saved. Held here, not in the box, because the box goes when Jot closes (a label's
@@ -24,6 +26,8 @@ type KeptRows = readonly ReviewRow<string>[];
 /** One line of Jot's. With neither `given` nor `found` its camera screen is still up. */
 export type WaitingScan = {
   id: number;
+  /** When it was given or scanned: where it stands among the other scans, a device's photos too. */
+  at?: number;
   groupId: string;
   userId: string;
   /** Pasted or picked, and not read yet. */
@@ -72,7 +76,16 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
   const id = next++;
   set([
     ...scans,
-    { id, groupId, userId, found: null, as: "note", ...(given && { given }), ...(saved && { saved }) },
+    {
+      id,
+      at: Date.now(),
+      groupId,
+      userId,
+      found: null,
+      as: "note",
+      ...(given && { given }),
+      ...(saved && { saved }),
+    },
   ]);
   return id;
 }
@@ -83,7 +96,10 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
  */
 export function startNamed(groupId: string, userId: string, found: ScanFound<ScanKind>, of: number) {
   const id = next++;
-  set([...scans, { id, groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of }]);
+  set([
+    ...scans,
+    { id, at: Date.now(), groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of },
+  ]);
   return id;
 }
 
@@ -94,6 +110,8 @@ export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
     const file = given && "file" in given && given.file instanceof File ? given.file : found.file;
     return {
       ...one,
+      // A camera's line was made before anything was scanned: it is scanned now.
+      ...(!given && { at: Date.now() }),
       found,
       as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
       ...(file && isPdf(found) && { pdf: file }),
@@ -248,12 +266,13 @@ export function useWaitingScans(groupId: string, userId: string) {
 }
 
 /** Waiting lines are what a person still has to check or add: not one added, removed, refused or still in the camera. */
-const waiting = (groupId: string) =>
-  scans.filter(
-    (one) =>
-      one.groupId === groupId && !one.added && !one.removed && !isSpent(one) && (one.given ?? one.found),
-  ).length;
+const isWaiting = (one: WaitingScan) =>
+  !one.added && !one.removed && !isSpent(one) && !!(one.given ?? one.found);
+const waiting = (groupId: string) => scans.filter((one) => one.groupId === groupId && isWaiting(one)).length;
+// They are in memory only, and Jot closed shows none: the page doesn't reload by itself over them.
+addUnsaved(() => scans.some(isWaiting));
 const none = () => 0;
 /** How many lines wait in Jot for the group, for its button. */
 export const useWaitingCount = (groupId: string) =>
-  useSyncExternalStore(subscribe, () => waiting(groupId), none);
+  // A device's photo waits in the same list: it counts as a line does.
+  useSyncExternalStore(subscribe, () => waiting(groupId), none) + useDisplaysWaitingIn(groupId);

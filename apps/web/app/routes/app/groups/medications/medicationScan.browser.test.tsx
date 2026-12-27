@@ -122,6 +122,27 @@ describe("one scan after another, where the frame offers Jot", () => {
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
   };
 
+  test("a kept bottle is the same row as in Jot's list: its x takes it away, with Undo in its place", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    const rows = () => document.querySelectorAll("[data-scan-screen] [data-scan-kept]").length;
+    await expect.poll(rows).toBe(1);
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-screen]")))
+        .getByRole("button", { name: /^Remove / }),
+    );
+    await expect.poll(rows).toBe(0);
+    expect(waiting().filter((one) => !one.removed)).toEqual([]);
+    await userEvent.click(inScan("Undo"));
+    await expect.poll(rows).toBe(1);
+    expect(waiting().filter((one) => !one.removed)).toHaveLength(1);
+  });
+
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
     offered();
     await open();

@@ -6,10 +6,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
+import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { DisplayScan } from "./DisplayScan";
 
-// A place with a camera of its own (Jot's scanner) hands its photos of devices to the same queue, strip and
-// check: no second camera opens, the check goes back to the place with the photos kept, and one Save takes all.
+// A place with a camera of its own (Jot's scanner) hands its photos of devices to the same queue and check, and draws
+// them as rows of its own list: no second camera opens, the check goes back to the place with the photos kept, and one Save takes all.
 // The reader is a stand-in whose answers the test gives. Every number is made up.
 
 const phone = vi.hoisted(() => ({ reads: [] as ((said: DisplayRead) => void)[] }));
@@ -46,11 +47,32 @@ const host = async (aside?: string) => {
           <button type="button" onClick={() => door.onPhoto(photo())}>
             host photo
           </button>
-          <button type="button" onClick={door.onCheck}>
+          <button type="button" onClick={() => door.onCheck()}>
             host done
           </button>
           <output data-host-count="">{door.count}</output>
-          <div data-host-strip="">{door.strip}</div>
+          {/* The place draws each photo as a row of its list: a tap opens the check, the x takes it away. */}
+          <ul data-host-strip="">
+            {door.rows.map((row) =>
+              row.gone ? (
+                <li key={row.id} data-host-gone="">
+                  {row.gone.said}
+                  <button type="button" onClick={row.gone.onUndo}>
+                    host undo
+                  </button>
+                </li>
+              ) : (
+                <li key={row.id} data-display-photo={row.reading ? "reading" : "read"}>
+                  <button type="button" onClick={() => door.onCheck()}>
+                    host row {row.name}, {row.under}
+                  </button>
+                  <button type="button" onClick={row.onRemove}>
+                    host x
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
         </div>
       )}
     </DisplayScan>,
@@ -58,7 +80,11 @@ const host = async (aside?: string) => {
   return Object.assign(saved, { close: () => screen.unmount() });
 };
 
-const tapStrip = () => page.getByRole("button", { name: /Check the photos taken$/ }).click();
+const tapStrip = () =>
+  page
+    .getByRole("button", { name: /^host row/ })
+    .first()
+    .click();
 
 beforeEach(() => {
   phone.reads = [];
@@ -169,4 +195,117 @@ test("photos set aside are saved once the place is back, and a plain close keeps
   await back.close();
   await host(WHOSE);
   await expect.poll(() => document.querySelector("[data-host-count]")?.textContent).toBe("0");
+});
+
+test("a row says what was read, its x takes it out of the list and the check, and Undo brings it back", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  // Still read: the row says so, and holds nothing of a reading yet.
+  await expect.element(button(/^host row Reading/).first()).toBeVisible();
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79, heartRate: 64 }));
+  phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
+  await expect.element(button("host row Blood pressure, 121/79 · pulse 64")).toBeVisible();
+  // Read with no number in it, a row says so, never only "Photo".
+  await button("host photo").click();
+  phone.reads[2]?.({ kind: "oximeter", answers: ["a", "a"], named: { values: {}, look: ["spo2"] } });
+  await expect.element(button(/^host row .*, Not read · /)).toBeVisible();
+  await button("host x").nth(2).click();
+  await expect.poll(strip).toBe(2);
+
+  await button("host x").first().click();
+  await expect.poll(strip).toBe(1);
+  expect(document.querySelector("[data-host-count]")?.textContent).toBe("1");
+  expect(document.querySelector("[data-host-gone]")?.textContent).toContain("Blood pressure removed");
+  // Out of the list, it is out of the check too.
+  await button("host done").click();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  await button("Cancel").click();
+  await button("host undo").first().click();
+  await expect.poll(strip).toBe(2);
+  await button("host done").click();
+  await button(/^Save/).click();
+  await expect.poll(() => saved[0]?.length).toBe(2);
+});
+
+test("the place still counts its last photo while the check's Undo for it stands, so it does not close under it", async () => {
+  const WHOSE = "a group, a person";
+  // What stands round the place (Jot's sheet) hears the count, and closes the place at none.
+  const Heard = () => <output data-heard="">{useDisplaysWaiting(WHOSE)}</output>;
+  const heard = () => document.querySelector("[data-heard]")?.textContent;
+  await host(WHOSE);
+  await render(<Heard />);
+  await button("host photo").click();
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  await expect.poll(heard).toBe("1");
+  await tapStrip();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  await button("Remove this photo").click();
+  await expect.element(button("Undo")).toBeVisible();
+  expect(heard()).toBe("1");
+  await button("Undo").click();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  // Taken out again and the check left: nothing waits any more.
+  await button("Remove this photo").click();
+  await button("Cancel").click();
+  await expect.poll(heard).toBe("0");
+});
+
+test("in a place's check a photo still read holds up no Save: the read ones are saved, and it stays a row", async () => {
+  const saved = await host();
+  await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  await button("host done").click();
+  await expect.poll(() => document.querySelectorAll('[data-scan-card="reading"]').length).toBe(1);
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toHaveLength(1);
+  // The one still read waits in the list, and is saved by its own check once read.
+  await expect.poll(strip).toBe(1);
+  phone.reads[1]?.(cuff({ systolic: 118, diastolic: 76 }));
+  await button("host done").click();
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(2);
+  expect(saved[1]).toHaveLength(1);
+  await expect.poll(strip).toBe(0);
+});
+
+test("the check as a walk's step: it says which, Skip goes on with the photos kept, and Save goes on too", async () => {
+  const next = vi.fn();
+  const cancel = vi.fn();
+  let door: Parameters<Parameters<typeof DisplayScan>[0]["children"]>[1] | undefined;
+  const saved: (readonly ScannedReading[])[] = [];
+  await render(
+    <DisplayScan kinds={KINDS} save={(readings) => (saved.push(readings), Promise.resolve({ ok: true }))}>
+      {(_open, its) => {
+        door = its;
+        return (
+          <button type="button" onClick={() => its.onPhoto(photo())}>
+            host photo
+          </button>
+        );
+      }}
+    </DisplayScan>,
+  );
+  await button("host photo").click();
+  await expect.poll(() => door?.count).toBe(1);
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79 }));
+  const walk = { step: { at: 1, of: 3 }, onNext: next, onSkip: next, onCancel: cancel };
+  door?.onCheck(walk);
+  await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 3");
+  // A step's foot is the walk's: Cancel, Skip, Save, and no Take another.
+  expect(document.querySelector("[data-scan-another]")).toBeNull();
+  await button("Skip").click();
+  expect(next).toHaveBeenCalledOnce();
+  expect(door?.count).toBe(1);
+  door?.onCheck(walk);
+  await button("Cancel").click();
+  expect(cancel).toHaveBeenCalledOnce();
+  door?.onCheck(walk);
+  await button(/^Save/).click();
+  await expect.poll(() => next.mock.calls.length).toBe(2);
+  expect(saved).toHaveLength(1);
 });
