@@ -171,11 +171,10 @@ describe("the three answers together", () => {
     });
   });
 
-  it("marks an oximeter's two numbers to look at when each could be the other, no word tells them apart and the oxygen is the lower", () => {
+  it("names neither of an oximeter's two numbers when each could be the other, no word tells them apart and the oxygen is the lower", () => {
     const both = ["spo2", "heartRate"];
-    expect(nameAnswer("oximeter", "88\n97").unsure).toEqual(both);
     expect(nameDisplay("oximeter", ["88\n97", "88\n97", "88\n97"])).toEqual({
-      values: { spo2: 88, heartRate: 97 },
+      values: {},
       look: both,
     });
     // The oxygen the higher, as nearly every screen has it: no reason to doubt the order (B-3913).
@@ -184,8 +183,8 @@ describe("the three answers together", () => {
       look: [],
     });
     // A pulse over 100 or under 50 is no oxygen level; a printed word or a heart sign says which is which.
-    expect(nameAnswer("oximeter", "97\n104").unsure).toBeUndefined();
-    expect(nameAnswer("oximeter", "64 bpm\n97 %").unsure).toBeUndefined();
+    expect(nameAnswer("oximeter", "97\n104").values).toEqual({ spo2: 97, heartRate: 104 });
+    expect(nameAnswer("oximeter", "88 %\n97 bpm").values).toEqual({ spo2: 88, heartRate: 97 });
     expect(nameAnswer("oximeter", "97\n64 ♥")).toEqual({ values: { spo2: 97, heartRate: 64 }, several: [] });
   });
 
@@ -249,9 +248,21 @@ describe("a cuff's screen that shows more than one reading", () => {
       "12/26 135/85\n72",
     ])
       expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
-    // One number alone is never a sure top: it may as well be the pulse.
-    for (const text of ["72", "136/8?\n74", "cut off: 32/86\n71", "141/9 cut off\n85"])
-      expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
+    // One number alone is no top: it may as well be the pulse (B-4224). By its own word it is.
+    for (const text of [
+      "72",
+      "72\n5",
+      "72\n36.5",
+      "72\nNo. 12",
+      "136/8?\n74",
+      "118-74\n81",
+      "cut off: 32/86\n71",
+      "141/9 cut off\n85",
+    ])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    expect(nameDisplay("cuff", ["SYS 120", "SYS 120"])).toEqual({ values: { systolic: 120 }, look: all });
+    // A row cut off may be this reading's own top.
+    expect(nameDisplay("cuff", ["cut off\n80\n72", "cut off\n80\n72"]).look).toEqual(all);
     // A pulse left unread leaves nothing over: the two pressures stay sure.
     expect(nameDisplay("cuff", ["120\n80\n?", "120\n80\n?"])).toEqual({
       values: { systolic: 120, diastolic: 80 },
@@ -286,6 +297,10 @@ describe("a cuff's screen that shows more than one reading", () => {
       "M 135/85\n72",
     ])
       expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // A "?" in the pulse's place: a number after it is the pulse only where a word or a heart says so (B-4235).
+    const late = ["135/85\n?\n72", "135/85\n?\n72"];
+    expect(nameDisplay("cuff", late)).toEqual({ values: { systolic: 135, diastolic: 85 }, look: all });
+    expect(nameAnswer("cuff", "135/85\n?\n♥ 72").values.heartRate).toBe(72);
     // Its own line says it wasn't read whole: no value comes from it, nor from the number beside it.
     for (const text of ["135/85 ?\n88", "135/85 cut off\n88", "cut off 135/85"])
       expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
