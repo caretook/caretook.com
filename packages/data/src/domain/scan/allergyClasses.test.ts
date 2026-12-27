@@ -10,6 +10,9 @@ describe("the kinds of medicine a line under allergies names", () => {
     ["Ninguna reacción a estatinas"],
     ["Alergias: ninguna"],
     ["No penicillin allergy"],
+    ["Allergies: no allergy to statins"],
+    ["Patient denies penicillin allergy"],
+    ["No allergic reaction to penicillin"],
     ["Denies penicillin allergy"],
     ["No known drug allergies"],
     ["No known allergies to penicillins or NSAIDs"],
@@ -35,6 +38,18 @@ describe("the kinds of medicine a line under allergies names", () => {
     ["Alergias: estatinas (niega erupción)", "atorvastatin"],
     ["Sin alergias a alimentos, penicilina: ronchas", "amoxicillin"],
     ["Sin alergias conocidas salvo penicilina", "amoxicillin"],
+    ["Alergia a alimentos: no Alergia a penicilina: sí", "amoxicillin"],
+    ["Food allergy: no Penicillin allergy: yes", "amoxicillin"],
+    ["Food allergy - no Penicillin allergy - yes", "amoxicillin"],
+    ["Latex allergy: no / Penicillin allergy: yes", "amoxicillin"],
+    ["Food allergy: denies Penicillin: hives", "amoxicillin"],
+    ["No penicilina alérgico", "amoxicillin"],
+    ["No penicillin allergic", "amoxicillin"],
+    ["NO NSAIDS ALLERGIC REACTION", "ibuprofen"],
+    ["No statins reaction muscle pain", "atorvastatin"],
+    ["No known drug allergies / penicillin - rash", "amoxicillin"],
+    ["No known allergies penicillin rash", "amoxicillin"],
+    ["Sin alergias / penicilina: ronchas", "amoxicillin"],
   ])("%j still names a kind", (line, member) => {
     expect(allergyClassMembers(line)).toContain(member);
   });
