@@ -256,8 +256,27 @@ export function PaperReview({
   const changeOf = ({ was, now }: Extract<PaperAct, { act: "change" }>, values: CheckValues) =>
     dosingUpdate(now, was, passes, draftOf({ values, unsure: [] }).medication.schedule);
   /** What a row does, judged with every other row as it stands: what is said is what Save writes. */
-  const actOf = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]) =>
-    actsOf(rows, medications, same)[rows.findIndex(({ id }) => id === row.id)];
+  const [judged] = useState(() => new WeakMap<object, WeakMap<object, PaperAct[]>>());
+  const actOf = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]) => {
+    // Each row asks, several times a drawing: judged once for the rows as they stand.
+    const of = judged.get(medications) ?? new WeakMap<object, PaperAct[]>();
+    judged.set(medications, of);
+    const acts = of.get(rows) ?? actsOf(rows, medications, same);
+    of.set(rows, acts);
+    return acts[rows.findIndex(({ id }) => id === row.id)];
+  };
+  /** How many of the ticked rows add something, and how many write a change: a link alone is neither. */
+  const tally = (chosen: readonly ReviewRow<CheckField>[], rows: readonly ReviewRow<CheckField>[]) => {
+    const acts = chosen.map((row) => ({ act: actOf(row, rows), values: row.values }));
+    return {
+      added: acts.filter(({ act }) => act?.act === "add" || act?.act === "addStopped" || act?.act === "given")
+        .length,
+      updated: acts.filter(
+        ({ act, values }) =>
+          act?.act === "stop" || (act?.act === "change" && changeOf(act, values).changes.length > 0),
+      ).length,
+    };
+  };
   /** What ticking a home row does, where it is more than adding it. */
   const homeNote = (act: PaperAct, values: CheckValues, unsure: readonly CheckField[]): ReactNode => {
     if (act.act === "stop") {
@@ -546,12 +565,13 @@ export function PaperReview({
       words={{
         title: t("paper.title"),
         lead: t(found.length ? "paper.lead" : "paper.leadNone"),
-        add: (count, updates = 0) =>
-          !updates
-            ? t("paper.saveAdd", { count })
-            : updates === count
-              ? t("paper.saveUpdate", { count })
-              : t("paper.saveAddUpdate", { added: count - updates, updated: updates }),
+        add: (_count, _updates, chosen = [], rows = []) => {
+          const { added, updated } = tally(chosen, rows);
+          if (!updated) return added ? t("paper.saveAdd", { count: added }) : t("paper.save");
+          return added
+            ? t("paper.saveAddUpdate", { added, updated })
+            : t("paper.saveUpdate", { count: updated });
+        },
         summary: (values) => {
           const { name } = values;
           const strength = isGiven(values) ? values.amount : values.strength;
@@ -580,6 +600,7 @@ export function PaperReview({
               }
             : null,
         note,
+        needs: (row, rows) => (actOf(row, rows)?.act === "pick" ? "which" : null),
         acts: (row, rows) => {
           const act = isGiven(row.values) ? null : actOf(row, rows);
           if (act?.act === "stop") return `stop ${act.id}`;
@@ -605,7 +626,7 @@ export function PaperReview({
           act,
           draft: draftOf(row),
         }));
-        const updated = ticked.filter(({ act }) => actsOnGroup(act)).length;
+        const { added, updated } = tally(rows, all);
         const title = head.title.trim();
         const plan = planPaper(ticked, {
           canWrite,
@@ -627,13 +648,13 @@ export function PaperReview({
         const action = recordAction({
           groupId,
           quiet: !!shown,
-          label: !rows.length
-            ? t("paper.saved")
-            : !updated
-              ? t("paper.savedAdded", { count: rows.length })
-              : updated === rows.length
-                ? t("paper.savedUpdated", { count: updated })
-                : t("paper.savedAddedUpdated", { added: rows.length - updated, updated }),
+          label: updated
+            ? added
+              ? t("paper.savedAddedUpdated", { added, updated })
+              : t("paper.savedUpdated", { count: updated })
+            : added
+              ? t("paper.savedAdded", { count: added })
+              : t("paper.saved"),
           toastData: { "data-paper-saved": result.entry },
           undo: async () => {
             const undone = await undoPaper(db, groupId, result);

@@ -77,17 +77,15 @@ export function listedUpdate(
   passes: readonly Pick<PassLike, "id" | "timing">[],
   schedule: MedicationSchedule | null,
 ): ListedUpdate | null {
-  if (row.doubt === "stopped" || row.doubt === "missed" || row.given) return null;
+  if (row.doubt === "stopped" || row.doubt === "missed") return null;
   const named = current.filter((one) => isSameName(one.name, row.values.name));
   const [match] = named;
   if (!match || named.length > 1) return null;
   if (rows.some((other) => other.id !== row.id && isSameName(match.name, other.values.name))) return null;
-  return {
-    id: match.id,
-    name: match.name,
-    strength: match.strength,
-    ...dosingUpdate(row.values, match, passes, schedule),
-  };
+  const update = dosingUpdate(row.values, match, passes, schedule);
+  // What a hospital gave changes nothing at home: with nothing new it is only the one the group has.
+  if (row.given && update.changes.length) return null;
+  return { id: match.id, name: match.name, strength: match.strength, ...update };
 }
 
 /**

@@ -50,4 +50,24 @@ describe("a paper read as a list", () => {
       ),
     ).toBe(false);
   });
+
+  it("marks a dose omitted where nothing else on the page says given", () => {
+    const rows = read(
+      title("Medications"),
+      p("Lisinopril 10 mg tablet - omitted", "Metoprolol 25 mg tablet daily"),
+    );
+    expect(rows).toContainEqual(["Lisinopril", true]);
+  });
+
+  it.each(["Medication Administration Record", "Meds given at bedtime"])(
+    "marks nothing on a home aide's sheet of what is taken every day: %s",
+    (heading) => {
+      const rows = read(
+        title(heading),
+        p("Lisinopril 10 mg tablet - 1 tablet daily", "Metoprolol 25 mg tablet - held if pulse under 60"),
+      );
+      expect(rows).toHaveLength(2);
+      expect(rows.some(([, given]) => given)).toBe(false);
+    },
+  );
 });

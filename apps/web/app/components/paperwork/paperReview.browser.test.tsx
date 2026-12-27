@@ -269,8 +269,8 @@ describe("a paper's check", () => {
     const [day, night] = [pill("1 in the morning"), pill("1 at night")];
     await open("caretaker", [day, night]);
     await pick("pdf", [pdf()]);
-    const at = page.elementLocator(await row("Acetaminophen", HOME));
-    await userEvent.click(at.getByRole("button", { name: /Acetaminophen/ }));
+    // Its tick would write nothing before the pick: a tap on it asks for that.
+    await tick("Acetaminophen", HOME);
     const which = await found(() => document.querySelector<HTMLSelectElement>('[data-scan-box="which"]'));
     await userEvent.selectOptions(page.elementLocator(which), night.id);
     // What it would do shows in the open row at once.

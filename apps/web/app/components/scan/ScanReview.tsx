@@ -150,9 +150,15 @@ export type ReviewWords<Key extends string> = {
   title: string;
   /**
    * The button, for this many ticked rows: it says what it adds ("Add 2 contacts"). `updates`: how many of
-   * them update an entry the group has, and add nothing ("Add 2, update 1").
+   * them update an entry the group has, and add nothing ("Add 2, update 1"). `chosen`: those rows, and every
+   * row, for a kind whose ticks do more than that.
    */
-  add: (count: number, updates?: number) => string;
+  add: (
+    count: number,
+    updates?: number,
+    chosen?: readonly ReviewRow<Key>[],
+    rows?: readonly ReviewRow<Key>[],
+  ) => string;
   /** What a row is, in a line: its tick is named by it ("Add Lisinopril 10 mg"). */
   summary: (values: Partial<Record<Key, string>>) => string;
   /**
@@ -172,6 +178,8 @@ export type ReviewWords<Key extends string> = {
    * tick holds only for what its `note` said as the person gave it (`settleUpdates`).
    */
   acts?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
+  /** The value without which a row's tick would write nothing: a tap on its tick opens the row there. */
+  needs?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => Key | null;
   /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
   warn?: (values: Partial<Record<Key, string>>) => string | null;
   /**
@@ -511,7 +519,9 @@ export function ScanReview<Key extends string>({
   /** These rows with their ticks given on what they say now. */
   const seeing = (now: ReviewRow<Key>[], ids: readonly number[]) =>
     words.acts
-      ? now.map((row) => (ids.includes(row.id) ? { ...row, seen: updateSaid(row, now) ?? undefined } : row))
+      ? now.map((row) =>
+          ids.includes(row.id) ? { ...row, seen: (row.ticked && updateSaid(row, now)) || undefined } : row,
+        )
       : now;
   const [opened] = useState(() => settle(kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
@@ -1049,6 +1059,8 @@ export function ScanReview<Key extends string>({
           const beside = updateBeside(now, latest.current);
           if (update && beside !== null && !now.ticked)
             return setRows((all) => tickNew(all, row.id, rules, beside));
+          const needs = now.ticked ? null : words.needs?.(now, latest.current);
+          if (needs) return openRow(row.id, needs);
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
           setRows((all) => seeing(tickRow(all, row.id, rules), [row.id]));
         }}
@@ -1314,7 +1326,7 @@ export function ScanReview<Key extends string>({
                       flushSync(close);
                       const named = latest.current.filter((row) => ids.includes(row.id));
                       const taken = on ? (tickAllOf(named.filter(adds), rules, 1)?.ids ?? []) : ids;
-                      setRows((now) => tickRows(now, taken, on));
+                      setRows((now) => seeing(tickRows(now, taken, on), taken));
                       return taken;
                     }}
                   />
@@ -1550,7 +1562,9 @@ export function ScanReview<Key extends string>({
                   : chosen.length
                     ? words.add(
                         chosen.length,
-                        chosen.filter((row) => row.as === "update" || actOf(row, rows) !== null).length,
+                        chosen.filter((row) => row.as === "update").length,
+                        chosen,
+                        rows,
                       )
                     : (saveNone ?? t(allHere ? "review.done" : "review.save"))}
               </Button>
