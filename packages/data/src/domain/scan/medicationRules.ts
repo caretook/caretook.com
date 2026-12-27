@@ -142,27 +142,31 @@ const rulesOf = (W: ScanWords) => {
     `\\b${REFILL_WORD}\\b(?:(?!\\b${any(W.refillNot)}\\b)[^\\d])*?(\\d{1,2}|${any(W.refillNone)}|${O_AFTER})(?!\\s*${any(W.refillOf)}\\b)(?![\\d/-])`,
     "i",
   );
+  /** "2 OF 5 REFILLS": the first of the two is what is left. */
+  const N_OF = `\\d\\s+${any(W.refillOf)}\\s+`;
+  const OF_M = `(?:\\s+${any(W.refillOf)}\\s+\\d{1,2})?`;
   const REFILLS_BEFORE = new RegExp(
-    `(?<![\\d/-])\\b(\\d{1,2}|${any(W.refillNoneBefore)}|${O_BEFORE})\\s+(?:${any(W.refillMore)}\\s+)?${REFILL_WORD}\\b`,
+    `(?<![\\d/-]|${N_OF})\\b(\\d{1,2}|${any(W.refillNoneBefore)}|${O_BEFORE})${OF_M}\\s+(?:${any(W.refillMore)}\\s+)?${REFILL_WORD}\\b`,
     "i",
   );
   /** A quantity's heading with its number, a zero of it read as an O apart from it too ("QTY: 3 O"). */
   const ITS_QUANTITY = new RegExp(
-    `\\b${any(W.quantity)}\\b(?:\\s+${any(W.quantityDone)})?[\\s.:#]*(?:\\d\\s+O{1,2}\\b|\\d[\\d.,/]*[a-z]*)?`,
+    `\\b${any(W.quantity)}\\b(?:\\s+(?:${any(W.quantityDone)}|${any(W.refillLeft)}))?[\\s.:#]*(?:\\d\\s+O{1,2}\\b|\\d[\\d.,/]*[a-z]*)?`,
     "gi",
   );
-  const SUPPLY = "(?:de\\s+)?(?:supply|suministro|tratamiento)";
+  /** The days supply's word, cut or misread too ("SUPP", "SUPPIY", "SPLY"), or its letters alone ("DS"). */
+  const SUPPLY = "(?:de\\s+)?(?:su[a-z]{1,12}|spl?y|tratamiento|terapia|therapy|d/?s)";
   const OF_OTHERS = `(?:${any(W.countedAlone)}|${any(W.howLongSpans)}|${any(W.quantity)}|${SUPPLY})\\b`;
-  const SPAN = any(W.howLongSpans);
+  const SPAN = `${any(W.howLongSpans)}(?:['’]s)?`;
   /** A number of things or of time ("30 TABLETS", "24 HOURS", "9 AM"), and one behind its heading ("DAYS SUPPLY: 7", "TABS: 10"). */
   const NOT_REFILLS = new RegExp(
-    `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${SPAN}(?:\\s+${SUPPLY})?|[ap]\\.?m)\\b|` +
-      `\\b(?:${SPAN}(?:\\s+${SUPPLY})?|${SUPPLY})\\b[\\s.:#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
+    `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.counted)}|${SPAN}(?:\\s+${SUPPLY})?|[ap]\\.?m)\\b|` +
+      `\\b(?:${SPAN}(?:\\s+${SUPPLY})?|${SUPPLY})\\b[\\s.:;#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
     "gi",
   );
   /** The refills' heading with the number right after it, a few words of its own between ("REFILLS ALLOWED: 3"). */
   const REFILLS_HEAD = new RegExp(
-    `\\b${REFILL_WORD}(?:\\(s\\))?(?:[\\s(]+(?!${OF_OTHERS})[a-z\\u00c0-\\u024f]+){0,4}([\\s.:#=()-]+)(\\d{1,2})(?![\\d/-])`,
+    `\\b(?:${REFILL_WORD}|${any(W.refillLeft)})(?:\\(s\\))?(?:[\\s(]+(?!${OF_OTHERS})[a-z\\u00c0-\\u024f]+){0,4}([\\s.,:;*#=()-]+)(\\d{1,2})(?![\\d/-])`,
     "gi",
   );
   /** A count right before the refills' word. An Rx number, a date or an NDC is none. */
@@ -170,11 +174,11 @@ const rulesOf = (W: ScanWords) => {
     `(?:(?<![\\d/-])\\b\\d{1,2}|\\b${any(W.refillNoneBefore)})\\s+(?:${any(W.refillMore)}\\s+)?$`,
     "i",
   );
-  const THINGS_NEXT = new RegExp(`^\\s*${any(W.countedAlone)}\\b`, "i");
+  const THINGS_NEXT = new RegExp(`^\\s*(?:${any(W.countedAlone)}|${any(W.counted)})\\b`, "i");
   const SPAN_NEXT = new RegExp(`^\\s*${SPAN}\\b(\\s+${SUPPLY}\\b)?`, "i");
   /** The days supply's own number, or its colon: never an hour, a phone, or another count. */
   const SUPPLY_COUNT = new RegExp(
-    `^\\W*\\d{1,3}(?![\\d/-]|\\W{0,2}\\d{3})(?!\\s*(?:${SPAN}|${any(W.countedAlone)}|[ap]\\.?m|${REFILL_WORD})\\b)|^\\s*[:=]`,
+    `^\\W*\\d{1,3}(?![\\d/-]|\\W{0,2}\\d{3})(?!\\s*(?:${SPAN}|${any(W.countedAlone)}|[ap]\\.?m|${REFILL_WORD})\\b)|^\\s*[.;]?\\s*[:;=]`,
     "i",
   );
   /**
@@ -188,14 +192,16 @@ const rulesOf = (W: ScanWords) => {
       const rest = text.slice(end);
       const counted = COUNT_BEFORE.test(text.slice(0, match.index));
       const span = SPAN_NEXT.exec(rest);
-      if (!span) return counted && THINGS_NEXT.test(rest) ? [] : [{ end, loose: false }];
-      const colon = /[:#=]/.test(match[1]!);
+      const colon = /[:;#=]/.test(match[1]!);
+      // "REFILL WHEN 7 PILLS REMAINING" counts pills, "REFILLS: 3 TABLETS" refills.
+      const things = THINGS_NEXT.test(rest) && (counted || (!colon && /\s\p{L}/u.test(match[0])));
+      if (!span) return things ? [] : [{ end, loose: false }];
       if (SUPPLY_COUNT.test(rest.slice(span[0].length))) return [{ end, loose: counted && !colon }];
       return !counted && span[1] && colon ? [{ end, loose: true }] : [];
     });
   const putOut = (text: string, other: RegExp) => text.replace(other, (said) => "|".repeat(said.length));
-  /** A row with its quantity put out, letter for letter, and a zero in a number read as the letter O. */
-  const noQuantity = (line: string) => putOut(zeroed(line), ITS_QUANTITY);
+  /** A row with its quantity and dates put out, letter for letter, and a zero in a number read as the letter O. */
+  const noQuantity = (line: string) => putOut(putOut(zeroed(line), ITS_QUANTITY), DATE);
   /**
    * A row as its refills are read: every number of another label's put out, so that a number is only ever its own
    * label's ("2 REFILLS QTY: 30").
@@ -215,7 +221,7 @@ const rulesOf = (W: ScanWords) => {
   );
   /** The same said after its number ("REFILLS 5 / 2 LEFT"). */
   const REFILLS_LEFT_AFTER = new RegExp(
-    `\\b${REFILL_WORD}\\b.*(?<![\\d/-])\\b(\\d{1,2})\\s+${any(W.refillLeft)}\\b(?!\\W*\\d)`,
+    `\\b${REFILL_WORD}\\b.*(?<![\\d/-]|${N_OF})\\b(\\d{1,2})${OF_M}\\s+${any(W.refillLeft)}\\b(?!\\W*\\d)`,
     "i",
   );
   const SAYS_LEFT = new RegExp(`\\b${any(W.refillLeft)}\\b`, "i");
@@ -261,7 +267,7 @@ const rulesOf = (W: ScanWords) => {
   );
   /** Written or issued, then filled: "PRESCRIPTION DATE FILLED", "FECHA DE RECETA SURTIDA". */
   const WRITTEN_FILLED =
-    /^.*\b(?:issued|written|prescri[\p{L}]*|receta|escrit[oa])\W+(?=(?:date\s+)?(?:fill(?:ed)?|dispensed|surtid[oa]|despachad[oa])(?!\p{L}))/iu;
+    /^.*\b(?:issued|written|prescri[\p{L}]*|receta|escrit[oa])\W+(?=(?:(?:date|fecha(?:\s+de)?)\s+)?(?:fill(?:ed)?|dispensed|surtid[oa]|despach(?:ad[oa]|o))(?!\p{L}))/iu;
   /** An earlier fill, or a day counted from one ("ORIG RX FILL DATE", "1 YEAR FROM DATE FILLED"): no word near it helps. */
   const EARLIER = /\b(?:prev(?:ious)?|orig(?:inal)?|first|from|anterior)\b/i;
   /** The words on a date's own line that name it: the nearest to it. A row of headings over it may name other dates. */
@@ -1266,7 +1272,7 @@ const rulesOf = (W: ScanWords) => {
     return (
       (!!letters && !COUNTS_OF.test(letters) && !formOf(letters) && forDigits.test(letters)) ||
       new RegExp(`^\\d (?:\\d|o{1,2})(?![\\p{L}\\d/-])(?!\\s*${REFILL_WORD}\\b)`, "iu").test(printed) ||
-      /^\d o{1,2}(?![\p{L}\d])/iu.test(printed)
+      /^\d o{1,2}(?:ea|tabs?|caps?|ml)?(?![\p{L}\d])/iu.test(printed)
     );
   };
 
@@ -1297,6 +1303,10 @@ const rulesOf = (W: ScanWords) => {
 
   /** A word only the fill date has: "date" alone may head any. */
   const FILLS = /\b(?:fill(?:ed)?|dispensed|surtid[oa]|despachad[oa])\b/i;
+  const NO_DATES_HEAD = new RegExp(
+    `(?<!\\p{L})(?:${REFILL_WORD}|${RX_WORD}\\s*#|${any(W.quantity)})(?!\\p{L})`,
+    "giu",
+  );
   /**
    * What names a date alone on its row: the headings it stands under (`underAt`), as in a table's columns, else the
    * row before it; but first the fill date's heading on its own line, left of it, or another date's, unless that one
@@ -1317,7 +1327,9 @@ const rulesOf = (W: ScanWords) => {
     const under = rows.flatMap((row, k) =>
       k !== i && /\p{L}/u.test(row.text) && underAt(rows, k) === i ? [row.text] : [],
     );
-    const over = under.length ? under.join(" ") : (rows[i - 1]?.text ?? "");
+    const above = under.length ? under.join(" ") : (rows[i - 1]?.text ?? "");
+    // A row of headings read as one: a count's or the prescription's names no date ("RX# DATE FILLED REFILLS").
+    const over = FILLS.test(above) ? above.replace(NO_DATES_HEAD, " ") : above;
     if (!beside || HAS_DATE.test(beside)) return over;
     const near = nearDate(beside);
     if (FILLED.test(near) && !NOT_FILLED.test(near)) return near;

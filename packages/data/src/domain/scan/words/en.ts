@@ -75,6 +75,9 @@ export const en: ScanWords = {
     "prescribed",
     "prev(?:ious)?",
     "refills?",
+    "rx\\s+date(?!\\s+(?:filled|dispensed))",
+    "(?:order|start)\\s+date",
+    "(?:1st|first|prior|initial|next|earliest)\\s+(?:re)?fill",
   ],
   dayFirst: [],
 

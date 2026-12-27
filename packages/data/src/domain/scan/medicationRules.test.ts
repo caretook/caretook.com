@@ -1171,6 +1171,10 @@ describe("medicationTarget's rules, filling first", () => {
       ["FECHA DE RECETA: 01/12/2026"],
       ["DATE ISSUED 01/12/2026"],
       ["PRESCRIPTION DATE: 01/12/2026"],
+      ["RX DATE: 01/12/2026"],
+      ["FIRST FILL: 01/12/2026"],
+      ["PRIMER DESPACHO: 01/12/2026"],
+      ["FECHA DE DESCARTE: 01/12/2026"],
     ])
       expect(filledOn(...rows), rows.join(" / ")).toEqual([undefined, false]);
     expect(filledOn("PREV FILL: 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
@@ -1184,6 +1188,7 @@ describe("medicationTarget's rules, filling first", () => {
     ])
       expect(filledOn(row), row).toEqual(["01/12/2026", false]);
     expect(filledOn("RECETA: 6104427 FECHA: 01/13/2026")).toEqual(["01/13/2026", false]);
+    expect(filledOn("RX# DATE FILLED REFILLS", "6104427 01/12/2026 2")).toEqual(["01/12/2026", false]);
     expect(filledOn("MFR: EXAMPLOR", "01/12/2026")).toEqual(["01/12/2026", true]);
     // An earlier fill, or a day counted from one, is not this one.
     expect(filledOn("PREV RX FILLED 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
@@ -1341,6 +1346,21 @@ describe("medicationTarget's rules, filling first", () => {
       ["REFILL EVERY 7 DAYS 2 REFILLS", "2", "-"],
       ["REFILLS 7 DAYS SUPPLY (555) 555-0142", "-", "-"],
       ["REFILLS OPEN 7 DAYS 9 AM TO 5 PM", "-", "-"],
+      ["REFILLS: 2 DAYS SUPP: 7", "2", "-"],
+      ["REFILLS; 2 DAYS SUPPIY: 7", "2", "-"],
+      ["REPETICIONES: 2 DIAS SUPLIDOS: 7", "2", "-"],
+      ["REFILLS: 2 DAY'S SUPPLY: 7", "2", "-"],
+      ["REFILLS, 3 DAYS SUPPLY 10", "3", "-"],
+      ["REFILLS 7 DAYS SUPPLY JAN 12, 2026", "-", "-"],
+      ["2 REFILLS DS: 7", "2", "-"],
+      ["DS 7 REFILLS", "-", "-"],
+      ["2 REFILLS: 7 TABLETS", "2", "-"],
+      ["REFILL WHEN 7 PILLS REMAINING", "-", "-"],
+      ["REFILLS: 2 QTY REMAINING: 14", "2", "-"],
+      // What is left of what was allowed.
+      ["REFILLS: 2 OF 5 REMAINING", "2", "-"],
+      ["2 OF 5 REFILLS LEFT", "2", "-"],
+      ["REFILLS: 5 REMAINING: 2 DAYS SUPPLY: 7", "2?", "-"],
       // It may be the refills' or the supply's.
       ["REFILLS: 2 DAYS SUPPLY QTY: 30", "2?", "30"],
       ["2 RESURTIDOS DIAS 10", "2", "-"],
