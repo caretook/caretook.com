@@ -16,6 +16,7 @@
 - **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.
 - **What a group shares is asked once,** never a card a row: the page's day, a date over its rows, lines over the list. Past results ask nothing.
 - `fold`: from four rows read clearly, one line, while something is asked.
+- **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
 - The foot's count goes to the next thing to look at (`data-scan-look`).
 
 A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).

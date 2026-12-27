@@ -637,9 +637,9 @@ export const scan = defineNamespace("scan", {
     // On an unticked row, in place of "Check this row".
     tickStop: "Tick to stop it",
     tickChange: "Tick to change it",
-    noTime: "No whole time was read. Set one, or leave it out.",
-    noDay: "The day is missing. Add it, or leave it out.",
-    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it out.",
+    noTime: "No whole time was read. Set one, or leave it empty.",
+    noDay: "The day is missing. Add it, or leave it empty.",
+    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
