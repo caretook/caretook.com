@@ -1142,7 +1142,7 @@ const dosesByTime = (how: string): number | null => {
 const DAY_BY_DAY =
   /(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a)(?![\p{L}])/iu;
 const DAY_ABOUT =
-  /(?<![\p{L}])(?:every (?:other|second|third|\d) days?|alternate days|cada (?:dos|tres|tercer|\d) d[ií]as?)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:every (?:other|second|third|\d) days?|alternate days|(?:every|cada) (?:48|72) (?:hours|hrs|horas)|cada (?:dos|tres|tercer|\d) d[ií]as?)(?![\p{L}])/iu;
 const WEEK_BY_WEEK =
   /(?<![\p{L}\d])(?:(once|twice|one|two|three|four|five|six|una|dos|tres|cuatro|cinco|seis|\d)\s*(?:x|times|days?|vez|veces|d[ií]as?)?\s*)?(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana|por semana)(?![\p{L}])/iu;
 const COUNTED = "zero one two three four five six cero una dos tres cuatro cinco seis".split(" ");
@@ -1162,8 +1162,8 @@ const fightsWeekdays = (directions: string) => {
   // "Daily, Monday-Friday" is one stretch of days; "Monday-Wednesday-Friday" is a list of them.
   const between = DAYS_BETWEEN.test(directions) && !DAYS_DASHED.test(directions);
   if (DAY_ABOUT.test(directions)) return true;
-  if (DAY_BY_DAY.test(directions)) return !between;
   const week = WEEK_BY_WEEK.exec(directions);
+  if (DAY_BY_DAY.test(directions) && (!between || week === null)) return !between;
   const days = words(directions).filter(
     (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
   );
@@ -3696,53 +3696,69 @@ export function medicationPage(
     const strength = strengthIn(text);
     return strength && strength !== "open" ? text.slice(strength.end) : "";
   };
-  /** Surely says when or how often it is taken. "1 tablet for sleep" and "for 10 days" don't. */
-  const saysOften = (text: string) =>
-    holdsHow(text) &&
-    /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|\d\s?x|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|(?:\d{1,2}\s?)?(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|(?:\d+|two|three|four|six|eight|twelve)(?:\s*(?:[-–]|to)\s*(?:\d+|two|three|four|six|eight|twelve))?\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|todos los d[ií]as|(?:cada|al|por|a la)\s+(?:(?:\d+|dos|tres|cuatro|seis|ocho|doce)\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
-      text,
+  /**
+   * Surely says when or how often it is taken. "1 tablet for 10 days" doesn't, and neither what it is for
+   * ("for morning sickness") nor a limit ("not more than 2 a day") says it.
+   */
+  const saysOften = (full: string) => {
+    const text = full.replace(
+      /(?<![\p{L}])(?:for|para|not|don['’]?t|no|max(?:imum)?|m[aá]ximo|up to|hasta)(?![\p{L}]).*$/iu,
+      "",
     );
-  /** Nothing of how it is taken but, at most, how many: "1 tablet", "take 1 tablet by mouth". */
-  const wantsOften = (text: string) =>
-    (!holdsHow(text) && !/\d/.test(text)) ||
-    words(text).every(
-      (word) =>
-        /^\d+$/.test(word) ||
-        formOf(word) ||
-        /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media)$/.test(
-          word,
-        ),
+    return (
+      holdsHow(text) &&
+      /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|\d\s?x|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|(?:\d{1,2}\s?)?(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|(?:\d+|two|three|four|six|eight|twelve)(?:\s*(?:[-–]|to)\s*(?:\d+|two|three|four|six|eight|twelve))?\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|todos los d[ií]as|(?:cada|al|por|a la)\s+(?:(?:\d+|dos|tres|cuatro|seis|ocho|doce)\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
+        text,
+      )
     );
+  };
+  /** Known to say nothing of when: no word, how many ("take 1 tablet by mouth"), its form, or what it is for. */
+  const wantsOften = (text: string) => {
+    const [how = "", reason = ""] = text.split(/(?<![\p{L}])(?:for|para)(?![\p{L}])/iu);
+    return (
+      !holdsHow(reason) &&
+      !/\d/.test(reason) &&
+      words(how).every(
+        (word) =>
+          /^\d+$/.test(word) ||
+          formOf(word) ||
+          /^(?:take|by|mouth|oral|orally|po|tome|tomar|por|v[ií]a|boca|half|one|two|una?|dos|media|er|xr|sr|dr|ec|xl|hcl|extended|delayed|release)$/.test(
+            word,
+          ),
+      )
+    );
+  };
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   for (const page of new Set(rows.map(pageOf))) {
     const often = rows.filter(
       (row) => pageOf(row) === page && row.cells.length === 1 && OFTEN_ALONE.test(row.text.trim()),
     );
     if (!often.length) continue;
-    const own = entries.flatMap((one) =>
-      "entry" in one && pageOf(one.entry[0]) === page
-        ? [{ entry: one.entry, how: afterStrength(one.entry[0]!.text) }]
-        : [],
-    );
-    // One that says something of it, and not surely when, may be the one a line is of: none is given out.
-    // Nor beside a count written as a sum ("3/day", "1-0-1"), which may pass for the strength's end.
+    // A count written as a sum ("3/day", "1-0-1"), which may pass for the strength's end.
     const SUM = /\d\s*x?\s*\/\s*(?:day|d[ií]a|d)(?![\p{L}])|(?<![\d-])\d-\d-\d(?![\d-])/iu;
-    if (own.some(({ entry, how }) => SUM.test(entry[0]!.text) || (!wantsOften(how) && !saysOften(how))))
-      continue;
-    const wants = own.filter(({ how }) => wantsOften(how)).map(({ entry }) => entry);
-    const under = wants.flatMap(([over, next]) =>
-      next && often.includes(next) && strengthIn(over!.text) !== null ? [next] : [],
-    );
-    if (
-      under.length === often.length &&
-      wants.every(
-        ([, next, ...more]) =>
-          next &&
-          (often.includes(next) ||
-            (startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" ")))),
-      )
-    )
-      for (const row of under) oftenUnder.add(row);
+    // Every medicine of the page must be of one of three kinds, or none of its lines is given out: one that says when
+    // on its own line, one whose next line is how often alone and all there is of it, or one whose own lines under it
+    // open directions that say when.
+    const under: PageRow[] = [];
+    const isPlain = entries.every((one) => {
+      if (!("entry" in one) || pageOf(one.entry[0]) !== page) return true;
+      const [over, next, ...more] = one.entry;
+      const strength = strengthIn(over!.text);
+      const before = strength && strength !== "open" ? over!.text.slice(0, strength.at) : "";
+      // Where the strength ends isn't known ("500 mg - BD"), so neither is what follows it.
+      if (strength === "open") return false;
+      if (SUM.test(over!.text) || holdsHow(before)) return false;
+      const how = afterStrength(over!.text);
+      if (saysOften(how)) return true;
+      if (!next || !wantsOften(how)) return false;
+      if (!often.includes(next))
+        return startsDirections(next.text) && saysOften([next, ...more].map(({ text }) => text).join(" "));
+      // Straight under it, with no heading between them.
+      if (strength === null || rows.indexOf(next) !== rows.indexOf(over!) + 1) return false;
+      under.push(next);
+      return more.every(({ text }) => !holdsHow(text) && !/\d/.test(text));
+    });
+    if (isPlain && under.length === often.length) for (const row of under) oftenUnder.add(row);
   }
   {
     // On any page after it: a page's last line may head the next page's first medicine.

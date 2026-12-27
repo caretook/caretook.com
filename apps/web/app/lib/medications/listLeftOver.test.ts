@@ -187,6 +187,8 @@ describe("how often alone under a medicine that may say it itself", () => {
     "1 tab/day",
     "3/day",
     "1-0-1",
+    "BD",
+    "en ayunas",
     "1 tableta todos los días",
     "1 tablet every two weeks",
     "1 tablet at 8am",
@@ -202,9 +204,41 @@ describe("how often alone under a medicine that may say it itself", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 
-  it("a bare count on the next medicine's own next line is no time", () => {
-    const rows = read(["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet"]);
-    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  it.each([
+    [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet"]],
+    [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet for morning sickness"]],
+    [["Losartan 50 mg", "At bedtime", "Metformin 500 mg", "Take 1 tablet", "Do not take more than 2 a day"]],
+    [["Losartan 50 mg", "At bedtime", "1 tablet twice a day", "Metformin 500 mg", "Twice daily"]],
+    [["Losartan 50 mg - 1 tablet once daily", "Metformin twice daily 500 mg", "At bedtime"]],
+    [
+      [
+        "Current medications",
+        "Losartan 50 mg",
+        "Once daily",
+        "Metformin 500 mg",
+        "New medications",
+        "At bedtime",
+        "Atorvastatin 20 mg",
+        "Take 1 tablet daily",
+      ],
+    ],
+  ])("one line of the page not surely understood, and none is given out: %j", (page) => {
+    expect(read(page).filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("each medicine's own line under it is its own, in two lists and with what it is for", () => {
+    const rows = read([
+      "Current medications",
+      "Losartan 50 mg",
+      "Once daily",
+      "For blood pressure",
+      "Metformin 500 mg tablet",
+      "Twice daily",
+      "New medications",
+      "Atorvastatin 20 mg",
+      "At bedtime",
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, true, true]);
   });
 });
 
@@ -223,6 +257,8 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Metformin 500 mg - 1 tablet weekly, Monday-Friday",
     "Metformin 500 mg - 1 tablet every other day, Monday-Friday",
     "Metformin 500 mg - 1 tablet 4 times weekly, Monday-Friday",
+    "Metformin 500 mg - 1 tablet twice a day, 3 days a week, Monday-Friday",
+    "Metformin 500 mg - 1 tablet every 48 hours, Monday-Friday",
     "Morphine 20 mg/mL - Take 0.5 mL to 0.25 mL by mouth every 4 hours",
   ])("%s waits for a look", (line) => {
     expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
