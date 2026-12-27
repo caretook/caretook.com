@@ -982,6 +982,38 @@ describe("medicationListTarget", () => {
           "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | sure",
         ],
       ],
+      // A name over the list is no word the rules know: the rows read as they do under a plain title, and wait.
+      [
+        "labels set off by a gap, under a practice's name",
+        typed(
+          "Example Rheumatology",
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     1 tablet at bedtime",
+        ),
+        [
+          "Lisinopril | 10 mg | 1 tablet every 12 hours | page",
+          "Metformin | 500 mg | 1 tablet at bedtime | page",
+        ],
+      ],
+      [
+        "a till receipt's numbered lines, under the pharmacy's name",
+        typed(
+          "** EXAMPLE CORNER PHARMACY **",
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "  QTY 20            COPAY   $4.00",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  TAKE 2 TABLETS DAILY FOR 5 DAYS",
+          "  QTY 10            COPAY   $2.15",
+          "TOTAL                        $6.15",
+        ),
+        [
+          "Lisinopril | 10 mg | TAKE 1 TABLET EVERY 12 HOURS | page",
+          "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | page",
+        ],
+      ],
       [
         "the day before each medicine",
         typed(
