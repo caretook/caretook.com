@@ -1166,9 +1166,19 @@ describe("medicationTarget's rules, filling first", () => {
       ["DATE ORDERED: 01/12/2026"],
       ["DATE PRESCRIBED: 01/12/2026"],
       ["Vencimiento: 01/12/2026"],
+      ["FECHA DE EXPIRACIÓN: 01/12/2026"],
+      ["FECHA DE EMISION", "01/12/2026"],
+      ["FECHA DE RECETA: 01/12/2026"],
+      ["DATE ISSUED 01/12/2026"],
+      ["PRESCRIPTION DATE: 01/12/2026"],
     ])
       expect(filledOn(...rows), rows.join(" / ")).toEqual([undefined, false]);
     expect(filledOn("PREV FILL: 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
+    // The word nearest the date names it, whatever another field says before it.
+    for (const row of ["MFR EXAMPLOR FILLED 01/12/2026", "MADE IN SAMPLELAND DATE FILLED 01/12/2026"])
+      expect(filledOn(row), row).toEqual(["01/12/2026", false]);
+    expect(filledOn("RECETA: 6104427 FECHA: 01/13/2026")).toEqual(["01/13/2026", false]);
+    expect(filledOn("MFR: EXAMPLOR", "01/12/2026")).toEqual(["01/12/2026", true]);
   });
 
   it("names each date of a table by the heading over it", () => {
@@ -1198,6 +1208,28 @@ describe("medicationTarget's rules, filling first", () => {
         expect(values.lastFilledOn, `${other} ${left} ${right}`).toBe("12/04/2025");
         expect(doubt ?? []).not.toContain("lastFilledOn");
       }
+  });
+
+  it("names a date by the heading on its own line, whatever stands over it", () => {
+    const at = (text: string, x: number, y: number): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height: 12 },
+    });
+    for (const over of ["NO REFILLS", "MFR EXAMPLOR", "DOB", "QTY: 30", "DISCARD AFTER 12/12/2026"]) {
+      const { values, doubt } = target({}, true).read({
+        lines: [
+          at("LISINOPRIL 10 MG TABLET", 0, 0),
+          at(over, 150, 40),
+          at("DATE FILLED:", 0, 56),
+          at("12/04/2025", 150, 56),
+        ],
+        barcodes: [],
+      });
+      expect([values.lastFilledOn, doubt?.includes("lastFilledOn") ?? false], over).toEqual([
+        "12/04/2025",
+        false,
+      ]);
+    }
   });
 
   it("takes each count by its own label, on either side of it", () => {
@@ -1242,10 +1274,30 @@ describe("medicationTarget's rules, filling first", () => {
       ["REFILLS REMAINING: 2", "2", "-"],
       ["REFILLS 5 / 2 LEFT", "2?", "-"],
       ["QTY 30 REFILLS 5 LEFT", "5", "30"],
+      // The days supply, a number of its own, on either side of the refills'.
+      ["REFILLS: 3 DAYS SUPPLY: 7", "3", "-"],
+      ["QTY: 21 REFILLS: 0 DAYS SUPPLY: 7", "0", "21"],
+      ["QTY 21 REFILLS 3 DAYS SUPPLY 7", "3", "21"],
+      ["REFILLS 2 DAYS 7 QTY 14", "2", "14"],
+      ["REFILLS: 2 TABS: 10", "2", "-"],
+      ["CANTIDAD: 21 RESURTIDOS: 1 DIAS: 7", "1", "21"],
+      ["2 REFILLS DAYS SUPPLY: 7", "2", "-"],
+      ["2 RESURTIDOS DIAS 10", "2", "-"],
+      ["DAYS SUPPLY: 9 REFILLS", "-", "-"],
+      ["DAYS SUPPLY 30 REFILLS", "-", "-"],
+      ["30 DAYS SUPPLY 2 REFILLS", "2", "-"],
+      // A zero read as the letter O, apart from its digit.
+      ["QTY: 3 O REFILLS: 2", "2", "3?"],
+      ["QTY: 3 O TABLETS", "-", "3?"],
+      ["QTY: 30 O REFILLS", "0", "30"],
+      ["QTY: 30 2 REFILLS", "2", "30"],
+      ["NO REFILLS: 3", "0?", "-"],
+      ["QTY: 1KIT", "-", "1"],
+      ["QTY: 473MLS", "-", "473"],
       // A letter read for a number's first digit, and more refills than there are.
       ["REFILLS: l0", "0?", "-"],
       ["REFILLS: 3l", "3?", "-"],
-      ["DAYS SUPPLY 30 REFILLS", "30?", "-"],
+      ["REFILLS: 30", "30?", "-"],
       ["REFILLS: 11", "11", "-"],
     ] as const)
       expect(counts(row), row).toEqual([refills, quantity]);
