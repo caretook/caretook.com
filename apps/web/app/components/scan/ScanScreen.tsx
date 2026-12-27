@@ -37,6 +37,8 @@ import { DoubtMark } from "./ScannedMark";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
+/** The three ends of a scan after another stay on one row at 320 px too. */
+const END = `${WAY} max-[22rem]:px-2.5`;
 /**
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
@@ -444,13 +446,13 @@ function Screen<Kind extends string>({
   // Between scans nobody knows what comes: the box is the default one, with what was scanned in it.
   const between = !scan.taken && (sorts ? scan.kind === null : !live && !has);
   const twoEnds = another && (
-    <span data-scan-another="" className="flex w-full justify-end gap-2">
+    <span data-scan-another="" className="flex w-full flex-wrap justify-end gap-2">
       {/* With something kept and nothing in hand there is nothing to cancel: Done is the way out, its place kept. */}
-      <Button className={`${WAY} ${between && kept.length ? "invisible" : ""}`} onClick={onCancel}>
+      <Button className={`${END} ${between && kept.length ? "invisible" : ""}`} onClick={onCancel}>
         {t("cancel")}
       </Button>
       <Button
-        className={WAY}
+        className={END}
         disabled={busy || shooting || !(has || scan.taken)}
         data-scan-again=""
         onClick={() => void scan.finish(true)}
@@ -458,6 +460,7 @@ function Screen<Kind extends string>({
         {t("another.done")}
       </Button>
       <Button
+        className={END}
         variant={photoLeads && !has ? undefined : "primary"}
         disabled={busy || shooting || !(has || kept.length > 0 || devicesTaken)}
         // What is in hand first; then everything kept, the devices' photos among it: the place's one walk.
