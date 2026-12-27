@@ -12,7 +12,8 @@ vi.mock("./displayRead", () => ({
   }),
 }));
 
-const { displayQueue } = await import("./displayQueue");
+const { displayQueue, displaysAside, holdDisplays, setDisplaysAside } = await import("./displayQueue");
+const { forgetAdded } = await import("~/lib/auth/onForget");
 
 const photo = () => new Blob(["made-up"], { type: "image/jpeg" });
 /** A reader whose answers the test gives, one a call, in the order asked. */
@@ -132,5 +133,33 @@ describe("the photos of devices taken one after another", () => {
     asked[1]!.answer(READ);
     await settled();
     expect(queue.items()).toEqual([]);
+  });
+
+  it("lets a saved photo's picture go at once and keeps its place and its reading", async () => {
+    const { asked, read } = reader();
+    const queue = displayQueue({ read });
+    const saved = queue.add(photo());
+    const waits = queue.add(photo());
+    asked[0]!.answer(READ);
+    await settled();
+    queue.spend([saved]);
+    const [first, second] = queue.items();
+    expect([first?.id, first?.state, first?.picture.size]).toEqual([saved, "read", 0]);
+    expect([second?.id, second?.picture.size]).toEqual([waits, photo().size]);
+  });
+
+  it("is emptied where a place holds it when the person's data is forgotten, so nothing is set aside after", () => {
+    const { read } = reader();
+    const queue = displayQueue({ read });
+    const release = holdDisplays(queue);
+    queue.add(photo());
+    forgetAdded();
+    expect(queue.items()).toEqual([]);
+    // The place closes after the sign-out: with nothing left, what it would set aside holds no photo.
+    release();
+    setDisplaysAside("a group, a person", { queue, urls: new Map(), left: null });
+    expect(displaysAside("a group, a person")?.queue.items()).toEqual([]);
+    forgetAdded();
+    expect(displaysAside("a group, a person")).toBeUndefined();
   });
 });

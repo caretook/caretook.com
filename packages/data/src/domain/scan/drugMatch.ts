@@ -73,15 +73,20 @@ export function drugNames(entries: readonly string[]): DrugNames {
   return { byFirst, all, generic: genericOf };
 }
 
-/** A salt's or a release's word as Spanish writes it, and "LP" (liberación prolongada). */
-const MORE_SUFFIXES = new Set(
-  (
-    "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato " +
-    "fosfato citrato acetato lp " +
-    // Rarer salts and esters, to "is it one medicine" only: a label's cut word is never taken for one of them.
-    "axetil cilexetil mofetil disoproxil hemifumarate dimesylate tromethamine meglumine pivoxil proxetil"
-  ).split(" "),
-);
+/** A salt as Spanish writes it: the one list of them, folded. */
+const SALTS_ES =
+  "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato fumarato sulfato fosfato citrato acetato".split(
+    " ",
+  );
+/** Whether a word is a salt as a Spanish list writes it. */
+export const isSpanishSalt = (word: string) => SALTS_ES.includes(foldSearchText(word));
+/** Those, "LP" (liberación prolongada), and rarer salts and esters, to "is it one medicine" only: a label's cut word is never taken for one of them. */
+const MORE_SUFFIXES = new Set([
+  ...SALTS_ES,
+  ..."lp axetil cilexetil mofetil disoproxil hemifumarate dimesylate tromethamine meglumine pivoxil proxetil".split(
+    " ",
+  ),
+]);
 /** How it is released, written out: a release's words to "is it one medicine", in English and Spanish. */
 const SPELLED_RELEASES = new Set(
   (
