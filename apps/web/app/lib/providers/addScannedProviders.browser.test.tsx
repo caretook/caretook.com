@@ -1,10 +1,12 @@
 import type { ScannedContact } from "@caretook/data/domain";
 import type { ProviderRow } from "./providers.sync";
 
+import { providerUndoAddManyMetadata } from "@caretook/data/domain";
+import { providerPlaceId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { directory, GROUP, MERCY } from "../../routes/app/groups/providers/providerWorld";
-import { readRows } from "../timeline/timeline.sync";
+import { forbidden, readRows } from "../timeline/timeline.sync";
 import { addScannedProviders, providersQuery, removeProviders, toProviders } from "./providers.sync";
 import { planScannedContacts } from "./scannedContacts";
 
@@ -98,11 +100,18 @@ describe("addScannedProviders", () => {
 
 describe("removeProviders", () => {
   test("takes back every contact and the place made for them, and leaves the place that was here", async () => {
-    const { db } = await device();
+    const { db, queued } = await device();
     const before = (await live(db)).map((one) => one.id).sort();
-    const result = await addScannedProviders(db, GROUP, await planFor(db, PAGE));
+    const plan = await planFor(db, PAGE);
+    const result = await addScannedProviders(db, GROUP, plan);
     if (!result.ok) throw new Error(result.error);
     expect((await removeProviders(db, result)).ok).toBe(true);
+    // Each person's delete names the place they came with: the server takes any other for a use since.
+    const flags = (await queued()).filter((op) => op.type === "provider" && op.data?.deleted_at);
+    for (const { providerId, placeId } of plan.links)
+      expect(flags.find((op) => op.id === providerId)?.metadata).toBe(
+        providerUndoAddManyMetadata(providerPlaceId(providerId, placeId)),
+      );
     expect((await live(db)).map((one) => one.id).sort()).toEqual(before);
   });
 
@@ -120,5 +129,15 @@ describe("removeProviders", () => {
     expect((await removeProviders(db, result)).ok).toBe(false);
     const left = (await live(db)).filter((one) => !before.includes(one.id)).map((one) => one.name);
     expect(left.sort()).toEqual(["Cedar Example Clinic", "Ines Sample, DO"]);
+  });
+
+  test("says a member who may no longer write lacks permission, not that the contacts were used", async () => {
+    const { db } = await device();
+    const result = await addScannedProviders(db, GROUP, await planFor(db, PAGE));
+    if (!result.ok) throw new Error(result.error);
+    const count = (await live(db)).length;
+    await db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [db.userId]);
+    expect(await removeProviders(db, result)).toBe(forbidden);
+    expect(await live(db)).toHaveLength(count);
   });
 });

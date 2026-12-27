@@ -9,6 +9,7 @@ import {
   entryMemberService,
   entryNeedService,
   entryEventService,
+  entryMedicationService,
   entryProviderService,
   entryTodoService,
   groupRoleService,
@@ -46,10 +47,10 @@ import {
   entryMemberRestoreOf,
   ENTRY_PLACE_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
-  PROVIDER_UNDO_ADD_MANY_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
+  undoAddManyOf,
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
@@ -408,11 +409,13 @@ const provider: UploadEntry = {
       const name = text(op.data?.name) ?? undefined;
       return outcome(await providerService.restoreMemberContact(ctx, op.id, { name }));
     }
-    const withPlaces = op.metadata === PROVIDER_UNDO_ADD_MANY_METADATA;
-    if ((op.metadata !== PROVIDER_UNDO_ADD_METADATA && !withPlaces) || !op.data?.deleted_at)
+    const many = undoAddManyOf(op.metadata);
+    if ((op.metadata !== PROVIDER_UNDO_ADD_METADATA && !many) || !op.data?.deleted_at)
       return providerRow.handle(ctx, op);
     return withTransaction(async (tx): Promise<Outcome> => {
-      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id, { withPlaces });
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id, {
+        withPlace: many?.link,
+      });
       if (isError(used)) return used;
       return used ? applied : providerRow.handle({ ...ctx, tx }, op);
     }, ctx);
@@ -731,6 +734,12 @@ const medicationCondition = linkTable(
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
 // Which events an entry belongs to.
 const entryEvent = linkTable("timeline_entry_event", "entry_id event_id", entryEventService);
+// Which medications a paper names.
+const entryMedication = linkTable(
+  "timeline_entry_medication",
+  "entry_id medication_id",
+  entryMedicationService,
+);
 // The roles an event needs someone in: PUT marks one, DELETE unmarks it.
 const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   link: entryNeedService.need,
@@ -1119,6 +1128,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["group_role", groupRole],
   ["appointment_series_role", seriesRole],
   ["timeline_entry_event", entryEvent],
+  ["timeline_entry_medication", entryMedication],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

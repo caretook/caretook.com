@@ -336,7 +336,13 @@ export const errors = defineNamespace("errors", {
       invalid: "The link to the event is invalid",
       entryNotFound: "That entry is gone. It may have been deleted.",
       eventNotFound: "That event is gone. It may have been deleted.",
-      wrongKind: "Only vitals, doses, symptoms, notes and lab results can be linked to an event",
+      wrongKind: "Only vitals, doses, symptoms, notes, lab results and paperwork can be linked to an event",
+    },
+    entryMedicationService: {
+      invalid: "The link to the medication is invalid",
+      entryNotFound: "That entry is gone. It may have been deleted.",
+      medicationNotFound: "That medication is gone. It may have been deleted.",
+      wrongKind: "Only paperwork can be linked to a medication",
     },
     documentService: {
       invalid: "Check the document and try again",
@@ -521,6 +527,9 @@ export const errors = defineNamespace("errors", {
   device: {
     permission: "You don't have permission to do that.",
     passGone: "That med time is gone. It may have been deleted.",
+    paperChanged: "That medication was changed after the paper was read.",
+    paperTwice: "Two rows change that medication. Untick one of them.",
+    paperGone: "That paper was deleted meanwhile. Save again to add it as a new one.",
     allergyGone: "That allergy is gone. It may have been deleted.",
     doseInvalid: "The dose is invalid",
     aDoseInvalid: "A dose is invalid",

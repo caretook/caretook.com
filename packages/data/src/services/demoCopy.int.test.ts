@@ -12,6 +12,7 @@ import {
   conditionManagerId,
   doseSlotId,
   entryEventId,
+  entryMedicationId,
   providerPlaceId,
   entryMemberId,
   entryNeedId,
@@ -28,6 +29,7 @@ import {
   seriesRoleId,
   symptomTypeId,
   timelineEntryEventSchema,
+  timelineEntryMedicationSchema,
   timelineEntryNeedSchema,
   timelineEntrySchema,
 } from "../db/schema";
@@ -215,6 +217,11 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
     holds: (r) => r.id === entryEventId(str(r, "entry_id"), str(r, "event_id")),
   },
   {
+    name: "entry medication",
+    table: "timeline_entry_medication",
+    holds: (r) => r.id === entryMedicationId(str(r, "entry_id"), str(r, "medication_id")),
+  },
+  {
     name: "note document",
     table: "note_document",
     holds: (r) =>
@@ -277,6 +284,8 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
 // Derived rows the seed doesn't make, added to the bells template for this file and removed after.
 const EXTRA_DAY = "2026-12-10";
 const EXTRA_AT = `${EXTRA_DAY}T16:00:00.000Z`;
+/** A paper no seed makes, naming a seeded medication. */
+const EXTRA_PAPER = "6f2b9c1e-3a47-4d58-8e0b-5c7a1d9f4e20";
 let extras: {
   entries: string[];
   events: string[];
@@ -335,6 +344,14 @@ const addExtras = async () => {
     },
     {
       ...base,
+      id: EXTRA_PAPER,
+      kind: "paperwork" as const,
+      title: "Made-up discharge papers",
+      occurredAt: EXTRA_AT,
+      details: null,
+    },
+    {
+      ...base,
       id: conditionChangeId(conditionId, EXTRA_AT),
       kind: "conditionChange" as const,
       occurredAt: EXTRA_AT,
@@ -362,6 +379,14 @@ const addExtras = async () => {
     groupId: DEV,
     entryId: str(note, "id"),
     eventId: str(event, "id"),
+    ...audits,
+  });
+  // The paper's link is removed with the paper (the key cascades).
+  await db.insert(timelineEntryMedicationSchema).values({
+    id: entryMedicationId(EXTRA_PAPER, medicationId),
+    groupId: DEV,
+    entryId: EXTRA_PAPER,
+    medicationId,
     ...audits,
   });
   const seriesRoleRow = seriesRoleId(seriesId, role, null);

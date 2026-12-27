@@ -8,6 +8,7 @@ export const entryKind = {
   conditionChange: "Condition change",
   nutrition: "Nutrition",
   labResults: "Lab results",
+  paperwork: "Paperwork",
 } as const;
 
 export const entryKinds = {
@@ -20,4 +21,5 @@ export const entryKinds = {
   conditionChange: "Condition changes",
   nutrition: "Nutrition",
   labResults: "Lab results",
+  paperwork: "Paperwork",
 } as const;

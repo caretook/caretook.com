@@ -2,9 +2,9 @@
 
 - **Table:** one `timeline_entry`, by `kind`.
   - `group_id`, `recipient_id` on the row (streams' filters); the composite FK to `care_recipient` is `NO ACTION` (recipients with entries stay; group deletes cascade).
-  - `occurred_at`, the device's IANA `time_zone`; optional `title`, `body`, `details` jsonb (a Zod union per kind).
+  - `occurred_at`, the device's IANA `time_zone`; optional `title`, `body`, `details` jsonb (Zod, by kind).
 - **Rules:**
-  - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. Schedule history stays: while its medication lives, a deleted dose keeps slot and time, a deleted change line its schedule. Reads hide deleted rows but for `includeDeleted`.
+  - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. Schedule history stays: while its medication lives, a deleted dose keeps slot and time, a deleted change line its schedule. Reads hide deleted rows (`includeDeleted`).
   - Keyset pages: `(occurred_at, id)`; `occurredAt` reads as text.
   - `create` checks the group first, defaults `recipientId`. `update` validates the merged row.
 - **Kinds**:
@@ -12,7 +12,7 @@
   - **Symptom:** what the recipient feels, reports: free-text `name`, `severity` 0-10 (none: not rated). Pain is a symptom.
   - **Vital:** measured, counted or observed, in a fixed unit or scale, else a symptom.
   - **Nutrition** (`nutrition.ts`): one food (`portion`, optional kcal `energy`) or drink (`volume`, mL); untitled: Food, Drink. `energy`: as eaten, scaled by portion (`eatenCalories.ts`). What suggests past titles, numbers (`nutritionTitles.sync.ts`).
-  - **Lab results** (`labResults`): values ([lab-results](lab-results.md)), a note's text, files, With and providers; timed or all day, never ahead or repeating.
+  - **Lab results** (`labResults`): values ([lab-results](lab-results.md)), a note's text, files, With and providers; timed or all day, never ahead or repeating. [Paperwork](paperwork.md): the same, a summary.
   - **Dose:** a medication given, skipped or refused (`details`: `medicationId`, `status`).
   - **Medication or condition change** ([profiles](profiles.md)): `SYSTEM_WRITTEN_KINDS`; writers may delete one.
   - **Event:** what happened; text as a note's. Untitled: `"Event"` (`DEFAULT_EVENT_TITLE`, `isUnnamedEvent`). Future: an appointment.
@@ -24,16 +24,16 @@
   - `details = { readings: [...] }`, one per type (`VITAL_TYPES`; diastolic < systolic).
   - New types are spec-only: `VITAL_TYPES`, `VITALS`, `reading(...)`.
   - Stored canonical, shown in user units (`toDisplay`). Hard limits reject, odd warns. Urine's amount is optional (unmeasured).
-- **User preferences:** `user.preferences` (`userPreferencesZSchema`): `units`, `timelineView`, `daySummary` (off by default), `authorAvatars`.
+- **User preferences:** `user.preferences` (`userPreferencesZSchema`): `units`, `timelineView`, `daySummary` (default off), `authorAvatars`.
 - **Timeline screen** (`routes/app/groups/timeline/`):
   - Condensed, Full: `TimelineEntryRow`'s `look`. Times end at `TEXT_CAP`. `KIND_META`: icon, accent. `DayHeader` (sticky): `dayLabel`; below `sm`, `shortDayLabel`. Condition: its since (`entrySince`). Copy link (`useCopyLink`): its page, else its day. `underLead`: the recipient's time, place if zones vary (`formatTimeInZone`). `EntryAside` (pass logs too; `ENTRY_GRID`): ⋯ (44px `hitArea`) top right, avatar bottom right (`RowEnd`; `showAuthorAvatars`). Pass logs: `EntryMenu` (Undo re-logs).
   - **Filters live in the URL** (`timelineFilterSet.ts`): repeated `?kind=`, `?vital=`, `?symptom=`, `?tag=`, `?author=` are any of; `?with=` (Involved: id or name), `?when=` (`7d`, `30d`, `3m`; `custom` with `?from=`/`?to=`) or `?period=`. Count (history only), Today card end at the cutoff. Involved: any role row; no row, the logger. Filter opens `ui/filters` (`timelineFilterSections.ts`, `filteredCountQuery`), hiding empty choices (`keepAvailable`). On: `ui/ActiveFilters`. Kind icon, author: show only.
   - **Row marks**, one count query a list: `OpenTodosMark` (page kinds; not easy); `FilesMark` (`hasFilesSheet`: symptom, vital, dose, a round's doses; easy too) links to `timelineFiles`, counts what `toDocument` keeps. `FailedFiles` (memory; changers): unattached files, Dismiss, Retry for `failed`; `RefusedFiles` (all; outbox): reason, Retry (changers), Remove. Both `FileNotice`; focus after: `data-entry-open`, else the row. `SeverityBadge`: "7/10", `compact` in day summaries (`SummaryPart.rating`); app.css colors it.
   - **Today card** (`TodayCard`): last vitals (in `VITAL_TYPES` order), next event, meds due (writers: Given all), overdue or due-today todos, steps (mine first), your next role, one "<Roles> needed · N events" line (7 days; `needLineText`); each hides if empty. Collapsed on load to `todaySummary`: red "N overdue", orange "N due soon" (in 1 h; untimed: 19:00), then the rest; events: today's only (`nextUp`'s `today`).
-  - **Tiles never pop in:** Today rows, easy blocks show the tile cache's dimmed old answer, else a skeleton. Empty Today (writer, unfiltered): Jot.
+  - **Tiles never pop in:** Today rows, easy blocks show the tile cache's dimmed answer, else a skeleton. Empty Today (writer, unfiltered): Jot.
   - **Adding** (`QuickAddMenu`): a + by day headings; writers, not easy. Other days: `?at=` (12:00).
-  - **Sheets.** Note, Event, Lab results: `/entries/new?kind=…`. Symptom, Vitals, Nutrition: `timeline/new/:kind` (`?type=<vitalType>`; `appUrls.newSheet`) in its `Outlet`. Order: required, optional, Notes, files; a refused save shows the first. Severity: a clearable `ChoiceGroup` `scale`. **Editing** is `timeline/:entryId/edit` (`appUrls.editSheet`); `editSheetGuard`: those three to their page, else the timeline. `hasFilesSheet` kinds: [files](documents.md). Sheet links: `prefetch="render"`.
-  - **Row taps** (`EntryOpenTarget`): page kinds (note, event, lab results) open `/entries/:id`; others a sheet (`openRule`). ⋯: Delete (`useEntryRemoval`), Edit by ownership (`canChangeEntry`: writers any, Easy helpers their own), Print (page kinds), Copy link for all. [Tags](tags.md). On `/entries/:id` `canWrite` is that rule; `canEditFields` (title, time, place) not on Easy helpers' series visits; `canSetUp`: writers. An Easy helper's draft: no repeat or providers.
+  - **Sheets.** Note, Event, Lab results: `/entries/new?kind=…`. Symptom, Vitals, Nutrition: `timeline/new/:kind` (`?type=<vitalType>`; `appUrls.newSheet`) in its `Outlet`. Order: required, optional, Notes, files; a refused save shows the first. Severity: a clearable `ChoiceGroup` `scale`. **Editing** is `timeline/:entryId/edit` (`appUrls.editSheet`); `editSheetGuard`: page kinds to their page, else the timeline. `hasFilesSheet` kinds: [files](documents.md). Sheet links: `prefetch="render"`.
+  - **Row taps** (`EntryOpenTarget`): page kinds open `/entries/:id`; others a sheet (`openRule`). ⋯: Delete (`useEntryRemoval`), Edit by ownership (`canChangeEntry`: writers any, Easy helpers their own), Print (page kinds), Copy link for all. [Tags](tags.md). On `/entries/:id` `canWrite` is that rule; `canEditFields` (title, time, place) not on Easy helpers' series visits; `canSetUp`: writers. An Easy helper's draft: no repeat or providers.
   - **Day summaries** (`DaySummaryLine`, `daySummary.ts`): vitals, symptoms (worst, new), events, who logged. Unfiltered.
   - **Infinite scroll** (`historyWindow`): `OlderEntries`; Back restores it.
   - **Jump to a day** (`?day=`, the viewer's day; `timelineJump*.ts`, `timelineNewer.ts`): a date button, or quick entry's Go to. All lists share one bound; empty: the nearest earlier day. Only `JUMP_LINK_STATE` or a fresh load scrolls; on top till they act (`useJumpLanding`).

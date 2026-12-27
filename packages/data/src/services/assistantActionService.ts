@@ -768,16 +768,18 @@ const dosesSince = async (ctx: ServiceContext, tx: Tx, groupId: string, from: st
 };
 
 /**
- * An edit's entry: a live note or event in the group, as the member sees
- * it. One in another group (or none) is `entryNotFound`, never saying it
- * exists; a deleted one, or a symptom, vital or dose, is refused by name.
+ * An edit's entry: a live note, event or lab results in the group, as the
+ * member sees it. One in another group (or none) is `entryNotFound`, never
+ * saying it exists; a deleted one, or a symptom, vital or dose, is refused by
+ * name. So is paperwork: an assistant reads a paper, and never changes one.
  */
 const editableEntry = async (ctx: ServiceContext, tx: Tx, groupId: string, entryId: string) => {
   const entry = await timelineEntryModel.getById(entryId, { ...ctx, tx, includeDeleted: true });
   if (isError(entry)) return entry;
   if (!entry || entry.groupId !== groupId) return newError({ code: "assistantActionService:entryNotFound" });
   if (entry.deletedAt) return newError({ code: "assistantActionService:entryDeleted" });
-  if (!canHaveNoteDocument(entry.kind)) return newError({ code: "assistantActionService:notEditable" });
+  if (!canHaveNoteDocument(entry.kind) || entry.kind === "paperwork")
+    return newError({ code: "assistantActionService:notEditable" });
   return entry;
 };
 

@@ -30,11 +30,13 @@ export default {
       note: "Texto de la nota",
       event: "Texto del evento",
       labResults: "Texto de los resultados de laboratorio",
+      paperwork: "Texto de los papeles médicos",
     },
     actionsLabel: {
       note: "Acciones de esta nota",
       event: "Acciones de este evento",
       labResults: "Acciones de estos resultados de laboratorio",
+      paperwork: "Acciones de estos papeles médicos",
     },
     viewOnly: "Puedes ver esto",
     titleLabel: "Título",
@@ -43,6 +45,7 @@ export default {
       note: "Nota guardada",
       event: "Evento guardado",
       labResults: "Resultados de laboratorio guardados",
+      paperwork: "Papeles médicos guardados",
     },
     fieldsLost: {
       note: "Ya no puedes cambiar el título ni la hora de esta nota. Un cambio que no habías terminado no se guardó.",
@@ -50,6 +53,8 @@ export default {
         "Ya no puedes cambiar el título, la hora ni el lugar de este evento. Un cambio que no habías terminado no se guardó.",
       labResults:
         "Ya no puedes cambiar el título ni la hora de estos resultados de laboratorio. Un cambio que no habías terminado no se guardó.",
+      paperwork:
+        "Ya no puedes cambiar el título ni la hora de estos papeles médicos. Un cambio que no habías terminado no se guardó.",
       ok: "Aceptar",
     },
     repeatLost: {

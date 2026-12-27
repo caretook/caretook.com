@@ -748,6 +748,9 @@ const isTitle = (text: string) => {
   );
 };
 
+/** Whether a name read for a person is a job's or a field's ("Medical Director"): asked about, never taken as read. */
+export const isJobTitle = (name: string) => isTitle(name);
+
 /** Words of someone who speaks, or is spoken of: "used to be my cardiologist". */
 const SPEAKS = set("i me my we us our you he she they his her is are was be mi su es era");
 /** Running words that name a specialty and say nothing else of a slogan's: "Ginecología y obstetricia". */

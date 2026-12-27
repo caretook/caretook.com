@@ -2,7 +2,7 @@ import type { MedicationSchedule } from "@caretook/data/schema";
 import type { ListedCurrent } from "./listedUpdate";
 
 import { expect, it } from "vitest";
-import { dosesADay, listedUpdate } from "./listedUpdate";
+import { dosesADay, listedUpdate, updateAsSaid } from "./listedUpdate";
 
 // All made up.
 const MORNING = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9e0001";
@@ -121,4 +121,21 @@ it("says a stored dose stays, and never patches it", () => {
   expect(changed?.patch).not.toHaveProperty("dose");
   expect(update(SAME, { current })?.doseStays).toBeNull();
   expect(update(two)?.doseStays).toBeNull();
+});
+
+it("offers no update from a line that is no plain order", () => {
+  const given = { ...row(0, { name: "Lisinopril", strength: "20 mg" }), told: true as const };
+  expect(update(given)).toBeNull();
+  expect(update({ ...SAME, told: true as const } as typeof SAME)).toMatchObject({ changes: [] });
+});
+
+it("writes new directions and the times that follow only once they were said right", () => {
+  const both = row(0, { name: "Lisinopril", strength: "20 mg", directions: "Take 1 tablet twice daily" });
+  const change = update(both, { schedule: twice });
+  expect(updateAsSaid(change, { said: true })).toBe(change);
+  expect(updateAsSaid(change, {})).toMatchObject({
+    patch: { strength: "20 mg" },
+    before: { strength: "10 mg" },
+  });
+  expect(Object.keys(updateAsSaid(change, {})?.patch ?? {})).toEqual(["strength"]);
 });

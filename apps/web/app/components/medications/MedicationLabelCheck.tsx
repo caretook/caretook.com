@@ -131,7 +131,7 @@ export function MedicationLabelCheck({
         const look = from === "look" || (from !== null && from !== "near" && !!pictures?.[key]);
         return {
           value,
-          ...(from === "near" && { under: said("check.nearName") }),
+          ...(from === "near" && { under: said("review.nearName") }),
           ...(look && { under: said("check.otherLook") }),
         };
       });

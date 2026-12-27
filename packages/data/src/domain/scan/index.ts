@@ -21,6 +21,7 @@ export {
   type DrugNames,
   drugNames,
   genericOfDrug,
+  isOtherForm,
   matchDrug,
   medicineKey,
   nearDrug,
@@ -52,6 +53,24 @@ export {
   weighLabel,
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
+export { dosesOf, momentsTyped, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
+export {
+  isWholeMoment,
+  momentText,
+  paperMoment,
+  type PaperMoment,
+  paperStay,
+  type PaperStay,
+} from "./paperMoment";
+export {
+  paperPages,
+  type PaperPart,
+  type PaperPartKind,
+  paperParts,
+  type PaperSaid,
+  weighPaper,
+} from "./paperParts";
+export { paperOf, type PaperRead, paperTarget, type ScannedPaperRow } from "./paperTarget";
 export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
@@ -94,7 +113,13 @@ export {
   turnStep,
 } from "./turn";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
-export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
+export {
+  bareContactName,
+  type ContactField,
+  type ContactKind,
+  isJobTitle,
+  placeKindOf,
+} from "./contactRules";
 export {
   contactsTarget,
   isContactKind,

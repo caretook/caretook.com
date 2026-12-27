@@ -140,7 +140,15 @@ function RowItem({
       onRemind={remindable ? () => actions.remind(entry) : undefined}
       search={marks}
       files={
-        fileCount ? { count: fileCount, to: appUrls.timelineFiles(groupId, entry.id, { search }) } : undefined
+        fileCount
+          ? {
+              count: fileCount,
+              // A paper's files are on its page, which the row opens: its mark is no link.
+              to: hasFilesSheet(entry.kind)
+                ? appUrls.timelineFiles(groupId, entry.id, { search })
+                : undefined,
+            }
+          : undefined
       }
       fileNotice={
         hasFilesSheet(entry.kind) ? (

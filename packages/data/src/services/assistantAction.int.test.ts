@@ -1046,7 +1046,7 @@ describe("assistantActionService.run: edits (connectors-2)", () => {
   });
 
   it("refuses too much text, viewers, deleted entries, symptoms and other groups' ids", async () => {
-    const { u, runAt, make, entriesOf, docOf } = await editSetup();
+    const { u, group, runAt, make, entriesOf, docOf } = await editSetup();
     const noteId = await make({ type: "addNote", text: "Original", occurredAt: at("2026-11-18T15:00:00Z") });
     const symptomId = await make({
       type: "logSymptom",
@@ -1055,6 +1055,16 @@ describe("assistantActionService.run: edits (connectors-2)", () => {
     });
     const goneId = await make({ type: "addNote", text: "Gone", occurredAt: at("2026-11-18T15:00:00Z") });
     ok(await timelineEntryService.remove(u.owner.ctx, goneId));
+    // A paper has a page and a text, and still isn't an assistant's to change.
+    const paperId = ok(
+      await timelineEntryService.create(u.caretaker.ctx, {
+        groupId: group.id,
+        kind: "paperwork",
+        title: "Discharge papers",
+        occurredAt: "2026-11-18T15:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    )!.id;
     const elsewhere = await createUser("elsewhere");
     const { group: other } = await createGroup(elsewhere);
     const [[otherNote]] = ok(
@@ -1091,6 +1101,8 @@ describe("assistantActionService.run: edits (connectors-2)", () => {
       [{ type: "updateEntry", entryId: goneId, title: "Back" }, "assistantActionService:entryDeleted"],
       [append(symptomId), "assistantActionService:notEditable"],
       [{ type: "updateEntry", entryId: symptomId, title: "Migraine" }, "assistantActionService:notEditable"],
+      [append(paperId), "assistantActionService:notEditable"],
+      [{ type: "updateEntry", entryId: paperId, title: "Mine now" }, "assistantActionService:notEditable"],
       [append(otherNote), "assistantActionService:entryNotFound"],
       [{ type: "updateEntry", entryId: otherNote, title: "Mine" }, "assistantActionService:entryNotFound"],
       [append(randomUUID()), "assistantActionService:entryNotFound"],

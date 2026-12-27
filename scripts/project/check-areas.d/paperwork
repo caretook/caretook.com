@@ -1,0 +1,3 @@
+# Paperwork (docs/domain/paperwork.md): unit-tested rules, component-tested screens; its sync is the timeline's.
+apps/web/app/lib/paperwork/        -
+apps/web/app/components/paperwork/ -

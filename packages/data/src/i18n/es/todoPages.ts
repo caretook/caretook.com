@@ -68,6 +68,7 @@ export default {
         note: "Nota",
         event: "Evento",
         labResults: "Resultados de laboratorio",
+        paperwork: "Papeles médicos",
       },
       backTo: { timeline: "Volver a la cronología", todos: "Volver a las tareas" },
       deleted: "Se eliminó esta tarea.",

@@ -22,6 +22,7 @@ export const localTimeZone = () => (deviceTimeZone ??= new Intl.DateTimeFormat()
 const dayFormat = dateTimeFormatOf({ weekday: "long", month: "long", day: "numeric" });
 const timeFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
 const hourFormat = dateTimeFormatOf({ hour: "numeric" });
+const orderFormat = dateTimeFormatOf({ day: "numeric", month: "numeric" });
 
 /** A date as a row, a heading or a notice names it: "Jun 9", "June 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
 const DATE_STYLES = {
@@ -39,6 +40,12 @@ export const formatDate = (
   timeZone: string,
   language = activeLanguage(),
 ) => DATE_STYLES[style](localeFor(language), timeZone).format(new Date(at));
+
+/** Whether the reader writes the day before the month ("5/12" for December 5). */
+export const isDayFirst = (language = activeLanguage()) =>
+  orderFormat(localeFor(language), "UTC")
+    .formatToParts(0)
+    .find(({ type }) => type === "day" || type === "month")?.type === "day";
 
 /** The shared words, in a given language: whichever is on screen, they go with the formats around them. */
 const words = (language: Language) => {

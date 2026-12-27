@@ -1,10 +1,15 @@
 import type {
   LabelContact,
   ListedField,
+  PaperField,
+  PaperRead,
   ScanLanguage,
   ScannedMedication,
+  ScannedPaperRow,
   ScanListTarget,
+  ScanText,
 } from "@caretook/data/domain";
+import type { SameMedicine } from "../paperwork/paperRows";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
 
 import {
@@ -12,13 +17,19 @@ import {
   medicationListTarget,
   medicationTarget,
   genericOfDrug,
+  isOtherForm,
   nearDrug,
   nearestDrugs,
+  medicineKey,
+  paperOf,
+  paperTarget,
   scanMemo,
   weighLabel,
   weighList,
+  weighPaper,
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
+import { isSameName } from "./scannedMedications";
 
 /** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
 const remembered = <Answer>(look: (text: string) => Answer) => {
@@ -60,6 +71,16 @@ export function medicationReaders({
   /** The list's own target, for the review: a row's draft, and the nearest names to one it couldn't place. */
   listTarget: ScanListTarget<ListedField, ScannedMedication>;
   nearestNames: (text: string) => string[];
+  /** A paper from a visit or a stay, read by the list's own names; and all of one paper (its title, its stay). */
+  paper: ManyReader<"paperwork">;
+  /** The paper's own target, for its check: a row's draft. */
+  paperTarget: ScanListTarget<PaperField, ScannedPaperRow>;
+  paperOf: (text: ScanText) => PaperRead;
+  /**
+   * Whether two names are one medicine's: as written, or a brand and its generic ("Lasix", "furosemide"). Two
+   * salts or releases that each say which they are aren't; `akin` says that they are forms of one medicine.
+   */
+  sameMedicine: SameMedicine;
 } {
   // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
   // near (`nearDrug`), else what was read is shown with the nearest names to pick.
@@ -80,13 +101,15 @@ export function medicationReaders({
     languages,
     ...(contacts && { turn: { contacts } }),
   });
-  const listTarget = medicationListTarget({
-    ...lists,
-    genericOf,
-    passes,
-    now,
-    ...(ask && { ask: true as const }),
-  });
+  const listLists = { ...lists, genericOf, passes, now, ...(ask && { ask: true as const }) };
+  const listTarget = medicationListTarget(listLists);
+  const papers = paperTarget(listLists);
+  type Name = string | null | undefined;
+  const oneKey = (one: Name, other: Name) =>
+    !!one?.trim() && !!other?.trim() && medicineKey(one, genericOf) === medicineKey(other, genericOf);
+  const same = (one: Name, other: Name) =>
+    isSameName(one, other) || (oneKey(one, other) && !isOtherForm(one!, other!, genericOf));
+  const akin = (one: Name, other: Name) => oneKey(one, other) && !same(one, other);
   return {
     label: {
       kind: "medicationLabel",
@@ -101,5 +124,9 @@ export function medicationReaders({
     },
     listTarget,
     nearestNames: lists.nearestNames,
+    paper: { kind: "paperwork", target: papers, weigh: weighPaper },
+    paperTarget: papers,
+    paperOf: (text) => paperOf(text, listLists),
+    sameMedicine: Object.assign(same, { akin }),
   };
 }

@@ -248,6 +248,29 @@ export const SYNC_WRITERS = {
     );
     return row ? { ok: true, id: row.id } : { ok: false, error: "no timeline_entry_event written" };
   }),
+  // A paper long ago (only a paper names medications), then the matrix
+  // medication linked to it. The paper's id is the context's `paperId`.
+  timeline_entry_medication: own(
+    "entryMedications.linkToMedication, after liveEntry.materializeLiveEntry",
+    async (m, db, ctx) => {
+      const r = await m.liveEntry.materializeLiveEntry(db, {
+        id: ctx.paperId,
+        groupId: ctx.groupId,
+        kind: "paperwork",
+        title: `${ctx.tag} matrix paper`,
+        occurredAt: "2000-01-01T16:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      });
+      if (!r.ok) return r;
+      const linked = await m.entryMedications.linkToMedication(db, ctx.paperId, ctx.ids.medication);
+      if (!linked.ok) return linked;
+      const [row] = await db.powersync.getAll(
+        "SELECT id FROM timeline_entry_medication WHERE entry_id = ? AND medication_id = ?",
+        [ctx.paperId, ctx.ids.medication],
+      );
+      return row ? { ok: true, id: row.id } : { ok: false, error: "no timeline_entry_medication written" };
+    },
+  ),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -258,6 +281,7 @@ export const writerContext = ({ tag, groupId, recipientId, userId, recorded, ids
   userId,
   recorded,
   eventId: ids.event,
+  paperId: ids.paper,
   ids: {},
 });
 
@@ -306,6 +330,7 @@ export const matrixIds = (ids) => ({
   groupRole: ids.group_role,
   seriesRole: ids.appointment_series_role,
   entryEvent: ids.timeline_entry_event,
+  entryMedication: ids.timeline_entry_medication,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */

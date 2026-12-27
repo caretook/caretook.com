@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from "react-router";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ICON, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -24,9 +25,9 @@ import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
 /**
  * A day heading's + button ("Add to Today", "Add to Monday, Nov 16"; writers
  * only: `DayHeader` leaves it out for viewers and in easy mode), opening
- * one menu of what can be added: Note, Event, Lab results, Dose, Symptom, Nutrition, then
- * "Vitals", a group that expands in place to each vital type. Notes, events and lab results open
- * their page; doses, symptoms, nutrition and vitals their add sheet over the timeline (which keeps the scroll position
+ * one menu of what can be added: Note, Event, Lab results, Paperwork (while its flag is on), Dose,
+ * Symptom, Nutrition, then "Vitals", a group that expands in place to each vital type. Notes, events,
+ * lab results and paperwork open their page; doses, symptoms, nutrition and vitals their add sheet over the timeline (which keeps the scroll position
  * and the filters, and carries `SHEET_LINK_STATE`). Today's adds start at
  * now; another day's at 12:00 that day (`dayStartAt`, passed as `?at=`).
  *
@@ -49,6 +50,7 @@ export function QuickAddMenu({
   const t = useText(timelineForms);
   const scanWords = useText(scanText);
   const displayKinds = useDisplayKinds();
+  const paperworkOn = useFlag("paperwork");
   const words = useWords();
   const { search } = useLocation();
   // Worked out when an item is chosen, so today's stays "now" however long the page is open.
@@ -75,6 +77,10 @@ export function QuickAddMenu({
     kind("note", () => void navigate(appUrls.newEntry(groupId, "note", { at: startAt() }))),
     kind("event", () => void navigate(appUrls.newEntry(groupId, "event", { at: startAt() }))),
     kind("labResults", () => void navigate(appUrls.newEntry(groupId, "labResults", { at: startAt() }))),
+    // Unready until it has been tried: off in production (docs/domain/feature-flags.md).
+    ...(paperworkOn
+      ? [kind("paperwork", () => void navigate(appUrls.newEntry(groupId, "paperwork", { at: startAt() })))]
+      : []),
     kind("dose", () => toSheet(appUrls.newDose(groupId, { search, at: startAt() }))),
     kind("symptom", () => sheet("symptom")),
     kind("nutrition", () => sheet("nutrition")),
@@ -112,9 +118,9 @@ export function QuickAddMenu({
           : items
       }
       width="md"
-      // Tall enough for every row at once (eight with the scan), a row never cut where the screen has the room;
+      // Tall enough for every row at once (eight with the scan, nine with Paperwork too), a row never cut where the screen has the room;
       // on a short screen, or with Vitals opened, it scrolls.
-      scrollable={600}
+      scrollable={660}
     >
       <Plus className={ICON} aria-hidden="true" />
     </Menu>

@@ -247,7 +247,7 @@ export function TimelineEntryList({
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
-  // The symptoms', vitals' and doses' file marks: one live query for the group, easy mode included.
+  // The symptoms', vitals', doses' and papers' file marks: one live query for the group, easy mode included.
   const fileCounts = useEntryFileCounts(groupId);
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>

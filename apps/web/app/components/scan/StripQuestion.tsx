@@ -6,8 +6,17 @@ import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { LINE, TAP } from "./reviewParts";
 
-/** One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's id, or "" for a new one. */
-export type StripAnswer = { value: string; label?: string; under?: string; pick?: string };
+/**
+ * One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's
+ * id, or "" for a new one. `values`: every field it sets, where it says more than its own (a range beside a number).
+ */
+export type StripAnswer = {
+  value: string;
+  label?: string;
+  under?: string;
+  pick?: string;
+  values?: Partial<Record<string, string>>;
+};
 
 /** What is asked of one value read in doubt. */
 export type StripAsk = {
@@ -21,6 +30,11 @@ export type StripAsk = {
   printedToo?: readonly string[];
   /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
+  /**
+   * The words stand quoted: `kept`, in a place that keeps its size as the picture that may come takes it, or
+   * `words`, where there is no photo to cut one from.
+   */
+  quoted?: "kept" | "words";
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
@@ -82,7 +96,7 @@ function BoxFrame({
 }
 
 /** A picture held in memory, as an address while it shows. */
-function useAddress(picture: Blob | undefined) {
+export function useAddress(picture: Blob | undefined) {
   const [address, setAddress] = useState<string>();
   useEffect(() => {
     if (!picture) return;
@@ -95,6 +109,45 @@ function useAddress(picture: Blob | undefined) {
     };
   }, [picture]);
   return address;
+}
+
+/**
+ * The printed words a value was read from, quoted, or the piece of the photo that shows them. `kept`: it has the
+ * piece's height from the start, so nothing moves when that comes.
+ */
+export function PrintedPiece({
+  ref,
+  printed,
+  address,
+  kept,
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  printed: string;
+  /** The piece, as `useAddress` gives it. */
+  address?: string;
+  kept: boolean;
+}) {
+  const t = useText(scanText);
+  return (
+    <div ref={ref} data-scan-strip={address ? "picture" : "words"}>
+      <div
+        // Kept: a row's height, and the caption's under it, whichever of the two stands there.
+        className={`rounded-field border-base-300 bg-base-100 relative grid items-center overflow-hidden border px-3 ${kept ? "min-h-16 py-4.5" : "min-h-11 py-2"}`}
+      >
+        <blockquote
+          className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
+        >
+          {t("review.quoted", { text: printed })}
+        </blockquote>
+        {address && (
+          <figure className="bg-base-100 absolute inset-0 flex flex-col">
+            <img src={address} alt={printed} className="min-h-0 w-full grow object-contain" />
+            <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
+          </figure>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -117,6 +170,8 @@ export function StripQuestion({
   onTyped,
   refused,
   above,
+  title,
+  onLeaveOut,
   children,
 }: {
   /** The field's key, for `data-scan-ask`. */
@@ -145,6 +200,10 @@ export function StripQuestion({
    * row of its own, the question has no box round it, and answered it is a line like the card's numbers.
    */
   above?: RefObject<HTMLElement | null>;
+  /** Over the question: whose value it is, one of a page's rows ("Potassium"). */
+  title?: ReactNode;
+  /** The last of the answers: whose value it is, is left out whole (`title`). */
+  onLeaveOut?: () => void;
   /** What stands with the value whether it is asked or answered (an allergy it matches). */
   children?: ReactNode;
 }) {
@@ -175,11 +234,14 @@ export function StripQuestion({
     moved.current = false;
     (open ? root : line).current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [open]);
+  /** One of a page's rows: others may stand open too, so its box takes neither the focus nor the view by itself. */
+  const quoted = !!asked.quoted;
   // The row stays in view over the keys while the person types what it says.
   useEffect(() => {
-    if (!typing || (!above && !tapped.current)) return;
+    if (!typing || (!above && !quoted && !tapped.current)) return;
     const show = () => {
       const own = box.current;
+      if (quoted && document.activeElement !== own) return;
       if (!above?.current) return row.current?.scrollIntoView({ block: "start" });
       // The box right under what stands over it (which is held at the top while the box is in use).
       if (!own || document.activeElement !== own) return;
@@ -194,7 +256,7 @@ export function StripQuestion({
       own?.select();
     }
     tapped.current = false;
-    if (above) own?.addEventListener("focus", show);
+    if (above || quoted) own?.addEventListener("focus", show);
     show();
     const view = window.visualViewport;
     // Once more when the page is drawn anew for the keys: the picture is smaller then.
@@ -207,7 +269,7 @@ export function StripQuestion({
       own?.removeEventListener("focus", show);
       view?.removeEventListener("resize", again);
     };
-  }, [typing, above]);
+  }, [typing, above, quoted]);
 
   const answer = (to: StripAnswer) => {
     moved.current = true;
@@ -260,6 +322,20 @@ export function StripQuestion({
       </div>
     );
 
+  const leave = onLeaveOut && (
+    <Button
+      variant="ghost"
+      disabled={disabled}
+      className="min-h-12 px-2"
+      data-scan-leave-out=""
+      onClick={() => {
+        moved.current = true;
+        onLeaveOut();
+      }}
+    >
+      {t("review.leaveOut")}
+    </Button>
+  );
   const stacked = asked.answers.some((one) => one.under);
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
@@ -268,9 +344,15 @@ export function StripQuestion({
     <section
       ref={root}
       aria-labelledby={`scan-ask-${name}`}
-      className={above ? "space-y-2 py-2" : "bg-base-200 rounded-box space-y-3 p-4"}
+      // Closer while typing over a row's piece: the box and its buttons stay clear of a small phone's keys.
+      className={
+        above
+          ? "space-y-2 py-2"
+          : `bg-base-200 rounded-box p-4 ${typing && asked.quoted ? "space-y-2" : "space-y-3"}`
+      }
       data-scan-ask={name}
     >
+      {title && <p className="text-muted wrap-anywhere">{title}</p>}
       <h3 id={`scan-ask-${name}`} className="font-semibold">
         {asked.ask}
         {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
@@ -284,7 +366,10 @@ export function StripQuestion({
           </span>
         )}
       </h3>
-      {(asked.strip ?? asked.printed) && (
+      {asked.quoted && asked.printed && (
+        <PrintedPiece ref={row} printed={asked.printed} address={address} kept={asked.quoted === "kept"} />
+      )}
+      {!asked.quoted && (asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
           {address ? (
             <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
@@ -312,7 +397,7 @@ export function StripQuestion({
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
         // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
-        <div className={above ? "flex items-start gap-2" : "space-y-2"}>
+        <div className={above ? "flex items-start gap-2" : asked.quoted ? "space-y-1" : "space-y-2"}>
           <BoxFrame asked={asked} name={name} refused={refused} bare={!!above}>
             {(control) => (
               <input
@@ -343,7 +428,8 @@ export function StripQuestion({
               />
             )}
           </BoxFrame>
-          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse" : ""}`}>
+          <div className={`flex justify-end gap-2 ${above ? "shrink-0" : ""}`}>
+            {asked.typed && leave}
             {!asked.typed && (
               <Button variant="ghost" onClick={() => type(null)}>
                 {t("review.back")}
@@ -361,9 +447,9 @@ export function StripQuestion({
           </div>
         </div>
       ) : (
-        <ul className={stacked ? "space-y-2" : "flex flex-wrap gap-2"}>
+        <ul className="flex flex-wrap gap-2">
           {asked.answers.map((one) => (
-            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? undefined : "max-w-full"}>
+            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? "w-full" : "max-w-full"}>
               <Button
                 variant="outlined"
                 block={stacked}
@@ -395,6 +481,7 @@ export function StripQuestion({
               </Button>
             </li>
           )}
+          {leave && <li>{leave}</li>}
         </ul>
       )}
       {children}

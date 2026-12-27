@@ -67,12 +67,14 @@ export const TIMELINE_KINDS = [
   "conditionChange",
   "nutrition",
   "labResults",
+  "paperwork",
 ] as const satisfies readonly TimelineEntryKind[];
 
 /** The kinds whose Kind choice shows only while there are entries of it (`filterChoices`); the rest always show. */
 export const KINDS_SHOWN_WHEN_USED = [
   "nutrition",
   "labResults",
+  "paperwork",
 ] as const satisfies readonly TimelineEntryKind[];
 
 export const isTimelineKind = (value: string | null): value is (typeof TIMELINE_KINDS)[number] =>

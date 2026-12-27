@@ -4,7 +4,7 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { entryMembers, entryPage, entrySections, profilePages } from "@caretook/data/i18n";
-import { isLabResultsDetails } from "@caretook/data/schema";
+import { isLabResultsDetails, isPaperworkDetails } from "@caretook/data/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePreviewState } from "~/components/documents";
 import { NotePhotoLine, NoteRichText } from "~/components/entry/NoteRichText";
@@ -20,8 +20,8 @@ import { LabResultList } from "./EntryLabResults";
 import { usePrintOnOpen } from "./useEntryPrint";
 
 /**
- * A note, event or lab results on paper: its title, when, where (events), its
- * linked contacts (`contactRow`), a report's values, and its text, formatted, each photo as its preview in place. Hidden
+ * A note, event, lab results or paperwork on paper: its title, when, where (events), its
+ * linked contacts (`contactRow`), a report's values, a paper's summary, and its text, formatted, each photo as its preview in place. Hidden
  * on screen; in print it's all that shows (the page's controls are
  * `print:hidden`, and so are the app header and tab bar), on the shared
  * print styles. A page opened to print prints once its photos have settled.
@@ -87,6 +87,12 @@ export function EntryPrintView({
         <section data-print="results">
           <h3 className="font-semibold">{sections("labResults.title")}</h3>
           <LabResultList details={entry.details} />
+        </section>
+      )}
+      {entry.kind === "paperwork" && isPaperworkDetails(entry.details) && (
+        <section data-print="summary">
+          <h3 className="font-semibold">{sections("summary.title")}</h3>
+          <p className="whitespace-pre-wrap">{entry.details.summary}</p>
         </section>
       )}
       {blocks ? (

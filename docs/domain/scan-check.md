@@ -1,0 +1,46 @@
+# What a scan's check asks
+
+✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". No reader is made to read better for it: what is wrong yet sure is asked by the review's own rules, one a kind. Devices: [scan-displays](scan-displays.md). The rest of the review: [scan-pages](scan-pages.md).
+
+## The question
+
+`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. An answer may set several values (`values`: a number and its range).
+
+## A page of rows
+
+`ScanReview`'s `rowQuestions`. A row in doubt stands first, one question at a time (`rowAsks`), and stays in its place once answered.
+
+- **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
+- **The last answer ticks the row.** Unanswered, it is left out on Save; the foot and the toast say how many.
+- **No way round a question:** "Add as a new one", and the tick of a row the group has or the page says twice, go to a value still in doubt first (`toDoubt`). Words left in "Other" are its answer on Save, which waits where the row still isn't ticked (`takeOthers`).
+- **"Leave it out"** (`ReviewRow.left`) is a hold like any other (`holdsOf`): only the person's own act on that row lifts it, and its tick asks again where something is still in doubt.
+- **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.
+- **What a group shares is asked once,** never a card a row: the page's day, a date over its rows, lines over the list. Past results ask nothing.
+- `fold`: from four rows read clearly, one line, while something is asked.
+- **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
+- The foot's count goes to the next thing to look at (`data-scan-look`).
+
+A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+
+## A list's directions
+
+**A medicine's tick stands for its name and strength, never its directions** (`ReviewRules.apart`). In doubt or not they hold no tick, and each row asks "Are the directions right?" (`rowQuestions.apart`).
+
+- **Said right** (`ReviewRow.said`: the Yes, or typed by the person) they are saved, with the schedule read from them. Not said, a new medicine gets neither (`listedAsSaid`; the foot says how many) and one the group has keeps its own (`updateAsSaid`).
+- **One tap under the rows** says it for those with no mark, from two of them; its Undo takes it back. Those rows ask nothing: they show their piece and "Fix it". Asked alone: directions the reader marked, a row or page in doubt, and words that say how often in two ways (`saysTwoOftens`, `checkListed`).
+- **An update** is worked out from the page as read, so saying its directions right keeps its tick. One that changes nothing else is ticked by saying them right, on its row or by the one tap; its own tick says so too, but where they are marked.
+- A name on no drug list never ticks by itself; the nearest listed ones are offered before the word as printed, each marked "Similar name".
+
+## A paper's rows
+
+`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given.
+
+- **When:** a day and time read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
+- **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, shows the printed words that say so (`stopWords`) and names the tick ("Tick to stop it"), which is the person's. Only a change of nothing but directions is ticked by the yes to them.
+- **Several photos** (`inPhotos`): a row's piece is cut from the one photo its lines stand in; in none, or in two, its words show.
+
+## The photo
+
+- `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or a live scan. **In memory only:** it goes with the line, the check or the person, and is never stored, logged, sent or kept with an entry.
+- A row says which photo it is from (`ScanRow.photo`): a second page adds its own (`growScan`).
+- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long to be read at a phone's width is parted at a gap between words. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); the words' place keeps its size, so nothing moves.

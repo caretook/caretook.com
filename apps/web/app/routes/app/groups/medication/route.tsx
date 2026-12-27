@@ -35,13 +35,14 @@ import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
 import { MedicationExtraDoses } from "./MedicationExtraDoses";
 import { MedicationHeader } from "./MedicationHeader";
 import { MedicationHistory } from "./MedicationHistory";
+import { MedicationPapers } from "./MedicationPapers";
 import { MedicationProviders } from "./MedicationProviders";
 import { useMedicationNotes } from "./useMedicationNotes";
 import { medicationTitle } from "@caretook/data/schema";
 
 // Shared by web + native. A medication's page: what it is and how it's
 // taken, its prescriber and pharmacy, refills, its shared live notes ("crush
-// into applesauce"), and its history (doses and changes, newest first). All
+// into applesauce"), the papers that name it, and its history (doses and changes, newest first). All
 // local and live, like the provider page; the notes are the medication's
 // document (its id is the medication's), created on the first real change.
 
@@ -224,6 +225,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
           </Section>
 
           <LinkedTodos link={{ medicationId }} band />
+
+          <MedicationPapers medicationId={medicationId} />
 
           <MedicationHistory
             groupId={groupId}

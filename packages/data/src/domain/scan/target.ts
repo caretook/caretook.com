@@ -123,6 +123,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
 export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
+  /** Which of the scan's photos it was read from: the only one where it isn't said, none below 0. */
+  photo?: number;
   /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
   doubt?: "stopped" | "unsure" | "page" | "past" | "missed";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
@@ -132,6 +134,8 @@ export type ScanRow<Key extends string = string> = {
    * hand was read from is. A value with none has no row to show.
    */
   from?: Partial<Record<Key, string>>;
+  /** Its line is no plain current order (a dose given, held or refused, a word nobody knows): it changes no entry. */
+  told?: true;
   /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
   entries?: number;
   /**

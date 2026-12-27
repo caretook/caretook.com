@@ -43,7 +43,12 @@ export type ListedUpdate = {
   doseStays: string | null;
 };
 
-type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">;
+type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">;
+
+/** How a medication is taken, as far as a page may change it. */
+export type Dosing = Pick<ListedCurrent, "strength" | "directions" | "schedule" | "dose">;
+/** What a page says anew of a medication's dosing, and what taking it writes. */
+export type DosingUpdate = Pick<ListedUpdate, "changes" | "patch" | "before" | "timesStay" | "doseStays">;
 
 /**
  * How many doses a day a schedule asks for, read through its med times: set times by their number, every so
@@ -61,11 +66,9 @@ export const dosesADay = (
 
 /**
  * What a list's row would change in the one current medication of its name, or null where it isn't sure which
- * that is: a line offered as a row or a stopped one (`doubt`), no current medication or more than one of its
- * name, or another row of the page that is the same medication (each row weighed against the medication, not
- * row against row). A value the row lacks is never a change. `schedule` is the one the list's own draft gives
- * for the row's directions: the dose times follow only new directions that plainly say a different number of
- * doses a day.
+ * that is: a line offered as a row or a stopped one (`doubt`), a line that is no plain order (`told`), no
+ * current medication or more than one of its name, or another row of the page that is the same medication (each
+ * row weighed against the medication, not row against row).
  */
 export function listedUpdate(
   row: Row,
@@ -79,17 +82,46 @@ export function listedUpdate(
   const [match] = named;
   if (!match || named.length > 1) return null;
   if (rows.some((other) => other.id !== row.id && isSameName(match.name, other.values.name))) return null;
+  const update = dosingUpdate(row.values, match, passes, schedule);
+  // What is no plain order changes nothing: with nothing new it is only the one the group has.
+  if (row.told && update.changes.length) return null;
+  return { id: match.id, name: match.name, strength: match.strength, ...update };
+}
 
+/**
+ * What an update writes once its row is ticked: its directions, and the dose times that follow from them, only
+ * where the person said they are right. The medication's own stay otherwise.
+ */
+export const updateAsSaid = (
+  update: ListedUpdate | null,
+  { said }: Pick<ReviewRow<ListedField>, "said">,
+): ListedUpdate | null => {
+  if (!update || said) return update;
+  const rest = ({ directions: _, schedule: _times, ...patch }: ListedPatch) => patch;
+  return { ...update, patch: rest(update.patch), before: rest(update.before) };
+};
+
+/**
+ * What a page's strength and directions would change in a medication: the one rule for a list's row and for a
+ * paper's. A value the page lacks is never a change. `schedule` is the one its directions give: the dose times
+ * follow only new directions that plainly say a different number of doses a day.
+ */
+export function dosingUpdate(
+  page: { strength?: string | null; directions?: string | null },
+  match: Dosing,
+  passes: readonly Pick<PassLike, "id" | "timing">[],
+  schedule: MedicationSchedule | null,
+): DosingUpdate {
   const changes: ListedChange[] = [];
   const patch: ListedPatch = {};
   const before: ListedPatch = {};
-  const strength = row.values.strength?.trim();
+  const strength = page.strength?.trim();
   if (strength && strengthKey(strength) !== strengthKey(match.strength)) {
     changes.push({ field: "strength", from: match.strength, to: strength });
     patch.strength = strength;
     before.strength = match.strength;
   }
-  const directions = row.values.directions?.trim();
+  const directions = page.directions?.trim();
   const newDirections = !!directions && !sameText(directions, match.directions);
   if (directions && newDirections) {
     changes.push({ field: "directions", from: match.directions, to: directions });
@@ -103,9 +135,6 @@ export function listedUpdate(
     }
   }
   return {
-    id: match.id,
-    name: match.name,
-    strength: match.strength,
     changes,
     patch,
     before,

@@ -67,6 +67,11 @@ export const FLAGS = {
     description: "Scan a scale's screen",
     production: false,
   },
+  // Every way to add a paper; one that exists always shows.
+  paperwork: {
+    description: "Add Paperwork (discharge papers, a doctor's orders) from the timeline's add menu",
+    production: false,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 

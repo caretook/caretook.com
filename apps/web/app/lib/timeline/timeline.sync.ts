@@ -586,6 +586,32 @@ export const futureRefusal = (kind: string, occurredAt: string, now = new Date()
     : null;
 
 /**
+ * A new entry's row, from its checked content: what `createEntries` inserts (also for a writer that adds one
+ * inside its own transaction, after the same checks). `symptom`: the catalog row a symptom's name resolved to.
+ */
+export const newEntryRow = (
+  content: TimelineEntryContent,
+  ctx: { id: string; groupId: string; recipientId: string; userId: string; now: string },
+  symptom: { id: string; name: string } | null = null,
+) => {
+  const stored = withSymptomName(content, symptom);
+  return {
+    id: ctx.id,
+    groupId: ctx.groupId,
+    recipientId: ctx.recipientId,
+    kind: content.kind,
+    ...contentColumns(stored),
+    ...symptomTypeColumn(ctx.groupId, stored, symptom),
+    cancelledBy: content.cancelledAt ? ctx.userId : null,
+    deletedAt: null,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+    createdBy: ctx.userId,
+    updatedBy: ctx.userId,
+  };
+};
+
+/**
  * Add an entry on this device. It syncs when the device is online. `id` is the
  * new row's, for a caller that needs it before the write (files picked with a
  * new symptom); left out, one is made.
@@ -634,21 +660,9 @@ export const createEntries = async (
         content.kind === "symptom" && isSymptomDetails(content.details)
           ? await addSymptomTypeIn(tx, { groupId, name: content.details.name, userId: db.userId, now })
           : null;
-      const stored = withSymptomName(content, symptom);
-      await tx.insert(timelineEntries).values({
-        id,
-        groupId,
-        recipientId,
-        kind: content.kind,
-        ...contentColumns(stored),
-        ...symptomTypeColumn(groupId, stored, symptom),
-        cancelledBy: content.cancelledAt ? db.userId : null,
-        deletedAt: null,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: db.userId,
-        updatedBy: db.userId,
-      });
+      await tx
+        .insert(timelineEntries)
+        .values(newEntryRow(content, { id, groupId, recipientId, userId: db.userId, now }, symptom));
     }
   });
   return { ok: true };

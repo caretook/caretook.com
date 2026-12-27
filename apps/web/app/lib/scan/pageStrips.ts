@@ -58,11 +58,14 @@ export const cutBands = (image: ImageBitmap, readWidth: number): Band[] => {
   });
 };
 
-/** What a photo was cut into: its bands, and the longer side of the picture the first reading read. */
-export type Cut = { bands: readonly Band[]; longer: number };
+/**
+ * What a photo was cut into: its bands, the longer side of the picture the first reading read, and how many of
+ * that picture's pixels one of the bands' is.
+ */
+export type Cut = { bands: readonly Band[]; longer: number; scale: number };
 
 /**
- * A page's lines from its bands, for a photo whose first reading shows small print; null where the photo is
+ * A page's lines from its bands, placed in the first reading's picture, for a photo whose first reading shows small print; null where the photo is
  * read once (a label, a picture with no more to give) or a band can't be read: the first reading stands.
  */
 export async function joinBands(
@@ -80,7 +83,14 @@ export async function joinBands(
   }
   const joined = joinStrips(strips);
   // Fewer lines than the one reading gave: the bands saw no more, and the first reading stands.
-  return joined.length >= first.length ? joined : null;
+  if (joined.length < first.length) return null;
+  const { scale } = cut;
+  return joined.map(({ box, ...line }) => ({
+    ...line,
+    ...(box && {
+      box: { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale },
+    }),
+  }));
 }
 
 /**
@@ -100,7 +110,11 @@ export const readBands = async (
       const fit = fitWithin(image.width, image.height, PHOTO_MAX_SIDE);
       const longer = Math.max(fit.width, fit.height);
       if (!isSmallPrint(first, longer)) return null;
-      cut = { bands: cutBands(image, fit.width), longer };
+      cut = {
+        bands: cutBands(image, fit.width),
+        longer,
+        scale: fit.width / Math.min(STRIP_WIDTH, image.width),
+      };
     } finally {
       image.close();
     }

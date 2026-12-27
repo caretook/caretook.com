@@ -95,7 +95,7 @@ export default function MedicationScan({
     try {
       if (reading.rows === "many") {
         // What the group has now, read before the rows are weighed against it.
-        const now = await listedMedications(groupId, reading.found, found.pages);
+        const now = await listedMedications(groupId, reading.found, found);
         setLabel(null);
         return setListed({ found, listed: now });
       }

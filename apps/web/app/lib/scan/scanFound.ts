@@ -1,7 +1,14 @@
 import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
 import type { RowStrips } from "./rowStrip";
-import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
+import type {
+  ScanKind,
+  ScanLine,
+  ScanListTarget,
+  ScanReader,
+  ScanRow,
+  ScanTarget,
+} from "@caretook/data/domain";
 
 // What a scan's screen is given to read with, and what it hands back. Every
 // reader has its own fields and draft, so both are loose here: whoever made a
@@ -37,6 +44,13 @@ export const pagesSaid = ({ read, pages, unread }: PagesRead, t: TFunction<"scan
     .filter(Boolean)
     .join(" ");
 
+/**
+ * A photo as it was read, for the check to cut its rows out of (`cutRows`): at most 2,000 px, upright, with the
+ * lines it gave, placed in its own pixels and not turned level. In memory only, and dropped when the check is done:
+ * never stored, sent, logged or attached.
+ */
+export type ScanPicture = { photo: Blob; lines: readonly ScanLine[] };
+
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
   { kind: Kind; rows: "one"; draft: unknown } | { kind: Kind; rows: "many"; found: readonly ScanRow[] };
@@ -50,9 +64,11 @@ export type ScanFound<Kind extends string = ScanKind> = {
   readings: ScanMatch<Kind>[];
   /** What was read (a photo, a PDF, pasted words), to read it again another way. The live camera leaves none. */
   still?: Still;
+  /** The photos it was read from, in order. None of a live scan, a PDF or pasted words. */
+  pictures?: readonly ScanPicture[];
   /** A PDF that wasn't read whole. */
   pages?: PagesRead;
-  /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture. */
+  /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture (`pictures` are for the check alone). */
   file?: File;
   /**
    * The rows a live scan's values were read from, by field, cut out of a still (`cutRows`). In memory only, for the

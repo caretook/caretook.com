@@ -219,7 +219,8 @@ describe("Jot's lines", () => {
     const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
     await userEvent.click(page.elementLocator(offer));
     await found(review);
-    await expect.poll(() => document.querySelectorAll("[data-scan-row]").length).toBe(3);
+    // Asked about one by one, or a line of what the group has.
+    await expect.poll(() => document.querySelectorAll("[data-scan-check], [data-scan-row]").length).toBe(3);
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
     ).toHaveLength(0);
@@ -284,7 +285,9 @@ describe("Jot's lines", () => {
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked').length;
     await userEvent.click(
       page.elementLocator(
-        await found(() => document.querySelector<HTMLInputElement>('[data-scan-row] input[type="checkbox"]')),
+        await found(() =>
+          document.querySelector<HTMLElement>('[data-scan-ask$="-row"] [data-scan-answer="yes"]'),
+        ),
       ),
     );
     await expect.poll(ticks).toBe(1);
@@ -323,8 +326,8 @@ describe("Jot's lines", () => {
     expect(kept()).not.toMatch(/aspirin/i);
 
     await check();
-    // It has no directions where the others have them, so it opens unticked.
-    await userEvent.click(await found(() => aspirinTick().query()));
+    // Its directions alone are missing: they hold no tick.
+    await expect.element(aspirinTick()).toBeChecked();
     await userEvent.click(await found(() => inReview(/^Add 1 /).query()));
     await expect.poll(lines).toEqual(["added"]);
     expect(await aspirin()).toHaveLength(1);
@@ -586,13 +589,14 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["medicationList"]);
     const ticked = () => document.querySelectorAll('[data-scan-row="ticked"]').length;
     await check();
-    await userEvent.click(await found(() => aspirinTick().query()));
     await expect.poll(ticked).toBe(1);
+    await userEvent.click(await found(() => aspirinTick().query()));
+    await expect.poll(ticked).toBe(0);
     await userEvent.click(inReview("Cancel"));
     await waitUntil(() => !review(), "back in Jot");
     await check();
     await waitUntil(() => !!review(), "the check again");
-    expect(ticked()).toBe(1);
+    expect(ticked()).toBe(0);
   });
 
   test("words no reader knows are a note's line, one tap from saved, and Read as tries another way", async () => {

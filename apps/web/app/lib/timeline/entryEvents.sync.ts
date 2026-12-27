@@ -124,7 +124,9 @@ export const linkableEventsNearQuery = (
 // ---------------------------------------------------------------------------
 
 const eventMissing = refuse("That event is gone. It may have been deleted.");
-const wrongKind = refuse("Only vitals, doses, symptoms, notes and lab results can be linked to an event");
+const wrongKind = refuse(
+  "Only vitals, doses, symptoms, notes, lab results and paperwork can be linked to an event",
+);
 
 type EndRow = Filled<DeviceRow<typeof timelineEntries, "group_id" | "kind">, "kind">;
 

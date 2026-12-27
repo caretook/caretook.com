@@ -346,6 +346,10 @@ export const rememberPreview = (
 /** How many wipes have begun so far: an outbox add notes it as it starts, for `wait`'s `since`. */
 export const wipesBegun = () => wipes.length;
 
+/** Whether a wipe begun since `since` (`wipesBegun`) takes `userId`'s waiting files: they signed out meanwhile. */
+export const wipedSince = (userId: string, since: number) =>
+  !wipes.slice(since).every((spares) => spares(userId));
+
 /**
  * Store a file added offline to upload later. False when a wipe that takes
  * `entry`'s user's waiting files began meanwhile, so it wasn't stored: since
@@ -368,7 +372,7 @@ export const wait = async (
 /** Put `stored` in the outbox, unless a wipe begun since `since` takes its user's. */
 const putWaiting = async (stored: WaitingFile, since: number) => {
   const db = await ready();
-  if (!wipes.slice(since).every((spares) => spares(stored.userId))) return false;
+  if (wipedSince(stored.userId, since)) return false;
   const tx = db.transaction(WAITING, "readwrite");
   tx.objectStore(WAITING).put(stored);
   await finished(tx);

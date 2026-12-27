@@ -370,17 +370,20 @@ describe("the review of a scanned page", () => {
       .toEqual([...names, "Lima"]);
   });
 
-  test("rows their page holds unticked are counted at the foot, each till it is ticked; one unticked by hand is not", async () => {
+  test("rows their page holds unticked count as one look at the foot, till none waits; one unticked by hand doesn't", async () => {
     const held = ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "page" }));
     await open(undefined, held);
     const count = () => document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look");
-    await expect.poll(count).toBe("3");
+    await expect.poll(count).toBe("1");
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
-    await expect.poll(count).toBe("2");
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("ticked");
     // The person's own untick is their answer: it asks for no look again.
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
     await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
-    expect(count()).toBe("2");
+    expect(count()).toBe("1");
+    for (const name of ["Hotel", "India"])
+      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+    await expect.poll(() => count() ?? null).toBeNull();
   });
 
   test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {
@@ -1317,5 +1320,80 @@ describe("the quick check of one record", () => {
     await expect
       .poll(() => save.mock.calls[0]?.[0][0]?.values)
       .toEqual({ name: "Alpha", size: "small", note: "kept dry" });
+  });
+});
+
+describe("a page that is saved itself, its rows under the kinds of thing they are", () => {
+  const openPage = async (found: readonly ScanRow<Key>[], extra: { onRows?: () => void } = {}) => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview
+        {...extra}
+        found={found}
+        fields={[
+          { key: "name", label: "Name" },
+          { key: "size", label: "When", input: "moment", say: (value) => `at ${value}` },
+        ]}
+        rules={RULES}
+        words={{ title: "A page", add: (count) => `Save ${count}`, summary: ({ name }) => name ?? "" }}
+        groups={{
+          of: ({ name }) => (name && name < "C" ? "2early" : "1late"),
+          title: (key) => key,
+          count: (count) => `${count} ticked`,
+          whole: { tickFrom: 2, beside: (key) => key === "1late" && <span data-beside="">A choice</span> },
+        }}
+        about={<p data-page-itself="">The page itself</p>}
+        saveNone="Save the page"
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    return save;
+  };
+  const NOON = "2026-12-18T12:00";
+  const PAGE = [
+    row("Alpha", NOON),
+    row("Bravo", NOON, { doubt: "unsure" }),
+    row("Charlie", NOON, { doubt: "stopped" }),
+    row("Echo", NOON),
+  ];
+
+  test("each heading holds its own rows, the ticked before the unticked, and says how many are ticked", async () => {
+    await openPage(PAGE);
+    const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")];
+    expect(groups.map((one) => one.dataset.scanGroup)).toEqual(["2early", "1late"]);
+    expect(
+      groups.map((one) =>
+        [...one.querySelectorAll<HTMLElement>("[data-scan-row]")].map((each) => each.dataset.scanRow),
+      ),
+    ).toEqual([
+      ["ticked", "unticked"],
+      ["ticked", "unticked"],
+    ]);
+    expect(groups.map((one) => !!one.querySelector("[data-beside]"))).toEqual([false, true]);
+    expect(document.querySelector("[data-scan-part]")).toBeNull();
+    await inRow(0).getByRole("checkbox").click();
+    await expect.poll(() => groups[0]?.querySelector("h4")?.textContent).toContain("0 ticked");
+  });
+
+  test("with no row ticked Save hands over none, the page being what is saved", async () => {
+    const save = await openPage([row("Bravo", NOON, { doubt: "unsure" })]);
+    expect(saveButton()?.textContent).toBe("Save the page");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    expect(save.mock.calls[0]?.[0]).toEqual([]);
+  });
+
+  test("a moment is typed in the phone's own box for one, and kept as it is written", async () => {
+    const save = await openPage([row("Alpha", NOON)]);
+    await inRow(0)
+      .getByRole("button", { name: `Edit When, at ${NOON}` })
+      .click();
+    const box = await found(() => document.querySelector<HTMLInputElement>('[data-scan-box="size"]'));
+    expect(box.type).toBe("datetime-local");
+    await userEvent.fill(page.elementLocator(box), "2026-12-19T06:40");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls[0]?.[0][0]?.values.size).toBe("2026-12-19T06:40");
   });
 });

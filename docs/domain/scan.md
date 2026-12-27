@@ -35,7 +35,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, a letter or two off, when one listed name is that near (`nearDrug`). A salt or release after the strength or on the next line is part of it (`nameFrom`), a doctor's "Dr." never (`titleIn`); when some can't be told, the name is unsure, a shorter one already ticked goes. Else the name box takes what was read, near names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
 - **A schedule** needs every word plain, else unknown. A `near` one has a "?": on the directions in a check, on the dose times in the form, where it follows till hand-set.
 - **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled nothing the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Never a cloud.
-- Text and pictures stay in memory, till the scan ends or the app is left.
+- Text and pictures stay in memory; a [check](scan-check.md) shows them.
 
 ## The quick check, and the form
 

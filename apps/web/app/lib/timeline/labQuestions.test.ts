@@ -1,0 +1,60 @@
+import type { LabKey } from "@caretook/data/domain";
+
+import { describe, expect, it } from "vitest";
+import { labQuestions } from "./labQuestions";
+import { numberMarks } from "./labResultsForm";
+
+// What a scanned result asks of its values in doubt. Every value is made up.
+
+const marks = numberMarks("en-US");
+const words = {
+  ask: (key: string) => `${key}?`,
+  label: (key: string) => key,
+  flag: (flag: string) => flag.toUpperCase(),
+  noFlag: "No flag",
+  leaveOut: "may go",
+};
+const asks = (
+  values: Partial<Record<LabKey, string>>,
+  unsure: LabKey[],
+  source = "Potassium 4.1 mmol/L 3.5-5.1",
+) => labQuestions({ values, unsure, source }, marks, words);
+
+describe("a scanned result's questions", () => {
+  it("asks each value in doubt in its turn, never the day, and offers what was read", () => {
+    const got = asks({ name: "Potassium", result: "4.1", unit: "mmol/L" }, ["day", "unit", "result"]);
+    expect(got.map(({ key, answers }) => [key, answers])).toEqual([
+      ["result", [{ value: "4.1" }]],
+      ["unit", [{ value: "mmol/L" }]],
+    ]);
+    // A result needs its number; it can do without a unit.
+    expect(got.map(({ none }) => none)).toEqual([undefined, "may go"]);
+    expect(got[0]?.printed).toBe("Potassium 4.1 mmol/L 3.5-5.1");
+  });
+
+  it("offers both numbers one may be, each with the range that follows it, and never the one printed", () => {
+    const [got] = asks({ name: "Platelets", result: "250.000", low: "150.000" }, ["result"]);
+    expect(got?.answers).toEqual([
+      { value: "250", label: "250", values: { result: "250", low: "150" } },
+      { value: "250000", label: "250,000", values: { result: "250000", low: "150000" } },
+    ]);
+  });
+
+  it("offers the one number a refused one can be, else opens its box", () => {
+    expect(asks({ name: "Glucose", result: "1.234.567" }, ["result"])[0]?.answers).toEqual([
+      { value: "1234567", label: "1,234,567" },
+    ]);
+    expect(asks({ name: "Glucose" }, ["result"])[0]).toMatchObject({ answers: [], typed: true });
+  });
+
+  it("asks a flag by its few words alone, the one read first", () => {
+    const [got] = asks({ name: "Potassium", result: "4.1", flag: "high" }, ["flag"]);
+    expect(got?.only).toBe(true);
+    expect(got?.answers.map(({ value }) => value)).toEqual(["high", "low", "abnormal", ""]);
+  });
+
+  it("shows only the lines that hold the value of an entry of many", () => {
+    const source = "Glucose\nfasting, by finger\n5.4 mmol/L\nchecked twice";
+    expect(asks({ name: "Glucose", result: "5.4" }, ["result"], source)[0]?.printed).toBe("5.4 mmol/L");
+  });
+});

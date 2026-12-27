@@ -46,6 +46,7 @@ export const scan = defineNamespace("scan", {
       labResults: "Lab report kept. Show the next one.",
       contacts: "Contacts kept. Show the next one.",
       note: "Note kept. Show the next one.",
+      paperwork: "Paperwork kept. Show the next one.",
       photo: "Got it. Show the next one.",
     },
   },
@@ -108,6 +109,8 @@ export const scan = defineNamespace("scan", {
       },
     },
     // Beside the kind's name: shows the kinds to pick from.
+    // Last among the kinds: no camera reads it, and a tap goes on to choosing its files.
+    paper: "Paperwork",
     change: "Change",
   },
   page: {
@@ -180,6 +183,8 @@ export const scan = defineNamespace("scan", {
   review: {
     found_one: "{{count}} found. Compare it with the original, then tick it to add it.",
     found_other: "{{count}} found. Compare each with the original, then tick what to add.",
+    foundAsks_one: "{{count}} found. Answer what is asked, then add.",
+    foundAsks_other: "{{count}} found. Answer what is asked, then add.",
     save: "Add",
     here: "Already here",
     // On a row the group has: its tick updates that one, and this adds a second instead (and back).
@@ -234,6 +239,7 @@ export const scan = defineNamespace("scan", {
     putBack: "Put back",
     // Under a box whose value was read but not surely, where the row's kind has no words of its own for it.
     unsureValue: "Not read surely. Compare it with the original.",
+    unsurePiece: "Not read clearly. Check it against the piece above.",
     checkRow: "Check this row",
     checked: "Checked",
     inDoubt: "read, but not sure",
@@ -256,8 +262,23 @@ export const scan = defineNamespace("scan", {
     // A value not read surely, asked with a tap: how many are open (beside the title), the caption of the row cut
     // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
     toCheck: "{{count}} to check",
+    // A page's row asked about whole, and one the person says not to add; what Save leaves unsaid; and the rows
+    // nothing is asked of, in one line that opens.
+    addThis: "Add this?",
+    addYes: "Yes, add it",
+    unsureRow: "Not read clearly. Check it against the piece below.",
+    leftOut: "Left out",
+    notChecked_one: "{{count}} not checked: left out",
+    notChecked_other: "{{count}} not checked: left out",
+    clearly_one: "{{count}} read clearly",
+    clearly_other: "{{count}} read clearly",
+    showAll: "Show all",
+    showLess: "Show less",
     cut: "Cut from your photo",
+    quoted: "“{{text}}”",
     other: "Other",
+    // Under a name to tap that isn't the one printed, only one like it.
+    nearName: "Similar name",
     useThis: "Use this",
     // The same with the box empty, where there may be no value.
     leaveOut: "Leave out",
@@ -299,9 +320,8 @@ export const scan = defineNamespace("scan", {
     doubt: "Not read surely. Compare it with the label.",
     // Over the words as the camera read them, which may be wrong: never as if the label itself said so.
     from: "Read from the label:",
-    // Under an answer no printed row shown gives: another look at the label did, or it is only a name like it.
+    // Under an answer no printed row shown gives: another look at the label did.
     otherLook: "Read in another look",
-    nearName: "Similar name",
     noContact: "Not linked to a contact: {{names}}. You can pick one on the form.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",
@@ -359,6 +379,23 @@ export const scan = defineNamespace("scan", {
     doseStays: "Dose stays {{dose}}",
     addUpdate: "Add {{added}}, update {{updated}}",
     updateOnly: "Update {{count}}",
+    // Asked of one value of a medicine not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Which medicine is it?",
+      strength: "What is the strength?",
+      form: "What form is it?",
+      reason: "What is it for?",
+    },
+    leaveOut: "You can leave this out.",
+    // Directions are asked by themselves: on each row, and once for all that have no question mark.
+    askDirections: "Are the directions right?",
+    directionsYes: "Yes",
+    directionsAll_one: "The directions are right ({{count}})",
+    directionsAll_other: "The directions are right ({{count}})",
+    directionsRight: "You said these are right",
+    // By Add: these are added without the directions the page prints, for nobody said they are right.
+    directionsLeft_one: "{{count}} will have no directions",
+    directionsLeft_other: "{{count}} will have no directions",
   },
   // A page of contacts, from Add contact.
   contact: {
@@ -372,6 +409,7 @@ export const scan = defineNamespace("scan", {
   undoKept: "Some were changed or used since, so they stay.",
   // After an Undo of a medication's add: a contact or med time the same save made, which stays.
   undoStays: {
+    medication: "{{name}} stays in Medications.",
     contact: "{{name}} stays in Contacts.",
     medTime: "The med time “{{name}}” stays.",
     tag: "The tag “{{name}}” stays.",
@@ -382,6 +420,21 @@ export const scan = defineNamespace("scan", {
   contacts: {
     title: "Contacts found",
     phone2: "Second phone",
+    // Asked of one value of a contact not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Who is it?",
+      kind: "What kind of contact is it?",
+      specialty: "What do they do?",
+      phone: "Which phone number?",
+      phone2: "Which second phone number?",
+      email: "Which email?",
+      address: "What is the address?",
+      placeName: "Where do they work?",
+    },
+    // A job's title stands where the name would: the contact may be kept under it, or its name typed.
+    askJob: "No name was read. Add as “{{title}}”?",
+    jobYes: "Yes",
+    leaveOut: "You can leave this out.",
     add_one: "Add {{count}} contact",
     add_other: "Add {{count}} contacts",
     added_one: "{{count}} contact added",
@@ -414,9 +467,6 @@ export const scan = defineNamespace("scan", {
     noDay: "No date",
     count_one: "{{count}} result",
     count_other: "{{count}} results",
-    ask: "Read as “{{value}}”. Is that right?",
-    askLikely: "Read as “{{value}}”. Is it {{likely}}?",
-    askRead: "Read as “{{value}}”.",
     leadPickDay_one: "It doesn't say clearly when the sample was taken. Pick the day this result is from.",
     leadPickDay_other:
       "It doesn't say clearly when the sample was taken. Pick the day these results are from.",
@@ -429,12 +479,21 @@ export const scan = defineNamespace("scan", {
     askSaidDay: "It says “{{value}}”. Taken that day?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
-    askWhich: "Read as “{{value}}”. Which number is it?",
+    // Asked of one value of a result not read surely, over its printed line; under a box that may stay empty.
+    asks: {
+      name: "Which test is it?",
+      result: "What is the result?",
+      unit: "What is the unit?",
+      low: "Where does the range start?",
+      high: "Where does the range end?",
+      rangeText: "What is the range?",
+      flag: "Is it flagged?",
+    },
+    leaveOut: "You can leave this out.",
     // A date whose day and month could be either way round, asked once over its results.
     askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
-    yes: "Yes, {{value}}",
     here_one: "{{count}} is already here",
     here_other: "{{count}} are already here",
     save_one: "Add {{count}} result",
@@ -463,6 +522,7 @@ export const scan = defineNamespace("scan", {
       contacts: "Contacts",
       labResults: "Lab report",
       note: "Note",
+      paperwork: "Paperwork",
     },
     // Lab results may be read in it, too few for sure.
     maybeLabs: "Maybe a lab report",
@@ -482,7 +542,7 @@ export const scan = defineNamespace("scan", {
     words_one: "{{count}} line · “{{first}}”",
     words_other: "{{count}} lines · “{{first}}”",
     // Read as a label and none was there. The other kinds say their door's own sentence (`<kind>.nothing`).
-    none: { medicationLabel: "No medicine label found in this." },
+    none: { medicationLabel: "No medicine label found in this.", paperwork: "No paperwork found in this." },
     still: "It is still here as text.",
     stillNote: "Your note stays as it is.",
     cut: "Longer than one note: its last lines will be left out.",
@@ -556,6 +616,92 @@ export const scan = defineNamespace("scan", {
       unit: "Pounds or kilograms?",
     },
     leaveOut: "You can leave this out.",
+  },
+  // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
+  paper: {
+    title: "Check this paperwork",
+    lead: "Answer what is asked, then tick what to add.",
+    leadNone: "Nothing to add was read. The paper is kept as it is.",
+    photosKept_one: "{{count}} photo is kept without being read: photos are read in the phone app.",
+    photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",
+    notRead_one: "{{count}} file gave no words. It is kept all the same.",
+    notRead_other: "{{count}} files gave no words. They are kept all the same.",
+    name: "Title",
+    day: "Date",
+    dayToday: "No date was read: today is set.",
+    summary: "Summary",
+    files: "Files",
+    files_one: "{{count}} file",
+    files_other: "{{count}} files",
+    pdf: "PDF",
+    photos_one: "{{count}} photo",
+    photos_other: "{{count}} photos",
+    addPage: "Add a page",
+    home: "Medications",
+    given: "Given in the hospital",
+    count_one: "{{count}} ticked",
+    count_other: "{{count}} ticked",
+    save: "Save",
+    saveAdd: "Save and add {{count}}",
+    saveUpdate: "Save and update {{count}}",
+    saveAddUpdate: "Save, add {{added}}, update {{updated}}",
+    // What a row does, under it.
+    said: { new: "New", continue: "Continue", change: "Changed", stop: "Stop" },
+    here: "Already here",
+    hereLine: "Linked to this paper when ticked.",
+    hereStays: "Linked to this paper when ticked. Yours stays as it is: change it from Medications.",
+    stopLine: "Stop it, as of {{day}}",
+    stopOther: "The paper says {{paper}}, yours is {{was}}",
+    beside: "You also have {{name}}. Stop that one if this takes its place.",
+    stoppedNew: "Saved as stopped.",
+    nowSame: "Marked changed, and nothing new was read. Type what changed.",
+    pick: "You have more than one of these. Pick which this is.",
+    which: "Which one",
+    // Asked of a value not read surely, over its printed line. `another`: none of those the group has.
+    asks: {
+      which: "Which of yours is it?",
+      another: "A new one",
+      once: "When was it given?",
+      first: "When was the first dose?",
+      last: "When was the last dose?",
+      times: "When were the doses given?",
+    },
+    doses_one: "{{count}} dose",
+    doses_other: "{{count}} doses",
+    once: "Once, {{at}}",
+    firstLast: "First {{first}}, last {{last}}",
+    // In place of the doses, where the paper prints no whole day and time; `someUnlogged` beside doses that are logged.
+    unlogged: "Doses not logged: no time was read",
+    unloggedDay: "Doses not logged: the day is missing",
+    someUnlogged: "Not logged, no whole time: {{at}}",
+    // On an unticked row, in place of "Check this row".
+    tickStop: "Tick to stop it",
+    tickChange: "Tick to change it",
+    noTime: "No whole time was read. Set one, or leave it empty.",
+    noDay: "The day is missing. Add it, or leave it empty.",
+    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
+    lastDose: "Last dose before home",
+    ontoHere: "Its doses go on {{name}}, which you have.",
+    tag: "In hospital",
+    tagOn: "Tag these “{{tag}}”",
+    amount: "Amount",
+    route: "How given",
+    every: "How often",
+    first: "First dose",
+    last: "Last dose",
+    times: "Times",
+    saved: "Paperwork saved",
+    savedAdded_one: "Paperwork saved, {{count}} added",
+    savedAdded_other: "Paperwork saved, {{count}} added",
+    savedUpdated_one: "Paperwork saved, {{count}} updated",
+    savedUpdated_other: "Paperwork saved, {{count}} updated",
+    savedAddedUpdated: "Paperwork saved, {{added}} added, {{updated}} updated",
+    // Choosing a paper's files from the scanner, where the camera reads none.
+    pickTitle: "Add paperwork",
+    pickLead: "Discharge papers, a doctor's orders, a visit's summary.",
+    read: "Read it",
+    reading: "Reading…",
+    stillReading: "Still reading the files. Save when they are read.",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
