@@ -93,6 +93,13 @@ const open = async (
 const ticked = () => [...document.querySelectorAll('[data-scan-field="read"]')].map((row) => row.textContent);
 const alert = () => document.querySelector('[role="alert"]')?.textContent;
 const button = (name: string) => page.getByRole("button", { name });
+/** The row's one primary: the last button, at the bottom right. */
+const primary = () => {
+  const all = [...document.querySelectorAll<HTMLElement>("[data-scan-ways] button")];
+  expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
+  expect(all.at(-1)?.dataset.scanPrimary).toBe("");
+  return all.at(-1)?.dataset.scanWay;
+};
 const pick = (file: File) => {
   const input = document.querySelector<HTMLInputElement>("[data-scan-file]")!;
   const files = new DataTransfer();
@@ -153,14 +160,15 @@ describe("the camera", () => {
     expect(capture.windows[0]).toEqual({ x: shown.x, y: shown.y, width: shown.width, height: shown.height });
   });
 
-  test("Start over forgets, and Cancel hands over nothing", async () => {
+  test("a label's row holds until it is done with, and Cancel hands over nothing", async () => {
     const { onDone, onCancel } = await open();
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(2);
+    // The bottle turned away: Done stays where it is, and nothing else is offered beside it.
     capture.show();
-    await button("Start over").click();
-    await expect.poll(ticked).toEqual([]);
+    expect(primary()).toBe("done");
+    expect(button("Start over").query()).toBeNull();
     await button("Cancel").click();
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
@@ -441,6 +449,7 @@ describe("the cue to turn it on", () => {
     expect(outline()).toBeNull();
 
     // A new scan may say it again.
+    capture.end("failed");
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
@@ -713,14 +722,14 @@ describe("a whole page", () => {
     expect(named()).toBeUndefined();
     expect(document.querySelector("[data-scan-kinds]")).toBeNull();
     // Until a label is in hand a photo is the way on: the one primary.
-    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
+    expect(primary()).toBe("photo");
 
     // A label's words turn the lower half into the label scan's; the outline does not move.
     capture.show(LABEL);
     await expect.poll(named).toBe("label");
     await expect.poll(() => ticked().length).toBe(2);
     expect(outline()).toBe("small");
-    expect(document.querySelector("[data-scan-leads]")).toBeNull();
+    expect(primary()).toBe("done");
   });
 
   test("seen by the camera makes the outline glide out and asks for a photo, and hands over nothing", async () => {
@@ -732,8 +741,9 @@ describe("a whole page", () => {
     expect(named()).toBe("page");
     expect(document.querySelector("[data-scan-kind-said]")?.textContent).toBeTruthy();
     expect(document.querySelector("[data-scan-line]")).toBeNull();
-    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
-    await expect.element(button("Done")).toBeDisabled();
+    expect(primary()).toBe("photo");
+    // Nothing is in hand, so there is no Done to tap.
+    expect(button("Done").query()).toBeNull();
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -790,28 +800,15 @@ describe("a whole page", () => {
     capture.photoWait = new Promise((done) => (come = done));
     const opened = ownCamera();
     await take().click();
-    await expect.element(take()).toBeDisabled();
+    // The row stands still, its primary at work.
+    const lead = document.querySelector<HTMLButtonElement>("[data-scan-primary]")!;
+    await expect.poll(() => lead.disabled).toBe(true);
+    expect(primary()).toBe("photo");
     expect(capture.photos).toBe(1);
-    // Done waits too: the still is this scan's, never the next one's.
-    await expect.element(button("Done")).toBeDisabled();
     come();
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
     expect(capture.photos).toBe(1);
     expect(opened).not.toHaveBeenCalled();
-  });
-
-  test("a still that comes after Start over is dropped unread", async () => {
-    let come = () => {};
-    const { drafts, take } = await ready();
-    capture.photoWait = new Promise((done) => (come = done));
-    const opened = ownCamera();
-    await take().click();
-    await button("Start over").click();
-    come();
-    await expect.poll(() => capture.photosGiven).toBe(1);
-    expect(drafts()).toEqual([]);
-    expect(opened).not.toHaveBeenCalled();
-    await expect.element(take()).toBeEnabled();
   });
 
   test("a still that fails: the live view stays and says to try again, nothing opens by itself, and the next tap is a photo (B-4037)", async () => {

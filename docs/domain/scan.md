@@ -6,9 +6,10 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 ## The five seams
 
-1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`, given the names, the barcode lookup, the group's passes and now.
+1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`.
 2. **Every source** (camera, photo, PDF) **gives one thing,** `ScanText`: lines, each with its place when there is one, and barcodes.
 3. **The screen and the mark know no form:** `ScanScreen` (`components/scan/`) takes readers and their words, and hands back what was found; `ScannedMark` goes round any field.
+   - **The buttons are decided in one place** (`scanRow.ts`, drawn by `ScanFoot`; B-4373): one row, one primary, last at the bottom right, nothing shown that can't be used. Its `hold`, handed back, stops a flap. Rarer ways ("Paste text") stand over the row.
 4. **Provenance is general** (`keepRead`): a value from a model is kept only when the text read holds it, whole, and it passes the field's own bar. What the rules read is never replaced.
 5. **A target is tested from saved made-up text** (`labels.fixture.ts`, `SCAN_LABELS`). Never write down anything from a real label.
 
@@ -16,9 +17,9 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 ## Reading
 
-- `textCapture.ts` (`lib/native/`) is the only way to the plugin (`TextCapture.swift`; Android's `TextCapturePlugin`). It logs nothing, and a failure is a kind, never a message. The iPhone's camera and readers are Apple's; Android's are Google's, which send Google usage numbers and never the picture or words, so `ReaderNotice` comes before the first start there.
-- The camera runs behind the page, where the scan's window is: `useCapture` sets `data-camera-behind`, and `app.css` makes the page see-through and hides everything but the scan. It starts the camera only once that window has a size. It says only what changed.
-- **A turned bottle is the main use, and one item isn't one row.** An iPhone's scanner says the whole label as one item, its rows run together. So `TextCapture.swift` sends each printed row with its own place, and rows are followed between moments by place and words (`withIds`).
+- `textCapture.ts` (`lib/native/`) is the only way to the plugin (`TextCapture.swift`; Android's `TextCapturePlugin`). It logs nothing. The iPhone's camera and readers are Apple's; Android's are Google's, which send Google usage numbers and never the picture or words, so `ReaderNotice` comes before the first start there.
+- The camera runs behind the page, where the scan's window is: `useCapture` sets `data-camera-behind`, and `app.css` makes the page see-through and hides all but the scan. The camera says only what changed.
+- **A turned bottle is the main use, and one item isn't one row.** An iPhone's scanner says the whole label as one item, its rows run together. So `TextCapture.swift` sends each printed row with its own place, followed by place and words (`withIds`).
 - **A label is never held level,** so each phone sends a row's box and `tilt`, and `level` turns them about the rows' own middle before rows are compared, each page of a PDF by its own lean. **Unproven:** Android's `tilt` (`placeOf`).
 - **Fill first** (`FILL_FIRST`, live): `fill` (`settle.ts`) gives a field the first value read; it changes to a reading that says the same and more, that more readings have said, or that three in a row have. `readLabel` reads the careful way, and where that holds a field back gives the value whose rows a live scan saw longest (`held`), so a clean row beats a misread. Directions start from the largest print's verb and pass over print much smaller, words that aren't plain, a row read again and a time grid's word, to the stop rule or a row too far under; the prescriber after the label's short word however misread; a part fill's count; a name from a row that lost its unit, or cut or a letter off (`nearDrug`); a listed name in larger print over a brand note; a prescriber or pharmacy wrapped over two rows; a date with no name, when none is named as the fill date.
 - **The cue** (`enough.ts`, `cueStep`): a scan looks for what is `needed` and what most labels show (`wanted`: refills, Rx number; a box's facts say it has none). **It stops only at `enough`:** those read and sure, its picture held. Every other word reads on: `missing` names what to turn for; `either`, or Done; `ready`, turned: no more; `check`, a doubt; `far`, no words.
@@ -35,7 +36,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - **Directions** (`medicationRules.ts`) stop at the next field's line, a person's, a pharmacy's or a medicine's (misread ones too), a phone, a date, or a line that isn't plain words (`directionsWords.ts`); a "do not take" sentence is theirs.
 - **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, a letter or two off, when one listed name is that near (`nearDrug`). A salt or release after the strength or on the next line is part of it (`nameFrom`), a doctor's "Dr." never (`titleIn`); when some can't be told, the name is unsure, a shorter one already ticked goes. Else the name box takes what was read, near names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
 - **A schedule** needs every word plain (`scheduleFrom`), else unknown; a near med time puts "?" on them; in the form it follows them till set by hand.
-- **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled no field the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Always on the phone, never a cloud.
+- **The phone's own model reads no page:** Apple's (2026-12) filled nothing the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Always on the phone, never a cloud.
 - Text and pictures stay in memory, till the scan ends or the app is left.
 
 ## The quick check, and the form

@@ -1,0 +1,117 @@
+import type { ScanKind } from "./useScan";
+
+/** A button of a scanner's one row. Its words and its look are `ScanFoot`'s; what it does is the scanner's. */
+export type ScanWay =
+  | "cancel"
+  | "done"
+  /** "Done, scan another". */
+  | "another"
+  | "photo"
+  /** "Photo or PDF". */
+  | "file"
+  /** "Choose a PDF". */
+  | "pdf"
+  /** "Choose a file", on the paste sheet of a phone that reads photos. */
+  | "choose"
+  /** "Read it": words typed or mended by hand. */
+  | "read"
+  /** "Start scanning", on the first-run notice. */
+  | "start";
+
+/**
+ * What the row holds on to: a label whose fields filled, or a photo just taken and kept. It stands until the
+ * person taps on, or the camera surely sees something else, so the buttons never change back and forth.
+ */
+export type ScanHold = "label" | "photo" | null;
+
+/** A scan at one moment, as any scanner can say it: all `scanRow` needs. What it leaves out is no. */
+export type ScanMoment = {
+  /** Something of a label is read and shows: Done has a record to hand over. */
+  filled?: boolean;
+  /** What the camera takes the thing in view for. */
+  seen?: ScanKind | null;
+  /** The live camera runs. */
+  running?: boolean;
+  /** The camera stopped, and the screen says so. */
+  stopped?: boolean;
+  /** A photo or a file is being taken or read, or a record handed over. */
+  working?: boolean;
+  /** Something scanned waits already: there is something to be done with. */
+  kept?: boolean;
+  /** The place takes one scan after another. */
+  another?: boolean;
+  /** What is scanned here mostly comes as a PDF. */
+  pdfFirst?: boolean;
+  /** No file is read here (the devices' camera). */
+  photosOnly?: boolean;
+  /** The phone keeps every camera from the app: no photo can be taken. */
+  noPhoto?: boolean;
+};
+
+export type ScanRowSet = {
+  /** To hand back at the next moment. */
+  hold: ScanHold;
+  /** Something is in hand: Done is the primary. */
+  inHand: boolean;
+  /** Left to right. The last is the row's one primary, unless Cancel stands alone. */
+  ways: readonly ScanWay[];
+  working: boolean;
+};
+
+const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
+  if (now.filled) return "label";
+  if (now.stopped || !was) return null;
+  // The page just photographed is still in view, and would be "seen" again at once: only a tap ends this one.
+  if (was === "photo") return was;
+  if (now.working) return was;
+  return now.running && now.seen !== "page" && now.seen !== "device" ? was : null;
+};
+
+/**
+ * The one place that decides a scanner's buttons (B-4373, settled with the user 2026-12-27): one row, one primary,
+ * the primary last at the bottom right, and no button that can't be used now. `was`: the hold it gave last.
+ *
+ * - Nothing known, or a list or a device seen: Cancel, Photo or PDF, **Take a photo**.
+ * - The same with something kept already: Done stands where Cancel did.
+ * - A label filling, or a photo just kept: Cancel, Done scan another, **Done**. One scan only: Cancel, **Done**.
+ * - While a photo is read the row stays as it was (`working`).
+ */
+export const scanRow = (now: ScanMoment, was: ScanHold = null): ScanRowSet => {
+  const hold = holdOf(now, was);
+  // A photo taken away again (its x) leaves nothing in hand; where one scan is all, a photo never waits here.
+  const inHand = hold === "label" || (hold === "photo" && !!now.kept && !!now.another);
+  const first = now.kept ? "done" : "cancel";
+  const ways: ScanWay[] = inHand
+    ? now.another
+      ? ["cancel", "another", "done"]
+      : ["cancel", "done"]
+    : now.pdfFirst
+      ? [first, "photo", "pdf"]
+      : now.noPhoto
+        ? now.photosOnly
+          ? [first]
+          : [first, "file"]
+        : now.photosOnly
+          ? [first, "photo"]
+          : [first, "file", "photo"];
+  return { hold, inHand, ways, working: !!now.working };
+};
+
+/**
+ * The paste sheet's row, by the same rule. `typed`: the box holds words; `read`: a label's fields show, read from
+ * them; `pdfOnly`: what a file may be.
+ */
+export const pasteRow = ({
+  typed,
+  read,
+  pdfOnly,
+}: {
+  typed: boolean;
+  read: boolean;
+  pdfOnly: boolean;
+}): readonly ScanWay[] =>
+  read
+    ? typed
+      ? ["cancel", "read", "done"]
+      : ["cancel", "done"]
+    : ["cancel", typed ? "read" : pdfOnly ? "pdf" : "choose"];
