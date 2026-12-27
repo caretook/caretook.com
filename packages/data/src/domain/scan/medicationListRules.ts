@@ -740,10 +740,6 @@ const isPlainHeading = (text: string): boolean => {
   const set = text.split(/\s+[-–—|·]\s+/).filter((part) => part.trim());
   return set.length > 1 ? set.every(plainTitle) : plainTitle(text);
 };
-const LIST_HEADING =
-  /(?<!\p{L})(?:lists?|listing|medications|medicines|meds|prescriptions|drugs|lista|medicamentos|medicinas|recetas)(?!\p{L})/iu;
-/** Whether a line says that a list of medicines follows, and nothing more: "Medication list", "My medicines". */
-export const isListHeading = (text: string) => LIST_HEADING.test(text) && isPlainHeading(text);
 const plainTitle = (text: string) => {
   // "5th", "2nd": a number's ending is no word.
   const wordsIn = (line: string) =>
