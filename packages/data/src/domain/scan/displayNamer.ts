@@ -153,14 +153,15 @@ function fits(kind: DisplayKind, names: readonly Whole[], digits: string, held: 
   return found;
 }
 
+/** A row that may be a reading: not a clock, a date, a memory's row or a cuff's cut-off. */
+const reads = (row: Row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff";
+
 /**
  * What one answer comes to: `values` by name (only what stands) and `several` (names with more than one fit:
  * the person's to fill, never chosen here).
  */
 export function nameAnswer(kind: DisplayKind, text: string): Named {
-  const kept = rowsOf(text).filter(
-    (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
-  );
+  const kept = rowsOf(text).filter(reads);
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
@@ -171,8 +172,35 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
   if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
     return { ...named, unsure: ["spo2", "heartRate"] };
+  // A cuff's answer that lists more than a cuff shows (an older reading's row beside this one, two readings
+  // side by side): which numbers are this reading's is not sure, so every one named is for the person to look
+  // at. On the kept cuffs (2026-12-26, 37) it marked both that were sure and wrong, and two that were right.
+  // A clock, a date and a memory's row are no reading: they are not counted.
+  if (kind === "cuff" && listsTooMuch(text)) return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
+
+/**
+ * Two numbers with a slash between that are a top and a bottom pressure ("135/85"), which no day and month can be:
+ * a whole reading a cuff writes on one line, an older one beside this one's.
+ */
+const isPair = (line: string) => {
+  const [, top, bottom] = /(?<!\d)(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/])/.exec(line) ?? [];
+  return inside(whole(top), "systolic") && inside(whole(bottom), "diastolic") && whole(top) > whole(bottom);
+};
+
+/**
+ * A cuff shows three numbers, nine digits at most: whether an answer lists more of either, or a reading written as
+ * a pair, whose numbers are named nowhere (B-4180).
+ */
+const listsTooMuch = (answer: string) => {
+  if (answer.split(/\n+/).some(isPair)) return true;
+  const text = answer
+    .split(/\n+/)
+    .filter((line) => rowsOf(line).every(reads))
+    .join("\n");
+  return text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
+};
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>
@@ -338,10 +366,14 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const all = named ? said : rows.filter((row) => !whole.includes(row.label));
   const picked = all.filter((row) => !row.unread);
   // An unread line among the digits of one number, or above the one number read (its head may be what was
-  // not read): nothing is named. Under one number read whole it is another number on the screen.
+  // not read): nothing is named. Under one number read whole it is another number on the screen; under one
+  // lone digit it may be the rest of a number given a digit a line, so nothing is named there either.
   const unread = all.findIndex((row) => row.unread);
   const last = picked.at(-1);
-  if (unread >= 0 && (picked.length > 1 || (last && unread < all.indexOf(last))))
+  if (
+    unread >= 0 &&
+    (picked.length > 1 || (last && (unread < all.indexOf(last) || last.digits.length === 1)))
+  )
     return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
@@ -398,25 +430,47 @@ const KG_PER_LB = 0.45359237;
 const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
 
 /**
- * How often a photo is asked each question: the kind twice (once more when those differ), the list three times
- * (the card's promise: a number is offered only when all three lists name it the same).
+ * How often a photo is asked each question: the kind once, the list twice, and a third time (`most`) only
+ * where `thirdListOwed` says so. On the kept sets (2026-12-26, 77 photos) the second kind answer never differed
+ * from the first, and a third list that followed two naming the same changed no cuff's, oximeter's or
+ * thermometer's reading for the worse; a scale's did, so a scale keeps three.
  * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
-export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
+export const DISPLAY_ASKS = { kind: 1, list: 2, most: 3 } as const;
+/**
+ * What a set's read keeps of each photo: the kind once more than the app asks, and every list the app could ask
+ * (`most`, never a count of its own), so a change to the asks is scored on kept answers and the scorer, which
+ * takes up to `most`, is never short of one.
+ */
+export const DISPLAY_ASKS_KEPT = { kind: 2, list: DISPLAY_ASKS.most } as const;
+
+/**
+ * Whether the numbers are listed a third time, after two: always for a scale; else only when the two, each by
+ * itself, name different values or units (one that failed names nothing, so it differs from one that named).
+ */
+export function thirdListOwed(kind: DisplayKind, answers: readonly (string | null)[]): boolean {
+  if (kind === "scale") return true;
+  const [first, second] = answers.slice(0, 2).map((answer) => nameDisplay(kind, [answer]));
+  if (!first || !second) return true;
+  const fields = DISPLAY_FIELDS[kind];
+  return first.unit !== second.unit || fields.some((name) => first.values[name] !== second.values[name]);
+}
 
 /** Whether the kind's answers all say the same, so no further ask is made. */
 export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>
   new Set(answers.map((answer) => answer?.trim().toLowerCase())).size <= 1;
 
 /**
- * Which kind the model's kind answers say: a kind at least two answers name, as long as no answer names another
- * of the kinds; else `null`. An ask that failed is `null` and names nothing.
+ * Which kind the model's kind answers say: a kind at least two answers name (the one answer, where only one was
+ * asked), as long as no answer names another of the kinds; else `null`. An ask that failed is `null` and names
+ * nothing.
  */
 export function displayKind(answers: readonly (string | null)[]): DisplayKind | null {
   const said = answers.map((answer) => answer?.trim().toLowerCase());
   const named = KINDS.filter((kind) => said.includes(kind));
   const [kind] = named;
-  return named.length === 1 && kind && said.filter((one) => one === kind).length >= 2 ? kind : null;
+  const needed = Math.min(2, said.length);
+  return named.length === 1 && kind && said.filter((one) => one === kind).length >= needed ? kind : null;
 }
 
 /**

@@ -35,7 +35,6 @@ export const scan = defineNamespace("scan", {
     next: "Kept. Show the next one.",
     scanIt: "Scan this one",
     taken: "Read. Tap Done to check it.",
-    retake: "Take it again",
     how: "A label: flat is best. A list or report: take a photo.",
     more_one: "and {{count}} more",
     more_other: "and {{count}} more",
@@ -47,6 +46,7 @@ export const scan = defineNamespace("scan", {
       labResults: "Lab report kept. Show the next one.",
       contacts: "Contacts kept. Show the next one.",
       note: "Note kept. Show the next one.",
+      photo: "Got it. Show the next one.",
     },
   },
   startOver: "Start over",
@@ -77,6 +77,19 @@ export const scan = defineNamespace("scan", {
       bottle: "A bottle or label: fit it inside the outline",
       list: "A list or report: fill the picture",
     },
+    // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
+    point: "Point the camera at one of these",
+    guide: {
+      // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
+      typed: "You can type the reading.",
+      device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
+      label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
+      list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },
+      labs: {
+        name: "Lab report",
+        how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",
+      },
+    },
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
   },
@@ -90,6 +103,7 @@ export const scan = defineNamespace("scan", {
   picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
   // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
+  noWordsPhoto: "No words found in that photo. Try a sharper one.",
   unreadable: "Couldn't read that file. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
   restricted: "This phone doesn't allow the camera. You can use a photo or PDF.",
@@ -163,9 +177,10 @@ export const scan = defineNamespace("scan", {
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
     askAlso: "It also says:",
-    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_one:
+      "This line isn't part of a medication. Does it mean a medication was stopped or changed, or is for someone else?",
     ask_other:
-      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
@@ -453,6 +468,7 @@ export const scan = defineNamespace("scan", {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
       point: "Check the decimal point against the photo.",
+      check: "Check this number against the photo.",
       swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },

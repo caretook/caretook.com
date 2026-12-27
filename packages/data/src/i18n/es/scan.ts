@@ -30,7 +30,6 @@ export default {
       next: "Guardado. Muestra el siguiente.",
       scanIt: "Escanear este",
       taken: "Leído. Toca Listo para revisarlo.",
-      retake: "Tomarla otra vez",
       how: "Una etiqueta: plana es mejor. Una lista o informe: toma una foto.",
       more_one: "y {{count}} más",
       more_many: "y {{count}} más",
@@ -44,6 +43,7 @@ export default {
         labResults: "Informe guardado. Muestra el siguiente.",
         contacts: "Contactos guardados. Muestra el siguiente.",
         note: "Nota guardada. Muestra el siguiente.",
+        photo: "Foto tomada. Muestra el siguiente.",
       },
     },
     startOver: "Reiniciar",
@@ -72,6 +72,17 @@ export default {
         bottle: "Un frasco o etiqueta: que quepa en el contorno",
         list: "Una lista o informe: llena la imagen",
       },
+      point: "Apunta la cámara a uno de estos",
+      guide: {
+        typed: "Puedes escribir la lectura.",
+        device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
+        label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
+        list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
+        labs: {
+          name: "Informe de laboratorio",
+          how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
+        },
+      },
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },
@@ -84,6 +95,7 @@ export default {
     picturePages_many: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     picturePages_other: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     noWords: "No se encontraron palabras en ese archivo.",
+    noWordsPhoto: "No se encontraron palabras en esa foto. Prueba con una más nítida.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     denied:
       "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono, o usa una foto o un PDF.",
@@ -153,11 +165,11 @@ export default {
       asideNone: "No cambia estos medicamentos",
       askAlso: "También dice:",
       ask_one:
-        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió o se cambió?",
+        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_many:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_other:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       askNo: "No, marcar los medicamentos",
       askOne: "Iré uno por uno",
       askHeld_one:
@@ -452,6 +464,7 @@ export default {
         needed: "No se leyó. Escríbelo viendo la foto.",
         optional: "No se leyó. Escríbelo o déjalo vacío.",
         point: "Compara el punto decimal con la foto.",
+        check: "Compara este número con la foto.",
         swapped: "El oxígeno y el pulso pueden estar al revés. Compáralos con la foto.",
         unit: "¿Libras o kilogramos?",
       },

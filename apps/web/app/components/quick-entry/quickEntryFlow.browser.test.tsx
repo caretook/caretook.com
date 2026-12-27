@@ -117,6 +117,9 @@ const takePhoto = async (rows: readonly { text: string }[]) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** The scanner lists this many things read: a photo is read behind the camera, which runs on. */
+const scanned = (count: number) =>
+  expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(count);
 /** Jot's own Done, which closes it. */
 const closeJot = async () => {
   await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-quick-done]")));
@@ -155,7 +158,7 @@ describe("a PDF picked on the scan's screen", () => {
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
     await expect.poll(() => capture.running).toBe(true);
     await pickPdf(UNDATED);
-    await found(() => document.querySelector("[data-scan-taken]"));
+    await scanned(1);
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["labResults"]);
     expect(capture.read).toContain("pdf");
@@ -166,7 +169,7 @@ describe("a PDF picked on the scan's screen", () => {
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
     await expect.poll(() => capture.running).toBe(true);
     await takePhoto(UNDATED);
-    await found(() => document.querySelector("[data-scan-taken]"));
+    await scanned(2);
     await userEvent.click(inScan("Done"));
     await expect.poll(() => lines().length).toBe(2);
     // The photo's check, the newest, offers none; the PDF's, next in the walk, does.
@@ -199,7 +202,7 @@ describe("one sitting, from the scan to its Undo", () => {
     await expect.poll(lines).toEqual(["medicationLabel"]);
     // The report's photo is kept at once, and Done is the way back to Jot.
     await takePhoto(UNDATED);
-    await found(() => document.querySelector("[data-scan-taken]"));
+    await scanned(2);
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["labResults", "medicationLabel"]);
     // Nothing is written by scanning.
