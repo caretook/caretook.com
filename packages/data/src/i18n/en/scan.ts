@@ -297,7 +297,7 @@ export const scan = defineNamespace("scan", {
     // Under directions that give no times: the medication is saved with its schedule unknown.
     noTimes: "No dose times read. Nothing will show as due.",
     // In its place where the page itself says as needed, by a heading over the medicine or a column of that name.
-    listedNeeded: "The page seems to list it as needed. Nothing will show as due.",
+    listedNeeded: "The list seems to say as needed. Nothing will show as due.",
     // A row of a medicine the group has: what the list says anew of it, ticked to update it.
     updates: "New for medicines you have",
     updateNote: "{{name}} is in your medications. This list would change:",
