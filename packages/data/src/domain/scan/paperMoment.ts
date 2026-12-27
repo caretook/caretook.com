@@ -20,7 +20,12 @@ export type PaperMoment = { day?: string; time?: string; doubt?: true };
 export type PaperDates = boolean | "dayFirst";
 
 /** The days a stay ran, as far as the paper prints them. */
-export type PaperStay = { from?: string; to?: string };
+export type PaperStay = {
+  from?: string;
+  to?: string;
+  /** The time of day the person came, where it is printed. */
+  came?: string;
+};
 
 const MONTHS: readonly (readonly [RegExp, number])[] = [
   [/^(?:jan|ene)/, 1],
@@ -61,7 +66,10 @@ function yearIn(month: number, day: number, stay: PaperStay | undefined): number
   return fits.length === 1 ? fits[0] : undefined;
 }
 
-const TIME_12 = /\b(\d{1,2})(?:[:.h](\d{2}))?\s*([ap])\.?\s?m\b\.?/iu;
+const TIME_12 = /\b(\d{1,2})(?:[:.h](\d{2}))?\s*([ap])\.?\s?m\b\.?|\b(\d{1,2}):(\d{2})\s*([ap])\b\.?/iu;
+/** The half of the day said in words after a time ("9:15 de la noche", "12:00 midnight"). */
+const HALF_SAID =
+  /^\s*(?:h(?:rs?|oras)?\.?\s*)?(?:(?:de|en|por|in|at)\s+(?:la\s+|the\s+)?)?(tarde|noche|afternoon|evening|night|midnight|medianoche|noon|mediod[ií]a)\b/iu;
 const TIME_24 = /\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/u;
 /** What stands in the place of a date or a time already read. */
 const READ = "\u0001";
@@ -82,17 +90,27 @@ function timeIn(text: string, bare: boolean): { time: string; at: number; length
   const noon = /\b(noon|mediod[ií]a|midnight|medianoche)\b/iu.exec(text);
   const half = TIME_12.exec(text);
   if (half) {
-    const hour = Number(half[1]);
-    const minute = Number(half[2] ?? "0");
+    const hour = Number(half[1] ?? half[4]);
+    const minute = Number(half[2] ?? half[5] ?? "0");
     if (hour >= 1 && hour <= 12 && minute < 60) {
-      const late = half[3]!.toLowerCase() === "p";
+      const late = (half[3] ?? half[6])!.toLowerCase() === "p";
       const of24 = (hour % 12) + (late ? 12 : 0);
       return { time: `${two(of24)}:${two(minute)}`, at: half.index, length: half[0].length };
     }
   }
   const whole = TIME_24.exec(text);
-  if (whole)
-    return { time: `${two(Number(whole[1]))}:${whole[2]}`, at: whole.index, length: whole[0].length };
+  if (whole) {
+    let hour = Number(whole[1]);
+    const said = HALF_SAID.exec(text.slice(whole.index + whole[0].length));
+    // Twelve is midnight's or noon's own; any other hour of the later half is after noon.
+    if (said && hour === 12) hour = /^(?:noch|night|midn|median)/iu.test(said[1]!) ? 0 : 12;
+    else if (said && hour >= 1 && hour < 12) hour += 12;
+    return {
+      time: `${two(hour)}:${whole[2]}`,
+      at: whole.index,
+      length: whole[0].length + (said?.[0].length ?? 0),
+    };
+  }
   const four = [...text.matchAll(TIME_4)].find(
     (one) => bare || !!one[3] || BEFORE_TIME.test(text.slice(0, one.index)),
   );
@@ -105,6 +123,12 @@ function timeIn(text: string, bare: boolean): { time: string; at: number; length
     };
   return null;
 }
+
+const DATE_DIGITS = new RegExp(
+  `(?<![\\d/.-])(\\d{1,2})([/.-])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?(?![\\d/-])${NO_UNIT}`,
+  "giu",
+);
+const HALVES = /\d\/\d\s*(?:of\s|(?:a\s)?(?:tab|cap|pill|patch|pastilla|comprimido))/iu;
 
 type Read = { day?: string; doubt?: true; at: number; length: number };
 
@@ -138,7 +162,12 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     const length = word[0].length - (apart ? word[3]!.length : 0);
     return { ...(day && { day }), at: word.index, length };
   }
-  const digits = /(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{4}|\d{2}))?(?![\d/-])/u.exec(text);
+  const digits = [...text.matchAll(DATE_DIGITS)].find(
+    ([, a, by, b, year]) =>
+      // "12.5" is a number and "1/2" half a tablet: with no year only a stroke or a dash makes a day of them.
+      year ||
+      (by !== "." && !(by === "/" && /^(?:1\/[234]|[23]\/[34])$/.test(`${a}/${b}`) && HALVES.test(text))),
+  );
   if (!digits) return null;
   const [a, b] = [Number(digits[1]), Number(digits[3])];
   const place = { at: digits.index, length: digits[0].length };
@@ -265,6 +294,10 @@ const TO = new RegExp(
 const VISIT =
   /(?:^| )(?:visit date|date of visit|date of (?:service|surgery|(?:the |your )?procedure)|(?:surgery|procedure|service) date|order date|encounter date|appointment date|date|fecha|fecha de la visita|fecha de la consulta|fecha de la orden|fecha de(?: la| el|l)? (?:cirugia|procedimiento|atencion))$/;
 
+/** A date that is none of the visit's. */
+const OTHER_DATE =
+  /\b(?:birth|born|dob|print(?:ed)?|sign(?:ed)?|issued?|generated|faxed|next|follow|due|refill|nacimiento|impresion|impreso|emision|firma|proxima)\b/;
+
 /**
  * The days the paper's stay ran, read from its `visit` part: where it says the person arrived and left, or the
  * one day of a visit. A day that reads two ways is taken as none.
@@ -276,11 +309,13 @@ export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = fal
     if (part.kind !== "visit") continue;
     for (const { text } of part.text.lines) {
       // "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM": each label with what follows it.
-      const labels = [...text.matchAll(/([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
+      const labels = [...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
       labels.forEach((label, i) => {
         const said = foldHead(label[1]!);
+        if (OTHER_DATE.test(said)) return;
         const value = text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length);
-        const { day, doubt } = paperMoment(value, { foreign });
+        const { day, doubt, time } = paperMoment(value, { foreign });
+        if (time && FROM.test(said)) stay.came ??= time;
         if (!day || doubt) return;
         if (FROM.test(said)) stay.from ??= day;
         else if (TO.test(said)) stay.to ??= day;
@@ -288,7 +323,7 @@ export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = fal
       });
     }
   }
-  if (!stay.from && !stay.to && visit) return { from: visit, to: visit };
+  if (!stay.from && !stay.to && visit) return { ...stay, from: visit, to: visit };
   return stay;
 }
 

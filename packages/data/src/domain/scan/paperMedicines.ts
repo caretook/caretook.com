@@ -14,11 +14,11 @@ import { pageRows } from "./pageRows";
 import { isAbout } from "./paperParts";
 import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTables";
 import {
-  ASIDE_HEAD,
   mayTurn,
   LAB_HEAD,
   NO_DOSE,
   onlyGiven,
+  saysAside,
   ORDER_SAYS,
   ORDER_STATE,
   saysGiven,
@@ -764,6 +764,7 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     const said = row.reading.values.said ?? "";
     const own = !part.said && ["new", "continue", "change"].includes(said);
     const says = part.said && saysToTake(part.heading) ? 2 : saysHome(part.heading);
+    if (part.loose) return true;
     if (!own && (!says || (says === 1 && fromNow && !part.said))) return true;
     if (stopsAny) return true;
     if (leavesNumbers(row, tables)) return true;
@@ -978,7 +979,7 @@ function wordsOf(parts: readonly PaperPart[]) {
 type Mention = { name: string; key: string; from: number; to: number };
 
 /** Each listed medicine a text names, with where its name stands. */
-function mentionsIn(text: string, lists: PaperLists): Mention[] {
+export function mentionsIn(text: string, lists: PaperLists): Mention[] {
   const words = [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu)];
   const found: Mention[] = [];
   for (let i = 0; i < words.length; i++) {
@@ -1224,6 +1225,49 @@ const notGiven = (folded: string) =>
 const amountIn = (text: string) => {
   const all = [...text.matchAll(new RegExp(STRENGTH, "giu"))].map(([one]) => one.replace(/\s+/g, " ").trim());
   return all.find((one) => !one.endsWith("%")) ?? all[0];
+};
+/** Every amount a text prints, as many as differ: of several nobody can tell which was given. */
+const amountsIn = (text: string) => [
+  ...new Set(
+    [...text.matchAll(new RegExp(STRENGTH, "giu"))]
+      .map(([one]) => tight(one))
+      .filter((one) => !one.endsWith("%")),
+  ),
+];
+const SALTS = `sodium potassium chloride hydrochloride hcl sulfate sulphate tartrate succinate phosphate acetate maleate mesylate besylate
+  insulina solucion solution citrate gluconate carbonate magnesium calcium bromide fumarate sodica sodico clorhidrato sulfato`;
+/** The words of a text that are the record's medicine: the listed name's, each other name of it, and its salts. */
+const nameWords = (text: string, record: GivenRecord, lists: PaperLists) => {
+  if (!record.name) return record.nameRead;
+  const key = medicineKey(record.name, lists.genericOf);
+  const said = mentionsIn(text, lists).filter((one) => one.key === key);
+  const near = text.split(/\s+/).filter((word) => nameIn(word, lists) === record.name);
+  return `${record.name} ${near.join(" ")} ${said.map(({ from, to }) => text.slice(from, to)).join(" ")} ${SALTS}`;
+};
+type GivenCell = { text: string; at: PageColumn<GivenKind> | null | undefined };
+/** A column with a cell every dose given has: when, how much, or that it was. */
+const needed = (at: GivenCell["at"]) =>
+  !!at &&
+  at.kind !== "last" &&
+  (at.kind === "time" || at.kind === "amount" || GIVEN_HEAD.test(foldHead(at.head)));
+/** Whether a row's columns tell two amounts, or two times of one giving (when it was due and when given). */
+const unlikeCells = (columns: readonly PageColumn<GivenKind>[], cells: readonly GivenCell[]) => {
+  const amounts = columns.filter(
+    ({ kind, head }) => kind === "amount" || (/\b(?:dose|dosis)\b/.test(foldHead(head)) && !kind),
+  );
+  const timed = cells.filter(
+    ({ at, text }) =>
+      at &&
+      at.kind !== "next" &&
+      at.kind !== "end" &&
+      at.kind !== "day" &&
+      at.kind !== "name" &&
+      !OTHER_TIME.test(foldHead(at.head)) &&
+      paperMoments(text, { bare: at.kind === "time" }).some(({ time }) => time),
+  );
+  const ends = timed.every(({ at }) => at!.kind === "first" || at!.kind === "last");
+  const named = cells.find(({ at }) => at?.kind === "name");
+  return amounts.length > 1 || (timed.length > 1 && !ends) || (!!named && amountsIn(named.text).length > 1);
 };
 const NEXT_START = /^(?:next dose|next due|due next|proxima dosis|siguiente dosis)\b/;
 const NEXT_DUE = /\b(?:next dose|next due|due next|proxima dosis|siguiente dosis)\b/;
@@ -1502,7 +1546,9 @@ export function givenMedicines(
     const today = stay?.from && stay.from === stay.to && ONE_DAY.test(foldHead(part.heading));
     const onDay = (moments: PaperMoment[]) =>
       moments.map((moment) =>
-        today && moment.time && !moment.day ? { ...moment, day: stay.from! } : moment,
+        today && moment.time && !moment.day && !(stay.came && moment.time < stay.came)
+          ? { ...moment, day: stay.from! }
+          : moment,
       );
     const said = saysGiven(part.heading);
     const elsewhere = saysNotThere(part.heading);
@@ -1580,12 +1626,16 @@ export function givenMedicines(
           ({ text, at }) =>
             !text ||
             (at && at.kind === "next") ||
-            (at && !at.kind && ASIDE_HEAD.test(at.head)) ||
+            (at && saysAside(at.head, text)) ||
             (said && at && ORDER_STATE.test(foldHead(at.head)) && ORDER_SAYS.test(foldHead(text))) ||
             notGiven(foldHead(text)) ||
-            onlyGiven(withoutLater(text), `${record.nameRead} ${named?.text ?? ""} ${record.name ?? ""}`),
+            onlyGiven(withoutLater(text), nameWords(text, record, lists)),
         );
-        if (!plainly) record.loose = true;
+        // A column the row leaves blank: "Given" with nothing under it is no giving.
+        const blank =
+          !!named &&
+          columns.some((column) => needed(column) && !cells.some(({ at, text }) => at === column && text));
+        if (!plainly || blank || unlikeCells(columns, cells)) record.loose = true;
         // A row that prints no amount where others of its medicine do has none that anybody said.
         if (named && !much && record.source.length && record.amount && !amountIn(named.text))
           record.loose = true;
@@ -1650,7 +1700,9 @@ export function givenMedicines(
       if (said || wasGiven(text)) record.told = true;
       if (elsewhere || mixed || !(said || wasGiven(text))) record.loose = true;
       const dose = withoutLater(text);
-      if (!onlyGiven(dose, `${record.nameRead.split(/\s\d/)[0]} ${record.name ?? ""}`)) record.loose = true;
+      if (!onlyGiven(dose, nameWords(dose, record, lists)) || amountsIn(dose).length > 1) record.loose = true;
+      if (/\b(?:started|begun|hung|inici\w+)\b/.test(foldHead(dose)) && paperMoments(dose, given).length > 1)
+        record.loose = true;
       record.source.push(text);
       describe(record, dose);
       if (notGiven(foldHead(text))) record.skipped = true;
@@ -1687,6 +1739,9 @@ export function givenMedicines(
         record[key] = record[key].filter((one) => !ahead(one));
     }
     const moments = [...record.first, ...record.last, ...record.times];
+    // A day outside the stay is another stay's, or a slip.
+    if (stay?.from && stay.to && moments.some(({ day }) => !!day && (day < stay.from! || day > stay.to!)))
+      record.loose = true;
     // Never given: every dose it prints was held or refused.
     if (!moments.length && record.skipped) return [];
     // Nothing says it is a medicine, nor that it was given: a test, a supply, a visit.

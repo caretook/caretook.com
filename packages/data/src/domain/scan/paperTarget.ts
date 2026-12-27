@@ -6,6 +6,7 @@ import type { PaperSaid } from "./paperParts";
 import type { ScanText } from "./scanText";
 import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
+import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
 import { medicationListTarget } from "./medicationListTarget";
@@ -45,8 +46,12 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,
     stay,
     // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
-    rows: [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given].filter(
-      ({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult),
+    rows: gated(
+      [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given].filter(
+        ({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult),
+      ),
+      parts,
+      lists,
     ),
   };
 }

@@ -76,9 +76,16 @@ const OTHERWISE: Record<string, readonly string[]> = {
   HeldEmergency: ["sodium chloride 0.9%"],
   // One giving prints a day and no time: the whole row is in doubt and logs nothing, where the paper's writer
   // wanted the others logged.
-  FreshHojaEgreso: ["Enoxaparin"],
+  // Losartan is for home too, and a note of it there is for a look.
+  FreshHojaEgreso: ["Enoxaparin", "Losartan"],
   // A row with how often and no moment at all is offered for a look, where the paper's writer wanted none.
-  FreshTransferOrders: ["Gabapentin"],
+  FreshTransferOrders: ["Gabapentin", "Acetaminophen"],
+  // Right, and held for a look: a cell says something beside the dose that the gate doesn't know, or an amount
+  // stands in the name's own cell twice over ("0.9% 1,000 mL").
+  FreshGridGoingHome: ["Sodium chloride"],
+  ThirdClinicAfterVisit: ["Cyanocobalamin"],
+  ThirdUrgentCareSpanish: ["Ketorolac"],
+  ThirdSurgeryCenter: ["Acetaminophen", "Celecoxib", "Cefazolin", "Fentanyl"],
   // The third set, 16 of its 33 rows right unseen, then fitted by kind of miss. What is left: a row the paper
   // gives no moment for, and names in Spanish no list spells, offered as printed.
   ThirdRehabDischarge: ["Melatonin"],

@@ -333,7 +333,7 @@ const byWord = (text: string): Known | null => {
 };
 
 /** One row of a page, with the lines it was made of as they came. */
-type Row = { lines: ScanLine[]; text: string; page: number; tall: number; placed?: PageRow };
+type Row = { lines: ScanLine[]; text: string; page: number; tall: number; placed?: PageRow; again?: true };
 
 /** The paper's rows, page by page, in the order each page is read. */
 function rowsOf(text: Pick<ScanText, "lines">): Row[][] {
@@ -368,17 +368,30 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
   const all = pages.map(ends);
   const repeats = (like: string, end: "head" | "foot", page: number) =>
     !!like && all.some((other, at) => at !== page && other[end].includes(like));
+  const isHead = (row: Row) => {
+    const kind = (known(row.text) ?? byWord(row.text))?.kind;
+    return kind === "homeMedicines" || kind === "medicineChanges" || kind === "given";
+  };
   return pages.map((rows, page) =>
-    rows.filter((row, at) => {
+    rows.flatMap((row, at) => {
+      if (!isHead(row)) return drops(row, at, rows, page) ? [] : [row];
       const like = likeness(row.text);
-      const atHead = at < END_ROWS;
-      const atFoot = at >= rows.length - END_ROWS;
-      if ((atHead || atFoot) && PAGE_NUMBER.test(like) && like.includes("#")) return false;
-      // A foot that ends with the page's number is one whatever stands before it.
-      if (atFoot && /(?:page|pagina|pag) # (?:of|de) #$/.test(like)) return false;
-      return !((atHead && repeats(like, "head", page)) || (atFoot && repeats(like, "foot", page)));
+      const again = at < END_ROWS && all.slice(0, page).some(({ head }) => head.includes(like));
+      return [again ? { ...row, again: true as const } : row];
     }),
   );
+  function drops(row: Row, at: number, rows: readonly Row[], page: number): boolean {
+    const like = likeness(row.text);
+    const atHead = at < END_ROWS;
+    const atFoot = at >= rows.length - END_ROWS;
+    // A heading of medicines and a medicine with its dose are the paper's own, on however many pages they stand:
+    // under a dropped "STOP taking", what to stop would read as what to take.
+    if (DOSE.test(row.text)) return false;
+    if ((atHead || atFoot) && PAGE_NUMBER.test(like) && like.includes("#")) return true;
+    // A foot that ends with the page's number is one whatever stands before it.
+    if (atFoot && /(?:page|pagina|pag) # (?:of|de) #$/.test(like)) return true;
+    return (atHead && repeats(like, "head", page)) || (atFoot && repeats(like, "foot", page));
+  }
 }
 
 const isCapitals = (text: string) => {
@@ -590,7 +603,11 @@ export function paperParts(text: ScanText): PaperPart[] {
       (within?.kind === "homeMedicines" || (within?.kind === "medicineChanges" && !!within.said));
     const head = label ? null : found;
     if (head) {
+      // Printed at the top of page after page, it heads this page's part, or is only the paper's own name: the
+      // same part goes on, and one of another part before it is for a look.
+      if (row.again && within?.heading === head.heading && within.kind === head.kind && !head.rest) continue;
       parts.push({
+        ...(row.again && head.said !== "stop" && { loose: true as const }),
         kind: head.kind,
         heading: head.heading,
         ...(head.said && { said: head.said }),

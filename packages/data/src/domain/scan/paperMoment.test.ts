@@ -96,6 +96,7 @@ describe("the days of a stay", () => {
 
   it("reads where the person arrived and left, on one line or two", () => {
     expect(stayOf("Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM")).toEqual({
+      came: "21:47",
       from: "2026-10-03",
       to: "2026-10-04",
     });

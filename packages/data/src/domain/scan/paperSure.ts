@@ -10,13 +10,12 @@ const set = (words: string) => new Set(words.split(/\s+/).filter(Boolean));
 
 /** Words a heading over what to take now may be made of; one more, and nobody knows what it says. */
 const HOME_WORDS = set(
-  `medication medications medicine medicines meds med prescription prescriptions rx drug drugs list lists reconciliation summary schedule plan orders
+  `medication medications medicine medicines meds med prescription prescriptions rx drug drugs list lists reconciliation summary schedule plan
    your my the a an these this that following all other new and or of to for at in on with when how what which is are be
    you should must need needs will can take taking use using home discharge discharged after leave leaving go going get
    start starting begin beginning continue continuing keep same unchanged change changed changes dose doses current
-   active updated daily regular usual instructions today now sent pharmacy pick up from paper visit stay hospital
-   resume prescribed over counter outpatient routine as often go reported by patient january february march april may june july august
-   september october november december
+   active updated daily regular usual instructions today now sent pharmacy pick up from paper visit
+   resume prescribed outpatient routine as often go
    medicamento medicamentos medicina medicinas medicacion receta recetas tratamiento lista plan horario indicaciones
    su sus mi mis el la los las lo un una estos estas este esta siguientes que de del al a en para con y o cuando como debe usted
    tomar tome tomando seguir siga sigue continuar continue empezar empiece comenzar comience iniciar inicie cambiar cambie
@@ -31,7 +30,7 @@ const FROM_NOW =
   /\b(?:discharge|discharged|after|leav\w+|going|to take|should take|take these|alta|egreso|para tomar)\b/;
 
 const allIn = (words: readonly string[], known: ReadonlySet<string>) =>
-  words.every((word) => known.has(word) || /^\d+$/.test(word));
+  words.every((word) => known.has(word));
 
 /**
  * How plainly a heading says that what stands under it is to be taken: 2, from now on ("Discharge medications");
@@ -74,7 +73,8 @@ const GIVEN_SAYS =
   /\b(?:given|gave|got|received|administered|administration|mar|done|did|used|treatments? in|hicimos|administrad[oa]s?|administracion|recibid[oa]s?|recibio|dad[oa]s?|dimos|dieron|aplicad[oa]s?|aplicamos)\b/;
 /** Whether a heading says plainly that what stands under it was given there. */
 export function saysGiven(heading: string): boolean {
-  const folded = foldHead(heading);
+  // "In the last 24 hours" counts; any other number is a year or a day nobody placed.
+  const folded = foldHead(heading).replace(/\b\d{1,2} (?=(?:hours?|hrs?|days?|horas?|dias?)\b)/g, "");
   return GIVEN_SAYS.test(folded) && allIn(folded.split(" "), GIVEN_WORDS);
 }
 /** A heading over doses that are not, or not yet, or not there: whatever its table's columns say. */
@@ -89,11 +89,11 @@ export const saysNotThere = (heading: string) => NOT_THERE.test(foldHead(heading
 const UNIT = new RegExp(`\\d[\\d.,/]*\\s?-?(?:${STRENGTH_UNITS})(?![\\p{L}])(?:/\\S+)?`, "giu");
 /** Words that go with a dose given and say nothing against it. */
 const DOSE_WORDS = set(
-  `given administered done complete completed yes gave received at on the a an of and in by via with over once dose doses
-   first last total final started time date am pm a m p noon midnight h hr hrs hour hours min mins minute minutes
+  `given administered yes gave received at on the a an of and in by via with over once dose doses
+   first last started time date am pm noon midnight h hr hrs hour hours min mins minute minutes
    iv im po sc sq subq subcut subcutaneous subcutaneously intravenous intravenously intramuscular oral orally mouth
    topical inhaled nebulized nebulizer sublingual rectal under skin tongue into vein muscle arm left right push bolus infusion drip
-   injection tablet tablets tab tabs capsule capsules cap caps solution suspension syrup patch cream ointment drops spray
+   injection tablet tab capsule capsules cap caps solution suspension syrup patch cream ointment drops spray
    ec er xr sr dr ir extended release delayed mix premix bag vial each every daily nightly twice three four times day bid tid qid
    prn needed as q bedtime units unit you were deltoid thigh abdomen for para pain dolor nausea nauseas fever fiebre
    monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun
@@ -106,6 +106,15 @@ const DOSE_WORDS = set(
    vo unica unico tarde manana mediodia
    lunes martes miercoles jueves viernes sabado domingo unidad unidades noche diario diaria`,
 );
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*\\.?";
+const PRINTED_DAY = new RegExp(
+  `\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b|(?<![\\d/.-])\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?(?![\\d/])|\\b\\d{1,2}\\.\\d{1,2}\\.\\d{2,4}\\b|\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b|\\b\\d{1,2}\\s+(?:de\\s+)?${MONTH}(?:,?\\s+(?:del?\\s+)?\\d{4})?\\b`,
+  "giu",
+);
+const HOW_OFTEN =
+  /\b(?:(?:every|cada|q)\s*\d{1,2}(?:\s*(?:to|-|a)\s*\d{1,2})?\s*(?:h|hrs?|hours?|horas?|days?|dias?|d[ií]as?)|\d\s*(?:times|x|veces)\s*(?:a|per|al)?\s*(?:day|daily|d[ií]a))\b/giu;
+const PRINTED_TIME =
+  /\b\d{1,2}[:.h]\d{2}(?::\d{2})?(?:\s*[ap]\.?\s?m\b\.?|\s*[ap]\b)?|\b\d{1,2}\s*[ap]\.?\s?m\b\.?|\b(?:[01]\d|2[0-3])[0-5]\d\b(?:\s?h(?:rs?)?\b)?/giu;
 /** Who gave it, by name and calling: "by T. Mockridge, MA". */
 const BY_NAME =
   /\b(?:by|por)\s+(?:\p{Lu}[\p{L}.'’-]*\s+){0,2}\p{Lu}[\p{L}.'’-]*,\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT)\b/gu;
@@ -114,20 +123,67 @@ const BY_NAME =
  * route, its moments, or that it was given. "Missed", "(0900)" and "2100 H" say something else.
  */
 export function onlyGiven(text: string, own: string = ""): boolean {
-  if (/\(\s*\d{3,4}\s*\)|\d\s*[*†‡?]|\d\s+H\b/u.test(text)) return false;
   // From one moment to another: what was given between them, and at the end of it, isn't said.
   if (/\bdel?\b.*\d.*\bal\b.*\d/iu.test(text)) return false;
+  if (/\d\s+[HAPMR]\b(?!\.?\s?m\b)/u.test(text.replace(/\d{1,2}:\d{2}\s*[AP]\b/g, " "))) return false;
+  const bare = text
+    .replace(UNIT, " \uE001 ")
+    .replace(BY_NAME, " ")
+    .replace(HOW_OFTEN, " ")
+    .replace(PRINTED_DAY, " \uE002 ")
+    .replace(PRINTED_TIME, " \uE002 ");
+  // A mark, a bracket round a moment, a dash from one to the next, or a number nobody placed.
+  if (/\uE002[\s\uE002]*[-–—~][\s\uE002]*\uE002|[([]\s*\uE002[\s\uE002]*[)\]]/u.test(bare)) return false;
+  if (/[^\p{L}\p{N}\s\uE001\uE002.,;:()/'’&+%-]/u.test(bare)) return false;
+  if (/^[\s\p{P}]*$/u.test(bare) && bare.trim()) return false;
   const mine = new Set(foldHead(own).split(" "));
-  const words = foldHead(text.replace(UNIT, " ").replace(BY_NAME, " ")).split(" ").filter(Boolean);
-  return words.every((word) => {
-    const letters = word.replace(/^\d+|\d+$/g, "");
-    return !letters || mine.has(word) || DOSE_WORDS.has(letters);
-  });
+  return foldHead(bare.replace(/[\uE001\uE002]/g, " "))
+    .split(" ")
+    .filter(Boolean)
+    .every((word) => mine.has(word) || DOSE_WORDS.has(word));
 }
 
-/** Columns whose cells say nothing of whether a dose was given: who gave it, where, what for. */
-export const ASIDE_HEAD =
-  /^(?:(?:given |administered |documented |ordered |entered )?by|nurse|rn|initials|staff|provider|prescriber|site|location|indication|for|used for|what (?:it s|its) for|why given|lot(?: number)?|enfermer[oa]|iniciales|sitio|para que|indicacion|dosis totales|(?:total|number of|no of)? ?doses|treatment|tratamiento|unit|room|order date|documented|charted|recorded)$/;
+const WHY = set(
+  `pain fever nausea vomiting infection pneumonia uti sepsis cellulitis blood pressure high low potassium sugar heart failure
+   edema swelling cough allergy allergic reaction itching anxiety sleep clot clots prevention dvt prophylaxis constipation reflux
+   heartburn diabetes seizure seizures fluid fluids dehydration anemia asthma copd wheezing breathing afib rate control and
+   severe mild moderate breakthrough postop surgical headache dolor fiebre nauseas infeccion neumonia presion alta alergia`,
+);
+/**
+ * Columns that say nothing of whether a dose was given, each with what its cells may say: a person's name or
+ * letters (never one letter, a code, nor in brackets), what it was for, a room there, how many doses in all.
+ */
+const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
+  [
+    /^(?:(?:given |administered |documented |entered )?by|nurse|rn|initials|staff|provider|prescriber|enfermer[oa]|iniciales)$/,
+    (cell) =>
+      /^(?:RN\s+)?(?:\p{Lu}{2,3}|(?:\p{Lu}\.?\s*)?\p{Lu}[\p{Ll}'’-]+(?:\s\p{Lu}[\p{Ll}'’-]+)?)(?:,?\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT))?$/u.test(
+        cell,
+      ) &&
+      !/^(?:NPO|REF|NG|DC|HLD|N\/?A|PTA|Held|Missed|Refused|Home|Patient|Self|Wife|Husband|Family)$/i.test(
+        cell,
+      ),
+  ],
+  [
+    /^(?:indication|for|used for|what (?:it s|its) for|why given|reason|para que|indicacion)$/,
+    (cell) =>
+      foldHead(cell)
+        .split(" ")
+        .every((word) => !word || WHY.has(word)),
+  ],
+  [
+    /^(?:site|location|unit|room|sitio)$/,
+    (cell) =>
+      /^(?:(?:room|rm|bed|unit|floor|tower|icu|ed|er|or|pacu|[nsew]|\d+|(?:left|right|l|r) (?:arm|hand|thigh|abdomen|deltoid|forearm)|abdomen)\s*){1,3}$/i.test(
+        cell,
+      ),
+  ],
+  [/^(?:dosis totales|(?:total|number of|no of) ?doses|doses)$/, (cell) => /^[1-9]\d?$/.test(cell)],
+  [/^lot(?: number)?$/, (cell) => /^[A-Z]{0,3}\d{3,}[A-Z]?$/.test(cell)],
+];
+/** Whether a cell under a column that isn't the dose's own says only what such a column may. */
+export const saysAside = (head: string, cell: string) =>
+  ASIDES.some(([heads, allows]) => heads.test(foldHead(head)) && allows(cell.trim()));
 
 /** A column of what became of the order, and what it may say of a medicine whose doses are printed as given. */
 export const ORDER_STATE = /^(?:order )?(?:status|action)$/;
@@ -135,7 +191,7 @@ export const ORDER_SAYS = /^(?:continued?|stopped|completed?)$/;
 
 /** A cell or a line that says no dose was given then, in the words a record of doses uses. */
 export const NO_DOSE =
-  /\b(?:missed|skipped|npo|nil by mouth|asleep|sleeping|unavailable|off unit|not (?:done|available|charted|taken|on unit)|unable|cancel(?:l?ed)?|overdue|pending|scheduled|due|to be given|not yet|vomited|spit out|no iv access|pendiente|programad[oa]|ausente|dormid[oa]|cancelad[oa]|atrasad[oa]|perdid[oa]|no (?:dad[oa]|disponible|realizad[oa])|en ayunas)\b|^0(?: (?:units?|mg|ml|unidades))?$/;
+  /\b(?:missed|skipped|npo|nil by mouth|asleep|sleeping|unavailable|off unit|not (?:done|available|charted|taken|on unit)|unable|cancel(?:l?ed)?|overdue|pending|scheduled|due|to be given|not yet|vomited|spit out|no iv access|pendiente|programad[oa]|ausente|dormid[oa]|cancelad[oa]|atrasad[oa]|perdid[oa]|no (?:dad[oa]|disponible|realizad[oa])|en ayunas)\b|^0(?: 0+)?(?: (?:units?|mg|mcg|g|ml|unidades))?$|\b0 of \d/;
 
 /**
  * A line of one giving without what it says of a later one, or of something else with a time of its own
