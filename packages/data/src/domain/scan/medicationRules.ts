@@ -91,7 +91,7 @@ const rulesOf = (W: ScanWords) => {
   /** A verb with its dose after other words: a camera ran two rows together, or read something before them. */
   const VERB_WITHIN = new RegExp(`\\b${any(W.verbs)}\\s+(?:\\d|${any(W.doseCounts)})\\b`, "i");
   /** "USE BY 12/2027", "TAKE 1 HOUR BEFORE MEALS": a verb, but no dose. */
-  const NOT_A_DOSE = new RegExp(`^\\W*\\w+\\s+${any(W.useBy)}\\b\\W*\\d`, "i");
+  const NOT_A_DOSE = new RegExp(`^\\W*\\w+\\s+${any(W.useBy)}\\b\\W*(?:\\d|$)`, "i");
   /** How much or how often: what a sticker's "TAKE WITH FOOD" lacks. */
   const SAYS_DOSE = new RegExp(
     `\\b(?:\\d+(?:\\.\\d+)?|${any(W.doseCounts)})\\b(?!\\s*${any(W.clockSpans)}\\b)|\\b${any(W.often)}\\b`,
@@ -129,6 +129,9 @@ const rulesOf = (W: ScanWords) => {
   /** A phone's number with its area code. */
   const PHONE_WHOLE = /^(?:1-)?\d{3}-\d{3}-\d{4}$/;
   const PHONE_ONLY = /^(?:1-)?(?:\d{3}-)?\d{3}-\d{4}$/;
+  /** A number whose zeros were read as the letter O ("3O", "1OO"), in digits, letter for letter. */
+  const zeroed = (text: string) =>
+    text.replace(/(?<![\p{L}\d])\d[\do]*(?![\p{L}\d])/giu, (number) => number.replace(/o/gi, "0"));
   const REFILL_WORD = any(W.refill);
   // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
   // "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
@@ -143,8 +146,38 @@ const rulesOf = (W: ScanWords) => {
     `(?<![\\d/-])\\b(\\d{1,2}|${any(W.refillNoneBefore)}|${O_BEFORE})\\s+(?:${any(W.refillMore)}\\s+)?${REFILL_WORD}\\b`,
     "i",
   );
+  /** A quantity's heading with its number, and a number of things or of time ("30 TABLETS", "24 HOURS"). */
+  const NOT_REFILLS = new RegExp(
+    `\\b${any(W.quantity)}\\b(?:\\s+${any(W.quantityDone)})?[\\s.:#]*(?:\\d[\\d.,/]*[a-z]*)?|` +
+      `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.howLongSpans)})\\b`,
+    "gi",
+  );
+  /**
+   * A row as its refills are read: what its quantity says put out, letter for letter, so that a number is only ever
+   * its own label's ("2 REFILLS QTY: 30"), and a zero in a number read as the letter O.
+   */
+  const ofRefills = (line: string) => zeroed(line).replace(NOT_REFILLS, (other) => "|".repeat(other.length));
+  /** What is left now, beside what was allowed ("REFILLS: 5 REMAINING: 2"). */
+  const REFILLS_LEFT = new RegExp(
+    `\\b${REFILL_WORD}\\b.*?\\b${any(W.refillLeft)}\\b\\W{0,3}(\\d{1,2})(?![\\d/-])`,
+    "i",
+  );
+  const SAYS_LEFT = new RegExp(`\\b${any(W.refillLeft)}\\b`, "i");
+  /** Where a row says its count of refills. "No" right before the word is the count, whatever follows it. */
+  const refillsMatch = (line: string) => {
+    const text = ofRefills(line);
+    const before = REFILLS_BEFORE.exec(text);
+    if (before && !/^\d/.test(before[1]!)) return before;
+    return (W.refillLeft.length ? REFILLS_LEFT.exec(text) : null) ?? REFILLS_AFTER.exec(text) ?? before;
+  };
   /** The count a row says of refills, as printed. */
-  const refillsSaid = (line: string) => (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
+  const refillsSaid = (line: string) => refillsMatch(line)?.[1];
+  /** Whether one row says two counts that differ: what was allowed, and what is left. */
+  const refillsTwice = (line: string) => {
+    const text = ofRefills(line);
+    const [left, first] = [refillsSaid(line), REFILLS_AFTER.exec(text)?.[1]];
+    return !!left && !!first && /^\d/.test(left) && /^\d/.test(first) && Number(left) !== Number(first);
+  };
   const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
 
   const DATE = new RegExp(
@@ -615,7 +648,10 @@ const rulesOf = (W: ScanWords) => {
 
   /** Where another field's words start in a line, or -1: a camera ran two rows together. */
   const otherStarts = (text: string) => {
-    const found = [OTHER_LINE, PHONE, HAS_DATE].flatMap((pattern) => pattern.exec(unheld(text))?.index ?? []);
+    // "NO REFILLS", "2 REFILLS": the count before the word is the refills', no word of theirs.
+    const found = [OTHER_LINE, PHONE, HAS_DATE, REFILLS_BEFORE].flatMap(
+      (pattern) => pattern.exec(unheld(text))?.index ?? [],
+    );
     return found.length ? Math.min(...found) : -1;
   };
 
@@ -1042,7 +1078,7 @@ const rulesOf = (W: ScanWords) => {
   const rxShaped = (value: string | undefined) => (value && !PHONE_ONLY.test(value) ? value : undefined);
   /** Each value beside a word, or alone under it (`underAt`) in the shape `fits`; with the rows it was read from. */
   const besideRows = (lines: readonly (string | Row)[], pattern: RegExp, fits: RegExp = NUMBER_ALONE) => {
-    const rows = lines.map(rowOf);
+    const rows = lines.map(rowOf).map((row) => (pattern === RX ? row : { ...row, text: zeroed(row.text) }));
     return rows.map(({ text }, i) => {
       const match = pattern.exec(text);
       if (!match) return;
@@ -1070,21 +1106,12 @@ const rulesOf = (W: ScanWords) => {
     );
   };
 
-  /**
-   * The count of refills each row says itself. Over a count that stands alone, "QTY: 2 REFILLS:" says none: its
-   * number is the quantity's, and the refills' is the one under it.
-   */
-  const refillsInRow = (rows: readonly Row[]) => {
-    const under = beside(rows, REFILLS_ALONE, REFILLS_SHAPE);
-    return rows.map(({ text }, i) => {
-      const quantity = under[i] ? QUANTITY.exec(text) : null;
-      const before = quantity?.[1] && !REFILLS_AFTER.test(text) ? REFILLS_BEFORE.exec(text) : null;
-      if (quantity && before && before.index === quantity.index + quantity[0].lastIndexOf(quantity[1]!))
-        return;
+  /** The count of refills each row says itself. */
+  const refillsInRow = (rows: readonly Row[]) =>
+    rows.map(({ text }) => {
       const count = refillsSaid(text);
       return count && (/^\d/.test(count) ? String(Number(count)) : "0");
     });
-  };
   const refillsIn = (lines: readonly (string | Row)[]) => {
     const alone = beside(lines, REFILLS_ALONE, REFILLS_SHAPE);
     return refillsInRow(lines.map(rowOf)).map((count, i) => count ?? alone[i]);
@@ -1129,19 +1156,32 @@ const rulesOf = (W: ScanWords) => {
     );
   };
 
-  /** A row with its own count of this field standing, and the same number anywhere else in it (another field's) put out. */
-  const ownCount = (key: "quantity" | "refillsLeft", text: string) => {
-    const after = REFILLS_AFTER.exec(text);
+  /** Where a row's own count of this field stands, and the count. */
+  const countAt = (key: "quantity" | "refillsLeft", text: string) => {
     const match =
       key === "quantity"
-        ? [QUANTITY, QUANTITY_OF].map((pattern) => pattern.exec(text)).find((found) => found?.[1])
-        : // "2 REFILLS QTY: 2": the number after the word is the quantity's.
-          after && !QUANTITY.test(after[0])
-          ? after
-          : REFILLS_BEFORE.exec(text);
+        ? [QUANTITY, QUANTITY_OF].map((pattern) => pattern.exec(zeroed(text))).find((found) => found?.[1])
+        : refillsMatch(text);
     const count = match?.[1];
-    if (!match || !count || !/^\d+$/.test(count)) return text;
-    const own = match.index + match[0].lastIndexOf(count);
+    if (!match || !count || !/^\d+$/.test(count)) return null;
+    return { count, at: match.index + match[0].lastIndexOf(count) };
+  };
+  /** What may stand against a count's number: what is counted, or a measure. */
+  const COUNTS_OF = new RegExp(`^(?:x|ml|g|gm|oz|${any(W.countedAlone)}|${any(W.shortCount)})$`, "i");
+  /** Whether a count was printed with a letter in it ("3O", "3B"), or in two parts ("3 0"): it may be another. */
+  const isOdd = (key: "quantity" | "refillsLeft", text: string) => {
+    const at = countAt(key, text)?.at ?? (/^\s*\d/.test(text) ? text.search(/\d/) : -1);
+    if (at < 0) return false;
+    const printed = text.slice(at);
+    const letters = (/^\d[\p{L}\d]*/u.exec(printed)?.[0] ?? "").replace(/^\d+/, "");
+    return (!!letters && !COUNTS_OF.test(letters) && !formOf(letters)) || /^\d \d\W*$/.test(printed);
+  };
+
+  /** A row with its own count of this field standing, and the same number anywhere else in it (another field's) put out. */
+  const ownCount = (key: "quantity" | "refillsLeft", text: string) => {
+    const said = countAt(key, text);
+    if (!said) return text;
+    const { count, at: own } = said;
     // A letter in its place: how many words the row holds, and which end each stands at, stay as printed.
     return text.replace(/(?<![\p{L}\d.,/-])\d+(?![\p{L}\d/-]|[.,]\d)/gu, (number, at: number) =>
       at !== own && Number(number) === Number(count) ? "x" : number,
@@ -1162,17 +1202,28 @@ const rulesOf = (W: ScanWords) => {
     return at.toISOString().slice(0, 10);
   };
 
+  /**
+   * What names a date alone on its row: the headings it stands under (`underAt`), as in a table's columns, else the
+   * row before it.
+   */
+  const headingOf = (rows: readonly Row[], i: number) => {
+    const over = rows.flatMap((row, k) =>
+      k !== i && /\p{L}/u.test(row.text) && underAt(rows, k) === i ? [row.text] : [],
+    );
+    return over.length ? over.join(" ") : (rows[i - 1]?.text ?? "");
+  };
   /** The dates named as the fill date, none after `today`: that one is another date misnamed. */
-  const fillDateIn = (lines: readonly string[], today: string) => {
+  const fillDateIn = (lines: readonly (string | Row)[], today: string) => {
     const found: string[] = [];
     const rows: number[] = [];
-    lines.forEach((line, i) => {
+    const placed = lines.map(rowOf);
+    placed.forEach(({ text: line }, i) => {
       let from = 0;
       for (const match of line.matchAll(DATE)) {
         // The words between the last date and this one name it; a date alone is named by the line above.
         const before = line.slice(from, match.index);
         from = match.index + match[0].length;
-        const said = /\p{L}/u.test(before) ? before : (lines[i - 1] ?? "");
+        const said = /\p{L}/u.test(before) ? before : headingOf(placed, i);
         if (!FILLED.test(said) || NOT_FILLED.test(said) || (said !== before && HAS_DATE.test(said))) continue;
         const day = printedDay(match[0]);
         if (day && day <= today) {
@@ -1189,14 +1240,23 @@ const rulesOf = (W: ScanWords) => {
     `\\b\\d{1,2}\\s+${any(W.refillSpelled)}\\b(?=\\s+\\d)|\\b${any(W.refillSpelled)}\\s*:?\\s*\\d{1,2}\\b(?=\\s+\\d)`,
     "i",
   );
-  /** Fill first: with no date named as the fill date, the first that isn't named as another, and isn't to come. */
-  const anyDateIn = (lines: readonly string[], today: string) => {
-    for (const line of lines) {
+  /** How old a date no word names may be and still be when a bottle was filled: older ones are births and the like. */
+  const OLDEST_YEARS = 2;
+  /**
+   * Fill first: with no date named as the fill date, the first that isn't named as another, on its row or over it,
+   * isn't to come and isn't old. A guess, and marked as one.
+   */
+  const anyDateIn = (lines: readonly (string | Row)[], today: string) => {
+    const rows = lines.map(rowOf);
+    const oldest = `${Number(today.slice(0, 4)) - OLDEST_YEARS}${today.slice(4)}`;
+    for (const [i, { text }] of rows.entries()) {
       // A count of refills right before the date names no other date ("2 refills 8-18-26").
-      if (NOT_FILLED.test(line.replace(REFILL_COUNT, ""))) continue;
-      for (const match of line.matchAll(DATE)) {
+      // A row that has its own value already ("REFILLS: 2") heads nothing.
+      const named = /\p{L}/u.test(text) ? text : headingOf(rows, i).replace(/^.*\d\W*$/, "");
+      if (NOT_FILLED.test(named.replace(REFILL_COUNT, ""))) continue;
+      for (const match of text.matchAll(DATE)) {
         const day = printedDay(match[0]);
-        if (day && day <= today) return match[0];
+        if (day && day <= today && day >= oldest) return match[0];
       }
     }
   };
@@ -1906,7 +1966,7 @@ const rulesOf = (W: ScanWords) => {
             ),
         ),
       lastFilledOn: (value) => {
-        const dates = fillDateIn(rest, today);
+        const dates = fillDateIn(restRows, today);
         return first(
           () => dates.found.flatMap((found, i) => (found === value ? [dates.rows[i]!] : [])),
           () =>
@@ -2074,6 +2134,14 @@ const rulesOf = (W: ScanWords) => {
     const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
     const forms = drugLines.map(formIn);
     const quantities = beside(restLines, QUANTITY, COUNT_ALONE).map(countShaped);
+    /** Whether every row that gives this count has it in a doubtful print (`isOdd`). */
+    const oddly = (key: "quantity" | "refillsLeft", value: string) => {
+      const rows = countWays(key, restLines, value).find((some) => some.length) ?? [];
+      const said = rows.filter((i) => countAt(key, rest[i]!) !== null || /^\s*\d/.test(rest[i]!));
+      return said.length > 0 && said.every((i) => isOdd(key, rest[i]!));
+    };
+    const unlessOdd = (key: "quantity" | "refillsLeft", answer: Answer): Answer =>
+      answer.value && oddly(key, answer.value) ? { unsure: true } : answer;
     const careful: Record<LabelField, Answer> = {
       name,
       nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
@@ -2092,10 +2160,14 @@ const rulesOf = (W: ScanWords) => {
           },
       directions: directions.answer,
       // A comma in it is a thousand's or a decimal's, by the country: never ticked.
-      quantity: quantities.some((value) => value?.includes(",")) ? { unsure: true } : uncut(quantities),
-      refillsLeft: uncut(refillsIn(restLines)),
+      quantity: quantities.some((value) => value?.includes(","))
+        ? { unsure: true }
+        : unlessOdd("quantity", uncut(quantities)),
+      refillsLeft: rest.some(refillsTwice)
+        ? { unsure: true }
+        : unlessOdd("refillsLeft", uncut(refillsIn(restLines))),
       rxNumber: uncut(beside(restLines, RX, RX_ALONE).map(rxShaped)),
-      lastFilledOn: unlessTorn((some) => fillDateIn(some, today).answer),
+      lastFilledOn: unlessTorn(() => fillDateIn(restLines, today).answer),
       prescriberName: unlessTorn(prescriberIn),
       pharmacyName: unlessTorn(pharmacyIn),
     };
@@ -2117,7 +2189,8 @@ const rulesOf = (W: ScanWords) => {
         undefined,
       )?.[0];
     };
-    const fillDates = fillDateIn(rest, today);
+    const fillDates = fillDateIn(restLines, today);
+    const refills = refillsIn(restLines);
     // The strength on the name's row first, then one on a row that says only a medicine, then any other; within
     // each, the row seen longest. Never one from a place's row.
     const heldFor = (text: string) =>
@@ -2243,14 +2316,6 @@ const rulesOf = (W: ScanWords) => {
       .map(strengthIn)
       .flatMap((found) => (found && found !== "open" ? [found.text] : []));
     const namedDate = longest(fillDates.found, fillDates.rows);
-    // The dates no word names as another's, none to come: one alone is the fill date, of several it asks which.
-    const unnamedDays = new Set(
-      rest
-        // A count of refills names no other date: its row's date is one of them, as `anyDateIn` takes it.
-        .filter((line) => !NOT_FILLED.test(line.replace(REFILL_COUNT, "")))
-        .flatMap((line) => [...line.matchAll(DATE)].map((match) => printedDay(match[0])))
-        .filter((day) => day && day <= today),
-    );
     // Read whole off the label, not taken from a name a letter or two off.
     const wholeNames = new Set([
       ...names.known,
@@ -2363,12 +2428,15 @@ const rulesOf = (W: ScanWords) => {
         wholeCount(longest(quantities)) ??
         longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])) ??
         longest(rest.map(countSigned)),
-      refillsLeft: longest(refillsIn(restLines)),
+      // What a row says is left, before what was allowed.
+      refillsLeft:
+        longest(refills.map((count, i) => (SAYS_LEFT.test(rest[i]!) ? count : undefined))) ??
+        longest(refills),
       rxNumber:
         longest(rxNumbers(restLines)) ??
         longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
         longest(rest.map((line) => NUMBERED.exec(line)?.[1])),
-      lastFilledOn: namedDate ?? anyDateIn(rest, today),
+      lastFilledOn: namedDate ?? anyDateIn(restLines, today),
       prescriberName:
         longest(prescribersIn(rest)) ?? longest(rest.map((line) => shortPrescribers([line])[0])),
       pharmacyName:
@@ -2485,13 +2553,20 @@ const rulesOf = (W: ScanWords) => {
           (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
         // A strength from a row that is neither the name's nor a medicine's own may be another number.
         (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
-        // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
-        // comma, a date no word names, and one a label in Spanish may say day first.
+        // What is guessed is marked (B-3673): a name a letter off, a count the label says twice, with a comma or
+        // with a letter in it, a date no word names, and one a label in Spanish may say day first.
         (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
         (key === "name" && !!value && (stateRelease(value) || looseRelease(value))) ||
         (key === "quantity" &&
           !!value &&
-          (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
+          (quantities.some((one) => one?.includes(",")) ||
+            new Set(quantities.filter(Boolean)).size > 1 ||
+            oddly("quantity", value))) ||
+        (key === "refillsLeft" &&
+          !!value &&
+          (new Set(refills.filter(Boolean)).size > 1 ||
+            rest.some(refillsTwice) ||
+            oddly("refillsLeft", value))) ||
         // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
         // With its address or phone on the row under it, it is the label's shop (B-3721).
         (key === "pharmacyName" && !!value && !PHARMACY.test(value) && !placeUnder(value)) ||
@@ -2502,7 +2577,7 @@ const rulesOf = (W: ScanWords) => {
         (key === "pharmacyName" && !!value && fillFirst && namesNoOne(value)) ||
         (key === "lastFilledOn" &&
           !!value &&
-          ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||
+          ((!careful.lastFilledOn.value && !namedDate) ||
             (EITHER_WAY.test(value) && rest.some((line) => DAY_FIRST_LABEL.test(line)))));
       const cut =
         key === "directions" &&

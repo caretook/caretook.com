@@ -1136,24 +1136,138 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("NITROGLYCERIN 0.4 MG/HR PATCH").strength).toBe("0.4 mg/hr");
   });
 
-  it("is sure of the label's only date, not to come, as its fill date; of one among several it still asks", () => {
-    const one = target({}, true).read({
-      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026"),
-      barcodes: [],
+  it("fills a date no word names, and always asks about it; one named as another, or an old one, never", () => {
+    const filledOn = (...rows: string[]) => {
+      const { values, doubt } = target({}, true).read({
+        lines: linesOf("LISINOPRIL 10 MG TABLET", ...rows),
+        barcodes: [],
+      });
+      return [values.lastFilledOn, !!doubt?.includes("lastFilledOn")];
+    };
+    expect(filledOn("01/13/2026")).toEqual(["01/13/2026", true]);
+    expect(filledOn("01/13/2026", "11/02/2025")).toEqual(["01/13/2026", true]);
+    expect(filledOn("01/13/2026", "DISCARD AFTER 12/13/2026")).toEqual(["01/13/2026", true]);
+    expect(filledOn("DATE FILLED 01/13/2026", "DISCARD AFTER 02/13/2026")).toEqual(["01/13/2026", false]);
+    for (const rows of [
+      ["DOB", "03/04/1950"],
+      ["DATE OF BIRTH", "03/04/1950"],
+      ["BIRTHDATE: 03/04/1950"],
+      ["D.O.B. 03/04/1950"],
+      ["SAMPLEWOOD, AVERY 03/04/1950"],
+      ["DISCARD AFTER", "01/12/2026"],
+      ["USE BY", "01/12/2026"],
+      ["EXP", "01/12/2026"],
+      ["DATE WRITTEN", "01/12/2026"],
+      ["ORIG DATE", "01/12/2026"],
+      ["VENCE", "01/12/2026"],
+      ["EXPIRY 01/12/2026"],
+      ["BUD: 01/12/2026"],
+      ["MFG DATE 01/12/2026"],
+      ["DATE ORDERED: 01/12/2026"],
+      ["DATE PRESCRIBED: 01/12/2026"],
+      ["Vencimiento: 01/12/2026"],
+    ])
+      expect(filledOn(...rows), rows.join(" / ")).toEqual([undefined, false]);
+    expect(filledOn("PREV FILL: 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
+  });
+
+  it("names each date of a table by the heading over it", () => {
+    const at = (text: string, x: number, y: number): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height: 12 },
     });
-    expect(one.values.lastFilledOn).toBe("01/13/2026");
-    expect(one.doubt ?? []).not.toContain("lastFilledOn");
-    const two = target({}, true).read({
-      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "11/02/2025"),
-      barcodes: [],
-    });
-    expect(two.doubt).toContain("lastFilledOn");
-    // A date named as another is none of them.
-    const named = target({}, true).read({
-      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "DISCARD AFTER 12/13/2026"),
-      barcodes: [],
-    });
-    expect(named.doubt ?? []).not.toContain("lastFilledOn");
+    for (const [other, date] of [
+      ["DISCARD AFTER", "01/11/2026"],
+      ["DATE WRITTEN", "11/20/2025"],
+      ["DOB", "03/04/1950"],
+    ] as const)
+      for (const [left, right] of [
+        [0, 150],
+        [150, 0],
+      ] as const) {
+        const { values, doubt } = target({}, true).read({
+          lines: [
+            at("LISINOPRIL 10 MG TABLET", 0, 0),
+            at(left ? "DATE FILLED" : other, 0, 40),
+            at(left ? other : "DATE FILLED", 150, 40),
+            at(left ? "12/04/2025" : date, 0, 56),
+            at(left ? date : "12/04/2025", 150, 56),
+          ],
+          barcodes: [],
+        });
+        expect(values.lastFilledOn, `${other} ${left} ${right}`).toBe("12/04/2025");
+        expect(doubt ?? []).not.toContain("lastFilledOn");
+      }
+  });
+
+  it("takes each count by its own label, on either side of it", () => {
+    const counts = (...rows: string[]) => {
+      const { values, doubt } = target({}, true).read({
+        lines: linesOf("LISINOPRIL 10 MG TABLET", ...rows),
+        barcodes: [],
+      });
+      const said = (key: "refillsLeft" | "quantity") =>
+        `${values[key] ?? "-"}${doubt?.includes(key) ? "?" : ""}`;
+      return [said("refillsLeft"), said("quantity")];
+    };
+    for (const [row, refills, quantity] of [
+      ["NO REFILLS QTY: 30", "0", "30"],
+      ["0 REFILLS QTY: 30", "0", "30"],
+      ["2 REFILLS QTY: 30", "2", "30"],
+      ["1 REFILL QTY: 90", "1", "90"],
+      ["REFILLS: NO QTY: 30", "0", "30"],
+      ["REFILLS: O QTY: 30", "0", "30"],
+      ["REFILLS: 2 QTY: 30", "2", "30"],
+      ["QTY: 30 REFILLS: 2", "2", "30"],
+      ["QTY: 30 2 REFILLS", "2", "30"],
+      ["QTY: 30 NO REFILLS", "0", "30"],
+      ["REFILLS: QTY: 30", "-", "30"],
+      ["QTY: 30 REFILLS", "-", "30"],
+      ["30 REFILLS: 2", "2", "-"],
+      ["NO REFILLS 30 TABLETS", "0", "-"],
+      ["2 REFILLS 30 TABLETS", "2", "-"],
+      ["REFILLS CALL 24 HOURS A DAY", "-", "-"],
+      ["ORDER REFILLS 5 DAYS BEFORE YOU RUN OUT", "-", "-"],
+      // A zero read as the letter O, another letter in a number, a number in two parts: each asks.
+      ["QTY: 3O", "-", "30?"],
+      ["QTY 1OO", "-", "100?"],
+      ["QTY: 3B", "-", "3?"],
+      ["QTY: 3 0", "-", "3?"],
+      ["REFILLS: 1O", "10?", "-"],
+      ["QTY: 30EA", "-", "30"],
+      ["QTY: 30TABS", "-", "30"],
+      ["QTY: 60ML", "-", "60"],
+      // What is left, beside what was allowed.
+      ["REFILLS: 5 REMAINING: 2", "2?", "-"],
+      ["REFILLS REMAINING: 2", "2", "-"],
+    ] as const)
+      expect(counts(row), row).toEqual([refills, quantity]);
+    expect(counts("REFILLS AUTHORIZED: 5", "REFILLS REMAINING: 2")).toEqual(["2?", "-"]);
+    expect(counts("REFILLS LEFT: 2", "REFILLS: 5")).toEqual(["2?", "-"]);
+    expect(counts("REFILLS: 2", "NO REFILLS")[0]).toMatch(/\?$/);
+    expect(counts("REFILLS: 3", "REFILLS: 2")[0]).toMatch(/\?$/);
+    expect(counts("REFILLS: 2", "2 REFILLS LEFT")).toEqual(["2", "-"]);
+  });
+
+  it("leaves no word of a refill's row in the directions over it", () => {
+    for (const [row, refills, quantity] of [
+      ["NO REFILLS", "0", undefined],
+      ["NO REFILLS LEFT", "0", undefined],
+      ["NO REFILLS QTY: 30", "0", "30"],
+      ["2 REFILLS QTY: 30", "2", "30"],
+      ["SIN REPETICIONES", "0", undefined],
+    ] as const) {
+      const under = target({}, true).read({
+        lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", row),
+        barcodes: [],
+      });
+      expect(under.values, row).toMatchObject({
+        directions: "TAKE 1 TABLET BY MOUTH DAILY",
+        refillsLeft: refills,
+      });
+      expect(under.values.quantity, row).toBe(quantity);
+    }
+    expect(fill("TAKE 1 TABLET BY MOUTH DAILY. NO REFILLS", "QTY: 30").directions).toMatch(/DAILY\.?$/);
   });
 
   it("gives a number to no field its shape can't be", () => {
@@ -1945,9 +2059,9 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(nameOf("LISINOPRIL 10 MG TABLET", "DR PLACEHOLDER")).toEqual(["Lisinopril", false]);
   });
 
-  it("asks which date where a refill count's row and another row each give a past date no word names", () => {
+  it("asks about a date on a refill count's row, and beside another no word names", () => {
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26", "7-02-26")).toContain("lastFilledOn");
-    expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).not.toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "#9 2 refills 8-18-26")).toContain("lastFilledOn");
   });
 
   it("reads a quantity with a comma whole, and marks it", () => {
@@ -1966,9 +2080,10 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
   });
 
   it("marks a fill date that no word names, and one a Spanish label may say day first", () => {
-    // Of two that no word names, which one it is must be asked; one alone is the fill date (m417).
+    // One alone too: a birth or discard date whose own word went unread looks the same.
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026", "10/02/2026")).toContain("lastFilledOn");
-    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).not.toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).toContain("lastFilledOn");
+    expect(filled(drug, "TAKE 1 TABLET DAILY", "REFILLS: 2", "11/02/2026").values.lastFilledOn).toBeTruthy();
     expect(
       doubted("LISINOPRIL 10 MG TABLETA", "TOME 1 TABLETA AL DIA", "Fecha de surtido: 04/03/2026"),
     ).toContain("lastFilledOn");
