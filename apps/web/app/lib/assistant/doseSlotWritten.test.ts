@@ -2,7 +2,7 @@ import type { DueDose, DueDosesInput, DueMedication } from "@caretook/data/schem
 
 import { doseSlotId, dueDoses, passMoved } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { doseSlotFor, doseSlotWritten, repeatsDose, slotNameFor } from "./doseSlotWritten";
+import { doseSlotFor, doseSlotWritten, isOnSlotDay, repeatsDose, slotNameFor } from "./doseSlotWritten";
 
 // The slot a quick entry dose is written against: the nearest within the
 // window, answered or not. All data is fictional.
@@ -155,6 +155,22 @@ describe("doseSlotFor on an interval", () => {
       new Date("2026-11-19T08:30:00.000Z"),
     );
     expect(slot && { passId: slot.passId, time: slot.time }).toEqual({ passId: null, time: "08:00" });
+  });
+});
+
+describe("isOnSlotDay", () => {
+  test("a dose an older app wrote after midnight on tonight's id is last night's", () => {
+    const evening = dueDoses({
+      medications: [medication(MED, { type: "scheduled", slots: [{ time: "20:00" }] })],
+      doses: [],
+      lastAnswers: [],
+      now: new Date("2026-11-19T20:00:00.000Z"),
+      timeZone: "UTC",
+    });
+    const tonight = evening.slots[0]!;
+    expect(isOnSlotDay(tonight, "2026-11-19T00:45:00.000Z", "UTC")).toBe(false);
+    expect(isOnSlotDay(tonight, "2026-11-19T07:00:00.000Z", "UTC")).toBe(true);
+    expect(isOnSlotDay(tonight, "2026-11-19T20:05:00.000Z", "UTC")).toBe(true);
   });
 });
 

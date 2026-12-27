@@ -17,6 +17,7 @@ import {
   slotIdReach,
   withBatchDoses,
 } from "@caretook/data/schema";
+import { doseSlotDay } from "@caretook/data/domain";
 
 // The slot a dose logged by quick entry is written against, by the server's
 // rule (its quick entry's `scheduledDose`, a connector's `slotWrittenFor`):
@@ -163,6 +164,15 @@ export const slotNameFor = (
   const slot = slotWrittenFor(due, medicationId, at);
   return slot ? { passId: slot.passId, scheduledFor: slot.time } : null;
 };
+
+/**
+ * Whether a dose at `occurredAt` found on a slot's id is that slot's day's: an
+ * app version from before `isForNightBefore` wrote last night's dose, given
+ * after midnight, on tonight's id. An interval slot's id is its moment's.
+ */
+export const isOnSlotDay = (slot: DoseSlot, occurredAt: string, timeZone: string) =>
+  !!slotIdReach(slot.medication.schedule).byMoment ||
+  doseSlotDay({ occurredAt, time: slot.time, timeZone }) === slot.day;
 
 type RepeatFields = Pick<DoseDetails, "status" | "amount" | "note" | "passId" | "scheduledFor">;
 

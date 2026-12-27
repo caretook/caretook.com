@@ -50,7 +50,7 @@ import {
 import type { NoteMention } from "@caretook/data/domain";
 import { encodeNoteDoc, noteDocFromText } from "@caretook/data/domain";
 import { givenInBatch } from "@caretook/data/schema";
-import { doseSlotWritten, repeatsDose } from "./doseSlotWritten";
+import { doseSlotWritten, isOnSlotDay, repeatsDose } from "./doseSlotWritten";
 
 // Carrying out assistant actions (quick entry's cards) on this device: every
 // action in ONE local transaction, so a line is saved whole or not at all,
@@ -248,7 +248,9 @@ export const runActions = async (
       if (slot && data.kind === "dose") data = { ...data, details: { ...data.details, ...slot.named } };
       const details = data.details as DoseDetails;
       const taken = slot?.id ? await slotTaken(db, slot.id) : null;
-      if (taken?.live && repeatsDose(details, taken.details)) {
+      const isThisSlots =
+        !!slot && !!taken?.occurredAt && isOnSlotDay(slot.slot, taken.occurredAt, slot.timeZone);
+      if (taken?.live && isThisSlots && repeatsDose(details, taken.details)) {
         planned.push({ logged: taken.id });
         continue;
       }
@@ -377,20 +379,23 @@ const slotNamed = async (
 ) => {
   const at = new Date(action.occurredAt);
   const input = toDueDosesInput(await loadDueDoses(db, groupId, at), at);
-  return doseSlotWritten(input, action, batch);
+  const written = doseSlotWritten(input, action, batch);
+  return written && { ...written, timeZone: input.timeZone };
 };
 
 /** The row on a dose's slot id, live or deleted, with what its dose says; null for none. */
 const slotTaken = async (db: SyncDb, id: string) => {
-  const [row] = await readRows<DeviceRow<typeof timelineEntries, "id" | "deleted_at" | "details">>(db, {
-    sql: "SELECT id, deleted_at, details FROM timeline_entry WHERE id = ?",
+  const [row] = await readRows<
+    DeviceRow<typeof timelineEntries, "id" | "deleted_at" | "details" | "occurred_at">
+  >(db, {
+    sql: "SELECT id, deleted_at, details, occurred_at FROM timeline_entry WHERE id = ?",
     params: [id],
   });
   if (!row) return null;
   const details = (row.details ? JSON.parse(row.details) : {}) as Partial<
     Pick<DoseDetails, "status" | "amount" | "note" | "passId" | "scheduledFor">
   >;
-  return { id: row.id, live: !row.deleted_at, details };
+  return { id: row.id, live: !row.deleted_at, details, occurredAt: row.occurred_at };
 };
 
 /**

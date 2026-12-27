@@ -374,7 +374,6 @@ const SCHEMA_EXPORTS = [
   "doseDuplicateUploadSchema",
   "doseRecord",
   "doseSchedule",
-  "doseSlotDay",
   "doseSlotId",
   "doseSlotIdFor",
   "doseSlotMoment",
