@@ -620,6 +620,7 @@ export function PaperReview({
       label: (key) => med(`form.${key}`),
       form: formWord,
       leaveOut: t("list.leaveOut"),
+      nearName: t("review.nearName"),
       which: {
         ask: t("paper.asks.which"),
         label: t("paper.which"),

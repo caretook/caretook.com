@@ -11,6 +11,7 @@ const WORDS = {
   label: (key: string) => key,
   form: (form: string) => form,
   leaveOut: "none",
+  nearName: "like it",
   which: { ask: "which?", label: "which", answers: [{ value: "a", label: "A" }] },
   when: (key: string, alone: boolean) => (alone ? "when?" : `when ${key}?`),
   whenLabel: (key: string) => key,

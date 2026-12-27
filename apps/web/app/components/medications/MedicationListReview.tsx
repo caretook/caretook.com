@@ -142,6 +142,7 @@ export function MedicationListReview({
     label: (key) => t(`form.${key}`),
     form: formWords,
     leaveOut: said("list.leaveOut"),
+    nearName: said("review.nearName"),
   };
   const rules: ReviewRules<ListedField> = {
     name: "name",

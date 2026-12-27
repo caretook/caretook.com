@@ -19,6 +19,8 @@ export type ListQuestionWords = {
   form: (form: MedicationForm) => string;
   /** Under the box of a value a medicine may do without. */
   leaveOut: string;
+  /** Under a name that isn't the one printed, only one like it. */
+  nearName: string;
 };
 
 /** The most answers offered beside "Other". */
@@ -78,7 +80,12 @@ export function listQuestions(
     return {
       ...asked,
       printed: printedFor(source, key === "name" ? (read ?? value) : (value ?? read)),
-      answers: fit.map((one) => ({ value: one })),
+      answers: fit.map((one) => ({
+        value: one,
+        ...(key === "name" &&
+          near.includes(one) &&
+          lower(one) !== lower(read ?? "") && { under: words.nearName }),
+      })),
       ...(!fit.length && { typed: true as const }),
       maxLength: MEDICATION_LIMITS[key],
       ...(key !== "name" && { none: words.leaveOut }),

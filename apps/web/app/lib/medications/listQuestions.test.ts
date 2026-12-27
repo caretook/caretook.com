@@ -15,6 +15,7 @@ const WORDS = {
   label: (key: string) => key,
   form: (form: string) => form,
   leaveOut: "none",
+  nearName: "like it",
 };
 const near = (text: string) => (text === "Lisinoprl" ? ["Lisinopril", "Fosinopril", "Moexipril"] : []);
 const asks = (values: Partial<Record<ListedField, string>>, unsure: ListedField[], source: string) =>
@@ -29,6 +30,13 @@ describe("listQuestions", () => {
       "Lisinoprl",
     ]);
     expect(answers({ nameRead: "Zorbline" }, ["name"], "Zorbline 10 mg")).toEqual(["Zorbline"]);
+  });
+  it("says which names are only like the printed one", () => {
+    expect(asks({ nameRead: "Lisinoprl" }, ["name"], "Lisinoprl 10 mg")[0]?.answers).toEqual([
+      { value: "Lisinopril", under: "like it" },
+      { value: "Fosinopril", under: "like it" },
+      { value: "Lisinoprl" },
+    ]);
   });
   it("asks a strength with the one read, then the entry's others, each once", () => {
     const [strength] = asks({ name: "Metoprolol", strength: "25 mg" }, ["strength"], "Metoprolol 25mg 50 mg");

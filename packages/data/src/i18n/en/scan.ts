@@ -254,6 +254,8 @@ export const scan = defineNamespace("scan", {
     cut: "Cut from your photo",
     quoted: "“{{text}}”",
     other: "Other",
+    // Under a name to tap that isn't the one printed, only one like it.
+    nearName: "Similar name",
     useThis: "Use this",
     // The same with the box empty, where there may be no value.
     leaveOut: "Leave out",

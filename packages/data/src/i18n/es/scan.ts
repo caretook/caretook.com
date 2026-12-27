@@ -243,6 +243,7 @@ export default {
       cut: "Recortado de tu foto",
       quoted: "«{{text}}»",
       other: "Otro",
+      nearName: "Nombre parecido",
       useThis: "Usar esto",
       leaveOut: "Omitir",
       back: "Volver",
