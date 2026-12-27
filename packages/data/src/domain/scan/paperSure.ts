@@ -295,16 +295,12 @@ export const NO_DOSE =
  * its clause.
  */
 const LATER =
-  /[\s([–—-]*\b(?:(?:you )?(?:may|can)\b|ok to|okay to|again|repeat|next|until|do not|don[’']?t|due|removed|remove by|change|trough|peak|level|blood sugar|glucose|observed|(?:se )?puede|pueden|repetir|hasta|pr[oó]xim[oa]|siguiente|no tom[ae]r?|retirad[oa])\b[^.;,)]*(?:[.;,)]|$)/giu;
-/** What `withoutLater` takes out that says a dose was given again, or is to be ("given again at 7:10 AM"). */
-export const givenAgain = (text: string): string[] =>
-  [...text.matchAll(LATER)]
-    .map(([clause]) => clause)
-    .filter((clause) =>
-      /^(?:again|repeat|repetir)\b|\b(?<!be |ser )(?:given|gave|administered|administrad[oa]|dad[oa])\b/.test(
-        foldHead(clause),
-      ),
-    );
+  /[\s([–—-]*\b(?:(?:you )?(?:(?<!\d\s*(?:de\s+)?)may\b(?!\.?,?\s*\d)|can\b)|ok to|okay to|again|repeat|next|until|do not|don[’']?t|due|removed|remove by|change|trough|peak|level|blood sugar|glucose|observed|(?:se )?puede|pueden|repetir|hasta|pr[oó]xim[oa]|siguiente|no tom[ae]r?|retirad[oa])\b[^.;,)]*(?:[.;,)]|$)/giu;
+/** What `withoutLater` takes out, clause by clause. */
+export const laterIn = (text: string): string[] => [...text.matchAll(LATER)].map(([clause]) => clause);
+/** Whether such a clause, as folded, may yet tell of a dose given ("given again at 7:10 AM", "level … and dose …"). */
+export const MAY_BE_GIVEN =
+  /^(?:again|repeat|repetir|until|hasta|(?:you )?(?:may|can))\b|\b(?:dose|dosis)\b|\b(?<!be |ser )(?:given|gave|administered|administrad[oa]|dad[oa])\b/;
 export const withoutLater = (text: string) =>
   text
     .replace(LATER, " ")

@@ -420,7 +420,9 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
     // A heading of medicines and a medicine with its dose are the paper's own, on however many pages they stand:
     // under a dropped "STOP taking", what to stop would read as what to take.
     if (DOSE.test(row.text)) return false;
-    if ((atHead || atFoot) && PAGE_NUMBER.test(like) && like.includes("#")) return true;
+    // "2100" and "21:00" are a cell's last time as easily, and no page has such a number.
+    const hour = paperMoments(row.text, { bare: true }).some(({ time }) => time);
+    if ((atHead || atFoot) && !hour && PAGE_NUMBER.test(like) && like.includes("#")) return true;
     // A foot that ends with the page's number is one whatever stands before it.
     if (atFoot && /(?:page|pagina|pag) # (?:of|de) #$/.test(like)) return true;
     return (atHead && repeats(row, "head", page)) || (atFoot && repeats(row, "foot", page));

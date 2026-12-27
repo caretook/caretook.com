@@ -402,6 +402,59 @@ describe("medicines given during the stay", () => {
     expect(dosesOf(morphine!.reading)).toEqual([]);
   });
 
+  describe("a printed dose never leaves a row that opens ticked", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(
+        paper([
+          [
+            title("Discharge Summary"),
+            p("Patient: Pia Fictional", "Admission Date: 12/14/2026", "Discharge Date: 12/19/2026"),
+            h("Medications given during your stay"),
+            p(...lines),
+          ],
+        ]),
+      ).map(({ doubt, reading }) => [!doubt, dosesOf(reading)]);
+    const one = "ceftriaxone 2 g IV 12/18/2026 0900";
+
+    it("opens ticked with nothing else printed", () => {
+      expect(read(one)).toEqual([[true, ["2026-12-18T09:00"]]]);
+    });
+
+    it.each([
+      ["Repeat 12/19/2026 2100"],
+      ["Repeated at 9:00 PM"],
+      ["Also 12/19/2026 2100"],
+      ["Next dose given 12/19/2026 2100"],
+      ["Repetida 12/19/2026 2100"],
+    ])("holds the medicine over a line with a time: %s", (line) => {
+      expect(read(one, line)).toEqual([[false, ["2026-12-18T09:00"]]]);
+    });
+
+    it("takes the first and the last with nothing between them", () => {
+      expect(read("ceftriaxone 2 g IV first 12/18/2026 0900 last 12/19/2026 2100")).toEqual([
+        [true, ["2026-12-18T09:00", "2026-12-19T21:00"]],
+      ]);
+    });
+
+    it("reads May as the month before a day", () => {
+      expect(read("ceftriaxone 2 g IV May 1, 2026 9:00 AM")[0]![1]).toEqual(["2026-05-01T09:00"]);
+    });
+
+    it.each([["12/18/2026 2100 0300"], ["12/18/2026 9:00 & 9:30 PM"]])("asks about %s", (when) => {
+      expect(read(`ceftriaxone 2 g IV ${when}`)[0]![0]).toBe(false);
+    });
+
+    it("keeps a time that ends its page", () => {
+      const rows = rowsOf(
+        paper([
+          [title("Discharge Summary"), h("Medications given during your stay"), p(one, "2100")],
+          [h("Follow-up"), p("See your doctor in a week.")],
+        ]),
+      );
+      expect(rows.map(({ doubt }) => !doubt)).toEqual([false]);
+    });
+  });
+
   it("gives no dose for a value in doubt until it is typed", () => {
     const [paper1] = PAPERS;
     const heparin = givenRows(paper1!, PAPER_LISTS).find(({ reading }) => reading.values.name === "Heparin")!;

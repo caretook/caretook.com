@@ -85,8 +85,11 @@ const BEFORE_TIME = new RegExp(`(?:${READ}[\\s,]*|(?:^|\\s)(?:at|a las?)\\s+|@\\
 /** Nothing but four digits, once or more, the first with its zero ("0900, 2100"): no strength and no year. */
 const ONLY_TIMES = /^\s*0\d[0-5]\d(?:[\s,;]+[0-2]\d[0-5]\d)*\s*$/u;
 
+/** `half`: which half of the day is said ("said"), or isn't though it may be meant ("open": 9:00). */
+type TimeRead = { time: string; at: number; length: number; half?: "said" | "open" };
+
 /** A time of day in the words, with where it stood. `bare`: the words stand where only times do (a column of them). */
-function timeIn(text: string, bare: boolean): { time: string; at: number; length: number } | null {
+function timeIn(text: string, bare: boolean): TimeRead | null {
   const noon = /\b(noon|mediod[ií]a|midnight|medianoche)\b/iu.exec(text);
   const half = TIME_12.exec(text);
   if (half) {
@@ -95,7 +98,7 @@ function timeIn(text: string, bare: boolean): { time: string; at: number; length
     if (hour >= 1 && hour <= 12 && minute < 60) {
       const late = (half[3] ?? half[6])!.toLowerCase() === "p";
       const of24 = (hour % 12) + (late ? 12 : 0);
-      return { time: `${two(of24)}:${two(minute)}`, at: half.index, length: half[0].length };
+      return { time: `${two(of24)}:${two(minute)}`, at: half.index, length: half[0].length, half: "said" };
     }
   }
   const whole = TIME_24.exec(text);
@@ -109,6 +112,7 @@ function timeIn(text: string, bare: boolean): { time: string; at: number; length
       time: `${two(hour)}:${whole[2]}`,
       at: whole.index,
       length: whole[0].length + (said?.[0].length ?? 0),
+      ...(said ? { half: "said" as const } : hour >= 1 && hour <= 12 && { half: "open" as const }),
     };
   }
   const four = [...text.matchAll(TIME_4)].find(
@@ -120,6 +124,7 @@ function timeIn(text: string, bare: boolean): { time: string; at: number; length
       time: /^(?:noon|mediod)/iu.test(noon[1]!) ? "12:00" : "00:00",
       at: noon.index,
       length: noon[0].length,
+      half: "said",
     };
   return null;
 }
@@ -240,13 +245,13 @@ export function momentsAndRest(
   dates.sort((a, b) => a.at - b.at);
   const only4 = bare || ONLY_TIMES.test(words);
   const timesIn = (text: string) => {
-    const found: string[] = [];
+    const found: TimeRead[] = [];
     let left = text;
     for (let time = timeIn(left, only4); time && found.length < 40; time = timeIn(left, only4)) {
-      found.push(time.time);
+      found.push(time);
       left = blank(left, time.at, time.length);
     }
-    return { found, left };
+    return { found: found.sort((a, b) => a.at - b.at), left };
   };
   // A time stands after its date; what stands before the first date is a time alone, but for one tied to it by
   // a word ("at 3:40 PM on 02/18/2027"), where no time follows.
@@ -265,12 +270,19 @@ export function momentsAndRest(
     date,
     ...timesIn(READ + rest.slice(date.at + date.length, dates[i + 1]?.at ?? rest.length)),
   }));
+  // "9:00 & 9:30 PM": which half of the day the first one is of, the words leave open.
+  const halves = [before, ...after].some(({ found }) => found.some(({ half }) => half === "said"));
+  const open = ({ half }: TimeRead) => halves && half === "open" && { doubt: true as const };
   return {
     moments: [
-      ...before.found.map((time) => ({ time })),
+      ...before.found.map((one) => ({ time: one.time, ...open(one) })),
       ...after.flatMap(({ date, found }): PaperMoment[] => {
         const day = { ...(date.day && { day: date.day }), ...(date.doubt && { doubt: true as const }) };
-        return found.length ? found.map((time) => ({ ...day, time })) : [day];
+        // "12/18 2100 0300": a time earlier than the one before it is of another day, and nothing prints which.
+        const back = found.findIndex(({ time }, i) => i > 0 && time < found[i - 1]!.time);
+        return found.length
+          ? found.map((one, i) => ({ ...(back < 0 || i < back ? day : {}), time: one.time, ...open(one) }))
+          : [day];
       }),
     ],
     rest: plain([before.left, ...after.map(({ left }) => left)].join(" ")),

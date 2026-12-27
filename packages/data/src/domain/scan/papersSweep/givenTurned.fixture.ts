@@ -296,7 +296,12 @@ export const papers = (): SweepPaper[] => {
     T("amt5", v, { rows: [R[0], ["Insulin lispro", "Sliding scale", "SUBQ", one, "9:00 PM"]] }),
     T("amt6", v, { rows: [R[0], ["Morphine", "2-4 mg", "IV", one, "9:00 PM"]] }),
     L("amt7", v, { own: [lines[0], "morphine 2 to 4 mg IV 12/18/2026 9:00 PM"] }),
-    L("amt8", both, { own: [lines[0], "cefepime 2 g IV first 12/18/2026 9:00 PM last 12/18/2026 9:30 PM"] }),
+    // Both ends printed: two doses.
+    L(
+      "amt8",
+      { h: {}, g: { ...VA, cefepime: "2 g|2026-12-18T21:00 2026-12-18T21:30" } },
+      { own: [lines[0], "cefepime 2 g IV first 12/18/2026 9:00 PM last 12/18/2026 9:30 PM"] },
+    ),
     // ---- 7. Spanish
     ...(
       [

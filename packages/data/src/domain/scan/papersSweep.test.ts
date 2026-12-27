@@ -75,7 +75,8 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   clinicLists: [clinicLists(), 49],
   banners: [banners(), 46],
   moreColumns: [moreColumns(), 109],
-  givenTurned: [givenTurned(), 78],
+  // Seven right rows wait: a nurse's signature or a discharge under the doses prints a time of its own.
+  givenTurned: [givenTurned(), 71],
   twice: [twice(), 41],
   ordinary1: [ordinary1(), 14],
   ordinary2: [ordinary2(), 8],
