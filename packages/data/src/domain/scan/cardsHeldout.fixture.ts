@@ -388,7 +388,8 @@ export const HELDOUT_CARDS: readonly Card[] = [
     right: {
       name: "Rowan Ashgrove, MA, LPC",
       specialty: "Grief & Caregiver Counselor",
-      phone: "555/555-0171",
+      // Printed with a slash, which no saved phone has.
+      phone: "555-555-0171",
       address: "14 Lockhaven Lane\nUpper Floor\nGable Run, EX 00090",
       placeName: "STILLWATER COUNSELING COLLECTIVE",
       email: "rowan@stillwatercc.example",

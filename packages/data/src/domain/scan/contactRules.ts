@@ -132,7 +132,9 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
       const digits = (extension ? match[0].slice(0, match[0].search(/[,;]?\s*(?:x|ext)/i)) : match[0]).trim();
       const count = digits.replace(/\D/g, "").length;
       if (count < 7 || count > 13) return [];
-      const number = extension ? `${digits} x${extension}` : digits;
+      // A slash is no phone's mark where one is saved ("555/555-0100").
+      const plain = digits.replace(/\//g, "-");
+      const number = extension ? `${plain} x${extension}` : plain;
       return [{ number, at: match.index, end: match.index + match[0].length }];
     });
   const usual = found(USUAL_PHONE);
@@ -153,7 +155,8 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
     // where it leads up to it ("Tel: … Fax: …").
     const bracketed = (said: string) => !bracketsFirst && FAX_BRACKETED.test(said);
     const before = FAX_BEFORE.test(lead) && !(i > 0 && (bracketed(lead) || wordAfterEach));
-    if (both && i < 2) return { ...phone, fax: i === 1 };
+    // ("Tel/Fax: … Mobile: …": a word between the two is the second's own.)
+    if (both && (i === 0 || (i === 1 && !/\p{L}/u.test(lead)))) return { ...phone, fax: i === 1 };
     const over0 = i === 0 && FAX_BEFORE.test(first);
     const after =
       bracketed(tail) ||
@@ -330,6 +333,9 @@ const UNREAD = new RegExp(
   String.raw`@|\bwww\.|\bhttps?:|${WEB_ENDING}|^(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*\b.*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^accepting new patients|^(?:open|closed|abierto|cerrado)\b|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$`,
 );
 
+/** A column's name for both: "Phone/Fax", "Tel & Fax". Its number is a phone. */
+const BOTH_HEAD =
+  /^(?:phone|ph|telephone|tel|telefono|fax)(?: (?:and|y|or|o))? (?:fax|phone|ph|telephone|tel|telefono)$/;
 const HEADS: readonly [Column, RegExp][] = [
   [
     "name",
@@ -343,6 +349,7 @@ const HEADS: readonly [Column, RegExp][] = [
     "phone",
     /^(?:phone|telephone|tel|phone number|(?:office|contact|work|main|cell|direct) phone|contact number|number|phone no|telefono|numero)$/,
   ],
+  ["shared", BOTH_HEAD],
   ["fax", /(?:^|\s)(?:fax|facsimile|telefax)(?:\s|$)/],
   ["address", /^(?:address|office address|direccion|domicilio)$/],
   [
@@ -354,7 +361,7 @@ const HEADS: readonly [Column, RegExp][] = [
     /^(?:e ?mail|correo|website|web|hours|horario|npi|last visit|next visit|last seen|date|dates|since|notes?|comments?|status|reason|for|fecha|notas|estado|motivo)$/,
   ],
 ];
-type Column = "name" | "specialty" | "phone" | "fax" | "address" | "place" | "unread";
+type Column = "name" | "specialty" | "phone" | "shared" | "fax" | "address" | "place" | "unread";
 type Header = readonly { place: PagePlace; kind: Column }[];
 
 /** A table's top row: every cell a column's name, one of them the contact's. */
@@ -1149,6 +1156,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           !PERSON_LABEL.test(said.join(" ")) &&
           !UNREAD_LABEL.test(said.join(" ")) &&
           !isSpecialty(lead) &&
+          !isStreet(lead) &&
+          !isUnit(lead) &&
           (said.length === 1 || isFormLabel(said.join(" ")) || !placeOf(lead))
         );
       };
@@ -1164,10 +1173,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const street = (line: string, at: number) => {
       if (closed) return;
       // A second address, apart from the first, may be the next contact's.
-      const all = address.join(" ");
+      const hasTown = address.some((one) => HAS_TOWN.test(one) || isCity(one));
       if (address.some((one) => fold(one) === fold(line))) return;
       // (A card's stands in one block, a number beside its lines at most: it is whole once its town is said.)
-      if (address.length && !addressOpen && (!card || HAS_TOWN.test(all))) unsureOf.add("address");
+      if (address.length && !addressOpen && (!card || hasTown)) unsureOf.add("address");
       // Filling first, it is shown with the first, the row in doubt: nothing read is left out.
       if (FILL_FIRST || !address.length || addressOpen) address.push(line.trim());
       addressOpen = true;
@@ -1253,6 +1262,12 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       step++;
       const wasOpen = addressOpen;
       addressOpen = false;
+      if (column === "shared") {
+        // Two under it are the phone, then the fax: the row waits, as the second is taken by nobody.
+        const [found] = phonesIn(line, true);
+        if (found && !found.fax) phone(found, at);
+        return;
+      }
       if (column === "phone") {
         for (const found of phonesIn(line, true)) if (!found.fax) phone(found, at);
         return;

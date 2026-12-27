@@ -31,6 +31,7 @@ export const PHONE_LABEL_WORDS = {
   "Nurse line": ["nurse", "nursing", "triage", "enfermera", "enfermero", "enfermería"],
   "After hours": [
     "emergency",
+    "emergencies",
     "urgent",
     "on call",
     "on-call",

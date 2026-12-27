@@ -2,6 +2,7 @@ import type { FixturePage } from "./pages.fixture";
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
+import { providerPhoneZSchema } from "../../db/schema/providers/provider";
 import { contactsTarget, weighContacts } from "./contactsTarget";
 import { SCAN_LABELS } from "./labels.fixture";
 import { at, CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, typed } from "./pages.fixture";
@@ -359,6 +360,72 @@ describe("a contact's lines", () => {
       ["555-555-0142", undefined, undefined],
       ["555-555-0143", undefined, undefined],
     ]);
+  });
+
+  it("keeps the phone under a table's heading for both, and leaves out only a fax's own column", () => {
+    const cells = (line: number, ...said: string[]) => said.map((text, i) => at(i * 300, line, text));
+    const table = (heading: string, ...numbers: string[]) =>
+      rowsOf([
+        ...cells(0, "Name", "Specialty", heading),
+        ...cells(1, "Mira Lark, MD", "Cardiology", numbers[0]!),
+        ...cells(2, "Dev Okafor, NP", "Neurology", numbers[1]!),
+      ]).map(({ reading: { values }, doubt }) => [values.phone, values.phone2, doubt]);
+    for (const heading of [
+      "Phone/Fax",
+      "Tel/Fax",
+      "Phone & Fax",
+      "Phone and Fax",
+      "Teléfono y Fax",
+      "Phone",
+      "Office Phone",
+    ])
+      expect(table(heading, "555-555-0142", "555-555-0143"), heading).toEqual([
+        ["555-555-0142", undefined, undefined],
+        ["555-555-0143", undefined, undefined],
+      ]);
+    expect(table("Phone/Fax", "555-555-0142 / 555-555-0198", "555-555-0143")).toEqual([
+      ["555-555-0142", undefined, "unsure"],
+      ["555-555-0143", undefined, undefined],
+    ]);
+    for (const heading of ["Fax", "Fax #", "Office Fax", "Fax number"])
+      expect(
+        table(heading, "555-555-0198", "555-555-0199").map(([phone]) => phone),
+        heading,
+      ).toEqual([undefined, undefined]);
+  });
+
+  it("gives a number after a shared Tel/Fax its own label", () => {
+    expect(
+      rowsOf(typed("Dr. Mira Lark", "Cardiology", "Tel/Fax: 555-555-0100 Mobile: 555-555-0101")),
+    ).toMatchObject([
+      { reading: { values: { phone: "555-555-0100", phone2: "555-555-0101", phone2Label: "Mobile" } } },
+    ]);
+  });
+
+  it("gives a phone printed with a slash in a form that can be saved", () => {
+    const [row] = rowsOf(typed("Dr. Mira Lark", "Tel: 555/555-0100"));
+    expect(row?.reading.values.phone).toBe("555-555-0100");
+    expect(providerPhoneZSchema.safeParse({ number: row?.reading.values.phone }).success).toBe(true);
+  });
+
+  it("ends an address at its town, the postcode before it or after, and doubts a second", () => {
+    const [row] = rowsOf(
+      typed(
+        "Dr. Mira Lark",
+        "Calle Norte 12",
+        "00001 Villa Ejemplo",
+        "Tel: 555-555-0100",
+        "Calle Sur 34",
+        "00002 Pueblo Ejemplo",
+      ),
+    );
+    expect(row?.reading.unsure).toContain("address");
+    // A street beside a number, on one line, is no label of it.
+    for (const street of ["12 Maple Street", "PO Box 12"])
+      expect(
+        rowsOf(typed("Mira Lark, MD", "Cardiology", `${street} 555-555-0100`, "Marrow Falls, EX 00012"))[0]
+          ?.reading.values,
+      ).toMatchObject({ phone: "555-555-0100", address: `${street}\nMarrow Falls, EX 00012` });
   });
 
   it("never swallows a second person, nor is sure of a number or a name that may be another's", () => {
