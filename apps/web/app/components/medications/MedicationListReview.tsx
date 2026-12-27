@@ -11,12 +11,14 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead } from "~/lib/scan/scanFound";
 import type { MedicationReaders } from "./useMedicationReaders";
 
+import { useState } from "react";
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
 import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
+import { formatTime, formatTimeInZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addScannedMedications } from "~/lib/medications/addScannedMedications";
@@ -113,10 +115,16 @@ export function MedicationListReview({
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
-  const { id: groupId } = useGroup();
+  const { id: groupId, recipient } = useGroup();
   const allergyTo = useAllergyWarning();
-  const draftOf = (values: ReviewRow<ListedField>["values"]) =>
-    readers.listTarget.toDraft({ values, unsure: [] });
+  /** When a schedule of every so many hours starts, to the minute: one reading, so what a row says is what is saved. */
+  const [startsAt] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  const draftOf = (values: ReviewRow<ListedField>["values"]) => {
+    const draft = readers.listTarget.toDraft({ values, unsure: [] });
+    return draft.schedule?.type === "interval"
+      ? { ...draft, schedule: { ...draft.schedule, startsAt } }
+      : draft;
+  };
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const medicineOf = (id: string) => listed.current.find((one) => one.id === id);
   /** What a row would change in the one current medication of its name (`listedUpdate`). */
@@ -125,9 +133,18 @@ export function MedicationListReview({
     rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
   const times = (schedule: MedicationSchedule) => scheduleText(schedule, passes, null, words);
-  /** The times an update would write: one every so many hours starts now, which is said. */
+  /** The times a row would write: one every so many hours starts now, which is said with its clock time. */
   const newTimes = (schedule: MedicationSchedule) =>
-    schedule.type === "interval" ? said("list.firstNow", { schedule: times(schedule) }) : times(schedule);
+    schedule.type === "interval"
+      ? said("list.firstNow", {
+          schedule: times(schedule),
+          // Spanish ends a time in a full stop of its own ("p.m."): the sentence has one.
+          time: (formatTimeInZone(schedule.startsAt, recipient) ?? formatTime(schedule.startsAt)).replace(
+            /\.$/,
+            "",
+          ),
+        })
+      : times(schedule);
   const rules: ReviewRules<ListedField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
@@ -204,7 +221,7 @@ export function MedicationListReview({
         hereOther: said("list.otherStrength"),
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         // Proposed from the directions: said under them, so it is checked with them.
-        under: (key, values, asUpdate) => {
+        under: (key, values, { asUpdate, doubt }) => {
           // The listed name stands for the word the page spells another way: that word, beside it.
           // And the type it would be saved with, a guess from its name: seen before it is saved.
           if (key === "name") {
@@ -218,11 +235,10 @@ export function MedicationListReview({
             ].filter(Boolean);
             return lines.length ? lines.join(" · ") : null;
           }
-          // A row that stands as an update says its times in its own lines.
-          const schedule = key === "directions" && !asUpdate ? draftOf(values).schedule : null;
-          return schedule
-            ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
-            : null;
+          // A row that stands as an update says its times in its own lines, and one added as stopped has none.
+          if (key !== "directions" || asUpdate || doubt === "stopped") return null;
+          const { schedule } = draftOf(values);
+          return schedule ? said("list.schedule", { schedule: newTimes(schedule) }) : said("list.noTimes");
         },
         warn: ({ name }) => allergyTo(name),
         picks: ({ values: { nameRead } }) =>
