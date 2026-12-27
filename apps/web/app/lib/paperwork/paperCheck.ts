@@ -175,6 +175,9 @@ const printedName = (row: ScanRow<PaperField>): ScanRow<PaperField> => {
   };
 };
 
+/** A medicine's name without its salt and form, near enough to ask by: its first word. */
+const firstWord = (name: string | undefined) => name?.toLowerCase().match(/\p{L}+/u)?.[0];
+
 const plain = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
@@ -212,12 +215,16 @@ export function checkRows(
   const homeOpen = (at: number) => {
     const act = acts[at];
     if (act?.act !== "given") return false;
-    // Rows for home that are several medicines: a record of its own may be a copy of one the person takes.
+    // Rows for home that are several medicines, or one that prints its salt another way ("metoprolol succ",
+    // "metoprolol succinate"): a record of its own may be a copy of one the person takes.
     if (act.onto === "new") {
       const name = ({ values }: { values: CheckValues }) => values.name ?? values.nameRead;
       const own = name(found[at]!.reading);
       return found.some(
-        ({ reading }) => reading.values.part !== "given" && (same ?? isSameName)(name(reading), own),
+        ({ reading }) =>
+          reading.values.part !== "given" &&
+          ((same ?? isSameName)(name(reading), own) ||
+            (!!firstWord(own) && firstWord(name(reading)) === firstWord(own))),
       );
     }
     if (!("row" in act.onto)) return false;

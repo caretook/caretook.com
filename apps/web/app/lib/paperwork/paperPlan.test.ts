@@ -328,6 +328,24 @@ describe("checkRows", () => {
     expect(doubts([row("given")])).toEqual([undefined]);
   });
 
+  it("holds hospital doses whose medicine the home list may spell another way", () => {
+    const row = (part: "home" | "given", name: string): ScanRow<PaperField> => ({
+      reading: { values: { part, name }, unsure: [] },
+      source: `${part} ${name}`,
+    });
+    const { sameMedicine } = medicationReaders({
+      labelWords: { label: (key) => key, value: (_key, value) => value },
+      names: drugNames([...PAPER_DRUGS, "Sertraline (Zoloft)"]),
+      passes: [],
+    });
+    const doubts = (home: string, given: string) =>
+      checkRows([row("home", home), row("given", given)], [], sameMedicine).map(({ doubt }) => doubt);
+    expect(doubts("Metoprolol succ ER", "Metoprolol succinate ER")).toEqual([undefined, "unsure"]);
+    expect(doubts("Metoprolol tartrate", "Metoprolol tart")).toEqual([undefined, "unsure"]);
+    expect(doubts("Metoprolol succinate ER", "Metoprolol succinate ER")).toEqual([undefined, undefined]);
+    expect(doubts("Metoprolol succ ER", "Ceftriaxone")).toEqual([undefined, undefined]);
+  });
+
   it("never opens a copy ticked where the rows for home are several of the medicine", () => {
     const row = (part: "home" | "given", strength: string): ScanRow<PaperField> => ({
       reading: { values: { part, name: "Warfarin", ...(part === "home" && { strength }) }, unsure: [] },
