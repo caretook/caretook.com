@@ -115,7 +115,7 @@ const LASTING: ReadonlySet<string> = new Set(
     "transplant rejection hiv tb edema fluid retention high chronic your the and or of"
   ).split(" "),
 );
-/** What comes and goes: once or twice a day for one is as said, but every so many hours is when it is there. */
+/** What comes and goes: once or twice a day for one is as said, but every so many hours may be only while it is there. */
 const COMES_AND_GOES: ReadonlySet<string> = new Set(
   (
     "pain pains ache aches headache headaches migraine migraines nausea vomiting cough fever itch itching wheezing " +
@@ -124,6 +124,10 @@ const COMES_AND_GOES: ReadonlySet<string> = new Set(
     "chest stomach throat sore severe moderate mild breakthrough mood gerd insomnia restless legs low sugar glucose"
   ).split(" "),
 );
+/** Pain that breaks through is treated as it comes: never by the clock. */
+const BREAKTHROUGH = "breakthrough";
+/** A reason that ends so was cut short: a limit may have followed. */
+const CUT_SHORT = /^(?:the|and|or|of|your)$/;
 const INFECTION = /^infections?$/;
 /** Where it hurts, and where an infection is: "for chest infection" lasts, "for chest tightness" doesn't. */
 const BODY_PART = /^(?:chest|throat|stomach|joint|muscle|back)$/;
@@ -147,6 +151,7 @@ const isNearlyPlain = (word: string) =>
 const saysMore = (rest: string) =>
   OTHER_TIME.test(rest) ||
   reasonIn(rest).some((word) => !LASTING.has(word) && !COMES_AND_GOES.has(word)) ||
+  CUT_SHORT.test(reasonIn(rest).at(-1) ?? "") ||
   (
     rest
       .trim()
@@ -221,7 +226,7 @@ const SUPPER_UNTIL = "21:30";
 const NIGHT_SAID = /\b(?:at night|(?:every|each) night|nightly|and night)\b/;
 const BED_SAID = /\bbedtime\b/;
 
-/** A schedule directions propose. `near`: a dose stands at a med time near the one said, for the person to check. */
+/** A schedule directions propose. `near`: as near as it can be told, for the person to check. */
 export type ProposedSchedule = { schedule: MedicationSchedule; near?: true };
 
 /** A med time of the evening or the night, by its hour or its name: where it isn't the one said, the person is asked. */
@@ -330,15 +335,17 @@ const slotsFor = (
   });
   const slots = chosen.flatMap((one) => (one ? [one] : []));
   if (slots.length < times.length) return null;
-  const least = slots.length === 2 ? TWO_APART : atMeals ? MEALS_APART : MORE_APART;
-  if (slots.some((one, i) => slots.slice(i + 1).some((other) => apart(one.time, other.time) < least)))
-    return null;
+  const closest = Math.min(
+    ...slots.flatMap((one, i) => slots.slice(i + 1).map((other) => apart(one.time, other.time))),
+  );
+  if (closest < (slots.length === 2 ? TWO_APART : atMeals ? ROUND_MINUTES : MORE_APART)) return null;
   const minutes = slots.map((one) => minutesOf(one.time)).sort((a, b) => a - b);
   const waits = minutes.map((at, i) => (minutes[i + 1] ?? minutes[0]! + DAY_MINUTES) - at);
   if (slots.length > 2 && !atMeals && waits.some((wait) => wait > LONGEST)) return null;
   return {
     schedule: { type: "scheduled", slots: slots.map(({ slot }) => slot) },
-    ...(slots.some((one) => one.near) && { near: true }),
+    // Two meals this close together may not be the two the label means.
+    ...((slots.some((one) => one.near) || closest <= MEALS_APART) && { near: true }),
   };
 };
 
@@ -384,21 +391,22 @@ export function proposedSchedule(
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
     if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
     const reason = reasonIn(without(EVERY));
+    if (needed) return { schedule: { type: "asNeeded", minMinutes: hours * 60 } };
+    if (reason.includes(BREAKTHROUGH)) return null;
+    // "Every 4 hours for pain" may mean only while there is some: by the clock, to be checked.
     const infected = reason.some((word) => INFECTION.test(word));
-    if (!needed && reason.some((word) => !LASTING.has(word) && !(infected && BODY_PART.test(word))))
-      return null;
+    const near = reason.some((word) => !LASTING.has(word) && !(infected && BODY_PART.test(word)));
     return {
-      schedule: needed
-        ? { type: "asNeeded", minMinutes: hours * 60 }
-        : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() },
+      schedule: { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() },
+      ...(near && { near }),
     };
   }
   if (needed) return saysMore(without(AS_NEEDED)) ? null : { schedule: { type: "asNeeded" } };
 
   const rule = RULES.find(({ say }) => say.test(text));
-  if (rule) return saysMore(without(rule.say)) ? null : slotsFor(text, rule.times, passes);
-  const rest = without(DAILY);
-  if (DAILY.test(text) && ONE_A_DAY.test(rest) && !SEVERAL.test(rest) && !saysMore(rest))
-    return slotsFor(text, [MORNING], passes);
-  return null;
+  const rest = without(rule?.say ?? DAILY);
+  if (saysMore(rest)) return null;
+  if (!rule && !(DAILY.test(text) && ONE_A_DAY.test(rest) && !SEVERAL.test(rest))) return null;
+  const proposed = slotsFor(text, rule?.times ?? [MORNING], passes);
+  return proposed && reasonIn(rest).includes(BREAKTHROUGH) ? { ...proposed, near: true } : proposed;
 }

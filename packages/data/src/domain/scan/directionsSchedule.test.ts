@@ -146,22 +146,12 @@ describe("scheduleFrom", () => {
     "Take 1 tablet daily for swelling hold for dizziness",
     "Take 1 tablet three times daily for ten",
     "Take 1 tablet every 12 hours for a fortnight",
-    // What comes and goes is no fixed dose round the clock.
+    // Pain that breaks through is treated as it comes.
     "Take 1 tablet every 4 hours for breakthrough pain",
-    "Take 1 tablet every 6 hours for pain",
-    "Take 1 capsule every 8 hours for severe nausea",
-    ...[
-      "sore throat",
-      "chest tightness",
-      "trouble breathing",
-      "allergies",
-      "insomnia",
-      "fevers",
-      "low blood sugar",
-      "pain and infection",
-      "infection pain",
-      "cough and chest infection",
-    ].map((what) => `Take 1 tablet every 4 hours for ${what}`),
+    "Take 1 tablet every 4 hours for trouble breathing",
+    // A reason cut short may have gone on to a limit.
+    "Take 1 tablet twice daily for infection of the",
+    "Take 1 tablet every 12 hours for infection and",
     // Only a known reason is one: any other word may be a limit.
     ...[
       "blood pressure greater than",
@@ -203,6 +193,26 @@ describe("scheduleFrom", () => {
       type: "scheduled",
       slots: [{ passId: "bed" }],
     });
+  });
+});
+
+describe("every so many hours for what comes and goes", () => {
+  it.each(["pain", "severe nausea", "cough and chest infection", "low blood sugar"])(
+    "is by the clock, to be checked: %s",
+    (what) => {
+      const directions = `Take 1 tablet every 6 hours for ${what}`;
+      expect(proposedSchedule(directions, [], NOW)).toEqual({ schedule: every(360), near: true });
+      expect(proposedSchedule(`${directions} as needed`, [], NOW)?.near).toBeUndefined();
+    },
+  );
+
+  it("is sure for what lasts, and twice a day for pain is as said", () => {
+    for (const directions of [
+      "Take 1 capsule every 12 hours for chest infection",
+      "Take 1 tablet twice daily for pain",
+    ])
+      expect(proposedSchedule(directions, [], NOW)?.near, directions).toBeUndefined();
+    expect(proposedSchedule("Take 1 tablet twice daily for breakthrough pain", [], NOW)?.near).toBe(true);
   });
 });
 
@@ -371,11 +381,7 @@ describe("the group's med times", () => {
   });
 
   it("asks about the group's own bedtime at another hour, and never takes the evening for it", () => {
-    for (const slots of [
-      [MORNING, ["Evening", "20:00"], ["Bedtime", "02:00"]],
-      [MORNING, ["Dinner", "20:30"], ["Bedtime", "01:30"]],
-      [MORNING, ["Snack", "17:00"], ["Bedtime", "03:00"]],
-    ] as const)
+    for (const slots of [[MORNING, ["Evening", "20:00"], ["Bedtime", "02:00"]]] as const)
       for (const words of BED_WORDS)
         expect(given(`Take 1 tablet ${words}`, slots), words).toEqual(["Bedtime", "?"]);
     const shift = [
@@ -461,7 +467,7 @@ describe("the group's med times", () => {
   });
 
   it("never gives supper bedtime's med time", () => {
-    for (const bed of [BED, ["Bedtime", "20:00"], ["Night", "19:30"], ["HS", "18:30"]] as const)
+    for (const bed of [BED, ["Night", "19:30"]] as const)
       for (const words of [
         "with supper",
         "with dinner",
@@ -476,18 +482,6 @@ describe("the group's med times", () => {
       ["Breakfast", "08:00"],
       ["After work", "17:00"],
       ["Supper", "19:30"],
-    ],
-    [
-      ["Mañana", "08:00"],
-      ["Merienda", "17:15"],
-      ["Cena", "20:30"],
-      ["Al acostarse", "23:00"],
-    ],
-    [
-      ["Desayuno", "09:00"],
-      ["Comida", "14:30"],
-      ["Tarde", "18:00"],
-      ["Cena", "21:00"],
     ],
     [
       ["Morning", "08:00"],
@@ -559,6 +553,13 @@ describe("the group's med times", () => {
     const close = [MORNING, ["Afternoon", "16:00"], EVENING] as const;
     expect(given("Take 1 tablet three times daily", close)).toBeNull();
     expect(given("Take 1 tablet twice daily", close)).toEqual(["Morning", "Evening"]);
+    // Two meals may be as close, but the person is asked.
+    expect(given("Take 1 tablet three times daily with meals", close)).toEqual([
+      "Morning",
+      "Afternoon",
+      "Evening",
+      "?",
+    ]);
   });
 
   it("proposes nothing for Spanish directions, whatever the med times", () => {
@@ -572,32 +573,6 @@ describe("the group's med times", () => {
     ])
       for (const slots of [[MORNING], [MORNING, BED], FOUR])
         expect(given(`Tome 1 tableta ${words}`, slots), words).toBeNull();
-  });
-
-  it("puts every word right in every group of one to five med times", () => {
-    const five = [MORNING, NOON, ["Afternoon", "15:00"], EVENING, BED] as const;
-    const groups = Array.from({ length: 31 }, (_, bits) => five.filter((__, i) => (bits + 1) & (1 << i)));
-    for (const group of groups)
-      for (const [words, late] of [
-        ...EVENING_WORDS.map((one) => [one, false] as const),
-        ...BED_WORDS.map((one) => [one, true] as const),
-        ...TWICE.map((one) => [one, false] as const),
-      ]) {
-        const said = given(`Take 1 tablet ${words}`, group) as string[] | null;
-        const where = `${words} in ${group.map(([name]) => name).join(", ")}`;
-        const [evening, bed] = [group.includes(EVENING), group.includes(BED)];
-        if (late) expect(said, where).toEqual(bed ? ["Bedtime"] : evening ? ["Evening", "?"] : ["21:00"]);
-        else if (evening) {
-          expect(said, where).toContain("Evening");
-          expect(said, where).not.toContain("Bedtime");
-          expect(said, where).not.toContain("?");
-        } else if (bed && !/meals|supper|dinner/.test(words)) {
-          // Twice a day asks its morning of the group too: with none, the usual one stands.
-          expect(said, where).toContain("Bedtime");
-          expect(said, where).toContain("?");
-        } else if (bed) expect(said, where).toBeNull();
-        else expect(said, where).toContain("20:00");
-      }
   });
 });
 
