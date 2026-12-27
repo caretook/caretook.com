@@ -18,14 +18,17 @@ import { listedNames, nameLists } from "./drugNames";
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
 );
-const target = medicationListTarget({
+const reads = {
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
   genericOf: (name: string) => genericOfDrug(name, names),
   nearName: (text: string) => nearDrug(text, names),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
-});
+};
+const target = medicationListTarget(reads);
+/** The reader that asks the list's one question. */
+const asking = medicationListTarget({ ...reads, ask: true });
 const rowsOf = (...lines: string[]) =>
   target.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
 /** The names of the rows that would open ticked. */
@@ -368,6 +371,9 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     "Atorvastatin 20 mg - 1 tablet at bedtime - 40 mg",
     "Atorvastatin 20 mg - 1 tablet at bedtime 2 tablets",
     "Simvastatin 20 mg - take 1 tablet once daily Twice daily",
+    "Albuterol 90 mcg - 1 puff 2 puffs every 4 hours as needed",
+    "Lisinopril 20 mg - 1 tablet every 8 hours every 12 hours",
+    "Warfarin 5 mg - 1 tablet daily BID",
   ])("%j is no sure row", (line) => {
     const rows = rowsOf("Lisinopril 10 mg - 1 tablet daily", line, "Metformin 850 mg - 1 tablet twice daily");
     expect(rows.find(({ source }) => source.includes(line))?.doubt).toBeTruthy();
@@ -386,6 +392,408 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
   it("an allergy to what no row holds keeps the ticks", () => {
     expect(sure(...THREE, "Allergies: Penicillin (hives)")).toHaveLength(3);
   });
+
+  // An allergy to a kind of medicine, or to one part of a combination (B-3784).
+  it.each([
+    ["Allergies: statins", "Atorvastatin 20 mg - 1 tablet at bedtime"],
+    ["Allergies: ACE inhibitors (cough)", "Lisinopril 10 mg - 1 tablet daily"],
+    ["Allergies: ARBs", "Losartan-hydrochlorothiazide 50-12.5 mg - 1 tablet daily"],
+    ["Allergies: Penicillin", "Amoxicillin 500 mg - 1 capsule three times daily"],
+    ["Allergies: Sulfa", "Sulfamethoxazole-trimethoprim 800-160 mg - 1 tablet twice daily"],
+    ["Allergies: NSAIDs", "Naproxen 500 mg - 1 tablet twice daily"],
+    ["Allergies: opioids", "Tramadol 50 mg - 1 tablet every 6 hours as needed"],
+    ["Allergies: cephalosporins", "Cephalexin 500 mg - 1 capsule twice daily"],
+    ["Allergies: sulfonylureas", "Glipizide 5 mg - 1 tablet daily"],
+    ["Allergies: acetaminophen", "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed"],
+  ])("%j leaves unticked %j", (allergy, line) => {
+    const plain = ["Metformin 500 mg - 1 tablet twice daily", line];
+    expect(sure(...plain)).toHaveLength(2);
+    // That row alone waits, the line shown with it: no other row, and no row of the line's own.
+    expect(sure(...plain, allergy)).toEqual(["Metformin"]);
+    const rows = rowsOf(...plain, allergy);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.source).toContain(allergy);
+  });
+
+  it("waits where the allergen is said as a label, and gives it no row of its own", () => {
+    const plain = [
+      "Metformin 500 mg - 1 tablet twice daily",
+      "Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily",
+      "Atorvastatin 20 mg - 1 tablet at bedtime",
+    ];
+    const rows = rowsOf(...plain, "Allergy: hydrochlorothiazide");
+    expect(rows.map((row) => row.doubt)).toEqual([undefined, "unsure", undefined]);
+  });
+
+  // One part of a combination under the allergies' heading, on the medicine's own page and on the next.
+  const COMBINED: [row: string, ...under: string[]][] = [
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Codeine - nausea"],
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Penicillin", "Codeine - nausea"],
+    ["Acetaminophen-Codeine 300-30 mg - 1 tablet every 6 hours as needed", "Codeine - nausea", "Latex"],
+    ["Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily", "Hydrochlorothiazide - rash"],
+  ];
+  it.each(COMBINED.flatMap((one) => [0, 1].map((page) => ({ one, page }))))(
+    "an allergen under its heading holds the combination it is in, and is no medicine to add: $one, page $page",
+    ({ one: [row, ...under], page }) => {
+      const lines = [
+        ...["Metformin 500 mg - 1 tablet twice daily", row].map((text) => ({ text, page: 0 })),
+        ...["ALLERGIES", ...under].map((text) => ({ text, page })),
+      ];
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({ lines, barcodes: [] });
+        expect(rows).toHaveLength(2);
+        expect(rows[1]!.doubt).toBe("unsure");
+        expect(rows[1]!.source).toContain(under.find((said) => / - /.test(said)));
+      }
+    },
+  );
+
+  // A line under the allergies may be the end of the medicine's directions ("not with aspirin"). Two tries at the
+  // rule above let one of these tick a row (B-4188).
+  const PURE = ["Penicillin", "Latex", "NKDA", "Sulfa - rash", "Eggs"];
+  const ENDS = [
+    "with food, not with ibuprofen",
+    "not with ibuprofen",
+    "and ibuprofen for pain",
+    "or codeine",
+    "no aspirin",
+    "with milk",
+    "cough",
+    "muscle pain",
+  ];
+  it.each(PURE.flatMap((pure) => ENDS.map((end) => [pure, end])))(
+    "under the allergies, %j then %j leaves the medicine over them unticked",
+    (pure, end) => {
+      for (const over of [
+        ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily"],
+        ["Simvastatin 20 mg - 1 tablet at bedtime"],
+      ]) {
+        const lines = ["Metformin 500 mg - 1 tablet twice daily", ...over, "ALLERGIES", pure, end];
+        const page = { lines: lines.map((text) => ({ text })), barcodes: [] };
+        for (const reader of [target, asking]) expect(reader.readRows(page)[1]!.doubt).toBeTruthy();
+      }
+    },
+  );
+
+  // The end of a medicine's directions that names another medicine ("not with aspirin") is offered as a medicine to
+  // add, and the row it was cut from opened ticked without it, under the allergies' heading or none (B-4190).
+  const CUT = [
+    "not with aspirin",
+    "or codeine",
+    "with food, not with ibuprofen",
+    "no aspirin",
+    "Not with aspirin",
+  ];
+  const OVER = [
+    ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily"],
+    ["Simvastatin 20 mg - 1 tablet at bedtime"],
+  ];
+  it.each(
+    CUT.flatMap((end) => [[], ["ALLERGIES"]].flatMap((head) => [0, 1].map((page) => ({ end, head, page })))),
+  )(
+    "$end under $head on page $page leaves the medicine over it unticked, the line shown",
+    ({ end, head, page }) => {
+      for (const over of OVER) {
+        const lines = [
+          ...["Metformin 500 mg - 1 tablet twice daily", ...over].map((text) => ({ text, page: 0 })),
+          ...[...head, end].map((text) => ({ text, page })),
+        ];
+        for (const reader of [target, asking]) {
+          const row = reader.readRows({ lines, barcodes: [] })[1]!;
+          expect(row.doubt).toBeTruthy();
+          expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+        }
+      }
+    },
+  );
+
+  it("holds each medicine the same end is printed under", () => {
+    const lines = [...KEPT.flatMap((line) => [line, "not with aspirin"]), GONE[0]!];
+    for (const reader of [target, asking]) {
+      const rows = reader.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
+      expect(rows.slice(0, 2).every((row) => row.doubt)).toBe(true);
+    }
+  });
+
+  // The same line of directions under more than one medicine, a table's cells, two columns: whose the end is no
+  // place tells for sure, so with the question every row waits.
+  describe.each(["or codeine", "no aspirin", "not with aspirin"])(
+    "%j under a shared line of directions",
+    (end) => {
+      const DAILY = "Take 1 tablet by mouth daily";
+      const NAMES = ["Lisinopril", "Metformin", "Amlodipine"];
+      const HEADS = ["Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Amlodipine 5 mg tablet"];
+      it.each([
+        [2, 0],
+        [2, 1],
+        [3, 0],
+        [3, 1],
+        [3, 2],
+      ])("of %i medicines, after number %i (from 0), holds that one and shows the line", (count, cut) => {
+        const lines = HEADS.slice(0, count).flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const boxed of [false, true]) {
+          const page = lines.map((text, at) => ({
+            text,
+            ...(boxed && { box: { x: 0.1, y: 0.05 + at * 0.03, width: text.length * 0.012, height: 0.02 } }),
+          }));
+          for (const reader of [target, asking]) {
+            const rows = reader.readRows({ lines: page, barcodes: [] });
+            const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
+            expect(row.doubt).toBeTruthy();
+            expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+            if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+          }
+        }
+      });
+
+      it("between two medicines with other directions between them", () => {
+        const page = [
+          HEADS[0]!,
+          DAILY,
+          end,
+          HEADS[1]!,
+          "Take 1 tablet by mouth twice daily",
+          HEADS[2]!,
+          DAILY,
+        ];
+        for (const reader of [target, asking])
+          expect(
+            reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] })[0]!.doubt,
+          ).toBeTruthy();
+      });
+
+      it.each([
+        ["under the directions", ["Take 1 tablet by mouth twice daily", end]],
+        ["over the directions", [end, "Take 1 tablet by mouth twice daily"]],
+      ])("in a table's cell that starts over its medicine's name, %s, holds that one", (_, cell) => {
+        const page: [string, number, number][] = [
+          [HEADS[0]!, 0.05, 0.1],
+          [DAILY, 0.4, 0.1],
+          [cell[0]!, 0.4, 0.18],
+          [cell[1]!, 0.4, 0.205],
+          [HEADS[1]!, 0.05, 0.23],
+          [HEADS[2]!, 0.05, 0.33],
+          [DAILY, 0.4, 0.33],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const row = reader
+            .readRows({ lines, barcodes: [] })
+            .find(({ reading }) => reading.values.name === NAMES[1])!;
+          expect(row.doubt).toBeTruthy();
+          expect(row.why?.kind).not.toBe("ask");
+        }
+      });
+
+      // The lines come sorted down the page, the two columns' mixed: each column is read downward.
+      it.each([0, 1])("in two columns, in column %i, holds the medicine over it there", (cut) => {
+        const at = [0.05, 0.55];
+        const page: [string, number, number][] = [
+          ["Simvastatin 20 mg - 1 tablet at bedtime", at[cut]!, 0.1],
+          ["Metformin 500 mg - 1 tablet twice daily", at[1 - cut]!, 0.1],
+          ["Lisinopril 10 mg - 1 tablet daily", at[1 - cut]!, 0.125],
+          [end, at[cut]!, 0.14],
+          ["Amlodipine 5 mg - 1 tablet daily", at[cut]!, 0.18],
+          ["Sertraline 50 mg - 1 tablet daily", at[1 - cut]!, 0.18],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines, barcodes: [] });
+          const row = rows.find(({ reading }) => reading.values.name === "Simvastatin")!;
+          expect(row.doubt).toBeTruthy();
+          expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+          if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+        }
+      });
+
+      it.each([0.42, 0.45, 0.5])(
+        "in the gap between two columns, at %d, holds the medicines on both sides",
+        (x) => {
+          const page: [string, number, number][] = [
+            ["Simvastatin 20 mg - 1 tablet at bedtime", 0.05, 0.1],
+            ["Metformin 500 mg - 1 tablet twice daily", 0.55, 0.1],
+            [end, x, 0.14],
+            ["Amlodipine 5 mg - 1 tablet daily", 0.05, 0.18],
+            ["Sertraline 50 mg - 1 tablet daily", 0.55, 0.18],
+          ];
+          const lines = page.map(([text, left, y]) => ({
+            text,
+            box: { x: left, y, width: text.length * 0.009, height: 0.018 },
+          }));
+          const rows = asking.readRows({ lines, barcodes: [] });
+          expect(
+            rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")),
+          ).toEqual([]);
+        },
+      );
+
+      it.each([0, 1])("of one medicine printed twice, after number %i, ticks neither", (cut) => {
+        const page = [HEADS[0]!, HEADS[0]!].flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+          expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+        }
+      });
+    },
+  );
+
+  it("holds every row for a line over the list that says one of them is done with", () => {
+    const rows = asking.readRows({
+      lines: ["We're done with Lasix, the clinic told us.", "Furosemide 20 mg - 1 tablet daily", ...KEPT].map(
+        (text) => ({ text }),
+      ),
+      barcodes: [],
+    });
+    expect(rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask"))).toEqual([]);
+  });
+
+  it.each(["Ibuprofen for headaches", "also gabapentin"])("keeps the ticks beside %j", (line) => {
+    const rows = asking.readRows({ lines: [...KEPT, line].map((text) => ({ text })), barcodes: [] });
+    expect(rows.slice(0, 2).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+  });
+
+  it.each(["Latex", "headache", "aspirin or ibuprofen"])(
+    "directions that end open and go on under the allergies leave their row unticked: %s",
+    (said) => {
+      const lines = ["Oxycodone 5 mg tablet", "Take 1 tablet every 6 hours as needed for", "ALLERGIES", said];
+      for (const reader of [target, asking])
+        expect(
+          reader.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] })[0]!.doubt,
+        ).toBeTruthy();
+    },
+  );
+
+  // Page 1 ends in a part that lists no medicines, and page 2 opens with a line that isn't surely that part's:
+  // page 1 opened ticked and the line was shown nowhere.
+  const PARTS = [
+    ["Conditions: Diabetes"],
+    ["Conditions", "Diabetes"],
+    ["Appointments", "January 5 at 10:00"],
+    ["ALLERGIES", "Penicillin"],
+  ];
+  const ATOP = [
+    "Warfarin 2.5 mg",
+    "Coumadin 2.5 mg",
+    "Metformin 1000 mg",
+    "Eliquis 5 mg",
+    "Wrong patient",
+    "Wrong list",
+    "For Dad",
+    "Unverified draft",
+    "Archived",
+    "Outdated",
+    "Someone else's list",
+    "Adjust per INR",
+    "Coumadin",
+    "Eliquis",
+    "Lista equivocada",
+  ];
+  it.each(PARTS.flatMap((part) => ["Wrong patient", "For Dad", "Archived"].map((line) => ({ part, line }))))(
+    "after $part, $line under the next page's own title holds page 1, and no question lifts it",
+    ({ part, line }) => {
+      const lines = [
+        ...["Metformin 500 mg - 1 tablet twice daily", "Warfarin 5 mg - 1 tablet daily", ...part].map(
+          (text) => ({
+            text,
+            page: 0,
+          }),
+        ),
+        ...["Medication List", line, "Digoxin 125 mcg - 1 tablet daily"].map((text) => ({ text, page: 1 })),
+      ];
+      const rows = asking.readRows({ lines, barcodes: [] });
+      expect(rows.slice(0, 2).every((row) => row.doubt && row.why?.kind !== "ask")).toBe(true);
+    },
+  );
+
+  it.each(PARTS.flatMap((part) => ATOP.map((line) => ({ part, line }))))(
+    "after $part, page 2 opening $line leaves page 1 unticked, the line shown",
+    ({ part, line }) => {
+      const first = ["Metformin 500 mg - 1 tablet twice daily", "Warfarin 5 mg - 1 tablet daily"];
+      for (const rest of [[], ["Medications", "Digoxin 125 mcg - 1 tablet daily"]]) {
+        const lines = [
+          ...[...first, ...part].map((text) => ({ text, page: 0 })),
+          ...[line, ...rest].map((text) => ({ text, page: 1 })),
+        ];
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines, barcodes: [] });
+          expect(rows.slice(0, 2).every((row) => row.doubt)).toBe(true);
+          expect(rows.flatMap((row) => [row.source, ...(row.why?.lines ?? [])]).join("\n")).toContain(line);
+        }
+      }
+    },
+  );
+
+  // With no page between, the word under the heading was read into the medicine over it.
+  it.each([
+    ["ALLERGIES", "statins"],
+    ["Allergies:", "Statins - muscle pain"],
+    ["Allergies", "Penicillin", "Latex", "statins"],
+  ])(
+    "a kind of medicine on its own line under the allergies leaves its row unticked, whatever is answered: %s %s",
+    (...under) => {
+      const rows = rowsOf(
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Simvastatin 20 mg - 1 tablet at bedtime",
+        "Lisinopril 10 mg - 1 tablet daily",
+        ...under,
+      );
+      expect(rows.find((row) => row.reading.values.name === "Simvastatin")?.doubt).toBe("unsure");
+      expect(rows.find((row) => row.reading.values.name === "Metformin")?.doubt).not.toBe("unsure");
+    },
+  );
+
+  // The same kinds as a Spanish list says them, on the heading's line and under it (B-4185).
+  const SPANISH = [
+    ["estatinas", "Rosuvastatina 10 mg - 1 tableta al acostarse"],
+    ["inhibidores de la ECA", "Lisinopril 10 mg - 1 tableta diaria"],
+    ["IECA (tos)", "Enalapril 5 mg - 1 tableta diaria"],
+    ["ARA II", "Losartán 50 mg - 1 tableta diaria"],
+    ["antagonistas de los receptores de angiotensina", "Valsartán 80 mg - 1 tableta diaria"],
+    ["penicilinas", "Amoxicilina 500 mg - 1 cápsula tres veces al día"],
+    ["cefalosporinas", "Cefalexina 500 mg - 1 cápsula dos veces al día"],
+    ["sulfamidas", "Sulfametoxazol-trimetoprima 800-160 mg - 1 tableta dos veces al día"],
+    ["macrólidos", "Azitromicina 250 mg - 1 tableta diaria"],
+    ["quinolonas", "Ciprofloxacino 500 mg - 1 tableta dos veces al día"],
+    ["tetraciclinas", "Doxiciclina 100 mg - 1 cápsula dos veces al día"],
+    ["AINEs", "Naproxeno 500 mg - 1 tableta dos veces al día"],
+    ["antiinflamatorios no esteroideos", "Ibuprofeno 400 mg - 1 tableta tres veces al día"],
+    ["opioides", "Tramadol 50 mg - 1 tableta cada 6 horas"],
+    ["macrólidos", "Eritromicina 500 mg - 1 tableta dos veces al día"],
+    ["opioides", "Oxicodona 5 mg - 1 tableta cada 6 horas"],
+    ["sulfonilureas", "Glibenclamida 5 mg - 1 tableta diaria"],
+    ["sulfonilureas", "Glimepirida 2 mg - 1 tableta diaria"],
+  ];
+  it.each(SPANISH)("Alergias, %j: leaves unticked %j", (kind, line) => {
+    const plain = ["Metformina 500 mg - 1 tableta dos veces al día", line];
+    expect(rowsOf(...plain)).toHaveLength(2);
+    for (const under of [[`Alergias: ${kind}`], ["ALERGIAS", kind]])
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({ lines: [...plain, ...under].map((text) => ({ text })), barcodes: [] });
+        expect(["unsure", "stopped"]).toContain(rows[1]!.doubt);
+      }
+  });
+
+  it.each(["Allergies: statins", "Allergies: Sulfa", "Allergies: NKDA", "Allergies: latex, peanuts"])(
+    "%j keeps the ticks of a list with nothing of that kind",
+    (allergy) => {
+      const plain = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+      expect(sure(...plain, allergy)).toHaveLength(2);
+    },
+  );
 });
 
 describe("a medicine under two times of day", () => {
@@ -744,7 +1152,7 @@ describe("a hold that a later pass must not lose", () => {
   });
 
   it.each(["Sam Example", "Maple Street Clinic"])(
-    "holds the next page under a title nobody knows (%s) though the page before ended in its allergies",
+    "holds both pages where the next opens with a title nobody knows (%s), though the page before ended in its allergies",
     (title) => {
       const rows = target.readRows({
         lines: [
@@ -760,8 +1168,8 @@ describe("a hold that a later pass must not lose", () => {
       });
       expect(rows.length).toBe(6);
       expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
-      // The next page's rows wait; the first page's, which ended whole, keep their ticks.
-      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page", "page"]);
+      // Both pages wait: no rule tells such a title from "Wrong patient".
+      expect(rows.map((row) => row.doubt)).toEqual(Array(6).fill("page"));
     },
   );
 
@@ -944,7 +1352,7 @@ describe("a hold that a later pass must not lose", () => {
     });
 
     it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
-      "holds another person's list on the next page, and leaves the first page's ticks, after a page that ends in %s",
+      "holds both pages where the next is another person's list, after a page that ends in %s",
       (...end) => {
         const rows = target.readRows({
           lines: [
@@ -957,8 +1365,7 @@ describe("a hold that a later pass must not lose", () => {
           barcodes: [],
         });
         expect(rows.length).toBe(5);
-        // What the next page opens with speaks for that page's rows, never for the page before.
-        expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
+        expect(rows.map((row) => row.doubt)).toEqual(Array(5).fill("page"));
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
       },
     );
@@ -1076,6 +1483,8 @@ describe("a hold that a later pass must not lose", () => {
     it.each([
       [["Page 1 of 2"], ["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"]],
       [["Page 1 of 2"], ["Appointments", "Dr. Sam Example, January 5", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Appointments", "Dr. Lee, January 5 at 10:00", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Conditions", "High blood pressure", "Type 2 diabetes", "Heart failure"]],
       [
         ["Conditions", "Diabetes", "Page 1 of 2"],
         ["Hypertension", "Page 2 of 2"],
@@ -1116,6 +1525,51 @@ describe("a hold that a later pass must not lose", () => {
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
       },
     );
+
+    // An allergy the medicine lists know stands as an entry with the lines under it: each of them is looked at.
+    describe("a listed medicine under the next page's allergies", () => {
+      const read = (...next: string[]) =>
+        target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+            ...["Allergies", ...next, "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+
+      it.each([
+        [["Amoxicillin", "For 7 days"]],
+        [["Amoxicillin", "14 days"]],
+        [["Amoxicillin", "Twice daily"]],
+        [["Amoxicillin", "Throw away"]],
+        [["Amoxicillin", "Hives", "For 7 days"]],
+        // No list of what directions say is whole: what isn't known to be an allergy's holds.
+        [["Penicillin", "Per sliding scale"]],
+        [["Amoxicillin", "Per sliding scale"]],
+        [["Penicillin", "Per protocol"]],
+        [["Penicillin", "Rotate sites"]],
+        [["Penicillin", "Swish and spit"]],
+        [["Penicillin", "See insert"]],
+        [["Per sliding scale"]],
+      ])("holds the first page for a line that may go on from a medicine: %j", (next) => {
+        const rows = read(...next);
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(next.at(-1));
+      });
+
+      it.each([
+        [["Amoxicillin"]],
+        [["Amoxicillin", "Hives"]],
+        [["Amoxicillin", "Penicillin", "Sulfa"]],
+        [["Penicillin - rash", "Latex (hives)"]],
+        [["ACE inhibitors - cough", "Peanuts"]],
+        [["No known drug allergies"]],
+      ])("leaves the first page ticked for the allergies alone: %j", (next) => {
+        expect(read(...next).map((row) => [row.reading.values.name, row.doubt])).toEqual(
+          ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
+        );
+      });
+    });
   });
 
   it("ticks a list that only goes on over a page's foot", () => {
