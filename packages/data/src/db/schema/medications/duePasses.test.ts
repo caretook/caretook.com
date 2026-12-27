@@ -1223,6 +1223,20 @@ describe("as-needed Med times", () => {
     expect(round!.count).toBe(1);
   });
 
+  it("names no time for a round while one of its medications is at its day's maximum", () => {
+    // "a" had all 4, its gap over by midnight; "b"'s gap ends at 21:00: the round can't go then.
+    const four = ["00:30", "04:40", "08:50", "13:00"].flatMap((t) => gave(t, ["a"]));
+    const held = roundsAt(at("18:00"), [...four, ...gave("17:00", ["b"])])[0]!;
+    expect(held.medications.map((a) => [a.left, a.nextAt])).toEqual([
+      [0, null],
+      [3, at("21:00").toISOString()],
+    ]);
+    expect(held.nextAt).toBeNull();
+    // "b"'s gap ending after midnight holds for both.
+    const late = roundsAt(at("22:30"), [...four, ...gave("22:00", ["b"])])[0]!;
+    expect(late.nextAt).toBe(new Date(at("22:00").getTime() + 240 * 60_000).toISOString());
+  });
+
   it("leaves out a deleted Med time, one with no medications and clock ones", () => {
     expect(roundsAt(at("09:00"), [], [MEDS_IN[2]!])).toEqual([]);
     const gone = [{ ...kit(), deletedAt: "2026-11-19T15:00:00.000Z" }];
