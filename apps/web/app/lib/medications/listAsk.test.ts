@@ -513,6 +513,7 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["Allergy medicine: Zyrtec - itching"],
     ["Allergy medicine: Zyrtec gave her a rash"],
     ["Zyrtec for allergies, throat closed"],
+    ["Zyrtec for allergies 12/3 days"],
     ["Sent her to allergy clinic"],
   ];
   it.each(
