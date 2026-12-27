@@ -58,6 +58,22 @@ describe("the printed row beside a value in hand", () => {
     expect(checked({ name: "Aspirin", rxNumber: "6104427" }, "otc")).toBe("otc");
   });
 
+  test("a type guessed from a misread name or number is guessed again once it is corrected (B-4023)", () => {
+    const checked = (read: { name: string }, values: Record<string, string>) =>
+      checkedMedication({ ...scanned, ...read, type: "prescription" }, { values, unsure: [] }, null).type;
+    expect(checked({ name: "Metformin" }, { name: "Metformin" })).toBe("prescription");
+    expect(checked({ name: "Metformin" }, { name: "Melatonin" })).toBe("supplement");
+    const numbered = { ...scanned, name: "Aspirin", rxNumber: "6104427", type: "prescription" as const };
+    expect(checkedMedication(numbered, { values: { name: "Aspirin" }, unsure: [] }, null).type).toBeNull();
+    // "Rx only" beside the number: the words said it too.
+    const said = { ...numbered, typeSaid: true as const };
+    expect(checkedMedication(said, { values: { name: "Melatonin" }, unsure: [] }, null).type).toBe(
+      "prescription",
+    );
+    // Said by words in a view gone since: nothing in the values accounts for it, so it stands.
+    expect(checked({ name: "Aspirin" }, { name: "Melatonin" })).toBe("prescription");
+  });
+
   test("each value has the row(s) it was read from, a contact's under the check's own key", () => {
     const row = labelRow({
       ...scanned,

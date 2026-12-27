@@ -269,6 +269,33 @@ test("a marked number moved into stands selected: typing replaces it, and left u
   expect(rows.map((one) => one.values.low)).toEqual(["80", "79"]);
 });
 
+test("moved on to, a box with a refused number keeps what was typed, which stands once the other number lets it", async () => {
+  const { save } = await open([row({ kind: "pair", top: "121", low: "80" }, ["top", "low"])]);
+  const tap = (key: Key) =>
+    page.elementLocator(card(0).querySelector<HTMLElement>(`[data-scan-value="${key}"]`)!).click();
+  const refused = () => card(0).querySelector('[data-scan-refused="low"]');
+  await tap("low");
+  await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "130");
+  await expect.poll(refused).not.toBeNull();
+  // A top still under it leaves it refused, and as typed.
+  await tap("top");
+  await userEvent.keyboard("125");
+  await expect.poll(() => document.activeElement === box(0, "low")).toBe(true);
+  expect(box(0, "low")?.value).toBe("130");
+  expect(refused()).not.toBeNull();
+  await expect.element(button("Save")).toBeDisabled();
+  // A top over it takes it, with nothing typed again.
+  await tap("top");
+  await userEvent.keyboard("140");
+  await expect.poll(() => document.activeElement === box(0, "low")).toBe(true);
+  expect(box(0, "low")?.value).toBe("130");
+  expect(refused()).toBeNull();
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows[0]?.values).toEqual({ kind: "pair", top: "140", low: "130" });
+});
+
 test("a box left with a sure number after it is not moved on to", async () => {
   await open([row({ kind: "pair", top: "", low: "80" }, ["top"])]);
   box(0, "top")!.focus();

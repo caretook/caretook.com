@@ -116,3 +116,28 @@ test("a scan fills setup's form, what the short form leaves out included, and th
     { type: "prescription" },
   ]);
 });
+
+test("a scanned schedule the times of day can't say is shown as its words, until it is changed by hand", async () => {
+  await setup();
+  await userEvent.click(getByCss("[data-medication-form] [data-more-fields]"));
+  await userEvent.fill(await found(() => field("dose")), "1 tablet");
+  await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
+  await expect.poll(() => capture.running).toBe(true);
+  const label = SCAN_LABELS[0]!;
+  capture.show({
+    ...label,
+    lines: label.lines.map((line) => ({
+      ...line,
+      text: line.text.replace(/(ONCE|EVERY) .*$/, "EVERY 8 HOURS"),
+    })),
+  });
+  await expect.poll(() => document.querySelectorAll('[data-scan-field="read"]').length).toBe(9);
+  await userEvent.click(page.getByRole("button", { name: "Done" }));
+  await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+  const words = () => document.querySelector("[data-schedule-in-details]")?.textContent;
+  expect(words()).toContain("Every 8 hours");
+
+  // Changed by hand, the scan's words would contradict what is saved.
+  await userEvent.click(page.getByRole("radio", { name: "As needed" }));
+  await expect.poll(words).not.toContain("Every 8 hours");
+});

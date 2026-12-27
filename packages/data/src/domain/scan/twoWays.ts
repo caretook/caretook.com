@@ -1,0 +1,29 @@
+import { foldSearchText } from "../search/search";
+
+// Directions that say two different things side by side ("1 puff 2 puffs", "every 8 hours every 12 hours", "daily
+// BID") are two lines run together or a slip of the printer: nobody can say which is meant.
+
+const TIMES: Readonly<Record<string, number>> = { once: 1, twice: 2, two: 2, three: 3, four: 4 };
+const SHORT: Readonly<Record<string, number>> = { daily: 1, qd: 1, bid: 2, tid: 3, qid: 4 };
+/** How many times a day, said one way: by the hours between, by a count, or by a short word. */
+const RATE =
+  /\b(?:every|q)\s*(\d{1,2})\s*(?:hours?|hrs?|h)\b|\b(once|twice|two|three|four|\d)(?:\s*(?:times|x))?\s+(?:(?:a|per|each)\s+day|daily)\b|\b(daily|qd|bid|tid|qid)\b/g;
+/** Two amounts of one form with nothing between them. */
+const AMOUNTS =
+  /(?<![\d./-])(\d+(?:\.\d+)?)\s+(tablet|tab|capsule|cap|pill|puff|spray|drop|patch|unit|packet)(?:e?s)?\s+(\d+(?:\.\d+)?)\s+\2(?:e?s)?\b/;
+
+/** Whether directions say two amounts, or two numbers of times a day, straight after one another. */
+export function saysTwoWays(directions: string): boolean {
+  const said = foldSearchText(directions);
+  const amounts = AMOUNTS.exec(said);
+  if (amounts && Number(amounts[1]) !== Number(amounts[3])) return true;
+  const rates = [...said.matchAll(RATE)].map((match) => {
+    const [whole, hours, count, short] = match;
+    const perDay = hours ? 24 / Number(hours) : count ? (TIMES[count] ?? Number(count)) : SHORT[short!]!;
+    return { perDay, at: match.index, end: match.index + whole.length };
+  });
+  return rates.some((rate, i) => {
+    const next = rates[i + 1];
+    return !!next && next.perDay !== rate.perDay && !said.slice(rate.end, next.at).trim();
+  });
+}

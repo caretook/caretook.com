@@ -1,9 +1,8 @@
 import type { RefObject } from "react";
 import type { OpeningCaret } from "./QuickEntryOpening";
-import type { QuickEntryStart } from "./useQuickEntry";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { Sheet } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
@@ -20,12 +19,14 @@ import {
   useQuickEntryOffered,
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
-import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import { track } from "~/lib/usage-analytics/usage";
+import { jotAbandoned } from "./jotUsage";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { QuickEntryOpening } from "./QuickEntryOpening";
 import { JOT } from "./quickEntryCopy";
+import { useOpeningLine } from "./openingLine";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 import { isSamePage } from "@caretook/ui";
 import { useQuickEntryAsk } from "./useQuickEntryAsk";
@@ -98,14 +99,13 @@ export function QuickEntrySheet() {
   return warm ? <ReadySheet shown={shown} field={field} /> : null;
 }
 
-const NOTHING: QuickEntryStart = { text: "", startedAt: null };
-
 /** The sheet, open or not, with its box's reads held once the box has loaded. */
 function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTextAreaElement | null> }) {
   const group = useGroup();
   const { units } = useCachedSettings(group.userId);
   const [reads, setReads] = useState<QuickEntryReads | null>(null);
-  const [line, setLine] = useState(NOTHING);
+  // Until the box has it, a line stays though Jot closes, and is there at the next open.
+  const [line, changeLine] = useOpeningLine(group.id, group.userId);
   const waits = useWaitingScans(group.id, group.userId);
   // Only the box shows a pasted page: with none to come, its words go back in the field, as the box's own do.
   const takeBack = () => {
@@ -116,16 +116,13 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       : [];
     if (!pages.length) return;
     pages.forEach(({ id }) => endScan(id));
-    setLine((was) => ({
+    changeLine((was) => ({
       text: [was.text.trim(), ...pages.map(({ text }) => text)].filter(Boolean).join("\n"),
       startedAt: was.startedAt ?? Date.now(),
     }));
   };
   const { part, failed, retry } = useQuickEntryPart(true, takeBack);
   const boxed = !!part && !!reads;
-  // Until the box has it, a line stays here though Jot closes, and is there at the next open: no reload over it.
-  const left = !!line.text.trim();
-  useEffect(() => (left ? addUnsaved(() => true) : undefined), [left]);
   // As the box: a pasted page waits under it, for whoever may add what it holds.
   const listScan = useFlag("listScan");
   const takes = group.canWrite && listScan;
@@ -135,31 +132,45 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const tips = jotMode(useLanguage()) === "parse";
   // It opens with the tips shut, whatever they were as it closed.
   const [was, setWas] = useState(shown);
+  // Which opening this is: each has a box of its own, also one that comes while the last box is still fading out.
+  const [opening, setOpening] = useState(0);
   // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
   // with no outside to tap, a slip can't close it in the middle of ten scans.
   const devices = useDisplaysWaiting(displaysKey(group.id, group.userId));
   const holds = waits.length > 0 || devices > 0;
   const [full, setFull] = useState(false);
-  // Whether the box has been shown with the line, in this opening: only then is the line the box's to keep or lose.
-  const [taken, setTaken] = useState(false);
   if (was !== shown) {
     setWas(shown);
     if (shown) {
       ask.reset();
+      setOpening((n) => n + 1);
       setFull(holds);
-      // Here already, it has the line from the first render.
-      setTaken(boxed);
       if (failed) retry();
-    } else if (taken) {
-      setLine(NOTHING);
-      setTaken(false);
     }
   } else if (shown && holds && !full) setFull(true);
-  // One that comes while Jot is open takes it then, but not while the sheet fades out: nobody saw the line in it.
+  // Shown with the line, the box has it, to keep or lose. Not one that comes while the sheet fades out: nobody saw
+  // the line in it, so it stays, but that box counts it as abandoned as it goes.
+  const take = useEffectEvent((opens: boolean) => {
+    // As it opens, the sheet may still wear its last closing's mark.
+    const fading = !opens && !!field.current?.closest("[data-closing]");
+    changeLine((was) => (fading ? { ...was, startedAt: null } : null));
+  });
+  const wasShown = useRef(false);
   useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the DOM knows that the sheet is fading out
-    if (shown && boxed && !field.current?.closest("[data-closing]")) setTaken(true);
-  }, [shown, boxed, field]);
+    if (shown && boxed) take(!wasShown.current);
+    wasShown.current = shown;
+  }, [shown, boxed]);
+  // Closed, or gone with its page, before the box had the line: abandoned, as the box says of its own
+  // (`useQuickEntry`). Counted once: the line stays, and is counted again only if more is typed.
+  const leave = useEffectEvent(() => {
+    const { startedAt } = changeLine((was) => (was.startedAt === null ? was : { ...was, startedAt: null }));
+    if (startedAt === null) return;
+    track("jot.abandoned", jotAbandoned({ plain: !tips, startedAt, now: Date.now() }), group.id);
+  });
+  useEffect(() => {
+    if (!shown) leave();
+  }, [shown]);
+  useEffect(() => () => leave(), []);
   // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
   useLayoutEffect(() => {
     const at = caret.current;
@@ -182,6 +193,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       >
         {part && reads ? (
           <part.QuickEntryBox
+            key={opening}
             groupId={group.id}
             units={units}
             fieldRef={field}
@@ -189,7 +201,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
             start={line}
             onSaved={() => {
               // Never to be saved twice, whatever the sheet is doing.
-              setLine(NOTHING);
+              changeLine(() => null);
               closeQuickEntry();
             }}
             ask={ask}
@@ -202,7 +214,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
             caretRef={caret}
             plain={!tips}
             line={line}
-            onLine={setLine}
+            onLine={(next) => changeLine(() => next)}
             onPage={takes && !failed ? (text) => void startScan(group.id, group.userId, { text }) : undefined}
             failed={failed}
             onRetry={retry}

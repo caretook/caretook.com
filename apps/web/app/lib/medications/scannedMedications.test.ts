@@ -61,6 +61,10 @@ describe("isMedicationHere", () => {
     expect(here("Lisinopril", "20 mg")).toBe("other");
     expect(here("Metformin (Glucophage)", "500 mg")).toBe("here");
     expect(here("Insulin (Humalog)")).toBe(false);
+    // Something more in the brackets is no brand: another medicine than the plain one.
+    expect(here("Lisinopril (with Hydrochlorothiazide)", "10 mg")).toBe(false);
+    expect(here("Metformin (con sitagliptina)", "500 mg")).toBe(false);
+    expect(here("Lisinopril (w/ HCTZ)", "10 mg")).toBe(false);
     expect(here("Metoprolol", "50 mg")).toBe(false);
     expect(here("Wellbutrin XL", "150 mg")).toBe("here");
     expect(here("Bupropion", "150 mg")).toBe(false);

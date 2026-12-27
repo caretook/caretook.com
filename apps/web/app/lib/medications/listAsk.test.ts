@@ -308,6 +308,23 @@ describe("two pages labelled as two patients", () => {
     expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
   });
 
+  // The bare name fits both, and they are two (B-4176).
+  it.each([
+    [["Sam Sample", "Sam J Sample", "Sam K Sample"]],
+    [["Sam J Sample", "Sam Sample", "Sam K Sample"]],
+    [["Sam J Sample", "Sam K Sample", "Sam Sample"]],
+  ])("are two people where two initials differ, whatever name stands beside them: %j", (names) => {
+    const rows = asking.readRows({
+      lines: names.flatMap((name, page) =>
+        [`Patient: ${name}`, DASHED[page]!].map((text) => ({ text, page })),
+      ),
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(rows.filter(({ why }) => why?.kind === "ask")).toEqual([]);
+  });
+
   it("are one person where only a middle initial differs, so the question is asked", () => {
     const rows = labelled("Patient: Sam Sample", "Patient: Sam J. Sample");
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);

@@ -23,6 +23,26 @@ describe("a medication's guessed type", () => {
     expect(guessMedicationType({ words: ["Rx 0000000", "Qty 30"] })).toBeNull();
   });
 
+  it.each([
+    [["ASK YOUR DOCTOR BEFORE USING OVER THE COUNTER PAIN RELIEVERS"]],
+    [["DO NOT TAKE WITH", "OVER THE COUNTER COLD MEDICINE"]],
+    [["Check with your pharmacist before taking any OTC product"]],
+    [["SOME NON-PRESCRIPTION", "DRUGS MAY AGGRAVATE", "YOUR CONDITION"]],
+    [["TAKING OVER THE COUNTER", "PAIN RELIEVERS"]],
+    [["No se vende sin receta"]],
+    [["Consulte antes de tomar medicamentos de venta libre"]],
+  ])("takes advice about other medicines for no type: %j (B-4022)", (words) => {
+    expect(guessMedicationType({ words })).toBeNull();
+    expect(guessMedicationType({ words, rxNumber: "0000000" })).toBe("prescription");
+    expect(guessMedicationType({ words: [...words, "Drug Facts"] })).toBe("otc");
+  });
+
+  it("keeps a package's own words beside a row that is no advice, but not over a prescription's number", () => {
+    const words = ["No artificial colors", "Over the counter"];
+    expect(guessMedicationType({ words })).toBe("otc");
+    expect(guessMedicationType({ words, rxNumber: "0000000" })).toBe("prescription");
+  });
+
   it("takes a prescription number, or a pharmacy's label with a prescriber, as a prescription", () => {
     expect(guessMedicationType({ rxNumber: "0000000" })).toBe("prescription");
     expect(guessMedicationType({ pharmacyName: "Corner Pharmacy", prescriberName: "Dr. Ana Sample" })).toBe(

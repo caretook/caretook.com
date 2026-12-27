@@ -122,7 +122,8 @@ export default {
       bedtime: "Al acostarse",
       asNeeded: "Según se necesite",
       help: "Elige las que correspondan. Las horas exactas se pueden fijar después.",
-      inDetails: "Cuándo se toma, según lo leyó el escaneo, está en Más detalles.",
+      inDetails: "Del escaneo. Cámbialo en Más detalles.",
+      changedInDetails: "Indicado en Más detalles.",
     },
     schedule: {
       title: "Horario",

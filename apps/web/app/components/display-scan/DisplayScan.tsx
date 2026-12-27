@@ -81,11 +81,14 @@ export type DisplayWalk = {
 /** The way in for a place with a camera of its own: see `DisplayScan`. */
 export type DisplayDoor = {
   /** `seen`: the device the words round its screen named, where the place read them. */
-  onPhoto: (picture: Blob, seen?: DisplayKind | null) => void;
+  /** `at`: when it was taken, where that isn't now (it was read for words first). */
+  onPhoto: (picture: Blob, seen?: DisplayKind | null, at?: number) => void;
   /** Its photos, oldest first, those just taken away among them (`gone`). */
   rows: readonly DisplayRow[];
   /** How many wait for their check. */
   count: number;
+  /** The same as it is this moment, for a handler that can't wait for a render (one that runs as a Save ends). */
+  left: () => number;
   /** Opens their one check; inside a walk, as its step. */
   onCheck: (walk?: DisplayWalk) => void;
   /**
@@ -176,6 +179,13 @@ export function DisplayScan({
     Object.fromEntries(held?.urls ?? []),
   );
   const [gone, setGone] = useState<readonly number[]>(held?.left.gone ?? []);
+  const goneNow = useRef(gone);
+  useEffect(() => {
+    goneNow.current = gone;
+  }, [gone]);
+  /** The photos that wait now, as the queue holds them: a saved one that kept its place has no picture left. */
+  const leftNow = () =>
+    queue.items().filter((one) => one.picture.size > 0 && !goneNow.current.includes(one.id));
   /** Photos the list's x took away, while their Undo stands in the list. */
   const [struck, setStruck] = useState<readonly number[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
@@ -264,8 +274,11 @@ export function DisplayScan({
     setHosted(false);
     setView("camera");
   };
-  const take = (picture: Blob, seen?: DisplayKind | null) => {
-    const id = queue.add(picture, undefined, seen);
+  const take = (picture: Blob, seen?: DisplayKind | null, at?: number) => {
+    const id = queue.add(picture, undefined, seen, at);
+    // Said at once, not after a render: the row this photo had before may go in the same breath, and a place that
+    // stands only while something waits would close, and let the photo go.
+    if (aside) setDisplaysWaiting(aside, leftNow().length);
     const url = URL.createObjectURL(picture);
     drawn().set(id, url);
     setUrls((now) => ({ ...now, [id]: url }));
@@ -364,15 +377,8 @@ export function DisplayScan({
         ? t("display.why.unit")
         : row.values[key]?.trim()
           ? // A number given with a mark has its own reason (displayNamer.ts): a cuff's screen that showed more
-            // than one reading, an oximeter's pair that may be the other way round, a temperature's or a
-            // weight's point.
-            t(
-              key === "systolic" || key === "diastolic" || row.values.kind === "cuff"
-                ? "display.why.check"
-                : key === "spo2" || key === "heartRate"
-                  ? "display.why.swapped"
-                  : "display.why.point",
-            )
+            // than one reading, a temperature's or a weight's point. An oximeter's never has one.
+            t(row.values.kind === "cuff" ? "display.why.check" : "display.why.point")
           : t(key === "heartRate" ? "display.why.optional" : "display.why.needed"),
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);
@@ -536,13 +542,14 @@ export function DisplayScan({
       </button>
     );
   const door: DisplayDoor = {
-    onPhoto: (picture, seen) => {
+    onPhoto: (picture, seen, at) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
-      take(picture, seen);
+      take(picture, seen, at);
     },
     rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
     count: live.length,
+    left: () => leftNow().length,
     onCheck: checkHosted,
     checking: view === "check",
   };
@@ -597,8 +604,9 @@ export function DisplayScan({
           onSaved={(saved) => {
             setView(null);
             const wrote = saving.current;
-            // A photo still read when the others were saved stays, a row in the place's list.
-            if (hosted && live.some((one) => !wrote.includes(one.id))) {
+            // A photo still read when the others were saved stays, a row in the place's list; so does one that
+            // came while they were being written.
+            if (hosted && leftNow().some((one) => !wrote.includes(one.id))) {
               setGone((now) => [...now, ...wrote]);
               // No photo outlives its Save: the saved ones' pictures go now, though their rows' places stay.
               queue.spend(wrote);

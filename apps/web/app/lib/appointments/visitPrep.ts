@@ -334,7 +334,9 @@ const medicationChangeLines = (now: readonly PrepEntry[], data: VisitPrepData, w
     const medication = byId.get(e.details.medicationId);
     // A deleted medication took its name and this change's summary with it.
     if (medication?.deletedAt) return [t("change.removed", { date })];
-    const change = changeText(e.details, data.passes, words);
+    // A refill that changed nothing else isn't a change in the treatment.
+    if (e.details.change === "refilled") return [];
+    const change = changeText(e.details, data.passes, words, e.occurredAt);
     return [
       medication
         ? t("change.of", { medication: medicationTitle(medication), change, date })

@@ -41,6 +41,8 @@ export type ScannedMedication = {
   /** "YYYY-MM-DD". */
   lastFilledOn: string | null;
   type: MedicationType | null;
+  /** The label's own words or its barcode say the type: no guess from the name and numbers, which may be corrected. */
+  typeSaid?: true;
   /** Proposed from plain directions, for the person to confirm. */
   schedule: MedicationSchedule | null;
   prescriberName: string | null;
@@ -355,6 +357,11 @@ export function medicationTarget({
       };
       // What a phone's model found is held to less than a row's own reading: no row is claimed for it.
       for (const key of found ?? []) delete from[key];
+      const typeSaid =
+        !!values.type &&
+        !!text &&
+        (guessMedicationType({ words: text.lines.map((line) => line.text) }) === values.type ||
+          text.barcodes.some((code) => lookUpBarcode(code)?.type === values.type));
       return {
         name: name ?? "",
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
@@ -366,6 +373,7 @@ export function medicationTarget({
         rxNumber: values.rxNumber ?? null,
         lastFilledOn: values.lastFilledOn ? printedDay(values.lastFilledOn) : null,
         type: (values.type as MedicationType | undefined) ?? null,
+        ...(typeSaid && { typeSaid }),
         // Not from what a model found: a part left out ("for 5 days") would change it.
         schedule:
           directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
