@@ -40,12 +40,10 @@ const startsDirections = (line: string) => labelStartsDirections(line) || LIST_V
 /**
  * What a list's row says of a medicine. `nameRead`: the name as printed, when it isn't a listed one, or beside
  * the listed `name` it stands for where the page spells that as another language does ("Metformina").
- * `asNeeded`: "yes" where the page says so apart from its directions, by the heading it stands under or in a
- * column of that name: said to the person, never made into a schedule.
  */
 export type ListedField =
   /** `reason`: what it is taken for, where the page says so beside it. */
-  Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason" | "asNeeded";
+  Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason";
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -2187,8 +2185,6 @@ export function medicationPage(
     /** Whether anything but a word alone on its line said stopped. */
     let stoppedElse = false;
     let unsure = rows.some((row) => row.unsure);
-    /** A column of that name says it is taken as needed. */
-    let neededSaid = false;
     /** The values a doubt is all about: each is filled as read, and named for the person's look. */
     const doubted = new Set<ListedField>();
     /** What a misread digit or unit was mended to: the value that holds one is the one in doubt. */
@@ -2356,7 +2352,6 @@ export function medicationPage(
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       // Under "PRN" a yes says it is taken as needed, and a no only that it isn't: never that it was stopped.
       if (kind === "needed" && (YES_NO.test(whole.trim()) || NEEDED_HEAD.test(words(whole).join(" ")))) {
-        neededSaid ||= !/^n/i.test(whole.trim());
         ignored.push(whole);
         continue;
       }
@@ -2489,7 +2484,6 @@ export function medicationPage(
       // Under a last column headed "PRN", a yes is as needed and a no is a plain no: neither says stopped.
       if (atEnd && asksNeeded && YES_NO.test(atEnd[1]!) && strengthIn(text) !== null) {
         excused.push(atEnd[1]!);
-        neededSaid ||= !/^n/i.test(atEnd[1]!);
         text = text.slice(0, atEnd.index).trim();
       }
       const inBrackets = IN_BRACKETS.exec(text);
@@ -2978,7 +2972,6 @@ export function medicationPage(
       if (holds.length) for (const key of holds) doubted.add(key);
       else unsure = true;
     }
-    if (neededSaid) values.asNeeded = "yes";
     return {
       reading: { values, unsure: [...unsureOf] },
       unsureOf: [...doubted],
@@ -4251,10 +4244,7 @@ export function medicationPage(
     const spelledAs = spelled
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
-    const reading =
-      headWhen?.adds === "as needed"
-        ? { ...spelledAs, values: { ...spelledAs.values, asNeeded: "yes" } }
-        : spelledAs;
+    const reading = spelledAs;
     afterEnd = false;
     const row: Found = {
       // Which values a row's doubt is about is said only of a row in doubt for them.

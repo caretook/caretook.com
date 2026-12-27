@@ -66,21 +66,21 @@ describe.each(targets)("a heading that says when, %s", (_, target) => {
   it.each([
     ["a tab", "\t"],
     ["a gap", "    "],
-  ])("a PRN column, parted by %s: a yes is as needed, and a no says nothing of stopped", (_, gap) => {
-    const rows = read(target, [
-      ["Medication", "Directions", "PRN"].join(gap),
-      ["Lisinopril 10 mg", "Take 1 tablet every 4-6 hours", "Yes"].join(gap),
-      ["Metformin 500 mg", "Take 1 tablet twice daily", "No"].join(gap),
-    ]);
-    expect(rows.map(({ reading, doubt }) => [reading.values.asNeeded, doubt])).toEqual([
-      ["yes", undefined],
-      [undefined, undefined],
-    ]);
-    expect(rows.map(({ reading }) => reading.values.directions)).toEqual([
-      "Take 1 tablet every 4-6 hours",
-      "Take 1 tablet twice daily",
-    ]);
-  });
+  ])(
+    "a PRN column, parted by %s: neither its yes nor its no says stopped, or stays in the directions",
+    (_, gap) => {
+      const rows = read(target, [
+        ["Medication", "Directions", "PRN"].join(gap),
+        ["Lisinopril 10 mg", "Take 1 tablet every 4-6 hours", "Yes"].join(gap),
+        ["Metformin 500 mg", "Take 1 tablet twice daily", "No"].join(gap),
+      ]);
+      expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+      expect(rows.map(({ reading }) => reading.values.directions)).toEqual([
+        "Take 1 tablet every 4-6 hours",
+        "Take 1 tablet twice daily",
+      ]);
+    },
+  );
 
   it("the heading is shown with each row's line", () => {
     const [, row] = read(target, [
@@ -89,7 +89,6 @@ describe.each(targets)("a heading that says when, %s", (_, target) => {
       "Lorazepam 0.5 mg - 1 tablet every 6 hours",
     ]);
     expect(row?.source).toContain("PRN MEDICATIONS");
-    expect(row?.reading.values.asNeeded).toBe("yes");
     expect(row?.reading.unsure).toContain("directions");
   });
 

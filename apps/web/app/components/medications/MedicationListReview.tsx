@@ -247,7 +247,7 @@ export function MedicationListReview({
             return scheduleNear
               ? said("list.scheduleNear", { schedule: newTimes(schedule).replace(/\.$/, "") })
               : said("list.schedule", { schedule: newTimes(schedule) });
-          return said(values.asNeeded ? "list.listedNeeded" : "list.noTimes");
+          return said("list.noTimes");
         },
         warn: ({ name }) => allergyTo(name),
         picks: ({ values: { nameRead } }) =>
