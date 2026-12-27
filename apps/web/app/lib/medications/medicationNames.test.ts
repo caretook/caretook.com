@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { listedNames, nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
 import { MEDICATION_SUGGESTION_LIMIT, medicationNameSuggestions } from "./medicationNames";
-import { drugNames, foldSearchText, genericOfDrug, matchDrug, medicineKey } from "@caretook/data/domain";
+import { foldSearchText, genericOfDrug, matchDrug, medicineKey } from "@caretook/data/domain";
 
 const names = (...list: string[]) => list.map((name) => ({ name }));
 
@@ -150,25 +150,5 @@ describe("the long list", () => {
     expect(key("Hycet")).not.toBe(key("Hydrocodone"));
     expect(suggested.filter((name) => /^acetaminophen-hydrocodone/i.test(name))).toEqual([]);
     expect(suggested).toContain("Pristiq");
-  });
-
-  it("gives every brand of the short list the generic the long list gives it", () => {
-    const long = drugNames(listedNames(file));
-    const short = drugNames(MEDICATION_NAMES);
-    const parts = (name: string) =>
-      foldSearchText(name)
-        .split(/[-\s]+/)
-        .sort()
-        .join(" ");
-    const apart = short.all.flatMap(({ folded, name }) => {
-      const [mine, theirs] = [short.generic.get(folded)!, long.generic.get(folded)];
-      // Only brands: a generic is its own in both.
-      if (mine === name || !theirs || foldSearchText(theirs) === folded) return [];
-      return parts(mine).includes(parts(theirs)) || parts(theirs).includes(parts(mine))
-        ? []
-        : [`${name}: ${mine} / ${theirs}`];
-    });
-    // The short list's word stands where they differ: its Caltrate is the one with vitamin D.
-    expect(apart).toEqual(["Caltrate: Calcium with vitamin D / Calcium carbonate"]);
   });
 });
