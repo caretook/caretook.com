@@ -16,7 +16,6 @@ import type { RouteObject } from "react-router";
 import { matchRoutes } from "react-router";
 import { preloadSync } from "../sync";
 import { appUrls } from "./appUrls";
-import { pageCheck } from "./unsaved";
 import { GROUP_LIST_PARAM } from "./urls";
 
 /** The parts of a route manifest entry (`window.__reactRouterManifest.routes`) read here. */
@@ -113,27 +112,7 @@ export function preloadModules(chunks: string[], doc: Document, onMissed?: () =>
   return added;
 }
 
-const manifestHere = () => (globalThis as { __reactRouterManifest?: RouteManifest }).__reactRouterManifest;
-
-/**
- * Whether the code of the page at `path` loads here: each chunk the route manifest lists for it, imported (the
- * router's own load then comes from the browser's module cache). The service worker precaches every chunk, but a
- * page it doesn't control, or one left open across a deploy, fetches them, which can fail; the router then
- * reloads the page. True without a route manifest (none outside a build).
- */
-export async function pageLoads(path: string): Promise<boolean> {
-  const manifest = manifestHere();
-  if (!manifest?.routes) return true;
-  try {
-    await Promise.all(landingChunks(manifest, [path]).map((chunk) => import(/* @vite-ignore */ chunk)));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// For the stale-chunk guard in the entry (`staleChunk.ts`).
-pageCheck.loads = pageLoads;
+const manifestHere = () => (window as { __reactRouterManifest?: RouteManifest }).__reactRouterManifest;
 
 /** The pages asked for already, ids left out: a page's files are the same for every record. */
 const asked = new Set<string>();

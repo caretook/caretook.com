@@ -87,11 +87,6 @@ export const frame = defineNamespace("frame", {
   stuck: {
     message: "Your notes aren't loading. Reload to fix it.",
   },
-  /** A tap that needs a reload, held back while something in Jot isn't saved. */
-  held: {
-    message:
-      "That needs a reload to open, and what's waiting in Jot would be lost. Save or remove it, then try again.",
-  },
   install: {
     prompt: "Put Caretook on your home screen?",
     install: "Install",

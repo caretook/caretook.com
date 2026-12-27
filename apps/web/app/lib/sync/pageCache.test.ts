@@ -1,9 +1,7 @@
 import type { PageLifecycle } from "./pageCache";
 
 import { describe, expect, it, vi } from "vitest";
-import { addUnsaved } from "../app-shell/unsaved";
 import { releaseSyncLocksWhenCached } from "./pageCache";
-import { stuckDatabase } from "./stuckDatabase";
 
 /** Exclusive locks by name, enough of `LockManager` for these tests. */
 const fakeLocks = () => {
@@ -113,17 +111,6 @@ describe("releaseSyncLocksWhenCached", () => {
     expect(reload).not.toHaveBeenCalled();
     fire("pageshow", true);
     expect(reload).toHaveBeenCalledOnce();
-  });
-
-  it("over something unsaved, says the database is stuck instead of reloading (B-4132)", () => {
-    const { page, fire, reload } = fakePage();
-    releaseSyncLocksWhenCached(fakeLocks().locks, page);
-    const drop = addUnsaved(() => true);
-    fire("pageshow", true);
-    drop();
-    expect(reload).not.toHaveBeenCalled();
-    expect(stuckDatabase.get()).not.toBeNull();
-    stuckDatabase.set(null);
   });
 
   it("installs once per lock manager", async () => {

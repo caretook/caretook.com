@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { optionalChunk } from "./optionalChunk";
 import { loadingText } from "../i18n/textLoading";
-import { addUnsaved, heldReload } from "./unsaved";
 import {
   GUARD_MS,
   HAND_OFF_KEY,
@@ -286,81 +285,6 @@ describe("watchStaleChunks", () => {
     await slow;
     win.dispatchEvent(preloadError());
     expect(location.assign).toHaveBeenCalledExactlyOnceWith("/app/settings/account");
-  });
-
-  describe("over something unsaved held in memory (B-4132)", () => {
-    const at = { to: "/app/groups/g1/contacts", currentUrl: "/app/groups/g1" };
-    const settle = () => new Promise((r) => setTimeout(r, 0));
-    let drop = () => {};
-    afterEach(() => {
-      drop();
-      heldReload.set(null);
-    });
-
-    it("a page whose code is missing never reaches the router, which would reload; once it's saved, it does", async () => {
-      drop = addUnsaved(() => true);
-      const { win, storage } = fakeWindow("/app/groups/g1");
-      const loads = vi.fn(() => Promise.resolve(false));
-      const navigate = navigateOf(watchStaleChunks("web", win, () => 10_000, loads));
-      const router = vi.fn(() => Promise.resolve());
-      void navigate(router, at);
-      await settle();
-      expect(loads).toHaveBeenCalledExactlyOnceWith("/app/groups/g1/contacts");
-      expect(router).not.toHaveBeenCalled();
-      expect(heldReload.get()).toBe(10_000);
-      // Leaving the page later hands nothing off: that navigation is over.
-      win.dispatchEvent(new Event("pagehide"));
-      expect(storage.map.size).toBe(0);
-
-      drop();
-      await navigate(router, at);
-      expect(router).toHaveBeenCalledOnce();
-      expect(loads).toHaveBeenCalledOnce();
-      expect(heldReload.get()).toBeNull();
-    });
-
-    it("a page whose code loads opens, and a step on the same path isn't checked", async () => {
-      drop = addUnsaved(() => true);
-      const { win } = fakeWindow("/app/groups/g1");
-      const loads = vi.fn(() => Promise.resolve(true));
-      const navigate = navigateOf(watchStaleChunks("web", win, () => 10_000, loads));
-      const router = vi.fn(() => Promise.resolve());
-      await navigate(router, at);
-      expect(router).toHaveBeenCalledOnce();
-      await navigate(router, { ...at, to: "/app/groups/g1?tag=x" });
-      expect(router).toHaveBeenCalledTimes(2);
-      expect(loads).toHaveBeenCalledOnce();
-      expect(heldReload.get()).toBeNull();
-    });
-
-    it("a newer navigation wins over one still waiting for its code", async () => {
-      drop = addUnsaved(() => true);
-      const { win } = fakeWindow("/app/groups/g1");
-      let end = (_: boolean) => {};
-      const slow = new Promise<boolean>((resolve) => (end = resolve));
-      const loads = (path: string) => (path.endsWith("contacts") ? slow : Promise.resolve(true));
-      const navigate = navigateOf(watchStaleChunks("web", win, () => 10_000, loads));
-      const [first, second] = [vi.fn(() => Promise.resolve()), vi.fn(() => Promise.resolve())];
-      void navigate(first, at);
-      await navigate(second, { ...at, to: "/app/groups/g1/planner" });
-      end(false);
-      await settle();
-      expect(second).toHaveBeenCalledOnce();
-      expect(first).not.toHaveBeenCalled();
-      expect(heldReload.get()).toBeNull();
-    });
-
-    it("a sheet's missing chunk doesn't reload the page, and doesn't spend the guard", () => {
-      drop = addUnsaved(() => true);
-      const { win, location, storage } = fakeWindow("/app/groups/g1");
-      watchStaleChunks("web", win, () => 10_000);
-      const event = preloadError();
-      win.dispatchEvent(event);
-      expect(location.assign).not.toHaveBeenCalled();
-      expect(event.defaultPrevented).toBe(false);
-      expect(storage.map.size).toBe(0);
-      expect(heldReload.get()).toBe(10_000);
-    });
   });
 
   it("the native target doesn't reload", () => {

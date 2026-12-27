@@ -14,10 +14,7 @@
 // since the workers have dropped its connections by then. On the web, an
 // /app reload works offline too: the service worker serves the shell
 // (lib/app-shell/serviceWorker.ts; B-144). Before it, Back offline showed the browser's
-// error page. Over something unsaved held in memory (`unsaved.ts`) it doesn't
-// reload by itself (B-4132): the stuck notice says the notes aren't loading, with Reload.
-import { anyUnsaved } from "../app-shell/unsaved";
-import { stuckDatabase } from "./stuckDatabase";
+// error page.
 
 /** The locks PowerSync holds in a page for as long as the page lives. */
 const PAGE_LIFETIME_LOCK = /^(tab-close-signal-|shared-connection-)/;
@@ -35,7 +32,7 @@ const installed = new WeakSet<LockManager>();
 /**
  * Wraps `locks.request` so the page's PowerSync lifetime locks can be released
  * early, releases them on a `pagehide` into the back/forward cache, and reloads
- * on a `pageshow` out of it (with something unsaved, says it's stuck instead). Call it once, before PowerSync opens; later calls
+ * on a `pageshow` out of it. Call it once, before PowerSync opens; later calls
  * do nothing.
  */
 export const releaseSyncLocksWhenCached = (locks: LockManager, page: PageLifecycle) => {
@@ -78,8 +75,6 @@ export const releaseSyncLocksWhenCached = (locks: LockManager, page: PageLifecyc
     for (const release of [...held]) release();
   });
   page.addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-    if (anyUnsaved()) stuckDatabase.set(Date.now());
-    else page.location.reload();
+    if (event.persisted) page.location.reload();
   });
 };

@@ -3,7 +3,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import { dismissToast, toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { stuckDatabase } from "~/lib/sync/stuckDatabase";
-import { useHeldNotice } from "./useHeldNotice";
 
 const reloadPage = () => window.location.reload();
 
@@ -27,9 +26,8 @@ export function useStuckNotice(reload: () => void = reloadPage) {
   }, [stuck, t, reload]);
 }
 
-/** Runs `useStuckNotice` and `useHeldNotice`; draws nothing. A component, so the frame can load it off its first load. */
+/** Runs `useStuckNotice`; draws nothing. A component, so the frame can load it off its first load. */
 export function StuckNotice() {
   useStuckNotice();
-  useHeldNotice();
   return null;
 }
