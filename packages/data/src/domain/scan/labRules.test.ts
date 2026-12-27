@@ -884,7 +884,7 @@ describe("what a page is", () => {
     "lab page %s is a lab report before all else",
     (_, one) => {
       const text = { lines: level(one.lines), barcodes: [] };
-      expect(weighList(list.readRows(text))).toBe(0);
+      expect(weighList(list.readRows(text), () => null)).toBe(0);
       expect(weighLabs(rowsOf(one.lines))).toBeGreaterThan(weighContacts(contacts.readRows(text)));
     },
   );

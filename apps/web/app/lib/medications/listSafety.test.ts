@@ -932,11 +932,23 @@ describe("a time or a day over rows that nothing else heads", () => {
 });
 
 describe("which reader a text is for", () => {
-  it("is a list where the page printed one medicine twice, however its rows were made one", () => {
-    const text = ["Metformin 500 mg tablet", "Metformin 500 mg tablet", "Throw away both bottles"];
-    const rows = rowsOf(...text);
-    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
-    expect(weighList(rows)).toBeGreaterThanOrEqual(2);
+  const listed = (...text: string[]) => weighList(rowsOf(...text), reads.genericOf);
+
+  // B-4486: a bottle that prints its name and strength twice was taken for a list part-way through a scan.
+  it.each([
+    ["alike", "Metformin 500 mg tablet", "Metformin 500 mg tablet"],
+    ["with one strength misread", "Metformin 500 mg tablet", "Metformin 50 mg tab"],
+    ["as the brand and its generic", "Lasix 40 mg tablet", "Take 1 tablet daily", "Furosemide 40 mg"],
+  ])("is no list for one medicine printed twice, %s", (_, ...text) => {
+    expect(listed(...text)).toBe(0);
+  });
+
+  it.each([
+    ["another medicine", "Metformin 500 mg tablet", "Metformin 500 mg tablet", "Lisinopril 10 mg tablet"],
+    // A label has no way to say stopped: the dose that ended would be added as taken now.
+    ["one of its doses stopped", "Lisinopril 10 mg tablet - stopped", "Lisinopril 20 mg tablet daily"],
+  ])("is a list where the page has %s", (_, ...text) => {
+    expect(listed(...text)).toBeGreaterThanOrEqual(2);
   });
 
   it.each([
@@ -945,7 +957,7 @@ describe("which reader a text is for", () => {
     ["Warfarin 5 mg tablet", "Take 1 tablet of warfarin daily"],
     ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "LISINOPRIL MAY CAUSE DIZZINESS"],
   ])("is no list for one medicine's label (%s)", (...label) => {
-    expect(weighList(rowsOf(...label))).toBe(0);
+    expect(listed(...label)).toBe(0);
   });
 });
 

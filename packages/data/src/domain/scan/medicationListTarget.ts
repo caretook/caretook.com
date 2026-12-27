@@ -6,6 +6,7 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { proposedSchedule } from "./directionsSchedule";
+import { medicineKey } from "./drugMatch";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
 import { markTold } from "./plainOrder";
@@ -37,16 +38,23 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
 
 /**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
- * it. One such row is a label, or a mention, unless the page says it is stopped or printed it twice. A line that
- * gave no row (`missed`) proves nothing.
+ * it. A page that names one medicine alone is its label, or a mention, however often it prints it (B-4486: a
+ * bottle's name and strength read twice, a little differently, were two rows): unless it says it is stopped. A
+ * line that gave no row (`missed`) proves nothing.
  */
-export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
+export const weighList = (
+  rows: readonly ScanRow<ListedField>[],
+  genericOf: (name: string) => string | null,
+) => {
   const read = rows.filter(({ doubt }) => doubt !== "missed");
   // A row made from two entries of the page stands for both: it listed the medicine twice, as a list does.
   const proven = read
     .filter(({ reading: { values } }) => values.name && (values.strength || values.directions))
     .reduce((sum, { entries }) => sum + (entries ?? 1), 0);
-  if (proven >= 2) return proven;
+  const medicines = new Set(
+    rows.flatMap(({ reading: { values } }) => (values.name ? [medicineKey(values.name, genericOf)] : [])),
+  );
+  if (proven >= 2 && (medicines.size > 1 || read.some(({ doubt }) => doubt === "stopped"))) return proven;
   // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add
   // it as taken now.
   const [only] = read;
