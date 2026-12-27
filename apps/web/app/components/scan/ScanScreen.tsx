@@ -141,6 +141,8 @@ type Props<Kind extends string> = {
   another?: ScanAnother<Kind>;
   /** Devices' screens are read here too, by their own reader. */
   device?: ScanDevice;
+  /** A paper of several pages is one of the kinds: no camera reads it, and its tap goes on to choosing its files. */
+  onPaper?: () => void;
   /**
    * Where the scan sorts what it sees: the kinds it reads here, shown as it opens, each with a drawing and how to
    * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
@@ -192,6 +194,7 @@ function Screen<Kind extends string>({
   canCapture,
   another,
   device,
+  onPaper,
   guide,
   guideLacks,
   onDone,
@@ -833,9 +836,10 @@ function Screen<Kind extends string>({
                       ...(device ? [{ value: "device" as const, label: t("kind.device") }] : []),
                       { value: "label" as const, label: t("kind.label") },
                       { value: "page" as const, label: t("kind.page") },
+                      ...(onPaper ? [{ value: "paper" as const, label: t("kind.paper") }] : []),
                     ]}
                     value={scan.kind ?? null}
-                    onChange={pick}
+                    onChange={(kind) => (kind === "paper" ? onPaper?.() : pick(kind))}
                   />
                 </div>
               </div>
@@ -1080,8 +1084,18 @@ function ScanBand({
 
 /** What the readers were given: a photo just taken (`shot`) or any other picture, a file with its own words (a PDF), or pasted text. */
 export type ScanGiven = "shot" | "photo" | "file" | "pasted";
-export const givenAs = (given: { text: string } | { file: Blob } | null | undefined): ScanGiven =>
-  !given ? "photo" : "text" in given ? "pasted" : given.file.type.startsWith("image/") ? "photo" : "file";
+export const givenAs = (
+  given: { text: string } | { file: Blob } | { paper: unknown } | null | undefined,
+): ScanGiven =>
+  !given
+    ? "photo"
+    : "text" in given
+      ? "pasted"
+      : "paper" in given
+        ? "file"
+        : given.file.type.startsWith("image/")
+          ? "photo"
+          : "file";
 
 /**
  * What a scan says of how far it is, or what went wrong, with a way on. The hint after "nothing found" is picked

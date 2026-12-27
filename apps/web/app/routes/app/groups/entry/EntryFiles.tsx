@@ -26,7 +26,7 @@ import { useAddEntryFile } from "./useAddEntryFile";
 /**
  * The Files of a stored entry or of a record (a provider, medication, care period or todo), a band that starts closed (its
  * summary a `FileStack` of the ready files; the person opens it), but for
- * coming back from one of its files, which finds it open: its ready,
+ * coming back from one of its files, which finds it open (and a paper's, open from the start: `startOpen`): its ready,
  * not-removed files in the Documents list's display, each opening its sheet
  * (at `to`, by default over the owner's page),
  * then this user's files waiting to upload to it. Everyone who sees the owner
@@ -45,6 +45,7 @@ export function EntryFiles({
   to,
   bare = false,
   look,
+  startOpen = false,
   ensureOwner,
 }: {
   owner: FileOwner;
@@ -53,6 +54,8 @@ export function EntryFiles({
   /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
   bare?: boolean;
   look?: "sheet" | "flush";
+  /** The band starts open while it holds a file (a paper's, whose file is what it is). */
+  startOpen?: boolean;
   /** Makes the owner before its first file, where it may not be there yet (`useAddEntryFile`). */
   ensureOwner?: () => Promise<boolean>;
 }) {
@@ -103,7 +106,7 @@ export function EntryFiles({
         empty={!any}
         showEmpty={canAdd}
         action={canAdd && add(true)}
-        defaultOpen={returned}
+        defaultOpen={returned || startOpen}
         summary={files.length ? <FileStack files={files} /> : undefined}
       >
         {canAdd && add(false)}

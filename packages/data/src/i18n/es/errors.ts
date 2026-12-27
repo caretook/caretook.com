@@ -359,7 +359,13 @@ export default {
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         eventNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongKind:
-          "Solo los signos vitales, dosis, síntomas, notas y resultados de laboratorio se pueden vincular a un evento",
+          "Solo los signos vitales, dosis, síntomas, notas, resultados de laboratorio y papeles médicos se pueden vincular a un evento",
+      },
+      entryMedicationService: {
+        invalid: "El vínculo con el medicamento no es válido",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        medicationNotFound: "Ese medicamento ya no está. Es posible que se haya eliminado.",
+        wrongKind: "Solo los papeles médicos se pueden vincular a un medicamento",
       },
       documentService: {
         invalid: "Revisa el documento e inténtalo de nuevo",
@@ -545,6 +551,9 @@ export default {
     device: {
       permission: "No tienes permiso para hacer eso.",
       passGone: "Esa ronda ya no está. Es posible que se haya eliminado.",
+      paperChanged: "Ese medicamento se cambió después de leer el papel.",
+      paperTwice: "Dos filas cambian ese medicamento. Desmarca una de ellas.",
+      paperGone: "Ese papel se eliminó mientras tanto. Guarda otra vez para agregarlo como uno nuevo.",
       allergyGone: "Esa alergia ya no está. Es posible que se haya eliminado.",
       doseInvalid: "La dosis no es válida",
       aDoseInvalid: "Una dosis no es válida",

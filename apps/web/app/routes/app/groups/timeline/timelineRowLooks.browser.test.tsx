@@ -445,6 +445,7 @@ describe("timeline entry colours", () => {
     conditionChangeEntry({ occurredAt: minutesAgo(35), conditionId: HIP.id, conditionName: "Hip fracture" }),
     fx.nutrition({ occurredAt: minutesAgo(40), title: "Lunch" }),
     fx.labResults({ occurredAt: minutesAgo(45), text: "Iron is a little low" }),
+    fx.paperwork({ occurredAt: minutesAgo(50), title: "Discharge papers" }),
   ];
 
   // Only the kinds the Timeline lists show a row; a kind joining TIMELINE_KINDS needs a fixture in EVERY_KIND.

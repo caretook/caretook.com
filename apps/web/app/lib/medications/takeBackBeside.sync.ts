@@ -12,13 +12,15 @@ import { canWrite, nowTimestamp } from "../timeline/timeline.sync";
  * The rest of an Undo of a medication's add, once the medication (`undone`) is gone: the contacts, med times and
  * tags its save made with it (`made`, ids) are deleted too, each only if nobody has changed or used it since, judged by the
  * delete itself, for a use may sync in until then. The server judges again at the upload, by what this device
- * hasn't synced (the flag on each delete). Gives the names of those that stay, to say.
+ * hasn't synced (the flag on each delete). Gives the names of those that stay, to say. `also.medications`: the
+ * other medications the same Undo took back (an Undo of several at once), whose links are no use of a tag either.
  */
 export const takeBackBeside = async (
   db: SyncDb,
   groupId: string,
   undone: string,
   made: SavedBeside["made"],
+  also: { medications?: readonly string[] } = {},
 ): Promise<UndoStays> => {
   if (made.contacts.length) await removeProviders(db, { ids: made.contacts, links: [] });
   const medTimes = JSON.stringify(made.medTimes);
@@ -37,6 +39,7 @@ export const takeBackBeside = async (
     );
   }
   if (made.tags.length && writer) {
+    const undoneToo = JSON.stringify(also.medications ?? []);
     // A hard delete with its flag. The undone medication's link stays here until a sync (the server takes it) and is
     // no use of the tag; nor is one older than the tag's row, left by an earlier Undo of the same name. Any other
     // deleted medication's is: its delete can be undone, and the server keeps the tag for it. The row must go here
@@ -48,7 +51,8 @@ export const takeBackBeside = async (
             AND NOT EXISTS (SELECT 1 FROM record_tag r WHERE r.tag_id = tag.id
                   AND NOT EXISTS (SELECT 1 FROM medication m
                     WHERE m.id = r.medication_id AND m.deleted_at IS NOT NULL
-                      AND (m.id = ${undone} OR r.created_at <= tag.created_at)))`,
+                      AND (m.id = ${undone} OR m.id IN (SELECT value FROM json_each(${undoneToo}))
+                        OR r.created_at <= tag.created_at)))`,
     );
   }
   const left = (table: "provider" | "medication_pass" | "tag", ids: readonly string[]) =>

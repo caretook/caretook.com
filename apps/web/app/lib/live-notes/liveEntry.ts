@@ -4,7 +4,7 @@ import type { NoteDocumentKind } from "@caretook/data/noteDocumentKinds";
 import { entryShell } from "@caretook/data/i18n";
 import { NOTE_DOCUMENT_KINDS } from "@caretook/data/noteDocumentKinds";
 
-// The pure decisions behind a live entry (a note, an event or lab results, whose
+// The pure decisions behind a live entry (a note, an event, lab results or paperwork, whose
 // text is its live document). No database or React here:
 // lib/live-notes/liveEntry.sync.ts writes, and the entry route wires it to the
 // editor. Unit-tested in web:unit.
@@ -40,7 +40,7 @@ export const shouldMaterialize = ({ saved, hasContent, title }: DraftState) =>
 export const DEFAULT_EVENT_TITLE = "Event";
 
 /**
- * The title a live entry is saved with. Notes and lab results may have none. An event needs
+ * The title a live entry is saved with. Notes, lab results and paperwork may have none. An event needs
  * one, so an unnamed event (never named, or its name cleared) is "Event":
  * writing is never blocked on naming it.
  */

@@ -164,7 +164,12 @@ function QuickEntryForm({
     setPartFailed(false);
     startScan(groupId, userId, given);
   };
-  const giveFiles = (files: readonly File[]) => files.forEach((file) => give({ file }));
+  const papers = useFlag("paperwork");
+  const giveFiles = (files: readonly File[]) => {
+    if (papers && files.length > 1)
+      give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
+    else files.forEach((file) => give({ file }));
+  };
   const takeBack = () => {
     // Jot is closing, and the box goes with it: what waits stays waiting, for the next time it opens.
     if (section.current?.closest("[data-closing]")) return;

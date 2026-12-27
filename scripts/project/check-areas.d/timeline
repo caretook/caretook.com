@@ -78,6 +78,12 @@ apps/web/app/lib/timeline/entryEvents.sync.ts roundtrip
 apps/web/app/components/entry/EventLinkPicker.tsx -
 packages/data/src/services/entryEventService.ts roundtrip
 packages/data/src/models/timelineEntryEvent/ roundtrip
+# Which medications a paper names: a link reaching a second device is
+# roundtrip's sync matrix (6b).
+packages/data/src/db/schema/timeline/entryMedication.ts roundtrip
+apps/web/app/lib/timeline/entryMedications.sync.ts roundtrip
+packages/data/src/services/entryMedicationService.ts roundtrip
+packages/data/src/models/timelineEntryMedication/ roundtrip
 packages/data/src/services/entryRole.ts roundtrip
 packages/data/src/services/groupRoleService.ts roundtrip
 packages/data/src/models/groupRole/      roundtrip

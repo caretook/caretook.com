@@ -135,6 +135,18 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.timelineEntryEventSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, eventId, ...by });
+  const paperId = randomUUID();
+  await db.insert(schema.timelineEntrySchema).values({
+    id: paperId,
+    ...common,
+    kind: "paperwork",
+    title: `Paper ${marker}`,
+    occurredAt: "2026-03-01T07:00:00Z",
+    timeZone: "America/Los_Angeles",
+  });
+  await db
+    .insert(schema.timelineEntryMedicationSchema)
+    .values({ id: randomUUID(), groupId, entryId: paperId, medicationId: ids.medication, ...by });
   await db
     .insert(schema.timelineEntryMemberSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });

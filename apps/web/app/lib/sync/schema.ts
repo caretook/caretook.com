@@ -670,6 +670,29 @@ export const timelineEntryEvents = sqliteTable(
 );
 
 /**
+ * Which medications a paper names: entry ↔ medication links, many to many.
+ * The id comes from the ordered pair (`entryMedicationId`); unlinking deletes
+ * the row. Readers join live rows at both ends.
+ */
+export const timelineEntryMedications = sqliteTable(
+  "timeline_entry_medication",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    medicationId: text("medication_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [
+    index("timeline_entry_medication_entry").on(t.entryId),
+    index("timeline_entry_medication_medication").on(t.medicationId),
+  ],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -930,6 +953,7 @@ export const drizzleSchema = {
   appointmentSeriesRoles,
   recipientDocuments,
   timelineEntryEvents,
+  timelineEntryMedications,
   providerPlaces,
   unsavedChanges,
 };

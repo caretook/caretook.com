@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ListedField, ScanRow } from "@caretook/data/domain";
-import type { MedicationForm, MedicationSchedule } from "@caretook/data/schema";
+import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ScannedUpdate } from "~/lib/medications/addScannedMedications";
@@ -11,14 +11,12 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead } from "~/lib/scan/scanFound";
 import type { MedicationReaders } from "./useMedicationReaders";
 
-import { useState } from "react";
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
-import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
 import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
-import { formatTime, formatTimeInZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addScannedMedications } from "~/lib/medications/addScannedMedications";
@@ -34,6 +32,7 @@ import {
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { useDosingChanges, useNewTimes, useOneStart } from "./useDosingChanges";
 
 /**
  * A current medication of the group: what tells it from a scanned one, its fill, which a refill's label
@@ -115,36 +114,22 @@ export function MedicationListReview({
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
-  const { id: groupId, recipient } = useGroup();
+  const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
-  /** When a schedule of every so many hours starts, to the minute: one reading, so what a row says is what is saved. */
-  const [startsAt] = useState(() => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString());
+  const oneStart = useOneStart();
   const draftOf = (values: ReviewRow<ListedField>["values"]) => {
     const draft = readers.listTarget.toDraft({ values, unsure: [] });
-    return draft.schedule?.type === "interval"
-      ? { ...draft, schedule: { ...draft.schedule, startsAt } }
-      : draft;
+    return { ...draft, schedule: oneStart(draft.schedule) };
   };
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const medicineOf = (id: string) => listed.current.find((one) => one.id === id);
   /** What a row would change in the one current medication of its name (`listedUpdate`). */
   const updateOf = (
-    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">,
-    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">[],
+    row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">,
+    rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
-  const times = (schedule: MedicationSchedule) => scheduleText(schedule, passes, null, words);
-  /** The times a row would write: one every so many hours starts now, which is said with its clock time. */
-  const newTimes = (schedule: MedicationSchedule) =>
-    schedule.type === "interval"
-      ? said("list.firstNow", {
-          schedule: times(schedule),
-          // Spanish ends a time in a full stop of its own ("p.m."): the sentence has one.
-          time: (formatTimeInZone(schedule.startsAt, recipient) ?? formatTime(schedule.startsAt)).replace(
-            /\.$/,
-            "",
-          ),
-        })
-      : times(schedule);
+  const saidOf = useDosingChanges(passes);
+  const newTimes = useNewTimes(passes);
   const rules: ReviewRules<ListedField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
@@ -192,7 +177,6 @@ export function MedicationListReview({
           const update = updateOf(row, rows);
           if (!update) return null;
           const name = medicationTitle({ name: update.name, strength: medicineOf(update.id)?.strength });
-          const label = { strength: t("form.strength"), directions: t("form.directions") };
           return {
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
             name,
@@ -200,27 +184,7 @@ export function MedicationListReview({
             // The strength says which medicine it is: in doubt, or unread where the group's has one, it holds.
             by: ["strength"],
             needs: update.strength ? ["strength"] : [],
-            changes: update.changes.map((change) => {
-              const [what, was, now] =
-                change.field === "schedule"
-                  ? [said("list.doseTimes"), times(change.from), newTimes(change.to)]
-                  : [label[change.field], change.from, change.to];
-              return {
-                id: change.field,
-                // The dose times are read from the directions: their "?" is the directions'.
-                key: change.field === "schedule" ? ("directions" as const) : change.field,
-                label: what,
-                text: was === null ? now : said("check.change", { from: was, to: now }),
-                heard:
-                  was === null
-                    ? said("check.changeNewHeard", { label: what, to: now })
-                    : said("check.changeHeard", { label: what, from: was, to: now }),
-              };
-            }),
-            after: [
-              ...(update.timesStay ? [said("list.timesStay")] : []),
-              ...(update.doseStays ? [said("list.doseStays", { dose: update.doseStays })] : []),
-            ],
+            ...saidOf(update),
           };
         },
         hereOther: said("list.otherStrength"),

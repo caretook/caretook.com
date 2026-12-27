@@ -22,6 +22,7 @@ Release flags hide unready work so a release to production can go out without it
 - **`listAsk`** ([scan](scan.md)): one question for a scanned medication list (the lines nothing read, word for word, and whether any stops or changes a medication) in place of holding every row for them; a No ticks the rows read whole. Off in production until tried on real lists.
 
 - **`cuffScan`, `oximeterScan`, `thermometerScan`, `scaleScan`** ([a device's display](scan-displays.md); B-3472, B-3696): a photo of that device's screen read into a vital, on iPhones with Apple's own model. One a kind, so a kind that fails its photos doesn't hold the others; each until the user's own photos of it pass, in a release built with Xcode 27.
+- **`paperwork`** ([paperwork](paperwork.md), B-3474): every way to add a paper (the timeline's add menu, `/entries/new?kind=paperwork`); a paper that exists always shows, so none is seeded. Off in production until the user approves the privacy page's words for it.
 
 ## Shipping it
 

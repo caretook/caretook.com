@@ -1,0 +1,304 @@
+import type { PaperField, PaperRead, ScanRow } from "@caretook/data/domain";
+import type { Language } from "@caretook/data/language";
+import type { MedicationRow } from "../medications/medications.sync";
+import type { PagesRead } from "../scan/scanFound";
+import type { ReviewRow } from "../scan/reviewRows";
+import type { SyncDb } from "../sync";
+import type { TagRow } from "../tags/tags.sync";
+import type { PickedPaper } from "../../components/paperwork/PaperFiles";
+import type { GroupDoseRow } from "./groupDoses.sync";
+import type { PaperStill } from "./readPaper";
+import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
+
+import { MEDICATION_LIMITS } from "@caretook/data/schema";
+import { isSameName } from "../medications/scannedMedications";
+import { medicationsQuery, toMedications } from "../medications/medications.sync";
+import { pagesOf } from "../scan/readStill";
+import { tagsQuery } from "../tags/tags.sync";
+import { readRows } from "../timeline/timeline.sync";
+import { groupDosesQuery } from "./groupDoses.sync";
+import { givenTimes } from "./paperPlan";
+import { paperActs } from "./paperRows";
+
+// A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
+// own field `which` (the medication a row means, where several current ones share its name) is no value of the
+// paper: it is the person's pick.
+
+/**
+ * The tag of what a hospital gave, in every language it may stand in: a group whose members read different ones
+ * has the one tag. Always in the build, never loaded: a paper is saved offline too. `paperCheck.test.ts` holds
+ * each to its catalog's `paper.tag`.
+ */
+export const HOSPITAL_TAGS: Readonly<Record<Language, string>> = { en: "In hospital", es: "En el hospital" };
+
+/** A check row's fields: the paper's, and the person's pick of a medication. */
+export type CheckField = PaperField | "which";
+export type CheckValues = Partial<Record<CheckField, string>>;
+
+/** What the paper itself is saved with, as the check stands: its title, day and summary, and the hospital's tag. */
+export type PaperHead = { title: string; day: string; summary: string; tagged: boolean };
+
+/** A paper as its check takes it. `read`: null where no file gave words (the paper is kept all the same). */
+export type PaperChecked = {
+  files: readonly PickedPaper[];
+  /** Every file's words as one text; null where no file gave any. */
+  still: PaperStill["still"];
+  read: PaperRead | null;
+  pages?: PagesRead;
+  /** Photos kept without being read (the website reads none), and files that gave no words. */
+  unread: number;
+  failed: number;
+  /** The group's medications, stopped ones too. */
+  medications: readonly (PaperMedication & { title: string })[];
+  /** When each medication already has a given dose. */
+  given: Readonly<Record<string, readonly string[]>>;
+  tags: readonly { id: string; name: string }[];
+};
+
+/** The group's medications as a paper's rows are judged by them, as this device has them now. */
+export const paperMedications = async (db: SyncDb, groupId: string) =>
+  toMedications(await readRows<MedicationRow>(db, medicationsQuery(groupId))).map(
+    ({ id, name, strength, directions, schedule, dose, status }) => ({
+      id,
+      name,
+      strength,
+      directions,
+      schedule,
+      dose,
+      status,
+      title: [name, strength].filter(Boolean).join(" "),
+    }),
+  );
+
+/** When each of the group's medications has a given dose, as this device has them now. */
+export const paperGiven = async (db: SyncDb, groupId: string) =>
+  givenTimes(await readRows<GroupDoseRow>(db, groupDosesQuery(groupId)));
+
+/** The group's tags, as this device has them now. */
+export const paperTags = async (db: SyncDb, groupId: string) =>
+  (await readRows<TagRow>(db, tagsQuery(groupId))).map(({ id, name }) => ({ id, name: name ?? "" }));
+
+/** What the group has now, beside what was read of a paper's `files`. */
+export async function paperChecked(
+  db: SyncDb,
+  groupId: string,
+  files: readonly PickedPaper[],
+  { still, unread, failed }: PaperStill,
+  paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
+): Promise<PaperChecked> {
+  const [medications, given, tags] = await Promise.all([
+    paperMedications(db, groupId),
+    paperGiven(db, groupId),
+    paperTags(db, groupId),
+  ]);
+  const pages = still ? pagesOf(still.text) : undefined;
+  return {
+    files,
+    still,
+    read: still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null,
+    ...(pages && { pages }),
+    unread,
+    failed,
+    medications,
+    given,
+    tags,
+  };
+}
+
+const asPaperRow = ({ values, source, told }: PaperRow & { values: CheckValues }): PaperRow => ({
+  values,
+  source,
+  ...(told && { told }),
+});
+
+/** The medication each row's `which` picks, by the row's place. */
+const picksOf = (rows: readonly { values: CheckValues }[]) =>
+  new Map(rows.flatMap(({ values }, at) => (values.which ? [[at, values.which] as const] : [])));
+
+/** Every row's act as the rows stand (`paperActs`), their picks taken. */
+export const actsOf = (
+  rows: readonly (PaperRow & { values: CheckValues })[],
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): PaperAct[] => paperActs(rows.map(asPaperRow), medications, picksOf(rows), same);
+
+/**
+ * A home row's act by itself, by what the group has, for what an edit of it may turn it into. What a row says
+ * and what a save writes go by `actsOf`: another row may be the one the group has.
+ */
+export const homeAct = (
+  values: CheckValues,
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): PaperAct | null =>
+  values.part === "given"
+    ? null
+    : (paperActs([{ values, source: "" }], medications, picksOf([{ values }]), same)[0] ?? null);
+
+/**
+ * The medications a row may mean where its name is several of them, with its own pick aside: the person says
+ * which. Null for a row that means one, or none.
+ */
+export const pickOf = (
+  values: CheckValues,
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): readonly string[] | null => {
+  const [act] = paperActs([{ values, source: "" }], medications, undefined, same);
+  return act?.act === "pick" ? act.ids : null;
+};
+/** Whether such a row still waits for the person's word. */
+export const waitsForPick = (values: CheckValues, ...group: [readonly PaperMedication[], SameMedicine?]) =>
+  !!pickOf(values, ...group) && !values.which;
+
+/** An act that changes what the group has, or can't yet say which of it: never the app's to tick. */
+export const actsOnGroup = (act: PaperAct | null) =>
+  act?.act === "stop" || act?.act === "change" || act?.act === "pick";
+
+/**
+ * A row under the name its paper prints, where no list knows it (a fluid, often): that name is in doubt, for
+ * the person's own look, and nobody types what stands there already.
+ */
+const printedName = (row: ScanRow<PaperField>): ScanRow<PaperField> => {
+  const { values, unsure } = row.reading;
+  if (values.part !== "given" || values.name || !values.nameRead) return row;
+  const { byField: _, ...rest } = row;
+  return {
+    ...rest,
+    reading: {
+      ...row.reading,
+      values: { ...values, name: values.nameRead.slice(0, MEDICATION_LIMITS.name) },
+      unsure: ["name", ...unsure],
+    },
+    doubt: "unsure",
+    byField: true,
+  };
+};
+
+/** A medicine's name without its salt and form, near enough to ask by: its first word. */
+const firstWord = (name: string | undefined) => name?.toLowerCase().match(/\p{L}+/u)?.[0];
+
+const plain = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * A row's word about its page (`why`) without the lines that are a row themselves: "STOP taking" beside a
+ * medicine is that medicine's own row here, and says what it does there. A row that waits on its page alone
+ * keeps the word whole.
+ */
+const saidOnce = (found: readonly ScanRow<PaperField>[]) => {
+  const own = new Set(found.map(({ source }) => plain(source)));
+  return (row: ScanRow<PaperField>): ScanRow<PaperField> => {
+    if (!row.why || row.doubt === "page") return row;
+    const { why, ...rest } = row;
+    const lines = why.lines.filter((line) => !own.has(plain(line)));
+    return lines.length || why.order ? { ...rest, why: { ...why, lines } } : rest;
+  };
+};
+
+/**
+ * The paper's rows as the check opens with them. A row that would stop or change a medication of the group's
+ * is in doubt by the row (unticked, counted as needing a look, passed over by "Tick all"); one whose name
+ * several current medications share waits for the person's pick (`which`).
+ */
+export function checkRows(
+  found: readonly ScanRow<PaperField>[],
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+): ScanRow<CheckField>[] {
+  // Its hospital doses alone would save a medicine as stopped that the paper may well say to take at home.
+  const acts = paperActs(
+    found.map(({ reading, source }) => ({ values: reading.values, source })),
+    medications,
+    undefined,
+    same,
+  );
+  const homeOpen = (at: number) => {
+    const act = acts[at];
+    if (act?.act !== "given") return false;
+    // Rows for home that are several medicines, or one that prints its salt another way ("metoprolol succ",
+    // "metoprolol succinate"): a record of its own may be a copy of one the person takes.
+    if (act.onto === "new") {
+      const name = ({ values }: { values: CheckValues }) => values.name ?? values.nameRead;
+      const own = name(found[at]!.reading);
+      return found.some(
+        ({ reading }) =>
+          reading.values.part !== "given" &&
+          ((same ?? isSameName)(name(reading), own) ||
+            (!!firstWord(own) && firstWord(name(reading)) === firstWord(own))),
+      );
+    }
+    if (!("row" in act.onto)) return false;
+    // Unticked by the reading, or below, as another form of a medicine the group takes.
+    const home = acts[act.onto.row];
+    return home?.act === "add" && !!(found[act.onto.row]!.doubt || home.beside);
+  };
+  return found
+    .map((row, at) => (!row.doubt && homeOpen(at) ? { ...row, doubt: "unsure" as const } : row))
+    .map(saidOnce(found))
+    .map(printedName)
+    .map((row, at): ScanRow<CheckField> => {
+      const act = acts[at]!;
+      // Several share its name, and the medicine's row for home says which: that one is its pick too.
+      if (
+        act.act === "given" &&
+        act.onto !== "new" &&
+        "id" in act.onto &&
+        pickOf(row.reading.values, medications, same)
+      )
+        return { ...row, reading: { ...row.reading, values: { ...row.reading.values, which: act.onto.id } } };
+      // Another form of a medicine the group takes: whether it is in its place, the person says.
+      if (act.act === "add" && act.beside) return { ...row, doubt: row.doubt ?? "unsure" };
+      if (!actsOnGroup(act)) return row;
+      if (act?.act === "pick")
+        return {
+          ...row,
+          reading: { ...row.reading, unsure: [...row.reading.unsure, "which"] },
+          doubt: row.doubt ?? "unsure",
+          ...(!row.doubt && { byField: true as const }),
+        };
+      // Not by a field: nothing typed answers it, only the person's own tick or their look (Done).
+      const { byField: _, ...rest } = row;
+      return { ...rest, doubt: "unsure" };
+    });
+}
+
+/**
+ * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
+ * still stand: a row printed as it was before keeps its values, its tick and their look at it.
+ */
+export function carriedOver(
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ReviewRow<CheckField>[],
+): ReviewRow<CheckField>[] {
+  const left = [...before];
+  return now.map((row) => {
+    const alike = (one: ReviewRow<CheckField>) =>
+      one.source === row.source && one.values.part === row.values.part;
+    // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
+    const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
+    const at = left.findIndex(
+      (one) => alike(one) && (!several || isSameName(one.values.name, row.values.name)),
+    );
+    const [was] = at < 0 ? [] : left.splice(at, 1);
+    const worked = was && (was.edited || was.own || was.unticked);
+    if (!worked) return row;
+    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
+    const turned = row.doubt && !was.doubt && !was.checked && !was.own;
+    return { ...was, id: row.id, ...(turned && { doubt: row.doubt, ticked: false }) };
+  });
+}
+
+/** What a ticked row is saved by: its place among the rows, its act and its values. */
+export const tickedOf = <Row extends Pick<ReviewRow<CheckField>, "id" | "values" | "unsure" | "source">>(
+  ticked: readonly Row[],
+  all: readonly Row[],
+  medications: readonly PaperMedication[],
+  same?: SameMedicine,
+) => {
+  const acts = actsOf(all, medications, same);
+  return ticked.flatMap((row) => {
+    const at = all.findIndex((one) => one.id === row.id);
+    const act = acts[at];
+    return act ? [{ key: at, act, row }] : [];
+  });
+};

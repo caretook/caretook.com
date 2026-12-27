@@ -32,11 +32,13 @@ export const entryPage = defineNamespace("entryPage", {
     note: "Note text",
     event: "Event text",
     labResults: "Lab results text",
+    paperwork: "Paperwork text",
   },
   actionsLabel: {
     note: "Actions for this note",
     event: "Actions for this event",
     labResults: "Actions for these lab results",
+    paperwork: "Actions for this paperwork",
   },
   viewOnly: "You can view this",
   titleLabel: "Title",
@@ -46,6 +48,7 @@ export const entryPage = defineNamespace("entryPage", {
     note: "Note saved",
     event: "Event saved",
     labResults: "Lab results saved",
+    paperwork: "Paperwork saved",
   },
   // A change in progress that the role no longer allows.
   fieldsLost: {
@@ -54,6 +57,8 @@ export const entryPage = defineNamespace("entryPage", {
       "You can’t change this event’s title, time or place any more. A change you hadn’t finished wasn’t saved.",
     labResults:
       "You can’t change these lab results’ title or time any more. A change you hadn’t finished wasn’t saved.",
+    paperwork:
+      "You can’t change this paperwork’s title or time any more. A change you hadn’t finished wasn’t saved.",
     ok: "OK",
   },
   // An event being added, whose writer can't make it repeat any more.

@@ -826,6 +826,8 @@ export const removeMedications = async (
             AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE medication_id = medication.id)
             AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id
                   AND id NOT IN (SELECT value FROM json_each(${ownConditions})))
+            AND NOT EXISTS (SELECT 1 FROM timeline_entry_medication l JOIN timeline_entry e ON e.id = l.entry_id
+                  WHERE l.medication_id = medication.id AND e.deleted_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`,
     );
     await tx.run(
@@ -1470,6 +1472,23 @@ export const quickAddRows = (
   const rows = medicationRows(content.data, ctx);
   const doseCtx = { id: ctx.doseId, now: ctx.now, groupId: ctx.groupId, userId: ctx.userId };
   return { ok: true as const, ...rows, dose: doseRow(parsedDose.data, rows.medication, doseCtx) };
+};
+
+/**
+ * The row of a dose of a medication the caller's own transaction writes before it (so not on this device yet),
+ * checked as `quickAddRows` checks its dose. The id is the caller's: a random one, claimed in the transaction
+ * (`claimDoseIds`) as any dose's is.
+ */
+export const newMedicationDoseRow = (
+  medication: { id: string; recipientId: string },
+  dose: NewMedicationDose & ParsedDoseTime,
+  ctx: { id: string; now: string; groupId: string; userId: string },
+) => {
+  const { occurredAt, timeZone, ...details } = dose;
+  const parsed = doseContent({ medicationId: medication.id, ...details }, { occurredAt, timeZone });
+  return parsed.success
+    ? doseRow(parsed.data, medication, ctx)
+    : invalid("The dose is invalid", parsed.error);
 };
 
 /**

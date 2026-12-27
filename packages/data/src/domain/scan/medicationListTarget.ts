@@ -8,6 +8,7 @@ import type { ScanField, ScanListTarget, ScanRow } from "./target";
 import { proposedSchedule } from "./directionsSchedule";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
+import { markTold } from "./plainOrder";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
 const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<ListedField>[] => [
@@ -52,6 +53,20 @@ export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
   return read.length === 1 && only!.doubt === "stopped" && only!.reading.values.name ? 2 : 0;
 };
 
+/** Dose times are checked with the directions they are read from: a near med time is theirs to ask about. */
+export const askNearTimes = <Key extends string>(
+  rows: readonly ScanRow<Key | "directions">[],
+  passes: readonly SchedulePass[],
+  now: Date,
+): ScanRow<Key | "directions">[] =>
+  rows.map((row) => {
+    const { directions } = row.reading.values as { directions?: string };
+    const { unsure } = row.reading;
+    return directions && !unsure.includes("directions") && proposedSchedule(directions, passes, now)?.near
+      ? { ...row, reading: { ...row.reading, unsure: [...unsure, "directions" as const] } }
+      : row;
+  });
+
 /**
  * A printed or pasted medication list as a scan's target: a medication a row. A row reads only what every list
  * prints (name, strength, form, directions, and what it is for where the page says); the rest is on the
@@ -78,19 +93,19 @@ export function medicationListTarget({
     fields: fieldsFor(matchName),
     rows: "many",
     readRows: (text) =>
-      medicationRows(
+      markTold(
+        askNearTimes(
+          medicationRows(
+            text,
+            { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) },
+            today(),
+          ),
+          passes,
+          now(),
+        ),
         text,
-        { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) },
-        today(),
-      ).map((row) => {
-        const { values, unsure } = row.reading;
-        // Dose times are checked with the directions they are read from: a near med time is theirs to ask about.
-        return values.directions &&
-          !unsure.includes("directions") &&
-          proposedSchedule(values.directions, passes, now())?.near
-          ? { ...row, reading: { ...row.reading, unsure: [...unsure, "directions" as const] } }
-          : row;
-      }),
+        (word) => !!matchName(word)?.length,
+      ),
     // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
     readMentions: ({ lines }) => {
       const named = new Map<string, string>();
