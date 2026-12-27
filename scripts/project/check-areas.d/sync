@@ -1,6 +1,8 @@
 # check-areas: the sync client, first sync, the device schema and the upload
 # procedure and its registry, which carry every synced write.
 apps/web/app/lib/sync/firstSync.ts       first-sync
+# Which priority says the first sync is done: the files' read text comes after it.
+apps/web/app/lib/sync/careSynced.ts      first-sync
 apps/web/app/lib/sync/client.ts          sign-in first-sync session-end
 # Whose copy a tab has open: every upload and token fetch.
 apps/web/app/lib/sync/ownCopy.ts         sign-in first-sync session-end roundtrip
