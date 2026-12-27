@@ -11,7 +11,7 @@ const COUNT = "(?:\\d+(?:[.,]\\d+)?(?:[ -]\\d\\/\\d)?|\\d\\/\\d)";
 const AMOUNT = `(?<![\\d.,/:#$-])${COUNT}(?:\\s*(?:-|to|or|a|o|y)\\s*${COUNT})?(?![\\d/:])`;
 const FORM =
   "tab(?:let)?s?|cap(?:sule|let)?s?|pills?|softgels?|gummy|gummies|gels?|puffs?|inhalations?|sprays?|squirts?|pumps?|drops?|gtts?|" +
-  "patch(?:es)?|units?|iu|u|ml|mls|cc|l|oz|ounces?|cups?|mcg|ug|mg|g|gm|grams?|meq|teaspoon(?:ful)?s?|tsp|tablespoon(?:ful)?s?|tbsp|" +
+  "patch(?:es)?|units?|iu|u|ml|mls|cc|oz|ounces?|cups?|mcg|ug|mg|g|gm|grams?|meq|teaspoon(?:ful)?s?|tsp|tablespoon(?:ful)?s?|tbsp|" +
   "lozenges?|syringes?|scoops?|packets?|sachets?|vials?|ampules?|pens?|applications?|applicator(?:ful)?s?|cap(?:ful)s?|" +
   "suppository|suppositories|doses?|pieces?|inch(?:es)?|cm|strips?|sticks?|films?|rings?|injections?|nebs?|nebules?|glass(?:es)?|" +
   "tabletas?|capsulas?|pastillas?|comprimidos?|grageas?|gotas?|inhalacion(?:es)?|disparos?|parches?|unidad(?:es)?|" +
@@ -19,7 +19,7 @@ const FORM =
 /** What may stand between a count and its form: "2 oral tablets", "1 small amount", "1 full glass". */
 const KIND = "oral|small|full|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
 const SPAN =
-  "h|hrs?|hours?|min|mins|minutes?|d|days?|wks?|weeks?|months?|nights?|horas?|minutos?|dias?|semanas?|mes|meses|noches";
+  "h|hrs?|hours?|seconds?|segundos?|min|mins|minutes?|d|days?|wks?|weeks?|months?|nights?|horas?|minutos?|dias?|semanas?|mes|meses|noches";
 /** A number and what makes it a dose, a time or a limit. Each is taken out whole; no number may be left. */
 const NUMBERED = [
   // "(10 mg total)" and "1 tablet (20 mg)": the amount said again.
@@ -46,8 +46,14 @@ const NUMBERED = [
 /** A count said again in letters: "4 (four) times", "1 (one) tablet". */
 const AGAIN =
   /(\d)\s*\((?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|uno?|una|dos|tres|cuatro|cinco|seis|ocho|diez|doce)\)/gu;
+const NUMBER_WORDS: Readonly<Record<string, string>> = {
+  ...{ one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", eight: "8", ten: "10" },
+  ...{ un: "1", una: "1", uno: "1", dos: "2", tres: "3", cuatro: "4", cinco: "5", seis: "6" },
+};
+/** The same the other way: "one (1) tablet". "One (2)" isn't one count. */
+const AGAIN_IN_NUMBERS = /(?<![\p{L}])(\p{L}+)\s*\((\d+)\)/gu;
 /** A bare count where a dose stands: first, after a verb or a joining word, before how or when it is taken. */
-const BARE = `(^|[,;.(]\\s*|(?<![\\p{L}])(?:take|takes|give|dissolve|melt|instill|spray|drink|mix|put|rub|disuelva|inhale|use|chew|inhale|inject|apply|place|insert|swallow|tome|tomar|use|usar|and|then|plus|y|luego)\\s+)${AMOUNT}(?=\\s*(?:\\(|by mouth|po|orally|oral|in|at|on|with|before|after|every|each|q|daily|nightly|weekly|monthly|once|twice|two|three|four|five|six|up|hs|w|per|a|as|prn|bid|tid|qid|qd|qhs|qam|qpm|under|into|to|sl|if|when|por|via|al|a|en|con|cada|antes|despues|diari|vez|una|dos|tres|cuatro|~)(?![\\p{L}\\d]))`;
+const BARE = `(^|[,;.(]\\s*|(?<![\\p{L}])(?:take|takes|give|dissolve|melt|instill|spray|drink|mix|put|rub|disuelva|inhale|use|chew|inhale|inject|apply|place|insert|swallow|tome|tomar|use|usar|and|then|plus|y|luego|morning|noon|afternoon|lunch|breakfast|evening)\\s+)${AMOUNT}(?=\\s*(?:\\(|by mouth|po|orally|oral|in|at|on|with|before|after|every|each|q|daily|nightly|weekly|monthly|once|twice|two|three|four|five|six|up|hs|w|per|a|as|prn|bid|tid|qid|qd|qhs|qam|qpm|under|into|to|sl|if|when|por|via|al|a|en|con|cada|antes|despues|diari|vez|una|dos|tres|cuatro|¤|morning|noon|afternoon|evening|night|bedtime)(?![\\p{L}\\d]))`;
 const HANDLED = new RegExp(HANDLING_CAUTION, "giu");
 const NUMBERS = new RegExp(NUMBERED.map((one) => `(?:${one})`).join("|"), "gu");
 const BARES = new RegExp(BARE, "gu");
@@ -58,7 +64,10 @@ const SHORT = new Set(
     "mondays tuesdays wednesdays thursdays fridays saturdays sundays weekday weekdays weekend weekends total max maximum " +
     "third fourth fifth thirty fifteen sixty twenty eleven tercer mediodia ayunas acostarse levantarse despertar otro otra " +
     // How it is taken, and with what care.
-    "quarter quarters cuarto wheeze open onset contents cycle occur occurs dissolved melt allow gargle spit seconds spacer chamber device machine bottle " +
+    "quarter quarters cuarto through thru onto intramuscularly sparingly powder groin outer inner ribbon eyelid eyelids tube using sign thing early late stay " +
+    "taken painful soften sprinkle inhaled comer vacio subcutanea subcutaneas subcutaneo zona capa capas fina delgada diarias " +
+    "dar poner puesto luego " +
+    "wheeze open onset contents cycle occur occurs dissolved melt allow gargle spit seconds spacer chamber device machine bottle " +
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +
     "carb carbs drowsiness cause drive driving refrigerate apart separate shakes irritation both alternate nostrils cheek " +
@@ -69,6 +78,74 @@ const FORMS = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");
 const isDoseWord = (word: string) =>
   DIRECTIONS_WORDS.has(word) || SHORT.has(word) || FORMS.test(word) || isReasonWord(word);
 
+const NUMERAL = `(?:${COUNT}|one|two|three|four|five|six|un|una|dos|tres|cuatro|cinco|seis)`;
+/** Small words that set nothing apart: "in the morning in the evening" says two times with nothing to join them. */
+const SMALL = "(?:\\s+(?:in|at|on|the|every|each|for|with|before|after|a|en|la|el|por|al|cada|de))*\\s+";
+const DAY = "(?:daily|every day|each day|a day|per day|qd|bid|tid|qid|diari[oa]s?|(?:al|cada) dia)";
+const WEEK =
+  "(?:weekly|monthly|every other day|(?:a|per|every|each|once a) (?:week|month)|semanal(?:mente)?|mensual(?:mente)?|cada (?:semana|mes)|a la semana|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?)";
+const EARLY = "(?:mornings?|breakfast|qam|mananas?|desayuno)";
+const LATE = "(?:evenings?|nights?|bedtime|supper|dinner|qhs|qpm|noches?|cena|acostarse)";
+const alone = (source: string) => new RegExp(`(?<![\\p{L}\\d])${source}(?![\\p{L}\\d])`, "u");
+/** Two known things that can't both be meant, or one that is no dose: nobody can say which is right. */
+const DISAGREE = [
+  // Two counts with nothing between them: "take 1 2 tablets", "one two tablets". Not "1 three times daily".
+  new RegExp(
+    `(?<![\\p{L}\\d.,/-])${NUMERAL}\\s+(?!\\d\\/\\d)${NUMERAL}(?![\\p{L}\\d/])(?!\\s*(?:-\\s*\\d+\\s*)?(?:times?|x|veces|vez)(?![\\p{L}]))`,
+    "u",
+  ),
+  // By the day and by the week: "daily weekly", "weekly daily". "Daily Monday through Friday" is one thing.
+  alone(`${DAY}(?:\\s+on)?\\s+${WEEK}(?!\\s*(?:-|to|through|thru|and|,))`),
+  alone(`${WEEK}\\s+${DAY}`),
+  // Morning and night with nothing to join them, food and no food, one eye and the other.
+  alone(`${EARLY}${SMALL}${LATE}`),
+  alone(`${LATE}${SMALL}${EARLY}`),
+  alone("with (?:food|meals) without (?:food|meals)"),
+  alone("before after"),
+  alone("(?:left|right) (?:eye|ear)\\s+(?:in )?(?:the )?(?:left|right)"),
+  alone("\\d+ ?(?:am|pm) (?:\\d+ ?)?(?:am|pm)"),
+  // Two lengths, or two rests between doses.
+  alone(
+    `\\d+ (hours?|days?|weeks?|months?|horas?|dias?|semanas?)\\s+(?:for\\s+|por\\s+|every\\s+|cada\\s+)?\\d+ \\1`,
+  ),
+  // Two counts of times ("once twice daily"), or of two forms ("1 tablet 2 puffs").
+  alone(
+    "(?:once|twice|una vez|(?:two|three|dos|tres) (?:times|veces))\\s+(?:once|twice|(?:two|three|dos|tres|\\d) (?:times|veces))",
+  ),
+  alone("(?:tab(?:let)?s?|cap(?:sule)?s?)\\s+\\d+ (?:puffs?|drops?|sprays?|units?|patch(?:es)?)"),
+  // A number is missing: "every hours", "for days", "1 tablet times a day".
+  alone("(?:every|cada) (?:hours|hrs|horas)"),
+  alone("(?:for|por) (?:days|weeks|months|dias|semanas|meses)"),
+  /(?<![\p{L}\d])(?:take|give|tome|tomar) (?:tablets?|capsules?|tabletas?|capsulas?)(?![\p{L}])/u,
+  // A time other than now, and an amount said loosely: "daily next week", "about 1 tablet", "1 more tablet".
+  alone("(?:next|last|this) (?:week|month)|most days|(?:about|~) ?\\d+|\\d+ more"),
+  /^\W*antes\s+\d/u,
+  // A number with a zero or a dot gone astray.
+  /(?<![\d.,:/-])0\d+(?![\d:/])/u,
+];
+/** The rests between doses, in hours, anyone is told to keep. */
+const RESTS = new Set([1, 2, 3, 4, 5, 6, 8, 10, 12, 18, 24, 36, 48, 72, 96]);
+const EVERY =
+  /(?<![\p{L}\d])(?:every|cada|q)\s*(\d+)(?:\s*(?:-|to|a|or)\s*(\d+))?\s*(?:h|hrs?|hours?|horas?)(?![\p{L}])/gu;
+const TIMES = /(\d+)\s*(?:times|x|veces)\s+(?:a|per|each|al|por)?\s*(?:day|daily|dia)(?![\p{L}])/gu;
+const RANGE = new RegExp(
+  `(?<![\\d./,:-])(\\d+(?:\\.\\d+)?)\\s*(?:-|to)\\s*(\\d+(?:\\.\\d+)?)(?!\\s*-|[\\d/:.])\\s*(${FORM}|${SPAN})?(?![\\p{L}])`,
+  "gu",
+);
+const TAKEN =
+  /(\d+(?:\.\d+)?)\s*(?:tab(?:let)?s?|cap(?:sule)?s?|tabletas?|capsulas?|patch(?:es)?|parches?)(?![\p{L}])/gu;
+const disagrees = (said: string) =>
+  DISAGREE.some((one) => one.test(said)) ||
+  [...said.matchAll(EVERY)].some(
+    ([, from, to]) => !RESTS.has(+from!) || (to && (!RESTS.has(+to) || +to <= +from!)),
+  ) ||
+  [...said.matchAll(TIMES)].some(([, times]) => +times! > 6) ||
+  // From more to less, or far apart: "2-1 tablets", "1-20 tablets".
+  [...said.matchAll(RANGE)].some(
+    ([, from, to, what]) => what && (+to! <= +from! || (+from! >= 1 && +to! > 10 * +from!)),
+  ) ||
+  [...said.matchAll(TAKEN)].some(([, count]) => +count! > 10);
+
 /**
  * What of the directions belongs to no known way of saying a dose: numbers that count nothing, words nobody
  * knows there, a question mark. Empty where all of it is known. `formOf`: a form's word by the lists.
@@ -76,10 +153,15 @@ const isDoseWord = (word: string) =>
 export function leftOfDose(directions: string, formOf: (word: string) => unknown): string[] {
   const said = foldSearchText(directions.replace(/(\d)\s*([½¼¾⅓⅔])/gu, "$1 $2"))
     .replace(/⁄/g, "/")
-    .replace(AGAIN, "$1");
-  const rest = said.replace(HANDLED, " ~ ").replace(NUMBERS, " ~ ").replace(BARES, "$1 ~ ");
+    .replace(AGAIN, "$1")
+    .replace(AGAIN_IN_NUMBERS, (whole, word: string, number: string) =>
+      NUMBER_WORDS[word] === number ? number : whole,
+    )
+    .replace(/(\d) (?:and|y) (?=\d\/\d)/g, "$1 ");
+  if (disagrees(said)) return [directions];
+  const rest = said.replace(HANDLED, " ¤ ").replace(NUMBERS, " ¤ ").replace(BARES, "$1 ¤ ");
   return (
-    rest.match(/[\p{L}]+(?:['’]\p{L}+)?|[\d][\d.,/:]*|[^\p{L}\d\s.,;:()[\]/~|'’"“”&+*•·–—-]/gu) ?? []
+    rest.match(/[\p{L}]+(?:['’]\p{L}+)?|[\d][\d.,/:]*|[^\p{L}\d\s¤.,;:()[\]/|'’"“”&+•·–—-]/gu) ?? []
   ).filter(
     (one) =>
       !/^\p{L}/u.test(one) || !(isDoseWord(one) || isDoseWord(one.replace(/['’]s?$/, "")) || formOf(one)),
@@ -89,10 +171,12 @@ export function leftOfDose(directions: string, formOf: (word: string) => unknown
 const PER =
   /\/\s*(?:\d+(?:[.,]\d+)?\s*)?(?:ml|l|cc|hr|hrs|h|hour|day|dose|actuation|act|puff|spray|inh\p{L}*|patch|tab\p{L}*|cap\p{L}*|vial|pen|syringe|dosis|hora|dia|g|gm|gram)(?![\p{L}])/giu;
 /**
- * Whether a strength says more amounts than the medicine has parts: "20 mg/40 mg" of a medicine that is one. What
+ * Whether a strength can't be one, or says more amounts than the medicine has parts: "20 mg/40 mg" of a medicine that is one. What
  * it is in is no second amount ("40 mg/0.4 mL", "9.5 mg/24 hr"), nor are the two parts of one insulin ("70/30").
  */
 export function isOfMore(strength: string, parts: number): boolean {
+  // "05 mg": a dot or a digit is lost.
+  if (/(?<![\d.,])0\d/.test(strength)) return true;
   const amounts = strength.replace(PER, " ").match(/\d+(?:[.,]\d+)*/g) ?? [];
   // Two kinds of unit are two things in one tablet: "600 mg/400 units".
   if (/\d\s*m?c?g\s*[-/]\s*[\d.,]+\s*(?:units?|iu)\s*$/i.test(strength)) return false;
