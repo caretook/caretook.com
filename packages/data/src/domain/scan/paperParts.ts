@@ -667,6 +667,16 @@ export function paperParts(text: ScanText): PaperPart[] {
       const about = isAbout(open.heading);
       // Under a heading that names something else the table stands under none.
       const heading = TABLES_IN.has(open.kind) && !LABELS.has(open.kind) ? open.heading : "";
+      // A few words right over it, in no larger print, may head it, and nobody here knows what they say.
+      const over = rows[i - 1];
+      const unread =
+        table === HOME &&
+        !!over &&
+        over.lines.length === 1 &&
+        over.lines[0] === open.lines.at(-1) &&
+        !/[.!?]$/.test(over.text.trim()) &&
+        !DOSE.test(over.text) &&
+        !NAMED_LINE.test(over.text);
       if (
         table &&
         table !== open.kind &&
@@ -676,7 +686,7 @@ export function paperParts(text: ScanText): PaperPart[] {
         parts.push({
           kind: table,
           heading,
-          ...(about && { loose: true as const }),
+          ...((about || unread) && { loose: true as const }),
           ...(row.placed && ordersOfStay(row.placed, rows[i + 1], open.heading) && { orders: true as const }),
           lines: [],
         });
@@ -696,6 +706,8 @@ export function paperParts(text: ScanText): PaperPart[] {
 }
 
 const HOME = "homeMedicines" as const;
+/** A line of a label and what it says ("Discharge Date: 12/19/2026"): it heads nothing. */
+const NAMED_LINE = /^[^:]{2,40}:\s*\S/;
 
 /** A table of orders that began and ended at an hour, as only a stay's do, under no heading of what to take. */
 const ordersOfStay = (row: PageRow, next: Row | undefined, heading: string): boolean =>

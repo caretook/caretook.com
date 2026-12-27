@@ -122,7 +122,7 @@ const KNOWN_WHOLE: readonly RegExp[] = [
 ];
 /** … and what a sentence calls the doses a record tells, or says of all of them. */
 const OF_DOSES =
-  /\b(?:doses?|dosis|administered|administrad\w+|refused|declined|missed|charted|not (?:be )?given|never given|entr(?:y|ies)|(?:doses|ones|rows|times) above|above (?:are|is|was|were|belongs?)|de arriba|planned|programad\w+|bed \d+|times (?:shown|listed|above|below|are)|orders|error|wrong|another patient|no se (?:dio|dieron|administr\w+)|rechaz\w+)\b/;
+  /\b(?:doses?|dosis|administered|administrad\w+|refused|declined|missed|charted|not (?:be )?given|never given|entr(?:y|ies)|(?:doses|ones|rows|times) above|above (?:are|is|was|were|belongs?)|de arriba|planned|programad\w+|bed \d+|night shift|turno de (?:la )?noche|times (?:shown|listed|above|below|are)|orders|error|wrong|another patient|no se (?:dio|dieron|administr\w+)|rechaz\w+)\b/;
 /** The key to a record's marks: a row that carries one is held by its mark. */
 const LEGEND = /^\S{1,12}(?: \S+)?\s*=/;
 
@@ -306,7 +306,11 @@ export function gated(
       );
       // A note in two columns ("Losartan | Ask your kidney doctor first") is one sentence.
       const wide = ofMedicines
-        ? []
+        ? cells.flatMap((row) =>
+            row.length > 1 && NOT_THIS_ONE.test(foldHead(row.join(" ")))
+              ? [noteOf("other", row.join(" "))]
+              : [],
+          )
         : cells
             .filter((row) => row.length > 1)
             .map((row) => noteOf(kind, row.join(" ").replace(/^\d+\. /, "")));

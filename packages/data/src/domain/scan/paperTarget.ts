@@ -37,10 +37,18 @@ export type PaperRead = {
   rows: readonly ScanRow<PaperField>[];
 };
 
+/** The days a stay ran where they are more than most run, else none. */
+const longStay = ({ from, to }: PaperStay) => {
+  const days = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : 0;
+  return days < 0 || days > 45 ? Infinity : 0;
+};
+
 /** A whole paper read: parted by its headings, each part by the reader that knows it. */
 export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
   const parts = paperParts(text);
-  const foreign = paperDates(text.lines, mayBeDayFirst(text));
+  const order = paperDates(text.lines, mayBeDayFirst(text));
+  // Months in hospital that are a few days with the day written first: nobody can tell which.
+  const foreign = order || longStay(paperStay(parts)) > longStay(paperStay(parts, "dayFirst"));
   const stay = paperStay(parts, foreign);
   const home = homeMedicines(parts, lists);
   const given = givenMedicines(parts, lists, { stay, foreign });

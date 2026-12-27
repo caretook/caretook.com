@@ -117,6 +117,8 @@ const PRINTED_DAY = new RegExp(
 );
 const HOW_OFTEN =
   /\b(?:(?:every|cada|q)\s*\d{1,2}(?:\s*(?:to|-|a)\s*\d{1,2})?\s*(?:h|hrs?|hours?|horas?|days?|dias?|d[ií]as?)|\d\s*(?:times|x|veces)\s*(?:a|per|al)?\s*(?:day|daily|d[ií]a))\b/giu;
+const MORE_THAN_ONE =
+  /\b(?<!(?:every|cada|q)\s*)(?:twice|two|three|four|dos|tres|cuatro)\b(?!\s+(?:(?:times|veces)\s+)?(?:a|per|each|every|al|por|cada|daily)\b)/iu;
 const PRINTED_TIME =
   /\b\d{1,2}[:.h]\d{2}(?::\d{2})?(?:\s*[ap]\.?\s?m\b\.?|\s*[ap]\b)?|\b\d{1,2}\s*[ap]\.?\s?m\b\.?|\b(?:[01]\d|2[0-3])[0-5]\d\b(?:\s?h(?:rs?)?\b)?/giu;
 /** Who gave it, by name and calling: "by T. Mockridge, MA". */
@@ -134,6 +136,8 @@ export function onlyGiven(text: string, own: string = ""): boolean {
   if (/\d\s+[HAPMR]\b(?!\.?\s?m\b)/u.test(text.replace(/\d{1,2}:\d{2}\s*[AP]\b/g, " "))) return false;
   // By weight, by the hour or as mixed ("15 mg/kg", "12 units/hr", "10 mg/mL"): how much went in isn't said.
   if (BY_WHAT.test(text)) return false;
+  // "500 mg tablet twice", "two tablets": how much that is in all isn't said.
+  if (MORE_THAN_ONE.test(text.replace(HOW_OFTEN, " "))) return false;
   const bare = text
     .replace(UNIT, " \uE001 ")
     .replace(BY_NAME, " ")
@@ -207,7 +211,7 @@ const LIST_ASIDES: readonly (readonly [RegExp, RegExp])[] = [
   ],
   [
     /^(?:prescriber|prescribed by|ordered by|doctor|provider|medico)$/,
-    /^(?:Dr\.?\s+)?\p{Lu}[\p{L}.'’-]*(?:\s\p{Lu}[\p{L}.'’-]*){0,2}(?:,?\s*(?:MD|DO|NP|PA))?$/u,
+    /^(?!(?:Ask|Call|Wait|See|Check|Hold|Stop|Not|No)\s)(?:Dr\.?\s+)?\p{Lu}[\p{L}.'’-]*(?:\s\p{Lu}[\p{L}.'’-]*){0,2}(?:,?\s*(?:MD|DO|NP|PA))?$/u,
   ],
   [/^(?:still )?(?:taking|toma|tomando)$/, /^(?:yes|taking|s[ií])$/i],
   [/^(?:rx(?: (?:number|no))?|ndc|number|no)$/, /^[\d-]*$/],

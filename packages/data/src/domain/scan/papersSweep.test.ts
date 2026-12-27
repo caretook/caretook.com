@@ -17,6 +17,13 @@ import { papers as rates } from "./papersSweep/rates.fixture";
 import { papers as sheets } from "./papersSweep/sheets.fixture";
 import { papers as later } from "./papersSweep/later.fixture";
 import { papers as visits } from "./papersSweep/visits.fixture";
+import { papers as startStop } from "./papersSweep/startStop.fixture";
+import { papers as dischargeLists } from "./papersSweep/dischargeLists.fixture";
+import { papers as clinicLists } from "./papersSweep/clinicLists.fixture";
+import { papers as banners } from "./papersSweep/banners.fixture";
+import { papers as moreColumns } from "./papersSweep/moreColumns.fixture";
+import { papers as givenTurned } from "./papersSweep/givenTurned.fixture";
+import { papers as twice } from "./papersSweep/twice.fixture";
 import { papers as home } from "./papersSweep/home.fixture";
 import { papers as marks } from "./papersSweep/marks.fixture";
 import { papers as names } from "./papersSweep/names.fixture";
@@ -27,7 +34,7 @@ import { SWEEP_DRUGS } from "./papersSweep/sweep";
 import { paperOf } from "./paperTarget";
 import { level } from "./scanText";
 
-// The made-up papers two fresh readers wrote to find a row that opens ticked and is wrong. The law: none does, as
+// The made-up papers three fresh readers wrote to find a row that opens ticked and is wrong. The law: none does, as
 // printed and as a photo may give it. How many right rows open ticked is held as a floor, so that no rule keeps
 // the law by ticking nothing.
 
@@ -50,6 +57,13 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   sheets: [sheets(), 34],
   later: [later(), 8],
   visits: [visits(), 14],
+  startStop: [startStop(), 28],
+  dischargeLists: [dischargeLists(), 33],
+  clinicLists: [clinicLists(), 49],
+  banners: [banners(), 46],
+  moreColumns: [moreColumns(), 111],
+  givenTurned: [givenTurned(), 82],
+  twice: [twice(), 41],
 };
 
 const LISTS = paperListsOf([...PAPER_DRUGS, ...SWEEP_DRUGS]);
