@@ -1,0 +1,27 @@
+# What a scan's check asks
+
+✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". No reader is made to read better for it: what is wrong yet sure is asked by the review's own rules, one a kind. Devices: [scan-displays](scan-displays.md). The rest of the review: [scan-pages](scan-pages.md).
+
+## The question
+
+`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. An answer may set several values (`values`: a number and its range).
+
+## A page of rows
+
+`ScanReview`'s `rowQuestions`. A row in doubt stands first, one question at a time (`rowAsks`), and stays in its place once answered.
+
+- **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
+- **The last answer ticks the row.** Unanswered, it is left out on Save; the foot and the toast say how many.
+- **"Leave it out"** (`ReviewRow.left`) is a hold like any other (`holdsOf`): only the person's own act on that row lifts it, and its tick asks again where something is still in doubt.
+- **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.
+- **What a group shares is asked once,** never a card a row: the page's day, a date over its rows, lines over the list. Past results ask nothing.
+- `fold`: from four rows read clearly, one line, while something is asked.
+- The foot's count goes to the next thing to look at (`data-scan-look`).
+
+A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+
+## The photo
+
+- `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or a live scan. **In memory only:** it goes with the line, the check or the person, and is never stored, logged, sent or kept with an entry.
+- A row says which photo it is from (`ScanRow.photo`): a second page adds its own (`growScan`).
+- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`); the words' place keeps its size, so nothing moves.
