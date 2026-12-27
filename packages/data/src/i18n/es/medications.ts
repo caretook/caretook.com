@@ -32,6 +32,19 @@ export default {
       skipped: "{{medication}}: dosis marcada como omitida",
       refused: "{{medication}}: dosis marcada como rechazada",
     },
+    otherDay: {
+      lastNight: "anoche, {{time}}",
+      tomorrow: "mañana, {{time}}",
+      given: "{{medication}}: dosis registrada ({{when}})",
+      skipped: "{{medication}}: dosis marcada como omitida ({{when}})",
+      refused: "{{medication}}: dosis marcada como rechazada ({{when}})",
+      already: {
+        given: "{{medication}}: esta dosis ya se dio ({{when}}). No se registró nada más.",
+        skipped: "{{medication}}: esta dosis ya se marcó como omitida ({{when}}). No se registró nada más.",
+        refused: "{{medication}}: esta dosis ya se marcó como rechazada ({{when}}). No se registró nada más.",
+      },
+      tooEarly: "{{medication}}: es muy pronto para registrar la dosis ({{time}}). No se registró nada.",
+    },
     added: "Se agregó {{medication}}",
     back: {
       schedule: "Horario",
