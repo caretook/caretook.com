@@ -124,6 +124,7 @@ export function StripQuestion({
   refused,
   above,
   title,
+  onLeaveOut,
   children,
 }: {
   /** The field's key, for `data-scan-ask`. */
@@ -152,6 +153,8 @@ export function StripQuestion({
   above?: RefObject<HTMLElement | null>;
   /** Over the question: whose value it is, one of a page's rows ("Potassium"). */
   title?: ReactNode;
+  /** The last of the answers: whose value it is, is left out whole (`title`). */
+  onLeaveOut?: () => void;
   /** What stands with the value whether it is asked or answered (an allergy it matches). */
   children?: ReactNode;
 }) {
@@ -257,6 +260,20 @@ export function StripQuestion({
       </div>
     );
 
+  const leave = onLeaveOut && (
+    <Button
+      variant="ghost"
+      disabled={disabled}
+      className="min-h-12"
+      data-scan-leave-out=""
+      onClick={() => {
+        moved.current = true;
+        onLeaveOut();
+      }}
+    >
+      {t("review.leaveOut")}
+    </Button>
+  );
   const stacked = asked.answers.some((one) => one.under);
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
@@ -284,23 +301,25 @@ export function StripQuestion({
       </h3>
       {asked.steady && asked.printed && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
-          <div className="rounded-field border-base-300 bg-base-100 relative grid min-h-20 items-center overflow-hidden border px-3 py-2">
-            <blockquote
-              className={`font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
-            >
-              {t("review.quoted", { text: asked.printed })}
-            </blockquote>
-            {address && (
-              <img
-                src={address}
-                alt={asked.printed}
-                className="bg-base-100 absolute inset-0 size-full object-contain"
-              />
-            )}
+          <div className="rounded-field border-base-300 bg-base-100 overflow-hidden border">
+            <div className="relative grid min-h-11 items-center px-3 py-2">
+              <blockquote
+                className={`text-sm font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
+              >
+                {t("review.quoted", { text: asked.printed })}
+              </blockquote>
+              {address && (
+                <img
+                  src={address}
+                  alt={asked.printed}
+                  className="bg-base-100 absolute inset-0 size-full object-contain"
+                />
+              )}
+            </div>
+            <p className={`text-muted px-2 pb-1 text-end text-xs ${address ? "" : "invisible"}`}>
+              {t("review.cut")}
+            </p>
           </div>
-          <p className={`text-muted pt-1 text-end text-xs ${address ? "" : "invisible"}`}>
-            {t("review.cut")}
-          </p>
         </div>
       )}
       {!asked.steady && (asked.strip ?? asked.printed) && (
@@ -358,6 +377,7 @@ export function StripQuestion({
             )}
           </BoxFrame>
           <div className={`flex justify-end gap-2 ${above ? "shrink-0" : ""}`}>
+            {asked.typed && leave}
             {!asked.typed && (
               <Button variant="ghost" onClick={() => type(null)}>
                 {t("review.back")}
@@ -409,6 +429,7 @@ export function StripQuestion({
               </Button>
             </li>
           )}
+          {leave && <li>{leave}</li>}
         </ul>
       )}
       {children}

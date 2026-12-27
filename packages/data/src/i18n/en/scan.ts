@@ -240,7 +240,7 @@ export const scan = defineNamespace("scan", {
     // nothing is asked of, in one line that opens.
     addThis: "Add this?",
     addYes: "Yes, add it",
-    leaveItOut: "Leave it out",
+    unsureRow: "Not read clearly. Check it against the piece below.",
     leftOut: "Left out",
     notAnswered_one: "{{count}} not answered: left out",
     notAnswered_other: "{{count}} not answered: left out",

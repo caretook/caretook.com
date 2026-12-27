@@ -1365,7 +1365,17 @@ export function ScanReview<Key extends string>({
         <StripQuestion
           key={`${name}-${tries[row.id] ?? 0}`}
           name={name}
-          asked={{ ...asked, strip: strips[name], steady: true }}
+          asked={{
+            ...asked,
+            strip: strips[name],
+            steady: true,
+            // No such value is an answer of its own here: "Leave out" is the whole row's.
+            ...(asked.none && {
+              none: undefined,
+              typed: undefined,
+              answers: [...asked.answers, { value: "", label: t("review.none") }],
+            }),
+          }}
           title={
             <>
               {about}
@@ -1374,7 +1384,7 @@ export function ScanReview<Key extends string>({
                   {line}
                 </span>
               ))}
-              {asked.key === WHOLE && <span className="block text-sm">{t("review.unsureValue")}</span>}
+              {asked.key === WHOLE && <span className="block text-sm">{t("review.unsureRow")}</span>}
             </>
           }
           value={row.values[asked.key as Key] ?? ""}
@@ -1382,22 +1392,13 @@ export function ScanReview<Key extends string>({
           disabled={saving}
           onAnswer={(answer) => answerRow(row.id, asked.key, answer)}
           onOpen={() => undefined}
+          onLeaveOut={() => leaveOut(row.id)}
         >
           {/* In one block: a message not there takes no room. */}
           <div>
             <Message tone="warning" data-scan-warning="">
               {words.warn?.(row.values)}
             </Message>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ms-2 min-h-11"
-              disabled={saving}
-              data-scan-leave-out=""
-              onClick={() => leaveOut(row.id)}
-            >
-              {t("review.leaveItOut")}
-            </Button>
             <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
           </div>
         </StripQuestion>
@@ -1585,7 +1586,8 @@ export function ScanReview<Key extends string>({
           </div>
           {checking.length > 0 && (
             <section data-scan-part="check">
-              <h3 className="pt-2 pb-1 font-semibold" role="status" data-scan-unanswered={String(unanswered)}>
+              {/* Heard, not seen: the foot's count says it, and the questions need the room. */}
+              <h3 className="sr-only" role="status" data-scan-unanswered={String(unanswered)}>
                 {unanswered ? t("review.toCheck", { count: unanswered }) : t("review.checked")}
               </h3>
               <ul ref={checkList}>{checking.map(checkItem)}</ul>
