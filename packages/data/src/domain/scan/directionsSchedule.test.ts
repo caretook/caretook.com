@@ -158,6 +158,9 @@ describe("scheduleFrom", () => {
       "insomnia",
       "fevers",
       "low blood sugar",
+      "pain and infection",
+      "infection pain",
+      "cough and chest infection",
     ].map((what) => `Take 1 tablet every 4 hours for ${what}`),
     // Only a known reason is one: any other word may be a limit.
     ...[
@@ -337,6 +340,11 @@ describe("the group's med times", () => {
       ] as const)
         expect(given(`Take 1 tablet ${words}`, [other]), `${words}, ${other[0]}`).toBeNull();
     }
+    for (const supper of [
+      ["Supper", "22:00"],
+      ["Cena", "20:30"],
+    ] as const)
+      expect(given("Take 1 tablet at bedtime", [MORNING, supper])).toEqual([supper[0], "?"]);
     // The default two.
     const two = [MORNING, ["Evening", "20:00"]] as const;
     expect(given("Take 1 tablet twice daily", two)).toEqual(["Morning", "Evening"]);
@@ -401,6 +409,30 @@ describe("the group's med times", () => {
       expect(given(`Take 1 tablet ${words}`, meals), words).toEqual(["Breakfast", "Dinner"]);
   });
 
+  it("weighs a med time beside a meal by its hour, with any other of its part of the day", () => {
+    const after = [
+      ["After breakfast", "08:30"],
+      ["Mid-morning", "10:30"],
+      ["After dinner", "18:30"],
+      ["Evening", "21:00"],
+    ] as const;
+    expect(given("Take 1 tablet with supper", after)).toEqual(["After dinner"]);
+    expect(given("Take 1 tablet twice daily with meals", after)).toEqual(["After breakfast", "After dinner"]);
+    expect(given("Take 1 tablet daily", after)).toEqual(["After breakfast"]);
+  });
+
+  it("asks about food at the med time before a meal, where the group has no nearer one", () => {
+    const before = [
+      ["Before breakfast", "07:00"],
+      ["Morning snack", "10:30"],
+      ["Before dinner", "17:30"],
+    ] as const;
+    for (const words of ["with breakfast", "once daily with food", "every morning with food"])
+      expect(given(`Take 1 tablet ${words}`, before), words).toEqual(["Before breakfast", "?"]);
+    expect(given("Take 1 tablet with supper", before)).toEqual(["Before dinner", "?"]);
+    expect(given("Take 1 tablet daily", before)).toEqual(["Before breakfast"]);
+  });
+
   it("asks about supper at an hour later than supper's", () => {
     expect(given("Take 1 tablet with supper", [MORNING, ["Evening", "23:00"]])).toEqual(["Evening", "?"]);
     expect(given("Take 1 tablet with supper", [MORNING, ["Cena", "22:00"]])).toEqual(["Cena"]);
@@ -412,6 +444,11 @@ describe("the group's med times", () => {
       ["PM meds", "21:00"],
     ] as const;
     expect(given("Take 1 tablet twice daily", two)).toEqual(["AM", "PM meds"]);
+    expect(given("Take 1 tablet three times daily", [["AM", "08:00"], ["PM", "14:00"], EVENING])).toEqual([
+      "AM",
+      "PM",
+      "Evening",
+    ]);
   });
 
   it("spreads three meals over the day", () => {
