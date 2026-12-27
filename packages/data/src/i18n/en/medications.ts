@@ -34,6 +34,21 @@ export const medications = defineNamespace("medications", {
     skipped: "{{medication}} marked skipped",
     refused: "{{medication}} marked refused",
   },
+  // A tap on a card whose dose is another day's: at 00:45, tonight's 8 PM card is for last night's.
+  otherDay: {
+    lastNight: "last night, {{time}}",
+    today: "today, {{time}}",
+    tomorrow: "tomorrow, {{time}}",
+    given: "{{medication}} logged for {{when}}",
+    skipped: "{{medication}} marked skipped for {{when}}",
+    refused: "{{medication}} marked refused for {{when}}",
+    already: {
+      given: "{{medication}} was already given for {{when}}. Nothing more was logged.",
+      skipped: "{{medication}} was already marked skipped for {{when}}. Nothing more was logged.",
+      refused: "{{medication}} was already marked refused for {{when}}. Nothing more was logged.",
+    },
+    tooEarly: "It's too early to log {{medication}} for {{time}}. Nothing was logged.",
+  },
   added: "Added {{medication}}",
   // The screen a medication's page goes back to.
   back: {

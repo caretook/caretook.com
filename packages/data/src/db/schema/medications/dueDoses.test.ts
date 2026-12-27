@@ -1383,6 +1383,135 @@ describe("a dose answers only its own slot on its own day", () => {
     expect(states(result)).toEqual(["00:30 overdue"]);
   });
 
+  describe("an evening dose given after midnight", () => {
+    // 0:45 on the 19th, for the evening of the 18th.
+    const NIGHT = "2026-11-19T08:45:00Z";
+    const after = (minutes: number) => plus(NIGHT, minutes);
+    const planned = { medicationId: "a", status: "given" as const, scheduledFor: "20:00" };
+    const lines = (r: ReturnType<typeof dueDoses>) => [...r.yesterday, ...r.slots].map(line);
+    const EVENING_GIVEN = ["2026-11-18 20:00 given", "2026-11-19 20:00 upcoming"];
+
+    it("answers last night's slot, and tonight's stays open with no warning", () => {
+      const result = run([only("20:00")], [given(NIGHT, "20:00")], after(5));
+      expect(lines(result)).toEqual(EVENING_GIVEN);
+      const tonight = run([only("20:00")], [given(NIGHT, "20:00")], new Date(PM));
+      expect(lines(tonight)).toEqual(["2026-11-18 20:00 given", "2026-11-19 20:00 due"]);
+      expect(doseWarnings(tonight, { ...planned, occurredAt: PM }, new Date(PM))).toEqual([]);
+    });
+
+    it("answers it in a Med time too", () => {
+      const result = dueDoses({
+        lastAnswers: [],
+        medications: [inMorning],
+        passes: [{ id: MORNING, time: "20:00" }],
+        doses: [{ ...passDose(NIGHT), details: { ...planned, passId: MORNING } }],
+        now: after(5),
+        timeZone: LA,
+      });
+      expect(lines(result)).toEqual(EVENING_GIVEN);
+    });
+
+    it("warns when last night's was given already, and never answers tonight's", () => {
+      const first = given("2026-11-19T04:05:00Z", "20:00"); // 20:05 on the 18th
+      const before = run([only("20:00")], [first], new Date(NIGHT));
+      const kinds = doseWarnings(before, { ...planned, occurredAt: NIGHT }, new Date(NIGHT));
+      expect(kinds.map((w) => w.type)).toEqual(["alreadyGiven"]);
+      const both = run([only("20:00")], [first, given(NIGHT, "20:00")], after(5));
+      expect(lines(both)).toEqual(EVENING_GIVEN);
+    });
+
+    it("logged twice, either can be deleted", () => {
+      const [first, second] = [given(NIGHT, "20:00"), given(after(1).toISOString(), "20:00")];
+      for (const doses of [[first, second], [first], [second]])
+        expect(lines(run([only("20:00")], doses, after(5)))).toEqual(EVENING_GIVEN);
+    });
+
+    it.each([
+      ["23:00", ["2026-11-18 23:00 given", "2026-11-19 23:00 upcoming"]],
+      ["00:00", ["2026-11-18 00:00 missed", "2026-11-19 00:00 given"]],
+    ])("a %s slot is answered on its own night", (time, expected) => {
+      expect(lines(run([only(time)], [given(NIGHT, time)], after(5)))).toEqual(expected);
+    });
+
+    it("naming no slot the medication has, it answers none", () => {
+      const result = run([only("08:00")], [given(NIGHT, "20:00")], after(5));
+      expect(lines(result)).toEqual(["2026-11-18 08:00 missed", "2026-11-19 08:00 upcoming"]);
+    });
+
+    it("of a medication added after midnight, it answers nothing tonight", () => {
+      const added = { ...only("20:00"), createdAt: "2026-11-19T08:30:00.000Z" };
+      const result = run([added], [given(NIGHT, "20:00")], after(5));
+      expect(result.slots.map(line)).toEqual(["2026-11-19 20:00 upcoming"]);
+    });
+
+    it("is last night's until 16 hours before tonight's time, and today's from then", () => {
+      const dayOf = (iso: string) =>
+        run([only("20:00")], [given(iso, "20:00")], new Date("2026-11-19T18:00:00Z")).matched.find(
+          (s) => s.dose,
+        )?.day;
+      expect(dayOf("2026-11-19T11:59:00Z")).toBe("2026-11-18"); // 3:59
+      expect(dayOf("2026-11-19T12:00:00Z")).toBe("2026-11-19"); // 4:00
+    });
+
+    it("stays last night's in the past days' record", () => {
+      const slots = range(
+        only("20:00"),
+        [given(NIGHT, "20:00")],
+        "2026-11-18T08:00:00Z",
+        "2026-11-20T08:00:00Z",
+      );
+      expect(slots.map(line)).toEqual(["2026-11-18 20:00 given", "2026-11-19 20:00 missed"]);
+    });
+
+    it.each([
+      // Given at 00:05 for 00:00, moved to 22:00: still today's. Given at 00:45 for 20:00, moved to 16:00: still last night's.
+      ["00:00", "2026-11-19T08:05:00Z", "22:00", "2026-11-19", "2026-11-20T06:05:00Z"],
+      ["20:00", NIGHT, "16:00", "2026-11-18", "2026-11-20T00:05:00Z"],
+    ])("a %s dose keeps its day when its Med time is moved later that day", (from, iso, to, day, now) => {
+      const moved = passMoved(
+        { time: from, timing: null },
+        { id: MORNING, name: "Evening", time: to, timing: null },
+        ["a"],
+      );
+      const result = dueDoses({
+        lastAnswers: [],
+        medications: [inMorning],
+        passes: [{ id: MORNING, time: to }],
+        doses: [{ ...passDose(iso), details: { ...planned, scheduledFor: from, passId: MORNING } }],
+        changes: [{ id: "m", occurredAt: "2026-11-19T18:00:00.000Z", details: moved }],
+        now: new Date(now),
+        timeZone: LA,
+      });
+      expect(result.matched.filter((s) => s.dose).map((s) => s.day)).toEqual([day]);
+      const kinds = doseWarnings(result, { ...planned, scheduledFor: to, passId: MORNING }, new Date(now));
+      expect(kinds.map((w) => w.type)).toEqual(day === "2026-11-19" ? ["alreadyGiven"] : []);
+    });
+
+    it("stays last night's after the time is changed later that day", () => {
+      const at = (time: string) => ({ type: "scheduled" as const, slots: [{ time }] });
+      const result = dueDoses({
+        lastAnswers: [],
+        medications: [med({ id: "a", schedule: at("21:00") })],
+        doses: [given(NIGHT, "20:00")],
+        changes: [
+          {
+            id: "c",
+            occurredAt: "2026-11-19T18:00:00.000Z",
+            details: {
+              medicationId: "a",
+              change: "updated",
+              before: { schedule: at("20:00") },
+              after: { schedule: at("21:00") },
+            },
+          },
+        ],
+        now: new Date("2026-11-19T18:05:00Z"),
+        timeZone: LA,
+      });
+      expect(lines(result)).toEqual(["2026-11-18 20:00 given", "2026-11-19 21:00 upcoming"]);
+    });
+  });
+
   it("an unnamed dose near midnight still answers the nearest open slot across the day line", () => {
     const result = run(
       [only("23:30")],

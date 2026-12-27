@@ -15,7 +15,7 @@ import { DOSES_SQL, MEDICATION_ROUTES, SCHEDULE } from "./medicationWorld";
 // Given all on the Schedule tab just after midnight writes the round giving
 // the med time by name writes then (quick entry's Save): a 23:30 one at 00:10
 // is last night's round, never tonight's; one already given writes nothing
-// and says why.
+// and says why. One medicine's own Given, Skipped and Refused do the same.
 // Intervals across midnight too. Offline; all data is fictional.
 
 const DAY = dayInZone(new Date(), TEST_TIME_ZONE);
@@ -89,11 +89,13 @@ describe("a 23:30 med time at 00:10", () => {
     expect(await w.given()).toEqual(expect.arrayContaining(expected));
     // Tonight's round is still to come.
     expect(cards(bedtime.id)[0]?.dataset.passState).toBe("upcoming");
-    await expect.element(undoToast("Bedtime logged")).toBeVisible();
+    await expect.element(undoToast("Bedtime logged for last night, 11:30 PM")).toBeVisible();
     await expect
       .element(page.getByRole("alert").filter({ hasText: nothingAtThatTime("Bedtime") }))
       .not.toBeInTheDocument();
-    await userEvent.click(undoToast("Bedtime logged").getByRole("button", { name: "Undo" }));
+    await userEvent.click(
+      undoToast("Bedtime logged for last night, 11:30 PM").getByRole("button", { name: "Undo" }),
+    );
     await expect.poll(async () => (await w.given()).length).toBe(0);
   });
 
@@ -105,7 +107,7 @@ describe("a 23:30 med time at 00:10", () => {
     const round = passRoundId(`pass:${bedtime.id}`, LAST_NIGHT);
     await giveAll(cards(bedtime.id)[0]!);
     await expect.poll(w.given).toEqual([[w.medications[0]!.id, "23:30", round]]);
-    await expect.element(undoToast("Bedtime logged")).toBeVisible();
+    await expect.element(undoToast("Bedtime logged for last night, 11:30 PM")).toBeVisible();
   });
 
   test("with last night's round given, Given all writes nothing and says why: tonight's isn't given early", async () => {
@@ -125,6 +127,59 @@ describe("a 23:30 med time at 00:10", () => {
     await expect
       .element(page.getByRole("alert").filter({ hasText: nothingAtThatTime("Bedtime") }))
       .toBeVisible();
+  });
+});
+
+describe("one medicine on tonight's 20:00 card at 00:45", () => {
+  const LAST = "last night, 8:00 PM";
+  /** The world at 00:45, with the Evening card opened. */
+  const openCard = async () => {
+    const evening = medicationPass({ name: "Evening", time: "20:00" });
+    const w = await open(at("00:45"), evening);
+    await userEvent.click(page.getByRole("button", { name: "Show each medication: Evening" }));
+    return { ...w, evening };
+  };
+  const give = () => userEvent.click(page.getByRole("button", { name: /^Given: Morphine/ }));
+
+  test("Given says last night's was logged, a second tap writes nothing and says why; Undo opens it again", async () => {
+    const w = await openCard();
+    const dose = [w.medications[0]!.id, "20:00", passRoundId(`pass:${w.evening.id}`, LAST_NIGHT)];
+    await give();
+    await expect.element(undoToast(`Morphine logged for ${LAST}`)).toBeVisible();
+    expect(await w.given()).toEqual([dose]);
+    // Tonight's is still to come.
+    expect(cards(w.evening.id)[0]?.dataset.passState).toBe("upcoming");
+
+    await give();
+    const refused = page.getByRole("alert").filter({ hasText: `Morphine was already given for ${LAST}` });
+    await expect.element(refused).toBeVisible();
+    expect(await w.given()).toEqual([dose]);
+
+    await userEvent.click(undoToast(`Morphine logged for ${LAST}`).getByRole("button", { name: "Undo" }));
+    await expect.poll(async () => (await w.given()).length).toBe(0);
+    await give();
+    await expect.poll(async () => (await w.given()).length).toBe(1);
+    await expect.element(refused).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["Skipped", "skipped"],
+    ["Refused", "refused"],
+  ])("%s marks last night's once: again, the dialog says why", async (item, status) => {
+    const w = await openCard();
+    const mark = async () => {
+      await userEvent.click(page.getByRole("button", { name: /^More for Morphine/ }));
+      await userEvent.click(page.getByRole("menuitem", { name: new RegExp(item) }));
+      await userEvent.click(page.getByRole("button", { name: `Mark ${status}` }));
+    };
+    await mark();
+    await expect.element(undoToast(`Morphine marked ${status} for ${LAST}`)).toBeVisible();
+    expect(await w.given()).toHaveLength(1);
+    await mark();
+    await expect
+      .element(page.getByText(`Morphine was already marked ${status} for ${LAST}`, { exact: false }))
+      .toBeVisible();
+    expect(await w.given()).toHaveLength(1);
   });
 });
 
