@@ -451,7 +451,7 @@ function Screen<Kind extends string>({
     <Button
       variant="ghost"
       // No taller a line for it: a short phone's ten fields need the room.
-      className="text-primary -my-2 ml-auto min-h-10"
+      className="text-primary -my-2.5 ml-auto min-h-10"
       data-scan-start-over=""
       onClick={() => {
         fromTheStart();
