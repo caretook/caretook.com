@@ -1,7 +1,7 @@
 import type { SchedulePass } from "./directionsSchedule";
 
 import { describe, expect, it } from "vitest";
-import { saysAsNeeded, scheduleFrom } from "./directionsSchedule";
+import { scheduleFrom } from "./directionsSchedule";
 
 const NOW = new Date("2026-12-23T18:00:00.000Z");
 const from = (text: string, passes: SchedulePass[] = []) => scheduleFrom(text, passes, NOW);
@@ -172,16 +172,4 @@ describe("a range of times a day", () => {
   ])("proposes no times for %j", (directions) => {
     expect(scheduleFrom(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
   });
-});
-
-it("saysAsNeeded tells directions taken as needed, no schedule proposed for them or not, in both languages", () => {
-  for (const said of [
-    "Take 1 tablet every 4-6 hours as needed for pain",
-    "1 tab PO q6h PRN",
-    "Tomar 1 tableta cada 6 horas si es necesario",
-    "Tomar 1 tableta según se necesite",
-  ])
-    expect(saysAsNeeded(said), said).toBe(true);
-  for (const said of ["Take 1 tablet four times a day", "Tomar 1 tableta cuatro veces al día"])
-    expect(saysAsNeeded(said), said).toBe(false);
 });
