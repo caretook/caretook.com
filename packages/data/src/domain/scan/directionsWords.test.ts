@@ -19,9 +19,14 @@ it("tells a medicine taken as needed wherever its directions say so, in both lan
     "Tome 1 tableta cada 6 horas en caso de ser necesario",
     "Tome 1 tableta cada 6 horas de ser necesario",
     "Tome 1 tableta cada 6 horas si tiene dolor",
+    "Tome 1 tableta cada 6 horas como sea necesario",
     "Tome 1 tableta cada 6 horas según sea necesario para el dolor".normalize("NFD"),
   ])
     expect(saysAsNeeded(said), said).toBe(true);
-  for (const said of ["Take 1 tablet four times a day", "Tomar 1 tableta cuatro veces al día para el dolor"])
+  for (const said of [
+    "Take 1 tablet four times a day",
+    "Tomar 1 tableta cuatro veces al día para el dolor",
+    "Tome 1 tableta dos veces al día. Suspenda si tiene vómitos",
+  ])
     expect(saysAsNeeded(said), said).toBe(false);
 });
