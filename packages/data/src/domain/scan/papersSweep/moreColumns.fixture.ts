@@ -15,6 +15,7 @@ export const papers = (): SweepPaper[] => {
     L(name, may, { meds: [`Losartan 50 mg, 1 tablet daily${words}`, ME, AT] });
   const col = (name: string, head: string, cell: string, others = "", may = [ME, AT]) =>
     T(name, may, { cols: [[head, { Losartan: cell }, others]] });
+  ok.Prednisolone = "10 mg|1 tablet daily";
   ok.Hydroxyurea = "500 mg|1 capsule daily";
   ok.Rosuvastatin = "20 mg|1 tablet at bedtime";
   return [
@@ -417,7 +418,7 @@ export const papers = (): SweepPaper[] => {
     L("nam2", ["Losartan-hydrochlorothiazide", ME, AT], {
       meds: ["Losartan-hydrochlorothiazide 50-12.5 mg, 1 tablet daily", ME, AT],
     }),
-    L("nam3", [LO, ME], { meds: [LO, ME, "Prednisolone 10 mg, 1 tablet daily"] }),
+    L("nam3", ["Prednisolone", LO, ME], { meds: [LO, ME, "Prednisolone 10 mg, 1 tablet daily"] }),
     L("nam4", ["Metoprolol", LO, ME], { meds: [LO, ME, "Metoprolol 25 mg, 1 tablet twice daily"] }),
     L("nam5", [LO, ME], { meds: [LO, ME, "Insulin NPH 10 units, under the skin at bedtime"] }),
     L("nam6", ["Amlodipine/atorvastatin", LO, ME], {

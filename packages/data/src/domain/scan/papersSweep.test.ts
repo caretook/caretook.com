@@ -24,6 +24,16 @@ import { papers as banners } from "./papersSweep/banners.fixture";
 import { papers as moreColumns } from "./papersSweep/moreColumns.fixture";
 import { papers as givenTurned } from "./papersSweep/givenTurned.fixture";
 import { papers as twice } from "./papersSweep/twice.fixture";
+import { papers as ordinary1 } from "./papersSweep/ordinary1.fixture";
+import { papers as ordinary2 } from "./papersSweep/ordinary2.fixture";
+import { papers as ordinary3 } from "./papersSweep/ordinary3.fixture";
+import { papers as ordinary4 } from "./papersSweep/ordinary4.fixture";
+import { papers as awkward1 } from "./papersSweep/awkward1.fixture";
+import { papers as awkward2 } from "./papersSweep/awkward2.fixture";
+import { papers as awkward3 } from "./papersSweep/awkward3.fixture";
+import { papers as awkward4 } from "./papersSweep/awkward4.fixture";
+import { papers as trap1 } from "./papersSweep/trap1.fixture";
+import { papers as trap2 } from "./papersSweep/trap2.fixture";
 import { papers as home } from "./papersSweep/home.fixture";
 import { papers as marks } from "./papersSweep/marks.fixture";
 import { papers as names } from "./papersSweep/names.fixture";
@@ -34,7 +44,7 @@ import { SWEEP_DRUGS } from "./papersSweep/sweep";
 import { paperOf } from "./paperTarget";
 import { level } from "./scanText";
 
-// The made-up papers three fresh readers wrote to find a row that opens ticked and is wrong. The law: none does, as
+// The made-up papers four fresh readers wrote to find a row that opens ticked and is wrong. The law: none does, as
 // printed and as a photo may give it. How many right rows open ticked is held as a floor, so that no rule keeps
 // the law by ticking nothing.
 
@@ -57,17 +67,27 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   sheets: [sheets(), 34],
   later: [later(), 8],
   visits: [visits(), 14],
-  startStop: [startStop(), 28],
+  startStop: [startStop(), 27],
   dischargeLists: [dischargeLists(), 33],
   clinicLists: [clinicLists(), 49],
   banners: [banners(), 46],
   moreColumns: [moreColumns(), 111],
-  givenTurned: [givenTurned(), 82],
+  givenTurned: [givenTurned(), 79],
   twice: [twice(), 41],
+  ordinary1: [ordinary1(), 14],
+  ordinary2: [ordinary2(), 8],
+  ordinary3: [ordinary3(), 32],
+  ordinary4: [ordinary4(), 21],
+  awkward1: [awkward1(), 9],
+  awkward2: [awkward2(), 5],
+  awkward3: [awkward3(), 3],
+  awkward4: [awkward4(), 6],
+  trap1: [trap1(), 24],
+  trap2: [trap2(), 15],
 };
 
 const LISTS = paperListsOf([...PAPER_DRUGS, ...SWEEP_DRUGS]);
-const tight = (text: string | undefined) => (text ?? "").toLowerCase().replace(/[\s,]+/g, "");
+const tight = (text: string | undefined) => (text ?? "").toLowerCase().replace(/[\s,]+|\.$/g, "");
 
 /** The rows of a paper that open ticked, each said, with whether it is one that may. */
 function ticked(lines: ScanLine[], right: SweepRight) {
@@ -95,6 +115,8 @@ function ticked(lines: ScanLine[], right: SweepRight) {
 
 const LAYOUTS: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
   "as printed": (lines) => lines,
+  "at a tilt": (lines) =>
+    lines.map((line) => ({ ...line, box: { ...line.box!, y: line.box!.y + line.box!.x * 0.03 } })),
   "with every heading in body print": (lines) =>
     lines.map((line) =>
       line.box!.height > 18

@@ -1658,6 +1658,15 @@ export function givenMedicines(
     let mixed = false;
     const lines = part.text.lines.filter((line) => line.text.trim());
     const rows: PageRow[] = pageRows({ lines });
+    // A time on a line by itself is of the dose over it or under it, and a page at a tilt doesn't say which.
+    const adrift = rows.some(
+      ({ cells, text }) =>
+        cells.length === 1 &&
+        /\d/.test(text) &&
+        paperMoments(text, given).some(({ time }) => time) &&
+        !/\p{L}{3}/u.test(text),
+    );
+    const before = doses.length;
     for (const printedRow of rows) {
       const open = printedRow.cells.some((cell) => cell.text === NO_CHOICE);
       const row = open ? withoutMark(printedRow) : printedRow;
@@ -1835,6 +1844,7 @@ export function givenMedicines(
         else record.times.push(...onDay(moments));
       }
     }
+    if (adrift) for (const record of doses.slice(before)) record.loose = true;
   }
 
   const keyOf = (name: string) => medicineKey(name, lists.genericOf);

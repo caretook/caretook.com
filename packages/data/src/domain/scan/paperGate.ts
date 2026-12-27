@@ -2,6 +2,7 @@ import type { PaperField, PaperLists } from "./paperMedicines";
 import type { PaperPart } from "./paperParts";
 import type { ScanRow } from "./target";
 
+import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { medicineKey } from "./drugMatch";
@@ -142,7 +143,7 @@ const leavesOpen = (text: string, own: string) => {
 };
 /** Words by which a sentence may take a dose back, in whole or in part, or give it another hour or another person. */
 const TAKES_BACK =
-  /\b(?:not|no|never|only|half|part\w*|none|wasn t|didn t|stopp?\w*|wast\w*|spil\w*|sp[iau]t|thr[eo]w|vomit\w*|full|leak\w*|infiltrat\w*|really|actually|instead|entry|entries|bed|roommate|for another|mistak\w*|error|held|hold|until|pulled|before|cancel\w*|delay\w*|late|early|nunca|solo|mitad|suspend\w*|realidad|cama)\b/;
+  /\b(?:not|no|never|only|half|part\w*|none|wasn t|didn t|stopp?\w*|wast\w*|spil\w*|sp[iau]t|thr[eo]w|turned off|shut off|went in|disconnect\w*|vomit\w*|full|leak\w*|infiltrat\w*|really|actually|instead|entry|entries|bed|roommate|for another|mistak\w*|error|held|hold|until|pulled|before|cancel\w*|delay\w*|late|early|nunca|solo|mitad|suspend\w*|realidad|cama)\b/;
 /** … said of doses by what they were. */
 const OF_INFUSIONS = /\b(?:infusions?|antibiotics?|injections?|shots?|bag|antibioticos?|inyeccion(?:es)?)\b/;
 /** Words that tell how a dose went and take nothing back. */
@@ -182,6 +183,11 @@ const alsoSaid = ({ said, was, strength }: Partial<Record<PaperField, string | u
   if (said !== "change" || !was || !(before > 0) || !(now > 0) || before === now) return "";
   return now > before ? UP_TOO : DOWN_TOO;
 };
+
+const AMOUNTS = new RegExp(`\\d[\\d.,/-]*\\s?(?:${STRENGTH_UNITS})(?!\\p{L})`, "giu");
+const numbersIn = (text: string) =>
+  (text.replace(/(?<=\d),(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map((one) => String(Number(one)));
+const LEFT = /\b(?:left|discharged|departed|went home|salio|egreso|alta)\b/;
 
 /** A mark that points at a note somewhere else. */
 const MARK = /[*†‡§¶#^~✗✘☐□]|\(\s*(?:\d|[a-z])\s*\)|[¹²³⁴⁵⁶]/iu;
@@ -390,8 +396,17 @@ export function gated(
         (/^(?:last|final|ultim[oa]) (?:dose|day|dosis|dia)\b/.test(folded) &&
           paperMoments(said).some(({ day }) => !!day && !!until && day > until))),
   );
+  const allNumbers = new Set(numbersIn(rows.flatMap((row) => Object.values(row.reading.values)).join(" ")));
+  /** "What changed: … the new prescription is 112 mcg": a strength no row has, so one of them is the old one. */
+  const elsewhere = notes.some(
+    ({ said, folded }) =>
+      /^(?:what changed|que cambio)\b/.test(folded) &&
+      !/\b(?:were taking|was|used to|previously|before|tomaba|antes)\b/.test(folded) &&
+      (said.match(AMOUNTS) ?? []).flatMap(numbersIn).some((one) => !allNumbers.has(one)),
+  );
   const homeWide =
     ends ||
+    elsewhere ||
     unnamed([...forHome, ...ofAll]).some((one) => {
       const said = one.folded.replace(KEEPS, " ").replace(NOT_MEDICINES, " ").replace(/ +/g, " ").trim();
       if (one.kind === "allergies" || known(one) || ofRow(one.said)) return false;
@@ -416,15 +431,34 @@ export function gated(
       !known(one) &&
       !onlyGiven(withoutLater(one.said)),
   );
-  const turned = parts
+  const tables = parts
     .filter(({ kind }) => kind !== "given")
     .flatMap(({ text }) => homeTableRows(text))
     .map((cells) => {
       const name = cells.find(({ kind }) => kind === "name")?.text ?? cells[0]!.text;
-      return { name: flat(name), odd: cells.some((cell) => turnsRow(cell, name, until)) };
-    })
-    .filter(({ odd }) => odd)
-    .map(({ name }) => name);
+      return { name: flat(name), cells, odd: cells.some((cell) => turnsRow(cell, name, until)) };
+    });
+  const turned = tables.filter(({ odd }) => odd).map(({ name }) => name);
+  /** A number a table's row prints of how to take its medicine, that no value of the row has: a cell was lost. */
+  const lost = (source: string, own: ReadonlySet<string>) =>
+    tables.some(
+      ({ name, cells }) =>
+        source.includes(name) &&
+        cells.some(
+          ({ text, head, kind }) =>
+            (kind === "strength" || kind === "how" || kind === "every" || (!kind && HOW_HEAD.test(head))) &&
+            !listAside(head, text) &&
+            numbersIn(text).some((number) => !own.has(number)),
+        ),
+    );
+  /** When the person left, where a line says so: no dose was given there after it. */
+  const left = notes
+    .filter(({ folded }) => LEFT.test(folded))
+    .flatMap(({ said }) =>
+      paperMoments(said).flatMap(({ day, time }) => (day && time ? `${day}T${time}` : [])),
+    )
+    .sort()
+    .at(-1);
   // One medicine at one minute in two amounts: two doses, or one printed twice, nobody can tell.
   const givenAt = new Map<string, Set<string>>();
   const momentsOf = ({ reading: { values } }: ScanRow<PaperField>) =>
@@ -449,10 +483,20 @@ export function gated(
       (one) =>
         one.names.some((name) => name.key === key) &&
         ((given ? forGiven : forHome).includes(one) ||
-          (!given && AT_HOME.has(one.kind) && !source.includes(flat(one.said)))),
+          ((given ? TAKES_BACK.test(one.folded) : AT_HOME.has(one.kind)) &&
+            !source.includes(flat(one.said)))),
     );
     if (headedOff.some((one) => one.given === given && source.includes(one.opens)))
       return { ...row, doubt: "unsure" as const };
+    if (given && left && momentsOf(row).some((at) => at.slice(-left.length) > left))
+      return { ...row, doubt: "unsure" as const };
+    if (!given) {
+      const numbers = new Set(numbersIn(Object.values(values).join(" ")));
+      // A strength among the row's own lines that is none of its values: which one stands, nobody can tell.
+      const another = (row.source.match(AMOUNTS) ?? []).flatMap(numbersIn).some((one) => !numbers.has(one));
+      const bare = !numbers.size && /\binsulin/i.test(`${values.name} ${values.nameRead}`);
+      if (another || bare || lost(source, numbers)) return { ...row, doubt: "unsure" as const };
+    }
     const own = `${Object.values(values).join(" ")} ${alsoSaid(values)}`;
     // A medicine no list knows: whatever else the paper says of it is found by its first word alone.
     if (!values.name && !given) {
