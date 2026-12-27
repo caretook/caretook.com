@@ -152,6 +152,14 @@ it("keeps both photos of a grown line, each row saying which it is from, until t
   endSitting();
   expect(scansNow()).toEqual([]);
 
+  // Taken away, its Undo gives the photo back until Jot closes.
+  const removed = startScan("ours", "ana");
+  keepScan(removed, page("one", [first], "sodium"));
+  removeScan(removed, true);
+  expect(scansNow()[0]?.found?.pictures).toEqual([first]);
+  endSitting();
+  expect(scansNow()).toEqual([]);
+
   keepScan(startScan("ours", "ana"), page("one", [first], "sodium"));
   void forgetUserData();
   await expect.poll(scansNow).toEqual([]);

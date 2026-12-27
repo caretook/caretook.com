@@ -202,7 +202,8 @@ export const inPhotos = <Key extends string>(
   });
 };
 
-const MOMENTS = ["first", "last", "times"] as const;
+/** A given medicine's values that say when, in the order they are asked. */
+export const MOMENTS = ["first", "last", "times"] as const;
 /** The moments a given row prints, whole or not, in their order. */
 export const momentsOf = ({ times, first, last }: CheckValues) => [
   ...new Set(times ? times.split(/\s+/) : [first, last].filter((one) => one !== undefined)),

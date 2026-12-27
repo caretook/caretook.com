@@ -52,6 +52,22 @@ const typed = (name: string, lines: readonly string[]) =>
   new File([madeUpPdf([lines.map((text, i) => ({ x: 40, top: 40 + i * 30, text }))])], name, {
     type: "application/pdf",
   });
+/** A paper of one table: its head, then its rows. */
+const table = (name: string, rows: readonly (readonly string[])[]) =>
+  new File(
+    [
+      madeUpPdf([
+        [
+          { x: 40, top: 40, text: "Medications given during your stay" },
+          ...rows.flatMap((cells, down) =>
+            cells.map((text, across) => ({ x: 40 + across * 190, top: 80 + down * 30, text })),
+          ),
+        ],
+      ]),
+    ],
+    name,
+    { type: "application/pdf" },
+  );
 /** A paper that prints no day at all, with one medicine given twice at a time alone. */
 const noDay = () =>
   typed("undated.pdf", [
@@ -251,6 +267,43 @@ describe("a paper's check", () => {
     await save();
     expect(await doses(device)).toHaveLength(7);
     expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  });
+
+  /** A paper whose heparin prints its last dose before its first: both are whole, and both in doubt. */
+  const turned = () =>
+    table("slip.pdf", [
+      ["Medication", "First given", "Last given"],
+      ["Heparin 5,000 units SC", "12/20/2026 2:00 PM", "12/18/2026 10:00 PM"],
+      ["Ondansetron 4 mg IV", "12/19/2026 8:00 AM", "12/19/2026 6:00 PM"],
+    ]);
+
+  test("a dose's time in doubt is asked over its line; left open, it is counted and nothing of it is saved", async () => {
+    const device = await open();
+    await pick("pdf", [turned()]);
+    const first = await found(() => asked("first"));
+    expect(first.querySelector("[data-scan-strip]")?.textContent).toContain("Heparin");
+    expect(first.querySelector('[data-scan-answer="2026-12-20T14:00"]')).not.toBeNull();
+    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("1");
+    expect(document.querySelector("[data-scan-left-out]")?.textContent).toContain("1");
+    await save();
+    expect(await doses(device)).toHaveLength(2);
+    expect((await medications(device)).map(({ name }) => name)).not.toContain("Heparin");
+  });
+
+  test("Other on a dose's time opens the row's own boxes, and the time given there is saved", async () => {
+    const device = await open();
+    await pick("pdf", [turned()]);
+    await answer("first", "opens");
+    const box = await found(() => document.querySelector<HTMLInputElement>('[data-scan-box="first"]'));
+    expect(box.type).toBe("datetime-local");
+    expect(box.value).toContain("2026-12-20T14:00");
+    await userEvent.fill(page.elementLocator(box), "2026-12-17T14:00");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Heparin")).toBe(true);
+    await save();
+    expect(await doses(device)).toHaveLength(4);
   });
 
   test("a paper that prints no day opens on the day it was added on, and its times are logged once their days are given", async () => {

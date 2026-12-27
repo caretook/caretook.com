@@ -65,10 +65,10 @@ export function contactQuestions(
           : [];
     const labelled = key === "phone" ? "phoneLabel" : key === "phone2" ? "phone2Label" : null;
     // An email no save would take is shown in its line, and typed right.
-    const kept = value && (key !== "email" || providerEmailZSchema.safeParse(value).success) ? [value] : [];
-    const offered = [...kept, ...others].slice(0, MOST);
+    const saves = (one: string) => key !== "email" || providerEmailZSchema.safeParse(one).success;
+    const offered = [...(value ? [value] : []), ...others].filter(saves).slice(0, MOST);
     const job = key === "name" && value && isJobTitle(value) ? value : null;
-    const lines = linesHolding(source, [...offered, ...(value ? value.split("\n") : [])]);
+    const lines = linesHolding(source, [...others, ...(value ? value.split("\n") : [])]);
     return {
       ...asked,
       printed: lines.length ? lines.slice(0, MOST).join("\n") : printedFor(source, value),

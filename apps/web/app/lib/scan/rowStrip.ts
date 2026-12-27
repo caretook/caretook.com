@@ -4,6 +4,7 @@ import type { ScanPicture } from "./scanFound";
 import { lettersApart, scanTokens } from "@caretook/data/domain";
 import { errorKind } from "./barcode";
 import { drawn } from "./displayPicture";
+import { lettersOf } from "./rowAsks";
 
 // One printed row cut out of the still a scan took as it decided, for the question about the value read from it.
 // Found in the still's own reading, never by where the live view had it: the hand has moved since. A label names
@@ -18,8 +19,6 @@ const WIDEST = 1200;
 const ROOM = 0.2;
 /** A row of the still may differ from the row as read by one letter in this many. */
 const LETTERS_A_SLIP = 5;
-
-const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** The still's row that says what `row` says, a few letters off; null where none does. */
 export function findRow(lines: readonly ScanLine[], row: string): (ScanLine & { box: ScanBox }) | null {

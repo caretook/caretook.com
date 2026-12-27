@@ -342,6 +342,41 @@ describe("Scan on Add contact", () => {
       .toEqual([{ email: "front.desk@cedar.example.com" }]);
   });
 
+  test("the photo's piece is over its question, and is gone once the check is left", async () => {
+    const [made, freed] = [new Set<string>(), new Set<string>()];
+    const [make, free] = [URL.createObjectURL.bind(URL), URL.revokeObjectURL.bind(URL)];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((from) => {
+      const url = make(from);
+      made.add(url);
+      return url;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
+      freed.add(url);
+      free(url);
+    });
+    onTestFinished(() => void vi.restoreAllMocks());
+    await openAdd();
+    await userEvent.click(scanButton());
+    const card = ["Ines Sample, DO", "ines@cedar.example.com", "front.desk@cedar.example.com"];
+    await pickPhoto(card.map((text, i) => ({ text, box: { x: 2, y: 2 + i * 12, width: 36, height: 8 } })));
+    const image = await found(() =>
+      document.querySelector<HTMLImageElement>('[data-scan-ask$="-email"] [data-scan-strip] img'),
+    );
+    expect(made).toContain(image.src);
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-review]")))
+        .getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the check to close");
+    // Every picture drawn is let go, nothing waits in Jot, and Scan starts afresh.
+    await expect.poll(() => [...made].filter((url) => !freed.has(url))).toEqual([]);
+    expect(scansNow()).toEqual([]);
+    await userEvent.click(scanButton());
+    await found(() => document.querySelector("[data-scan-screen]"));
+    expect(document.querySelector("[data-scan-strip]")).toBeNull();
+  });
+
   test("isn't there when editing", async () => {
     onPhone();
     const DEE = fx.provider({ name: "Dee Marsh", type: "person" });

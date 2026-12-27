@@ -4,7 +4,7 @@ import type { RowAsk } from "../scan/rowAsks";
 import type { ReviewRow } from "../scan/reviewRows";
 
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
-import { printedFor } from "../scan/rowAsks";
+import { lettersOf, printedFor } from "../scan/rowAsks";
 import { strengthKey } from "./scannedMedications";
 
 // What a scanned medication list asks of its rows, and which directions the one tap for all of them leaves out. Pure.
@@ -93,7 +93,6 @@ export function listQuestions(
   });
 }
 
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** The most printed lines directions are shown over. */
 const LINES = 3;
 
@@ -101,8 +100,8 @@ const LINES = 3;
 export const printedDirections = (source: string, directions: string) => {
   const lines = source.split("\n").filter((line) => line.trim());
   if (lines.length <= 2) return lines.join("\n");
-  const said = letters(directions);
-  const holds = (line: string) => said.includes(letters(line)) || letters(line).includes(said);
+  const said = lettersOf(directions);
+  const holds = (line: string) => said.includes(lettersOf(line)) || lettersOf(line).includes(said);
   // They start on a line of more than a word: "Tablet" by itself is the form's.
   const from = lines.findIndex((line) => /\S\s+\S/.test(line) && holds(line));
   const held = from < 0 ? [] : lines.slice(from).filter(holds);

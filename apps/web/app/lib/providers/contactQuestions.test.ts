@@ -103,6 +103,21 @@ describe("a scanned contact's questions", () => {
     ]);
   });
 
+  it("shows another email no save would take in its line, and never offers it", () => {
+    const { asks } = made(
+      { name: "Dr. Lark", email: "mira@riverbend.example" },
+      [],
+      "Dr. Lark\nmira@riverbend.example\nmira..lark@riverbend.example",
+    );
+    expect(asks).toMatchObject([
+      {
+        key: "email",
+        answers: [{ value: "mira@riverbend.example" }],
+        printed: "mira@riverbend.example\nmira..lark@riverbend.example",
+      },
+    ]);
+  });
+
   it("asks a kind by the kinds alone, the one read first", () => {
     const { asks } = made({ name: "Maple Clinic", kind: "practice" }, ["kind"], "Maple Clinic");
     expect(asks[0]).toMatchObject({ only: true, answers: [{ value: "practice" }, { value: "clinician" }] });

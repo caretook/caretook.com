@@ -12,12 +12,13 @@ export type RowAsk<Key extends string> = StripAsk & {
 /** An entry of this many printed lines is shown whole: a result over its unit, a name over its number. */
 const FEW_LINES = 2;
 
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** A text's letters and digits alone: how a printed line and a value read from it are compared, everywhere. */
+export const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** An entry's printed lines that hold one of these values, as printed; none where no line does. */
 export const linesHolding = (source: string, values: readonly string[]): string[] => {
-  const held = values.map(letters).filter(Boolean);
-  return source.split("\n").filter((line) => held.some((value) => letters(line).includes(value)));
+  const held = values.map(lettersOf).filter(Boolean);
+  return source.split("\n").filter((line) => held.some((value) => lettersOf(line).includes(value)));
 };
 
 /**

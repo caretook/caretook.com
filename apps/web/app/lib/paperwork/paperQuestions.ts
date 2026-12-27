@@ -5,12 +5,11 @@ import type { CheckField, CheckValues } from "./paperCheck";
 
 import { LIST_ASKED, listQuestions } from "../medications/listQuestions";
 import { printedFor } from "../scan/rowAsks";
+import { MOMENTS } from "./paperCheck";
 
 // What a paper's row asks: its medicine's values as a scanned list asks them, which of the group's it means, and
 // when its doses were given. Pure.
 
-/** A given medicine's values that say when, in the order they are asked. */
-const MOMENTS = ["first", "last", "times"] as const;
 type Moment = (typeof MOMENTS)[number];
 
 export type PaperQuestionWords = ListQuestionWords & {
