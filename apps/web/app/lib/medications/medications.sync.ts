@@ -28,6 +28,7 @@ import {
   intervalPassMixIssue,
   isPharmacyType,
   isPrescriberType,
+  MEDICATION_FILL_FIELDS,
   MEDICATION_FORMS,
   MEDICATION_STATUSES,
   MEDICATION_STOP_REASONS,
@@ -343,6 +344,16 @@ export const liveMedication = async (db: SyncDb, id: string) => {
   return medication && !medication.deletedAt ? medication : null;
 };
 
+/**
+ * `liveMedication` read inside a local transaction: what the row holds at the write, for a save that must
+ * write only while the values it checked still stand.
+ */
+export const liveMedicationIn = async (tx: SyncTx, id: string) => {
+  const [row] = await tx.all<MedicationRow>(sql`SELECT * FROM medication WHERE id = ${id}`);
+  const medication = row ? toMedication(row) : null;
+  return medication && !medication.deletedAt ? medication : null;
+};
+
 const recipientOf = async (db: SyncDb, groupId: string) => {
   const [row] = await readRows<RecipientRow>(db, recipientQuery(groupId));
   return row ?? null;
@@ -553,13 +564,10 @@ const contentColumns = (content: MedicationContent) => ({
   type: content.type,
 });
 
-/** The fill's columns, by their field (`MEDICATION_FILL_FIELDS`). */
-const FILL_COLUMNS = {
-  lastFilledOn: "last_filled_on",
-  quantity: "quantity",
-  refillsLeft: "refills_left",
-  rxNumber: "rx_number",
-} as const satisfies Record<MedicationFillField, string>;
+/** The fill's columns, by their field: the table's own names (`MEDICATION_FILL_FIELDS`). */
+const FILL_COLUMNS = Object.fromEntries(
+  MEDICATION_FILL_FIELDS.map((field) => [field, medications[field].name]),
+) as Record<MedicationFillField, string>;
 
 /**
  * The timeline row for what a save did, or null when the timeline records

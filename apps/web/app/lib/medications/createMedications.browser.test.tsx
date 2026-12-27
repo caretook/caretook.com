@@ -202,6 +202,63 @@ describe("addScannedMedications with updates", () => {
     expect(await stored(db, LISINOPRIL.id)).toMatchObject({ directions: "With food" });
   });
 
+  /**
+   * The device, with a change that lands once: after a write's checks, just before its transaction opens
+   * (`at`: which of the device's transactions, the first unless said).
+   */
+  const between = (db: Db, change: () => Promise<unknown>, at = 1): Db => {
+    let opened = 0;
+    const drizzle = Object.create(db.drizzle) as Db["drizzle"];
+    drizzle.transaction = (async (...args: Parameters<Db["drizzle"]["transaction"]>) => {
+      if (++opened === at) await change();
+      return db.drizzle.transaction(...args);
+    }) as Db["drizzle"]["transaction"];
+    return Object.assign(Object.create(db) as Db, { drizzle });
+  };
+
+  test("a change that lands between the check and the write refuses the save, and nothing is written over", async () => {
+    const { db } = await device();
+    const [listBefore, lisinopril] = [await names(db), await update(db)];
+    // Another device's new directions sync in after the check passed: the row's old → new is no longer true.
+    const late = between(db, () =>
+      db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [LISINOPRIL.id]),
+    );
+    expect(await addScannedMedications(late, GROUP, LIST, undefined, [lisinopril])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await names(db)).toEqual(listBefore);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", directions: "With food" });
+    // A write of something the row never showed (its dose) moves the medication's stamp: refused as well.
+    const fresh = await update(db);
+    const stamped = between(db, () =>
+      db.powersync.execute(
+        "UPDATE medication SET dose = '2 tablets', updated_at = '2031-01-01 00:00:00.000' WHERE id = ?",
+        [LISINOPRIL.id],
+      ),
+    );
+    expect(await addScannedMedications(stamped, GROUP, [], undefined, [fresh])).toMatchObject({
+      ok: false,
+      update: 0,
+    });
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "10 mg", dose: "2 tablets" });
+  });
+
+  test("a change that lands between the Undo's check and its write is left, and said", async () => {
+    const { db } = await device();
+    const lisinopril = await update(db);
+    // The save is this device's first transaction, its Undo's the second: another's edit lands before that.
+    const late = between(
+      db,
+      () =>
+        db.powersync.execute("UPDATE medication SET directions = 'With food' WHERE id = ?", [LISINOPRIL.id]),
+      2,
+    );
+    expect((await addScannedMedications(late, GROUP, [], shown, [lisinopril])).ok).toBe(true);
+    expect((await undoOf()).ok).toBe(false);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "20 mg", directions: "With food" });
+  });
+
   test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {
     const { db } = await device();
     const lisinopril = await update(db);

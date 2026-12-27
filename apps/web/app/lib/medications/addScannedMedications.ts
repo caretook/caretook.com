@@ -13,7 +13,13 @@ import { medicationTitle, sameSchedule } from "@caretook/data/schema";
 import { recordAction } from "../app-shell/recentActions";
 import { refuse } from "../core/api";
 import { textOf } from "../i18n/text";
-import { liveMedication, planMedications, planMedicationUpdate, removeMedications } from "./medications.sync";
+import {
+  liveMedication,
+  liveMedicationIn,
+  planMedications,
+  planMedicationUpdate,
+  removeMedications,
+} from "./medications.sync";
 
 /** What a list's row writes to the medication the group has: its strength, directions and dose times, no more. */
 type ScannedPatch = Pick<MedicationUpdateInput, "strength" | "directions"> & {
@@ -46,24 +52,48 @@ export const holds = <Patch extends Partial<LocalMedication>>(medication: LocalM
   );
 
 /**
+ * Whether the medication is, inside the transaction that writes it, the row that was checked: not written
+ * since by anyone (`updatedAt`), and still holding what the check found. A write is planned from a read made
+ * before its transaction, so a change that lands between the two would else be written over.
+ */
+const stands = async (tx: SyncTx, checked: LocalMedication, still: (now: LocalMedication) => boolean) => {
+  const now = await liveMedicationIn(tx, checked.id);
+  return !!now && now.updatedAt === checked.updatedAt && still(now);
+};
+
+/** Ends a transaction, writing none of it: the medication of this update changed since it was checked. */
+class ChangedSince extends Error {
+  constructor(readonly update: number) {
+    super("changed since");
+  }
+}
+
+/**
  * Undo of the updates, in one local transaction: each medication that still holds what the save wrote gets
- * its values before back. One someone changed since, or that is gone, is left as it is: `left` says so.
+ * its values before back. One someone changed since, or that is gone, is left as it is: `left` says so. Each
+ * is weighed again inside the transaction, so a change that lands after the check is never written over.
+ * `refused`: the first write refused for a reason of its own (a viewer's), to be said as it is.
  */
 const takeBackUpdates = async (db: SyncDb, updates: readonly ScannedUpdate[]) => {
-  const writes: ((tx: SyncTx) => Promise<void>)[] = [];
+  const writes: { checked: LocalMedication; patch: ScannedPatch; write: (tx: SyncTx) => Promise<void> }[] =
+    [];
   let left = false;
+  let refused: Refusal | undefined;
   for (const { id, patch, before } of updates) {
-    const medication = await liveMedication(db, id);
-    const planned =
-      medication && holds(medication, patch) ? await planMedicationUpdate(db, id, before) : null;
-    if (planned?.ok && planned.write) writes.push(planned.write);
+    const checked = await liveMedication(db, id);
+    const planned = checked && holds(checked, patch) ? await planMedicationUpdate(db, id, before) : null;
+    if (checked && planned?.ok && planned.write) writes.push({ checked, patch, write: planned.write });
+    else if (planned && !planned.ok) refused ??= planned;
     else left = true;
   }
   if (writes.length)
     await db.drizzle.transaction(async (tx) => {
-      for (const write of writes) await write(tx);
+      for (const { checked, patch, write } of writes) {
+        if (await stands(tx, checked, (now) => holds(now, patch))) await write(tx);
+        else left = true;
+      }
     });
-  return left;
+  return { left, refused };
 };
 
 /**
@@ -71,7 +101,8 @@ const takeBackUpdates = async (db: SyncDb, updates: readonly ScannedUpdate[]) =>
  * (`planMedicationUpdate`, each with its change entry), all or none, in one local transaction. Every row is
  * checked first, and one refusal refuses them all, naming its row. An update whose medication no longer holds
  * the values the review showed as old (changed here or on another device since) is refused so, and so are two
- * updates of one medication.
+ * updates of one medication. Each is weighed once more inside the transaction: a change that lands between
+ * the check and the write refuses the save the same way, and nothing is written.
  *
  * Records the one action ("2 added, 1 updated"; one alone by its name) with its Undo, which writes each
  * update's old values back, then takes every addition back with its "started" entry. What someone changed or
@@ -85,17 +116,19 @@ export async function addScannedMedications(
   updates: readonly ScannedUpdate[] = [],
 ): Promise<ScannedWriteResult> {
   const t = textOf(scan);
-  for (const [update, { id, name, strength, before }] of updates.entries()) {
-    const medication = await liveMedication(db, id);
-    const twice = updates.findIndex((one) => one.id === id) !== update;
-    // Renamed since, it may be another medicine: its name is the one the row showed, or nothing is written.
-    const changed =
-      !medication ||
-      medication.status !== "current" ||
-      medication.name !== name ||
-      (medication.strength ?? null) !== strength ||
-      !holds(medication, before);
-    if (twice || changed) return { ...refuse(t("list.changedSince")), update };
+  const changedSince = (update: number) => ({ ...refuse(t("list.changedSince")), update });
+  // Renamed since, it may be another medicine: its name is the one the row showed, or nothing is written.
+  const asShown = (medication: LocalMedication, { name, strength, before }: ScannedUpdate) =>
+    medication.status === "current" &&
+    medication.name === name &&
+    (medication.strength ?? null) === strength &&
+    holds(medication, before);
+  const checked: LocalMedication[] = [];
+  for (const [update, one] of updates.entries()) {
+    const medication = await liveMedication(db, one.id);
+    const twice = updates.findIndex((other) => other.id === one.id) !== update;
+    if (twice || !medication || !asShown(medication, one)) return changedSince(update);
+    checked.push(medication);
   }
   const added = await planMedications(db, groupId, inputs);
   if (!added.ok) return added;
@@ -105,9 +138,19 @@ export async function addScannedMedications(
     if (!planned.ok) return { ...planned, update };
     if (planned.write) writes.push(planned.write);
   }
-  await db.drizzle.transaction(async (tx) => {
-    for (const write of writes) await write(tx);
-  });
+  try {
+    await db.drizzle.transaction(async (tx) => {
+      // First, and before any write: every medication is still the row that was checked, or all is refused.
+      for (const [update, one] of updates.entries()) {
+        const was = checked[update];
+        if (!was || !(await stands(tx, was, (now) => asShown(now, one)))) throw new ChangedSince(update);
+      }
+      for (const write of writes) await write(tx);
+    });
+  } catch (error) {
+    if (error instanceof ChangedSince) return changedSince(error.update);
+    throw error;
+  }
 
   const { medications, entries } = added;
   const title = (one?: { name: string; strength?: string | null }) =>
@@ -132,11 +175,12 @@ export async function addScannedMedications(
       ...(updates.length > 0 && { "data-medications-updated": String(updates.length) }),
     },
     undo: async (): Promise<ActionResult> => {
-      const left = await takeBackUpdates(db, updates);
+      const { left, refused } = await takeBackUpdates(db, updates);
       const removed = medications.length
         ? await removeMedications(db, groupId, { medications, entries })
         : ({ ok: true } as const);
-      return removed.ok && left ? refuse(t("undoKept")) : removed;
+      if (!removed.ok) return removed;
+      return refused ?? (left ? refuse(t("undoKept")) : removed);
     },
   });
   shown?.(action);

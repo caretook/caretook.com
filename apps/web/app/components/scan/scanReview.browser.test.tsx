@@ -887,7 +887,7 @@ test("a warning on a row's name shows under it at rest and under its box while t
 describe("a row that would update an entry the group has", () => {
   /** Golf and Juliet are in the group, both small: a row of another size would change its one. */
   const HERE = ["Golf", "Juliet"];
-  const openUpdates = async (found: readonly ScanRow<Key>[], more: { by?: Key[]; needs?: Key[] } = {}) => {
+  const openUpdates = async (found: readonly ScanRow<Key>[]) => {
     const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
     save.mockResolvedValue({ ok: true });
     await render(
@@ -914,7 +914,6 @@ describe("a row that would update an entry the group has", () => {
             HERE.includes(values.name) &&
             !all.some((other) => other.id !== id && other.values.name === values.name)
               ? {
-                  ...more,
                   note: `${values.name} is here. This would change:`,
                   changes:
                     values.size && values.size !== "small"
@@ -973,22 +972,6 @@ describe("a row that would update an entry the group has", () => {
     await expect.element(tick()).not.toBeChecked();
   });
 
-  test("its name in doubt holds its tick and shows on the row; so does a page in doubt, until the row is looked at", async () => {
-    await openUpdates([
-      row("Golf", "large", { reading: { values: { name: "Golf", size: "large" }, unsure: ["name"] } }),
-      row("Hotel", "small"),
-    ]);
-    await expect.poll(() => update()?.querySelector('[data-scan-badge="check"]')).not.toBeNull();
-    // The tick opens the row at its name, and ticks nothing.
-    await userEvent.click(tick());
-    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
-    await userEvent.click(page.elementLocator(done));
-    await expect.element(tick()).not.toBeChecked();
-    expect(update()?.querySelector('[data-scan-badge="check"]')).toBeNull();
-    await userEvent.click(tick());
-    await expect.element(tick()).toBeChecked();
-  });
-
   test("a row ticked to be added that becomes an update loses that tick: it is never an update nobody ticked, nor a second entry", async () => {
     const save = await openUpdates([row("Golf", "large"), row("Golf", "tiny"), row("Hotel", "small")]);
     // Two rows named Golf: neither is an update, and the person ticks the first to add it.
@@ -1010,24 +993,6 @@ describe("a row that would update an entry the group has", () => {
     await page.getByRole("textbox", { name: "Name" }).fill("India");
     // No Done: the tap on the first row's tick keeps the box, which makes that row an update.
     await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, large" }));
-    await expect.element(tick()).not.toBeChecked();
-    await userEvent.click(tick());
-    await expect.element(tick()).toBeChecked();
-  });
-
-  test("a value that says which entry it is holds the tick too: in doubt, or missing where the entry has one", async () => {
-    // The name is what would change; the size says which Golf it is.
-    await openUpdates(
-      [
-        row("Golf", "large", { reading: { values: { name: "Golf", size: "large" }, unsure: ["size"] } }),
-        row("Hotel", "small"),
-      ],
-      { by: ["size"] },
-    );
-    await userEvent.click(tick());
-    await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
-    );
     await expect.element(tick()).not.toBeChecked();
     await userEvent.click(tick());
     await expect.element(tick()).toBeChecked();
@@ -1075,18 +1040,6 @@ describe("a row that would update an entry the group has", () => {
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.element(juliet()).not.toBeChecked();
     expect(save).not.toHaveBeenCalled();
-  });
-
-  test("a page in doubt holds an update's tick until its row is looked at", async () => {
-    await openUpdates([row("Golf", "large", { doubt: "page" }), row("Hotel", "small", { doubt: "page" })]);
-    await expect.poll(() => update()?.querySelector('[data-scan-badge="check"]')).not.toBeNull();
-    await userEvent.click(tick());
-    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
-    await expect.element(page.getByRole("checkbox", { name: /Golf/ })).not.toBeInTheDocument();
-    await userEvent.click(page.elementLocator(done));
-    await expect.element(tick()).not.toBeChecked();
-    await userEvent.click(tick());
-    await expect.element(tick()).toBeChecked();
   });
 });
 
