@@ -7,7 +7,7 @@ import type { PagesRead } from "~/lib/scan/scanFound";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { CheckCheck, Plus } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
@@ -49,17 +49,19 @@ import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
-import { LINE, saidIn, TAP } from "./reviewParts";
+import { LINE, optionsOf, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
+
+type ReviewOptions = readonly { value: string; label: string }[];
 
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
   key: Key;
   /** What the field is called; by the row's values, where a kind of row calls it something else. */
   label: string | ((values: Partial<Record<Key, string>>) => string);
-  /** A choice among these, in place of typed words. */
-  options?: readonly { value: string; label: string }[];
+  /** A choice among these, in place of typed words; by the row's values, where they say which there are. */
+  options?: ReviewOptions | ((values: Partial<Record<Key, string>>) => ReviewOptions);
   /** Room for a sentence. */
   long?: boolean;
   maxLength?: number;
@@ -356,6 +358,7 @@ export function ScanReview<Key extends string>({
   extra,
   top,
   saveNone,
+  onRows,
 }: {
   found: readonly ScanRow<Key>[];
   fields: readonly ReviewField<Key>[];
@@ -404,6 +407,8 @@ export function ScanReview<Key extends string>({
    * paper kept with none of its rows). `save` is given no rows.
    */
   saveNone?: string;
+  /** Told the rows as they stand after each change: for a caller that may read the page again meanwhile. */
+  onRows?: (rows: readonly ReviewRow<Key>[]) => void;
 }) {
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
@@ -646,6 +651,8 @@ export function ScanReview<Key extends string>({
   useLayoutEffect(() => {
     latest.current = rows;
   }, [rows]);
+  const tellRows = useEffectEvent((now: readonly ReviewRow<Key>[]) => onRows?.(now));
+  useEffect(() => tellRows(rows), [rows]);
   /** The rows with an open row's boxes kept: each value that changed, as an edit. */
   const withBoxes = (now: readonly ReviewRow<Key>[], held: Open<Key>) => {
     const row = now.find((one) => one.id === held.id);
@@ -1057,7 +1064,7 @@ export function ScanReview<Key extends string>({
                   <span className="text-muted text-sm font-normal">
                     {groups.count(
                       rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
-                        .length || section.rows.length + section.rest.length,
+                        .length || (whole ? 0 : section.rows.length),
                     )}
                   </span>
                 </h4>
@@ -1729,6 +1736,7 @@ function CompactItem<Key extends string>({
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
+  const warning = words.warn?.(row.values);
   /** The rest opens on its first value in doubt, else its first. */
   const restKey = (rest.find(doubted) ?? rest[0] ?? valued ?? named)?.key;
   /** A value's words for a screen reader: what a tap does, and that it is in doubt. */
@@ -1829,6 +1837,11 @@ function CompactItem<Key extends string>({
             {rest.some(doubted) && <Doubt />}
             {under && <span className="min-w-0 wrap-anywhere">{under}</span>}
           </button>
+        )}
+        {warning && (
+          <Message tone="warning" data-scan-warning="">
+            {warning}
+          </Message>
         )}
         {asked && ask && (
           <div className="space-y-1 pb-2 text-sm" data-scan-ask={asked.key}>
@@ -2016,6 +2029,7 @@ function OpenRow<Key extends string>({
           const key = field.key;
           const value = values[key] ?? "";
           const label = labelOf(field);
+          const options = optionsOf(field, values);
           const said = row.unsure.includes(key)
             ? (words.ask?.(key, row.values)?.said ?? one?.doubt ?? t("review.unsureValue"))
             : null;
@@ -2034,11 +2048,11 @@ function OpenRow<Key extends string>({
                 <Field
                   label={label}
                   labelHidden
-                  kind={field.options ? "select" : field.long ? "textarea" : "input"}
+                  kind={options ? "select" : field.long ? "textarea" : "input"}
                   className="min-w-0"
                 >
                   {(control) =>
-                    field.options ? (
+                    options ? (
                       <select
                         {...control}
                         data-scan-box={key}
@@ -2048,7 +2062,7 @@ function OpenRow<Key extends string>({
                         onKeyDown={keys}
                       >
                         <option value="" />
-                        {field.options.map((option) => (
+                        {options.map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.label}
                           </option>

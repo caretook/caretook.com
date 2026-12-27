@@ -1,8 +1,10 @@
 import type {
   ListedField,
+  PaperField,
   PaperRead,
   ScanLanguage,
   ScannedMedication,
+  ScannedPaperRow,
   ScanListTarget,
   ScanText,
 } from "@caretook/data/domain";
@@ -63,6 +65,8 @@ export function medicationReaders({
   nearestNames: (text: string) => string[];
   /** A paper from a visit or a stay, read by the list's own names; and all of one paper (its title, its stay). */
   paper: ManyReader<"paperwork">;
+  /** The paper's own target, for its check: a row's draft. */
+  paperTarget: ScanListTarget<PaperField, ScannedPaperRow>;
   paperOf: (text: ScanText) => PaperRead;
 } {
   // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
@@ -79,6 +83,7 @@ export function medicationReaders({
   const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
   const listLists = { ...lists, genericOf, passes, now, ...(ask && { ask: true as const }) };
   const listTarget = medicationListTarget(listLists);
+  const papers = paperTarget(listLists);
   return {
     label: {
       kind: "medicationLabel",
@@ -93,7 +98,8 @@ export function medicationReaders({
     },
     listTarget,
     nearestNames: lists.nearestNames,
-    paper: { kind: "paperwork", target: paperTarget(listLists), weigh: weighPaper },
+    paper: { kind: "paperwork", target: papers, weigh: weighPaper },
+    paperTarget: papers,
     paperOf: (text) => paperOf(text, listLists),
   };
 }

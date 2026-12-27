@@ -531,6 +531,7 @@ export default {
       pickLead: "Papeles de alta, órdenes del médico, el resumen de una visita.",
       read: "Leerlo",
       reading: "Leyendo…",
+      stillReading: "Todavía se leen los archivos. Guarda cuando terminen.",
     },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",

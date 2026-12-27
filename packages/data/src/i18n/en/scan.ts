@@ -517,6 +517,7 @@ export const scan = defineNamespace("scan", {
     pickLead: "Discharge papers, a doctor's orders, a visit's summary.",
     read: "Read it",
     reading: "Reading…",
+    stillReading: "Still reading the files. Save when they are read.",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

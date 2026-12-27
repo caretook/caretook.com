@@ -58,7 +58,8 @@ const holds = (reading: ScanMatch) =>
 export const toCheck = (line: WaitingScan): ScanMatch | null => {
   if (line.added || line.removed || line.as === "note") return null;
   const reading = line.found?.readings.find(({ kind }) => kind === line.as);
-  return reading && holds(reading) ? reading : null;
+  // A paper is something to save with nothing read of it: its check holds its files and what is typed there.
+  return reading && (holds(reading) || (line.as === "paperwork" && !!line.files)) ? reading : null;
 };
 
 /**
@@ -77,6 +78,25 @@ const isMaybe = (line: WaitingScan, reading: ScanMatch | null) => {
 /** What a line is, in two pieces: its title, and what is under it. */
 export function useLineWords() {
   const t = useText(scan);
+  /** What a paper's line holds: its files, and how many medicines were read of them. */
+  const paperWords = useCallback(
+    ({ files = [] }: WaitingScan, reading: ScanMatch) => {
+      const [first] = files;
+      const photos = files.every(({ file }) => file.type.startsWith("image/"));
+      const count = reading.rows === "many" ? reading.found.length : 0;
+      return [
+        photos && first
+          ? t("paper.photos", { count: files.length })
+          : files.length === 1
+            ? t("paper.pdf")
+            : t("paper.files", { count: files.length }),
+        count > 0 && t("jot.medications", { count }),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    },
+    [t],
+  );
   return useCallback(
     (line: WaitingScan): { title: string; under: string } => {
       const { found, as } = line;
@@ -108,6 +128,7 @@ export function useLineWords() {
           under: when ? `${count} · ${when}` : count,
         };
       }
+      if (as === "paperwork") return { title: t("jot.kind.paperwork"), under: paperWords(line, reading) };
       if (reading.rows === "many")
         return {
           title: t(`jot.kind.${as}`),
@@ -118,7 +139,7 @@ export function useLineWords() {
       const kind = t(isMaybe(line, reading) ? "jot.maybeLabel" : `jot.kind.${as}`);
       return said ? { title: said, under: kind } : { title: kind, under: words };
     },
-    [t],
+    [t, paperWords],
   );
 }
 

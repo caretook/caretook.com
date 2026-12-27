@@ -1,4 +1,4 @@
-import type { ScanKind, ScannedMedication } from "@caretook/data/domain";
+import type { ScanKind, ScannedMedication, ScanRow } from "@caretook/data/domain";
 import type { ListedLabs } from "~/components/entry/LabReportReview";
 import type { ListedMedications } from "~/components/medications/MedicationListReview";
 import type { ListedContacts } from "~/components/providers/ContactsReview";
@@ -11,12 +11,14 @@ import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import type { PaperChecked } from "~/lib/paperwork/paperCheck";
+import type { PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
 import type { ScanKept } from "~/components/scan/ScanScreen";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
-import { PhotoLead, ScanRow, ScanRowGone } from "~/components/scan/ScanRow";
+import { PhotoLead, ScanRow as KeptRow, ScanRowGone } from "~/components/scan/ScanRow";
 import { onDemo } from "~/lib/marketing/noindex";
 import { QuickEntryNote } from "./QuickEntryNote";
 import { leaveDisplaysFor } from "~/lib/scan/displayQueue";
@@ -26,6 +28,8 @@ import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCh
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
 import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
 import { ContactsReview, listedContacts } from "~/components/providers/ContactsReview";
+import { PaperFiles } from "~/components/paperwork/PaperFiles";
+import { PaperReview } from "~/components/paperwork/PaperReview";
 import { ReaderNotice, readerNoticeDue, ScanDialog, ScanScreen, useCanScan } from "~/components/scan";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -44,7 +48,9 @@ import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
-import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
+import { paperChecked } from "~/lib/paperwork/paperCheck";
+import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
+import { hasText, pagesOf, pastedStill, readingsOf, readStill } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
 import { useDisplayKinds } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
@@ -54,6 +60,7 @@ import {
   scansNow,
   tickPdf,
   endScan,
+  keepPaper,
   keepRows,
   keepScan,
   leaveForForm,
@@ -80,6 +87,21 @@ import { lineDoubt, lineIcon, QuickEntryLine, toCheck, useLineWords } from "./Qu
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
 
+/** What was read of a paper's files, as its line holds it: a paper, with these rows or none. */
+const paperFound = (
+  still: PaperChecked["still"],
+  rows: readonly ScanRow[],
+  pages?: ScanFound["pages"],
+): ScanFound<ScanKind> => ({
+  text: still ? still.text.lines.map(({ text }) => text).join("\n") : "",
+  readings: [{ kind: "paperwork", rows: "many", found: rows }],
+  ...(still && { still }),
+  ...(pages && { pages }),
+});
+
+/** Over any count of a list's rows: a paper is told first. */
+const PAPER_LEADS = 1000;
+
 /** A line whose check is open, with what the group has at that moment. */
 type Checking = { id: number } & (
   | {
@@ -91,6 +113,7 @@ type Checking = { id: number } & (
   | { kind: "medicationList"; listed: ListedMedications }
   | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
   | { kind: "labResults"; listed: ListedLabs; timeZone: string; today: string }
+  | { kind: "paperwork"; checked: PaperChecked }
   /** Words no reader takes: the note's small step (`QuickEntryNote`). */
   | { kind: "note" }
 );
@@ -166,14 +189,26 @@ function Lines({
   // A label is read here only where the label scan is on.
   const labelScan = useFlag("labelScan");
   const labScan = useFlag("labScan");
+  // Papers from a visit or a stay, kept with their files.
+  const papers = useFlag("paperwork");
   const all = useMemo<ScreenReader<ScanKind>[]>(
     () => [
+      // A paper holds a list, and often more: where the text is one, it is that first, however long its list is.
+      ...(papers
+        ? [
+            {
+              ...readers.paper,
+              weigh: (text: Parameters<typeof readers.paper.weigh>[0]) =>
+                readers.paper.weigh(text) && PAPER_LEADS + readers.paper.weigh(text),
+            },
+          ]
+        : []),
       ...(labelScan ? [readers.label] : []),
       readers.list,
       contactReaderBesideOthers,
       ...(labScan ? [labReader] : []),
     ],
-    [labelScan, labScan, readers],
+    [labelScan, labScan, papers, readers],
   );
   const ways: ReadAs[] = [
     "note",
@@ -181,10 +216,13 @@ function Lines({
     ...(labelScan ? (["medicationLabel"] as const) : []),
     "contacts",
     ...(labScan ? (["labResults"] as const) : []),
+    ...(papers ? (["paperwork"] as const) : []),
   ];
   /** The ways a line can be read, in words. A saved note's is a note already. */
   const waysOf = (line: WaitingScan) =>
-    ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.kind.${as}`) }));
+    ways
+      .filter((as) => (as !== "note" || !line.saved) && (as !== "paperwork" || !!line.files))
+      .map((as) => ({ id: as, label: t(`jot.kind.${as}`) }));
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
   const lines = [...oldestFirst].reverse();
@@ -227,10 +265,50 @@ function Lines({
   // Android's notice comes before Google's reader does, which every file there goes through.
   const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const asksNotice =
-    noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given) : [];
+    noticeDue && canScan === true ? lines.filter((one) => one.given && !("text" in one.given)) : [];
 
+  /** Files chosen as one paper: a paper whatever they hold, with the rows read of all of them together. */
+  const readPapers = async (id: number, files: readonly PickedPaper[]) => {
+    const { still } = await readPaper(
+      files.map(({ file }) => file),
+      canScan === true,
+    );
+    const [reading] = still ? await readingsOf(still, [readers.paper]) : [];
+    keepScan(
+      id,
+      paperFound(
+        still,
+        reading?.rows === "many" ? reading.found : [],
+        still ? pagesOf(still.text) : undefined,
+      ),
+    );
+  };
+  /** Whether files picked together are the pages of one paper: every one of them, alone, reads as a paper. */
+  const isPaper = async (files: readonly PickedPaper[]) => {
+    for (const { file } of files) {
+      const still = await stillOnce(file, canScan === true);
+      if (!("text" in still) || !readers.paper.weigh(still.text)) return false;
+    }
+    return true;
+  };
   const read = async (id: number, given: Given) => {
-    const still = "text" in given ? pastedStill(given.text) : await stillFrom(given.file, canScan === true);
+    if ("paper" in given && given.perhaps && !(await isPaper(given.paper))) {
+      const line = scansNow().find((one) => one.id === id);
+      if (!line) return;
+      // Taken away meanwhile, it stays the one line its Undo brings back.
+      if (!line.removed) {
+        given.paper.forEach(({ file }) => startScan(group.id, userId, { file }));
+        return endScan(id);
+      }
+    }
+    if ("paper" in given)
+      return readPapers(id, given.paper).catch((error: unknown) => {
+        // The files stay a paper to keep, with nothing read of them.
+        console.error("Couldn't read a paper put into Jot", error);
+        keepScan(id, paperFound(null, []));
+      });
+    // Read once: a paper's check reads its files again, all as one.
+    const still = "text" in given ? pastedStill(given.text) : await stillOnce(given.file, canScan === true);
     if (!("text" in still)) return refuseScan(id, still);
     if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
     try {
@@ -247,7 +325,7 @@ function Lines({
     if (!ready) return;
     for (const { id, given } of oldestFirst) {
       if (!given || reading.current.has(id)) continue;
-      if ("file" in given && noticeDue && canScan) continue;
+      if (!("text" in given) && noticeDue && canScan) continue;
       reading.current.add(id);
       void read(id, given);
     }
@@ -316,7 +394,8 @@ function Lines({
 
   /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
   const readAs = async (line: WaitingScan, as: ReadAs): Promise<WaitingScan | undefined> => {
-    const found = line.found;
+    // As it stands now: a paper's check, just left, may have read a page more.
+    const found = scansNow().find(({ id }) => id === line.id)?.found ?? line.found;
     const reader = all.find(({ kind }) => kind === as);
     if (as === "note" || !found || !reader || found.readings.some(({ kind }) => kind === as)) {
       setFailed(null);
@@ -385,6 +464,17 @@ function Lines({
           scanned: match.draft as ScannedMedication,
           current,
           providers,
+        });
+      } else if (match.kind === "paperwork") {
+        const files = line.files ?? [];
+        const still = await readPaper(
+          files.map(({ file }) => file),
+          canScan === true,
+        );
+        setChecking({
+          id: line.id,
+          kind: "paperwork",
+          checked: await paperChecked(getSync(), group.id, files, still, readers.paperOf),
         });
       } else if (match.kind === "contacts")
         setChecking({
@@ -469,6 +559,25 @@ function Lines({
     if (read && opens(read)) return void check(read, walk);
     leave();
   };
+
+  /** The files being chosen for a paper, from the scanner's kinds: over it, and back to it when called off. */
+  const [choosing, setChoosing] = useState<readonly PickedPaper[] | null>(null);
+  const choosingId = useId();
+  /** The paper just chosen: its check opens by itself once it is read, as a PDF's does from the scanner. */
+  const opensNext = useRef<number | null>(null);
+  const readChosen = (files: readonly PickedPaper[]) => {
+    // Its line first: Jot never finds itself with none.
+    opensNext.current = startScan(group.id, userId, { paper: files });
+    if (camera) endScan(camera.id);
+    setChoosing(null);
+  };
+  const openNext = useEffectEvent((line: WaitingScan) => void check(line, null));
+  useEffect(() => {
+    const line = oldestFirst.find((one) => one.id === opensNext.current);
+    if (!line?.found || checking) return;
+    opensNext.current = null;
+    openNext(line);
+  }, [oldestFirst, checking]);
 
   const more = async (id: number, scanned: ScannedMedication) => {
     handScan(scanned, id);
@@ -570,7 +679,7 @@ function Lines({
         A check opened from the scanner, a line's or the devices', takes its place; closed, the scanner is
         back. Beside a running camera the check would not be seen: the page is hidden but for the scanner.
       */}
-      {camera && !checking && !door.checking && passRows !== NOT_YET && (
+      {camera && !checking && !door.checking && !choosing && passRows !== NOT_YET && (
         <ScanScreen
           // One screen for the scans made one after another: the camera stays on between them.
           key="camera"
@@ -611,6 +720,7 @@ function Lines({
               keepScan(camera.id, found);
             },
           }}
+          onPaper={papers ? () => setChoosing([]) : undefined}
           onDone={(found) => {
             keepScan(camera.id, found);
             // With what is in hand kept, everything that waits is walked, this one among it.
@@ -635,7 +745,7 @@ function Lines({
                 {device.gone ? (
                   <ScanRowGone said={device.gone.said} onUndo={device.gone.onUndo} />
                 ) : (
-                  <ScanRow
+                  <KeptRow
                     lead={deviceLead(device)}
                     name={device.name}
                     under={device.under}
@@ -674,6 +784,36 @@ function Lines({
             onStart={() => setNoticeDue(false)}
             onCancel={() => asksNotice.forEach((one) => endScan(one.id))}
           />
+        </ScanDialog>
+      )}
+      {choosing && (
+        <ScanDialog
+          titleId={choosingId}
+          modal
+          ownFocus
+          data-paper-choose=""
+          onCancel={() => setChoosing(null)}
+        >
+          <div className="space-y-4 p-4">
+            <div className="space-y-1">
+              <h2 id={choosingId} className="text-lg font-semibold">
+                {t("paper.pickTitle")}
+              </h2>
+              <p className="text-muted text-sm">{t("paper.pickLead")}</p>
+            </div>
+            <PaperFiles files={choosing} onChange={(next) => setChoosing((now) => next(now ?? []))} />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setChoosing(null)}>{t("cancel")}</Button>
+              <Button
+                variant="primary"
+                disabled={!choosing.length}
+                data-paper-read=""
+                onClick={() => readChosen(choosing)}
+              >
+                {t("paper.read")}
+              </Button>
+            </div>
+          </div>
         </ScanDialog>
       )}
       {review && checking.kind === "note" && (
@@ -717,6 +857,25 @@ function Lines({
           listed={checking.listed}
           readers={readers}
           passes={passes}
+        />
+      )}
+      {review && checking.kind === "paperwork" && (
+        <PaperReview
+          key={review.key}
+          checked={checking.checked}
+          readers={readers}
+          passes={passes}
+          step={review.step}
+          shown={review.shown}
+          keptRows={kept()}
+          keptHead={inCheck.paper}
+          keep={({ rows, head, checked: { files, still, read, pages } }) =>
+            keepPaper(checking.id, { rows, paper: head, files }, paperFound(still, read?.rows ?? [], pages))
+          }
+          onSaved={next}
+          onSkip={review.onSkip}
+          onCancel={review.onCancel}
+          readAs={review.readAs}
         />
       )}
       {review && checking.kind === "labResults" && (

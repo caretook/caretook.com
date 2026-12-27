@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { Button, ChipGroup } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
+import { optionsOf } from "./reviewParts";
 import { DoubtMark } from "./ScannedMark";
 
 /**
@@ -195,8 +196,9 @@ export function CardItem<Key extends string>({
               const open = key in typing || !value;
               const unit = cards.unit?.(key, row);
               const said = refused[key];
+              const options = optionsOf(field, row.values);
               // A choice among a few (a weight's unit): chips, the one that stands pressed.
-              if (field.options)
+              if (options)
                 return (
                   <div key={key} className="py-1" data-scan-row-field={key}>
                     {/* Off while a Save is on its way, like the boxes: a chip tapped then would show a unit that isn't the one written. */}
@@ -204,7 +206,7 @@ export function CardItem<Key extends string>({
                       <ChipGroup
                         wrap
                         label={labelOf(field)}
-                        actions={field.options.map((option) => ({
+                        actions={options.map((option) => ({
                           id: option.value,
                           label: option.label,
                           pressed: value === option.value,

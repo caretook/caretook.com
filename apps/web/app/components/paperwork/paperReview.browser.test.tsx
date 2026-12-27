@@ -1,0 +1,257 @@
+import type { GroupRole } from "../../../test/fixtures";
+
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
+import * as entryRoute from "~/routes/app/groups/entry/route";
+import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
+import { postedDay } from "../../../test/dayField";
+import { renderWithDevice } from "../../../test/device";
+import { fx, TEST_GROUP } from "../../../test/fixtures";
+import { found, waitUntil } from "../../../test/found";
+import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
+
+// The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
+// or a change waits for, a time the paper leaves out, the hospital's tag, and what each Save writes. What a
+// paper reads as is the rules' own tests' (packages/data/src/domain/scan), and what a save and its Undo write to
+// the last row is savePaper's. The paper and everybody on it are made up.
+
+const LISINOPRIL = fx.medication({ name: "Lisinopril", strength: "10 mg" });
+const FUROSEMIDE = fx.medication({ name: "Furosemide", strength: "20 mg" });
+
+const open = async (role: GroupRole = "owner", more: readonly ReturnType<typeof fx.medication>[] = []) =>
+  renderWithDevice({
+    route: [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }],
+    url: appUrls.newEntry(TEST_GROUP.id, "paperwork"),
+    role,
+    connected: false,
+    fixtures: [[LISINOPRIL, FUROSEMIDE, ...more]],
+  });
+type Device = Awaited<ReturnType<typeof open>>;
+
+const pick = async (how: "pdf" | "photos", files: File[], within: ParentNode = document) => {
+  const field = await found(() => within.querySelector<HTMLInputElement>(`[data-paper-input="${how}"]`));
+  const chosen = new DataTransfer();
+  for (const file of files) chosen.items.add(file);
+  field.files = chosen.files;
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const pdf = (pages?: readonly number[]) =>
+  new File([madeUpPaperPdf("DischargeTable", pages)], "discharge.pdf", { type: "application/pdf" });
+const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
+const row = async (name: string, group?: string) =>
+  found(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `${group ? `[data-scan-group="${group}"]` : ""} [data-scan-row]`,
+      ),
+    ].find((one) => one.querySelector('[data-scan-value="name"]')?.textContent === name),
+  );
+const ticked = async (name: string, group?: string) => (await row(name, group)).dataset.scanRow === "ticked";
+const HOME = "2home";
+const GIVEN = "1given";
+const tick = async (name: string, group: string) =>
+  userEvent.click(page.elementLocator(await row(name, group)).getByRole("checkbox"));
+const saveButton = () => found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"));
+const save = async () => {
+  await userEvent.click(page.elementLocator(await saveButton()));
+  await waitUntil(() => !review(), "the check closed");
+};
+
+const medications = (device: Device) =>
+  device.query<{ id: string; name: string; strength: string | null; status: string }>(
+    "SELECT id, name, strength, status FROM medication WHERE deleted_at IS NULL ORDER BY name, status",
+  );
+const doses = (device: Device) =>
+  device.query<{ details: string; note: string | null }>(
+    `SELECT details, json_extract(details, '$.note') AS note FROM timeline_entry
+     WHERE kind = 'dose' AND deleted_at IS NULL`,
+  );
+const papers = (device: Device) =>
+  device.query<{ id: string; title: string | null; details: string | null }>(
+    "SELECT id, title, details FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
+  );
+
+beforeEach(async () => {
+  setFlagOverride("paperwork", true);
+  await forgetDeviceFiles();
+});
+afterEach(async () => {
+  clearFlagOverrides();
+  clearRecentActions();
+  await forgetDeviceFiles();
+});
+
+describe("a paper's check", () => {
+  test("new medicines and whole doses open ticked; a stop, a change and a dose with no time wait for a look, and Tick all passes over them", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Metoprolol", HOME)).toBe(true);
+    expect(await ticked("Ceftriaxone", GIVEN)).toBe(true);
+    expect(await ticked("Ondansetron", GIVEN)).toBe(true);
+    for (const [name, group] of [
+      ["Lisinopril", HOME],
+      ["Furosemide", HOME],
+      // Its strength is in doubt by the list's own rules.
+      ["Acetaminophen", HOME],
+      ["Heparin", GIVEN],
+    ] as const)
+      expect(await ticked(name, group)).toBe(false);
+    // What the stop and the change would do is said on the row, with the paper's own words at rest.
+    expect((await row("Lisinopril", HOME)).querySelector("[data-scan-note]")?.textContent).toContain(
+      "Dec 21",
+    );
+    expect((await row("Lisinopril", HOME)).querySelector("[data-scan-source]")?.textContent).toContain(
+      "STOP taking until your follow-up visit",
+    );
+    const change = (await row("Furosemide", HOME)).querySelector("[data-scan-note]")?.textContent;
+    expect(change).toContain("40 mg");
+    expect(change).toContain("20 mg");
+    expect(document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook).toBe("4");
+    // The stop is said on its own row, not once more over them all.
+    expect(document.querySelector("[data-scan-held]")).toBeNull();
+    // Taken off and put back by "Tick all": still never the ones that wait.
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-scan-tick-all="on"]'))
+      button.click();
+    expect(await ticked("Lisinopril", HOME)).toBe(false);
+    expect(await ticked("Heparin", GIVEN)).toBe(false);
+    // The metoprolol given last goes on at home.
+    expect((await row("Metoprolol", GIVEN)).querySelector("[data-paper-last-dose]")).not.toBeNull();
+    expect((await row("Ceftriaxone", GIVEN)).querySelector("[data-paper-last-dose]")).toBeNull();
+    // The paper's own day, and nothing written yet.
+    expect(postedDay("paper-day")).toBe("2026-12-21");
+    expect(await papers(device)).toEqual([]);
+  });
+
+  test("Save writes the ticked rows and the paper, and goes to its page; nothing unticked is changed", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await tick("Lisinopril", HOME);
+    await save();
+    const [paper] = await papers(device);
+    expect(device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
+    const now = await medications(device);
+    const of = (name: string) =>
+      now.filter((one) => one.name === name).map(({ strength, status }) => [strength, status]);
+    expect(of("Lisinopril")).toEqual([["10 mg", "discontinued"]]);
+    expect(of("Furosemide")).toEqual([["20 mg", "current"]]);
+    expect(of("Metoprolol")).toEqual([["25 mg", "current"]]);
+    expect(of("Ceftriaxone")).toEqual([["1 g", "discontinued"]]);
+    expect(of("Heparin")).toEqual([]);
+    // Two of ceftriaxone, one of ondansetron, two of metoprolol: each printed, none between them made up.
+    const logged = await doses(device);
+    expect(logged).toHaveLength(5);
+    expect(logged.filter(({ note }) => note === "Last dose before home")).toHaveLength(1);
+    expect(await device.query("SELECT id FROM tag WHERE name = 'In hospital'")).toHaveLength(1);
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect
+      .poll(async () => (await medications(device)).map(({ name }) => name))
+      .toEqual(["Furosemide", "Lisinopril"]);
+    expect((await medications(device))[1]?.status).toBe("current");
+    expect(await doses(device)).toEqual([]);
+  });
+
+  test("a missing time is typed and its doses are logged; with the tag switched off nothing is tagged", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    const heparin = await row("Heparin", GIVEN);
+    await userEvent.click(page.elementLocator(await found(() => heparin.querySelector("[data-scan-rest]"))));
+    for (const [box, at] of [
+      ["first", "2026-12-18T22:00"],
+      ["last", "2026-12-20T14:00"],
+    ] as const)
+      await userEvent.fill(
+        page.elementLocator(await found(() => document.querySelector(`[data-scan-box="${box}"]`))),
+        at,
+      );
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Heparin", GIVEN)).toBe(true);
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-paper-tag]"))));
+    await save();
+    expect(await doses(device)).toHaveLength(7);
+    expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  });
+
+  test("two medicines of one name: the row waits until the person says which it means", async () => {
+    const aspirin = (directions: string) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
+    const [day, night] = [aspirin("1 in the morning"), aspirin("1 at night")];
+    const device = await open("caretaker", [day, night]);
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Acetaminophen", HOME)).toBe(false);
+    const at = page.elementLocator(await row("Acetaminophen", HOME));
+    await userEvent.click(at.getByRole("button", { name: /Acetaminophen/ }));
+    const which = await found(() => document.querySelector<HTMLSelectElement>('[data-scan-box="which"]'));
+    expect([...which.options].map((one) => one.value).sort()).toEqual(["", day.id, night.id].sort());
+    await userEvent.selectOptions(page.elementLocator(which), night.id);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Acetaminophen", HOME)).toBe(true);
+    await save();
+    const now = await medications(device);
+    expect(now.find(({ id }) => id === night.id)?.strength).toBe("500 mg");
+    expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
+  });
+
+  test("with no row ticked, Save keeps the paper alone, with the title and summary typed", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
+      box.click();
+    await waitUntil(() => !document.querySelector("[data-scan-row=ticked]"), "every row unticked");
+    const check = page.elementLocator(await found(review));
+    await userEvent.fill(check.getByRole("textbox", { name: "Title" }), "Home from Cedar Hill");
+    await userEvent.fill(check.getByRole("textbox", { name: "Summary" }), "Call the clinic for a fever.");
+    await save();
+    expect(await papers(device)).toMatchObject([
+      { title: "Home from Cedar Hill", details: JSON.stringify({ summary: "Call the clinic for a fever." }) },
+    ]);
+    expect(await medications(device)).toHaveLength(2);
+    expect(await doses(device)).toEqual([]);
+  });
+
+  test("a page added in the check is read with the rest, and what the person had done stays", async () => {
+    await open();
+    await pick("pdf", [pdf([0])]);
+    await tick("Lisinopril", HOME);
+    expect(document.querySelector(`[data-scan-group="${GIVEN}"]`)).toBeNull();
+    await pick("pdf", [pdf([1, 2])], await found(review));
+    await row("Ceftriaxone", GIVEN);
+    expect(await ticked("Lisinopril", HOME)).toBe(true);
+  });
+
+  test("on the website a photo is kept with the PDF without being read, and the check says so", async () => {
+    await open();
+    await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
+    await row("Metoprolol", HOME);
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("1 photo");
+  });
+
+  test("an Easy helper's paper is saved as it is: nothing is drafted", async () => {
+    const device = await open("easy_helper");
+    await pick("pdf", [pdf()]);
+    await expect.poll(() => papers(device)).toHaveLength(1);
+    expect(review()).toBeNull();
+    expect(await medications(device)).toHaveLength(2);
+  });
+
+  test("left with Cancel, the paper is kept with its file and nothing else is written", async () => {
+    const device = await open();
+    await pick("pdf", [pdf()]);
+    await row("Metoprolol", HOME);
+    await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => papers(device)).toHaveLength(1);
+    await waitUntil(
+      () => document.querySelectorAll('[data-region="files"] [data-waiting-document]').length === 1,
+      "the paper's file",
+    );
+    expect(await medications(device)).toHaveLength(2);
+  });
+});

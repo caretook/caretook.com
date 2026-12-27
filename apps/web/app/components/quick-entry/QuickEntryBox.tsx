@@ -164,7 +164,12 @@ function QuickEntryForm({
     setPartFailed(false);
     startScan(groupId, userId, given);
   };
-  const giveFiles = (files: readonly File[]) => files.forEach((file) => give({ file }));
+  const papers = useFlag("paperwork");
+  const giveFiles = (files: readonly File[]) => {
+    if (papers && files.length > 1)
+      give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
+    else files.forEach((file) => give({ file }));
+  };
   const takeBack = () => {
     // Nothing given is lost: pasted words go into the box, as they would with no reader; a file is still the
     // person's to pick again.

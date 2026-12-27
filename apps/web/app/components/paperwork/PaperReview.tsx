@@ -1,0 +1,555 @@
+import type { ComponentProps, ReactNode } from "react";
+import type { MedicationForm } from "@caretook/data/schema";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
+import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { MedicationReaders } from "~/components/medications/useMedicationReaders";
+import type { CheckField, CheckValues, PaperChecked, PaperHead } from "~/lib/paperwork/paperCheck";
+import type { PaperAct } from "~/lib/paperwork/paperRows";
+import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { PickedPaper } from "./PaperFiles";
+
+import { clockText, isWholeMoment } from "@caretook/data/domain";
+import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
+import { medicationForm } from "@caretook/data/labels/medications";
+import {
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  medicationTitle,
+  PAPERWORK_LIMITS,
+  scheduleText,
+  TIMELINE_LIMITS,
+} from "@caretook/data/schema";
+import { useRef, useState } from "react";
+import { ScanReview, useCanScan } from "~/components/scan";
+import { Badge, Button, Field, toast } from "~/components/ui";
+import { DayField, InlineCalendars } from "~/components/ui/date";
+import { useGroup } from "~/lib/app-shell/group";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import { formatDate, localTimeZone } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { acceptListed, sameMedication } from "~/lib/medications/scannedMedications";
+import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
+import {
+  actsOf,
+  actsOnGroup,
+  carriedOver,
+  checkRows,
+  homeAct,
+  HOSPITAL_TAG,
+  paperChecked,
+  tickedOf,
+} from "~/lib/paperwork/paperCheck";
+import { planPaper } from "~/lib/paperwork/paperPlan";
+import { readPaper } from "~/lib/paperwork/readPaper";
+import { savePaper, undoPaper } from "~/lib/paperwork/savePaper";
+import { reviewRows } from "~/lib/scan/reviewRows";
+import { getSync } from "~/lib/sync";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
+import { PaperFiles } from "./PaperFiles";
+
+/** A check left unsaved, as its caller holds it for the next look. */
+export type PaperKept = {
+  rows: readonly ReviewRow<CheckField>[];
+  head: PaperHead;
+  /** The paper as last read: a page may have been added in the check. */
+  checked: PaperChecked;
+};
+
+/** The headings, by their keys: the greatest stands first (`ReviewGroups`). */
+const HOME = "2home";
+const GIVEN = "1given";
+const isGiven = ({ part }: CheckValues) => part === "given";
+/** The moments a given row prints, whole or not, in their order. */
+const momentsOf = ({ times, first, last }: CheckValues) => [
+  ...new Set(times ? times.split(/\s+/) : [first, last].filter((one) => one !== undefined)),
+];
+
+/** What the paper says of itself. A day still to come is a slip of the reading: no paper is dated ahead. */
+const headRead = ({ read }: PaperChecked, today: string) => {
+  const day = read?.stay.to ?? read?.stay.from;
+  return {
+    title: (read?.title ?? "").slice(0, TIMELINE_LIMITS.title),
+    day: day && day <= today ? day : undefined,
+  };
+};
+
+/**
+ * A paper's check, before anything is saved: the paper itself over the rows (its title, day, summary and
+ * files), then the medicines it lists for home and those it says were given in the hospital, each kind under
+ * its heading (`ScanReview`). A new medicine opens ticked where it read clearly; one that would stop or change
+ * a medicine of the group's opens unticked, as a row to look at, and says what its tick does. A dose the paper
+ * prints no whole time for is asked for, never made up. With no row ticked, the paper alone is saved. One Save
+ * writes all of it (`savePaper`) and one Undo takes it back. Who may add the paper but no medication (an Easy
+ * helper) gets the paper alone. Adding or removing a file reads the paper again, keeping what the person did
+ * to the rows that still stand.
+ */
+export function PaperReview({
+  checked: opened,
+  readers,
+  passes,
+  shown,
+  keptRows,
+  keptHead,
+  keep,
+  onFiles,
+  onSaved,
+  onCancel,
+  ...walk
+}: {
+  checked: PaperChecked;
+  readers: MedicationReaders;
+  passes: readonly LocalPass[];
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
+  /** The rows and the paper as an earlier look left them. */
+  keptRows?: readonly ReviewRow<CheckField>[];
+  keptHead?: PaperHead;
+  /** Left unsaved: all of it as it stands, for the caller to hold. */
+  keep?: (kept: PaperKept) => void;
+  /** A file was added or taken out in the check. */
+  onFiles?: (files: readonly PickedPaper[]) => void;
+  onSaved: (entryId: string) => void;
+  onCancel: (worked?: boolean) => void;
+} & Pick<ComponentProps<typeof ScanReview<CheckField>>, "step" | "onSkip" | "readAs">) {
+  const t = useText(scan);
+  const med = useText(medicationWords);
+  const words = useWords();
+  const { id: groupId, canWrite, recipient } = useGroup();
+  const allergyTo = useAllergyWarning();
+  const canScan = useCanScan();
+  const timeZone = recipient?.timeZone ?? localTimeZone();
+  const [today] = useState(() => dayKeyIn(new Date().toISOString(), timeZone));
+
+  /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
+  const [now, setNow] = useState(() => ({
+    checked: opened,
+    // A row the app ticked as a new medicine, whose name the group has got since, would change that one now:
+    // it waits for the person's look, as it would have from the start.
+    kept: keptRows?.map((row) =>
+      row.ticked && !row.own && !row.checked && actsOnGroup(homeAct(row.values, opened.medications))
+        ? { ...row, ticked: false, doubt: "unsure" as const, byField: false }
+        : row,
+    ),
+    version: 0,
+  }));
+  const { checked } = now;
+  const { medications } = checked;
+  const read = headRead(checked, today);
+  const [head, setHead] = useState<PaperHead>(
+    () => keptHead ?? { title: read.title, day: read.day ?? today, summary: "", tagged: true },
+  );
+  /** What the person set of the paper itself: a page read after it fills only the rest. */
+  const mine = useRef({ title: !!keptHead, day: !!keptHead });
+  const [touched, setTouched] = useState(!!keptHead);
+  /** The day the field opened with, or a later reading gave: the field shows it from then on. */
+  const [dayGiven, setDayGiven] = useState(head.day);
+  const say = (next: Partial<PaperHead>) => {
+    mine.current = { title: mine.current.title || "title" in next, day: mine.current.day || "day" in next };
+    setHead((was) => ({ ...was, ...next }));
+    setTouched(true);
+  };
+
+  const found = canWrite ? checkRows(checked.read?.rows ?? [], medications) : [];
+  /** The rows as they stand in the review, for a reading that keeps them. */
+  const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
+
+  const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
+  const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDay", "UTC");
+  /** A moment as its paper prints it, in the paper's own clock: "Dec 18, 9:00 PM", or the part it gives. */
+  const momentWord = (moment: string) => {
+    const [day, time] = moment.includes("T")
+      ? moment.split("T")
+      : moment.includes("-")
+        ? [moment, undefined]
+        : [undefined, moment];
+    return [day && dayWord(day), time && clockText(time, words)].filter(Boolean).join(", ");
+  };
+  const formWord = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
+  const draftOf = ({ values, unsure }: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
+    readers.paperTarget.toDraft({ values, unsure: unsure.filter((key) => key !== "which") });
+
+  const rules: ReviewRules<CheckField> = {
+    name: "name",
+    isHere: (values) => (homeAct(values, medications)?.act === "here" ? "here" : false),
+    same: (values) => (isGiven(values) ? "" : sameMedication(values)),
+    // Which medication of several is meant is answered, never looked away.
+    holds: (key, values) => key === "which" && homeAct(values, medications)?.act === "pick",
+    // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
+    // tick, so it waits for their look again.
+    edited: (values, key) => {
+      const act = homeAct(values, medications);
+      if (act?.act === "pick") return { values, unsure: ["which"] };
+      return { values, unsure: key !== "which" && actsOnGroup(act) ? [key] : [] };
+    },
+  };
+
+  const given = (values: CheckValues) => {
+    const moments = momentsOf(values);
+    const whole = moments.filter(isWholeMoment);
+    if (!whole.length || whole.length < moments.length)
+      return [t("paper.noTime"), [...moments.map(momentWord), values.every].filter(Boolean).join(" · ")]
+        .filter(Boolean)
+        .join(" ");
+    const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
+    if (whole.length === 1)
+      return values.every
+        ? [t("paper.doses", { count: 1 }), first, values.every].join(" · ")
+        : t("paper.once", { at: first });
+    return [
+      // A first and a last are the two doses it prints, however many there were between them.
+      values.times && t("paper.doses", { count: whole.length }),
+      t("paper.firstLast", { first, last }),
+      values.every,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+
+  const ofOurs = (does: string): ReactNode => (
+    <>
+      <Badge>{t("paper.here")}</Badge> {does}
+    </>
+  );
+  /** What ticking a home row does, where it is more than adding it. */
+  const homeNote = (act: PaperAct): ReactNode => {
+    if (act.act === "stop") return ofOurs(t("paper.stopLine", { day: dayWord(head.day) }));
+    if (act.act === "change") {
+      const { was, now } = act;
+      const said = [
+        now.strength !== was.strength &&
+          t("paper.nowStrength", { now: now.strength ?? "", was: was.strength || "–" }),
+        now.directions !== was.directions && t("paper.nowDirections", { was: was.directions || "–" }),
+      ].filter(Boolean);
+      return ofOurs(said.length ? said.join(". ") : t("paper.nowSame"));
+    }
+    if (act.act === "pick") return t("paper.pick");
+    if (act.act === "here") return t("paper.hereLine");
+    return act.act === "addStopped" ? t("paper.stoppedNew") : null;
+  };
+  const note = (row: ReviewRow<CheckField>): ReactNode => {
+    if (!isGiven(row.values)) {
+      const act = homeAct(row.values, medications);
+      return act && homeNote(act);
+    }
+    // Where its doses go hangs on the paper's other rows: those as they opened, with this one as it stands.
+    const rows = found.map(({ reading, source }, id) =>
+      id === row.id ? { values: row.values, source } : { values: reading.values, source },
+    );
+    const act = actsOf(rows, medications)[row.id];
+    if (act?.act !== "given") return null;
+    const last = act.goesOn && draftOf(row).doses.length > 0;
+    const onto = act.onto !== "new" && "id" in act.onto ? titleOf(act.onto.id) : "";
+    if (!last && !onto) return null;
+    return (
+      <>
+        {last && (
+          <Badge tone="info" data-paper-last-dose="">
+            {t("paper.lastDose")}
+          </Badge>
+        )}{" "}
+        {onto && t("paper.ontoHere", { name: onto })}
+      </>
+    );
+  };
+
+  const [reading, setReading] = useState(false);
+  const files = useRef(checked.files);
+  const [picked, setPicked] = useState(checked.files);
+  /** The latest reading asked for: an earlier one that ends after it is dropped. */
+  const asked = useRef(0);
+  const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
+    files.current = next(files.current);
+    setPicked(files.current);
+    onFiles?.(files.current);
+    const turn = ++asked.current;
+    setReading(true);
+    void (async () => {
+      try {
+        const still = await readPaper(
+          files.current.map((one) => one.file),
+          canScan === true,
+        );
+        const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
+        if (turn !== asked.current) return;
+        const fresh = reviewRows(checkRows(again.read?.rows ?? [], again.medications), rules);
+        const kept = carriedOver(rowsNow.current, fresh);
+        rowsNow.current = kept;
+        setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
+        const read = headRead(again, today);
+        setHead((was) => ({
+          ...was,
+          ...(!mine.current.title && read.title && { title: read.title }),
+          ...(!mine.current.day && read.day && { day: read.day }),
+        }));
+        if (!mine.current.day && read.day) setDayGiven(read.day);
+      } catch (error) {
+        // The rows stand as they were read before; the file is kept with the paper all the same.
+        console.error("Couldn't read a paper's files again", error);
+      } finally {
+        if (turn === asked.current) setReading(false);
+      }
+    })();
+  };
+
+  const saved = useRef<string | null>(null);
+  const top = (
+    <div className="space-y-3 pb-3">
+      <Field label={t("paper.name")} kind="input">
+        {(control) => (
+          <input
+            {...control}
+            name="paper-title"
+            value={head.title}
+            maxLength={TIMELINE_LIMITS.title}
+            onChange={(e) => say({ title: e.target.value })}
+          />
+        )}
+      </Field>
+      <InlineCalendars>
+        <DayField
+          // A day another page gave shows in the field.
+          key={dayGiven}
+          label={t("paper.day")}
+          name="paper-day"
+          defaultValue={head.day}
+          required
+          help={!read.day && head.day === today ? t("paper.dayToday") : undefined}
+          onChange={(day) => day && say({ day })}
+        />
+      </InlineCalendars>
+      <Field label={t("paper.summary")} kind="textarea">
+        {(control) => (
+          <textarea
+            {...control}
+            name="paper-summary"
+            rows={3}
+            value={head.summary}
+            maxLength={PAPERWORK_LIMITS.summary}
+            onChange={(e) => say({ summary: e.target.value })}
+          />
+        )}
+      </Field>
+      <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
+        <h3 className="text-sm font-medium">{t("paper.files")}</h3>
+        <PaperFiles files={picked} onChange={change} />
+        <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
+          {[
+            reading && t("paper.reading"),
+            !reading && checked.unread > 0 && t("paper.photosKept", { count: checked.unread }),
+            !reading && checked.failed > 0 && t("paper.notRead", { count: checked.failed }),
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      </section>
+    </div>
+  );
+
+  return (
+    <ScanReview<CheckField>
+      {...walk}
+      // A paper read again with another page is a review of its own, opened with what the person had done.
+      key={now.version}
+      found={found}
+      kept={now.kept}
+      held={touched || now.version > 0}
+      pages={checked.pages}
+      rules={rules}
+      top={top}
+      saveNone={t("paper.save")}
+      onRows={(rows) => {
+        rowsNow.current = rows;
+      }}
+      fields={[
+        { key: "name", label: med("form.name"), maxLength: MEDICATION_LIMITS.name },
+        {
+          key: "which",
+          label: t("paper.which"),
+          options: (values) => {
+            const act = homeAct({ ...values, which: undefined }, medications);
+            const ids = act?.act === "pick" ? act.ids : [];
+            return medications
+              .filter((one) => ids.includes(one.id))
+              .map((one) => ({
+                value: one.id,
+                label: [one.title, one.directions].filter(Boolean).join(", "),
+              }));
+          },
+          shows: (values) => homeAct({ ...values, which: undefined }, medications)?.act === "pick",
+        },
+        {
+          key: "strength",
+          label: med("form.strength"),
+          maxLength: MEDICATION_LIMITS.strength,
+          shows: (values) => !isGiven(values),
+        },
+        {
+          key: "form",
+          label: med("form.form"),
+          options: MEDICATION_FORMS.map((value) => ({ value, label: formWord(value) })),
+          shows: (values) => !isGiven(values),
+        },
+        {
+          key: "directions",
+          label: med("form.directions"),
+          long: true,
+          maxLength: MEDICATION_LIMITS.directions,
+          shows: (values) => !isGiven(values),
+        },
+        {
+          key: "reason",
+          label: med("form.reason"),
+          maxLength: MEDICATION_LIMITS.reason,
+          shows: (values) => !isGiven(values),
+        },
+        {
+          key: "amount",
+          label: t("paper.amount"),
+          maxLength: MEDICATION_LIMITS.doseAmount,
+          shows: isGiven,
+        },
+        { key: "route", label: t("paper.route"), maxLength: 80, shows: isGiven },
+        { key: "every", label: t("paper.every"), maxLength: 80, shows: isGiven },
+        {
+          key: "first",
+          label: t("paper.first"),
+          input: "moment",
+          say: momentWord,
+          shows: (values) => isGiven(values) && !values.times,
+        },
+        {
+          key: "last",
+          label: t("paper.last"),
+          input: "moment",
+          say: momentWord,
+          shows: (values) => isGiven(values) && !values.times,
+        },
+        {
+          key: "times",
+          label: t("paper.times"),
+          long: true,
+          say: (value) => value.split(/\s+/).map(momentWord).join("; "),
+          shows: (values) => isGiven(values) && !!values.times,
+        },
+      ]}
+      accept={(key, value) =>
+        key === "name" || key === "strength" || key === "form" || key === "directions" || key === "reason"
+          ? acceptListed(key, value)
+          : key === "amount"
+            ? value.slice(0, MEDICATION_LIMITS.doseAmount)
+            : value
+      }
+      compact={{
+        value: "strength",
+        beside: (values) => (isGiven(values) ? (values.amount ?? "") : ""),
+        under: (values) =>
+          isGiven(values)
+            ? [given(values), values.route].filter(Boolean).join(" · ")
+            : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
+                .filter(Boolean)
+                .join(" · "),
+      }}
+      groups={{
+        of: (values) => (isGiven(values) ? GIVEN : HOME),
+        title: (key) => t(key === GIVEN ? "paper.given" : "paper.home"),
+        count: (count) => t("paper.count", { count }),
+        whole: {
+          tickFrom: 2,
+          beside: (key) =>
+            key === GIVEN && (
+              <Button
+                size="xs"
+                pressed={head.tagged}
+                aria-label={t("paper.tagOn", { tag: t("paper.tag") })}
+                data-paper-tag=""
+                onClick={() => say({ tagged: !head.tagged })}
+              >
+                {t("paper.tag")}
+              </Button>
+            ),
+        },
+      }}
+      words={{
+        title: t("paper.title"),
+        lead: t(found.length ? "paper.lead" : "paper.leadNone"),
+        add: (count) => t("paper.saveAdd", { count }),
+        summary: (values) => {
+          const { name } = values;
+          const strength = isGiven(values) ? values.amount : values.strength;
+          return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");
+        },
+        under: (key, values) => {
+          if (key === "name")
+            return values.nameRead && values.name && values.name !== values.nameRead
+              ? t("list.printed", { text: values.nameRead })
+              : null;
+          const schedule = key === "directions" ? draftOf({ values, unsure: [] }).medication.schedule : null;
+          return schedule
+            ? t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
+            : null;
+        },
+        // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.
+        warn: (values) => (isGiven(values) || values.said === "stop" ? null : allergyTo(values.name)),
+        picks: ({ values: { nameRead } }) =>
+          nameRead
+            ? {
+                said: t(readers.nearestNames(nameRead).length ? "label.nameRead" : "label.nameReadOnly", {
+                  text: nameRead,
+                }),
+                label: t("label.picks"),
+                names: readers.nearestNames(nameRead),
+              }
+            : null,
+        note,
+      }}
+      keep={
+        keep &&
+        ((rows) => {
+          keep({ rows, head, checked: { ...checked, files: files.current } });
+        })
+      }
+      save={async (rows, _left, all) => {
+        // What is being read may add rows nobody has seen yet.
+        if (reading) return { failed: t("paper.stillReading") };
+        const db = getSync();
+        const ticked = tickedOf(rows, all, medications).map(({ key, act, row }) => ({
+          key,
+          act,
+          draft: draftOf(row),
+        }));
+        const title = head.title.trim();
+        const plan = planPaper(ticked, {
+          canWrite,
+          paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
+          timeZone,
+          given: checked.given,
+          tags: checked.tags,
+          hospitalTag: head.tagged ? { name: t("paper.tag"), names: HOSPITAL_TAG } : null,
+          lastDoseNote: t("paper.lastDose"),
+        });
+        const result = await savePaper(db, groupId, plan, files.current);
+        if (!result.ok) {
+          const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
+          return { failed: result.error, ...(at >= 0 && { row: at }) };
+        }
+        saved.current = result.entry;
+        const action = recordAction({
+          groupId,
+          quiet: !!shown,
+          label: rows.length ? t("paper.savedAdded", { count: rows.length }) : t("paper.saved"),
+          toastData: { "data-paper-saved": result.entry },
+          undo: async () => {
+            const undone = await undoPaper(db, groupId, result);
+            if (undone.ok && undone.text) toast({ message: undone.text });
+            return undone;
+          },
+        });
+        shown?.(action);
+        return { ok: true };
+      }}
+      onSaved={() => saved.current && onSaved(saved.current)}
+      onCancel={onCancel}
+    />
+  );
+}
