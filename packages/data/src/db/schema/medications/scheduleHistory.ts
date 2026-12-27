@@ -27,7 +27,8 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * A mistaken stop doesn't split a medication's own from-given rule: restarted
  * less than an interval after, with no other schedule in between, it reads as
  * never stopped, so a dose that came due meanwhile is still due. After a longer
- * one, and in a Med time (whose rounds are shared), it starts again.
+ * one, and in a Med time (whose rounds are shared), it starts again. Once a Med
+ * time is deleted, its past reads as the medication's own, short stops included.
  */
 export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
 

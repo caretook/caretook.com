@@ -1983,6 +1983,38 @@ describe("dueDoses: an interval medication stopped and restarted", () => {
     expect(open(restarted([], paused))).toEqual(["09:00 due"]);
   });
 
+  it("a stop of the whole interval starts it again; one a minute shorter doesn't", () => {
+    const overnight = [given("a", 0)];
+    expect(open(restarted(overnight, { stop: 60, restart: 540, now: 545 }))).toEqual(["17:00 due"]);
+    expect(open(restarted(overnight, { stop: 60, restart: 539, now: 545 }))).toEqual(["16:00 overdue"]);
+  });
+
+  it("back on its own interval after clock times and a short stop, it starts again at once", () => {
+    const clock: DueMedication["schedule"] = { type: "scheduled", slots: [{ time: "20:00" }] };
+    const change = (minutes: number, kind: string, before?: unknown, after?: unknown) => ({
+      id: `k${minutes}`,
+      occurredAt: iso(minutes),
+      details: {
+        medicationId: "a",
+        change: kind,
+        ...(before ? { before: { schedule: before }, after: { schedule: after } } : {}),
+      },
+    });
+    const due = dueDoses({
+      medications: [med({ id: "a", schedule: everyEight })],
+      doses: [given("a", 0)],
+      lastAnswers: [],
+      changes: [
+        change(30, "updated", everyEight, clock),
+        change(60, "stopped"),
+        change(120, "resumed", clock, everyEight),
+      ] as DueDosesInput["changes"],
+      now: at(125),
+      timeZone: LA,
+    });
+    expect(open(due)).toEqual(["10:00 due"]);
+  });
+
   it("a stop after another schedule in between isn't a short stop of the first", () => {
     // In the Med time, given 08:00; its own interval from 09:00, given 09:30; stopped 10:00, back in it 11:00.
     const inPass: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: PASS }] };
