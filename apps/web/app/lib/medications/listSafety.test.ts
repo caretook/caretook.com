@@ -526,6 +526,66 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     },
   );
 
+  // Page 1 ends in a part that lists no medicines, and page 2 opens with a line that isn't surely that part's:
+  // page 1 opened ticked and the line was shown nowhere.
+  const PARTS = [
+    ["Conditions: Diabetes"],
+    ["Conditions", "Diabetes"],
+    ["Appointments", "January 5 at 10:00"],
+    ["ALLERGIES", "Penicillin"],
+  ];
+  const ATOP = [
+    "Warfarin 2.5 mg",
+    "Coumadin 2.5 mg",
+    "Metformin 1000 mg",
+    "Eliquis 5 mg",
+    "Wrong patient",
+    "Wrong list",
+    "For Dad",
+    "Unverified draft",
+    "Archived",
+    "Outdated",
+    "Someone else's list",
+    "Adjust per INR",
+    "Coumadin",
+    "Eliquis",
+    "Lista equivocada",
+  ];
+  it.each(PARTS.flatMap((part) => ["Wrong patient", "For Dad", "Archived"].map((line) => ({ part, line }))))(
+    "after $part, $line under the next page's own title holds page 1, and no question lifts it",
+    ({ part, line }) => {
+      const lines = [
+        ...["Metformin 500 mg - 1 tablet twice daily", "Warfarin 5 mg - 1 tablet daily", ...part].map(
+          (text) => ({
+            text,
+            page: 0,
+          }),
+        ),
+        ...["Medication List", line, "Digoxin 125 mcg - 1 tablet daily"].map((text) => ({ text, page: 1 })),
+      ];
+      const rows = asking.readRows({ lines, barcodes: [] });
+      expect(rows.slice(0, 2).every((row) => row.doubt && row.why?.kind !== "ask")).toBe(true);
+    },
+  );
+
+  it.each(PARTS.flatMap((part) => ATOP.map((line) => ({ part, line }))))(
+    "after $part, page 2 opening $line leaves page 1 unticked, the line shown",
+    ({ part, line }) => {
+      const first = ["Metformin 500 mg - 1 tablet twice daily", "Warfarin 5 mg - 1 tablet daily"];
+      for (const rest of [[], ["Medications", "Digoxin 125 mcg - 1 tablet daily"]]) {
+        const lines = [
+          ...[...first, ...part].map((text) => ({ text, page: 0 })),
+          ...[line, ...rest].map((text) => ({ text, page: 1 })),
+        ];
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines, barcodes: [] });
+          expect(rows.slice(0, 2).every((row) => row.doubt)).toBe(true);
+          expect(rows.flatMap((row) => [row.source, ...(row.why?.lines ?? [])]).join("\n")).toContain(line);
+        }
+      }
+    },
+  );
+
   // With no page between, the word under the heading was read into the medicine over it.
   it.each([
     ["ALLERGIES", "statins"],
@@ -941,7 +1001,7 @@ describe("a hold that a later pass must not lose", () => {
   });
 
   it.each(["Sam Example", "Maple Street Clinic"])(
-    "holds the next page under a title nobody knows (%s) though the page before ended in its allergies",
+    "holds both pages where the next opens with a title nobody knows (%s), though the page before ended in its allergies",
     (title) => {
       const rows = target.readRows({
         lines: [
@@ -957,8 +1017,8 @@ describe("a hold that a later pass must not lose", () => {
       });
       expect(rows.length).toBe(6);
       expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
-      // The next page's rows wait; the first page's, which ended whole, keep their ticks.
-      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page", "page"]);
+      // Both pages wait: no rule tells such a title from "Wrong patient".
+      expect(rows.map((row) => row.doubt)).toEqual(Array(6).fill("page"));
     },
   );
 
@@ -1141,7 +1201,7 @@ describe("a hold that a later pass must not lose", () => {
     });
 
     it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
-      "holds another person's list on the next page, and leaves the first page's ticks, after a page that ends in %s",
+      "holds both pages where the next is another person's list, after a page that ends in %s",
       (...end) => {
         const rows = target.readRows({
           lines: [
@@ -1154,8 +1214,7 @@ describe("a hold that a later pass must not lose", () => {
           barcodes: [],
         });
         expect(rows.length).toBe(5);
-        // What the next page opens with speaks for that page's rows, never for the page before.
-        expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
+        expect(rows.map((row) => row.doubt)).toEqual(Array(5).fill("page"));
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
       },
     );
