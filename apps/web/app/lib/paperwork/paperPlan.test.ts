@@ -317,6 +317,29 @@ describe("checkRows", () => {
     expect(doubts([row("home"), row("given")])).toEqual([undefined, undefined]);
     expect(doubts([row("given")])).toEqual([undefined]);
   });
+
+  it("never opens a copy ticked where the rows for home are several of the medicine", () => {
+    const row = (part: "home" | "given", strength: string): ScanRow<PaperField> => ({
+      reading: { values: { part, name: "Warfarin", ...(part === "home" && { strength }) }, unsure: [] },
+      source: `${part} ${strength}`,
+    });
+    const five = medication("five", "Warfarin", "5 mg");
+    const copy = medication("copy", "Warfarin", "5 mg", "discontinued");
+    for (const group of [[], [five], [five, copy]])
+      for (const other of ["2 mg", "5 mg"]) {
+        const rows = checkRows([row("home", "5 mg"), row("home", other), row("given", "")], group);
+        const own = paperActs(
+          rows.map(({ reading, source }) => ({ values: reading.values, source })),
+          group,
+        )[2];
+        // On the group's own it may open ticked; a record made for it waits for a look.
+        if (own?.act === "given" && own.onto === "new") expect(rows[2]!.doubt).toBe("unsure");
+        else expect(own).toMatchObject({ act: "given", onto: { id: "five" } });
+      }
+    expect(checkRows([row("home", "5 mg"), row("home", "2 mg"), row("given", "")], [])[2]!.doubt).toBe(
+      "unsure",
+    );
+  });
 });
 
 describe("carriedOver", () => {
