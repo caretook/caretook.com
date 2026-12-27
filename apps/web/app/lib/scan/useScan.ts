@@ -442,7 +442,7 @@ export function useScan<Kind extends string>({
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
     if (!canCapture) return;
-    if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
+    if (phase === "live" || (phase === "file" && !hasFile && !fileNote && !holding)) return;
     forget();
     setStaying(false);
     setPhase(followed ? "live" : "file");
