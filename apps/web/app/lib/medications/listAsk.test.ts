@@ -665,6 +665,16 @@ describe("a label of what is bought without a prescription", () => {
   });
 });
 
+describe("a medicine whose name stands within another's", () => {
+  it.each([
+    ["Levocetirizine 5 mg - 1 tablet daily", "also Cetirizine"],
+    ["Desloratadine 5 mg - 1 tablet daily", "also Loratadine"],
+  ])("beside %s, %s is its own and costs no tick", (row, line) => {
+    const rows = read(asking, [row, "Omeprazole 20 mg - 1 capsule daily", line]);
+    expect(rows.map(({ doubt }) => doubt)).toEqual([undefined, undefined, "missed"]);
+  });
+});
+
 describe("a line that opens with a medicine's other name", () => {
   const LIST = [
     "Furosemide 20 mg - 1 tablet daily",

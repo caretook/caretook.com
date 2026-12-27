@@ -54,7 +54,7 @@ export { type PageRow, pageRows } from "./pageRows";
 export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
-export { scheduleFrom } from "./directionsSchedule";
+export { type ProposedSchedule, proposedSchedule } from "./directionsSchedule";
 export { type ScanLanguage, scanLanguagesFor } from "./words";
 export {
   type CutEnds,

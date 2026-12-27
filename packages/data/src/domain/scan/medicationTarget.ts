@@ -47,6 +47,8 @@ export type ScannedMedication = {
   typeSaid?: true;
   /** Proposed from plain directions, for the person to confirm. */
   schedule: MedicationSchedule | null;
+  /** The schedule is only as near as the directions could be told (`ProposedSchedule`): its own "?" in the form. */
+  scheduleNear?: true;
   prescriberName: string | null;
   pharmacyName: string | null;
   /** The fields filled as read that may not be right: marked with a "?" for the person to check. */
@@ -419,8 +421,6 @@ export function medicationTarget({
       const proposed =
         directions && !found?.includes("directions") ? proposedSchedule(directions, passes, now()) : null;
       const doubts = (doubt ?? []).filter((key) => values[key] !== undefined);
-      // Dose times are checked with the directions they are read from: a near med time is theirs to ask about.
-      if (proposed?.near && !doubts.includes("directions")) doubts.push("directions");
       const typeSaid =
         !!values.type &&
         !!text &&
@@ -439,6 +439,7 @@ export function medicationTarget({
         type: (values.type as MedicationType | undefined) ?? null,
         ...(typeSaid && { typeSaid }),
         schedule: proposed?.schedule ?? null,
+        ...(proposed?.near && { scheduleNear: true as const }),
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
         ...(doubts.length > 0 && { doubt: doubts }),

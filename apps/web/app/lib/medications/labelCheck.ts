@@ -1,5 +1,5 @@
-import type { ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
-import type { MedicationContentInput, MedicationForm, MedicationSchedule } from "@caretook/data/schema";
+import type { ProposedSchedule, ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { MedicationContentInput, MedicationForm } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ReviewRow } from "../scan/reviewRows";
 
@@ -73,7 +73,10 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
     // Cut to fit is another value: left out.
     if (value && value === (read[key] ?? "").trim()) values[key] = value;
   }
-  const doubted = (key: CheckField) => scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField));
+  const doubted = (key: CheckField) =>
+    !!scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField)) ||
+    // The check says the dose times under the directions: only near what those say, they are asked about there.
+    (key === "directions" && !!scanned.scheduleNear);
   const from: Checked = {};
   for (const key of CHECK_FIELDS) {
     const rows = scanned.from?.[SCANNED_KEY[key] ?? (key as ScannedField)];
@@ -109,15 +112,20 @@ function checkedType(scanned: ScannedMedication, values: Checked) {
 
 /**
  * The scan as the check leaves it, for the full form ("More details"): each value as it stands now, the doubts
- * still open, the schedule its directions propose now.
+ * still open, the schedule its directions propose now. One only near what they say is in doubt with them, and
+ * settled with them.
  */
 export function checkedMedication(
   scanned: ScannedMedication,
   row: Pick<ReviewRow<CheckField>, "values" | "unsure">,
-  schedule: MedicationSchedule | null,
+  proposed: ProposedSchedule | null,
 ): ScannedMedication {
   const { values } = row;
   const picks = namePicks(scanned, values);
+  // In the form the dose times have a "?" of their own: the directions keep one only for how they were read.
+  const near = !!proposed?.near && row.unsure.includes("directions");
+  const misread = scanned.doubt?.includes("directions") && values.directions === scanned.directions?.trim();
+  const unsure = row.unsure.filter((key) => key !== "directions" || !near || misread);
   return {
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
@@ -129,11 +137,12 @@ export function checkedMedication(
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
     type: checkedType(scanned, values),
-    schedule,
+    schedule: proposed?.schedule ?? null,
+    ...(near && { scheduleNear: true as const }),
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
-    ...(row.unsure.length > 0 && {
-      doubt: row.unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
+    ...(unsure.length > 0 && {
+      doubt: unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
     }),
   };
 }

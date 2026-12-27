@@ -1,13 +1,14 @@
 import type { SchedulePass } from "./directionsSchedule";
 
 import { describe, expect, it } from "vitest";
-import { proposedSchedule, scheduleFrom } from "./directionsSchedule";
+import { proposedSchedule } from "./directionsSchedule";
 import { medicationListTarget } from "./medicationListTarget";
 import { medicationTarget } from "./medicationTarget";
 import { typed } from "./pages.fixture";
 
 const NOW = new Date("2026-12-23T18:00:00.000Z");
-const from = (text: string, passes: SchedulePass[] = []) => scheduleFrom(text, passes, NOW);
+const from = (text: string, passes: SchedulePass[] = []) =>
+  proposedSchedule(text, passes, NOW)?.schedule ?? null;
 const at = (...times: string[]) => ({ type: "scheduled", slots: times.map((time) => ({ time })) });
 const every = (everyMinutes: number) => ({
   type: "interval",
@@ -16,7 +17,7 @@ const every = (everyMinutes: number) => ({
   startsAt: NOW.toISOString(),
 });
 
-describe("scheduleFrom", () => {
+describe("proposedSchedule", () => {
   it.each([
     ["TAKE 1 TABLET BY MOUTH ONCE DAILY", at("08:00")],
     ["Take 1 tablet daily.", at("08:00")],
@@ -584,7 +585,7 @@ describe("a range of times a day", () => {
     "1 tablet one to two times daily",
     "1 tablet 1-3x daily",
   ])("proposes no times for %j", (directions) => {
-    expect(scheduleFrom(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
+    expect(proposedSchedule(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
   });
 });
 
@@ -599,16 +600,17 @@ describe("the question a near med time asks", () => {
   const slots = { type: "scheduled", slots: [{ passId: "evening" }] };
 
   it.each([
-    ["18:00", ["directions"]],
+    ["18:00", true],
     ["20:00", undefined],
-  ])("stands on a label's directions: Evening at %s", (time, doubt) => {
+  ])("stands on a label's dose times, not on its directions: Evening at %s", (time, near) => {
     const label = medicationTarget({ ...lists, lookUpBarcode: () => null, passes: evening(time) });
     const draft = label.toDraft({
       values: { name: "Lisinopril", directions: "Take 1 tablet at bedtime" },
       unsure: [],
     });
     expect(draft.schedule).toEqual(slots);
-    expect(draft.doubt).toEqual(doubt);
+    expect(draft.scheduleNear).toBe(near);
+    expect(draft.doubt).toBeUndefined();
   });
 
   it.each([

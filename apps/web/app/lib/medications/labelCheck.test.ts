@@ -44,6 +44,30 @@ describe("the printed row beside a value in hand", () => {
     expect(checkedInput({ ...scanned, type: "otc" }, []).type).toBe("otc");
   });
 
+  test("dose times only near are asked about on the check's directions, and on the form's schedule alone", () => {
+    const near = {
+      schedule: { type: "interval", everyMinutes: 240, from: "due", startsAt: "2026-12-27T08:00:00.000Z" },
+      near: true,
+    } as const;
+    const asked = (doubt?: ["directions"]) => {
+      const read = {
+        ...scanned,
+        schedule: near.schedule,
+        scheduleNear: true as const,
+        ...(doubt && { doubt }),
+      };
+      const { values, unsure } = labelRow(read).reading;
+      expect(unsure).toEqual(["directions"]);
+      const form = checkedMedication(read, { values, unsure }, near);
+      // Said to be right in the check, nothing is asked about in the form.
+      const settled = checkedMedication(read, { values, unsure: [] }, near);
+      expect([settled.scheduleNear, settled.doubt]).toEqual([undefined, undefined]);
+      return [form.scheduleNear, form.doubt];
+    };
+    expect(asked()).toEqual([true, undefined]);
+    expect(asked(["directions"])).toEqual([true, ["directions"]]);
+  });
+
   test("the checked label's type is what the label said, else a guess from the values as the check leaves them", () => {
     const checked = (values: Record<string, string>, type: "otc" | null = null) =>
       checkedMedication({ ...scanned, type }, { values, unsure: [] }, null).type;

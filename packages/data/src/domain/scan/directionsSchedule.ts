@@ -351,14 +351,11 @@ const slotsFor = (
 
 /**
  * The schedule plain English directions say: once, twice or three times a day,
- * at bedtime, every so many hours, or as needed. Anything more said about how
- * often or for how long gives null, never a guess. `now`: when an every-few-hours
- * schedule starts, as the form's own does.
+ * at bedtime, every so many hours, or as needed; and whether it is only near
+ * what they say. Anything more said about how often or for how long gives null,
+ * never a guess. `now`: when an every-few-hours schedule starts, as the form's
+ * own does.
  */
-export const scheduleFrom = (directions: string, passes: readonly SchedulePass[], now: Date) =>
-  proposedSchedule(directions, passes, now)?.schedule ?? null;
-
-/** `scheduleFrom`, with whether a dose stands at a med time only near the one said. */
 export function proposedSchedule(
   directions: string,
   passes: readonly SchedulePass[],
