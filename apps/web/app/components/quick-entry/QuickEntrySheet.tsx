@@ -160,20 +160,17 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     if (shown && boxed) take(!wasShown.current);
     wasShown.current = shown;
   }, [shown, boxed]);
-  // Closed before the box had the line: abandoned, as the box says of its own (`useQuickEntry`). Counted once: the
-  // line stays, and is counted again only if more is typed.
+  // Closed, or gone with its page, before the box had the line: abandoned, as the box says of its own
+  // (`useQuickEntry`). Counted once: the line stays, and is counted again only if more is typed.
   const leave = useEffectEvent(() => {
-    if (line.startedAt === null) return;
-    track(
-      "jot.abandoned",
-      jotAbandoned({ plain: !tips, startedAt: line.startedAt, now: Date.now() }),
-      group.id,
-    );
-    changeLine((was) => ({ ...was, startedAt: null }));
+    const { startedAt } = changeLine((was) => (was.startedAt === null ? was : { ...was, startedAt: null }));
+    if (startedAt === null) return;
+    track("jot.abandoned", jotAbandoned({ plain: !tips, startedAt, now: Date.now() }), group.id);
   });
   useEffect(() => {
     if (!shown) leave();
   }, [shown]);
+  useEffect(() => () => leave(), []);
   // The box in the opening field's place: focus and the cursor go over in the same turn, so a phone's keyboard stays up.
   useLayoutEffect(() => {
     const at = caret.current;

@@ -251,6 +251,14 @@ test("a line closed before its box is here is abandoned once, also when the box 
   expect(abandons()).toBe(1);
 });
 
+test("a line in Jot, still open as its page goes, is abandoned then", async () => {
+  const { screen } = await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  await screen.unmount();
+  expect(abandons()).toBe(1);
+});
+
 test("a list whose box failed is still there after the group's layout has gone and come back", async () => {
   const { screen } = await openPage();
   await tapJot();

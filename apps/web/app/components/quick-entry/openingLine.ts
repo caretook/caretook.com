@@ -27,15 +27,17 @@ onForget(dropOpeningLines);
 // No reload over one.
 addUnsaved(() => [...lines.values()].some(({ text }) => text.trim()));
 
-/** The person's line in this group, live, and what changes it (from the line as it is then; null drops it). */
+/** The person's line in this group, live, and what changes it (from the line as it is then, which it returns; null drops it). */
 export function useOpeningLine(groupId: string, userId: string) {
   const key = `${userId} ${groupId}`;
   const get = () => lines.get(key) ?? NOTHING;
   const change = (to: (line: QuickEntryStart) => QuickEntryStart | null) => {
-    const next = to(get());
+    const was = get();
+    const next = to(was);
     if (next?.text) lines.set(key, next);
-    else if (!lines.delete(key)) return;
-    notify();
+    else lines.delete(key);
+    if (get() !== was) notify();
+    return was;
   };
   return [useSyncExternalStore(subscribe, get, () => NOTHING), change] as const;
 }
