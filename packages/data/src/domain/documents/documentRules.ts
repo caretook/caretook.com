@@ -251,3 +251,6 @@ export const ASSISTANT_PICTURE_MAX_BYTES = 3 * MB;
  * adder's repeat `begin` gets fresh links for it (minutes).
  */
 export const PENDING_HOLD_MINUTES = 60;
+
+/** The most files one `documents.previewLinks` call may name. */
+export const PREVIEW_LINKS_MAX = 50;

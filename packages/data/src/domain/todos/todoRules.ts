@@ -1,6 +1,7 @@
 import { WRITER_ROLES, completesOnlyAssigned, hasGroupRole } from "../../constants/roles";
 import { ENGLISH, type Words } from "../../i18n/words";
 import { repeatText } from "../appointments/repeatText";
+import { dateTimeFormatOf } from "../core/dateFormat";
 import { localDate } from "../core/entryTiming";
 
 // The todos' pure rules (client-safe): the one place that says what state a
@@ -27,25 +28,16 @@ export type TodoRuleFields = {
 export type TodoState = "done" | "overdue" | "today" | "upcoming" | "undated";
 
 // A machine format: en-GB only to read its parts, whatever the language.
-const timeFormats = new Map<string, Intl.DateTimeFormat>();
-const timeFormat = (timeZone: string) => {
-  let format = timeFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-GB", {
-      timeZone,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    });
-    timeFormats.set(timeZone, format);
-  }
-  return format;
-};
+const timeFormat = dateTimeFormatOf({
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
 
 /** The wall-clock time an instant falls on in a zone, as "HH:MM:SS". */
 export const localTime = (instant: string | number | Date, timeZone: string) => {
-  const parts = timeFormat(timeZone).formatToParts(new Date(instant));
+  const parts = timeFormat("en-GB", timeZone).formatToParts(new Date(instant));
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return `${part("hour")}:${part("minute")}:${part("second")}`;
 };

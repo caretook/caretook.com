@@ -20,11 +20,15 @@ const photo = () => new Blob(["made-up"], { type: "image/jpeg" });
 const reader = () => {
   const asked: {
     known?: string;
+    seen?: string | null;
     kinds?: readonly string[];
     answer(said: DisplayRead): void;
     fail(): void;
   }[] = [];
-  const read = (_picture: Blob, options: { known?: string; kinds?: readonly string[] } = {}) =>
+  const read = (
+    _picture: Blob,
+    options: { known?: string; seen?: string | null; kinds?: readonly string[] } = {},
+  ) =>
     new Promise<DisplayRead>((answer, fail) =>
       asked.push({ ...options, answer, fail: () => fail(new Error("x")) }),
     );
@@ -118,6 +122,16 @@ describe("the photos of devices taken one after another", () => {
     asked[2]!.fail();
     await settled();
     expect(queue.items()[1]).toMatchObject({ state: "missed", why: "failed", kind: "oximeter" });
+  });
+
+  it("tells the reader the device the words round the screen named, and tells it nothing where none did", () => {
+    const { asked, read } = reader();
+    const queue = displayQueue({ read });
+    queue.add(photo(), undefined, "cuff");
+    queue.add(photo(), undefined, null);
+    expect(asked[0]).toMatchObject({ seen: "cuff" });
+    expect(asked[0]).not.toHaveProperty("known");
+    expect(asked[1]).not.toHaveProperty("seen");
   });
 
   it("lets a photo go when it is removed, and all of them when cleared: a late answer finds nothing", async () => {

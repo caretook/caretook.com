@@ -2,6 +2,7 @@ import type { InvitesAction } from "./route";
 import type { InviteState } from "@caretook/data/schema";
 import type { rpc } from "~/lib/core/rpc";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { auth } from "@caretook/data/i18n";
 import { Mail } from "lucide-react";
 import { useFetcher } from "react-router";
@@ -51,7 +52,7 @@ export function AppInviteRow({
   const resending = resend.state !== "idle";
   const result = resending ? undefined : resend.data;
   const date = (iso: string) =>
-    new Date(iso).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
+    dateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
   const sent = invite.senderName
     ? t("appInvites.sentBy", { date: date(invite.createdAt), name: invite.senderName })
     : t("appInvites.sentOn", { date: date(invite.createdAt) });

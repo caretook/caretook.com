@@ -7,6 +7,7 @@ import {
   type DisplayField,
   displayKind,
   kindAnswersAgree,
+  thirdListOwed,
   displayReadings,
   nameAnswer,
   nameDisplay,
@@ -132,6 +133,9 @@ describe("one answer's numbers", () => {
     expect(nameAnswer("scale", "?\n172.4 lb").values).toEqual({ weight: 172.4 });
     // Beside one number read whole, an unread line is another number: the one read stands.
     expect(nameAnswer("thermometer", "98.6\n?").values).toEqual({ temperature: 98.6 });
+    // Under one lone digit it may be the rest of a number a digit a line: nothing is named (B-3845).
+    expect(nameAnswer("scale", "9\n?").values).toEqual({});
+    expect(nameAnswer("scale", "72\n?").values).toEqual({ weight: 72 });
     // Above it, the unread line may be the number's own head: nothing is named.
     expect(nameAnswer("scale", "?\n72.4").values).toEqual({});
     // A unit beside an unread number is not the neighbour's.
@@ -196,6 +200,43 @@ describe("the three answers together", () => {
   });
 });
 
+describe("a cuff's screen that shows more than one reading", () => {
+  it("marks every number named when an answer lists more than three numbers, or more than nine digits", () => {
+    // A fourth number: an older reading's row beside this one.
+    const beside = "120\n80\n72\n118";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: ["systolic", "diastolic", "heartRate"],
+    });
+    // Two readings side by side, a digit a line: more digits than a cuff holds.
+    const two = "1\n2\n0\n8\n0\n7\n2\n1\n1\n8\n7\n9";
+    const named = nameDisplay("cuff", [two, two]);
+    for (const field of Object.keys(named.values)) expect(named.look).toContain(field);
+    // One answer of three that lists too much is enough.
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72", beside]).look).toEqual([
+      "systolic",
+      "diastolic",
+      "heartRate",
+    ]);
+  });
+
+  it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72"]).look).toEqual([]);
+    const digits = "1\n2\n0\n8\n0\n7\n2";
+    expect(nameDisplay("cuff", [digits, digits])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
+    expect(nameDisplay("oximeter", ["97\n64\n12\n30", "97\n64\n12\n30"]).look).not.toContain("spo2");
+    // A clock, a date and a memory's row beside one reading are no second reading.
+    const clock = "120\n80\n72\n12:30\n11/24\nM 14";
+    expect(nameDisplay("cuff", [clock, clock])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
+  });
+});
+
 describe("the kind", () => {
   it("takes two answers that agree", () => {
     expect(displayKind(["cuff", "cuff"])).toBe("cuff");
@@ -204,10 +245,26 @@ describe("the kind", () => {
     expect(displayKind(["cuff", null, "cuff"])).toBe("cuff");
   });
 
+  it("takes the one answer where only one was asked", () => {
+    expect(displayKind(["cuff"])).toBe("cuff");
+    expect(displayKind([" Scale\n"])).toBe("scale");
+    expect(displayKind(["other"])).toBeNull();
+    expect(displayKind([null])).toBeNull();
+  });
+
+  it("owes a third list only when the first two name different things, and always for a scale", () => {
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n72"])).toBe(false);
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n77"])).toBe(true);
+    expect(thirdListOwed("cuff", ["120\n80\n72", null])).toBe(true);
+    expect(thirdListOwed("thermometer", ["98.6 F", "98.6 F"])).toBe(false);
+    expect(thirdListOwed("thermometer", ["98.6", "36.6"])).toBe(true);
+    expect(thirdListOwed("oximeter", ["97\n64", "97\n64"])).toBe(false);
+    expect(thirdListOwed("scale", ["70.5 kg", "70.5 kg"])).toBe(true);
+  });
+
   it("takes none when they differ, or name another thing", () => {
     expect(displayKind(["cuff", "oximeter"])).toBeNull();
     expect(displayKind(["cuff", "oximeter", "cuff"])).toBeNull();
-    expect(displayKind(["cuff"])).toBeNull();
     expect(displayKind(["cuff", null])).toBeNull();
     expect(displayKind(["glucose meter", "glucose meter"])).toBeNull();
     expect(displayKind(["other", "other"])).toBeNull();

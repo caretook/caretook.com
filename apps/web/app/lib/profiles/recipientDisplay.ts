@@ -1,6 +1,6 @@
 import type { CodeStatus } from "@caretook/data/schema";
 
-import { dayInZone } from "@caretook/data/domain";
+import { dateTimeFormat, dayInZone } from "@caretook/data/domain";
 import { labelWords, profile, type Words } from "@caretook/data/i18n";
 import { localeFor } from "../i18n/locale";
 import { activeLanguage } from "../i18n/text";
@@ -56,7 +56,7 @@ export const ageText = (
 export const birthdayText = (value: string, locale?: string, language = activeLanguage()) => {
   const date = new Date(`${value}T00:00:00Z`);
   if (!DATE.test(value) || Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(locale ?? localeFor(language), { timeZone: "UTC", dateStyle: "long" });
+  return dateTimeFormat(locale ?? localeFor(language), { timeZone: "UTC", dateStyle: "long" }).format(date);
 };
 
 const isCodeStatus = (value: string): value is CodeStatus => Object.hasOwn(codeStatus, value);

@@ -27,11 +27,10 @@ const thumb = () =>
   found(() =>
     document.querySelector<HTMLImageElement>(`[data-document="${DNR.id}"] img[data-document-preview]`),
   );
-const offline = {
-  "documents.links": () => {
-    throw new TypeError("Failed to fetch (offline)");
-  },
+const unreachable = () => {
+  throw new TypeError("Failed to fetch (offline)");
 };
+const offline = { "documents.links": unreachable, "documents.previewLinks": unreachable };
 
 /**
  * Keep `seed` on the device for the test user as the keeper does: the sealed

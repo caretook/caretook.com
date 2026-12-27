@@ -1,5 +1,5 @@
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
-import { dayLabel } from "@caretook/data/domain";
+import { dateTimeFormat, dayLabel } from "@caretook/data/domain";
 import { events } from "@caretook/data/i18n";
 import { dayWords } from "../core/format";
 import { localeFor } from "../i18n/locale";
@@ -42,7 +42,7 @@ export const cancelledByLine = (
   const shown = locale ?? localeFor(language);
   // A machine read: the device's zone, whatever the locale.
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const time = new Intl.DateTimeFormat(shown, { hour: "numeric", minute: "2-digit", timeZone: zone }).format(
+  const time = dateTimeFormat(shown, { hour: "numeric", minute: "2-digit", timeZone: zone }).format(
     new Date(cancelledAt),
   );
   const day = dayLabel(cancelledAt, zone, now, shown, dayWords(language));

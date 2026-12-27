@@ -33,12 +33,18 @@ vi.mock("@powersync/capacitor", async () => ({
 const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
   reads: [] as ((said: DisplayRead) => void)[],
+  seen: [] as unknown[],
+  /** Why this phone reads no device, where it says. */
+  missing: null as "unsupported" | "notReady" | null,
 }));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayKinds: () => phone.kinds,
-  useDisplayMissing: () => null,
-  readDisplay: () => new Promise<DisplayRead>((answer) => phone.reads.push(answer)),
+  useDisplayMissing: () => phone.missing,
+  readDisplay: (_picture: Blob, options?: { seen?: unknown }) => {
+    phone.seen.push(options?.seen);
+    return new Promise<DisplayRead>((answer) => phone.reads.push(answer));
+  },
 }));
 
 const BOTH: readonly DisplayKind[] = ["cuff", "oximeter"];
@@ -110,6 +116,8 @@ beforeEach(() => {
   dropWaitingScans();
   dropDisplaysAside();
   phone.reads = [];
+  phone.seen = [];
+  phone.missing = null;
 });
 
 test("a device's photo on Jot's scanner is a row there and, the scanner closed, in Jot's list; its tap opens the check and one Save saves it", async () => {
@@ -204,8 +212,26 @@ test("a device and a list wait in one list in the order scanned; Check all walks
   await expect.poll(lines).toEqual(["medicationList"]);
 });
 
+test("a phone that reads no device says why in the opening screen, last of the kinds, and still reads the rest (B-3725)", async () => {
+  phone.missing = "unsupported";
+  await open([]);
+  const tiles = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-scan-guide-kind]")].map(
+      (one) => `${one.dataset.scanGuideKind}${one.dataset.notOnPhone ? `:${one.dataset.notOnPhone}` : ""}`,
+    );
+  // Under what the camera does take: nobody meets first the one thing it can't.
+  await expect.poll(() => tiles().at(-1)).toBe("device:unsupported");
+  expect(tiles().slice(0, -1)).not.toContain("device");
+  expect(tiles().length).toBeGreaterThan(1);
+  // It only tells: the camera runs on for a label, a list or a report.
+  expect(document.querySelector("[data-scan-guide] button")).toBeNull();
+  expect(capture.running).toBe(true);
+});
+
 test("a phone that reads no device: a photo with no words is said to have none, and nothing is taken", async () => {
   await open([]);
+  // Where saying why helps no one (the website, Android, a switch off), no device is named at all.
+  expect(document.querySelector('[data-scan-guide-kind="device"]')).toBeNull();
   await wordless();
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);
@@ -226,10 +252,10 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
 test("a cuff's words in view say a device at once, and 20 taps of the shutter are 20 photos with the camera live (B-4036, B-4037)", async () => {
   await open(BOTH);
   await expect.poll(() => capture.running).toBe(true);
-  // From the first moment the line under the picture says what a device takes.
+  // From the first moment the opening screen says what a device takes (B-4045).
   await expect
-    .element(page.getByText("For a device, a list or a report, take a photo.", { exact: false }))
-    .toBeVisible();
+    .poll(() => document.querySelector('[data-scan-guide-kind="device"]')?.textContent)
+    .toContain("Take a photo.");
   capture.show({ lines: CUFF.map((text) => ({ text })) });
   await expect.element(page.getByText("This looks like a device. Take a photo.")).toBeVisible();
   await expect
@@ -248,6 +274,12 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
   expect(phone.reads).toHaveLength(20);
+  // The words in view named a cuff: the reader is told, and need not ask the model which device it is.
+  expect(new Set(phone.seen)).toEqual(new Set(["cuff"]));
+  // A photo chosen while those words are in view is not what the camera sees: it is given no kind of theirs.
+  await wordless();
+  await expect.poll(() => phone.reads.length).toBe(21);
+  expect(phone.seen.at(-1) ?? null).toBeNull();
 });
 
 test("a printed list that names a pressure and a pulse is a page in view, never a device by those words", async () => {

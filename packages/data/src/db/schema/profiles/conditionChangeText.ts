@@ -1,5 +1,6 @@
 import type { ConditionChangeDetails, ConditionSummary, ConditionTrackedField } from "./conditionChange";
 
+import { dateTimeFormat } from "../../../domain/core/dateFormat";
 import { conditionText } from "../../../i18n/en/conditionText";
 import { conditionField } from "../../../i18n/en/labels/conditions";
 import { labelWords } from "../../../i18n/labelWords";
@@ -10,7 +11,7 @@ import { ENGLISH, type Words } from "../../../i18n/words";
 // startup loads.
 
 const monthName = (month: number, { locale = "en" }: Words) =>
-  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, month - 1, 1));
+  dateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, month - 1, 1));
 
 /** "2015", "March 2021", or null (as the profile says it). */
 export const conditionSinceWords = (

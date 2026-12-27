@@ -21,3 +21,18 @@ export const dateTimeFormat = (
   }
   return format;
 };
+
+/**
+ * `dateTimeFormat` for options that never change, for a place that formats many dates: made
+ * once with them, asked with a locale and a zone (the device's without one). It finds its
+ * formatter by those two alone, where `dateTimeFormat` reads every option on each call.
+ */
+export const dateTimeFormatOf = (options: Omit<Intl.DateTimeFormatOptions, "timeZone">) => {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return (locale: string | undefined, timeZone?: string): Intl.DateTimeFormat => {
+    const key = `${locale}|${timeZone}`;
+    let format = made.get(key);
+    if (!format) made.set(key, (format = dateTimeFormat(locale, { ...options, timeZone })));
+    return format;
+  };
+};

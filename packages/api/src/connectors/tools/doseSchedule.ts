@@ -16,7 +16,7 @@ import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { asMember, loadGroup } from "./shared";
 import { doseIds } from "./textIds";
-import { dayInZone } from "@caretook/data/domain";
+import { dateTimeFormat, dayInZone } from "@caretook/data/domain";
 
 /** `dose_schedule` reads this many days by default, and at most MAX. */
 export const DOSE_SCHEDULE_DEFAULT_DAYS = 7;
@@ -46,7 +46,7 @@ const hoursText = (hours: number) => `${hours} hour${hours === 1 ? "" : "s"}`;
 
 /** "Friday", for a "YYYY-MM-DD" day. */
 const weekdayOf = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  dateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 /**
  * The medication plan from today on, from the due-dose core's slots
