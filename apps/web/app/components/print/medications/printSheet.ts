@@ -65,7 +65,7 @@ export type PrintCurrentRow = {
   form: string | null;
   dose: string | null;
   directions: string | null;
-  /** "Morning and Evening", "Morning (1000 mg) and 14:00", "As needed, up to 4 a day". */
+  /** "Morning and Evening", "Morning (1000 mg) and 14:00", "As needed, up to 4 in 24 hours". */
   schedule: string;
   reason: string | null;
   prescriber: string | null;

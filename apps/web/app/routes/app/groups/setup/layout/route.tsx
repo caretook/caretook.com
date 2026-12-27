@@ -8,13 +8,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import {
-  inInstalledApp,
   nextSetupStep,
   setsUpGroup,
   setupOpenedHere,
   setupStepAt,
   setupStepDone,
 } from "~/lib/app-shell/groupSetup";
+import { inInstalledApp } from "~/lib/app-shell/installWatch";
 import { cachedSettings, saveSettings } from "~/lib/app-shell/me";
 import { sessionContext } from "~/lib/auth/session";
 import { SetupProgress } from "./SetupProgress";

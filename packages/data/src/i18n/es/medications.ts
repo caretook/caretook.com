@@ -150,7 +150,7 @@ export default {
       everyDay: "Todos los días.",
       everyDayZone: "Todos los días. {{note}}.",
       usualDose: "Dosis habitual",
-      most: "Máximo al día",
+      most: "Máximo en 24 horas",
       limitsHelp: "Registrar fuera de estos límites muestra una advertencia, pero nunca lo impide.",
       least: "Mínimo de horas entre dosis",
       hours: "Horas entre dosis",

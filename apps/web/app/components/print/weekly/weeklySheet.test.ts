@@ -444,7 +444,7 @@ describe("as-needed rows", () => {
         title: "Acetaminophen 500 mg",
         form: null,
         amount: "2 tablets",
-        limit: "Up to 4 a day",
+        limit: "Up to 4 in 24 hours",
         lines: AS_NEEDED_LINES,
       },
       {
@@ -473,10 +473,10 @@ describe("as-needed limits", () => {
     sheet([med({ name: "Pain", schedule })]).asNeeded[0]?.limit;
 
   it("read as the count, the gap, both or nothing", () => {
-    expect(limit({ type: "asNeeded", maxPerDay: 4 })).toBe("Up to 4 a day");
+    expect(limit({ type: "asNeeded", maxPerDay: 4 })).toBe("Up to 4 in 24 hours");
     expect(limit({ type: "asNeeded", minMinutes: 240 })).toBe("At least 4 hours apart");
     expect(limit({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toBe(
-      "Up to 4 a day, at least 4 hours apart",
+      "Up to 4 in 24 hours, at least 4 hours apart",
     );
     expect(limit({ type: "asNeeded" })).toBeNull();
   });

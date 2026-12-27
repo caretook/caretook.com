@@ -74,7 +74,7 @@ export default {
     asNeeded: {
       title: "Dosis según sea necesario",
       purpose:
-        "Un registro de cada dosis según sea necesario y de si ayudó, debajo del intervalo y el límite diario de cada medicamento.",
+        "Un registro de cada dosis según sea necesario y de si ayudó, debajo del intervalo y el límite en 24 horas de cada medicamento.",
       marks:
         "Escribe una fila por cada dosis según sea necesario que se dio: la fecha y la hora, el medicamento, la dosis, el motivo y tus iniciales. Después, marca si ayudó.",
       none: "No hay medicamentos según sea necesario",
