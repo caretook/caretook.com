@@ -557,11 +557,9 @@ const bySlotTime = (a: DoseSlot, b: DoseSlot) =>
 
 const msOf = (iso: string) => new Date(iso).getTime();
 
-/** An unanswered slot a stop was set back over; an interval's open one stays, as its chain goes on from it. */
+/** A missed slot a stop was set back over; one still open stays, as its dose may still be owed. */
 const isLeftOut = (slot: DoseSlot, isDropped: (m: DueMedication, ms: number) => boolean) =>
-  !slot.dose &&
-  (slot.medication.schedule.type !== "interval" || slot.state === "missed") &&
-  isDropped(slot.medication, msOf(slot.at));
+  slot.state === "missed" && isDropped(slot.medication, msOf(slot.at));
 
 /**
  * Of an interval medication's slots (one rule's instances), the one a dose at

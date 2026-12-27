@@ -2875,6 +2875,15 @@ describe("a stop set back to an earlier day, then a restart", () => {
     ]);
   });
 
+  it("today's dose not given yet is still owed after it", () => {
+    const m = med({ id: "a", schedule: { type: "scheduled", slots: [{ time: "08:00" }] } });
+    const changes = stopAndRestart("2026-11-18", "2026-11-19T09:05:00Z", "2026-11-19T09:06:00Z");
+    const due = read(m, [], changes, "2026-11-19T09:10:00Z");
+    expect(shown(due)).toEqual(["19T08:00 overdue"]);
+    // Yesterday's isn't missed: it was stopped as of then.
+    expect(due.missed).toEqual([]);
+  });
+
   it("a day before an earlier restart stays as it was taken", () => {
     const m = med({ id: "a", schedule: { type: "scheduled", slots: [{ time: "08:00" }] } });
     const range = doseSlotsBetween({

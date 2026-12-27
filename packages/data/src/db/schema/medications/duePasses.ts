@@ -806,9 +806,17 @@ export function givenAllByName(
   const dueNow = pass.state === "due" || pass.state === "overdue";
   if (!pass.passId || dueNow) {
     const open = pass.open.filter((s) => isOfItsDay(s, input.now, input));
-    // Today's 00:00 still open near midnight: by name, its dose answers the next one, and only once.
+    // Today's 00:00 still open near midnight: its dose answers the next one, and only once.
     const isTodays = pass.open.some((s) => s.day === dayInZone(input.now, input.timeZone));
-    if (open.length || !pass.passId || !isTodays) return givenAllWrites({ ...pass, open }, input.now);
+    if (open.length || !isTodays) return givenAllWrites({ ...pass, open }, input.now);
+    if (!pass.passId) {
+      const next = dueDoses(input).matched.filter((s) => !s.dose && isOfItsDay(s, input.now, input));
+      const isNext = (s: DoseSlot) =>
+        next.some(
+          (o) => o.medication.id === s.medication.id && !o.passId && o.time === s.time && o.day > s.day,
+        );
+      return givenAllWrites({ ...pass, open: pass.open.filter(isNext) }, input.now);
+    }
   }
   return givenByName(input, passes, pass.passId).writes;
 }

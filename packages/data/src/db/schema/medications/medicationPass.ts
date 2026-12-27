@@ -314,7 +314,9 @@ export const withOwnTime = (
   const each = [passSlot, own].flatMap((slot) => (slot && slotAmount({ dose }, slot)) || []);
   // One already part of the other (two Med times deleted at one time) isn't added again.
   const partsOf = (amount: string) => amount.toLowerCase().split(" + ");
-  const isPartOf = (a: string, b: string) => partsOf(a).every((part) => partsOf(b).includes(part));
+  const countIn = (parts: string[], part: string) => parts.filter((p) => p === part).length;
+  const isPartOf = (a: string, b: string) =>
+    partsOf(a).every((part, _, parts) => countIn(parts, part) <= countIn(partsOf(b), part));
   const [first, second] = each;
   const joined =
     !first || !second

@@ -1465,4 +1465,16 @@ describe("a Med time given after midnight or late in the evening", () => {
     expect(first.doses).toHaveLength(1);
     expect(pressed(now, { time: "00:00", doses: first.doses }).doses).toEqual([]);
   });
+
+  it("a 00:00 time of its own still open at 23:50 is given, once", () => {
+    const input = {
+      ...inputAt("2026-11-19T23:50:00Z", { time: "20:00" }),
+      medications: [med("a", inPasses({ time: "00:00" }))],
+    };
+    const card = duePasses(dueDoses(input), []).find((p) => p.open.length)!;
+    const writes = givenAllByName(input, [], card);
+    expect(writes).toHaveLength(1);
+    const doses = [dose("a", writes[0]!.occurredAt, { scheduledFor: "00:00" })];
+    expect(givenAllByName({ ...input, doses }, [], card)).toEqual([]);
+  });
 });

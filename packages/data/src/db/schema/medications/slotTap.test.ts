@@ -95,6 +95,27 @@ describe("slotTap at 00:45 on tonight's 20:00 card", () => {
     expect(tap(own)).toMatchObject({ dose: { passLogId: null } });
   });
 
+  it("last night's under a stop set back over it is still logged, in its round", () => {
+    const changes = [
+      {
+        id: "stop",
+        occurredAt: at("00:30").toISOString(),
+        details: { medicationId: "a", change: "stopped", stoppedOn: EVE },
+      },
+      {
+        id: "restart",
+        occurredAt: at("00:31").toISOString(),
+        details: { medicationId: "a", change: "resumed" },
+      },
+    ];
+    const input = inputAt(now, [], { changes });
+    expect(tap(input)).toMatchObject({
+      type: "log",
+      dose: { passLogId: passRoundId(`pass:${EVENING}`, EVE) },
+      other: { day: EVE },
+    });
+  });
+
   it("Given after a skip replaces it; Skipped after Given writes nothing", () => {
     const skipped = inputAt(now, [dose(at("20:10", EVE), { status: "skipped", scheduledFor: "20:00" })]);
     const given = after(skipped, tap(skipped));
