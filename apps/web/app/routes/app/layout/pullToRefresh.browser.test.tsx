@@ -314,4 +314,17 @@ describe("pull to refresh in the installed app", () => {
     drag(pullTarget(), 300);
     await expect.poll(() => reload.mock.calls.length).toBe(1);
   });
+
+  test("a home-screen app only Safari's own word tells of pulls to refresh too", async () => {
+    displayMode(false);
+    Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+    restores.push(() => Reflect.deleteProperty(navigator, "standalone"));
+    const reload = stubReload();
+    const added = vi.spyOn(window, "addEventListener");
+    restores.push(() => added.mockRestore());
+    await show();
+    await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
+    drag(pullTarget(), 300);
+    await expect.poll(() => reload.mock.calls.length).toBe(1);
+  });
 });

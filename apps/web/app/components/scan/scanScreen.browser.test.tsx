@@ -696,12 +696,15 @@ describe("a photo or a PDF", () => {
       },
       weigh: () => 10,
     };
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     const { onDone } = await open("ios", TARGET, [failing]);
     capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
     pick(pdf());
     // Something is said, whatever its words: without it the screen would stay at "reading".
     await expect.poll(alert).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+    expect(warned.mock.calls.flat().join(" ")).toContain("a made-up fault in the rules");
   });
   test("Done on a file's record says so when another reading of it fails, and hands nothing over", async () => {
     const failing: ScreenReader<"label" | "rows"> = {
@@ -715,6 +718,8 @@ describe("a photo or a PDF", () => {
       // Weighed under the label, so the label's record shows first and Done reads every match.
       weigh: () => 1,
     };
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
     const { onDone } = await open("ios", TARGET, [labelReader(), failing]);
     capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
     pick(await photo());
@@ -722,6 +727,8 @@ describe("a photo or a PDF", () => {
     await button("Done").click();
     await expect.poll(alert).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+    // The screen says the same of a bad file: the log has the fault.
+    expect(warned.mock.calls.flat().join(" ")).toContain("a made-up fault in the rules");
   });
 });
 

@@ -1886,11 +1886,13 @@ const hasPlacesBeside = (lines: ScanText["lines"]) => {
     const start = startOf(text);
     return !!start && !isPlaceKind(start.kind);
   };
+  /** Three cells are a table's row only where the third says what they do; four, by a number as well. */
   const isRow = (cells: readonly string[]) =>
-    cells.length > 3 &&
+    cells.length > 2 &&
     cells.filter(isPerson).length === 1 &&
     cells.filter((text) => placeOf(text)).length === 1 &&
-    cells.some((text) => DIGITS_ALONE.test(text) && phonesIn(text).length > 0);
+    (cells.some((text) => isSpecialty(text) && !placeOf(text) && !isPerson(text)) ||
+      (cells.length > 3 && cells.some((text) => DIGITS_ALONE.test(text) && phonesIn(text).length > 0)));
   const level = ({ box }: (typeof lines)[number]) =>
     lines.filter(({ box: at }) => at && box && Math.abs(at.y - box.y) < box.height).map(({ text }) => text);
   const rows = lines.map((line) =>
@@ -2180,17 +2182,20 @@ function byColumn(printed: readonly PageRow[]): PageRow[] {
 }
 
 function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
-  const lettered = (row: PageRow) => {
+  const lettered = (row: PageRow, header: Header | null) => {
     const [first, next] = row.cells.filter((cell) => /\p{L}/u.test(cell.text));
-    // ("Cardiologist | Mira Lark, MD | 555-0100": what they do stands in the first column.)
-    if (!first || !next || row.cells.length < 3 || !(isSpecialty(first.text) || isTitle(first.text)))
-      return first;
+    // ("Cardiologist | Mira Lark, MD | 555-0100": what they do stands in the first column, by its words or its heading.)
+    const saysJob = (cell: PageRow["cells"][number]) =>
+      isSpecialty(cell.text) ||
+      isTitle(cell.text) ||
+      (!!header && columnAt(row.places[row.cells.indexOf(cell)]!, header) === "specialty");
+    if (!first || !next || row.cells.length < 3 || !saysJob(first)) return first;
     const isOne = startOf(first.text) && !placeOf(first.text);
     return !isOne && startOf(next.text, true) ? next : first;
   };
   /** What a row opens, by its first cell and what stands beside it. */
   const opening = (row: PageRow, header: Header | null) => {
-    const first = lettered(row);
+    const first = lettered(row, header);
     if (!first) return null;
     const beside = row.cells.some((cell, i) => {
       if (cell === first) return false;
@@ -2360,7 +2365,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     card?: { over: readonly PageRow[] },
   ): (ScanRow<ContactField> & { alone: boolean; extra: string[]; held: boolean }) | null => {
     const top = entry[0]!;
-    const first = lettered(top)!;
+    const first = lettered(top, header)!;
     const start = opening(top, header)!;
     const person = !isPlaceKind(start.kind);
     const values: Reading<ContactField>["values"] = { name: start.name, kind: start.kind };

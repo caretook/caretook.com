@@ -564,7 +564,9 @@ export function useScan<Kind extends string>({
     if (!waiting) return;
     const mine = turn.current;
     // A reader that fails says so: the screen never stays at "reading" for a fault in the rules.
-    void readText(waiting.text, waiting.photo).catch(() => {
+    void readText(waiting.text, waiting.photo).catch((error: unknown) => {
+      // The screen says the same of a bad file: only this tells a fault in the rules from one.
+      console.warn("Scan: reading a file failed", errorKind(error));
       if (mine !== turn.current) return;
       setPhase("file");
       setFileNote({ kind: "unreadable" });
@@ -638,7 +640,11 @@ export function useScan<Kind extends string>({
     if (file.current) {
       const { text, matches, photo } = file.current;
       // A reader that fails says so, and the record read stays to try again: never left at "sorting".
-      const readings = await readingsOf({ text, photo }, matches).catch(() => null);
+      const readings = await readingsOf({ text, photo }, matches).catch((error: unknown) => {
+        // Said, as above: the screen can't tell it from a bad file.
+        console.warn("Scan: reading a file's record failed", errorKind(error));
+        return null;
+      });
       if (mine !== turn.current) return;
       if (!readings) {
         setPhase("file");

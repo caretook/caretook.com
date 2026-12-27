@@ -2276,6 +2276,41 @@ describe("a value that only looks sure", () => {
     ]);
   });
 
+  it("reads a table that starts with what they do and says where they work, with no number and no heading", () => {
+    const rows = [
+      "PCP\tMira Lark, MD\tMaple Example Clinic",
+      "Cardiologist\tPaul Vale, NP\tVale Heart Center",
+    ];
+    for (const lines of [rows, ["Role on team\tWho\tWhere", ...rows]])
+      expect(one(...lines)).toMatchObject([
+        {
+          values: { name: "Mira Lark, MD", specialty: "PCP", placeName: "Maple Example Clinic" },
+          doubt: null,
+        },
+        {
+          values: { name: "Paul Vale, NP", specialty: "Cardiologist", placeName: "Vale Heart Center" },
+          doubt: null,
+        },
+      ]);
+  });
+
+  it("loses no one beside a role no list has, where its column's heading says it is one", () => {
+    for (const name of ["Paul Vale, NP", "Paul Vale"])
+      expect(
+        one(
+          "Role\tName\tClinic\tPhone",
+          `PCP\tMira Lark, MD\tMaple Example Clinic\t${P}`,
+          `Heart doctor\t${name}\tVale Heart Center\t${C}`,
+        ),
+      ).toMatchObject([
+        { values: { name: "Mira Lark, MD", phone: P }, doubt: null },
+        {
+          values: { name, specialty: "Heart doctor", placeName: "Vale Heart Center", phone: C },
+          doubt: null,
+        },
+      ]);
+  });
+
   it.each([
     "Laser Dentistry",
     "Emergency Dental Service",
