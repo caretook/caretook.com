@@ -3673,6 +3673,15 @@ export function medicationPage(
       // "At bedtime:" heads what is under it, and so may "AT BEDTIME" where the medicine isn't printed in capitals.
       if (/:\s*$/.test(next.text)) return false;
       if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
+      // So may a page's last line head the next page's first medicine, where that one doesn't say when itself.
+      const below = rows[rows.indexOf(next) + 1];
+      if (below && pageOf(below) !== page) {
+        const first = entries.find((other) => "entry" in other && pageOf(other.entry[0]) === pageOf(below));
+        if (first && "entry" in first) {
+          const [top, ...rest] = first.entry;
+          if (!saysOften([afterStrength(top!.text), ...rest.map(({ text }) => text)].join(" "))) return false;
+        }
+      }
       under.push(next);
       return more.every(({ text }) => !holdsHow(text) && !/\d/.test(text));
     });

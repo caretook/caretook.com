@@ -250,6 +250,19 @@ describe("how often alone under a medicine that may say it itself", () => {
     expect(read(page).map(({ doubt }) => !doubt)).toEqual([true, true]);
   });
 
+  it("a page's last line goes to the medicine over it only where the next page's first says when itself", () => {
+    const pages = (...lines: string[][]) =>
+      target.readRows({
+        lines: lines.flatMap((on, page) => on.map((text) => ({ text, page }))),
+        barcodes: [],
+      });
+    const first = ["Losartan 50 mg", "Once daily", "Metformin 500 mg", "At bedtime"];
+    const sure = (rows: ReturnType<typeof pages>) => rows.filter(({ doubt }) => !doubt).length;
+    expect(sure(pages(first, ["Trazodone 50 mg", "Atorvastatin 20 mg"]))).toBe(0);
+    expect(sure(pages(first, ["Trazodone 50 mg", "Every evening"]))).toBe(3);
+    expect(sure(pages(first, ["Trazodone 50 mg - 1 tablet every evening"]))).toBe(3);
+  });
+
   it("each medicine's own line under it is its own, in two lists and with what it is for", () => {
     const rows = read([
       "Current medications",
