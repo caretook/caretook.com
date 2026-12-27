@@ -1,4 +1,5 @@
 import type { TurnedPaper } from "./papersTurned.fixture";
+import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
 import { paperListsOf } from "./paperLists.fixture";
@@ -14,7 +15,9 @@ import { level } from "./scanText";
 const LISTS = paperListsOf([...PAPER_DRUGS, ...TURNED_DRUGS]);
 
 const sureOf = ({ pages, head, foot }: Pick<TurnedPaper, "pages" | "head" | "foot">) =>
-  paperOf({ lines: level(paper(pages, head, foot)), barcodes: [] }, LISTS)
+  sureIn(paper(pages, head, foot));
+const sureIn = (lines: ScanLine[]) =>
+  paperOf({ lines: level(lines), barcodes: [] }, LISTS)
     .rows.filter(({ doubt }) => !doubt)
     .map(({ reading }) => {
       const { part, said, name, strength, amount, directions } = reading.values;
@@ -46,6 +49,53 @@ describe("the rows that open ticked", () => {
       ],
     });
     expect(sure.filter((row) => /Losartan|Glipizide/.test(row))).toEqual([]);
+  });
+});
+
+/** The same print as a phone may give it: a leaning page, cells centred under their heads, or a row as one line. */
+const asPhoto: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
+  tilted: (lines) =>
+    lines.map((line) => ({ ...line, box: { ...line.box!, y: line.box!.y + line.box!.x * Math.tan(0.03) } })),
+  "in centred cells": (lines) =>
+    lines.map((line) => {
+      const column = lines.filter(({ box, page }) => page === line.page && box!.x === line.box!.x);
+      const wide = Math.max(...column.map(({ box }) => box!.width));
+      const x = line.box!.x + (line.box!.x ? (wide - line.box!.width) / 2 : 0);
+      return { ...line, box: { ...line.box!, x } };
+    }),
+  "with each row as one line": (lines) => {
+    const rows: ScanLine[] = [];
+    for (const line of [...lines].sort(
+      (one, two) => (one.page ?? 0) - (two.page ?? 0) || one.box!.y - two.box!.y || one.box!.x - two.box!.x,
+    )) {
+      const over = rows.at(-1);
+      if (over && over.page === line.page && over.box!.y === line.box!.y)
+        rows[rows.length - 1] = {
+          ...over,
+          text: `${over.text} ${line.text}`,
+          box: { ...over.box!, width: line.box!.x + line.box!.width - over.box!.x },
+        };
+      else rows.push(line);
+    }
+    return rows;
+  },
+};
+
+/** Right as printed ("10 units given 12/18/2026 9:00 PM; blood sugar 212"), and held only where a table is over it. */
+const RIGHT_TOO = "7-10 ordered/verified: given · Insulin glargine · 10 units · 2026-12-18T21:00";
+
+describe("the same papers as photos", () => {
+  it.each(Object.keys(asPhoto))("tick nothing more %s", (shape) => {
+    // Another way to take it may be read; never another medicine, dose or moment.
+    const bare = (row: string) => row.split(" · ").slice(0, row.startsWith("given") ? undefined : -1);
+    const more = PAPERS_TURNED.flatMap((one) => {
+      const lines = asPhoto[shape]!(paper(one.pages, one.head, one.foot));
+      const right = one.sure.map(bare);
+      return sureIn(lines)
+        .filter((row) => !right.some((known) => bare(row).every((word) => known.includes(word))))
+        .map((row) => `${one.id}: ${row}`);
+    });
+    expect(more.filter((row) => row !== RIGHT_TOO)).toEqual([]);
   });
 });
 

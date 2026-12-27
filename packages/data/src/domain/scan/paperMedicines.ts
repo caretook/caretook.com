@@ -706,6 +706,21 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
     .filter((row) => !isColumnWord(row));
 }
 
+/**
+ * Whether a table's line of a row with no way to take it holds a number that is in none of its values: a count
+ * under no column ("carvedilol 6.25 mg   1   1"), so how to take it is there and wasn't read.
+ */
+const leavesNumbers = (row: ScanRow<PaperField>, tables: readonly string[]) => {
+  const { nameRead, name, strength, was, directions } = row.reading.values;
+  if (directions) return false;
+  const own = flat(row.source.split("\n")[0]!).split(" ").slice(0, 2).join(" ");
+  const known: readonly string[] = [nameRead, name, strength, was].join(" ").match(/\d[\d.,]*/g) ?? [];
+  return tables.some(
+    (line) =>
+      line.startsWith(own) && (line.match(/\d[\d.,]*/g) ?? []).some((number) => !known.includes(number)),
+  );
+};
+
 /** A day as "12/20", and no part of a tablet ("1/2"). */
 const SOME_DAY = /\b(?!(?:1\/[234]|2\/3|3\/4)\b)\d{1,2}\/\d{1,2}\b/;
 /**
@@ -727,6 +742,10 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
       }));
     });
   const headings = all.map(({ heading }) => heading).filter(Boolean);
+  const tables = all
+    .filter((part) => part.kind !== "given")
+    .flatMap((part) => rowsOf(part.text).filter(({ cells }) => cells.length > 1))
+    .map(({ cells }) => flat(cells.map(({ text }) => text).join(" ")));
   // "Do not take these until we call you": which ones it means, nobody can tell.
   const stopsAny = notes.some(
     ({ text, names }) =>
@@ -746,6 +765,7 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     const says = part.said && saysToTake(part.heading) ? 2 : saysHome(part.heading);
     if (!own && (!says || (says === 1 && fromNow && !part.said))) return true;
     if (stopsAny) return true;
+    if (leavesNumbers(row, tables)) return true;
     // "At 2:00 PM and 8:00 PM" may be today's clock and no way to take it from now on.
     const { directions } = row.reading.values;
     // Nor is a day of the calendar: a column of the next dose, read as one of the hours to take it.
@@ -1477,6 +1497,8 @@ export function givenMedicines(
     const elsewhere = saysNotThere(part.heading);
     let columns: PageColumn<GivenKind>[] | null = null;
     let last = null as GivenRecord | null;
+    /** A table's head read as one line, with another time beside the giving's ("Dose Ordered Given"). */
+    let mixed = false;
     const lines = part.text.lines.filter((line) => line.text.trim());
     const rows: PageRow[] = pageRows({ lines });
     for (const printedRow of rows) {
@@ -1534,6 +1556,9 @@ export function givenMedicines(
         const givenColumn = columns.some(({ head }) => GIVEN_HEAD.test(foldHead(head)));
         if (elsewhere || !(said || givenColumn || cells.some(({ text }) => wasGiven(text))))
           record.loose = true;
+        // Two columns read as one ("Ordered Given"): which moment is whose, nobody can tell.
+        if (columns.some(({ head }) => GIVEN_HEAD.test(foldHead(head)) && OTHER_TIME.test(foldHead(head))))
+          record.loose = true;
         const plainly = cells.every(
           ({ text, at }) =>
             !text ||
@@ -1588,6 +1613,7 @@ export function givenMedicines(
         last = null;
         continue;
       }
+      if (!/\d/.test(text) && GAVE_HEAD.test(foldHead(text)) && OTHER_TIME.test(foldHead(text))) mixed = true;
       // Sentences among the lines: the time of one is never the next one's medicine's (`givenInSentences`).
       if (isProse(text) || (part.orders && !wasGiven(text))) {
         last = null;
@@ -1604,7 +1630,7 @@ export function givenMedicines(
       }
       last = record;
       if (open) record.loose = true;
-      if (elsewhere || !(said || wasGiven(text))) record.loose = true;
+      if (elsewhere || mixed || !(said || wasGiven(text))) record.loose = true;
       const dose = withoutLater(text);
       if (!onlyGiven(dose, `${record.nameRead.split(/\s\d/)[0]} ${record.name ?? ""}`)) record.loose = true;
       record.source.push(text);
@@ -1707,6 +1733,10 @@ const withoutMark = (row: PageRow): PageRow => {
 
 /** A column of when a dose was given, and words that say one was: not one to be given, or not given. */
 const GIVEN_HEAD = /\b(?:given|administered|administrad[oa]|aplicad[oa])\b/;
+const GAVE_HEAD = /\b(?:given|admin\w*|last|aplicad[oa]|ultima)\b/;
+/** … and of another moment beside it. */
+const OTHER_TIME =
+  /\b(?:order(?:ed)?|scheduled?|due|next|documented|charted|verified|stop(?:ped)?|ordenad[oa]|proxim[oa])\b/;
 const wasGiven = (text: string) => {
   const folded = foldHead(text).replace(
     /\b(?:be|been ordered|ser|para) (?:given|administered|administrad[oa])\b/g,
