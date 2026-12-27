@@ -3691,7 +3691,7 @@ export function medicationPage(
       const starting = entries.flatMap((other) => ("entry" in other ? [other.entry] : []));
       const later = starting.filter(([top]) => rows.indexOf(top!) > at);
       const [first] = later;
-      if (first && pageOf(first[0]!) !== page) {
+      if (first && pageOf(first[0]) !== page) {
         const [top, ...rest] = first;
         if (!saysOften([afterStrength(top!.text), ...rest.map(({ text }) => text)].join(" "))) return false;
       }
