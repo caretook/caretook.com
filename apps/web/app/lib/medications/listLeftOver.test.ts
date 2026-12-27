@@ -271,6 +271,16 @@ describe("how often alone under a medicine that may say it itself", () => {
     expect(sure(pages(first, ["Trazodone 50 mg", "Atorvastatin 20 mg"]))).toBe(0);
     expect(sure(pages(first, ["Trazodone 50 mg", "Every evening"]))).toBe(3);
     expect(sure(pages(first, ["Trazodone 50 mg - 1 tablet every evening"]))).toBe(3);
+    // The page's own foot is no line between them.
+    for (const foot of [
+      "Page 1 of 2",
+      "Page 1",
+      "Printed by Sam Sample 12/20/2026",
+      "Not for another person",
+    ]) {
+      expect(sure(pages([...first, foot], ["Trazodone 50 mg", "Atorvastatin 20 mg"]))).toBe(0);
+      expect(sure(pages([...first, foot], ["Trazodone 50 mg", "Every evening"]))).toBe(3);
+    }
   });
 
   it("each medicine's own line under it is its own, in two lists and with what it is for", () => {
@@ -476,4 +486,54 @@ describe("two known ways to say a dose that can't both be meant", () => {
       expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
     },
   );
+});
+
+describe("doses and days in every way they are written", () => {
+  const beside = (line: string) =>
+    read(["Losartan 50 mg - 1 tablet daily", line, "Atorvastatin 20 mg - 1 tablet daily"]).map(
+      ({ doubt }) => !doubt,
+    );
+
+  it.each([
+    // Two doses for one time, the first with "a" and any form there is.
+    "Testosterone 1.62% gel - Apply a pump daily, 2 pumps daily",
+    "Enoxaparin 40 mg - Inject a syringe at bedtime and 2 syringes at bedtime",
+    "Buprenorphine 8 mg - Take a film in the morning and 2 films in the morning",
+    "Buprenorphine 8 mg - Take a strip daily, 2 strips daily",
+    "Albuterol 2.5 mg - Inhale a neb at bedtime and 2 nebs at bedtime",
+    "Rivastigmine 4.6 mg - Apply a new patch daily, 2 patches daily",
+    "Metoprolol 25 mg - Take half a tablet daily, a whole tablet daily",
+    "Metoprolol 25 mg - Take half a tablet daily, an extra tablet daily",
+    "Amoxicillin 250 mg/5 mL - Take 5 mL (2 tablets) daily",
+    // Days that aren't as many as the words say, however the words are written.
+    "Methotrexate 2.5 mg - 1 tablet 1x/week Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet once/week on Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet 3 times/week, Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet 3 days/week Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every seven days on Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every three days on Monday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every 24 hours on Monday",
+    "Methotrexate 2.5 mg - 1 tablet every other week on Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet weekly, 2 times a week on Monday",
+  ])("%s waits", (line) => {
+    expect(beside(line)).toEqual([true, false, true]);
+  });
+
+  it.each([
+    "Methotrexate 2.5 mg - 1 tablet 2x/week Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet every seven days on Monday",
+    "Methotrexate 2.5 mg - 1 tablet every other week on Monday",
+    "Methotrexate 2.5 mg - 1 tablet three times a week on Monday, Wednesday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every Monday and every Thursday",
+    "Enoxaparin 40 mg - Inject a syringe daily",
+    "Enoxaparin 40 mg/0.4 mL - Inject 1 syringe (0.4 mL) daily",
+    "Amoxicillin 250 mg/5 mL - Take 5 mL (250 mg) daily",
+    "Metoprolol 25 mg - Tomar 0,25 tabletas al día",
+    "Metoprolol 25 mg - Tomar 1,5 tabletas al día",
+    "Amoxicillin 250 mg/5 mL - Give 5 mL twice daily with a syringe",
+    "Metformin 500 mg - Take a tablet in the morning and a tablet in the evening",
+    "Alendronate 70 mg - Take 1 tablet every Sunday with a full glass of water",
+  ])("%s ticks", (line) => {
+    expect(beside(line)).toEqual([true, true, true]);
+  });
 });

@@ -431,7 +431,7 @@ const NOT_TO_SHARE = (() => {
   const estos = "(?:(?:est[ao]s?|l[ao]s|sus?)\\s+)?(?:medicinas?|medicamentos?|pastillas?)";
   const otra = "otr[oa]s?\\s+(?:personas?|pacientes?)";
   return new RegExp(
-    `^\\W*(?:${never}\\s+(?:give|lend)\\s+${other}\\s+${them}|${never}\\s+(?:give|share|lend)\\s+(?:${them}\\s+)?(?:to|with)\\s+${other}|` +
+    `^\\W*(?:${never}\\s+(?:give|lend)\\s+${other}\\s+${them}|${never}\\s+(?:give|share|lend)\\s+(?:${them}\\s+)?(?:to|with)\\s+(?:${other}|others|anyone(?:\\s+else)?)|` +
       `not\\s+(?:meant\\s+)?for\\s+(?:use\\s+by\\s+)?${other}|not\\s+to\\s+be\\s+(?:used\\s+by|shared\\s+with|given\\s+to)\\s+${other}|` +
       `no\\s+(?:l[oa]s?\\s+)?(?:dé|dar|compart[aei]r?|prest[ae]r?)\\s+(?:${estos}\\s+)?(?:a|con)\\s+${otra})\\W*$`,
     "iu",
@@ -3686,7 +3686,8 @@ export function medicationPage(
       if (/[:–—-]\s*$/.test(next.text)) return false;
       if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
       // So may a page's last line head the next page's first medicine, where that one doesn't say when itself.
-      const below = rows[rows.indexOf(next) + 1];
+      // The page's own foot ("Page 1 of 2") is no line of it.
+      const below = rows.slice(rows.indexOf(next) + 1).find((row) => !pageNote(row.text));
       if (below && pageOf(below) !== page) {
         const first = entries.find((other) => "entry" in other && pageOf(other.entry[0]) === pageOf(below));
         if (first && "entry" in first) {

@@ -1,5 +1,5 @@
 import { foldSearchText } from "../search/search";
-import { BY_DAY, BY_OTHER, BY_WEEK, WEEKDAY_WORDS } from "./doseDays";
+import { BY_DAY, BY_OTHER, BY_WEEK, FORMS as FORM, WEEKDAY_WORDS } from "./doseDays";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { isReasonWord } from "./forWhom";
 
@@ -10,13 +10,6 @@ import { isReasonWord } from "./forWhom";
 const COUNT = "(?:\\d+(?:[.,]\\d+)?(?:[ -]\\d\\/\\d)?|\\d\\/\\d)";
 /** One amount, or from one to another: "1", "1 1/2", "4-6", "1 to 2", "one (1)". */
 const AMOUNT = `(?<![\\d.,/:#$-])${COUNT}(?:\\s*(?:-|to|or|a|o|y)\\s*${COUNT})?(?![\\d/:])`;
-const FORM =
-  "tab(?:let)?s?|cap(?:sule|let)?s?|pills?|softgels?|gummy|gummies|gels?|puffs?|inhalations?|sprays?|squirts?|pumps?|drops?|gtts?|" +
-  "patch(?:es)?|units?|iu|u|ml|mls|cc|oz|ounces?|cups?|mcg|ug|mg|g|gm|grams?|meq|teaspoon(?:ful)?s?|tsp|tablespoon(?:ful)?s?|tbsp|" +
-  "lozenges?|syringes?|scoops?|packets?|sachets?|vials?|ampules?|pens?|applications?|applicator(?:ful)?s?|cap(?:ful)s?|" +
-  "suppository|suppositories|doses?|pieces?|inch(?:es)?|cm|strips?|sticks?|films?|rings?|injections?|nebs?|nebules?|glass(?:es)?|" +
-  "tabletas?|capsulas?|pastillas?|comprimidos?|grageas?|gotas?|inhalacion(?:es)?|disparos?|parches?|unidad(?:es)?|" +
-  "cucharad(?:it)?as?|sobres?|supositorios?|ampollas?|dosis|vasos?|aplicacion(?:es)?";
 /** What may stand between a count and its form: "2 oral tablets", "1 small amount", "1 full glass". */
 const KIND = "oral|small|full|large|tall|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
 const SPAN =
@@ -84,9 +77,9 @@ const SHORT = new Set(
     "gum chewed swallowed whole crushed liquids plain cool tap large tall"
   ).split(" "),
 );
-const FORMS = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");
+const FORM_WORD = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");
 const isDoseWord = (word: string) =>
-  DIRECTIONS_WORDS.has(word) || SHORT.has(word) || FORMS.test(word) || isReasonWord(word);
+  DIRECTIONS_WORDS.has(word) || SHORT.has(word) || FORM_WORD.test(word) || isReasonWord(word);
 
 const NUMERAL = `(?:${COUNT}|one|two|three|four|five|six|un|una|dos|tres|cuatro|cinco|seis)`;
 /** Small words that set nothing apart: "in the morning in the evening" says two times with nothing to join them. */
@@ -146,17 +139,23 @@ const RANGE = new RegExp(
 );
 const TAKEN =
   /(\d+(?:\.\d+)?)\s*(?:tab(?:let)?s?|cap(?:sule)?s?|tabletas?|capsulas?|patch(?:es)?|parches?)(?![\p{L}])/gu;
-const disagrees = (said: string) =>
-  DISAGREE.some((one) => one.test(said)) ||
-  [...said.matchAll(EVERY)].some(
-    ([, from, to]) => !RESTS.has(+from!) || (to && (!RESTS.has(+to) || +to <= +from!)),
-  ) ||
-  [...said.matchAll(TIMES)].some(([, times]) => +times! > 6) ||
-  // From more to less, or far apart: "2-1 tablets", "1-20 tablets".
-  [...said.matchAll(RANGE)].some(
-    ([, from, to, what]) => what && (+to! <= +from! || (+from! >= 1 && +to! > 10 * +from!)),
-  ) ||
-  [...said.matchAll(TAKEN)].some(([, count]) => +count! > 10);
+/** "0,25 tabletas" is a quarter; "1,000 units" stays a thousand. */
+const DECIMAL_COMMA = /(?<![\d.,])(0(?=,\d+(?![\d.,]))|\d+(?=,\d{1,2}(?![\d.,]))),/g;
+const disagrees = (printed: string) => {
+  const said = printed.replace(DECIMAL_COMMA, "$1.");
+  return (
+    DISAGREE.some((one) => one.test(said)) ||
+    [...said.matchAll(EVERY)].some(
+      ([, from, to]) => !RESTS.has(+from!) || (to && (!RESTS.has(+to) || +to <= +from!)),
+    ) ||
+    [...said.matchAll(TIMES)].some(([, times]) => +times! > 6) ||
+    // From more to less, or far apart: "2-1 tablets", "1-20 tablets".
+    [...said.matchAll(RANGE)].some(
+      ([, from, to, what]) => what && (+to! <= +from! || (+from! >= 1 && +to! > 10 * +from!)),
+    ) ||
+    [...said.matchAll(TAKEN)].some(([, count]) => +count! > 10)
+  );
+};
 
 /**
  * What of the directions belongs to no known way of saying a dose: numbers that count nothing, words nobody
