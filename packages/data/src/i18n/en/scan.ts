@@ -158,9 +158,10 @@ export const scan = defineNamespace("scan", {
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
     askAlso: "It also says:",
-    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_one:
+      "This line isn't part of a medication. Does it mean a medication was stopped or changed, or is for someone else?",
     ask_other:
-      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",

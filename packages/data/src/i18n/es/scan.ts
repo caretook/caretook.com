@@ -151,11 +151,11 @@ export default {
       asideNone: "No cambia estos medicamentos",
       askAlso: "También dice:",
       ask_one:
-        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió o se cambió?",
+        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_many:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_other:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       askNo: "No, marcar los medicamentos",
       askOne: "Iré uno por uno",
       askHeld_one:
