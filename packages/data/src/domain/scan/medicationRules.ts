@@ -1060,13 +1060,24 @@ const rulesOf = (W: ScanWords) => {
     );
   };
 
-  const refillsIn = (lines: readonly (string | Row)[]) => {
-    const said = lines.map(rowOf).map(({ text: line }) => {
-      const count = refillsSaid(line);
+  /**
+   * The count of refills each row says itself. Over a count that stands alone, "QTY: 2 REFILLS:" says none: its
+   * number is the quantity's, and the refills' is the one under it.
+   */
+  const refillsInRow = (rows: readonly Row[]) => {
+    const under = beside(rows, REFILLS_ALONE, REFILLS_SHAPE);
+    return rows.map(({ text }, i) => {
+      const quantity = under[i] ? QUANTITY.exec(text) : null;
+      const before = quantity?.[1] && !REFILLS_AFTER.test(text) ? REFILLS_BEFORE.exec(text) : null;
+      if (quantity && before && before.index === quantity.index + quantity[0].lastIndexOf(quantity[1]!))
+        return;
+      const count = refillsSaid(text);
       return count && (/^\d/.test(count) ? String(Number(count)) : "0");
     });
+  };
+  const refillsIn = (lines: readonly (string | Row)[]) => {
     const alone = beside(lines, REFILLS_ALONE, REFILLS_SHAPE);
-    return said.map((count, i) => count ?? alone[i]);
+    return refillsInRow(lines.map(rowOf)).map((count, i) => count ?? alone[i]);
   };
 
   /** The rows whose own reading is the value. */
@@ -1089,14 +1100,23 @@ const rulesOf = (W: ScanWords) => {
           value,
         ),
       ];
-    const inRow = rows.map(({ text }) => {
-      const count = refillsSaid(text);
-      return count && (/^\d/.test(count) ? String(Number(count)) : "0");
-    });
+    const inRow = refillsInRow(rows);
     return [
       saying(inRow, value),
       besideAt(rows, REFILLS_ALONE, value, REFILLS_SHAPE).filter((i) => inRow[i] === undefined),
     ];
+  };
+
+  /** The rows with this field's word whose count is the row under them: the same number in one is another field's. */
+  const labelsOver = (key: "quantity" | "refillsLeft", rows: readonly Row[], value: string) => {
+    const inRow = key === "refillsLeft" ? refillsInRow(rows) : [];
+    const found =
+      key === "quantity"
+        ? besideRows(rows, QUANTITY, COUNT_ALONE)
+        : besideRows(rows, REFILLS_ALONE, REFILLS_SHAPE);
+    return found.flatMap((one, i) =>
+      one?.value === value && one.at.length > 1 && inRow[i] === undefined ? [i] : [],
+    );
   };
 
   /** A row with its own count of this field standing, and the same number anywhere else in it (another field's) put out. */
@@ -2230,6 +2250,7 @@ const rulesOf = (W: ScanWords) => {
       if (key === "quantity" || key === "refillsLeft") {
         // A small count is said by other fields' rows too: only one that gives it to this field read it whole.
         const own = new Set(countWays(key, restLines, value).flat());
+        for (const label of labelsOver(key, restLines, value)) own.delete(label);
         if (own.size)
           rows = restLines
             .filter((_, i) => own.has(i))

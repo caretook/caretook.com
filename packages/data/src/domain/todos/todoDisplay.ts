@@ -6,6 +6,7 @@ import { ENGLISH, listWords, type Words } from "../../i18n/words";
 import { parseRule } from "../appointments/repeatRule";
 import { repeatEnd, repeatPart } from "../appointments/repeatText";
 import { clockText } from "../core/clockText";
+import { dateTimeFormatOf } from "../core/dateFormat";
 import { localDate } from "../core/entryTiming";
 import { DAY_MS } from "../core/time";
 import { assigneeOf, todoState } from "./todoRules";
@@ -30,22 +31,15 @@ const asUtc = (date: string) => {
 };
 
 const DAY_FORMATS = {
-  weekday: { weekday: "short" },
-  monthDay: { month: "short", day: "numeric" },
-  monthDayYear: { month: "short", day: "numeric", year: "numeric" },
-  long: { weekday: "long", month: "short", day: "numeric" },
-} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
-
-const formats = new Map<string, Intl.DateTimeFormat>();
-/** A day in the words' locale (American English where none is given). */
-const formatUtc = (name: keyof typeof DAY_FORMATS, date: string, words: Words) => {
-  const locale = words.locale ?? "en-US";
-  const key = `${locale}|${name}`;
-  let format = formats.get(key);
-  if (!format)
-    formats.set(key, (format = new Intl.DateTimeFormat(locale, { ...DAY_FORMATS[name], timeZone: "UTC" })));
-  return format.format(asUtc(date));
+  weekday: dateTimeFormatOf({ weekday: "short" }),
+  monthDay: dateTimeFormatOf({ month: "short", day: "numeric" }),
+  monthDayYear: dateTimeFormatOf({ month: "short", day: "numeric", year: "numeric" }),
+  long: dateTimeFormatOf({ weekday: "long", month: "short", day: "numeric" }),
 };
+
+/** A day in the words' locale (American English where none is given). */
+const formatUtc = (name: keyof typeof DAY_FORMATS, date: string, words: Words) =>
+  DAY_FORMATS[name](words.locale ?? "en-US", "UTC").format(asUtc(date));
 
 /** A day near `today`: "today", "tomorrow", "yesterday", a weekday within the week ahead or behind, else "Nov 28" (with the year when it isn't this year's). */
 export const shortDay = (date: string, today: string, words: Words = ENGLISH): string => {

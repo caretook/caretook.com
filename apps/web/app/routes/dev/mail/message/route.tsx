@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 
 import { Link } from "react-router";
 import { getDevMail, requireDevMail } from "~/.server/notifications";
+import { storedAt } from "../storedAt";
 
 // One message in the dev mailbox: its links, the HTML (in a sandboxed
 // frame, scripts off) and the plain text. 404 in production.
@@ -32,7 +33,7 @@ export default function DevMailMessage({ loaderData: { message } }: Route.Compon
         <dt className="opacity-70">Notification</dt>
         <dd>{message.name}</dd>
         <dt className="opacity-70">Stored</dt>
-        <dd>{new Date(message.createdAt).toLocaleString()}</dd>
+        <dd>{storedAt(message.createdAt)}</dd>
       </dl>
 
       <h2 className="mt-6 font-semibold">Links</h2>

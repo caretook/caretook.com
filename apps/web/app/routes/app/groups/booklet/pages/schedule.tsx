@@ -16,7 +16,7 @@ import {
   scheduleWithPasses,
   slotTimes,
 } from "@caretook/data/schema";
-import { clockText } from "@caretook/data/domain";
+import { clockText, dateTimeFormatOf } from "@caretook/data/domain";
 import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
@@ -71,22 +71,10 @@ export type ScheduleSheet = {
   days: ScheduleDay[];
 };
 
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
+const dayFormat = dateTimeFormatOf({ weekday: "long", month: "short", day: "numeric" });
 /** A calendar day ("2027-06-10") as a heading: "Thursday, Jun 10". */
-const dayHeading = (day: string, locale?: string) => {
-  const key = locale ?? "";
-  let format = dayFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
-    dayFormats.set(key, format);
-  }
-  return format.format(new Date(`${day}T00:00:00Z`));
-};
+const dayHeading = (day: string, locale?: string) =>
+  dayFormat(locale, "UTC").format(new Date(`${day}T00:00:00Z`));
 
 const knownZone = (zone: string | null | undefined) => {
   if (!zone) return "UTC";

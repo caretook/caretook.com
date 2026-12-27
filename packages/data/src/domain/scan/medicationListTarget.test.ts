@@ -1408,7 +1408,14 @@ describe("a line that gave no row and looks like a medicine", () => {
       asRead(typed("Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime", line)).map(
         ({ values, doubt }) => [values.directions, values.strength, doubt],
       );
-    for (const line of ["the little white one 25 mg", "The blue pill 25 mg"])
+    for (const line of [
+      "the little white one 25 mg",
+      "The blue pill 25 mg",
+      "small white 25 mg",
+      "la pastilla blanca 25 mg",
+      "one blue pill 25 mg",
+      "una pastilla del corazón 25 mg",
+    ])
       expect(under(line), line).toEqual([
         ["take 1 tablet at bedtime", "20 mg", "unsure"],
         [undefined, "25 mg", "missed"],
@@ -1422,6 +1429,15 @@ describe("a line that gave no row and looks like a medicine", () => {
     expect(under("with the white one 5 mg")).toEqual([
       ["take 1 tablet at bedtime with the white one 5 mg", "20 mg", "unsure"],
     ]);
+    // So does one that counts what is taken, or says how much of it.
+    for (const line of [
+      "dos tabletas de 20 mg por la noche",
+      "una pastilla 25 mg por la noche",
+      "one tablet 20 mg at bedtime",
+      "and one small 25 mg tablet at noon",
+      "in small sips 25 mg",
+    ])
+      expect(under(line), line).toEqual([[`take 1 tablet at bedtime ${line}`, "20 mg", "unsure"]]);
     // So does any under a line that ends open.
     const open = asRead(typed("Atorvastatin 20 mg tablet", "Take 1 tablet daily with", "the white one 5 mg"));
     expect(open.map(({ values }) => values.directions)).toEqual([
@@ -1440,10 +1456,13 @@ describe("a line that gave no row and looks like a medicine", () => {
       "Zentrafol XQ capsule 20 mg (blue)",
       "Zentrafol XQ, oral cap 20 mg",
       "Zentrafol XQ - tablet 20 mg",
+      "Zentrafol XQ,tablet 20 mg",
+      "Zentrafol XQ/tab 20 mg",
     ])
       expect(nameRead(line), line).toBe("Zentrafol XQ");
-    // A mark between two words is printed, and stays.
-    expect(nameRead("Zentrafol / Quorvane 20 mg")).toBe("Zentrafol / Quorvane");
+    // A mark between two words is printed, and stays; a form's word after a hyphen is the name's.
+    for (const name of ["Zentrafol / Quorvane", "Zentrafol / Zentra-Gel", "Zentrafol soft-gel"])
+      expect(nameRead(`${name} 20 mg`), name).toBe(name);
     for (const line of [
       "The little white one 25 mg",
       "Stopped the Zentrafol 20 mg",

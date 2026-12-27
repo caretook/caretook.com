@@ -2,6 +2,7 @@ import { AdminCard } from "../AdminCard";
 import type { Route } from "./+types/route";
 import type { AdminActionResult } from "../adminForms";
 
+import { dateTimeFormat } from "@caretook/data/domain";
 import { Form, useNavigation } from "react-router";
 import { requireStaff } from "~/.server/admin";
 import { Button, EmptyState, Field, FormFooter, Message, Notice } from "~/components/ui";
@@ -51,7 +52,7 @@ const STATE_LABELS: Record<string, string> = {
   usedUp: "Used up",
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+const day = (iso: string) => dateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(iso));
 
 export default function AccessCodes({ loaderData, actionData }: Route.ComponentProps) {
   const { state } = useNavigation();

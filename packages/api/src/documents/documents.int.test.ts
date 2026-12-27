@@ -16,6 +16,7 @@ import {
   todoService,
   writeLocal,
 } from "@caretook/data";
+import { PREVIEW_LINKS_MAX } from "@caretook/data/domain";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
@@ -348,6 +349,46 @@ describe("documents.links", () => {
   });
 });
 
+describe("documents.previewLinks", () => {
+  const idsOf = async (api: Api, ids: string[]) =>
+    (await api.documents.previewLinks({ ids })).previews.map((p) => p.id).sort();
+
+  it("gives each caller the previews they may see, and leaves out the rest", async () => {
+    const w = await world();
+    const ready = async (options: Add) => {
+      const { started, confirm } = await add(w.caretaker, w.groupId, options);
+      await confirm();
+      return started.document.id;
+    };
+    const dnr = await ready({ kind: "directive", preview: 20 });
+    const card = await ready({ kind: "insurance", preview: 20 });
+    const plain = await ready({ kind: "directive" });
+    const removed = await ready({ kind: "directive", preview: 20 });
+    await w.caretaker.documents.remove({ id: removed });
+    const pending = (await add(w.caretaker, w.groupId, { preview: 20 })).started.document.id;
+    const ids = [dnr, card, plain, removed, pending, randomUUID(), dnr];
+
+    expect(await idsOf(w.viewer, ids)).toEqual([dnr]);
+    expect(await idsOf(w.owner, ids)).toEqual([dnr, card].sort());
+    expect(await idsOf(w.outsider, ids)).toEqual([]);
+
+    const { previews } = await w.viewer.documents.previewLinks({ ids });
+    expect(previews).toEqual([{ id: dnr, previewUrl: expect.stringMatching(/^\/dev\/files\//) as string }]);
+    // Its preview's link, not its file's.
+    const links = await w.viewer.documents.links({ id: dnr });
+    expect(keyOf(previews[0]!.previewUrl)).toBe(keyOf(links.previewUrl!));
+  });
+
+  it("refuses no ids and more than its most, a repeated one counted once", async () => {
+    const w = await world();
+    const many = Array.from({ length: PREVIEW_LINKS_MAX + 1 }, () => randomUUID());
+    expect(await codesOf(w.owner.documents.previewLinks({ ids: [] }))).toMatch(/^BAD_REQUEST/);
+    expect(await codesOf(w.owner.documents.previewLinks({ ids: many }))).toMatch(/^BAD_REQUEST/);
+    const most = many.slice(1);
+    expect(await codesOf(w.owner.documents.previewLinks({ ids: [...most, most[0]!] }))).toBe("ok");
+  });
+});
+
 describe("documents.remove and restore", () => {
   it("brings back the remover's own removal", async () => {
     const w = await world();
@@ -594,11 +635,14 @@ describe("files on an entry", () => {
     );
   });
 
-  it("hides a deleted note's files from links", async () => {
+  it("hides a deleted note's files from links, and from previews asked for with another's", async () => {
     const w = await entryWorld();
     const entryId = await w.note("caretaker");
     const file = await addOn(w.caretaker, w.groupId, entryId);
+    const kept = await addOn(w.caretaker, w.groupId, await w.note("caretaker"));
     ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
+    const { previews } = await w.caretaker.documents.previewLinks({ ids: [file.id, kept.id] });
+    expect(previews.map((p) => p.id)).toEqual([kept.id]);
     expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
       "NOT_FOUND:documentService:notFound",
     );

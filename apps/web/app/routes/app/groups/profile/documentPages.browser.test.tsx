@@ -281,8 +281,8 @@ describe("documents", () => {
       const stored = await sealDocument(lost, SEEDS[0]);
       lost.documents.push(stored);
       lost.objects.delete(stored.previewKey!);
-      const lostLinks = documentHandlers(lost, "owner", async () => {})["documents.links"];
-      await openProfile({ documents: [SEEDS[0]], api: { "documents.links": lostLinks } });
+      const lostLinks = documentHandlers(lost, "owner", async () => {})["documents.previewLinks"];
+      await openProfile({ documents: [SEEDS[0]], api: { "documents.previewLinks": lostLinks } });
 
       await expect
         .poll(() => error.mock.calls.some(([message]) => String(message).includes(SEEDS[0].id)))
