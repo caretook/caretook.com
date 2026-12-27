@@ -85,7 +85,9 @@ const open = async (
     when: (one) => `at ${one.id}`,
     unit: (key) => (key === "level" ? "%" : undefined),
     questions: ({ values }) =>
-      FIELDS.filter((one) => !one.options && one.shows(values)).map(({ key, label }) => {
+      FIELDS.filter((one) => one.shows(values)).map(({ key, label, options }) => {
+        if (options)
+          return { key, ask: "A or B?", label, answers: options, only: true as const, needed: true as const };
         const answers = [...new Set([values[key] ?? "", ...(offers[key] ?? [])])].filter(Boolean);
         return {
           key,
@@ -96,9 +98,8 @@ const open = async (
           ...(key === "beat" ? { none: "It can go unsaid." } : { needed: true as const }),
         };
       }),
-    why: (key) => `Not read: ${key}`,
     refuse: (key, value, values) =>
-      !/^\d+$/.test(value)
+      key !== "unit" && !/^\d+$/.test(value)
         ? "Whole numbers only."
         : key === "top" && (Number(value) < 50 || Number(value) > 250)
           ? "Top is 50 to 250."
@@ -406,21 +407,44 @@ test("a card with no kind asks which, a bin takes a card out, and Take another l
   expect(rows.map((one) => one.id)).toEqual([1]);
 });
 
-test("a value that is a choice among a few is picked by a chip, and Save waits for it", async () => {
-  const { save } = await open([row({ kind: "weighed" }, ["unit"])]);
-  await expect.element(button("Save")).toBeDisabled();
-  expect(card(0).querySelector('[data-scan-why="unit"]')).not.toBeNull();
-  await button("Unit B").click();
-  await expect.element(button("Unit B")).toHaveAttribute("aria-pressed", "true");
-  // While the Save is on its way the chips are off: a unit tapped then would not be the one written (B-3965).
+test("a choice among a few is asked with no Other, counted, and Save goes to it; read clearly it stands answered", async () => {
+  const { save } = await open([row({ kind: "weighed" }, ["unit"]), row({ kind: "weighed", unit: "a" })]);
+  expect(toCheck()).toBe("1");
+  expect(ask(0, "unit")?.querySelector("[data-scan-other]")).toBeNull();
+  await button("Save").click();
+  await expect.poll(() => ask(0, "unit")?.contains(document.activeElement)).toBe(true);
+  await tapAnswer(0, "unit", "b");
+  // The one read clearly is changed the same way: its line opens the question.
+  await page.elementLocator((await wait(() => answered(1, "unit"))).querySelector("button")!).click();
+  await expect.poll(() => ask(1, "unit")).not.toBeNull();
+  // While the Save is on its way the answers are off: one tapped then would not be the one written (B-3965).
   let land = (_: ReviewSaved) => {};
   save.mockImplementationOnce(() => new Promise<ReviewSaved>((done) => (land = done)));
   await button("Save").click();
-  await expect.poll(() => save.mock.calls.length).toBe(1);
-  await expect.element(button("Unit A")).toBeDisabled();
+  await expect
+    .poll(() => savedValues(save))
+    .toEqual([
+      { kind: "weighed", unit: "b" },
+      { kind: "weighed", unit: "a" },
+    ]);
+  expect(ask(1, "unit")?.querySelector<HTMLButtonElement>("[data-scan-answer]")?.disabled).toBe(true);
   land({ ok: true });
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
-  expect(rows[0]?.values).toEqual({ kind: "weighed", unit: "b" });
+});
+
+test("an open question stands before the sure numbers, and answered it takes its own place among them", async () => {
+  await open([row({ kind: "trio", top: "120", low: "80", beat: "64" }, ["beat"])]);
+  const placed = () =>
+    [
+      ...card(0).querySelectorAll<HTMLElement>(
+        "[data-scan-ask], [data-scan-answered], [data-scan-row-field]",
+      ),
+    ].map(
+      ({ dataset }) => dataset.scanRowField ?? (dataset.scanAsk ?? dataset.scanAnswered)?.replace("0-", ""),
+    );
+  expect(placed()).toEqual(["beat", "top", "low"]);
+  await tapAnswer(0, "beat", "64");
+  await expect.poll(placed).toEqual(["top", "low", "beat"]);
+  expect(answered(0, "beat")?.contains(document.activeElement)).toBe(true);
 });
 
 test("one tap on a value is the fix's start: its box has the focus, its digits selected, so typing replaces them (B-4052)", async () => {

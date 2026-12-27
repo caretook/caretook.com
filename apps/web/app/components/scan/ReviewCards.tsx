@@ -12,7 +12,6 @@ import { KEYBOARD_SHRINK } from "~/lib/app-shell/keyboard";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
 import { NUMBER } from "./reviewParts";
-import { DoubtMark } from "./ScannedMark";
 import { StripQuestion } from "./StripQuestion";
 
 /**
@@ -38,8 +37,6 @@ export type ReviewCards<Key extends string> = {
    * goes to it while it is open. One that isn't needed is left out by Save while nobody answered it.
    */
   questions: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
-  /** Under a choice in doubt (a weight's unit): what to pick by. */
-  why: (key: Key, row: ReviewRow<Key>) => string;
   /** A typed value the row can't take: the words to say under its box. Null for one it can. */
   refuse: (key: Key, value: string, values: Partial<Record<Key, string>>) => string | null;
   /** Whether a row's values make something to save. */
@@ -133,10 +130,10 @@ export function CardItem<Key extends string>({
   const state = cards.state(row);
   const picture = cards.picture(row);
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
-  /** Its questions, those answered too: a number that was asked stands there alone, and folds there. */
+  /** Its questions, those answered too: open they stand first, right under the photo; answered, in their place among the lines. */
   const questions =
     state === "read" ? cards.questions(row).filter(({ key }) => row.asked?.includes(key)) : [];
-  const lines = shown.filter(({ key }) => !questions.some((asked) => asked.key === key));
+  const asks = (key: Key) => questions.find((asked) => asked.key === key);
   const isOpen = (key: Key) => row.unsure.includes(key) || reopened === key;
   /** The boxes open for typing, each with what it holds; a value the row refuses stays only here. */
   const [typing, setTyping] = useState<Partial<Record<Key, string>>>({});
@@ -273,6 +270,9 @@ export function CardItem<Key extends string>({
     box?.select();
   };
   const [full, setFull] = useState(false);
+  /** An open question stands before the lines, each of both in the fields' order. */
+  const asking = ({ key }: ReviewField<Key>) => !!asks(key) && isOpen(key);
+  const placed = shown.filter(asking).concat(shown.filter((field) => !asking(field)));
   return (
     <li
       ref={item}
@@ -315,41 +315,20 @@ export function CardItem<Key extends string>({
               src={picture.url}
               alt=""
               className="bg-neutral rounded-field w-full object-contain"
-              style={{ maxHeight: seen ? seen / 2 : undefined }}
+              // Over the keys a little less: the question takes two lines on a small phone.
+              style={{ maxHeight: seen ? seen * (covered ? 0.45 : 0.5) : undefined }}
               data-scan-card-picture=""
             />
-            {/* The sign that it enlarges stands under the picture, never over it: a digit may be anywhere. */}
-            <span className="text-muted flex justify-end pt-1">
-              <Maximize2 aria-hidden="true" className="size-4" data-scan-card-enlarge-sign="" />
+            {/* The sign that it enlarges stands under the picture, never over it: a digit may be anywhere. Over a phone's keys there is no room for it. */}
+            <span
+              className={`text-muted flex items-center justify-end gap-1.5 pt-1 text-sm ${covered ? "group-has-[[data-scan-other-box]:focus]/card:hidden" : ""}`}
+              data-scan-card-enlarge-sign=""
+            >
+              <Maximize2 aria-hidden="true" className="size-4" />
+              {t("review.enlargeSign")}
             </span>
           </button>
         )}
-        {questions.map((asked) => {
-          const { key } = asked;
-          const field = shown.find((one) => one.key === key);
-          if (!field) return null;
-          const value = row.values[key] ?? "";
-          const text = drafts[key]?.trim();
-          const unit = cards.unit?.(key, row);
-          return (
-            <StripQuestion
-              key={key}
-              // Named with its card: two devices ask the same number.
-              name={`${row.id}-${key}`}
-              asked={asked}
-              value={value}
-              unit={unit}
-              open={isOpen(key)}
-              first={waitsFor === key && isOpen(key)}
-              disabled={disabled}
-              onAnswer={(one) => answer(key, one.value)}
-              onOpen={() => setReopened(key)}
-              onTyped={(typed) => draft(field, typed)}
-              refused={(text && judged.includes(key) && refusal(key, text)) || undefined}
-              above={photo}
-            />
-          );
-        })}
         <div className="divide-base-300 min-w-0 grow divide-y">
           {state === "reading" && (
             <p role="status" className="text-muted flex items-center gap-2 py-2 text-sm">
@@ -371,41 +350,34 @@ export function CardItem<Key extends string>({
             </fieldset>
           )}
           {state === "read" &&
-            lines.map((field) => {
+            placed.map((field) => {
               const { key } = field;
               const value = row.values[key] ?? "";
-              const doubt = row.unsure.includes(key);
-              const open = key in typing || !value;
               const unit = cards.unit?.(key, row);
-              const said = refused[key];
-              // A choice among a few (a weight's unit): chips, the one that stands pressed.
-              if (field.options)
+              const asked = asks(key);
+              if (asked) {
+                const text = drafts[key]?.trim();
                 return (
-                  <div key={key} className="py-1" data-scan-row-field={key}>
-                    {/* Off while a Save is on its way, like the boxes: a chip tapped then would show a unit that isn't the one written. */}
-                    <fieldset disabled={disabled} className="min-w-0">
-                      <ChipGroup
-                        wrap
-                        label={labelOf(field)}
-                        actions={field.options.map((option) => ({
-                          id: option.value,
-                          label: option.label,
-                          pressed: value === option.value,
-                          onPress: () => onEdit(key, option.value),
-                        }))}
-                      />
-                    </fieldset>
-                    {doubt && (
-                      <p
-                        className="text-warning-ink flex items-center gap-1.5 py-1 text-sm"
-                        data-scan-why={key}
-                      >
-                        <DoubtMark compact quiet className="size-5" data-scan-doubt={key} />
-                        {cards.why(key, row)}
-                      </p>
-                    )}
-                  </div>
+                  <StripQuestion
+                    key={key}
+                    // Named with its card: two devices ask the same number.
+                    name={`${row.id}-${key}`}
+                    asked={asked}
+                    value={value}
+                    unit={unit}
+                    open={isOpen(key)}
+                    first={waitsFor === key && isOpen(key)}
+                    disabled={disabled}
+                    onAnswer={(one) => answer(key, one.value)}
+                    onOpen={() => setReopened(key)}
+                    onTyped={(typed) => draft(field, typed)}
+                    refused={(text && judged.includes(key) && refusal(key, text)) || undefined}
+                    above={photo}
+                  />
                 );
+              }
+              const open = key in typing || !value;
+              const said = refused[key];
               return (
                 <div key={key} className="py-1" data-scan-row-field={key}>
                   {/* A long name beside an open box on a narrow phone: the box goes under it, at the right. */}

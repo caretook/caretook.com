@@ -447,11 +447,13 @@ export function ScanReview<Key extends string>({
   /** A card once it is read: its numbers in doubt and those not read are what is asked of it, for good. */
   const cardAsked = (row: ReviewRow<Key>): ReviewRow<Key> => {
     if (!cards || row.asked || cards.state(row) !== "read") return row;
-    const asked = cards
-      .questions(row)
+    const questions = cards.questions(row);
+    const open = questions
       .map(({ key }) => key)
       .filter((key) => row.unsure.includes(key) || !row.values[key]);
-    return { ...row, asked, unsure: [...new Set([...row.unsure, ...asked])] };
+    // A choice among a few is always changed by its question's answers: read clearly, it stands answered.
+    const asked = questions.filter(({ key, only }) => only || open.includes(key)).map(({ key }) => key);
+    return { ...row, asked, unsure: [...new Set([...row.unsure, ...open])] };
   };
   const [opened] = useState(() => {
     const rows = kept ? weighAgain(kept, rules) : reviewRows(found, rules);

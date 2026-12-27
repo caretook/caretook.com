@@ -202,6 +202,8 @@ export const scan = defineNamespace("scan", {
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     enlarge: "Enlarge the photo",
+    // The same, shown under it beside its sign.
+    enlargeSign: "Enlarge",
     closePhoto: "Close the photo",
     addField: "Add {{label}}",
     // In the place of a value the page didn't give; and an open row's way back to how it opened.
@@ -510,10 +512,9 @@ export const scan = defineNamespace("scan", {
       spo2: "What is the oxygen level?",
       temperature: "What is the temperature?",
       weight: "What is the weight?",
+      unit: "Pounds or kilograms?",
     },
     leaveOut: "You can leave this out.",
-    // Under a weight's unit, not read.
-    why: "Pounds or kilograms?",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

@@ -378,7 +378,15 @@ export function DisplayScan({
       const standing = Object.fromEntries(
         Object.entries(row.values).filter(([key]) => !row.unsure.includes(key as CheckKey)),
       ) as CheckValues;
-      return CHECK_FIELDS.filter((key) => hasField(row.values, key)).map((key) => {
+      const unit = {
+        key: "unit" as const,
+        ask: t("display.ask.unit"),
+        label: t("display.unit"),
+        answers: [{ value: "lb" }, { value: "kg" }],
+        only: true as const,
+        needed: true as const,
+      };
+      const numbers = CHECK_FIELDS.filter((key) => hasField(row.values, key)).map((key) => {
         const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
         return {
           key,
@@ -395,8 +403,8 @@ export function DisplayScan({
           ...(key === "heartRate" ? { none: t("display.leaveOut") } : { needed: true as const }),
         };
       });
+      return kindOf(row.values) === "scale" ? [...numbers, unit] : numbers;
     },
-    why: () => t("display.why"),
     refuse: (key, value, values) => {
       const why = checkRefusal(key, value, values);
       if (!why || key === "kind" || key === "unit") return null;

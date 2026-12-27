@@ -199,6 +199,7 @@ export default {
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
       enlarge: "Ampliar la foto",
+      enlargeSign: "Ampliar",
       closePhoto: "Cerrar la foto",
       addField: "Agregar {{label}}",
       add: "Agregar",
@@ -500,9 +501,9 @@ export default {
         spo2: "¿Cuál es el nivel de oxígeno?",
         temperature: "¿Cuál es la temperatura?",
         weight: "¿Cuál es el peso?",
+        unit: "¿Libras o kilogramos?",
       },
       leaveOut: "Puedes dejarlo vacío.",
-      why: "¿Libras o kilogramos?",
     },
     label: {
       nameRead: "Se leyó «{{text}}». ¿Es uno de estos?",

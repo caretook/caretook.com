@@ -26,12 +26,50 @@ export type StripAsk = {
   none?: string;
   /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
   typed?: true;
+  /** The answers are all there are (a unit): no "Other". */
+  only?: true;
   /** The keys the box asks for. */
   inputMode?: "decimal";
 };
 
-/** Room over the box for its label, in pixels. */
-const BOX_LABEL = 32;
+/** Room round the box in use, for its ring, in pixels. */
+const RING = 8;
+
+type BoxControl = {
+  id?: string;
+  className?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
+};
+
+/** The box of "Other" with its label and what is said under it, or (`bare`) alone, named and described by the question over it. */
+function BoxFrame({
+  asked,
+  name,
+  refused,
+  bare,
+  children,
+}: {
+  asked: StripAsk;
+  name: string;
+  refused?: string;
+  bare: boolean;
+  children: (control: BoxControl) => ReactNode;
+}) {
+  if (!bare)
+    return (
+      <Field kind="input" label={asked.label} help={asked.none} error={refused}>
+        {children}
+      </Field>
+    );
+  return children({
+    className: `input min-w-0 grow ${refused ? "input-error" : ""}`,
+    "aria-label": asked.label,
+    ...(refused && { "aria-invalid": true as const }),
+    "aria-describedby": `scan-ask-${name}-says`,
+  });
+}
 
 /** A picture held in memory, as an address while it shows. */
 function useAddress(picture: Blob | undefined) {
@@ -132,7 +170,8 @@ export function StripQuestion({
       if (!above?.current) return row.current?.scrollIntoView({ block: "start" });
       // The box right under what stands over it (which is held at the top while the box is in use).
       if (!own || document.activeElement !== own) return;
-      own.style.scrollMarginTop = `${above.current.offsetHeight + BOX_LABEL}px`;
+      const asks = root.current?.querySelector("h3")?.offsetHeight ?? 0;
+      own.style.scrollMarginTop = `${above.current.offsetHeight + asks + 2 * RING}px`;
       own.scrollIntoView({ block: "start" });
     };
     const own = box.current;
@@ -201,6 +240,7 @@ export function StripQuestion({
   const stacked = asked.answers.some((one) => one.under);
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
+  const says = above && (refused ?? (first ? t("review.answerFirst") : typing ? asked.none : undefined));
   return (
     <section
       ref={root}
@@ -209,7 +249,17 @@ export function StripQuestion({
       data-scan-ask={name}
     >
       <h3 id={`scan-ask-${name}`} className="font-semibold">
-        {asked.ask}
+        {asked.ask}{" "}
+        {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
+        {says && (
+          <span
+            id={`scan-ask-${name}-says`}
+            role={refused || first ? "alert" : undefined}
+            className={`text-sm font-normal ${refused ? "text-error-ink" : first ? "text-warning-ink" : "text-muted"}`}
+          >
+            {says}
+          </span>
+        )}
       </h3>
       {(asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
@@ -230,12 +280,12 @@ export function StripQuestion({
           )}
         </div>
       )}
-      {first && <Message tone="warning">{t("review.answerFirst")}</Message>}
+      {first && !above && <Message tone="warning">{t("review.answerFirst")}</Message>}
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
         // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.
         <div className={above ? "flex items-start gap-2" : "space-y-2"}>
-          <Field kind="input" className="min-w-0 grow" label={asked.label} help={asked.none} error={refused}>
+          <BoxFrame asked={asked} name={name} refused={refused} bare={!!above}>
             {(control) => (
               <input
                 {...control}
@@ -262,8 +312,8 @@ export function StripQuestion({
                 }}
               />
             )}
-          </Field>
-          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse pt-[2.375rem]" : ""}`}>
+          </BoxFrame>
+          <div className={`flex justify-end gap-2 ${above ? "shrink-0 flex-row-reverse" : ""}`}>
             {!asked.typed && (
               <Button variant="ghost" onClick={() => type(null)}>
                 {t("review.back")}
@@ -298,20 +348,22 @@ export function StripQuestion({
               </Button>
             </li>
           ))}
-          <li>
-            <Button
-              variant="outlined"
-              disabled={disabled}
-              className="bg-base-100 h-auto min-h-12 py-2"
-              data-scan-other=""
-              onClick={() => {
-                tapped.current = true;
-                type("");
-              }}
-            >
-              {t("review.other")}
-            </Button>
-          </li>
+          {!asked.only && (
+            <li>
+              <Button
+                variant="outlined"
+                disabled={disabled}
+                className="bg-base-100 h-auto min-h-12 py-2"
+                data-scan-other=""
+                onClick={() => {
+                  tapped.current = true;
+                  type("");
+                }}
+              >
+                {t("review.other")}
+              </Button>
+            </li>
+          )}
         </ul>
       )}
       {children}
