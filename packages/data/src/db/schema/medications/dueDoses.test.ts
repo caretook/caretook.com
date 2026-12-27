@@ -648,26 +648,32 @@ describe("an as-needed least gap between doses", () => {
     ]);
   });
 
-  it("at the day's maximum, the next dose is never before the next day starts", () => {
+  it("at the day's maximum, names a time only when the gap ends on a later day", () => {
     const four = [6, 10, 14, 18].map((h) => dose("p", iso(h)));
+    // The gap ends at 22:00, before midnight: no time, neither 22:00 nor 0:00.
     const due = run([gapped(240, 4)], four, at(18, 30));
-    expect(item(due)).toMatchObject({ left: 0, nextAt: iso(24) });
-    expect(nextAllowedText(item(due), due)).toBe("Next dose from 0:00 tomorrow");
-    // One short of it: the gap alone.
+    expect(item(due)).toMatchObject({ count: 4, left: 0, nextAt: null });
+    expect(nextAllowedText(item(due), due)).toBeNull();
+    // Below the maximum: the gap alone.
     expect(item(run([gapped(240, 5)], four, at(18, 30))).nextAt).toBe(iso(22));
     // A gap reaching past midnight still counts.
     const late = [...four.slice(0, 3), dose("p", iso(22))];
     expect(item(run([gapped(240, 4)], late, at(22, 30))).nextAt).toBe(iso(26));
-    // Without a gap, and once the next day has begun.
+    // Ending at midnight itself, the gap gives the time.
+    const eight = [...four.slice(0, 3), dose("p", iso(20))];
+    expect(item(run([gapped(240, 4)], eight, at(20, 30))).nextAt).toBe(iso(24));
+    // Without a gap: none, minutes after the last dose too.
     const max = med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 4 } });
-    expect(item(run([max], four, at(18, 30))).nextAt).toBe(iso(24));
-    expect(item(run([max], four, at(24))).nextAt).toBeNull();
+    const evening = [at(18), at(20), at(22), at(23, 50)].map((d) => dose("p", d.toISOString()));
+    expect(item(run([max], evening, at(23, 55)))).toMatchObject({ count: 4, left: 0, nextAt: null });
   });
 
   it("the next day starts by the patient's clock on a fall-back day", () => {
-    const max = med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 1 } });
-    const due = run([max], [dose("p", "2026-11-01T04:30:00Z")], new Date("2026-11-01T15:00:00Z"), NY);
-    expect(item(due).nextAt).toBe("2026-11-02T05:00:00.000Z");
+    // Midnight is 05:00Z, 25 hours after the day began: a 24-hour gap from 0:30 EDT ends at 23:30 EST.
+    const next = (given: string) =>
+      item(run([gapped(1440, 1)], [dose("p", given)], new Date("2026-11-01T15:00:00Z"), NY)).nextAt;
+    expect(next("2026-11-01T04:30:00Z")).toBeNull();
+    expect(next("2026-11-01T05:00:00Z")).toBe("2026-11-02T05:00:00.000Z");
   });
 
   it("counts a backdated dose on its own day", () => {
