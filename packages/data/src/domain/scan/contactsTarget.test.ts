@@ -1049,6 +1049,72 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("is never sure which of two numbers is the fax where the labels don't take turns with them", () => {
+    const card = ["Mira Lark, MD", "Cardiology", "Maple Clinic"];
+    for (const lines of [
+      ["555-555-0100 555-555-0199", "Phone Fax"],
+      ["555-555-0199 555-555-0100", "Fax Phone"],
+      ["555-555-0100", "555-555-0199", "Phone/Fax"],
+      ["555-555-0100", "555-555-0101", "After hours"],
+    ])
+      expect(rowsOf(typed(...card, ...lines))[0]?.reading.unsure, lines.join(" / ")).toEqual(
+        expect.arrayContaining(["phone", "phone2"]),
+      );
+    // One number for both is the phone; where the words don't say so plainly, it is marked, never lost.
+    for (const [line, doubt] of [
+      ["Phone or Fax: 555-555-0100", undefined],
+      ["Call/Fax: 555-555-0100", undefined],
+      ["Voice/Fax: 555-555-0100", "unsure"],
+    ] as const) {
+      const [row] = rowsOf(typed(...card, line));
+      expect(row?.reading.values.phone, line).toBe("555-555-0100");
+      expect(row?.doubt, line).toBe(doubt);
+    }
+  });
+
+  it("holds a line whose number may be another's, whatever email, website or day stands with it", () => {
+    for (const line of [
+      "Robin Pine 555-555-0101 rpine@maple.example",
+      "Medical Records 555-555-0101 records@maple.example",
+      "Sat 9-12 at Birch Hospital 555-555-0101",
+      "Medical Assistant 555-555-0101",
+    ]) {
+      const rows = rowsOf(typed("Mira Lark, MD", "Cardiology", "Office 555-555-0100", line));
+      expect(rows, line).toHaveLength(1);
+      expect(rows[0]?.doubt, line).toBe("unsure");
+      expect(rows[0]?.reading.values.specialty, line).toBe("Cardiology");
+    }
+    expect(
+      rowsOf(typed("Mira Lark, MD", "Cardiology", "Office 555-555-0100 mlark@maple.example"))[0]?.doubt,
+    ).toBeUndefined();
+  });
+
+  it("marks a slogan in capitals over a town, and no street with a box at the post office", () => {
+    const at = (...lines: string[]) =>
+      rowsOf(typed("Mira Lark, MD", "Cardiology", ...lines, "Faketown, EX 00012", "555-555-0100"))[0]?.reading
+        .unsure;
+    expect(at("2 Convenient Locations")).toEqual(["address"]);
+    for (const lines of [["12 Oak Street", "P.O. Box 55"], ["100 Broadway"]])
+      expect(at(...lines)).toEqual([]);
+  });
+
+  it("loses nobody under a floor said in words, and trusts the one email each of them has", () => {
+    const people = [
+      ["Second Floor", "Owen Hartwell, MD", "Neurology", "555-555-0110"],
+      ["Third Floor", "Robin Pine, NP", "Primary Care", "555-555-0120"],
+    ];
+    const names = rowsOf(typed("Mira Lark, MD", "Cardiology", "555-555-0100", ...people.flat())).map(
+      ({ reading: { values } }) => [values.name, values.phone],
+    );
+    expect(names).toEqual([
+      ["Mira Lark, MD", "555-555-0100"],
+      ["Owen Hartwell, MD", "555-555-0110"],
+      ["Robin Pine, NP", "555-555-0120"],
+    ]);
+    const shared = people.flatMap(([, ...lines]) => [...lines, "office@maple.example"]);
+    for (const row of rowsOf(typed(...shared))) expect(row.doubt).toBeUndefined();
+  });
+
   it("marks numbers whose labels stand two together", () => {
     const card = ["Mira Lark, MD", "Cardiology"];
     const [numbers, labels] = [
