@@ -1115,6 +1115,81 @@ describe("a contact's lines", () => {
     for (const row of rowsOf(typed(...shared))) expect(row.doubt).toBeUndefined();
   });
 
+  it("keeps the person under a practice's whole address, in one row with it", () => {
+    for (const name of ["Naomi Ibarra, NP", "Naomi Ibarra, MD"])
+      for (const address of [
+        ["6401 Canyon Dr, Ashby Point, EX 01230"],
+        ["6401 Canyon Dr", "Ashby Point, EX 01230"],
+      ]) {
+        const [row, ...others] = rowsOf(
+          typed("Stonefield Medical Associates", ...address, name, "Cardiology", "Phone: 555-555-0101"),
+        );
+        expect(others).toEqual([]);
+        expect(row).toMatchObject({
+          reading: {
+            values: {
+              name,
+              specialty: "Cardiology",
+              placeName: "Stonefield Medical Associates",
+              address: address.join("\n"),
+              phone: "555-555-0101",
+            },
+            unsure: [],
+          },
+        });
+        expect(row).not.toHaveProperty("doubt");
+      }
+  });
+
+  it("takes the practice and its address at a card's foot, where the person's number is said over them", () => {
+    const foot = ["Lindenbrook Clinic", "48 Juniper St", "Kestrel, EX 00088"];
+    const read = (...lines: string[]) => rowsOf(typed("Orla Haverly, MD", "Cardiology", ...lines));
+    expect(read("Office: 555-555-0100", ...foot, "ohaverly@lindenbrook.example")).toMatchObject([
+      {
+        reading: {
+          values: {
+            placeName: "Lindenbrook Clinic",
+            address: "48 Juniper St\nKestrel, EX 00088",
+            phone: "555-555-0100",
+            email: "ohaverly@lindenbrook.example",
+          },
+          unsure: [],
+        },
+      },
+    ]);
+    // With a number of its own it is a contact of its own.
+    expect(read("Office: 555-555-0100", ...foot, "555-555-0101")).toHaveLength(2);
+  });
+
+  it("gives each number on one line its own word, on a page of several as well", () => {
+    const next = ["Greta Okonjo, NP", "Neurology", "Phone: 555-555-0103"];
+    for (const [line, word] of [
+      ["Phone: 555-555-0101  Refills: 555-555-0102", "Refills"],
+      ["Phone: 555-555-0101 | Nurse line: 555-555-0102", "Nurse line"],
+    ] as const) {
+      const [row] = rowsOf(typed("Orla Haverly, MD", "Cardiology", line, ...next));
+      expect(row?.reading.values, line).toMatchObject({
+        specialty: "Cardiology",
+        phone: "555-555-0101",
+        phone2: "555-555-0102",
+        phone2Label: word,
+      });
+      expect(row?.reading.values, line).not.toHaveProperty("phoneLabel");
+    }
+  });
+
+  it("takes any word beside a fax's for a phone's, and is unsure where one number stands for both", () => {
+    const read = (...lines: string[]) => rowsOf(typed("Orla Haverly, MD", "Cardiology", ...lines))[0];
+    for (const label of ["Clinic/Fax", "Reception/Fax", "Nurse/Fax", "O/F", "Office - Fax"]) {
+      const two = read(`${label}: 555-555-0101 / 555-555-0199`);
+      expect(two?.reading.values.phone, label).toBe("555-555-0101");
+      expect(JSON.stringify(two?.reading.values), label).not.toContain("0199");
+      expect(read(`${label}: 555-555-0101`)?.reading.values.phone, label).toBe("555-555-0101");
+    }
+    expect(read("Clinic/Fax: 555-555-0101")?.doubt).toBe("unsure");
+    expect(read("Tel/Fax: 555-555-0101", "555-555-0199")?.reading.unsure).toEqual(["phone2"]);
+  });
+
   it("marks numbers whose labels stand two together", () => {
     const card = ["Mira Lark, MD", "Cardiology"];
     const [numbers, labels] = [

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CARDS, type Card } from "./cards.fixture";
 import { HELDOUT_CARDS } from "./cardsHeldout.fixture";
 import { contactsTarget } from "./contactsTarget";
+import { photographed } from "./pages.fixture";
+import type { ScanLine } from "./scanText";
 
 const target = contactsTarget();
 const FIELDS = ["name", "specialty", "phone", "address", "placeName"] as const;
@@ -109,6 +111,72 @@ describe("the same rules on cards written by someone who had read none", () => {
       expect(points).toBeGreaterThanOrEqual(leastPoints);
       expect(more).toBeGreaterThanOrEqual(leastMore);
       if (TICKED.has(card.id)) expect(person?.doubt).toBeUndefined();
+    },
+  );
+});
+
+/**
+ * Every card again as a photo gives it: its lines at the left, centered, at the right or in two columns, the first
+ * one bigger, close together or far apart, held at a slant, and told in another order than printed.
+ */
+describe("the same cards in the shapes a photo has", () => {
+  const TALL = 20;
+  const WIDE = 10;
+  type Shape = { align: "left" | "center" | "right" | "columns"; gap: number; big: boolean };
+  /** Where a second column starts: the line nearest the middle at which another kind of line does. */
+  const cut = (texts: readonly string[]) => {
+    const kind = (text: string) =>
+      /\d{3}\D{1,2}\d{4}/.test(text)
+        ? "phone"
+        : /@|www/.test(text)
+          ? "phone"
+          : /^\d|\d{5}|^(?:suite|ste|unit)/i.test(text)
+            ? "address"
+            : "name";
+    const middle = texts.length / 2;
+    const starts = texts.flatMap((text, i) => (i > 1 && kind(text) !== kind(texts[i - 1]!) ? [i] : []));
+    return starts.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? Math.ceil(middle);
+  };
+  const laid = (texts: readonly string[], { align, gap, big }: Shape): ScanLine[] => {
+    const from = align === "columns" ? cut(texts) : texts.length;
+    const size = (i: number) => (big && i === 0 ? 1.6 : 1);
+    const widest = Math.max(...texts.map((text, i) => text.length * WIDE * size(i)));
+    const next = [100, 100];
+    return texts.map((text, i) => {
+      const column = i < from ? 0 : 1;
+      const [width, height] = [text.length * WIDE * size(i), TALL * size(i)];
+      const room = align === "center" ? (widest - width) / 2 : align === "right" ? widest - width : 0;
+      const y = next[column]!;
+      next[column] = y + height * (1 + gap);
+      return { text, box: { x: 100 + room + column * (widest + 80), y, width, height } };
+    });
+  };
+  const shapes = (["left", "center", "right", "columns"] as const).flatMap((align) =>
+    [0.15, 0.5, 1.2].flatMap((gap) => [false, true].map((big): Shape => ({ align, gap, big }))),
+  );
+  // (A pharmacy's own card, with a person on it, may give a row to each.)
+  const cards = [...CARDS, ...HELDOUT_CARDS].filter(
+    ({ id, rows, lines }) => rows === 1 && !lines[0]?.box && id !== "heldoutPharmacist",
+  );
+
+  it.each(cards.map((card) => [card.id, card] as const))(
+    "never ticks card %s wrong or in part",
+    (_, card) => {
+      const texts = card.lines.map(({ text }) => text);
+      for (const shape of shapes)
+        for (const lines of [
+          laid(texts, shape),
+          laid(texts, shape).reverse(),
+          photographed(laid(texts, shape), 0.05, 0),
+        ]) {
+          const rows = target.readRows({ lines, barcodes: [] });
+          const says = JSON.stringify([shape, rows.map(({ reading }) => reading)]);
+          // Either everything on the card is right, or there is something to look at.
+          if (rows.some(({ doubt }) => doubt)) continue;
+          expect(rows, says).toHaveLength(1);
+          for (const key of [...FIELDS, "phone2", "email"] as const)
+            expect(fold(rows[0]?.reading.values[key]), `${key} ${says}`).toBe(fold(card.right[key]));
+        }
     },
   );
 });
