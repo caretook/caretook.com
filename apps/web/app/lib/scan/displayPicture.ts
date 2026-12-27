@@ -57,6 +57,22 @@ export function outlineInPhoto(photo: Size, view: Size, outline: Box, room = OUT
   return { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
 }
 
+/** What `draw` puts on a canvas of this size, as a JPEG. Throws when it can't be encoded. */
+export function drawn({ width, height }: Size, draw: (context: CanvasRenderingContext2D) => void): Blob {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no canvas");
+  draw(context);
+  const url = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  // The canvas gave the picture up at once: it is held nowhere but in the answer.
+  canvas.width = canvas.height = 0;
+  if (!url.startsWith(JPEG_DATA_URL)) throw new Error("not encoded");
+  const bytes = Uint8Array.from(atob(url.slice(JPEG_DATA_URL.length)), (char) => char.charCodeAt(0));
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
 /**
  * The part of the camera's photo that the outline held, upright, as a JPEG: the device large in it and little
  * else. `view` is the live view's window and `outline` its place in it; `room` is how much is left round it.
@@ -71,17 +87,9 @@ export async function cutToOutline(
   const image = await createImageBitmap(photo, { imageOrientation: "from-image" });
   try {
     const cut = outlineInPhoto(image, view, outline, room);
-    const canvas = document.createElement("canvas");
-    canvas.width = cut.width;
-    canvas.height = cut.height;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("no canvas");
-    context.drawImage(image, cut.x, cut.y, cut.width, cut.height, 0, 0, cut.width, cut.height);
-    const url = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-    canvas.width = canvas.height = 0;
-    if (!url.startsWith(JPEG_DATA_URL)) throw new Error("not encoded");
-    const bytes = Uint8Array.from(atob(url.slice(JPEG_DATA_URL.length)), (char) => char.charCodeAt(0));
-    return new Blob([bytes], { type: "image/jpeg" });
+    return drawn(cut, (context) =>
+      context.drawImage(image, cut.x, cut.y, cut.width, cut.height, 0, 0, cut.width, cut.height),
+    );
   } finally {
     image.close();
   }

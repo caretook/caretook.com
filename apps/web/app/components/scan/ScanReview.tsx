@@ -58,6 +58,7 @@ import { LINE, saidIn, TAP } from "./reviewParts";
 import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
+import { StripQuestion, type StripAnswer, type StripAsk } from "./StripQuestion";
 
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
@@ -94,7 +95,14 @@ export type ReviewOne<Key extends string> = {
   doubt: string;
   /** Over the printed row a value in hand was read from: what it was read off ("From the label:"). */
   from?: string;
-  more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
+  /** `line`: over its button, what waits there. */
+  more?: { label: string; line?: string; onPress: (row: ReviewRow<Key>) => void };
+  /**
+   * What is asked of its values in doubt, in order, each over the values with the row it was read from and a few
+   * answers. `needed`: nothing is saved while it is open. A value in doubt with no question here keeps its "?" on
+   * its line and holds nothing. Asked of the values that opened in doubt, for as long as the check is open.
+   */
+  questions?: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
   /**
    * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
@@ -436,7 +444,10 @@ export function ScanReview<Key extends string>({
   extra?: ReactNode;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
+  const [opened] = useState(() => {
+    const rows = kept ? weighAgain(kept, rules) : reviewRows(found, rules);
+    return one?.questions ? rows.map((row) => ({ ...row, asked: row.asked ?? row.unsure })) : rows;
+  });
   const [rows, setRows] = useState(opened);
   /** What a list's row would change in the entry the group has, where its kind says (`ReviewWords.update`). */
   const rowUpdate = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
@@ -735,6 +746,40 @@ export function ScanReview<Key extends string>({
         ),
       ).size
     : needLook;
+  /** One record's questions as its values stand, and those nobody answered yet. */
+  const asksOf = (row: ReviewRow<Key> | undefined) =>
+    row ? (one?.questions?.(row) ?? []).filter(({ key }) => row.asked?.includes(key)) : [];
+  const openAsks = (row: ReviewRow<Key> | undefined) =>
+    asksOf(row).filter(({ key }) => row?.unsure.includes(key));
+  const neededAsk = (row: ReviewRow<Key> | undefined) => openAsks(row).find(({ needed }) => needed)?.key;
+  const questions = asksOf(rows[0]);
+  const askKeys = questions.map(({ key }) => key);
+  /** The fields shown as lines: a value with a question stands there alone. */
+  const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
+  const toCheck = openAsks(rows[0]).length;
+  /** An answered question opened again, and the one Save waits for. */
+  const [reopened, setReopened] = useState<Key | null>(null);
+  const [waitsFor, setWaitsFor] = useState<Key | null>(null);
+  const asksRoot = useRef<HTMLDivElement>(null);
+  const answerTo = (key: Key, { value, pick }: StripAnswer) => {
+    flushSync(close);
+    setReopened(null);
+    setWaitsFor(null);
+    setRows((now) =>
+      editRow(now, now[0]!.id, key, value, rules, accept).map((row) => {
+        const { [key]: _was, ...others } = row.picked ?? {};
+        const picked = others as NonNullable<typeof row.picked>;
+        return { ...row, picked: pick === undefined ? picked : { ...picked, [key]: pick } };
+      }),
+    );
+  };
+  /** Save waits for an answer: the question takes the focus and says so. */
+  const askFirst = (key: Key) => {
+    flushSync(() => setWaitsFor(key));
+    const at = asksRoot.current?.querySelector<HTMLElement>(`[data-scan-ask="${key}"]`);
+    at?.scrollIntoView({ block: "nearest" });
+    at?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  };
   const hold = (next: Open<Key> | null) => {
     openNow.current = next;
     setOpen(next);
@@ -809,6 +854,8 @@ export function ScanReview<Key extends string>({
       if (weighed !== latest.current) setRows(weighed);
       return setRefused({ message: t("review.updateChanged"), row: fell });
     }
+    const unanswered = neededAsk(latest.current[0]);
+    if (unanswered !== undefined) return askFirst(unanswered);
     const chosen = chosenOf(latest.current);
     if (out.current || !chosen.length || cardsWait) return;
     out.current = true;
@@ -840,17 +887,23 @@ export function ScanReview<Key extends string>({
     // Written only as it was seen: where what a box still held makes it another update (of another record,
     // or of other values), its lines show anew and nothing is written until Update is pressed again.
     if (saidBy(now) !== seen) return setRefused({ message: t("review.updateChanged") });
+    const unanswered = neededAsk(latest.current[0]);
+    if (unanswered !== undefined) return askFirst(unanswered);
     // A value that says which record it is, or one it would write, still in doubt is looked at first: it
     // opens, and Update waits.
     const [row] = latest.current;
+    // Where values are asked about, its questions are what holds it: the lines over the button say the rest.
     const doubted =
       row &&
+      !one?.questions &&
       [rules.name, ...(now.by ?? []), ...now.changes.map((change) => change.key)].find((key) =>
         row.unsure.includes(key),
       );
     if (doubted) return openRow(row.id, doubted);
     // So is a value the record has and the scan lacks: nothing says it is that record's.
-    const unread = row?.checked ? undefined : now.needs?.find((key) => !row?.values[key]?.trim());
+    const unread = row?.checked
+      ? undefined
+      : now.needs?.find((key) => !row?.values[key]?.trim() && !row?.asked?.includes(key));
     if (row && unread) return openRow(row.id, unread);
     out.current = true;
     setSaving(true);
@@ -876,7 +929,7 @@ export function ScanReview<Key extends string>({
         <OpenRow
           key={row.id}
           row={row}
-          fields={fields}
+          fields={lined}
           rules={rules}
           words={words}
           one={one}
@@ -894,7 +947,7 @@ export function ScanReview<Key extends string>({
       <Item
         key={row.id}
         row={row}
-        fields={fields}
+        fields={lined}
         rules={rules}
         words={words}
         compact={compact!}
@@ -983,9 +1036,14 @@ export function ScanReview<Key extends string>({
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2
             id={titleId}
-            className={`text-lg font-semibold ${cards?.aside ? "flex items-baseline gap-2" : ""}`}
+            className={`text-lg font-semibold ${cards?.aside || toCheck ? "flex items-baseline gap-2" : ""}`}
           >
-            <span className={cards?.aside ? "grow" : undefined}>{words.title}</span>
+            <span className={cards?.aside || toCheck ? "grow" : undefined}>{words.title}</span>
+            {toCheck > 0 && (
+              <span className="text-muted text-sm font-normal" data-scan-to-check={String(toCheck)}>
+                {t("review.toCheck", { count: toCheck })}
+              </span>
+            )}
             {cards?.aside && <span className="text-muted text-sm font-normal">{cards.aside}</span>}
             {step && (
               <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
@@ -1113,7 +1171,46 @@ export function ScanReview<Key extends string>({
               setWaved(null);
             }}
           />
+          {rows[0] && questions.length > 0 && (
+            <div ref={asksRoot} className="space-y-3 pt-1" data-scan-asks="">
+              {questions.map((asked) => {
+                const { key } = asked;
+                const [row] = rows as [ReviewRow<Key>];
+                const field = fields.find((one) => one.key === key);
+                const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
+                const under =
+                  words.under?.(key, row.values, { asUpdate: false, doubt: row.doubt }) ??
+                  (value &&
+                    asked.answers.find((one) => one.value === value && one.pick === row.picked?.[key])
+                      ?.under);
+                return (
+                  <StripQuestion
+                    key={key}
+                    name={key}
+                    asked={asked}
+                    value={value}
+                    under={under}
+                    open={row.unsure.includes(key) || reopened === key}
+                    first={waitsFor === key}
+                    disabled={saving}
+                    onAnswer={(answer) => answerTo(key, answer)}
+                    onOpen={() => {
+                      flushSync(close);
+                      setReopened(key);
+                    }}
+                  >
+                    {key === rules.name && (
+                      <Message tone="warning" data-scan-warning="">
+                        {words.warn?.(row.values)}
+                      </Message>
+                    )}
+                  </StripQuestion>
+                );
+              })}
+            </div>
+          )}
           {one && <ul>{rows.map((row) => item(row))}</ul>}
+          {one?.more?.line && <p className="text-muted pb-2 text-sm">{one.more.line}</p>}
           {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}
           {(one?.more || update) && (
             <p className="flex flex-wrap gap-2 pb-2">
@@ -1367,7 +1464,7 @@ export function ScanReview<Key extends string>({
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {/* Cards say each doubt on its own line, and their foot holds three buttons: no count beside them. */}
-            {toLook > 0 && !cards && !(day && !picked) && (
+            {toLook > 0 && !cards && !one?.questions && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-need-look={String(toLook)}>
                 {t("review.needLook", { count: toLook })}
               </Badge>
@@ -1405,7 +1502,7 @@ export function ScanReview<Key extends string>({
                 // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
                 disabled={
                   cardsWait ||
-                  (!chosen.length && !allHere) ||
+                  (!chosen.length && !allHere && neededAsk(rows[0]) === undefined) ||
                   (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
                 }
                 busy={saving}
@@ -1417,7 +1514,7 @@ export function ScanReview<Key extends string>({
                     ? update.changes.length
                       ? void saveUpdate()
                       : cancel()
-                    : chosen.length
+                    : chosen.length || neededAsk(rows[0]) !== undefined
                       ? void submit()
                       : cancel()
                 }
@@ -1660,7 +1757,10 @@ function ReviewItem<Key extends string>({
       : !!row.values[field.key] && doubted(field);
   // Its values in two sections, sorted once as it opens: what was read clearly, then what to check. An answered
   // value stays where it is: nothing moves under the thumb.
-  const [asks] = useState(() => new Set<Key>(one ? shown.filter(asking).map((field) => field.key) : []));
+  // Where its values are asked about over it (`ReviewOne.questions`), its lines are in one part.
+  const [asks] = useState(
+    () => new Set<Key>(one && !one.questions ? shown.filter(asking).map((field) => field.key) : []),
+  );
   const [unfolded, setUnfolded] = useState(false);
   const check = shown.filter((field) => asks.has(field.key));
   // What an update would change is said once, over the record: its own line goes with the lesser ones.
