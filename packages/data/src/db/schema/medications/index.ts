@@ -2,6 +2,7 @@ export * from "./medication";
 export * from "./medicationPass";
 export * from "./dueDoses";
 export * from "./duePasses";
+export * from "./slotTap";
 export * from "./firstDoses";
 export * from "./doseSchedule";
 export * from "./doseRecord";

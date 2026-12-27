@@ -5,6 +5,7 @@ import type { PassLike, PassTiming } from "./medicationPass";
 import { addDays } from "../../../domain/core/entryTiming";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { doseSlotDay, isForNightBefore, SLOT_REACH_MINUTES } from "../../../domain/medications/slotDay";
 import { doseWarnings, dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
 import { hasNoSlot, isIntervalTiming, slotAmount } from "./medication";
@@ -166,9 +167,6 @@ export const DOSE_SLOT_NAMESPACE = "846cc01a-9a20-4ddf-b3ef-232fb19ea155";
 /** UUID v5 namespace of a pass's round ids (`passRoundId`). Never change it: ids already written use it. */
 export const PASS_ROUND_NAMESPACE = "ab6f6bf5-b1a8-4e64-9897-b1c05ef519cf";
 
-/** How far a dose reaches for its slot, in minutes: `dueDoses`'s default window. */
-const SLOT_REACH_MINUTES = 120;
-
 const MINUTE = 60_000;
 
 const msOf = (iso: string) => new Date(iso).getTime();
@@ -207,35 +205,6 @@ export const doseSlotMoment = ({
     .filter((d) => off(d) <= windowMinutes * MINUTE)
     .reduce<Date | null>((best, d) => (!best || off(d) < off(best) ? d : best), null);
   return near ?? moments.filter((d) => d.getTime() <= ms).at(-1) ?? moments[0]!;
-};
-
-/**
- * The recipient's day of the slot a dose at `occurredAt` is for: the day of
- * that time's nearest moment within the window, else the day it was given.
- * The same reach as the matching in `dueDoses`, so a 23:30 dose given at 00:10
- * belongs to last night and a 20:00 dose given at 07:00 to today.
- */
-export const doseSlotDay = ({
-  occurredAt,
-  time,
-  timeZone,
-  windowMinutes = SLOT_REACH_MINUTES,
-}: {
-  occurredAt: string | Date;
-  /** The slot's time, "HH:MM" in the recipient's zone. */
-  time: string;
-  timeZone: string;
-  windowMinutes?: number;
-}) => {
-  const at = new Date(occurredAt);
-  const ms = at.getTime();
-  const given = dayInZone(at, timeZone);
-  let best: { day: string; off: number } | null = null;
-  for (const day of [addDays(given, -1), given, addDays(given, 1)]) {
-    const off = Math.abs(zonedInstant(day, time, timeZone).getTime() - ms);
-    if (off <= windowMinutes * 60_000 && (!best || off < best.off)) best = { day, off };
-  }
-  return best?.day ?? given;
 };
 
 /** The slot key (`doseSlotId`) of an interval dose: its instance's moment (ISO 8601). */
@@ -560,8 +529,9 @@ const answeredIn = (slots: readonly DoseSlot[]) =>
  * The clock round of a pass a dose at `now` answers by name: its clock slots'
  * nearest moment within the window (a tie is the earlier's), today's or
  * earlier, so a 23:30 one given at 00:10 is last night's. A later day's is
- * never picked: a 00:00 one given at 23:45 stays today's round. Null with none
- * in reach. A slot left open on a day that has ended reads by the clock again
+ * never picked: a 00:00 one given at 23:45 stays today's round. With none in
+ * reach, last night's when today's is far ahead (`isForNightBefore`): a 20:00
+ * one given at 00:45. Null with neither. A slot left open on a day that has ended reads by the clock again
  * (`due` or `overdue`), as it's still the one the dose answers.
  */
 const nearestClockRound = (
@@ -573,9 +543,12 @@ const nearestClockRound = (
 ): DuePass | null => {
   const nowMs = now.getTime();
   const off = (s: DoseSlot) => Math.abs(msOf(s.at) - nowMs);
-  const inReach = own.filter(
-    (s) => !isIntervalPassSlot(s) && s.day <= due.day && off(s) <= due.windowMinutes * MINUTE,
-  );
+  const clock = own.filter((s) => !isIntervalPassSlot(s));
+  const near = clock.filter((s) => s.day <= due.day && off(s) <= due.windowMinutes * MINUTE);
+  const lastNight = addDays(due.day, -1);
+  const inReach = near.length
+    ? near
+    : clock.filter((s) => s.day === lastNight && isForNightBefore(nowMs, s.time, due.timeZone));
   const nearest = inReach.reduce<DoseSlot | null>(
     (best, s) => (!best || off(s) < off(best) || (off(s) === off(best) && s.at < best.at) ? s : best),
     null,

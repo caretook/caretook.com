@@ -23,6 +23,7 @@ const STAYS = {
     "medications/intervalSlots.ts",
     "medications/medicationDisplay.ts",
     "medications/scheduleHistory.ts",
+    "medications/slotTap.ts",
     "search/searchDocument.ts",
   ],
   "a schema module's sentences, apart so the app's startup loads none, at the same import path": [

@@ -6,6 +6,7 @@ import type { IntervalRule } from "./intervalRule";
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
+import { isForNightBefore } from "../../../domain/medications/slotDay";
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots, isReplacedBy } from "./intervalSlots";
 import { hasNoSlot, MEDICATION_LIMITS, slotAmount } from "./medication";
@@ -322,10 +323,27 @@ const namedSlots = (own: readonly Working[], { passId, scheduledFor }: DoseSlotN
   return atTime.length ? atTime : null;
 };
 
-/** Of one name's slots, the one at `ms`: the nearest within the window, else the one on its day. */
-const slotAt = (named: readonly Working[], ms: number, windowMinutes: number, timeZone: string) => {
+/**
+ * Of one name's slots, the one at `ms`: the nearest within the window, else the
+ * one on its day, or the night before's when that is far ahead
+ * (`isForNightBefore`, as `doseSlotDay` gives its id), by the time the dose
+ * names, so a Med time moved since keeps its answered doses.
+ */
+const slotAt = (
+  named: readonly Working[],
+  { scheduledFor }: DoseSlotName,
+  ms: number,
+  windowMinutes: number,
+  timeZone: string,
+) => {
   const day = dayInZone(new Date(ms), timeZone);
-  return nearest(inWindow(named, ms, windowMinutes), ms) ?? named.find((w) => w.slot.day === day) ?? null;
+  const isLastNight = (w: Working) => isForNightBefore(ms, scheduledFor ?? w.slot.time, timeZone);
+  return (
+    nearest(inWindow(named, ms, windowMinutes), ms) ??
+    named.find((w) => w.slot.day === day && !isLastNight(w)) ??
+    named.find((w) => w.slot.day === addDays(day, -1) && isLastNight(w)) ??
+    null
+  );
 };
 
 /**
@@ -342,7 +360,7 @@ const slotGivenTwice = (
 ) => {
   const named = namedSlots(own, name);
   const slot = named
-    ? slotAt(named, ms, windowMinutes, timeZone)
+    ? slotAt(named, name, ms, windowMinutes, timeZone)
     : nearest(
         inWindow(own, ms, windowMinutes).filter((w) => w.dose?.details.status === "given"),
         ms,
@@ -369,7 +387,7 @@ const slotToAnswer = (
       ms,
     );
   // The slot it's for, answered or not: one already answered makes this dose surplus.
-  const slot = slotAt(named, ms, windowMinutes, timeZone);
+  const slot = slotAt(named, name, ms, windowMinutes, timeZone);
   return slot && !slot.dose ? slot : null;
 };
 
@@ -387,7 +405,7 @@ const slotToReplace = (
 ) => {
   const named = namedSlots(own, name);
   const slot = named
-    ? slotAt(named, ms, windowMinutes, timeZone)
+    ? slotAt(named, name, ms, windowMinutes, timeZone)
     : nearest(inWindow(own, ms, windowMinutes), ms);
   return slot?.dose && isReplacedBy(slot.dose, ms) ? slot : null;
 };
@@ -815,7 +833,8 @@ const clockAnswers = (working: readonly Working[]) =>
  * `windowMinutes`, answered or not, is its slot: open, the dose answers it
  * (so 23:30's dose given at 00:10 answers last night); already answered, the
  * dose answers nothing. With none in the window, it answers the open one on
- * the recipient's day it was given, else nothing. So a second dose stays on
+ * the recipient's day it was given (last night's when that day's is over 16
+ * hours ahead, so 20:00's given at 00:45), else nothing. So a second dose stays on
  * the timeline and never marks another day's slot. A retimed pass keeps its
  * answered doses. Any other dose answers the nearest open slot within the
  * window. Named doses go first,
