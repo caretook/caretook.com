@@ -84,10 +84,13 @@ export type SameMedicine = {
   akin?: (one: string | null | undefined, other: string | null | undefined) => boolean;
 };
 
+/** The pick of a row that means none of the group's medications of its name. */
+export const NEW_ONE = "new";
+
 /**
  * Each row's act, in the rows' order, by the group's medications of its name (`same`). `picks`: the
  * medication the person picked for a row in doubt, by the row's place; the row is then judged by that one alone,
- * and so is a given row of the same medicine.
+ * and so is a given row of the same medicine. `NEW_ONE`: none of them, it is another.
  */
 export function paperActs(
   rows: readonly PaperRow[],
@@ -98,6 +101,7 @@ export function paperActs(
   const named = (row: PaperRow) => medications.filter((one) => same(one.name, nameOf(row)));
   /** The medications a row may mean: the picked one, else every current one of its name. */
   const currentOf = (row: PaperRow, at: number) => {
+    if (picks.get(at) === NEW_ONE) return [];
     const all = named(row);
     const own = all.filter((one) => one.status === "current");
     // A given medicine may be one the group has stopped (a hospital medicine an earlier paper made).

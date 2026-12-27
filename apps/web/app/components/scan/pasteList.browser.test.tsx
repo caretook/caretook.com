@@ -84,11 +84,8 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    // Aspirin has no directions where the others have them, so it opens unticked: the person ticks it.
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
-    await userEvent.click(
-      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
-    );
+    // Aspirin's directions weren't read, and its tick doesn't stand for them.
+    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
@@ -139,7 +136,7 @@ describe("Paste a list, on the website", () => {
     expect(saidNow()).not.toContain(scanText.text.photoHint);
     await userEvent.fill(page.elementLocator(box), TABLE);
     await userEvent.click(page.getByRole("button", { name: "Read it" }));
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
+    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
   });
 
   test("Add medication: a paste too long to read whole is read in no part, and the sheet says so", async () => {

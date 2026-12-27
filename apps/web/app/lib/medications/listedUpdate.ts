@@ -89,6 +89,19 @@ export function listedUpdate(
 }
 
 /**
+ * What an update writes once its row is ticked: its directions, and the dose times that follow from them, only
+ * where the person said they are right. The medication's own stay otherwise.
+ */
+export const updateAsSaid = (
+  update: ListedUpdate | null,
+  { said }: Pick<ReviewRow<ListedField>, "said">,
+): ListedUpdate | null => {
+  if (!update || said) return update;
+  const rest = ({ directions: _, schedule: _times, ...patch }: ListedPatch) => patch;
+  return { ...update, patch: rest(update.patch), before: rest(update.before) };
+};
+
+/**
  * What a page's strength and directions would change in a medication: the one rule for a list's row and for a
  * paper's. A value the page lacks is never a change. `schedule` is the one its directions give: the dose times
  * follow only new directions that plainly say a different number of doses a day.

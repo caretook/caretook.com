@@ -152,7 +152,7 @@ describe("Scan report, on the website", () => {
     await expect.poll(() => shown().length).toBe(6);
 
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
-    expect(undo.all()).toHaveLength(1);
+    await expect.poll(() => undo.all()).toHaveLength(1);
     await userEvent.click(undo);
     // The entry stays, with the values it had before: none. And when it was before: not the report's day.
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
@@ -213,7 +213,7 @@ describe("Scan report, on the website", () => {
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
 
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
-    expect(undo.all()).toHaveLength(1);
+    await expect.poll(() => undo.all()).toHaveLength(1);
     await userEvent.click(undo);
     // The entry in hand stays, empty; the two the save made are gone.
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
@@ -525,24 +525,28 @@ describe("Scan report, on the website", () => {
     expect(ticks()).toHaveLength(4);
   });
 
-  test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
+  test("a number the form would refuse is asked, with both it may be, and typed as it was it is asked again and never saved", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
-    // What opens ticked stands first; the row to look closer at is under it.
-    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
-    const unsure = await found(() => rows()[1]);
-    // The value in doubt is asked about where it stands: it may be two numbers, and neither is a plain yes.
-    const asked = unsure.querySelector("[data-scan-ask='result']");
-    expect([...(asked?.querySelectorAll("[data-scan-pick]") ?? [])].map((one) => one.textContent)).toEqual([
-      "1.2",
-      "1,200",
-    ]);
-    expect(asked?.querySelector("[data-scan-yes]")).toBeNull();
-    await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
-    await userEvent.click(save(2));
-    await expect.poll(() => rows()[1]?.textContent).toContain("Pick which number this is first");
-    expect(await reports(device)).toEqual([]);
+    await expect.poll(ticks).toEqual(["ticked"]);
+    // It may be two numbers: both are offered, and what was read is no answer.
+    const answers = () =>
+      [...document.querySelectorAll("[data-scan-ask$='-result'] [data-scan-answer]")].map(
+        (one) => one.textContent,
+      );
+    expect(answers()).toEqual(["1.2", "1,200"]);
+    await userEvent.click(page.getByRole("button", { name: "Other", exact: true }));
+    await userEvent.fill(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-other-box]"))),
+      "1.200",
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(answers).toEqual(["1.2", "1,200"]);
+    await userEvent.click(save(1));
+    await expect
+      .poll(async () => (await reports(device))[0]?.results?.map(({ name }) => name))
+      .toEqual(["Sodium"]);
   });
 
   test("a Spanish page's 250.000 is 250 or 250,000: the person picks, the range follows, and that is what is saved", async () => {
@@ -551,13 +555,12 @@ describe("Scan report, on the website", () => {
     await paste(
       "Fecha de toma: 3 de diciembre de 2026\nPrueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
     );
-    await expect.poll(ticks).toEqual(["unticked"]);
-    const asked = await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-ask]"));
-    expect(asked.querySelector("[data-scan-yes]")).toBeNull();
+    const asked = await found(() => document.querySelector<HTMLElement>("[data-scan-ask]"));
+    expect(ticks()).toEqual([]);
     await userEvent.click(page.elementLocator(asked).getByRole("button", { name: "250,000", exact: true }));
     // One pick settles the result and its range: nothing is left to ask, and the row is ticked.
     await expect.poll(ticks).toEqual(["ticked"]);
-    expect(rows()[0]?.querySelector("[data-scan-ask]")).toBeNull();
+    expect(document.querySelector("[data-scan-ask]")).toBeNull();
     await userEvent.click(save(1));
     await expect
       .poll(async () => (await reports(device))[0]?.results?.[0])
@@ -597,8 +600,10 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
-    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    await expect.poll(ticks).toEqual(["ticked"]);
     expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
+    // Before Save it is said too.
+    expect(document.querySelector("[data-scan-left-out]")?.textContent).toMatch(/^1 /);
     await userEvent.click(save(1));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
     const said = await found(() => document.querySelector("[data-labs-scanned]"));
@@ -626,25 +631,24 @@ describe("a list of past results under a table", () => {
 });
 
 describe("a value read but not surely", () => {
-  test("is asked about where it stands: Yes takes it as read and ticks the row, and the count at the foot goes", async () => {
+  test("is asked over its printed line: as read is an answer that ticks the row, and the count at the foot goes", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     // A range in words nobody knows: it may be right.
     await paste(
       "Collected: 12/03/2026\nTest\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
     );
-    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
-    const asked = await found(() => rows()[1]?.querySelector<HTMLElement>("[data-scan-ask='rangeText']"));
-    // The row in doubt shows its printed line without a tap.
-    expect(rows()[1]?.querySelector("[data-scan-source]")?.textContent).toContain("Ferritin");
+    const asked = await found(() => document.querySelector<HTMLElement>("[data-scan-ask$='-rangeText']"));
+    expect(ticks()).toEqual(["ticked"]);
+    expect(asked.querySelector("[data-scan-strip=words]")?.textContent).toContain("Ferritin");
     await userEvent.click(
-      page.elementLocator(asked).getByRole("button", { name: "Yes, see the note", exact: true }),
+      page.elementLocator(asked).getByRole("button", { name: "see the note", exact: true }),
     );
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     expect(document.querySelector("[data-scan-need-look]")).toBeNull();
     await userEvent.click(save(2));
     await expect
-      .poll(async () => (await reports(device))[0]?.results?.[1])
+      .poll(async () => (await reports(device))[0]?.results?.find(({ name }) => name === "Ferritin"))
       .toEqual({
         name: "Ferritin",
         value: 88,
@@ -655,6 +659,31 @@ describe("a value read but not surely", () => {
 });
 
 describe("a long report", () => {
+  test("of thirty results with three in doubt asks those three, folds the rest, and leaves out what isn't answered", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    const values = Array.from({ length: 30 }, (_, i) => (i % 10 === 4 ? `${i}.200` : `${i + 20}`));
+    await paste(
+      `Collected: 12/03/2026\nTest\tResult\tUnits\n${values.map((value, i) => `Analyte ${i + 1}\t${value}\tmg/dL`).join("\n")}`,
+    );
+    const asks = () => document.querySelectorAll("[data-scan-ask]").length;
+    await expect.poll(asks).toBe(3);
+    const fold = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-clearly]"));
+    expect([fold.dataset.scanClearly, fold.open]).toEqual(["27", false]);
+    await userEvent.click(page.getByRole("button", { name: "4,200", exact: true }));
+    await expect.poll(asks).toBe(2);
+    expect(document.querySelector("[data-scan-left-out]")?.textContent).toMatch(/^2 /);
+    await userEvent.click(save(28));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(28);
+    const [report] = await reports(device);
+    expect(report?.results?.find(({ name }) => name === "Analyte 5")).toEqual({
+      name: "Analyte 5",
+      value: 4200,
+      unit: "mg/dL",
+    });
+    expect(report?.results?.some(({ name }) => name === "Analyte 15")).toBe(false);
+  });
+
   test("of 12 pages gives rows from its last page, and one of 25 is read to page 20 and says so", async () => {
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     const lines = () => rows().map((row) => row.textContent);

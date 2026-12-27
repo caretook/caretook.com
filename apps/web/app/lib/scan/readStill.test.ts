@@ -1,11 +1,11 @@
 import type { StillText } from "~/lib/native/textCapture";
-import type { ScanText } from "@caretook/data/domain";
+import type { ScanLine, ScanText } from "@caretook/data/domain";
 import type { Still } from "./readStill";
 import type { OneReader, ScreenReader } from "./scanFound";
 import type { WebPdf } from "./webPdf";
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { forOne, OWN_TEXT_WAIT_MS, pagesOf, readingsOf, rowsOf, stillFrom } from "./readStill";
+import { forOne, OWN_TEXT_WAIT_MS, pagesOf, readingsOf, readStill, rowsOf, stillFrom } from "./readStill";
 
 const own =
   vi.fn<(file: Blob, stop?: AbortSignal, onPicture?: (pages: number[]) => void) => Promise<WebPdf>>();
@@ -17,14 +17,18 @@ const phone =
       pictures?: readonly number[],
     ) => Promise<{ text: StillText } | { failed: true }>
   >();
-const picture = vi.fn<(file: Blob) => Promise<{ text: StillText } | { failed: true }>>();
+type Again = (first: readonly ScanLine[]) => Promise<readonly ScanLine[] | null>;
+const picture =
+  vi.fn<(file: Blob, fast?: boolean, again?: Again) => Promise<{ text: StillText } | { failed: true }>>();
+const bands = vi.fn<() => Promise<ScanLine[] | null>>();
 
 vi.mock("./webPdf", () => ({ readWebPdf: (...asked: Parameters<typeof own>) => own(...asked) }));
 vi.mock("~/lib/native/textCapture", () => ({
   readPdf: (...asked: Parameters<typeof phone>) => phone(...asked),
-  readPicture: (file: Blob) => picture(file),
+  readPicture: (...asked: Parameters<typeof picture>) => picture(...asked),
   readPictureLines: () => Promise.resolve(null),
 }));
+vi.mock("./pageStrips", () => ({ readBands: () => bands() }));
 vi.mock("~/lib/documents/documentFile", () => ({
   prepareFile: async (file: Blob) => ({ bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type }),
 }));
@@ -43,6 +47,8 @@ beforeEach(() => {
   own.mockReset();
   phone.mockReset();
   picture.mockReset();
+  bands.mockReset();
+  bands.mockResolvedValue(null);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -147,9 +153,30 @@ it("a drawn PDF's rows were seen, as a photo's are, and its edges cut nothing", 
 it("a photo never goes to the PDF's reader", async () => {
   picture.mockResolvedValue({ text: text("Magnesium") });
   const photo = new Blob(["made up"], { type: "image/jpeg" });
-  expect(await stillFrom(photo, true)).toEqual({ text: text("Magnesium"), photo: true });
+  expect(await stillFrom(photo, true)).toMatchObject({ text: text("Magnesium"), photo: true });
   expect(own).not.toHaveBeenCalled();
   expect(phone).not.toHaveBeenCalled();
+});
+
+it("a photo goes on with the lines that stand, as they lie in it: its bands' where its print was small", async () => {
+  const at = (word: string, tilt: number): ScanLine[] => [
+    { text: word, box: { x: 9, y: 70, width: 40, height: 9 }, tilt },
+  ];
+  picture.mockImplementation(async (_file, _fast, again) => {
+    await again?.(at("first", 0.1));
+    return { text: text("turned level") };
+  });
+  const photo = new Blob(["made up"], { type: "image/jpeg" });
+  const once = (await stillFrom(photo, true)) as Still;
+  expect(await once.picture?.photo.text()).toBe("made up");
+  expect(once.picture?.lines).toEqual(at("first", 0.1));
+  bands.mockResolvedValue(at("band", 0.2));
+  const twice = (await stillFrom(photo, true)) as Still;
+  expect(twice.picture?.lines).toEqual(at("band", 0.2));
+  // Handed over beside the still, never in it: one place to drop it from.
+  const found = await readStill(twice, []);
+  expect(found.pictures).toEqual([twice.picture]);
+  expect(found.still).toEqual({ text: text("turned level"), photo: true });
 });
 
 // Last: it loads the module anew, with no chunk to be had.

@@ -1,5 +1,6 @@
 import type { StillText } from "../native/textCapture";
 import type { Still, StillRefusal } from "../scan/readStill";
+import type { ScanPicture } from "../scan/scanFound";
 
 import { paperPages } from "@caretook/data/domain";
 import { stillFrom } from "../scan/readStill";
@@ -10,9 +11,15 @@ import { stillFrom } from "../scan/readStill";
 /**
  * A paper's files, read: `still` is all their words as one text, each file's pages numbered on from the one
  * before (null when no file gave words). `unread`: the photos kept without being read, where photos aren't
- * read (the website). `failed`: the files that gave no words for any other reason.
+ * read (the website). `failed`: the files that gave no words for any other reason. `pictures`: the photos read, for
+ * the check's questions. In memory only.
  */
-export type PaperStill = { still: Still | null; unread: number; failed: number };
+export type PaperStill = {
+  still: Still | null;
+  unread: number;
+  failed: number;
+  pictures?: readonly ScanPicture[];
+};
 
 const reads = new WeakMap<Blob, Promise<Still | StillRefusal>>();
 
@@ -40,6 +47,7 @@ export async function readPaper(files: readonly Blob[], canCapture: boolean): Pr
   }
   if (!stills.length) return { still: null, unread, failed };
   const sum = (of: (text: StillText) => number) => stills.reduce((all, { text }) => all + of(text), 0);
+  const photos = stills.flatMap(({ picture }) => picture ?? []);
   const pictures = sum((text) => text.unread ?? 0);
   return {
     still: {
@@ -54,5 +62,6 @@ export async function readPaper(files: readonly Blob[], canCapture: boolean): Pr
     },
     unread,
     failed,
+    ...(photos.length && { pictures: photos }),
   };
 }

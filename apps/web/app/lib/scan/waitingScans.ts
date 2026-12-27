@@ -1,4 +1,4 @@
-import type { ScanKind } from "@caretook/data/domain";
+import type { ScanKind, ScanRow } from "@caretook/data/domain";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { PaperHead } from "~/lib/paperwork/paperCheck";
@@ -153,22 +153,37 @@ export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ 
 /** The PDF to keep with what a line's save made: none unless it was ticked. */
 export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
 
+/** A scan's rows, each saying which photo it is from once there may be more than one: `before` it come others'. */
+const placed = ({ pictures }: ScanFound<ScanKind>, rows: readonly ScanRow[], before: number) =>
+  rows.map((row) => {
+    const own = row.photo ?? (pictures?.length === 1 ? 0 : -1);
+    return { ...row, photo: own < 0 ? -1 : own + before };
+  });
+
 /** Two pages of one thing as one scan: the words of both, and each kind's rows together. Read again, it is from its words. */
 const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<ScanKind> => {
   const pages = was.pages ?? more.pages;
+  const pictures = [...(was.pictures ?? []), ...(more.pictures ?? [])];
+  const own = (reading: ScanMatch<ScanKind>, from: ScanFound<ScanKind>, before: number) =>
+    reading.rows === "many" && pictures.length
+      ? { ...reading, found: placed(from, reading.found, before) }
+      : reading;
+  const later = more.readings.map((reading) => own(reading, more, was.pictures?.length ?? 0));
   return {
     text: `${was.text}\n${more.text}`,
     readings: [
-      ...was.readings.map((reading) => {
-        const other = more.readings.find(({ kind }) => kind === reading.kind);
+      ...was.readings.map((one) => {
+        const reading = own(one, was, 0);
+        const other = later.find(({ kind }) => kind === reading.kind);
         return reading.rows === "many" && other?.rows === "many"
           ? { ...reading, found: [...reading.found, ...other.found] }
           : reading;
       }),
       // What only the later page reads as stays a way to read the line ("Read as").
-      ...more.readings.filter(({ kind }) => !was.readings.some((reading) => reading.kind === kind)),
+      ...later.filter(({ kind }) => !was.readings.some((reading) => reading.kind === kind)),
     ],
     ...(pages && { pages }),
+    ...(pictures.length > 0 && { pictures }),
   };
 };
 /** Another page of what a line holds (a report's second page): the line grows, and stays one. */

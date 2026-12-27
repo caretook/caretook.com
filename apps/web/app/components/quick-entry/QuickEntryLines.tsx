@@ -520,7 +520,7 @@ function Lines({
       setChecking({ id: line.id, kind: "note" });
       return setWalk(on);
     }
-    const pages = line.found?.pages;
+    const from = { pages: line.found?.pages, pictures: line.found?.pictures };
     return work(line.id, async () => {
       const contacts = async () =>
         toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
@@ -548,7 +548,7 @@ function Lines({
         setChecking({
           id: line.id,
           kind: "contacts",
-          listed: listedContacts(match.found, pages),
+          listed: listedContacts(match.found, from),
           providers: await contacts(),
         });
       else if (match.kind === "labResults") {
@@ -556,7 +556,7 @@ function Lines({
         setChecking({
           id: line.id,
           kind: "labResults",
-          listed: { found: match.found, pages, onDays: await labsHere(getSync(), group.id) },
+          listed: { found: match.found, ...from, onDays: await labsHere(getSync(), group.id) },
           timeZone,
           today: dayKeyIn(new Date().toISOString(), timeZone),
         });
@@ -564,7 +564,7 @@ function Lines({
         setChecking({
           id: line.id,
           kind: "medicationList",
-          listed: await listedMedications(group.id, match.found, pages),
+          listed: await listedMedications(group.id, match.found, from),
         });
       setWalk(on);
     });

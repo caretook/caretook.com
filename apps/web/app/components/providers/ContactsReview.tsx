@@ -3,7 +3,7 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
 import { isContactKind, isPlaceContact } from "@caretook/data/domain";
 import { labelWords, providerParts, scan } from "@caretook/data/i18n";
@@ -13,6 +13,7 @@ import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { addScannedContacts } from "~/lib/providers/addScannedContacts";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { phoneLabelText } from "~/lib/providers/contactActions";
@@ -23,15 +24,21 @@ import { getSync } from "~/lib/sync";
 const KINDS: readonly ContactKind[] = ["clinician", "person", "practice", "pharmacy", "lab", "place"];
 
 /** A scanned page's contacts as the review takes them. */
-export type ListedContacts = { found: ScanRow<ContactField>[]; pages?: PagesRead };
+export type ListedContacts = {
+  found: ScanRow<ContactField>[];
+  pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
+};
 
 /** A scanned page's rows, fitted to their fields. */
 export const listedContacts = (
   found: readonly ScanRow[],
-  pages?: ListedContacts["pages"],
+  { pages, pictures }: Pick<ListedContacts, "pages" | "pictures"> = {},
 ): ListedContacts => ({
   found: fitContacts(found as ScanRow<ContactField>[]),
   pages,
+  pictures,
 });
 
 /**
@@ -107,18 +114,38 @@ export function ContactsReview({
         { key: "placeName", label: t("form.worksAt"), maxLength: PROVIDER_LIMITS.name, shows: isPerson },
       ]}
       accept={acceptContact}
+      rowQuestions={{
+        of: (row) =>
+          contactQuestions(row, {
+            ask: (key) => said(`contacts.asks.${key}`),
+            job: {
+              ask: (title) => said("contacts.askJob", { title }),
+              yes: said("contacts.jobYes"),
+            },
+            label: (key) =>
+              key === "phone2"
+                ? said("contacts.phone2")
+                : key === "specialty"
+                  ? t(`form.specialty.${isContactKind(row.values.kind) ? row.values.kind : "person"}`)
+                  : t(`form.${key === "placeName" ? "worksAt" : key}`),
+            kinds: KINDS.map((value) => ({ value, label: kindWords(value) })),
+            leaveOut: said("contacts.leaveOut"),
+          }),
+        pictures: listed.pictures,
+      }}
       words={{
         title: said("contacts.title"),
         add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
       }}
-      save={async (rows) => {
+      save={async (rows, left) => {
         const saved = await addScannedContacts(
           getSync(),
           groupId,
           rows.map((row) => contactDraft({ values: row.values, unsure: [] })),
           providers,
           shown,
+          left,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}
