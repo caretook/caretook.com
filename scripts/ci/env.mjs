@@ -45,7 +45,6 @@ export function ciEnv(
     // Off: CI replays no scan recording kept on someone's Mac (only `pnpm scan:replay` names their folder), and
     // never rewrites the committed ones' baseline (docs/domain/scan-recordings.md).
     SCAN_RECORDINGS_DIR: "",
-    SCAN_COMPARE_DIR: "",
     SCAN_REPLAY_ACCEPT: "0",
     // Off: the scan corpus prints its score table only when asked (corpus.test.ts).
     CORPUS_TABLE: "0",

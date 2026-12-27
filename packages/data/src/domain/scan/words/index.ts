@@ -81,12 +81,6 @@ export type ScanWords = {
   months: Words;
   /** What names the day it was filled. */
   filled: Words;
-  /** Those only the fill date has. */
-  fills: Words;
-  /** Its longer words, spelled out: one with a single letter misread is still known, and asks. */
-  fillSpelled: Words;
-  /** Every word a fill date's label may have: with any other, the date is another's. */
-  fillHead: Words;
   /** What names another day. */
   notFilled: Words;
   /** A word of a label whose dates may say the day first. */
