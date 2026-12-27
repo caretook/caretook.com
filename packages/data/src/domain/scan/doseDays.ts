@@ -166,6 +166,14 @@ const RANGE = new RegExp(
 /** "1 tablet daily tablet": a table's own column of forms, run into the directions. */
 const STRAY_FORM =
   /\d ?(?:tab|cap|pill|softgel|pastilla|comprimido)\p{L}* .*(?<!(?:\d|\b(?:an?|the|this|each|every|per|of|whole|half|full|chewable|oral|la|el|cada|por|otra?)) ?)(?<=\s)(?:tab(?:let)?s?|cap(?:sule|let)?s?|pills?|softgels?|tabletas?|capsulas?|pastillas?|comprimidos?)\W*$/u;
+const UP_TO = new RegExp(
+  `(?<!\\p{L})(?:up to|hasta) ${N}(?![\\d/]| ?-?(?:times?|x|vez|veces|h|hrs?|hours?|min|mins|minutes?|d|days?|wks?|weeks?|months?|horas?|minutos?|dias?|semanas?|mes|meses)(?!\\p{L}))`,
+  "u",
+);
+const EVENING_SAID = /evening|dinner|supper|(?<!\p{L})cena(?!\p{L})/u;
+const NIGHT_SAID = /(?<!\p{L})(?:nights?|nightly|noches?)(?!\p{L})/u;
+const isLateClock = (text: string) =>
+  [...text.matchAll(CLOCK)].some((at) => / (?:evening|night) /.test(partOfDay(at[0], at[1]!, at[2], at[3])));
 const TIMES: readonly RegExp[] = [
   /morning|breakfast|(?:meals|(?:each|every) meal|comidas)(?!\p{L})|manana|desayuno|(?<![\p{L}])q?am(?!\p{L})/u,
   /(?<!after)noon(?!\p{L})|midday|lunch|(?:meals|(?:each|every) meal|comidas)(?!\p{L})|mediodia|almuerzo/u,
@@ -203,16 +211,17 @@ export function fightsDoses(directions: string): boolean {
   );
   if (STRAY_FORM.test(plain)) return true;
   const amountsIn = (text: string) => (text.match(AMOUNTS) ?? []).length;
+  // A limit is no dose: "1 tablet, up to 3 tablets daily". "Up to 3 times a day" and "for up to 7 days" hold no amount.
+  if (amountsIn(said) && UP_TO.test(plain)) return true;
   if (amountsIn(said) < 2) return false;
-  // How often said beside doses with times of their own, or "evening" and "nightly", which may be one time.
+  // How often said beside doses with times of their own, or an evening beside a night or a late hour, which may be one time ("at bedtime" is another).
   if (
     /(?<!\p{L})(?:once|twice|una vez|bid|tid|qid|\d ?(?:x|times|veces)|(?:every|cada|q) ?\d+ ?(?:h|hrs?|hours?|horas?))(?!\p{L})/u.test(
       plain,
     )
   )
     return true;
-  if (/evening/.test(plain) && /(?<!\p{L})(?:nightly|(?:every|each) night)(?!\p{L})/u.test(plain))
-    return true;
+  if (EVENING_SAID.test(plain) && (NIGHT_SAID.test(plain) || isLateClock(plain))) return true;
   const parts = said.split(
     /\s*(?:[,;&]\s*(?:(?:and|then|y|luego)\s+)?|\s\/\s+|\s(?:and|then|y|luego)\s+)(?=(?:(?:take|give|inject|inhale|use|tome|tomar|use)\s+)?\d)/u,
   );
