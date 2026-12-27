@@ -133,6 +133,9 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Metformin 500 mg - 1 tablet once a day, Monday, Wednesday, Friday",
     "Metformin 500 mg - 1 tablet every other day, Monday, Wednesday",
     "Metformin 500 mg - 1 tablet 3 times weekly, Monday, Thursday",
+    "Metformin 500 mg - 1 tablet daily, Monday-Wednesday-Friday",
+    "Metformin 500 mg - 1 tablet 3 times weekly, Monday-Thursday",
+    "Metformin 500 mg - 1 tablet weekly, Monday-Friday",
     "Morphine 20 mg/mL - Take 0.5 mL to 0.25 mL by mouth every 4 hours",
   ])("%s waits for a look", (line) => {
     expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
@@ -146,12 +149,13 @@ describe("two known ways to say a dose that can't both be meant", () => {
     "Metformin 500 mg - 1 tablet 3 times weekly, Monday, Wednesday, Friday",
     "Morphine 20 mg/mL - Take 0.25 mL to 0.5 mL by mouth every 4 hours as needed for pain",
     "Lorazepam 2 mg/mL - Take 0.25 mL - 0.5 mL by mouth every 4 hours as needed",
+    "Lorazepam 2 mg/mL - Take 0.5 mL (1 mg) to 1 mL (2 mg) every 4 hours as needed for anxiety",
     "Oxycodone 5 mg - Take 1 tablet by mouth every 4 hours as needed for pain 4-6",
   ])("%s says one thing", (line) => {
     expect(ticked(line)).toHaveLength(3);
   });
 
-  it.each(["1 tablet", "1 tablet for sleep"])(
+  it.each(["1 tablet", "1 tablet for sleep", "1 tablet for 10 days", "1 tablet, qty 30"])(
     "a time under a medicine is not its own where one below says only %j",
     (how) => {
       const rows = read([

@@ -1132,24 +1132,28 @@ const countOf = (word: string | undefined) => {
   return /^\d$/.test(said) ? Number(said) : COUNTED.indexOf(said) % 7;
 };
 const DAYS_BETWEEN = new RegExp(
-  `(?<![\\p{L}])(?:except|excepto)(?![\\p{L}])|(?:${WEEKDAY})\\s*(?:[-–—]|to|through|thru|a|al)\\s*(?:${WEEKDAY})`,
+  `(?<![\\p{L}])(?:except|excepto)(?![\\p{L}])|(?:${WEEKDAY})\\s*(?:[-–—]|to|through|thru|a|al)\\s*(?:${WEEKDAY})(?![\\p{L}])`,
   "iu",
 );
+const DAYS_DASHED = new RegExp(`(?:(?:${WEEKDAY})\\s*[-–—]\\s*){2}`, "iu");
 /** "Daily, Monday Wednesday Friday", "3 times weekly, Monday, Thursday": the days say another count than the words. */
 const fightsWeekdays = (directions: string) => {
-  if (DAYS_BETWEEN.test(directions)) return false;
-  if (DAY_BY_DAY.test(directions)) return true;
+  // "Daily, Monday-Friday" is one stretch of days; "Monday-Wednesday-Friday" is a list of them.
+  const between = DAYS_BETWEEN.test(directions) && !DAYS_DASHED.test(directions);
+  if (DAY_BY_DAY.test(directions)) return !between;
   const week = WEEK_BY_WEEK.exec(directions);
   const days = words(directions).filter(
     (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
   );
-  return week !== null && new Set(days.map((day) => day.slice(0, 3))).size !== countOf(week[1]);
+  return week !== null && (between || new Set(days.map((day) => day.slice(0, 3))).size !== countOf(week[1]));
 };
 const A_LIQUID_DOSE =
   /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu;
 /** The doses in mL a line says: "0.25 mL to 0.5 mL" is one, from less to more. A limit, or water, is none. */
 const liquidDoses = (how: string) =>
   how
+    // "0.5 mL (1 mg) to 1 mL (2 mg)": each amount said again.
+    .replace(/\(\s*\d[\d.,]*\s*(?:mg|mcg|g|units?)\s*\)/giu, " ")
     .replace(
       /(\d[\d.,]*)\s*mls?\s*(?:[-–—]|to|a)\s*(\d[\d.,]*)(?=\s*mls?(?![\p{L}]))/giu,
       (whole, from: string, to: string) =>
@@ -3664,10 +3668,10 @@ export function medicationPage(
     const strength = strengthIn(text);
     return strength && strength !== "open" ? text.slice(strength.end) : "";
   };
-  /** When or how often it is taken: "1 tablet" and "1 tablet for sleep" still want a time. */
+  /** When or how often it is taken: "1 tablet", "1 tablet for sleep" and "for 10 days" still want a time. */
   const saysOften = (text: string) =>
     holdsHow(text) &&
-    /(?<![\p{L}])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|days?|nights?|mornings?|afternoons?|evenings?|bedtime|noon|hours?|hrs?|weeks?|months?|breakfast|lunch|dinner|supper|meals?|needed|prn|[bt]id|qid|q\d*\p{L}*|am|pm|\p{L}+days?|diari\p{L}*|vez|veces|d[ií]as?|noches?|ma[ñn]anas?|tardes?|horas?|semanas?|semanal\p{L}*|mes|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*)(?![\p{L}])/iu.test(
+    /(?<![\p{L}\d])(?:daily|nightly|weekly|monthly|hourly|once|twice|times|mornings?|afternoons?|evenings?|bedtime|night|noon|breakfast|lunch|dinner|supper|meals?|needed|prn|bid|tid|qid|q\s?(?:d|hs|od|am|pm|h)|q\s?\d+\s?\p{L}*|am|pm|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:every|each|a|an|per)\s+(?:other\s+|\d+\s+)?(?:days?|nights?|hours?|hrs?|weeks?|months?)|diari\p{L}*|vez|veces|noche|ma[ñn]anas?|tardes?|acostarse|dormir|comidas?|desayuno|almuerzo|cena|necesari\p{L}*|(?:cada|al|por|a la)\s+(?:\d+\s+)?(?:d[ií]as?|horas?|semanas?|mes(?:es)?))(?![\p{L}])/iu.test(
       text,
     );
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
