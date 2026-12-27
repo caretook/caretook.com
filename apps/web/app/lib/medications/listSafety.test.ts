@@ -760,9 +760,41 @@ describe("a hold that a later pass must not lose", () => {
       });
       expect(rows.length).toBe(6);
       expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
-      expect(rows.filter((row) => !row.doubt)).toEqual([]);
+      // The next page's rows wait; the first page's, which ended whole, keep their ticks.
+      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page", "page"]);
     },
   );
+
+  it("holds both pages where each is labelled as another patient's", () => {
+    const rows = target.readRows({
+      lines: [
+        ...["Patient: Pat Sample DOB 02/03/1948", ...LIST.slice(0, 3), "Page 1 of 1"].map((text) => ({
+          text,
+          page: 0,
+        })),
+        ...["Patient: Sam Example", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows.length).toBe(5);
+    expect(rows.filter((row) => !row.doubt)).toEqual([]);
+    expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Patient: Sam Example");
+  });
+
+  it("takes no card's medicine, labelled as a name, for a patient", () => {
+    const card = (name: string, dose: string) => [
+      `Name: ${name}`,
+      `Dose: ${dose}`,
+      "Directions: 1 tablet daily",
+    ];
+    const rows = rowsOf(
+      ...card("Metoprolol Succinate", "25 mg"),
+      ...card("Potassium Chloride", "10 mEq"),
+      ...card("Metformin", "500 mg"),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.flatMap((row) => row.why?.lines ?? [])).toEqual([]);
+  });
 
   it("ticks a list whose pages each end in a foot and a number to call", () => {
     const rows = target.readRows({
@@ -912,7 +944,7 @@ describe("a hold that a later pass must not lose", () => {
     });
 
     it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
-      "holds another person's list on the next page after a page that ends in %s",
+      "holds another person's list on the next page, and leaves the first page's ticks, after a page that ends in %s",
       (...end) => {
         const rows = target.readRows({
           lines: [
@@ -925,10 +957,27 @@ describe("a hold that a later pass must not lose", () => {
           barcodes: [],
         });
         expect(rows.length).toBe(5);
-        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        // What the next page opens with speaks for that page's rows, never for the page before.
+        expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
       },
     );
+
+    it("holds the next page's rows under a conditions run-on with medicines after it, and no row of the first", () => {
+      const rows = target.readRows({
+        lines: [
+          ...["Medication List", ...LIST.slice(0, 3), "Conditions", "Diabetes", "Page 1 of 2"].map(
+            (text) => ({
+              text,
+              page: 0,
+            }),
+          ),
+          ...["Hypertension", "Medications", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
+    });
 
     // Directions that end wanting more lost their end, whatever the next line was read as: a heading's word
     // ("appointment"), a foot's ("follow-up on 1/5/2027"), a column's name ("days").
@@ -1023,18 +1072,50 @@ describe("a hold that a later pass must not lose", () => {
       },
     );
 
-    it("holds a list whose next page opens with its allergies, for a look at the lines under them", () => {
+    // What the next page opens with is that page's: the first page's rows keep their ticks.
+    it.each([
+      [["Page 1 of 2"], ["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Appointments", "Dr. Sam Example, January 5", "Page 2 of 2"]],
+      [
+        ["Conditions", "Diabetes", "Page 1 of 2"],
+        ["Hypertension", "Page 2 of 2"],
+      ],
+    ])("ticks a list whose first page ends in %j and whose next page is %j", (foot, next) => {
       const rows = target.readRows({
         lines: [
-          ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
-          ...["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ...["Medication List", ...LIST.slice(0, 3), ...foot].map((text) => ({ text, page: 0 })),
+          ...next.map((text) => ({ text, page: 1 })),
         ],
         barcodes: [],
       });
-      expect(rows.map((row) => [row.doubt, row.why?.kind, row.why?.lines])).toEqual(
-        [0, 1, 2].map(() => ["page", "unread", ["Penicillin", "Sulfa"]]),
+      expect(rows.map((row) => [row.reading.values.name, row.doubt])).toEqual(
+        ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
       );
     });
+
+    it.each([
+      "for 7 days",
+      "For 7 days",
+      "Take with food",
+      "Twice daily",
+      "14 days",
+      "At bedtime",
+      "As needed for pain",
+      "Throw away",
+    ])(
+      "still holds the first page for a line under the next page's allergies that may go on from a medicine: %s",
+      (line) => {
+        const rows = target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+            ...["Allergies", "Penicillin", line, "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
+      },
+    );
   });
 
   it("ticks a list that only goes on over a page's foot", () => {
@@ -1332,6 +1413,23 @@ describe("a line over a page's first medicine that names a place or a person", (
     expect(sure("Aspirin Clinic 555-0156", ...THREE)).not.toHaveLength(3);
     const rows = rowsOf("Example Health 500 mg", ...THREE);
     expect(rows).toHaveLength(4);
+  });
+  // A name can't be told from a word ("Sam Sample", "Pet Rex"; "Corner Pharmacy", "Pet Clinic"), so a line over
+  // the list with a word nobody knows holds it: one tap on the list's question. One of each kind three reviews
+  // of a rule that tried to tell them found.
+  it.each([
+    "Archived medications",
+    "Neighbor’s medications",
+    "Used up",
+    "With food",
+    "Archived Medications - Sam Sample",
+    "Example Pharmacy - Wrong List",
+    "Patient Medication History",
+    "Medications for Roommate Pat Sample",
+    "Pet Rex",
+    "Pet Clinic",
+  ])("ticks nothing under the title %j, with a name beside it or none", (line) => {
+    expect(sure(line, ...THREE)).toEqual([]);
   });
 });
 
