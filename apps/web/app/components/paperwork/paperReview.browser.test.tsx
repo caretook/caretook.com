@@ -429,22 +429,19 @@ describe("a paper's check", () => {
         "Discharge Instructions",
         "Medications to take at home",
         "Ondansetron 4 mg tablet - 1 tablet every 8 hours",
-        "Metformin 500 mg tablet - as directed",
+        "Metformin 500 mg tablet - 1 tablet weekly",
       ]),
     ]);
-    const under = async (name: string) => {
-      const rest = (await row(name, HOME)).querySelector("[data-scan-rest]");
-      await userEvent.click(page.elementLocator(await found(() => rest)));
-      const opened = await found(() => document.querySelector<HTMLElement>("[data-scan-open]"));
-      const text = opened.textContent;
-      await userEvent.click(
-        page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
-      );
-      return text;
-    };
-    expect(await under("Ondansetron")).toMatch(/First dose due now, \d+:\d\d [AP]M/);
-    expect(await under("Metformin")).toContain("No dose times read");
-    if (!(await ticked("Ondansetron", HOME))) await tick("Ondansetron", HOME);
+    // On the row at rest, for it opens ticked.
+    expect(await ticked("Ondansetron", HOME)).toBe(true);
+    expect((await row("Ondansetron", HOME)).textContent).toMatch(/First dose due now, \d+:\d\d [AP]M/);
+    const plain = (await row("Metformin", HOME)).querySelector("[data-scan-value='name']")!;
+    await userEvent.click(page.elementLocator(plain));
+    const opened = await found(() => document.querySelector("[data-scan-open]"));
+    expect(opened.textContent).toContain("No dose times read");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
     // Read once, to the minute, when the check opened: never the moment of the save.
     await save();
     const [{ startsAt }] = await device.query<{ startsAt: string }>(

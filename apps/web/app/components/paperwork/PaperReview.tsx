@@ -305,7 +305,15 @@ export function PaperReview({
       const other = !!strengthKey(paper) && !!strengthKey(was) && strengthKey(paper) !== strengthKey(was);
       return ofOurs(other ? `${stop}. ${t("paper.stopOther", { paper: paper!, was: was! })}` : stop);
     }
-    if (act.act === "add" && act.beside) return t("paper.beside", { name: titleOf(act.beside) });
+    if (act.act === "add") {
+      // Every so many hours starts at once: a row that opens ticked says the dose it makes due.
+      const { schedule } = draftOf({ values, unsure: [] }).medication;
+      const lines = [
+        act.beside && t("paper.beside", { name: titleOf(act.beside) }),
+        schedule?.type === "interval" && t("list.schedule", { schedule: newTimes(schedule) }),
+      ].filter(Boolean);
+      return lines.length ? lines.join(" ") : null;
+    }
     if (act.act === "change") {
       const { changes, after } = saidOf(changeOf(act, values));
       if (!changes.length) return ofOurs(t("paper.nowSame"));
@@ -618,12 +626,11 @@ export function PaperReview({
               : null;
           if (key !== "directions") return null;
           const { schedule } = draftOf({ values, unsure: [] }).medication;
-          // Only a row that adds a medicine to take writes these times: a change says its own in its lines.
-          if (homeAct(values, medications, same)?.act !== "add")
-            return schedule
-              ? t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
-              : null;
-          return schedule ? t("list.schedule", { schedule: newTimes(schedule) }) : t("list.noTimes");
+          const act = homeAct(values, medications, same)?.act;
+          // One stopped has no times, and one every so many hours says its first dose in the row's own note.
+          if (act === "stop" || act === "addStopped") return null;
+          if (schedule) return t("list.schedule", { schedule: scheduleText(schedule, passes, null, words) });
+          return act === "add" ? t("list.noTimes") : null;
         },
         // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.
         warn: (values) => (isGiven(values) || values.said === "stop" ? null : allergyTo(values.name)),
