@@ -609,12 +609,14 @@ export function useScan<Kind extends string>({
     park({ ...text, pages: 1, pagesRead: 1 });
   };
 
-  const readFile = async (picked: Blob) => {
+  /** `live`: the picture is the running camera's own still, so the words in view are this picture's. */
+  const readFile = async (picked: Blob, live = false) => {
     // A device by the person's own say: its picture is not read for words at all.
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
       setStopped(null);
-      return takesPicture(picked, view.current && deviceKindSaid(view.current));
+      // A picture chosen from the phone's photos is not what the camera sees: it names its own kind.
+      return takesPicture(picked, live && view.current ? deviceKindSaid(view.current) : null);
     }
     forget();
     setStopped(null);

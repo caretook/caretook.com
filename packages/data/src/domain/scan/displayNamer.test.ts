@@ -228,6 +228,12 @@ describe("a cuff's screen that shows more than one reading", () => {
       look: [],
     });
     expect(nameDisplay("oximeter", ["97\n64\n12\n30", "97\n64\n12\n30"]).look).not.toContain("spo2");
+    // A clock, a date and a memory's row beside one reading are no second reading.
+    const clock = "120\n80\n72\n12:30\n11/24\nM 14";
+    expect(nameDisplay("cuff", [clock, clock])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
   });
 });
 

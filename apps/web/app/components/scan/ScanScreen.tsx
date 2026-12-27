@@ -228,13 +228,13 @@ function Screen<Kind extends string>({
   const [shot, setShot] = useState(false);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
-  /** A file to read, however it came (chosen, dropped, pasted). */
-  const take = (one: Blob) => {
+  /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
+  const take = (one: Blob, live = false) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
     setGiven(givenAs({ file: one }));
-    void readFile(one);
+    void readFile(one, live);
   };
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
@@ -294,7 +294,7 @@ function Screen<Kind extends string>({
       return photo.current?.click();
     }
     setShot(true);
-    take(still.picture);
+    take(still.picture, true);
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;

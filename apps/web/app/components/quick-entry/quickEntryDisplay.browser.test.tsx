@@ -276,6 +276,10 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   expect(phone.reads).toHaveLength(20);
   // The words in view named a cuff: the reader is told, and need not ask the model which device it is.
   expect(new Set(phone.seen)).toEqual(new Set(["cuff"]));
+  // A photo chosen while those words are in view is not what the camera sees: it is given no kind of theirs.
+  await wordless();
+  await expect.poll(() => phone.reads.length).toBe(21);
+  expect(phone.seen.at(-1) ?? null).toBeNull();
 });
 
 test("a printed list that names a pressure and a pulse is a page in view, never a device by those words", async () => {

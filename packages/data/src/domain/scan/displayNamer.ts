@@ -153,14 +153,15 @@ function fits(kind: DisplayKind, names: readonly Whole[], digits: string, held: 
   return found;
 }
 
+/** A row that may be a reading: not a clock, a date, a memory's row or a cuff's cut-off. */
+const reads = (row: Row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff";
+
 /**
  * What one answer comes to: `values` by name (only what stands) and `several` (names with more than one fit:
  * the person's to fill, never chosen here).
  */
 export function nameAnswer(kind: DisplayKind, text: string): Named {
-  const kept = rowsOf(text).filter(
-    (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
-  );
+  const kept = rowsOf(text).filter(reads);
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
@@ -174,13 +175,19 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   // A cuff's answer that lists more than a cuff shows (an older reading's row beside this one, two readings
   // side by side): which numbers are this reading's is not sure, so every one named is for the person to look
   // at. On the kept cuffs (2026-12-26, 37) it marked both that were sure and wrong, and two that were right.
+  // A clock, a date and a memory's row are no reading: they are not counted.
   if (kind === "cuff" && listsTooMuch(text)) return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
 
 /** A cuff shows three numbers, nine digits at most: whether an answer lists more of either. */
-const listsTooMuch = (text: string) =>
-  text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
+const listsTooMuch = (answer: string) => {
+  const text = answer
+    .split(/\n+/)
+    .filter((line) => rowsOf(line).every(reads))
+    .join("\n");
+  return text.replace(/\D/g, "").length > 9 || (text.match(/\d{2,}/g) ?? []).length > 3;
+};
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>
