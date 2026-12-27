@@ -3,7 +3,7 @@ import type { MedicationStatus, MedicationUpdateInput } from "@caretook/data/sch
 import type { PickableProvider } from "../providers/providerPicker";
 
 import { suggestProvider } from "./scanFill";
-import { isSameName, strengthKey } from "./scannedMedications";
+import { isSameName, sameText, strengthKey } from "./scannedMedications";
 
 // A scanned refill bottle of a medication the group already has: which one it is, and what of its fill the
 // label says anew. Only the fill's five facts are ever written: never the name, strength, form, directions or
@@ -46,9 +46,6 @@ export type RefillUpdate = {
   before: RefillPatch;
 };
 
-/** A text as compared: however it is spaced or cased. */
-const said = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-
 /**
  * The one current medication this label is a refill of, and what would change; null when the group has none of
  * that name and strength (or none on either side), or two, for the scan can't tell which to change. A fact the
@@ -83,7 +80,7 @@ export function refillUpdate(
   }
   for (const field of ["lastFilledOn", "rxNumber", "quantity"] as const) {
     const to = scanned[field]?.trim();
-    if (!to || said(to) === said(match[field])) continue;
+    if (!to || sameText(to, match[field])) continue;
     changes.push({ field, from: match[field], to });
     patch[field] = to;
     before[field] = match[field];

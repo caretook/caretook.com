@@ -14,9 +14,9 @@ import { medicationEntriesQuery, toMedicationEntries } from "~/lib/medications/m
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
 import type { SchedulePass } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
-import { changeText, doseSlotText, doseText } from "@caretook/data/schema";
+import { changeText, doseSlotText, doseText, refillBeforeText } from "@caretook/data/schema";
 
-/** What an entry says, and the line under it (the slot and note, or the stop note). */
+/** What an entry says, and the line under it (the slot and note, the fill before a refill, or the stop note). */
 const entryLines = (
   entry: MedicationEntry,
   passes: readonly SchedulePass[],
@@ -28,7 +28,14 @@ const entryLines = (
       .join(" · ");
     return { text: doseText(entry.details, words), extra: extra || null };
   }
-  return { text: changeText(entry.details, passes, words), extra: entry.details.stopNote?.trim() || null };
+  // Under a refill, the fill it replaced; then a stop's note.
+  const extra = [
+    refillBeforeText(entry.details, words, entry.occurredAt),
+    entry.details.stopNote?.trim() || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { text: changeText(entry.details, passes, words, entry.occurredAt), extra: extra || null };
 };
 
 /**
