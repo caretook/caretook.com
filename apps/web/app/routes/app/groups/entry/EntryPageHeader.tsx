@@ -3,7 +3,7 @@ import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { entryPage } from "@caretook/data/i18n";
-import { canHaveNoteDocument } from "@caretook/data/schema";
+import { canHaveNoteDocument, isPaperworkDetails } from "@caretook/data/schema";
 import { useState } from "react";
 import {
   CancelEventDialog,
@@ -171,6 +171,9 @@ export function EntryPageHeader({
     <EntryPaperFiles
       entryId={entry.id}
       day={dayKeyIn(entry.occurredAt, entry.timeZone)}
+      title={currentTitle ?? ""}
+      summary={isPaperworkDetails(entry.details) ? entry.details.summary : ""}
+      stored={stored ? files : null}
       ensureStored={live.ensureStored}
     />
   );
@@ -276,7 +279,7 @@ export function EntryPageHeader({
               {providersSheet.element}
               {peopleSheet.element}
               {/* A paper leads with what it is: its files, its summary and what it names. */}
-              {paper && (stored ? files : canPickFiles && paperFiles)}
+              {paper && (canPickFiles ? paperFiles : files)}
               {paper && <EntrySummary live={live} />}
               {paper && stored && <EntryMedications entry={entry} />}
               {paper && events}

@@ -1,21 +1,28 @@
 import type { PickedPaper } from "~/components/paperwork/PaperFiles";
+import type { ReactNode } from "react";
+import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type EntryPaperCheck from "./EntryPaperCheck";
 
 import { entrySections } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { PaperFiles } from "~/components/paperwork/PaperFiles";
 import { TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { wipesBegun } from "~/lib/documents/deviceFiles";
+import { ownerFilesQuery } from "~/lib/documents/documents.sync";
+import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { useText } from "~/lib/i18n/useText";
 import { storePaperFiles } from "~/lib/paperwork/storePaperFiles";
 import { getSync } from "~/lib/sync";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
 
 /** The reading of a paper and its check, loaded once files are chosen. */
 type Check = typeof EntryPaperCheck;
+const NO_ROWS: DocumentRow[] = [];
 
 /**
  * A new paper's Files, while it is a draft: the paper's own way to choose
@@ -24,25 +31,40 @@ type Check = typeof EntryPaperCheck;
  * (`EntryPaperCheck`): its Save makes the entry, and the page goes to it. Else,
  * or with that check left, choosing a file is a real change, so the draft is
  * saved by it (a paper may be its file alone), and what was chosen is then
- * stored on the entry, each leaving the chosen list as it is stored; once the
- * entry is stored the page shows its Files band in this one's place, where
- * they are listed and managed. A save that is refused keeps the chosen files
+ * stored on the entry, each leaving the chosen list as it is stored. A paper
+ * stored by its title or summary first keeps this way until it has a file, and
+ * the check's Save writes on it. With a file, the page's Files band stands in
+ * this one's place (`stored`), where they are listed and managed. A save that is refused keeps the chosen files
  * here (the page says why), for the next pick to try again.
  */
 export function EntryPaperFiles({
   entryId,
   day,
+  title,
+  summary,
+  stored,
   ensureStored,
 }: {
   entryId: string;
   /** The day the draft stands on. */
   day: string;
+  /** The paper's title and summary, as typed on its page: the check opens with them. */
+  title: string;
+  summary: string;
+  /** The Files band of the paper once it is stored (`EntryFiles`); null on a draft. */
+  stored: ReactNode;
   /** Saves the draft; resolves true once it's stored. */
   ensureStored: () => Promise<boolean>;
 }) {
   const t = useText(entrySections);
   const { id: groupId, canWrite } = useGroup();
   const reads = useFlag("paperwork") && canWrite;
+  const query = ownerFilesQuery({ entryId });
+  const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
+  const waiting = useWaiting(groupId, { entryId });
+  const removed = useRemovedFiles(groupId, { entryId });
+  // A paper given its title or summary first has no file yet: the first ones are read as a new paper's are.
+  const awaits = reads && fresh && !rows.length && !waiting.length && !removed.length;
   const navigate = useNavigate();
   const here = useLocation();
   const [picked, setPicked] = useState<readonly PickedPaper[]>([]);
@@ -94,6 +116,7 @@ export function EntryPaperFiles({
     void store().finally(() => (checking.current = false));
   };
 
+  if (stored && !awaits && !Check) return stored;
   return (
     <section aria-label={t("files.title")} className="space-y-1.5 pb-1.5" data-region="files">
       <h2 className={`${TITLE_SUB} text-muted flex min-h-9 items-center pl-5.5`}>{t("files.title")}</h2>
@@ -109,11 +132,16 @@ export function EntryPaperFiles({
         <Check.it
           files={picked}
           day={day}
+          onto={{ id: entryId, title, summary }}
           onFiles={(files) => change(() => [...files])}
           onPlain={plain}
-          onSaved={(saved) =>
-            void navigate(appUrls.entry(groupId, saved), { replace: true, state: here.state as unknown })
-          }
+          onSaved={(saved) => {
+            // Saved onto this very paper, the page stays: the check closes, and what was chosen is on the paper.
+            change(() => []);
+            setCheck(null);
+            checking.current = false;
+            void navigate(appUrls.entry(groupId, saved), { replace: true, state: here.state as unknown });
+          }}
         />
       )}
     </section>

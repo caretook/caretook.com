@@ -529,6 +529,26 @@ describe("a paper's check", () => {
     expect(await medications(device)).toHaveLength(2);
   });
 
+  test("a title typed before the file: the PDF is read all the same, and Save writes on that one paper", async () => {
+    const device = await open();
+    const field = await found(() =>
+      document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
+    );
+    await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => papers(device)).toMatchObject([{ title: "From St. Nowhere" }]);
+    const [stored] = await papers(device);
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Metoprolol", HOME)).toBe(true);
+    await save();
+    // One paper, under the title typed, with what its file says.
+    expect(await papers(device)).toMatchObject([{ id: stored!.id, title: "From St. Nowhere" }]);
+    await expect.poll(async () => (await medications(device)).map((one) => one.name)).toContain("Metoprolol");
+    // With a file on it, the page shows its Files band.
+    await found(() => document.querySelector('[data-region="files"] [data-waiting-document]'));
+    expect(document.querySelector("[data-paper-input]")).toBeNull();
+  });
+
   test("left with Cancel, the paper is kept with its file and nothing else is written", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);

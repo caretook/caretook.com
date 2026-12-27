@@ -20,12 +20,13 @@ const NOT_YET: PassRow[] = [];
 
 /**
  * The files chosen for a new paper, read on the device, and the paper's check over the page where medicines
- * were read of them (`PaperReview`): its Save makes the entry itself. Where nothing was read, or the check is
+ * were read of them (`PaperReview`): its Save makes the entry itself, or writes on the one a title typed first stored. Where nothing was read, or the check is
  * left, the files are the page's to keep as they are (`onPlain`). Loaded only once files are chosen.
  */
 export default function EntryPaperCheck({
   files,
   day,
+  onto,
   onFiles,
   onPlain,
   onSaved,
@@ -33,6 +34,8 @@ export default function EntryPaperCheck({
   files: readonly PickedPaper[];
   /** The draft's day, for a paper that says none. */
   day: string;
+  /** The paper's own page: its id, and the title and summary typed there before its files. */
+  onto: { id: string; title: string; summary: string };
   /** A file was added or taken out in the check. */
   onFiles: (files: readonly PickedPaper[]) => void;
   /** Nothing to check, or the check was left: the paper is kept with these files and no more. */
@@ -93,6 +96,7 @@ export default function EntryPaperCheck({
       readers={readers}
       passes={passes}
       day={day}
+      onto={onto}
       onFiles={onFiles}
       onSaved={onSaved}
       onCancel={onPlain}

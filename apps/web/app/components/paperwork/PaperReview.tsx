@@ -107,6 +107,7 @@ export function PaperReview({
   keptRows,
   keptHead,
   day,
+  onto,
   keep,
   onFiles,
   onSaved,
@@ -123,6 +124,11 @@ export function PaperReview({
   keptHead?: PaperHead;
   /** The day the paper was being added on, for one that says none: else today. */
   day?: string;
+  /**
+   * The paper's page it is read on, and the title and summary typed there: they stand over what the paper says,
+   * and Save writes on that paper where it is stored already.
+   */
+  onto?: { id: string; title: string; summary: string };
   /** Left unsaved: all of it as it stands, for the caller to hold. */
   keep?: (kept: PaperKept) => void;
   /** A file was added or taken out in the check. */
@@ -155,14 +161,14 @@ export function PaperReview({
   const [head, setHead] = useState<PaperHead>(
     () =>
       keptHead ?? {
-        title: read.title,
+        title: onto?.title || read.title,
         day: read.day ?? (day && day < today ? day : today),
-        summary: "",
+        summary: onto?.summary ?? "",
         tagged: true,
       },
   );
   /** What the person set of the paper itself: a page read after it fills only the rest. */
-  const mine = useRef({ title: !!keptHead, day: !!keptHead });
+  const mine = useRef({ title: !!keptHead || !!onto?.title, day: !!keptHead });
   const [touched, setTouched] = useState(!!keptHead);
   /** The day the field opened with, or a later reading gave: the field shows it from then on. */
   const [dayGiven, setDayGiven] = useState(head.day);
@@ -719,7 +725,7 @@ export function PaperReview({
           lastDoseNote: t("paper.lastDose"),
           same,
         });
-        const result = await savePaper(db, groupId, plan, files.current);
+        const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
         if (!result.ok) {
           const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
           return { failed: result.error, ...(at >= 0 && { row: at }) };

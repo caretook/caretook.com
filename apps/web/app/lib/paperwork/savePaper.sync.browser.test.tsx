@@ -320,6 +320,65 @@ describe("a dose logged while the paper's check stood open", () => {
   });
 });
 
+describe("a paper stored before its files, by its title", () => {
+  const titled = async (db: Db) => {
+    const { entry } = await saved(
+      db,
+      plan({
+        entry: { ...ENTRY, title: "St. Nowhere", day: "2027-06-08", summary: null },
+        medications: [],
+        changes: [],
+        doses: [],
+        tag: null,
+        links: [{ id: LISINOPRIL.id }],
+      }),
+    );
+    return entry;
+  };
+  const paperRows = (db: Db) =>
+    db.powersync.getAll<{ id: string; title: string; details: string | null; day: string }>(
+      `SELECT id, title, details, substr(occurred_at, 1, 10) AS day FROM timeline_entry
+       WHERE kind = 'paperwork' AND deleted_at IS NULL`,
+    );
+
+  test("is the one the save writes on, and Undo gives it back as it was, a link made by hand too", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    const before = await rows(db);
+    const result = await savePaper(db, GROUP, plan(), [], { onto: id });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.entry).toBe(id);
+    expect(await paperRows(db)).toMatchObject([{ id, title: ENTRY.title, day: DAY }]);
+    // Lisinopril was linked already.
+    expect(result.links).toHaveLength(plan().links.length - 1);
+
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
+    expect(await rows(db)).toEqual(before);
+    expect(await paperRows(db)).toMatchObject([{ id, title: "St. Nowhere", day: "2027-06-08" }]);
+  });
+
+  test("a title changed since the save stays at its Undo; the rest goes back", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    const result = await savePaper(db, GROUP, plan(), [], { onto: id });
+    if (!result.ok) throw new Error(result.error);
+    await db.powersync.execute("UPDATE timeline_entry SET title = 'Renamed' WHERE id = ?", [id]);
+    expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08", details: null }]);
+  });
+
+  test("one never stored, or deleted meanwhile, is saved as a new paper", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    await db.powersync.execute("UPDATE timeline_entry SET deleted_at = '2027-06-09' WHERE id = ?", [id]);
+    const result = await savePaper(db, GROUP, plan(), [], { onto: id });
+    expect(result).toMatchObject({ ok: true, onto: null });
+    const now = await paperRows(db);
+    expect(now).toHaveLength(1);
+    expect(now[0]?.id).not.toBe(id);
+  });
+});
+
 describe("undoPaper", () => {
   test("keeps a new medication another live paper names since, and lets it go once that paper is gone", async () => {
     const { db } = await device();
