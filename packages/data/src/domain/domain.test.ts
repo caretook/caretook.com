@@ -387,6 +387,7 @@ const DOMAIN_EXPORTS = [
   "rolesFor",
   "rolesForEntry",
   "rollupOf",
+  "rowVotes",
   "rowsApart",
   "ruleText",
   "sameState",

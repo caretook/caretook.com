@@ -14,6 +14,8 @@ export type RowRules = {
   kindOf(text: string): RowKind;
   isPlain(word: string): boolean;
   needsMore(text: string): boolean;
+  /** Whether a word says how many, how often or when: without it, or with it, they are another dose. */
+  isDose(word: string): boolean;
   /** How much, or how often: what a sticker's "TAKE WITH FOOD" lacks. */
   saysDose(text: string): boolean;
 };
@@ -37,7 +39,8 @@ type Piece = {
 /** `votes`: the looks that said it. `weight`: what they count for. `inner`: those that said it between other words, `last` as a row's last. */
 type Tally = { votes: number; weight: number; inner: number; last: number; mid: number; raw: string };
 type Place = Map<string, Tally>;
-type Row = { places: Place[]; pieces: Set<Piece>; height: number };
+/** `extra`: words some looks said between two of the row's own, where it has no place for them, and their weight. */
+type Row = { places: Place[]; pieces: Set<Piece>; height: number; extra: Map<string, number> };
 
 /** What a word at a piece's end counts for: the edge of view cut it for sure, or it only stands there. */
 const CUT_WEIGHT = 0.4;
@@ -186,7 +189,12 @@ const add = (row: Row, piece: Piece, fit: Pick<Fit, "at">, rules: RowRules) => {
   };
   const taken = new Set<number>();
   at.forEach((k, i) => {
-    if (k === null) return;
+    if (k === null) {
+      const { said, weight } = piece.words[i]!;
+      if (i > 0 && i < piece.words.length - 1 && piece.kind !== "skip")
+        row.extra.set(said, (row.extra.get(said) ?? 0) + weight * share);
+      return;
+    }
     taken.add(k + before);
     vote(k + before, piece.words[i]!, i > 0 && i < piece.words.length - 1, i === piece.words.length - 1);
   });
@@ -202,7 +210,7 @@ const build = (seeds: readonly Piece[], others: readonly Piece[], rules: RowRule
   const weigh = (piece: Piece) =>
     piece.votes * piece.words.filter(({ said }) => isNumber(said) || rules.isPlain(said)).length;
   const seed = [...seeds].sort((a, b) => weigh(b) - weigh(a))[0]!;
-  const row: Row = { places: [], pieces: new Set(), height: 0 };
+  const row: Row = { places: [], pieces: new Set(), height: 0, extra: new Map() };
   add(row, seed, { at: seed.words.map((_, i) => i) }, rules);
   const left = new Set([...others].sort((a, b) => weigh(b) - weigh(a)));
   left.delete(seed);
@@ -236,6 +244,7 @@ const NO_LETTER = /(?![a-záéíóúüñ])\p{L}/iu;
 /** The words a row says, by its votes, and whether they are in question. */
 const saysOf = (row: Row, rules: RowRules, isFirst: boolean) => {
   const known = (word: string) => isNumber(word) || rules.isPlain(word);
+  const isDose = (word: string) => isNumber(word) || rules.isDose(word);
   const won = row.places.map((place) => winner(place, rules));
   let [from, to] = [0, won.length];
   // A word after where more looks saw the row end is another column's, or the edge of view misread ("… NOSTRIL u"). A
@@ -255,25 +264,29 @@ const saysOf = (row: Row, rules: RowRules, isFirst: boolean) => {
   const kept = won.slice(from, to).filter(([word]) => word);
   const text = kept.map(([, { raw }]) => raw).join(" ");
   const split = row.places.slice(from, to).some((place, k) => {
-    const [word, { weight, votes }] = won[from + k]!;
-    if (word === "") return false;
+    const [word, { weight, votes, raw }] = won[from + k]!;
     // Letters no label here prints: a glare read as words.
-    if (NO_LETTER.test(won[from + k]![1].raw)) return true;
+    if (NO_LETTER.test(raw)) return true;
     // An unlisted word only one look has said may be a misreading.
     // Nor is a number that ends the row, where the edge of view cuts, sure by one.
-    if ((!known(word) || (isNumber(word) && k === to - from - 1)) && votes < 2) return true;
+    if (word !== "" && (!known(word) || (isNumber(word) && k === to - from - 1)) && votes < 2) return true;
+    const rivals = (other: number) => other >= RIVAL_WEIGHT && other >= RIVAL_SHARE * weight;
+    // Some looks have a word here and others none: "1" and "1 1/2" are two doses.
+    if (known(word) && isDose(word) && rivals(place.get("")?.weight ?? 0)) return true;
     return [...place].some(
       ([other, tally]) =>
         other !== word &&
         other !== "" &&
         known(other) &&
-        !cutOf(other, word, "left") &&
-        !cutOf(other, word, "right") &&
-        tally.weight >= RIVAL_WEIGHT &&
-        tally.weight >= RIVAL_SHARE * weight,
+        (word === "" ? isDose(other) : !cutOf(other, word, "left") && !cutOf(other, word, "right")) &&
+        rivals(tally.weight),
     );
   });
-  return { text, split };
+  const most = Math.max(0, ...kept.map(([, { weight }]) => weight));
+  const more = [...row.extra].some(
+    ([word, weight]) => known(word) && isDose(word) && weight >= RIVAL_WEIGHT && weight >= RIVAL_SHARE * most,
+  );
+  return { text, split: split || more };
 };
 
 /** A note's row, not the directions': "- Shake well before each use". */

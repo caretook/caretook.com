@@ -4,7 +4,7 @@ import { rowVotes } from "./voteRows";
 
 // Made-up text at made-up places.
 
-const rules = labelRules(["en"]).directionsRows(() => null);
+const rules = labelRules(["en", "es"]).directionsRows(() => null);
 
 /** The rows of one look, top to bottom, one under the other. */
 const look = (...rows: string[]) =>
@@ -52,6 +52,23 @@ describe("directions by the votes of every look", () => {
       text: "TAKE 4 TABLETS DAILY WITH FOOD",
       split: false,
     });
+  });
+
+  it.each([
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2 1/2 TABLETS NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2½ TABLETS NIGHTLY WITH FOOD"],
+    ["GIVE ONE TABLET NIGHTLY WITH FOOD", "GIVE ONE HALF TABLET NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2 TABLETS TWICE NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS EVENING WITH FOOD", "GIVE 2 TABLETS EVERY EVENING WITH FOOD"],
+    ["GIVE 2 3 TABLETS NIGHTLY WITH FOOD", "GIVE 2 OR 3 TABLETS NIGHTLY WITH FOOD"],
+    ["GIVE 2 TABLETS NIGHTLY WITH FOOD", "GIVE 2 TABLETS NIGHTLY AS NEEDED WITH FOOD"],
+    ["TOME 2 TABLETAS EN LA NOCHE CON AGUA", "TOME 2 TABLETAS CADA DOCE HORAS EN LA NOCHE CON AGUA"],
+    ["TOME UNA TABLETA EN LA NOCHE CON AGUA", "TOME UNA Y MEDIA TABLETA EN LA NOCHE CON AGUA"],
+    ["TOME 2 TABLETAS EN LA NOCHE CON AGUA", "TOME 2 TABLETAS SI ES NECESARIO EN LA NOCHE CON AGUA"],
+  ])("asks while some looks hold a dose word more: %s, %s", (less, more) => {
+    const [a, b] = [look(less), look(more)];
+    expect(read(a, a, a, b, b)?.split).toBe(true);
+    expect(read(b, b, b, a, a)?.split).toBe(true);
   });
 
   it("reads no note under the directions as more of them", () => {

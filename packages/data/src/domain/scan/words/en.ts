@@ -233,6 +233,13 @@ export const en: ScanWords = {
   times: ["times"],
   every: ["every"],
   beforeWay: ["by"],
+  doseWords: (
+    "one two three four five six seven eight nine ten twelve few several half whole a once twice time times daily day days " +
+    "every everyday everynight each other morning mornings noon afternoon evening evenings night nightly bedtime " +
+    "hour hours hrs minute minutes week weeks weekly month months monthly before after with without between during " +
+    "until then when while if unless as needed or and to up max maximum most least more than no not stop both am pm per " +
+    "monday tuesday wednesday thursday friday saturday sunday"
+  ).split(" "),
   neverAWay: ["daily", "nightly", "once", "twice", "every"],
   everyBeforeRange: ["every"],
   rangeWord: ["to", "or"],

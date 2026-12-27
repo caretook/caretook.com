@@ -2352,6 +2352,7 @@ const rulesOf = (W: ScanWords) => {
     return Object.fromEntries(filled.map(marked)) as Record<LabelField, Answer>;
   }
 
+  const DOSE_WORDS = new Set(W.doseWords);
   /** What each row of a look is to directions, for the votes that put them together (`voteRows.ts`). */
   const directionsRows = (matchName: LabelLists["matchName"]): RowRules => {
     const isName = isNameLine(matchName);
@@ -2367,6 +2368,7 @@ const rulesOf = (W: ScanWords) => {
       },
       isPlain: (word) => DIRECTIONS_WORDS.has(foldSearchText(word)),
       needsMore,
+      isDose: (word) => DOSE_WORDS.has(foldSearchText(word)),
       saysDose: (text) => SAYS_DOSE.test(text),
     };
   };

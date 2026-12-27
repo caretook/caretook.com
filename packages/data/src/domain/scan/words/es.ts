@@ -174,6 +174,11 @@ export const es: ScanWords = {
   times: ["veces"],
   every: ["cada"],
   beforeWay: [],
+  doseWords: (
+    "un una uno dos tres cuatro cinco seis ocho diez doce varias media medio cada todos dia dias diario diariamente " +
+    "diaria vez veces hora horas minutos manana mananas tarde tardes noche noches acostarse dormir semana semanas mes " +
+    "meses antes despues con sin durante hasta luego cuando si segun necesario necesite o y a no ambos"
+  ).split(" "),
   neverAWay: [],
   everyBeforeRange: [],
   rangeWord: [],

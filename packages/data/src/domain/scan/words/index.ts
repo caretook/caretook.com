@@ -187,6 +187,8 @@ export type ScanWords = {
   every: Words;
   /** "By", which needs the way it is taken after it, and the words that are none: "BY NIGHTLY" lost it. */
   beforeWay: Words;
+  /** The words that say how many, how often, when or on what condition: one more, or one less, is another dose. */
+  doseWords: Words;
   neverAWay: Words;
   /** "Every", before a range that lost an end: "EVERY TO 6". */
   everyBeforeRange: Words;
