@@ -4015,6 +4015,7 @@ export function medicationPage(
         !pageNote(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
+        !sureAllergy.has(one.other) &&
         /\p{L}{3}/u.test(one.other.text) &&
         words(one.other.text).length <= 8 &&
         !TIME_HEAD.test(words(one.other.text).join(" ")) &&

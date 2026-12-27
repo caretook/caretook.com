@@ -18,6 +18,11 @@ import { foldSearchText } from "../search/search";
 // members of the same kind that RxClass files by another use: those for the eye or the skin (sulfacetamide,
 // besifloxacin, gatifloxacin, bacitracin), salsalate, and the opioids butorphanol, nalbuphine and pentazocine.
 
+const PENICILLINS = "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin";
+const CEPHALOSPORINS =
+  "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
+  "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin";
+
 const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
   [
     /\bace[- ]?(?:i|inhibitors?)\b|\biecas?\b|\binhibidor(?:es)? de la (?:eca\b|enzima (?:convertidora|conversora)\b)/,
@@ -31,15 +36,8 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
     /\bstatins?\b|\bestatinas?\b/,
     "atorvastatin fluvastatin lovastatin pitavastatin pravastatin rosuvastatin simvastatin",
   ],
-  [
-    /\bpenicillins?\b|\bpcns?\b|\bpenicilinas?\b|\bamox\b|\bpen[ -]?vk\b/,
-    "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin",
-  ],
-  [
-    /\bcephalosporins?\b|\b(?:rocephin|ceftin|omnicef)\b|\bcefalosporinas?\b/,
-    "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
-      "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin",
-  ],
+  [/\bpenicillins?\b|\bpcns?\b|\bpenicilinas?\b|\bamox\b|\bpen[ -]?vk\b/, PENICILLINS],
+  [/\bcephalosporins?\b|\b(?:rocephin|ceftin|omnicef)\b|\bcefalosporinas?\b/, CEPHALOSPORINS],
   [
     /\bsul(?:f|ph)as?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b|\bseptra\b|\bsm[xz]\b/,
     "sulfacetamide sulfadiazine sulfamethoxazole sulfisoxazole sulfasalazine celecoxib zonisamide",
@@ -83,9 +81,7 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
   ],
   [
     /\bbeta[- ]?lactams?\b|\bbetalactamicos?\b/,
-    "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin cefaclor cefadroxil cefazolin " +
-      "cefdinir cefepime cefixime cefotaxime cefoxitin cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime " +
-      "cephalexin aztreonam ertapenem imipenem meropenem",
+    `${PENICILLINS} ${CEPHALOSPORINS} aztreonam ertapenem imipenem meropenem`,
   ],
 ];
 const isAntibiotic = /penicillins|cephalosporins|sulfonamides|macrolid|quinolon|tetracyclines/;
@@ -279,6 +275,8 @@ export function allergyClassMembers(line: string): ReadonlySet<string> {
   );
   const all = named.flatMap(([, members]) => members.split(" "));
   return new Set(
-    !none && ANTIBIOTIC.test(said.replace(ITS_KIND, " ")) ? [...all, ...ANTIBIOTICS.split(" ")] : all,
+    ANTIBIOTIC.test(lessDenied(said, () => false).replace(ITS_KIND, " "))
+      ? [...all, ...ANTIBIOTICS.split(" ")]
+      : all,
   );
 }
