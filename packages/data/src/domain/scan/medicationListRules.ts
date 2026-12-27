@@ -1243,11 +1243,6 @@ export type ListedPage = {
   unread: string[];
   /** The lines under the allergies' heading that name a medicine or a kind of one. */
   allergens: Allergen[];
-  /**
-   * Every printed row in reading order: the first line of the medicine it was read as part of, whether it is that
-   * line, and how far it reaches across the page.
-   */
-  printed: { text: string; of: string | null; opens: boolean; left: number; right: number }[];
 };
 /** `holds`: a row of the page is of it, and waits with the line shown. */
 type Allergen = { page: number; said: string; holds?: true };
@@ -1397,46 +1392,16 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     without.rows.every(({ reading }, at) => reading.values.name === first.rows[at]!.reading.values.name);
   const page = same ? without : first;
   if (!same) offered.clear();
-  // An offered line may be the end of the medicine over it ("not with aspirin"): that row waits, the line shown.
-  // Only one that opens with its medicine's name after whole directions is surely none ("Ibuprofen for headaches",
-  // "also gabapentin").
-  const cutFrom = new Map<number, string[]>();
-  // Whose it is goes by its place on the page: a line of directions may be printed under several medicines. It is
-  // the one whose lines it was read among, the one the line before it is of (a table's cell may start over its
-  // medicine's name) or the last one that opened: all of them wait. So do two rows that open with the same words,
-  // and every row where none is found that opens so, or where the line stands over or under no line of them: in the
-  // gap between two columns it may be either's.
-  let last: string | null = null;
-  let before: string | null = null;
-  for (const printed of offered.size ? first.printed : []) {
-    const { text: line, of, opens, left, right } = printed;
-    if (!offered.has(line)) {
-      if (opens) last = line;
-      before = of ?? before;
-      continue;
-    }
-    const openings = new Set([of, before, last].filter((one) => one !== null));
-    if (!openings.size) continue;
-    const beside = !first.printed.some(
-      (one) =>
-        one !== printed &&
-        one.of !== null &&
-        openings.has(one.of) &&
-        Math.min(one.right, right) > Math.max(one.left, left),
-    );
-    const named = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
-    const all = [...page.rows.keys()];
-    const those = all.filter((at) =>
-      page.rows[at]!.source.split("\n").some((one) => openings.has(one.trim())),
-    );
-    for (const at of those.length && !beside ? those : all) {
-      if (named && endsWhole(page.rows[at]!.reading.values.directions ?? "")) continue;
-      cutFrom.set(at, [...new Set([...(cutFrom.get(at) ?? []), line])]);
-    }
-  }
-  const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
-    const lines = cutFrom.get(at);
-    if (!lines) return row;
+  // An offered line may be the end of some medicine's directions ("not with aspirin"), or speak of any ("We're done
+  // with Lasix"). Which one no place on the page tells for sure (a line of directions printed under several, a
+  // table's cell, two columns), so every row waits, the line shown. One that opens with its medicine's name
+  // ("Ibuprofen for headaches", "also gabapentin") is surely no end of directions that end whole.
+  const opensNamed = (line: string) =>
+    lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+  const waiting = page.rows.map((row): ScanRow<ListedField> => {
+    const whole = endsWhole(row.reading.values.directions ?? "");
+    const lines = [...offered].filter((line) => !(whole && opensNamed(line)));
+    if (!lines.length) return row;
     const { byField: _, ...rest } = row;
     return {
       ...rest,
@@ -2763,8 +2728,6 @@ export function medicationPage(
   /** A page's end was passed since the last medicine: the next one opens what follows it. */
   // Set by `ended`, which the checker doesn't follow: so said to be either.
   let afterEnd = false as boolean;
-  /** The printed rows of each of `found`, with the one it opens with. */
-  const openingOf = new Map<PageRow, PageRow>();
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -4029,7 +3992,6 @@ export function medicationPage(
       untie(on, "unread", ...one.entry.map((line) => line.text));
     }
     rowOver = row;
-    for (const line of one.entry) openingOf.set(line, one.entry[0]!);
     found.push(row);
   }
   for (const page of paired) if (unpaired.has(page)) untie(page, "order");
@@ -4642,12 +4604,5 @@ export function medicationPage(
     ),
     unread,
     allergens,
-    printed: rows.map((row) => ({
-      text: row.text.trim(),
-      of: openingOf.get(row)?.text.trim() ?? null,
-      opens: openingOf.get(row) === row,
-      left: row.place.left,
-      right: row.place.right,
-    })),
   };
 }

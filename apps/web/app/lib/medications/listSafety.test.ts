@@ -515,7 +515,8 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     }
   });
 
-  // The same line of directions under more than one medicine: the row over the end is told by its place.
+  // The same line of directions under more than one medicine, a table's cells, two columns: whose the end is no
+  // place tells for sure, so with the question every row waits.
   describe.each(["or codeine", "no aspirin", "not with aspirin"])(
     "%j under a shared line of directions",
     (end) => {
@@ -544,9 +545,7 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
             const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
             expect(row.doubt).toBeTruthy();
             expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
-            // No other medicine is given the line for its own.
-            for (const other of rows.filter(({ reading }) => NAMES.includes(reading.values.name ?? "")))
-              if (other !== row) expect(other.source).not.toContain(end);
+            if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
           }
         }
       });
@@ -613,7 +612,7 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
           const row = rows.find(({ reading }) => reading.values.name === "Simvastatin")!;
           expect(row.doubt).toBeTruthy();
           expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
-          expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")!.source).not.toContain(end);
+          if (reader === asking) expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
         }
       });
 
@@ -651,6 +650,21 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
       });
     },
   );
+
+  it("holds every row for a line over the list that says one of them is done with", () => {
+    const rows = asking.readRows({
+      lines: ["We're done with Lasix, the clinic told us.", "Furosemide 20 mg - 1 tablet daily", ...KEPT].map(
+        (text) => ({ text }),
+      ),
+      barcodes: [],
+    });
+    expect(rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask"))).toEqual([]);
+  });
+
+  it.each(["Ibuprofen for headaches", "also gabapentin"])("keeps the ticks beside %j", (line) => {
+    const rows = asking.readRows({ lines: [...KEPT, line].map((text) => ({ text })), barcodes: [] });
+    expect(rows.slice(0, 2).map(({ doubt }) => doubt)).toEqual([undefined, undefined]);
+  });
 
   it.each(["Latex", "headache", "aspirin or ibuprofen"])(
     "directions that end open and go on under the allergies leave their row unticked: %s",
