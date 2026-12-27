@@ -1200,12 +1200,14 @@ export type ListLists = LabelLists & {
  * written large, none of a sentence, of a state or of how a medicine is taken.
  */
 const nameShaped = (text: string) => {
-  const bare = (said: string) => said.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
-  const parts = text.split(/\s+/).filter((part) => bare(part));
-  const isWay = (part: string) => !!formOf(part) || ROUTE_WORDS.has(foldSearchText(part));
-  // Its form and its way in are no part of the name: "Zentrafol XQ, oral cap 20 mg".
-  while (parts.length > 1 && isWay(bare(parts.at(-1)!))) parts.pop();
-  const name = bare(parts.join(" "));
+  let name = text.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "");
+  // Its form and its way in, at the end, are no part of the name ("Zentrafol XQ, oral cap 20 mg"). All before
+  // them stays as printed: "Zentrafol 70/30" is no "Zentrafol".
+  for (;;) {
+    const last = /[^\p{L}\p{N}]+(\p{L}+)$/u.exec(name);
+    if (!last || !(formOf(last[1]!) || ROUTE_WORDS.has(foldSearchText(last[1]!)))) break;
+    name = name.slice(0, last.index);
+  }
   const said = words(name);
   return /^\p{Lu}/u.test(name) &&
     /\p{L}{4}/u.test(name) &&

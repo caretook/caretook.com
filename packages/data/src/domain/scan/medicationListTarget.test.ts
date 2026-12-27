@@ -1442,12 +1442,17 @@ describe("a line that gave no row and looks like a medicine", () => {
       "Zentrafol XQ - tablet 20 mg",
     ])
       expect(nameRead(line), line).toBe("Zentrafol XQ");
+    // A mark between two words is printed, and stays.
+    expect(nameRead("Zentrafol / Quorvane 20 mg")).toBe("Zentrafol / Quorvane");
     for (const line of [
       "The little white one 25 mg",
       "Stopped the Zentrafol 20 mg",
       "Dr. Nobody 20 mg",
       "Monday 20 mg",
       "Oral 20 mg",
+      // A number inside may be part of the name: none is prefilled, rather than one the line doesn't say.
+      "Zentrafol 70/30 100 units/mL",
+      "Zentrafol 30 100 units/mL",
       "Take with 20 mg",
     ])
       expect(nameRead(line), line).toBeUndefined();
