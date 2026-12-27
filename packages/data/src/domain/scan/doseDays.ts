@@ -22,7 +22,10 @@ export const BY_WEEK =
 export const BY_OTHER =
   "monthly|(?:a|per|every|each) month|every (?:other|second|third|(?!7 )\\d+) days?|alternate days|(?:every|cada) (?:48|72) ?(?:h|hrs?|hours|horas)|cada (?:dos|tres|tercer|(?!7 )\\d+) dias?|mensual\\p{L}*|(?:al|cada) mes";
 const EVERY_24 = "(?:every|cada|q) ?24 ?(?:h|hrs?|hours|horas)";
-const DAILY = new RegExp(alone(`${BY_DAY}|${EVERY_24}|all (?:days|week)|todos los dias|toda la semana`), "u");
+const DAILY = new RegExp(
+  alone(`${BY_DAY}|${EVERY_24}|all (?:days|week)|whole week|both days|todos los dias|toda la semana`),
+  "u",
+);
 const OTHERWISE = new RegExp(alone(BY_OTHER), "u");
 const COUNTED: Readonly<Record<string, number>> = {
   ...{ once: 1, twice: 2, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 },
@@ -88,6 +91,8 @@ export function fightsWeekdays(directions: string): boolean {
   // "Avoid the sun" and "after she sat up" name no day.
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
+  // "Twice a day except Sunday" is every day but one.
+  if (EXCEPT.test(said)) said = said.replace(WITHIN_DAY, " daily ");
   said = said.replace(WITHIN_DAY, " ");
   const daily = DAILY.test(said);
   const week = WEEKLY.exec(said);
@@ -140,7 +145,7 @@ const NO_DOSE = [
   `(?:${N} ${GLASS} (?=${N} ?(?:oz|ounces?)(?!\\p{L})))?${N} ?-?(?:(?:oz|ounces?) ${GLASS}|${VESSEL}|mls?|cc) (?:(?:of|de) )?(?:(?:plain|cold|cool|warm|hot|tap|apple|orange|cranberry|prune) )?(?:water|juice|milk|agua|jugo|leche)`,
   `(?<!\\p{L})(?:in|with|en|con) ${N} (?:tea|table)spoon(?:ful)?s? (?:of )?(?:applesauce|pudding|yogurt|honey|food)`,
   // "May take a second tablet after 2 hours" is once more, later; "take for a single dose" is the dose above.
-  `1 second (?:${FORMS})(?= (?:in|after|within|en|despues de) ${N} ?(?:h|hrs?|hours?|min|minutes?|days?|horas?|minutos?|dias?)(?!\\p{L}))`,
+  `1 second (?:${FORMS})(?= (?:if|as) needed(?!\\p{L})| (?:in|after|within|en|despues de) ${N} ?(?:h|hrs?|hours?|min|minutes?|days?|horas?|minutos?|dias?)(?!\\p{L}))`,
   "(?<!\\p{L})(?:for|as|in) 1 (?:single )?dose(?!\\p{L})",
   // "Mixed in 4 ounces of liquid"; "5 mL of liquid", or in mL, may be the medicine.
   `(?<!\\p{L})(?:in|with|en|con) ${N} ?${VESSEL} (?:(?:of|de) )?(?:liquid|fluid|liquido)`,

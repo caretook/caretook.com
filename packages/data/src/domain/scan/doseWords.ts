@@ -44,7 +44,7 @@ const NUMBERED = [
   "(?<=(?:pain|dolor) )(?:score|level) (?:of )?(?:10|\\d) ?(?:-|to) ?(?:10|\\d)(?: ?\\/ ?10)?(?![\\d/])",
   "(?<![\\d/.])\\d{1,2} ?\\/ ?(?:day|dia)(?![\\p{L}])",
   "(?<=(?:in|into) )1 (?:nostril|eye|ear)(?![\\p{L}])",
-  "(?<=(?:daily|nightly|every day|each day|every (?:morning|evening|night)) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
+  "(?<=(?:daily|nightly|every day|each day|a day|per day|hours|hrs|h|¤|every (?:morning|evening|night)) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
 ];
 /** A count said again in letters: "4 (four) times", "1 (one) tablet". */
 const AGAIN =
