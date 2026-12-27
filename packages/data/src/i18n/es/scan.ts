@@ -538,6 +538,8 @@ export default {
       said: { new: "Nuevo", continue: "Continuar", change: "Cambiado", stop: "Suspender" },
       here: "Ya está aquí",
       hereLine: "Se vincula a este papel si lo marcas.",
+      hereStays:
+        "Se vincula a este papel si lo marcas. El tuyo queda como está: cámbialo en su propia página.",
       stopLine: "Suspenderlo, a partir del {{day}}",
       stopOther: "El papel dice {{paper}}, el tuyo es {{was}}",
       beside: "También tienes {{name}}. Suspéndelo si este lo reemplaza.",

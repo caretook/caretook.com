@@ -46,6 +46,7 @@ import {
   tickedOf,
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
+import { directionsKey } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { readPaper } from "~/lib/paperwork/readPaper";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
@@ -280,7 +281,8 @@ export function PaperReview({
         // Doses the group's medication has already are logged once.
         return (
           act.onto === "new" ||
-          ("row" in act.onto && draftOf(row).doses.length > 0) ||
+          // Its home row unticked, it is saved as a stopped medicine of its own, doses or none.
+          ("row" in act.onto && (!rows[act.onto.row]?.ticked || draftOf(row).doses.length > 0)) ||
           ("id" in act.onto && logsNew(draftOf(row).doses, checked.given[act.onto.id] ?? [], timeZone))
         );
       }).length,
@@ -317,14 +319,18 @@ export function PaperReview({
     }
     if (act.act === "pick") return t("paper.pick");
     if (act.act === "here") {
-      // Linked and never changed, a dose the paper says otherwise is said all the same.
-      const was = medications.find((one) => one.id === act.id)?.strength;
-      const other =
-        !!strengthKey(values.strength) &&
-        !!strengthKey(was) &&
-        strengthKey(values.strength) !== strengthKey(was);
-      const differs = other ? `${t("paper.stopOther", { paper: values.strength!, was: was! })}. ` : "";
-      return `${differs}${t("paper.hereLine")}`;
+      // Linked and never changed: what the paper says otherwise is said all the same, and that yours stays.
+      const was = medications.find((one) => one.id === act.id);
+      const differs = (["strength", "directions"] as const).flatMap((key) => {
+        const [paper, yours] = [values[key], was?.[key]];
+        const keyOf = key === "strength" ? strengthKey : directionsKey;
+        return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
+          ? [t("paper.stopOther", { paper: paper!, was: yours! })]
+          : [];
+      });
+      return differs.length
+        ? [...differs, t("paper.hereStays")].join(". ").replaceAll("..", ".")
+        : t(values.said === "change" ? "paper.hereStays" : "paper.hereLine");
     }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };

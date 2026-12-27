@@ -59,7 +59,7 @@ const dosing = ({ strength, directions, schedule, dose }: Dosing): Dosing => ({
 });
 
 /** Directions by what they say: their case, spacing and last full stop aside. */
-const directionsKey = (directions: string | null | undefined) =>
+export const directionsKey = (directions: string | null | undefined) =>
   (directions ?? "").toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "").trim();
 
 /**

@@ -373,6 +373,54 @@ describe("a paper's check", () => {
     expect(await medications(device)).toHaveLength(3);
   });
 
+  test("a row that may only be linked says what differs and that yours stays, and Save changes nothing", async () => {
+    const device = await open("owner", [
+      fx.medication({ name: "Metformin", strength: "1000 mg", directions: "1 tablet daily" }),
+    ]);
+    await pick("pdf", [
+      typed("breakfast.pdf", [
+        "Discharge Instructions",
+        "Medications to take at home",
+        "Metformin 1000 mg tablet - 1 tablet twice a day per zorble plan",
+      ]),
+    ]);
+    const said = (await row("Metformin", HOME)).querySelector("[data-scan-note]")?.textContent;
+    expect(said).toContain("yours is 1 tablet daily");
+    expect(said).toContain("Yours stays as it is");
+    if (!(await ticked("Metformin", HOME))) await tick("Metformin", HOME);
+    await save();
+    expect(
+      await device.query<{ directions: string }>(
+        "SELECT directions FROM medication WHERE name = 'Metformin'",
+      ),
+    ).toEqual([{ directions: "1 tablet daily" }]);
+  });
+
+  test("a hospital medicine with no whole time counts as added once its row for home is unticked", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("nausea.pdf", [
+        "Discharge Instructions",
+        "Medications to take at home",
+        "Ondansetron 4 mg tablet - 1 tablet every 8 hours as needed for nausea",
+        "Medications given during your stay",
+        "Ondansetron 4 mg IV last given 12/19/2026",
+      ]),
+    ]);
+    if (await ticked("Ondansetron", HOME)) await tick("Ondansetron", HOME);
+    const given = await row("Ondansetron", GIVEN);
+    await userEvent.click(page.elementLocator(await found(() => given.querySelector("[data-scan-rest]"))));
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    if (!(await ticked("Ondansetron", GIVEN))) await tick("Ondansetron", GIVEN);
+    expect((await saveButton()).textContent).toBe("Save and add 1");
+    await save();
+    expect((await medications(device)).filter(({ name }) => name === "Ondansetron")).toMatchObject([
+      { status: "discontinued" },
+    ]);
+  });
+
   test("a stop of another strength than the group's says both", async () => {
     await open();
     await pick("pdf", [
