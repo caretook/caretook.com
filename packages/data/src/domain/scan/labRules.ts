@@ -1971,9 +1971,12 @@ function blockRow(
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
-  /** The unit in what is printed for one; an H alone there is the flag, unless it may end the unit already begun. */
+  /**
+   * The unit in what is printed for one; an H alone there is the flag, unless it may end a unit begun with the
+   * value: one already read, or one still to come.
+   */
   const takeUnit = (text: string) => {
-    if (OPEN_UNIT.test(values.unit ?? result?.unit ?? "")) return text;
+    if (!result || OPEN_UNIT.test(values.unit ?? result.unit ?? "")) return text;
     const { unit, flag } = partFlag(text, spanish);
     if (flag) {
       flagged = true;

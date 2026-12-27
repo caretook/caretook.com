@@ -187,6 +187,12 @@ describe("a lone H beside a value", () => {
     expect(rows(["mg/24 H", "mg/(24 H)", "mL / H"]).join()).not.toContain("high");
   });
 
+  it("under a block's unit before its value is told is no flag: the value may bring the unit it ends", () => {
+    expect(read("Creatinine", "Units: H", "Result: 1000 mg/24", "Reference Range: 800-2000")).toEqual([
+      "Creatinine | 1000 | mg/24 | 800-2000 |  | unsure",
+    ]);
+  });
+
   it("beside two results of one row may be either's: for a look", () => {
     const rows = readLabReport(
       page("Test | Result | 12/01/2025 | Units | Reference Range", "Glucose | 112 | 90 | H | 70-99 mg/dL"),
