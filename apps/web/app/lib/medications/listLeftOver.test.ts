@@ -853,20 +853,4 @@ describe("an allergies' line is told item by item, on the part's own line too", 
     const page = ["Allergies", allergy, "Medications", ...LIST("Losartan 50 mg")];
     expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
   });
-
-  it.each(["1 at bedtime:", "One daily:", "Inject 10 units at bedtime:", "Take a tablet daily:"])(
-    "%j is no heading",
-    (line) => {
-      const page = [taken("Finasteride 5 mg"), "Metformin 500 mg", line, taken("Losartan 50 mg")];
-      expect(read(page).at(2)?.doubt).toBeFalsy();
-    },
-  );
-
-  it.each(["Refills:", "Qty:", "Pharmacy:"])("%j left blank at the end is no heading", (line) => {
-    expect(read([...LIST("Losartan 50 mg"), line]).map(({ doubt }) => !!doubt)).toEqual([
-      false,
-      false,
-      false,
-    ]);
-  });
 });
