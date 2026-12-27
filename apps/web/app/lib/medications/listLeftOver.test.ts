@@ -672,3 +672,43 @@ describe("how often beside days of the week, or in brackets", () => {
     "on Monday, Wednesday and Friday 1 hour before breakfast",
   ])("ticks: %j", (directions) => expect(ticks(directions)).toBe(true));
 });
+
+describe("an allergy that names no medicine by its own name", () => {
+  it.each([
+    ["Fish oil 1000 mg - Take 1 capsule daily", "Fish - hives"],
+    ["Amiodarone 200 mg - Take 1 tablet daily", "Iodine"],
+    ["Amiodarone 200 mg - Take 1 tablet daily", "Contrast dye"],
+    ["Glucosamine 500 mg - Take 1 tablet daily", "Shellfish"],
+    ["Sulfacetamide 10% - Place 1 drop in both eyes twice daily", "Sulfa - rash"],
+    ["Salsalate 500 mg - Take 1 tablet twice daily", "NSAIDs - hives"],
+  ])("%s waits beside %s, and nothing else does", (line, allergy) => {
+    const rows = read([
+      "Losartan 50 mg - Take 1 tablet by mouth once daily",
+      line,
+      "Drug Allergies",
+      "Penicillin - rash",
+      allergy,
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false]);
+    expect(rows[1]!.source).toContain(allergy);
+  });
+
+  it.each([
+    ["Hydrocortisone 10 mg", "Cortisone"],
+    ["Prednisone 10 mg", "Cortisone - rash"],
+    ["Dextroamphetamine 5 mg", "Amphetamine"],
+    ["Medroxyprogesterone 10 mg", "Progesterone"],
+    ["Hydrochlorothiazide 25 mg", "Chlorothiazide"],
+    ["Esomeprazole 40 mg", "Omeprazole - rash"],
+    ["Lovaza 1000 mg", "Fish - hives"],
+  ])("%s waits beside its close kin %s, and nothing else does", (name, allergy) => {
+    const rows = read([
+      "Losartan 50 mg - Take 1 tablet by mouth once daily",
+      `${name} - Take 1 tablet by mouth once daily`,
+      "Drug Allergies:",
+      allergy,
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false]);
+    expect(rows[1]!.source).toContain(allergy);
+  });
+});

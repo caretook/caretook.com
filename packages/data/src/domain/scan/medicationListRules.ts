@@ -4,7 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
-import { allergyClassMembers } from "./allergyClasses";
+import { allergyClassMembers, allergyKin, isAllergyKindMember, isTakenForAllergy } from "./allergyClasses";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
 import {
@@ -22,7 +22,14 @@ import { fightsDoses, fightsWeekdays, WEEKDAY_WORDS, WEEKDAYS_SHORT } from "./do
 import { isOfMore, leftOfDose, opensOnMass } from "./doseWords";
 import { maybeWhom } from "./forWhom";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
-import { isPartsOwn, partKind, type PartKind } from "./partWords";
+import {
+  isAllergenWord,
+  isNoneKnown,
+  isPartsOwn,
+  isWholeAllergy,
+  partKind,
+  type PartKind,
+} from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
 import { saysTwoWays } from "./twoWays";
 
@@ -144,6 +151,11 @@ const OPENING =
 /** What a person can't take, at the start of a line: nothing under it is a medication. */
 const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
+  "i",
+);
+/** That heading and not a word more: "Drug Allergies", "Allergies / Intolerances", "ALLERGIES (2):". */
+const ALLERGIES_ALONE = new RegExp(
+  `^\\W*${OPENING}(?:allergies|intolerances|adverse (?:drug )?reactions|alergias|reacciones adversas)(?:\\s*(?:/|&|and|y)\\s*(?:intolerances|reactions|sensitivities|reacciones|intolerancias))?\\s*(?:\\(\\d+\\))?\\s*:?\\s*$`,
   "i",
 );
 /** What an allergy is to that is no medicine, how bad it is, or when: "seasonal allergies", "her dust allergy". */
@@ -1759,6 +1771,14 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
     (isPartsOwn("allergies", source, (word) => lists.matchName(word) !== null) || isAllergyLine(source)) &&
     page.allergens.some(({ said, holds }) => holds && said.trim() === source) &&
     stay.some((row) => row.source.split("\n").includes(source));
+  // Nor one set off from a word nobody knows under that heading ("Codeine - rash? unsure"): still what someone can't
+  // take. Not one that is taken for allergies ("Benadryl - itching") or says how it is taken: that may be a medicine.
+  const isAllergen = ({ reading, source }: ScanRow<ListedField>) =>
+    !reading.values.strength &&
+    isAllergyLine(source) &&
+    !saysHow(source) &&
+    !/(?<![\p{L}])(?:for|para)(?![\p{L}])/iu.test(source) &&
+    !words(source).flatMap(partsOf).some(isTakenForAllergy);
   // Nor any line that speaks of an allergy, with no strength to it, where the rows it holds show it ("She had an
   // allergic reaction to Lipitor").
   const isAllergy = ({ reading, source }: ScanRow<ListedField>) =>
@@ -1768,7 +1788,7 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   return [
     ...stay,
     ...missedRows([...untaken], lists, stay).filter(
-      (row) => !isRead(row) && !isShown(row) && !isAllergy(row),
+      (row) => !isRead(row) && !isShown(row) && !isAllergen(row) && !isAllergy(row),
     ),
   ];
 };
@@ -2221,7 +2241,8 @@ export function medicationPage(
     STOPPED_MANY.test(row.text) ||
     STOP_HEAD.test(row.text) ||
     asides.has(row) ||
-    outside.has(row);
+    outside.has(row) ||
+    sureAllergy.has(row);
 
   /**
    * The lines that say how often and nothing else, each straight under a medicine. Only on a page where every
@@ -2229,6 +2250,12 @@ export function medicationPage(
    * medicines under it.
    */
   const oftenUnder = new Set<PageRow>();
+  /**
+   * The lines under the allergies' own heading that are surely that part's: a plain "none known" by itself, or lines
+   * whose every word is known to be an allergy's, with nothing over the heading left unfinished. One doubtful line
+   * and none of them is. Each stands alone, holds what it is of, and no more.
+   */
+  const sureAllergy = new Set<PageRow>();
   /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
   const heldEnd = new Set<PageRow>();
   /** A typed table's top lines, each with the words of it that name no column anyone knows. */
@@ -3605,6 +3632,44 @@ export function medicationPage(
   /** The part that lists no medicines a page's lines stand after, where the page before named it. */
   const pastPart = new Map<PageRow, PartKind>();
   let lastPart: { page: number; kind: PartKind } | null = null;
+  for (const [at, head] of rows.entries()) {
+    if (!ALLERGIES_ALONE.test(head.text) || NO_ALLERGY.test(head.text)) continue;
+    const above = at > 0 ? rows[at - 1]!.text : "";
+    if (at > 0 && (!endsWhole(above) || /[,;:&+([{/–—-]\s*$/.test(above))) continue;
+    const end = rows.findIndex(
+      (row, i) =>
+        i > at &&
+        (pageOf(row) !== pageOf(head) ||
+          pageNote(row.text) ||
+          /^(?:medicines|other)$/.test(headingOf(row) ?? "")),
+    );
+    const block = rows.slice(at + 1, end < 0 ? undefined : end);
+    const saysNone = (row: PageRow) => NO_ALLERGY.test(row.text) || isNoneKnown(row.text);
+    const isPlainAllergy = (row: PageRow) =>
+      row.cells.length === 1 && strengthIn(row.text) === null && isWholeAllergy(row.text, listed);
+    // "Benadryl - itching" may be a medicine that is taken and what for: a medicine is an allergy's by a reaction no
+    // medicine is taken for, or as one of the kinds people are allergic to.
+    const isSurely = (row: PageRow) => {
+      const all = words(row.text);
+      const first = all[0] ?? "";
+      const name = lists.matchName(first);
+      const parts = name ? key(name).split("-") : [];
+      if (parts.some((part) => isTakenForAllergy(part))) return false;
+      if (all.some((word) => word === "cough") && allergyClassMembers("opioids").has(parts[0] ?? ""))
+        return false;
+      return (
+        !name ||
+        isAllergenWord(first) ||
+        all.some((word) =>
+          /^(?:rash|hives?|anaphyla|angioedema|reaction|intoleran|allerg|blister)/.test(word),
+        ) ||
+        parts.some(isAllergyKindMember)
+      );
+    };
+    if (block.length === 1 && saysNone(block[0]!)) sureAllergy.add(block[0]!);
+    else if (block.length > 0 && block.every(isPlainAllergy) && !block.some(saysNone) && block.some(isSurely))
+      for (const row of block) sureAllergy.add(row);
+  }
   for (const row of rows) {
     if (underAllergies) pastHeading.add(row);
     const names = headingOf(row);
@@ -3615,7 +3680,8 @@ export function medicationPage(
     if (
       underAllergies &&
       strengthIn(row.text) === null &&
-      (allergyClassMembers(row.text).size > 0 || words(row.text).some(listed))
+      // One surely of the part holds no page, so what it is of is asked whatever it names ("Fish - hives").
+      (sureAllergy.has(row) || allergyClassMembers(row.text).size > 0 || words(row.text).some(listed))
     )
       allergens.push({ page: pageOf(row), said: row.text });
     else {
@@ -3767,7 +3833,9 @@ export function medicationPage(
           // In a small letter it may be a sentence's last word ("… with your current" / "medications").
           !/^\s*\p{Ll}/u.test(lineText) &&
           (kindHere === "medicines" || words(lineText).length <= 2)) ||
-        (kindHere !== null && /^[\p{L}\s]+:\s*\S/u.test(lineText));
+        (kindHere !== null && /^[\p{L}\s]+:\s*\S/u.test(lineText)) ||
+        // "Allergies and Reactions": the whole heading, however many words.
+        (ALLERGIES_ALONE.test(lineText) && !/^\s*\p{Ll}/u.test(lineText));
       // On one page too: the first line under a medicine whose directions end on no word directions end on, and
       // that isn't proved the page's own, may be their end ("… daily until test" / "results are back"), however
       // it reads. It is an unread line, it opens no part of the page, and the medicine waits.
@@ -3939,16 +4007,21 @@ export function medicationPage(
           ) ||
           saysChange(said) ||
           POINTS.test(said);
-        if (inPart === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
+        const sure = sureAllergy.has(one.other);
+        // One surely of that part is among the `allergens`: it holds the rows it is of, and no page.
+        if (!sure && (inPart === "allergies" || kind === "allergies"))
+          allergic.push({ page: pageOf(one.other), said });
         const harmless =
           // What a page's note cut off from the medicine over it is of no harmless kind, under whatever part.
           !cut &&
           !broke &&
           (!!table ||
+            sure ||
             // A heading that names medicines is harmless only where it says no more than that; one of another
             // part only where it speaks of no medicine on its own line ("History: came off the atorvastatin").
             (kind === "medicines" && isPlainHeading(said.replace(LEAD, ""))) ||
-            (kind === "allergies" && !saysChange(said) && !POINTS.test(said)) ||
+            (kind === "allergies" &&
+              (ALLERGIES_ALONE.test(said) || (!saysChange(said) && !POINTS.test(said)))) ||
             (kind !== null && kind !== "medicines" && kind !== "allergies" && !speaks) ||
             pageNote(said) ||
             (asides.has(one.other) && !loud.has(one.other)) ||
@@ -4518,15 +4591,21 @@ export function medicationPage(
   // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
   for (const allergen of [...rowOnly, ...allergens]) {
     const { said } = allergen;
-    const named = namedIn(said);
+    // A combination by its parts, as the rows are: "Norco - rash" speaks of any row with one of them.
+    const named = namedIn(said).flatMap((name) => name.split("-"));
     // A name no list has is met as printed ("Doxiciclina"), each written plainly.
-    const kind = new Set([...allergyClassMembers(said)].map(plainSpelling));
+    const kind = new Set([...allergyClassMembers(said), ...allergyKin(said, named)].map(plainSpelling));
+    // A name within a name is close kin ("Cortisone" and hydrocortisone): the row waits for a look.
+    const isKin = (part: string, one: string) =>
+      part === one || (Math.min(part.length, one.length) > 4 && (part.includes(one) || one.includes(part)));
     for (const row of found) {
       const { name, nameRead } = row.reading.values;
       const parts = key(name ?? nameRead ?? "").split("-");
       if (
         !parts.some(
-          (part) => named.includes(part) || part.split(" ").some((word) => kind.has(plainSpelling(word))),
+          (part) =>
+            named.some((one) => isKin(part, one)) ||
+            part.split(" ").some((word) => kind.has(plainSpelling(word))),
         )
       )
         continue;

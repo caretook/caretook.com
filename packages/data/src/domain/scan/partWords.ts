@@ -12,14 +12,15 @@ export type PartKind = "allergies" | "conditions" | "appointments" | "other";
 
 const set = (...lists: string[]) => new Set(lists.join(" ").split(" "));
 
-const NOTHING = "no none known nkda nka drug food environmental other and or";
+const NOTHING = "no none known nkda nka nkfa my drug food environmental other and or";
 const ALLERGENS =
   "allergy latex peanut nut tree shellfish shrimp fish egg milk dairy lactose soy wheat gluten sesame strawberry " +
   "banana kiwi pollen ragweed grass dust mite mold cat dog dander bee wasp sting venom insect adhesive tape iodine " +
-  "contrast dye nickel fragrance perfume penicillin pcn sulfa codeine";
+  "contrast dye nickel fragrance perfume penicillin pcn sulfa codeine antibiotic";
 const REACTIONS =
   "reaction rash hive itching itchy itch swelling anaphylaxis anaphylactic nausea vomiting diarrhea cough wheezing " +
-  "angioedema redness blister dizziness headache fainting mild moderate severe unknown intolerance sensitivity";
+  "angioedema redness blister dizziness headache fainting confusion drowsiness upset stomach mild moderate severe " +
+  "severity unknown intolerance sensitivity of the lip face tongue throat difficulty trouble breathing";
 const CONDITIONS =
   "hypertension hypotension diabetes mellitus prediabetes hyperlipidemia hypercholesterolemia high low blood " +
   "pressure cholesterol sugar heart failure disease attack congestive coronary artery atrial fibrillation afib chf " +
@@ -35,6 +36,7 @@ const MEETING =
   "appointment visit follow up followup checkup annual physical exam md do np pa clinic office with at on am pm " +
   "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun";
 
+const ALLERGEN_WORDS = set(ALLERGENS);
 const ALLERGY_WORDS = set(NOTHING, ALLERGENS, REACTIONS);
 const CONDITION_WORDS = set("no none known and or", CONDITIONS);
 const MONTH_WORDS = set(MONTHS);
@@ -54,7 +56,9 @@ export const isConditionWord = (word: string) => holds(CONDITION_WORDS, word);
 
 /** Which of these a part's heading opens. */
 export const partKind = (heading: string): PartKind =>
-  /^\W*(?:drug |food |medication |known )*(?:allerg|intoleranc|adverse)/i.test(heading)
+  /^\W*(?:my |your |his |her |drug |food |medication |medicine |known )*(?:allerg|intoleranc|adverse)/i.test(
+    heading,
+  )
     ? "allergies"
     : /\b(?:conditions?|problems?|diagnos[ei]s|(?:medical|health) history)\b/i.test(heading)
       ? "conditions"
@@ -72,6 +76,32 @@ const DOCTOR = /(?<![\p{L}])Dra?\.?((?:\s+\p{Lu}[\p{L}'’-]*){1,3})/u;
 const DAY = /(?<![\p{L}])(\p{L}{3,9})\.? \d{1,2}(?:st|nd|rd|th)?(?![\d:])/u;
 
 const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Under the allergies' name, a line that says there is none. */
+const NONE_KNOWN =
+  /^\W*(?:none(?: known| reported)?|no known(?: (?:drug|food))?(?: allergies)?|nkda|nka|nkfa)\W*$/i;
+export const isNoneKnown = (line: string) => NONE_KNOWN.test(line);
+/** Whether a word is a thing people are allergic to, and no medicine by its name alone. */
+export const isAllergenWord = (word: string) => holds(ALLERGEN_WORDS, word);
+/** Under an allergy, a line that goes on to say what it does. */
+const REACTION_LABEL = /^\W*(?:reactions?|severity)\s*:\s*\p{L}/iu;
+
+/**
+ * Whether a line under the allergies' name is one whole: it opens with what someone is allergic to, or says there is
+ * none. "or codeine", "no aspirin", "cough" and "Codeine and" may be the end of something else.
+ */
+export function isWholeAllergy(line: string, isMedicine: (word: string) => boolean): boolean {
+  if (NONE_KNOWN.test(line)) return true;
+  if (!isPartsOwn("allergies", line, isMedicine)) return false;
+  const all = wordsOf(foldSearchText(line).replace(LONG_KIND, " statins "));
+  return (
+    !/^(?:and|or|no|other|of|the)$/.test(all.at(-1)!) &&
+    (REACTION_LABEL.test(line) ||
+      holds(ALLERGEN_WORDS, all[0]!) ||
+      isMedicine(all[0]!) ||
+      allergyClassMembers(all[0]!).size > 0)
+  );
+}
 
 /** Whether every word of a line is known to be such a part's own. `isMedicine`: a listed medicine's name. */
 export function isPartsOwn(kind: PartKind, line: string, isMedicine: (word: string) => boolean): boolean {
