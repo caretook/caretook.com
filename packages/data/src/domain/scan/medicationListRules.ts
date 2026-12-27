@@ -146,7 +146,7 @@ const ALLERGIES = new RegExp(
 );
 /** What a medicine is for or sold as ("Zyrtec for allergies", "allergy relief"), or a plan's or a clinic's title. */
 const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|alergias?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
+  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?![\p{L}])|(?<![\p{L}])allergy\s+(?:relief|pills?|tablets?|drops|spray|(?:action\s+)?plan|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology))(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";

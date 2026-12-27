@@ -134,6 +134,9 @@ describe("'For:' on a line of its own among the medicines", () => {
     "For: High Triglycerides",
     "For: a reason nobody wrote down",
     "For: Graves disease",
+    "For: Raynaud's",
+    "For: allergic reactions",
+    "For: ADD",
     "Para: la presión alta",
     "Para: dolor de cabeza",
   ])("says whose nothing is in %j", (line) => {

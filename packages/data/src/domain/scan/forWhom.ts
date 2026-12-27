@@ -28,7 +28,7 @@ const known = new Set(
     "rate rhythm irregular beat heartbeat angina edema fluid water dry dryness runny stuffy watery red mild moderate " +
     "severe acute recurring seasonal occasional type stage chronic " +
     // Where.
-    "head eye eyes ear ears nose mouth throat tooth teeth neck shoulder arm hand hands finger wrist back spine chest " +
+    "sibo djd ddd add leiden head eye eyes ear ears nose mouth throat tooth teeth neck shoulder arm hand hands finger wrist back spine chest " +
     "stomach abdominal belly hip knee leg legs foot feet ankle toe joint joints muscle muscles bone bones skin scalp " +
     "nail nails body brain bladder kidneys bladder immune system artery arteries vein veins " +
     // More of what a medicine is for.
@@ -110,7 +110,7 @@ const DOCTOR = /(?<![\p{L}])(?:dra?\.?\s+\p{L}|(?:m\.?d|d\.?o|np|pa-c|rph|pharmd
 
 /** A condition named for a doctor: the same word alone may be a person's. */
 const EPONYM =
-  /(?<![\p{L}])(?:graves|barrett|raynaud|parkinson|alzheimer|tourette|huntington|hodgkin|bell|meniere|hashimoto|addison|cushing|sjogren|sjögren|ménière)(?:['’]?s)?(?=\s+(?:disease|syndrome|esophagus|phenomenon|palsy|lymphoma|thyroiditis)(?![\p{L}]))/giu;
+  /(?<![\p{L}])(?:lewy|graves|barrett|raynaud|parkinson|alzheimer|tourette|huntington|hodgkin|bell|meniere|hashimoto|addison|cushing|sjogren|sjögren|ménière)(?:['’]s(?![\p{L}])|(?:['’]?s)?(?=\s+(?:disease|syndrome|esophagus|phenomenon|palsy|lymphoma|thyroiditis|body)(?![\p{L}])))/giu;
 
 /** The words after "For:" or "Para:" on a line of its own, where they may say who. Null where they can't. */
 export function maybeWhom(line: string): string[] | null {
@@ -121,6 +121,6 @@ export function maybeWhom(line: string): string[] | null {
   if (words.length === 1 && words[0] === "dolores") return words;
   // A name is written large. An unknown word that isn't ("high triglycerides") is a reason this list lacks.
   const large = said.replace(EPONYM, " ").match(/[\p{L}\p{N}]+/gu) ?? [];
-  const isWho = large.some((word) => /^\p{Lu}/u.test(word) && !isKnown(foldSearchText(word)));
+  const isWho = large.some((word) => /^\p{Lu}\p{L}/u.test(word) && !isKnown(foldSearchText(word)));
   return isWho ? words : null;
 }
