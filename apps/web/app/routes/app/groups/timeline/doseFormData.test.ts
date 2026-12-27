@@ -11,6 +11,7 @@ import {
   NEW_MEDICATION_OPTION,
   parseDoseOption,
   quickAddFromForm,
+  sheetDose,
 } from "./doseFormData";
 import type {
   AsNeededRound,
@@ -69,6 +70,96 @@ describe("doseFromForm", () => {
   it("leaves blanks null and an unreadable time empty, for the write to refuse", () => {
     const dose = doseFromForm(form({ medicationId: M, status: "skipped", occurredAt: "soon" }));
     expect(dose).toMatchObject({ amount: null, scheduledFor: null, note: null, occurredAt: "" });
+  });
+});
+
+describe("sheetDose", () => {
+  // 00:45 on the 19th in UTC; a 20:00 medicine, tonight's chosen.
+  const inputAt = (time: string, doses: DueDose[] = []) => ({
+    medications: [
+      {
+        id: M,
+        name: "Tylenol",
+        strength: null,
+        dose: "1 tablet",
+        schedule: { type: "scheduled", slots: [{ time: "20:00" }] },
+        status: "current",
+        deletedAt: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      } as DueMedication,
+    ],
+    passes: [],
+    doses,
+    lastAnswers: [],
+    now: new Date(`2026-11-19T${time}:00.000Z`),
+    timeZone: "UTC",
+  });
+  const chosen = (status: string, option = `${M}@20:00`) =>
+    doseFromForm(
+      form({
+        medicationId: option,
+        status,
+        amount: "2 tablets",
+        occurredAt: "2026-11-19T00:45:00+00:00[UTC]",
+      }),
+    );
+  const answered = (status: "given" | "skipped"): DueDose => ({
+    id: "d1",
+    occurredAt: "2026-11-18T20:10:00.000Z",
+    details: { medicationId: M, status, scheduledFor: "20:00" },
+  });
+
+  it("tonight's chosen after midnight is last night's, and says so", () => {
+    for (const status of ["given", "skipped", "refused"])
+      expect(sheetDose(chosen(status), inputAt("00:45"), [])).toMatchObject({
+        ok: true,
+        dose: { scheduledFor: "20:00", status, amount: "2 tablets" },
+        other: { day: "2026-11-18", time: "20:00" },
+      });
+  });
+
+  it("last night's answered: a given dose is still written, a skip or refusal isn't", () => {
+    const input = inputAt("00:45", [answered("given")]);
+    expect(sheetDose(chosen("given"), input, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
+    for (const status of ["skipped", "refused"])
+      expect(sheetDose(chosen(status), input, [])).toMatchObject({ ok: false, tap: { type: "answered" } });
+    // Given after a skip replaces it.
+    const skipped = inputAt("00:45", [answered("skipped")]);
+    expect(sheetDose(chosen("given"), skipped, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
+  });
+
+  it("a skip or refusal of tonight's own dose given already writes nothing", () => {
+    const input = inputAt("20:30", [
+      {
+        id: "d2",
+        occurredAt: "2026-11-19T20:05:00.000Z",
+        details: { medicationId: M, status: "given", scheduledFor: "20:00" },
+      },
+    ]);
+    for (const status of ["skipped", "refused"])
+      expect(sheetDose(chosen(status), input, [])).toMatchObject({
+        ok: false,
+        tap: { type: "answered", status: "given" },
+      });
+    expect(sheetDose(chosen("given"), input, [])).toMatchObject({ ok: true, other: null });
+  });
+
+  it("no slot last night (added since): a given dose is written as it came, a skip isn't", () => {
+    const input = inputAt("00:45");
+    const added = {
+      ...input,
+      medications: [{ ...input.medications[0]!, createdAt: "2026-11-19T00:10:00.000Z" }],
+    };
+    const given = chosen("given");
+    expect(sheetDose(given, added, [])).toEqual({ ok: true, dose: given, other: null });
+    expect(sheetDose(chosen("skipped"), added, [])).toMatchObject({ ok: false, tap: { type: "tooEarly" } });
+  });
+
+  it("its own day's slot, or none chosen, is as it came", () => {
+    const evening = chosen("given");
+    expect(sheetDose(evening, inputAt("20:05"), [])).toEqual({ ok: true, dose: evening, other: null });
+    const plain = chosen("given", M);
+    expect(sheetDose(plain, inputAt("00:45"), [])).toEqual({ ok: true, dose: plain, other: null });
   });
 });
 

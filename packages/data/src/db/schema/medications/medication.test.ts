@@ -711,6 +711,7 @@ describe("medicationChange", () => {
       stopStatus: "completed",
       stopReason: null,
       stopNote: null,
+      stoppedOn: "2026-11-10",
     });
     expect(
       medicationChange(
@@ -727,6 +728,7 @@ describe("medicationChange", () => {
       stopStatus: "discontinued",
       stopReason: "sideEffects",
       stopNote: "Dizzy",
+      stoppedOn: "2026-11-10",
     });
     // Completed, then recorded as discontinued after all: stopped again.
     expect(

@@ -55,7 +55,7 @@ export function ScheduleFields({
   // After every render: what the fields post stands in the form by then.
   useEffect(() => onSettled?.());
   const [type, setType] = useState<ScheduleType>(initial?.type ?? "asNeeded");
-  const [start] = useState(() => initialSlots(initial, passes));
+  const [start] = useState(() => initialSlots(initial, passes, dose));
   const [ticked, setTicked] = useState(start.passes);
   // Each row keeps its key as rows come and go, so typing stays in its field.
   const [times, setTimes] = useState(start.times);

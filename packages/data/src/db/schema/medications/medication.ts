@@ -692,7 +692,8 @@ export type MedicationSummary = z.infer<typeof medicationSummaryZSchema>;
  * A `medicationChange` entry: written with the medication, never by hand.
  * - `started`: `after` has the tracked fields that are set.
  * - `changed`: `fields`, with `before` and `after` for just those.
- * - `stopped`: `stopStatus` (completed or discontinued), `stopReason`, `stopNote`.
+ * - `stopped`: `stopStatus` (completed or discontinued), `stopReason`, `stopNote`, and `stoppedOn`, the day it
+ *   was stopped as of (none: unknown, or an entry from before it was kept), which a restart clears from the row.
  * - `resumed`: back to current.
  * - `refilled`: a new fill and nothing else; `before` and `after` hold the fill's four facts.
  * A stop or restart saved together with field edits carries `fields`,
@@ -708,6 +709,7 @@ export const medicationChangeDetailsZSchema = z.strictObject({
   stopStatus: z.enum(MEDICATION_STOP_STATUSES).optional(),
   stopReason: z.enum(MEDICATION_STOP_REASONS).nullish(),
   stopNote: z.string().nullish(),
+  stoppedOn: z.iso.date().nullish(),
 });
 export type MedicationChangeDetails = z.infer<typeof medicationChangeDetailsZSchema>;
 
@@ -738,7 +740,7 @@ export type MedicationChangeEntryDetails = z.infer<typeof medicationChangeEntryD
 
 type ChangeSource = Pick<
   MedicationContent,
-  MedicationTrackedField | MedicationFillField | "status" | "stopReason" | "stopNote"
+  MedicationTrackedField | MedicationFillField | "status" | "stoppedOn" | "stopReason" | "stopNote"
 >;
 
 /** A fill's four facts. */
@@ -884,6 +886,7 @@ export const medicationChange = (
       stopStatus: after.status,
       stopReason: after.stopReason ?? null,
       stopNote: after.stopNote ?? null,
+      stoppedOn: after.stoppedOn ?? null,
       ...edits,
     };
   }
