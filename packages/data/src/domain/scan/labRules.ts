@@ -594,8 +594,9 @@ const FLAG_WORD =
 
 /** An H or an L alone beside a value, in a box or a bracket or in none: a flag, never a unit (no litre). */
 const LONE_FLAG = /^[([]?[HL][)\]]?$/;
-/** Whether the word at `k` is the litre of a unit printed with spaces round its stroke ("mmol / L"). */
-const litre = (words: readonly string[], k: number) => words[k] === "L" && !!words[k - 1]?.endsWith("/");
+/** Whether the word at `k` is the litre of a unit printed in words apart: "mmol / L", "mmol per L", "L / min". */
+const litre = (words: readonly string[], k: number) =>
+  words[k] === "L" && (/(?:\/|^per|^por)$/i.test(words[k - 1] ?? "") || !!words[k + 1]?.startsWith("/"));
 /**
  * What is printed where a unit stands, parted from an H or an L alone there ("L mmol/L", "H"): the unit, and the
  * flag the letter says. `clash` for two letters that say two things.
@@ -1229,17 +1230,21 @@ function tableRow(
     if (!at?.column.kind && /^[A-Z]{2,4}\d{1,2}$/.test(cell.text.trim()) && !NO_SITE.test(cell.text.trim()))
       apart.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
-    // An H or an L alone where a unit stands is the value's flag, and the unit is what is left.
-    const parted = at.column.kind === "unit" ? partFlag(cell.text.trim(), spanish) : null;
-    if (parted?.flag) {
-      beside.push(parted.flag);
-      if (parted.clash) unsure = true;
-    }
-    const own = parted?.unit ?? cell.text.trim();
-    if (own || !parted) cells.set(at.column, [...(cells.get(at.column) ?? []), own]);
+    cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
     if (at.across && at.column.kind !== "name") unsure = true;
   });
+  // An H or an L alone where a unit stands is the value's flag, and the unit is what is left. Told by all the
+  // column holds: a page may give one unit in pieces ("mmol /", "L").
+  for (const [column, texts] of cells) {
+    if (column.kind !== "unit") continue;
+    const { unit, flag, clash } = partFlag(texts.join(" "), spanish);
+    if (!flag) continue;
+    beside.push(flag);
+    if (clash) unsure = true;
+    if (unit) cells.set(column, [unit]);
+    else cells.delete(column);
+  }
   const under_ = (kind: Column) =>
     [...cells]
       .flatMap(([column, texts]) => (column.kind === kind ? texts : []))
@@ -1371,9 +1376,10 @@ function tableRow(
           Math.min(row.places[i]!.right, outOf.right) - Math.max(row.places[i]!.left, outOf.left) > 0 &&
           row.places[i]!.left >= outOf.left - (outOf.right - outOf.left) / 4,
       );
-    // So is a letter alone beside the unit or the range.
+    // So is a letter alone beside the unit or the range, but not one that may end the unit begun beside the value.
     const mine = dated.length < 2 && !one.past;
-    const lone = mine && current.length + dated.length < 2 ? beside[0] : undefined;
+    const open = !!result.unit?.endsWith("/");
+    const lone = mine && !open && current.length + dated.length < 2 ? beside[0] : undefined;
     const printedFlag = flagged && mine ? labFlagOf(flagged, spanish) : result.flag;
     const flag = flagged && mine ? printedFlag : (printedFlag ?? lone ?? (out ? "abnormal" : "none"));
     // One that says another flag than the row's, or that could be any date's, is for a look.

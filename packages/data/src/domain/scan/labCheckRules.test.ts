@@ -66,6 +66,25 @@ describe("a lone H or L beside a value", () => {
     );
   });
 
+  it("is no flag where it is the litre of a unit, printed in words or given in pieces", () => {
+    /** The unit and the flag of a row whose unit's column holds these pieces, side by side. */
+    const unitOf = (...pieces: string[]) => {
+      const { lines, ...rest } = page(UNITS, "Sodium | 131");
+      const placed = pieces.map((piece, i) => at(X[2]! + i * 60, 2, piece));
+      const [row] = readLabReport({ ...rest, lines: [...lines, ...placed, at(X[3]!, 2, "135-145")] });
+      return [row?.reading.values.unit, row?.reading.values.flag];
+    };
+    expect(unitOf("mmol/", "L")).toEqual(["mmol/ L", undefined]);
+    expect(unitOf("mmol /", "L")).toEqual(["mmol / L", undefined]);
+    expect(unitOf("mmol per L")).toEqual(["mmol per L", undefined]);
+    expect(unitOf("L / min")).toEqual(["L / min", undefined]);
+    expect(unitOf("mmol/L", "L")).toEqual(["mmol/L", "low"]);
+    expect(unitOf("H")).toEqual([undefined, "high"]);
+    // A unit begun in the result's cell: the letter may be its end, so it is no flag and the row is for a look.
+    const [begun] = readLabReport(page(UNITS, "Sodium | 140 mmol/ | L | 135-145"));
+    expect([begun?.reading.values.flag, begun?.doubt]).toEqual([undefined, "unsure"]);
+  });
+
   it("beside two results of one row may be either's: for a look", () => {
     const rows = readLabReport(
       page(
