@@ -44,7 +44,7 @@ const set = (list: string) => new Set(list.split(" "));
 // ---------------------------------------------------------------------------
 
 const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)(?![a-z])\.?\s*#?\s*(\d{1,6}))?`;
-const USUAL_DIGITS = String.raw`(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}`;
+const USUAL_DIGITS = String.raw`(?:\(\+?1\)[\s.-]?(?=\(?\d{3}\)?[\s./-]?\d{3}[\s.-])|\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s./-])?\d{3}[\s.-]\d{4}`;
 /**
  * A number with another country's code, or Mexico's old 01, before it: "+52 555 555 0100", "01 (555) 555-0100". Taken
  * whole: without what stands before it, it is another number.
@@ -162,8 +162,8 @@ function phonesIn(text: string, labelled = false, over = ""): Phone[] {
       const digits = (extension ? match[0].slice(0, match[0].search(/[,;]?\s*(?:x|ext)/i)) : match[0]).trim();
       const count = digits.replace(/\D/g, "").length;
       if (count < 7 || count > 13 || NO_PHONE.test(digits)) return [];
-      // A slash is no phone's mark where one is saved ("555/555-0100").
-      const plain = digits.replace(/\//g, "-");
+      // As one can be saved: no slash ("555/555-0100"), and a plus only at the start ("(+52) 555 555 0100").
+      const plain = digits.replace(/\//g, "-").replace(/^\((\+\d{1,3}|1)\)[\s.-]*/, "$1 ");
       const number = extension ? `${plain} x${extension}` : plain;
       const whole = pattern === USUAL_PHONE || /^(?:1?\d{10})$/.test(digits.replace(/\D/g, ""));
       return [

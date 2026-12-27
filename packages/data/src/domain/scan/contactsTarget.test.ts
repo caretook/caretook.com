@@ -655,6 +655,72 @@ describe("a contact's lines", () => {
     expect(providerPhoneZSchema.safeParse({ number: row?.reading.values.phone }).success).toBe(true);
   });
 
+  it("gives no sure phone that can't be saved, however it is printed", () => {
+    const [abroad] = rowsOf(typed("Dr. Mira Lark", "Tel: (+52) 555 555 0100"));
+    expect(abroad?.reading.values.phone).toBe("+52 555 555 0100");
+    // The code in brackets is the number's, never its label; with no area code after it, the row waits.
+    for (const code of ["+1", "1"]) {
+      const [home] = rowsOf(typed("Dr. Mira Lark", `Tel: (${code}) 555 555 0100`));
+      expect(home?.reading.values).toMatchObject({ phone: `${code} 555 555 0100` });
+      expect(home?.reading.values).not.toHaveProperty("phoneLabel");
+    }
+    expect(rowsOf(typed("Dr. Mira Lark", "Cardiology", "Tel: (+1) 555 0100"))[0]?.doubt).toBe("unsure");
+
+    const codes = [
+      "",
+      "1-",
+      "1 ",
+      "+1 ",
+      "+1.",
+      "(+1) ",
+      "(1) ",
+      "+52 ",
+      "(+52) ",
+      "(+52)",
+      "(52) ",
+      "+52-",
+      "011 52 ",
+    ];
+    const groups = ["(555) 555-0100", "(555)555-0100", "555.555.0100", "555/555-0100", "555 555 0100"];
+    const others = [
+      "5555550100",
+      "555–555–0100",
+      "555·555·0100",
+      "[555] 555-0100",
+      "01 (555) 555-0100",
+      "555-0100",
+    ];
+    const ends = ["", " x12", ", ext. 12", " Ext 12", " #12", " extension 12"];
+    const prints = [...codes.flatMap((code) => groups.map((group) => code + group)), ...others].flatMap(
+      (number) => ends.map((end) => number + end),
+    );
+    const pages = [
+      ...prints.flatMap((print) => [
+        typed("Mira Lark, MD", "Cardiology", `Phone: ${print}`),
+        typed("Mira Lark, MD", "Cardiology", print),
+        typed("Mira Lark, MD", "Cardiology", "Office: 555-555-0142", `Cell: ${print}`),
+        typed(
+          "Name\tSpecialty\tPhone",
+          `Mira Lark, MD\tCardiology\t${print}`,
+          "Tobin Ash, DO\tNeurology\t555-555-0143",
+        ),
+      ]),
+      ...[...CONTACT_PAGES, ...OTHER_PAGES].map(({ lines }) => lines),
+    ];
+    const unsaved = pages.flatMap((page) =>
+      rowsOf(page).flatMap(({ doubt, reading: { values, unsure } }) =>
+        (["phone", "phone2"] as const).flatMap((key) =>
+          !values[key] ||
+          (doubt && unsure.includes(key)) ||
+          providerPhoneZSchema.safeParse({ number: values[key] }).success
+            ? []
+            : [values[key]],
+        ),
+      ),
+    );
+    expect(unsaved).toEqual([]);
+  });
+
   it("ends an address at its town, the postcode before it or after, and doubts a second", () => {
     const [row] = rowsOf(
       typed(
