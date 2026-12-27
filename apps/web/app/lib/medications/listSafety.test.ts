@@ -404,9 +404,41 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
   ])("%j leaves unticked %j", (allergy, line) => {
     const plain = ["Metformin 500 mg - 1 tablet twice daily", line];
     expect(sure(...plain)).toHaveLength(2);
-    expect(sure(...plain, allergy)).toEqual([]);
-    expect(rowsOf(...plain, allergy).flatMap((row) => row.why?.lines ?? [])).toContain(allergy);
+    // That row alone waits, the line shown with it: no other row, and no row of the line's own.
+    expect(sure(...plain, allergy)).toEqual(["Metformin"]);
+    const rows = rowsOf(...plain, allergy);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.source).toContain(allergy);
   });
+
+  it("waits where the allergen is said as a label, and gives it no row of its own", () => {
+    const plain = [
+      "Metformin 500 mg - 1 tablet twice daily",
+      "Lisinopril-hydrochlorothiazide 20-12.5 mg - 1 tablet daily",
+      "Atorvastatin 20 mg - 1 tablet at bedtime",
+    ];
+    const rows = rowsOf(...plain, "Allergy: hydrochlorothiazide");
+    expect(rows.map((row) => row.doubt)).toEqual([undefined, "unsure", undefined]);
+  });
+
+  // With no page between, the word under the heading was read into the medicine over it.
+  it.each([
+    ["ALLERGIES", "statins"],
+    ["Allergies:", "Statins - muscle pain"],
+    ["Allergies", "Penicillin", "Latex", "statins"],
+  ])(
+    "a kind of medicine on its own line under the allergies leaves its row unticked, whatever is answered: %s %s",
+    (...under) => {
+      const rows = rowsOf(
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Simvastatin 20 mg - 1 tablet at bedtime",
+        "Lisinopril 10 mg - 1 tablet daily",
+        ...under,
+      );
+      expect(rows.find((row) => row.reading.values.name === "Simvastatin")?.doubt).toBe("unsure");
+      expect(rows.find((row) => row.reading.values.name === "Metformin")?.doubt).not.toBe("unsure");
+    },
+  );
 
   it.each(["Allergies: statins", "Allergies: Sulfa", "Allergies: NKDA", "Allergies: latex, peanuts"])(
     "%j keeps the ticks of a list with nothing of that kind",

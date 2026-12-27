@@ -3290,6 +3290,18 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       }
     }
   }
+  // A kind of medicine under the allergies' own name ("ALLERGIES" over "statins"), wherever they stand: with no page
+  // between, a bare word there is read as one more line of the medicine over them.
+  let underAllergies = false;
+  for (const row of rows) {
+    if (underAllergies && strengthIn(row.text) === null && allergyClassMembers(row.text).size)
+      allergic.push({ page: pageOf(row), said: row.text });
+    else {
+      const kind = headingOf(row);
+      if (kind) underAllergies = kind === "allergies";
+      else if (strengthIn(row.text) !== null) underAllergies = false;
+    }
+  }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   {
     // On any page after it: a page's last line may head the next page's first medicine.
@@ -4080,17 +4092,23 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       .map((word) => lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null)
       .filter((name) => name !== null)
       .map((name) => key(name));
-    // By the kind it is of ("statins"), and as one part of a combination ("acetaminophen" beside
-    // "Hydrocodone-acetaminophen").
+    if (found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name)))) {
+      untie(page, "unread", said);
+      firm.add(page);
+      barred.add(page);
+      continue;
+    }
+    // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
+    // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
     const kind = allergyClassMembers(said);
-    const speaksOf = (name: string) =>
-      [key(name), ...key(name).split("-")].some(
-        (part) => named.includes(part) || part.split(" ").some((word) => kind.has(word)),
-      );
-    if (!found.some(({ reading }) => reading.values.name && speaksOf(reading.values.name))) continue;
-    untie(page, "unread", said);
-    firm.add(page);
-    barred.add(page);
+    for (const row of found) {
+      const parts = key(row.reading.values.name ?? "").split("-");
+      if (!parts.some((part) => named.includes(part) || part.split(" ").some((word) => kind.has(word))))
+        continue;
+      if (row.doubt !== "stopped") row.doubt = "unsure";
+      delete row.byField;
+      if (!row.source.includes(said)) row.source += `\n${said}`;
+    }
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
   if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners.values());
