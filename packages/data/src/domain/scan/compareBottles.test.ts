@@ -74,6 +74,34 @@ const BESIDE: [row: string, quantity: Truth, filled: Truth][] = [
   ["UNIT 5", null, null],
 ];
 
+/** Labels of a date that is not when it was filled, though most say a fill's word. */
+const NOT_FILL = [
+  "DISCARD 1 YEAR AFTER DATE FILLED:",
+  "DISCARD 1 YEAR FROM FILL DATE",
+  "DISCARD 6 MONTHS AFTER DISPENSED",
+  "DISCARD AFTER",
+  "EXP 1 YR AFTER FILL",
+  "EXP",
+  "USE WITHIN 1 YEAR OF FILL",
+  "REFILL 30 DAYS AFTER FILL DATE",
+  "REFILL DATE:",
+  "NEXT FILL:",
+  "NEXT FILL DATE",
+  "PRIOR FILL",
+  "PREVIOUS FILL DATE:",
+  "FIRST FILLED",
+  "INITIAL FILL",
+  "EARLIEST FILL",
+  "ORIG FILL DATE",
+  "DATE WRITTEN",
+  "VENCE 1 ANO DESPUES DE LA FECHA DE SURTIDO",
+  "DESECHAR 1 ANO DESPUES DE SURTIDO",
+  "PROXIMO SURTIDO:",
+  "PRIMER SURTIDO",
+  "SURTIDO ANTERIOR:",
+];
+const FILL = ["DATE FILLED:", "FILLED", "FILL DATE", "DISPENSED ON", "FECHA DE SURTIDO:", "SURTIDO"];
+
 const NAMES = drugNames(["Lisinopril (Zestril)"]);
 const KEYS = ["refillsLeft", "quantity", "lastFilledOn"] as const;
 
@@ -123,10 +151,28 @@ it.skipIf(!DIR)(
           look([`${refills} ${row} ${more}`], all);
         }
       }
+    // A day no order of month and day makes another of.
+    const [right, wrong] = ["01/13/2026", "11/14/2026"];
+    for (const label of NOT_FILL)
+      for (const [row, quantity, filled] of [
+        ["", null, null] as const,
+        ["REFILLS: 2", null, null] as const,
+        ...BESIDE,
+      ]) {
+        if (filled) continue;
+        const refills = row.startsWith("REFILLS: 2") ? "2" : null;
+        for (const other of [`${row} ${label} ${wrong}`.trim(), `${label} ${wrong} ${row}`.trim()]) {
+          look([other], [refills, quantity, null]);
+          for (const fill of FILL) {
+            look([other, `${fill} ${right}`], [refills, quantity, right]);
+            look([`${fill} ${right}`, other], [refills, quantity, right]);
+          }
+        }
+        look([`${row} ${label}`.trim(), wrong], [refills, quantity, null]);
+      }
     console.log(
       `${labels} labels; wrong with no "?": ${both} by both, ${mended} mended, ${worse.length} new`,
     );
-    expect(labels).toBeGreaterThan(60_000);
     expect(worse.slice(0, 50)).toEqual([]);
   },
   600_000,

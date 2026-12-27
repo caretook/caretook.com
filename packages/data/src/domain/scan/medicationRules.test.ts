@@ -1178,7 +1178,39 @@ describe("medicationTarget's rules, filling first", () => {
     ])
       expect(filledOn(...rows), rows.join(" / ")).toEqual([undefined, false]);
     expect(filledOn("PREV FILL: 11/02/2025", "DATE FILLED: 01/12/2026")).toEqual(["01/12/2026", false]);
-    // The word nearest the date names it, whatever another field says before it.
+    // Named by every word before it: one more, known or not, makes it another date, whatever fill's word it has.
+    for (const label of [
+      "DISCARD 1 YEAR AFTER DATE FILLED:",
+      "EXP 1 YR AFTER FILL",
+      "DISCARD 6 MONTHS AFTER DISPENSED",
+      "REFILL 30 DAYS AFTER FILL DATE",
+      "VENCE 1 ANO DESPUES DE LA FECHA DE SURTIDO",
+      "REFILLS: 2 NEXT FILL:",
+      "QTY: 30 PRIOR FILL",
+      "RX 6104427 INITIAL FILL",
+      "MFR EXAMPLOR EARLIEST FILL",
+      "REFILL DATE:",
+      "ZZQ FILLED",
+    ]) {
+      expect(filledOn(`${label} 11/01/2026`), label).toEqual([undefined, false]);
+      expect(filledOn(label, "11/01/2026"), label).toEqual([undefined, false]);
+      expect(filledOn(`${label} 11/01/2026`, "DATE FILLED: 10/13/2026"), label).toEqual([
+        "10/13/2026",
+        false,
+      ]);
+      expect(filledOn("DATE FILLED: 10/13/2026", `${label} 11/01/2026`), label).toEqual([
+        "10/13/2026",
+        false,
+      ]);
+    }
+    // One letter of it misread: shown, and asked about. An unknown word, or two misread, is no fill date's.
+    for (const label of ["DAQE FILLED", "DATE FILXED:", "FILLQD", "FECHA DE SURTIOO"])
+      expect(filledOn(`${label} 01/13/2026`), label).toEqual(["01/13/2026", true]);
+    for (const label of ["DAQE FILXED", "SAMPLE FILLED", "PAST FILL", "NEXT DAQE FILLED"])
+      expect(filledOn(`${label} 01/13/2026`), label).toEqual([undefined, false]);
+    // Each date by its own label: a fill date still to come lends none to the one before it.
+    expect(filledOn("EXP: 12/04/2026 FILLED: 12/24/2026")).toEqual([undefined, false]);
+    // Another field said whole before it, its value too, is no word of the date's.
     for (const row of [
       "MFR EXAMPLOR FILLED 01/12/2026",
       "MADE IN SAMPLELAND DATE FILLED 01/12/2026",
@@ -1366,6 +1398,10 @@ describe("medicationTarget's rules, filling first", () => {
       ["REFILL EVERY 28 DAYS. 5 REFILLS", "5", "-"],
       ["2 OF 5 REFILLS", "2?", "-"],
       ["QTY: 6O.0", "-", "60.0?"],
+      ["QTY: 3O.5 ML", "-", "30.5?"],
+      ["QTY: 3.5O7 ML", "-", "3.507?"],
+      ["QTY: 3.5 OZ", "-", "3.5"],
+      ["30 DS 3 REFILLS", "3", "-"],
       ["2 REFILLS: 7 TABLETS", "2?", "-"],
       ["REFILLS AUTH 2 UNIT 5 REFILL BY 03/04/2027", "5?", "-"],
       ["REFILL WHEN 7 PILLS REMAINING", "-", "-"],
@@ -1402,6 +1438,8 @@ describe("medicationTarget's rules, filling first", () => {
     expect(counts("REFILLS AUTHORIZED: 5", "REFILLS REMAINING: 2")).toEqual(["2?", "-"]);
     expect(counts("REFILLS LEFT: 2", "REFILLS: 5")).toEqual(["2?", "-"]);
     expect(counts("REFILLS REMAINING", "2")[0]).toBe("2");
+    // The quantity's "remaining" is not the refills'.
+    expect(counts("REFILLS: 2", "REFILLS AUTHORIZED: 5 QTY REMAINING: 30")[0]).not.toBe("5");
     expect(counts("REFILLS: 2", "NO REFILLS")[0]).toMatch(/\?$/);
     expect(counts("REFILLS: 3", "REFILLS: 2")[0]).toMatch(/\?$/);
     expect(counts("REFILLS: 2", "2 REFILLS LEFT")).toEqual(["2", "-"]);

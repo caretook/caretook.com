@@ -162,7 +162,7 @@ const rulesOf = (W: ScanWords) => {
   const SPAN = `${any(W.howLongSpans)}(?:['’]s)?`;
   /** A number of things or of time ("30 TABLETS", "24 HOURS", "9 AM"), and one behind its heading ("DAYS SUPPLY: 7", "TABS: 10"). */
   const NOT_REFILLS = new RegExp(
-    `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.counted)}|${SPAN}(?:\\s+${SUPPLY})?|[ap]\\.?m)\\b|` +
+    `(?<![\\d/-])\\b\\d+\\s*(?:${any(W.countedAlone)}|${any(W.counted)}|${SPAN}(?:\\s+${SUPPLY})?|d/?s|[ap]\\.?m)\\b|` +
       `\\b(?:${SPAN}(?:\\s+${SPAN_OF})?|${SUPPLY})\\b[\\s.:;#=-]*\\d+|\\b${any(W.countedAlone)}\\s*:\\s*\\d+`,
     "gi",
   );
@@ -295,19 +295,55 @@ const rulesOf = (W: ScanWords) => {
   const HAS_DATE = new RegExp(DATE.source, "i");
   const FILLED = new RegExp(`\\b${any(W.filled)}\\b`, "i");
   const NOT_FILLED = new RegExp(`\\b${any(W.notFilled)}\\b`, "i");
-  /** The fill date's own word after another field's words ("MFR EXAMPLOR FILLED"), never right after the word itself. */
-  const FILLED_AFTER = new RegExp(
-    `^.*\\b${any(W.notFilled)}\\b\\W+(?!(?:${any(W.filled)}|${any(W.notFilled)})\\b)[\\p{L}\\d].*?(?=\\b(?:date\\s+filled|fill(?:ed)?|dispensed|surtid[oa]|despachad[oa])\\b)`,
-    "iu",
+  /** Another field said whole, its value too, or a heading that is no date's: nothing of it names the date after it. */
+  const FIELD_DONE = new RegExp(
+    [
+      `${REFILL_WORD}(?:\\s+${any([...W.refillLeft, "allowed", "auth(?:orized)?"])})?\\W*\\d{1,2}(?!\\d)(?!\\s*(?:${SPAN}|${any(W.countedAlone)})\\b)`,
+      `(?:\\d{1,2}|${any(W.refillNoneBefore)})\\s+${REFILL_WORD}(?:\\s+${any([...W.refillLeft, "allowed"])})?`,
+      `${RX_WORD}\\s*${any(W.numberWord)}?[\\s.:#°º]*[a-z]{0,3}-?\\d[\\d-]{3,}`,
+      `ndc\\W*\\d[\\d-]+`,
+      `(?:${SPAN}\\s+)?${SUPPLY}\\W*\\d{1,3}`,
+      `\\d{1,3}\\s*${SPAN}\\s+${SUPPLY}`,
+      `${any(W.quantity)}[\\s.:#]*\\d[\\d.,]*\\s*${any(W.countedAlone)}?`,
+      // A maker with a name of one word, no date's.
+      `(?:mfr|mfg|made\\s+in)\\W+(?!${any([...W.fillHead, ...W.notFilled])}(?!\\p{L}))\\p{L}+`,
+      `${REFILL_WORD}|${RX_WORD}\\s*#|${any(W.quantity)}`,
+    ]
+      .map((one) => `(?<![\\p{L}\\d/-])(?:${one})(?![\\p{L}\\d])`)
+      .join("|"),
+    "giu",
   );
-  /** Written or issued, then filled: "PRESCRIPTION DATE FILLED", "FECHA DE RECETA SURTIDA". */
-  const WRITTEN_FILLED =
-    /^.*\b(?:issued|written|prescri[\p{L}]*|receta|escrit[oa])\W+(?=(?:(?:date|fecha(?:\s+de)?)\s+)?(?:fill(?:ed)?|dispensed|surtid[oa]|despach(?:ad[oa]|o))(?!\p{L}))/iu;
-  /** An earlier fill, or a day counted from one ("ORIG RX FILL DATE", "1 YEAR FROM DATE FILLED"): no word near it helps. */
-  const EARLIER = /\b(?:prev(?:ious)?|orig(?:inal)?|first|from|anterior)\b/i;
-  /** The words on a date's own line that name it: the nearest to it. A row of headings over it may name other dates. */
-  const nearDate = (said: string) =>
-    EARLIER.test(said) ? said : said.replace(WRITTEN_FILLED, "").replace(FILLED_AFTER, "");
+  const FILL_HEAD = new RegExp(`^${any(W.fillHead)}$`, "iu");
+  /** A word only the fill date has: "date" alone may head any. */
+  const FILLS = new RegExp(`(?<!\\p{L})${any(W.fills)}(?!\\p{L})`, "iu");
+  const HAS_REFILLS = new RegExp(`\\b${REFILL_WORD}\\b`, "i");
+  /** What a date's label says of the date: its words, without the other fields said whole before them. */
+  const dateLabel = (said: string) => said.replace(FIELD_DONE, " ").match(/\p{L}+/gu) ?? [];
+  /**
+   * Whether a label names the fill date: by every word of it, for one more may make it another's ("DISCARD 1 YEAR AFTER
+   * DATE FILLED", "NEXT FILL"), and no list holds all of those.
+   */
+  const namesFill = (said: string) => {
+    const label = dateLabel(said);
+    if (!label.length || !label.every((word) => FILL_HEAD.test(word))) return false;
+    // "Date" by itself, and beside a word of refills not even that ("REFILL DATE").
+    return (
+      FILLS.test(label.join(" ")) || (label.length === 1 && FILLED.test(label[0]) && !HAS_REFILLS.test(said))
+    );
+  };
+
+  /** The same with one letter of one word misread ("DAQE FILLED"): its date is shown, and always asked about. */
+  const mayNameFill = (said: string) => {
+    if (namesFill(said)) return true;
+    const label = dateLabel(said);
+    const [odd, ...more] = label.filter((word) => !FILL_HEAD.test(word));
+    if (!odd || more.length || NOT_FILLED.test(odd)) return false;
+    return W.fillSpelled.some(
+      (known) =>
+        lettersApart(odd.toLowerCase(), known, 1) <= 1 &&
+        namesFill(label.map((word) => (word === odd ? known : word)).join(" ")),
+    );
+  };
 
   const PRESCRIBER_WORDS = W.prescriberWords;
   const PHARMACY_WORDS = [...W.shopWords, ...W.pharmacistWords];
@@ -1304,6 +1340,8 @@ const rulesOf = (W: ScanWords) => {
       `^(?:[oilzsb|]{1,2}|o(?!(?:zs?|unces?|dt)$).*|[il]+(?:ml|${any(W.countedAlone)})|\\D*\\d.*)$`,
       "i",
     );
+    // A zero read as a letter behind the point ("3.5O7").
+    if (/^\d+[.,]\d*o[\do]*(?!\p{L})/iu.test(printed)) return true;
     return (
       (!!letters && !COUNTS_OF.test(letters) && !formOf(letters) && forDigits.test(letters)) ||
       new RegExp(`^\\d (?:\\d|o{1,2})(?![\\p{L}\\d/-])(?!\\s*${REFILL_WORD}\\b)`, "iu").test(printed) ||
@@ -1336,12 +1374,6 @@ const rulesOf = (W: ScanWords) => {
     return at.toISOString().slice(0, 10);
   };
 
-  /** A word only the fill date has: "date" alone may head any. */
-  const FILLS = /\b(?:fill(?:ed)?|dispensed|surtid[oa]|despachad[oa])\b/i;
-  const NO_DATES_HEAD = new RegExp(
-    `(?<!\\p{L})(?:${REFILL_WORD}|${RX_WORD}\\s*#|${any(W.quantity)})(?!\\p{L})`,
-    "giu",
-  );
   /**
    * What names a date alone on its row: the headings it stands under (`underAt`), as in a table's columns, else the
    * row before it; but first the fill date's heading on its own line, left of it, or another date's, unless that one
@@ -1363,13 +1395,11 @@ const rulesOf = (W: ScanWords) => {
       k !== i && /\p{L}/u.test(row.text) && underAt(rows, k) === i ? [row.text] : [],
     );
     const above = under.length ? under.join(" ") : (rows[i - 1]?.text ?? "");
-    // A row of headings read as one: a count's or the prescription's names no date ("RX# DATE FILLED REFILLS").
-    const over = FILLS.test(above) ? above.replace(NO_DATES_HEAD, " ") : above;
-    if (!beside || HAS_DATE.test(beside)) return over;
-    const near = nearDate(beside);
-    if (FILLED.test(near) && !NOT_FILLED.test(near)) return near;
-    const filledOver = FILLS.test(over) && !NOT_FILLED.test(over);
-    return NOT_FILLED.test(beside) && (/:\s*$/.test(beside) || !filledOver) ? beside : over;
+    if (!beside || HAS_DATE.test(beside)) return above;
+    if (namesFill(beside)) return beside;
+    // Any other date's heading beside it, and one with a fill's word that isn't the fill date's.
+    const other = NOT_FILLED.test(beside) || FILLED.test(beside);
+    return other && (/:\s*$/.test(beside) || !FILLS.test(above) || !namesFill(above)) ? beside : above;
   };
   /** The dates named as the fill date, none after `today`: that one is another date misnamed. */
   const fillDateIn = (lines: readonly (string | Row)[], today: string) => {
@@ -1382,11 +1412,9 @@ const rulesOf = (W: ScanWords) => {
         // The words between the last date and this one name it; a date alone is named by the line above.
         const before = line.slice(from, match.index);
         from = match.index + match[0].length;
-        // Before two dates a row of headings names each in turn: its last word is not the first date's.
-        const paired = new RegExp(`^\\W*(?:${DATE.source})`, "i").test(line.slice(from));
         const own = /\p{L}/u.test(before);
-        const said = !own ? headingOf(placed, i) : paired ? before : nearDate(before);
-        if (!FILLED.test(said) || NOT_FILLED.test(said) || (said !== before && HAS_DATE.test(said))) continue;
+        const said = own ? before : headingOf(placed, i);
+        if (!namesFill(said) || (!own && HAS_DATE.test(said))) continue;
         const day = printedDay(match[0]);
         if (day && day <= today) {
           found.push(match[0]);
@@ -1416,10 +1444,19 @@ const rulesOf = (W: ScanWords) => {
       // A row that has its own value already ("REFILLS: 2") heads nothing.
       // Nor does a maker's name ("MFR: EXAMPLOR").
       const named = /\p{L}/u.test(text)
-        ? nearDate(text)
-        : headingOf(rows, i).replace(/^.*\d\W*$|^\W*(?:mfr|mfg)\b(?!.*\bdate\b)\W*\p{L}.*$/iu, "");
+        ? text
+        : headingOf(rows, i).replace(
+            /^.*\d\W*$|^\W*(?:mfr|mfg)\b(?!.*\b(?:date|fill(?:ed)?|dispensed)\b)\W*\p{L}.*$/iu,
+            "",
+          );
       if (NOT_FILLED.test(named.replace(REFILL_COUNT, ""))) continue;
+      // Nor is one the fill date whose label has a fill's word and another, or on its own row any other word.
+      if (FILLS.test(named) && !mayNameFill(named.replace(DATE, " "))) continue;
+      let from = 0;
       for (const match of text.matchAll(DATE)) {
+        const before = text.slice(from, match.index);
+        from = match.index + match[0].length;
+        if (dateLabel(before).length && !mayNameFill(before)) continue;
         const day = printedDay(match[0]);
         if (day && day <= today && day >= oldest) return match[0];
       }
@@ -2595,7 +2632,7 @@ const rulesOf = (W: ScanWords) => {
         longest(rest.map(countSigned)),
       // What a row says is left, before what was allowed.
       refillsLeft:
-        longest(refills.map((count, i) => (SAYS_LEFT.test(rest[i]!) ? count : undefined))) ??
+        longest(refills.map((count, i) => (SAYS_LEFT.test(noQuantity(rest[i]!)) ? count : undefined))) ??
         longest(refills),
       rxNumber:
         longest(rxNumbers(restLines)) ??

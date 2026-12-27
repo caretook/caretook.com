@@ -65,6 +65,9 @@ export const es: ScanWords = {
   // Dates
   months: [],
   filled: ["fecha", "surtid[oa]", "despach(?:ad[oa]|o)"],
+  fills: ["surtid[oa]", "despach(?:ad[oa]|o)"],
+  fillSpelled: ["fecha", "surtido", "surtida", "despachado", "despachada"],
+  fillHead: ["fecha", "de", "del", "la", "[uú]ltim[oa]", "surtid[oa]", "despach(?:ad[oa]|o)", "receta"],
   notFilled: [
     "desech\\w*",
     "venc\\w*",

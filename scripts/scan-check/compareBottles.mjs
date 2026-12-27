@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reads some 67,000 made-up bottle labels, each with known refills, quantity and fill date, by this checkout's rules
+// Reads some 90,000 made-up bottle labels, each with known refills, quantity and fill date, by this checkout's rules
 // and by another commit's, and fails where these are wrong with no "?" and the other's aren't. About a minute, one
 // look at each label. Run it before a change to the bottle's rules lands; never part of a check.
 //

@@ -48,6 +48,9 @@ export const en: ScanWords = {
   // Dates
   months: ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
   filled: ["fill(?:ed)?", "dispensed", "date"],
+  fills: ["fill(?:ed)?", "dispensed"],
+  fillSpelled: ["date", "filled", "dispensed"],
+  fillHead: ["date", "dt", "last", "fill(?:ed)?", "dispensed", "on", "was", "rx", "prescription"],
   notFilled: [
     "discard(?:ed)?",
     "exp",
