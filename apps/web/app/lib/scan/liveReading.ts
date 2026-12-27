@@ -31,6 +31,7 @@ import {
   scanWords,
   settle,
   settledReading,
+  turnAgain,
   turnReading,
   turnStep,
   withIds,
@@ -48,6 +49,8 @@ export type LiveTurn<Key extends string> = Pick<TurnState<Key>, "phase" | "why">
     asks: readonly Key[];
     /** It has asked. */
     asked: boolean;
+    /** The vital values that were sure as the person went on scanning, and are still. */
+    stands: readonly Key[];
   };
 
 /** One scan so far, in memory only: what the camera saw over time, and the fields it settled on. */
@@ -63,6 +66,8 @@ export type LiveReading<Key extends string> = {
   text(): ScanText;
   /** Where the target's turn is; null for a target with none, or before the first read. Once it decided nothing seen or read changes anything. */
   turn(): LiveTurn<Key> | null;
+  /** "Keep scanning": another turn, with all that was read kept. Nothing for a target with no turn. */
+  goOn(): void;
 };
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
@@ -329,7 +334,7 @@ export function liveReading<Key extends string>(
     text,
     turn: () => {
       if (!turnOf) return null;
-      const { others, from } = turnReading(turnOf, turned);
+      const { reading, others, from } = turnReading(turnOf, turned);
       const { phase, why, asks } = turned;
       return {
         phase,
@@ -338,7 +343,14 @@ export function liveReading<Key extends string>(
         from,
         asks: phase === "asking" ? (asks?.fields ?? []) : [],
         asked: !!asks,
+        stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };
+    },
+    goOn: () => {
+      if (!turnOf) return;
+      turned = turnAgain(turnOf, turned);
+      looks = [];
+      lastLook = "";
     },
   };
 }

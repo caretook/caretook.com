@@ -63,23 +63,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the scanner's own still, taken with the scan running on", () => {
-  it("is asked of the scanner alone, and is none when it fails, throws or comes too late", async () => {
-    plugin.photo.mockResolvedValueOnce({ data: btoa("made up"), width: 4, height: 3 });
-    expect(await (await capture.takeQuickStill())?.text()).toBe("made up");
-    expect(plugin.photo).toHaveBeenLastCalledWith({ own: false, quick: true });
-    plugin.photo.mockResolvedValueOnce({ failed: "none" });
-    expect(await capture.takeQuickStill()).toBeNull();
-    plugin.photo.mockRejectedValueOnce(new Error("no such call"));
-    expect(await capture.takeQuickStill()).toBeNull();
-    vi.useFakeTimers();
-    plugin.photo.mockReturnValueOnce(new Promise(() => undefined));
-    const late = capture.takeQuickStill();
-    await vi.advanceTimersByTimeAsync(capture.QUICK_STILL_MS);
-    expect(await late).toBeNull();
-  });
-});
-
 describe("text capture", () => {
   // The user, 2026-12-24: "we should assume an EN user is reading EN. For now, We are U.S focused, so we should
   // assume an ES speaker is multilingual".

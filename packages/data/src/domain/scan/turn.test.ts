@@ -2,7 +2,7 @@ import type { TurnLook, TurnSpec, TurnState } from "./turn";
 
 import { describe, expect, it } from "vitest";
 import { addsRelease } from "./drugMatch";
-import { NOT_TURNED, turnReading, turnStep } from "./turn";
+import { NOT_TURNED, turnAgain, turnReading, turnStep } from "./turn";
 
 type Key = "name" | "strength" | "prescriberName" | "pharmacyName" | "rxNumber" | "quantity";
 const SPEC: TurnSpec<Key> = {
@@ -36,6 +36,7 @@ const scan = () => {
       return state;
     },
     read: () => turnReading(SPEC, state),
+    goOn: () => (state = turnAgain(SPEC, state)),
     now: () => state,
   };
 };
@@ -180,5 +181,80 @@ describe("a bottle's turn", () => {
       others: {},
       from: { pharmacyName: ["MAPEL EXAMPLE PHARMACY"] },
     });
+  });
+});
+
+// The user, 2026-12-27: "keep scanning shouldn't clear what was read. Start over should".
+describe("another turn after one that is over", () => {
+  /** Name and strength sure, the pharmacy guessed, no prescriber. */
+  const over = () => {
+    const turn = scan();
+    turn.see(
+      look({ ...NAME, pharmacyName: LINKS.pharmacyName, rxNumber: "6104427" }),
+      look(NAME),
+      look(NAME),
+    );
+    turn.hold(12_000);
+    expect(turn.now().phase).toBe("decided");
+    return turn;
+  };
+
+  it("says all it said before anything new is seen, with the same doubts, and takes its own time", () => {
+    const turn = over();
+    const said = turn.read();
+    turn.goOn();
+    expect(turn.now().phase).toBe("turning");
+    expect(turn.read()).toEqual(said);
+    // And once more, nothing seen between.
+    turn.goOn();
+    expect(turn.read()).toEqual(said);
+  });
+
+  it("fills what was empty and takes nothing away", () => {
+    const turn = over();
+    turn.goOn();
+    turn.see(look({ prescriberName: LINKS.prescriberName }), look({ prescriberName: LINKS.prescriberName }));
+    turn.hold(2400);
+    expect(turn.now().phase).toBe("decided");
+    expect(turn.read().reading.values).toEqual({ ...NAME, ...LINKS, rxNumber: "6104427" });
+    expect(turn.read().reading.doubt).not.toContain("name");
+  });
+
+  it("makes a value sure that one look had left in doubt", () => {
+    const turn = scan();
+    turn.see(look({ name: NAME.name, ...LINKS }), look(NAME));
+    turn.hold(12_000);
+    expect(turn.read().reading.doubt).toContain("strength");
+    turn.goOn();
+    turn.see(look(NAME), look(NAME));
+    expect(turn.read().reading.doubt).not.toContain("strength");
+  });
+
+  it("asks for a name that was sure once another is read, shows the first, and holds nothing beside it sure", () => {
+    const turn = over();
+    turn.goOn();
+    const other = look({ name: "Atenolol", strength: NAME.strength });
+    turn.see(other);
+    const { reading, others } = turn.read();
+    expect(reading.values).toMatchObject(NAME);
+    expect(reading.doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(others.name).toEqual(["Atenolol"]);
+    // However often the second bottle is seen, the first stays the one shown; going on again forgets no doubt.
+    turn.see(...Array.from({ length: 9 }, () => other));
+    turn.goOn();
+    turn.see(look(NAME), look(NAME));
+    expect(turn.read().reading.values.name).toBe(NAME.name);
+    expect(turn.read().reading.doubt).toContain("name");
+  });
+
+  it("asks for a strength that was sure once another is read, and not for a name read in part or in doubt", () => {
+    const turn = over();
+    turn.goOn();
+    turn.see(look({ name: "Atenolol" }, ["name"]));
+    expect(turn.read().reading.doubt).not.toContain("name");
+    turn.see(look({ name: NAME.name, strength: "20 mg" }));
+    expect(turn.read().reading.doubt).toContain("strength");
+    expect(turn.read().reading.doubt).not.toContain("name");
+    expect(turn.read().reading.values.strength).toBe("10 mg");
   });
 });

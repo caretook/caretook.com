@@ -656,21 +656,6 @@ describe("Scan label", () => {
     });
     const at = (css: string) => document.querySelector<HTMLElement>(css);
     const press = async (css: string) => userEvent.click(await found(() => at(css)));
-    /** A still the running camera gives, on which the phone reads the prescriber's row alone. */
-    const giveStill = () => {
-      const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [600, 400];
-      const context = canvas.getContext("2d")!;
-      context.fillStyle = "white";
-      context.fillRect(0, 0, 600, 400);
-      capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
-      capture.still = {
-        lines: [{ text: "DR. MIRA LARK", box: { x: 50, y: 100, width: 400, height: 40 } }],
-        barcodes: [],
-        pages: 1,
-        pagesRead: 1,
-      };
-    };
     const turned = async () => {
       await userEvent.click(scanButton());
       await expect.poll(() => capture.running).toBe(true);
@@ -683,16 +668,13 @@ describe("Scan label", () => {
     const strip = (key: string) =>
       at(`[data-scan-ask="${key}"] [data-scan-strip]`)?.getAttribute("data-scan-strip");
 
-    test("are asked with the row cut from the scan's own still, and a tap links one, adds the other, with one Undo", async () => {
+    test("are asked with the row they were read from, and a tap links one, adds the other, with one Undo", async () => {
       const device = await open();
-      giveStill();
       await turned();
-      // The camera ran on for the still, then stands.
-      await expect.poll(() => [capture.photosQuick, capture.photos, capture.held]).toEqual([1, 0, true]);
+      // The running scanner is asked for no still: one that never comes takes the camera from every scan after it.
+      await expect.poll(() => [capture.photos, capture.held]).toEqual([0, true]);
       await checked();
-      await expect.poll(() => strip("prescriber")).toBe("picture");
-      // Not on that still: its printed words.
-      expect(strip("pharmacy")).toBe("words");
+      expect([strip("prescriber"), strip("pharmacy")]).toEqual(["words", "words"]);
       expect(at("[data-scan-to-check]")?.textContent).toBe("2 to check");
       const answers = [...document.querySelectorAll('[data-scan-ask="prescriber"] [data-scan-answer]')];
       expect(answers.map((one) => one.textContent)).toEqual([
@@ -720,15 +702,12 @@ describe("Scan label", () => {
       expect(await named("Dr. Mira Lark")).toHaveLength(1);
     });
 
-    test("a name on no list is asked with its row cut out too", async () => {
+    test("a name on no list is asked with its row too", async () => {
       await open();
-      giveStill();
       const lines = other().lines.map((line) => ({
         ...line,
         text: line.text.replace("LISINOPRIL", "LISINQPRYX"),
       }));
-      const row = lines.find((line) => line.text.startsWith("LISINQPRYX"))!;
-      capture.still.lines = [{ text: row.text, box: { x: 50, y: 100, width: 400, height: 40 } }];
       await userEvent.click(scanButton());
       await expect.poll(() => capture.running).toBe(true);
       let nth = 0;
@@ -737,22 +716,13 @@ describe("Scan label", () => {
         .toBe(true);
       await expect.poll(() => capture.held).toBe(true);
       await checked();
-      await expect.poll(() => strip("name")).toBe("picture");
+      await expect.poll(() => strip("name")).toBe("words");
       // With no name near it to offer, the box is open with what was read, and has not taken the focus.
       const box = at('[data-scan-ask="name"] [data-scan-other-box]') as HTMLInputElement;
       expect(box.value).toBe("LISINQPRYX");
       expect(document.activeElement).not.toBe(box);
       await press('[data-scan-ask="name"] [data-scan-use]');
       await expect.poll(() => at('[data-scan-answered="name"]')?.textContent).toContain("LISINQPRYX");
-    });
-
-    test("a still that never comes holds nothing up: Done works at once, and the printed words show", async () => {
-      await open();
-      capture.photoWait = new Promise(() => undefined);
-      await turned();
-      expect(capture.photosQuick).toBe(1);
-      await checked();
-      expect([strip("prescriber"), strip("pharmacy")]).toEqual(["words", "words"]);
     });
 
     test("the way on to the form takes the contact picked along", async () => {

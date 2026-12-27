@@ -41,10 +41,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// How the running scan was asked for: a still's own camera takes the scanner's place for a moment, and the
     /// scanner that comes after it is made the same way.
     @MainActor private var way: (quality: DataScannerViewController.QualityLevel, languages: [String])?
-    /// The scanner on show was asked for a still while it ran. One that never answers leaves it dead: its picture
-    /// stands, and it says nothing though it starts again without a word (B-4037; the user, 2026-12-27: "it jammed
-    /// up after a few scans"). So it is held, and never run again: a fresh one takes its place.
-    @MainActor private var spent = false
+    /// Rises with each word from the scanner, and once each time one is run (`mind`).
+    @MainActor private var said = 0
     /// The scan is held: a scanner still on its way to running waits for `resume`.
     @MainActor private var holding = false
     /// A still is being taken: a second tap meanwhile is answered at once, with no second camera.
@@ -146,7 +144,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         )
         scanner.delegate = self
         self.scanner = scanner
-        spent = false
         return scanner
     }
 
@@ -194,12 +191,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // What was in view before the hold is no part of what comes: it starts as a scan does, and says at
             // once that nothing is in view yet, so the page is never left waiting on a change.
             self.holding = false
-            TrySteps.say("resume spent=\(self.spent) scanner=\(self.scanner != nil) shooting=\(self.shooting)")
+            TrySteps.say("resume scanner=\(self.scanner != nil) shooting=\(self.shooting)")
             self.forget()
-            if self.spent, let host = self.host, host.scanner != nil, let way = self.way {
-                await self.runFresh(in: host, way)
-                return call.resolve()
-            }
+            // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
+            guard self.way != nil else { return call.resolve() }
             // A scanner already gone can't start: that is told as a failure too, not left unsaid.
             guard let scanner = self.scanner else {
                 self.ended("failed")
@@ -207,6 +202,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             do {
                 try scanner.startScanning()
+                self.mind(scanner)
                 self.send()
             } catch {
                 self.host?.removeScanner()
@@ -238,6 +234,24 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         send()
     }
 
+    /// How long a scanner that was run again may say nothing before a fresh one takes its place, once: it may be
+    /// dead without a word, and one with nothing in view loses nothing by it.
+    private static let silence: Duration = .seconds(3)
+
+    @MainActor private func mind(_ scanner: DataScannerViewController) {
+        said += 1
+        let heard = said
+        let mine = turn
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.silence)
+            guard mine == turn, said == heard, !holding, !shooting, self.scanner === scanner,
+                let host, host.scanner === scanner, let way
+            else { return }
+            TrySteps.say("silent: a fresh one")
+            await runFresh(in: host, way)
+        }
+    }
+
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.turn += 1
@@ -267,9 +281,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
         // session at once, with no moment lost on a call that won't answer.
         let ownFirst = call.getBool("own") == true
-        // `quick`: the scanner's own still or none at all. The scan is never stopped for it, and the scanner is
-        // not run again after it (`spent`).
-        let quickOnly = call.getBool("quick") == true
         Task { @MainActor in
             let clock = ContinuousClock()
             let began = clock.now
@@ -287,8 +298,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             var times: [String: Int] = [:]
             // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
             let before = StillTaker.look()
-            if quickOnly { self.spent = true }
-            TrySteps.say("still asked quick=\(quickOnly) own=\(ownFirst)")
+            TrySteps.say("still asked own=\(ownFirst)")
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
             TrySteps.say("still came=\(quick != nil) runs=\(self.scanner?.isScanning ?? false)")
@@ -302,7 +312,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     "before": before
                 ])
             }
-            if quickOnly { return call.resolve(["failed": "none", "times": times, "before": before]) }
             guard mine == self.turn, host.scanner != nil else {
                 return call.resolve(["failed": "failed", "times": times, "before": before])
             }
@@ -450,6 +459,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Everything in view, at most ten times a second, the last change always sent.
     @MainActor private func changed(_ items: [RecognizedItem]) {
         current = items
+        said += 1
         TrySteps.sees(items.count)
         gate.changed()
     }

@@ -61,6 +61,16 @@ export type TurnState<Key extends string = string> = {
   quiet: number;
   at: number | null;
   package: boolean;
+  /**
+   * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time on its own
+   * looks, and what is said is of them all.
+   */
+  past?: {
+    counts: TurnState<Key>["counts"];
+    first: TurnState<Key>["first"];
+    /** The vital values that were sure as the person went on, and how often each value had been read clean then. */
+    stood: Partial<Record<Key, { id: string; clean: Readonly<Record<string, number>> }>>;
+  };
 };
 
 export const NOT_TURNED: TurnState<never> = {
@@ -95,11 +105,51 @@ const near = (a: readonly string[], b: readonly string[]) => {
   return Math.min(x.length, y.length) >= 4 && lettersApart(x, y, slips) <= slips;
 };
 
-/** A field's values, the leading one first: a barcode's, then the one most looks gave, the first come of two alike. */
-const ranked = <Key extends string>(state: TurnState<Key>, key: Key): TurnValue[] =>
-  [...(state.counts[key] ?? [])].sort(
-    (a, b) => Number(!!b.coded) - Number(!!a.coded) || b.looks - a.looks || b.clean - a.clean,
+/**
+ * A field's values, the leading one first: one that stood sure as the person went on scanning, a barcode's, then
+ * the one most looks gave, the first come of two alike.
+ */
+const ranked = <Key extends string>(state: TurnState<Key>, key: Key): TurnValue[] => {
+  const stood = state.past?.stood[key]?.id;
+  const leads = (value: TurnValue) => Number(stood !== undefined && idOf(value.words) === stood);
+  return [...(state.counts[key] ?? [])].sort(
+    (a, b) =>
+      leads(b) - leads(a) || Number(!!b.coded) - Number(!!a.coded) || b.looks - a.looks || b.clean - a.clean,
   );
+};
+
+/** One value as two turns read it. */
+const both = (was: TurnValue, now: TurnValue): TurnValue => {
+  const spelled = { ...was.spelled };
+  for (const [said, times] of Object.entries(now.spelled)) spelled[said] = (spelled[said] ?? 0) + times;
+  const clearer = now.from && (!was.from || (now.fromClean && !was.fromClean)) ? now : was;
+  return {
+    words: was.words,
+    spelled,
+    looks: was.looks + now.looks,
+    clean: was.clean + now.clean,
+    beside: [...new Set([...was.beside, ...now.beside])],
+    ...((was.coded ?? now.coded) && { coded: true as const }),
+    ...(clearer.from && { from: clearer.from }),
+    ...(clearer.fromClean && { fromClean: true as const }),
+  };
+};
+
+/** The state with every turn's looks in its counts. */
+const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
+  const { past } = state;
+  if (!past) return state;
+  const counts = { ...past.counts };
+  for (const key of [...spec.vital, ...spec.links, ...spec.filled])
+    for (const now of state.counts[key] ?? []) {
+      const had = counts[key] ?? [];
+      const same =
+        had.find((one) => idOf(one.words) === idOf(now.words)) ??
+        (spec.links.includes(key) ? had.find((one) => near(one.words, now.words)) : undefined);
+      counts[key] = same ? had.map((one) => (one === same ? both(one, now) : one)) : [...had, now];
+    }
+  return { ...state, counts, first: { ...state.first, ...past.first } };
+};
 
 const spelling = ({ spelled }: TurnValue) => Object.entries(spelled).sort(([, a], [, b]) => b - a)[0]![0];
 
@@ -141,7 +191,28 @@ const overtook = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>
   return values.slice(0, values.indexOf(leader)).some((one) => !alike(one, leader));
 };
 
+/**
+ * Whether a value that stood sure as the person went on scanning has been read as another since. One clean look is
+ * enough: it may be a second bottle, and to ask costs a tap. A name read in part is no other name.
+ */
+const contested = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): boolean => {
+  const stood = state.past?.stood[key];
+  if (!stood) return false;
+  const values = state.counts[key] ?? [];
+  const own = values.find((value) => idOf(value.words) === stood.id);
+  return values.some((value) => {
+    const id = idOf(value.words);
+    if (id === stood.id || value.clean <= (stood.clean[id] ?? 0)) return false;
+    if (key !== spec.vital[0] || !partOf(id, stood.id)) return true;
+    return !!own && !!spec.more?.(spelling(own), spelling(value));
+  });
+};
+
+/** `state`: with every turn's looks (`whole`). */
 function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): boolean {
+  // Two bottles' values never mix: with another name read since, nothing that stood beside the first is sure.
+  if (state.past?.stood[key])
+    return !contested(spec, state, key) && !(spec.vital[0] && contested(spec, state, spec.vital[0]));
   if (spec.links.includes(key)) return false;
   if (spec.filled.includes(key) && (!spec.safe.includes(key) || mixed(spec, state))) return false;
   const values = ranked(state, key);
@@ -237,19 +308,24 @@ export function turnStep<Key extends string>(
   const state: TurnState<Key> = {
     ...was,
     at,
-    package: was.package || !!look?.reading.absent?.length,
+    // A label gone on with is no package by what is seen next: its links stay.
+    package: was.package || (!was.past && !!look?.reading.absent?.length),
     ...(look && { counts: counted(spec, was, look) }),
   };
+  const sums = { ...whole(spec, state) };
   for (const key of spec.vital)
-    if (state.first[key] === undefined && isSure(spec, state, key))
-      state.first = { ...state.first, [key]: idOf(ranked(state, key)[0]!.words) };
+    if (sums.first[key] === undefined && isSure(spec, sums, key)) {
+      const first = { [key]: idOf(ranked(sums, key)[0]!.words) } as Partial<Record<Key, string>>;
+      state.first = { ...state.first, ...first };
+      sums.first = { ...sums.first, ...first };
+    }
   const guessed = mattering.some((key) => state.counts[key]?.length);
   if (guesses(was) !== guesses(state)) state.quiet = 0;
   else if (guessed && words >= FEW_WORDS) state.quiet = was.quiet + Math.max(0, at - (was.at ?? at));
 
   const all = allGuessed(spec, state);
   const quiet = state.quiet >= TURN_QUIET_MS;
-  const lacks = missing(spec, state);
+  const lacks = missing(spec, sums);
   if (state.asks) {
     const over = (all && !lacks.length) || quiet || at - state.asks.at >= TURN_ASK_MS;
     return over ? { ...state, phase: "decided", why: "asked" } : state;
@@ -258,6 +334,25 @@ export function turnStep<Key extends string>(
   return lacks.length
     ? { ...state, phase: "asking", asks: { fields: lacks, at }, quiet: 0 }
     : { ...state, phase: "decided", why: all ? "all" : "quiet" };
+}
+
+/**
+ * Another turn after one that is over ("Keep scanning"): it takes its own time, and nothing read is taken away. It
+ * fills what is empty and adds its looks to what was unsure. A name or strength that was sure stays the one
+ * shown, and is asked about once another is read (`contested`).
+ */
+export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnState<Key>): TurnState<Key> {
+  const sums = whole(spec, was);
+  const { counts, first, past } = sums;
+  const stood = { ...past?.stood } as NonNullable<TurnState<Key>["past"]>["stood"];
+  for (const key of spec.vital) {
+    if (stood[key] || !isSure(spec, sums, key)) continue;
+    stood[key] = {
+      id: idOf(ranked(sums, key)[0]!.words),
+      clean: Object.fromEntries((counts[key] ?? []).map((value) => [idOf(value.words), value.clean])),
+    };
+  }
+  return { ...NOT_TURNED, package: was.package, past: { counts, first, stood } };
 }
 
 /** What a turn says so far. */
@@ -272,8 +367,9 @@ export type TurnReading<Key extends string = string> = {
 
 export function turnReading<Key extends string>(
   spec: TurnSpec<Key>,
-  state: TurnState<Key>,
+  turned: TurnState<Key>,
 ): TurnReading<Key> {
+  const state = whole(spec, turned);
   const values: Partial<Record<Key, string>> = {};
   const others: TurnReading<Key>["others"] = {};
   const from: TurnReading<Key>["from"] = {};

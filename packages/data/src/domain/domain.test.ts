@@ -454,6 +454,7 @@ const DOMAIN_EXPORTS = [
   "todoRepeatLine",
   "todoRepeatText",
   "todoState",
+  "turnAgain",
   "turnHelps",
   "turnReading",
   "turnStep",

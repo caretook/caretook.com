@@ -18,13 +18,12 @@ import {
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { buzz, holdCapture, linesInPicture, scanStep, takeQuickStill } from "~/lib/native/textCapture";
+import { buzz, holdCapture, scanStep } from "~/lib/native/textCapture";
 import { errorKind } from "./barcode";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
-import { cutRows, type RowStrips } from "./rowStrip";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
 
@@ -217,50 +216,11 @@ export function useScan<Kind extends string>({
    * (B-3834: "it jammed up after 5 readings and wouldn't scan anymore").
    */
   const atRest = useRef(false);
-  /** The rows of what a turn decided, cut out of a still once it came (`keepStrips`). */
-  const strips = useRef<RowStrips>({});
-  /** `after`: what the running camera still gives first; it is held once that is done, if the scan still rests. */
-  const rest = (on: boolean, after?: Promise<unknown>) => {
+  const rest = (on: boolean) => {
     const was = atRest.current;
     atRest.current = on;
     setResting(on);
-    if (was === on) return;
-    if (!on || !after) return void holdCapture(on);
-    const of = live.current;
-    void after.then(() => {
-      if (atRest.current && live.current === of) void holdCapture(true);
-    });
-  };
-  /**
-   * A still of what is in view as a turn decides, and the rows its values were read from, cut out of it. Nothing
-   * waits for it: Done before it came hands over none.
-   */
-  const keepStrips = () => {
-    const of = live.current;
-    const from = of.turn()?.from ?? {};
-    const { doubt = [], values } = of.final();
-    // Only what the check asks about: the lesser fields keep their "?" and are never questions.
-    const { vital = [], links = [] } = followed?.target.turn ?? {};
-    const asked = Object.entries(from).filter(
-      ([key]) => doubt.includes(key) && [...vital, ...links].includes(key),
-    );
-    // A name on no list is no value of the turn's, and is asked all the same: its row is the one that says it.
-    for (const { key, unsureShows } of followed?.target.fields ?? []) {
-      const read = unsureShows && values[key] === undefined && values[unsureShows]?.toLowerCase();
-      if (!read || !vital.includes(key)) continue;
-      const rows = of.text().lines.filter(({ text }) => text.toLowerCase().includes(read));
-      if (rows.length) asked.push([key, rows.map(({ text }) => text)]);
-    }
-    if (!asked.length) return undefined;
-    const still = takeQuickStill();
-    void still
-      .then((picture) =>
-        picture && live.current === of ? cutRows(picture, Object.fromEntries(asked), linesInPicture) : {},
-      )
-      .then((cut) => {
-        if (live.current === of) strips.current = cut;
-      });
-    return still;
+    if (was !== on) void holdCapture(on);
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
@@ -303,7 +263,6 @@ export function useScan<Kind extends string>({
   const forget = () => {
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
-    strips.current = {};
     file.current = null;
     pdf.current = null;
     shot.current = null;
@@ -330,7 +289,6 @@ export function useScan<Kind extends string>({
   /** A reading from nothing but what is in view now: what was gathered before is no part of it. */
   const clean = () => {
     live.current = liveReading<string>(followed?.target.knowsWord);
-    strips.current = {};
     ticks.current = 0;
     cued.current = NOT_CUED;
     turnSaid.current = null;
@@ -474,9 +432,13 @@ export function useScan<Kind extends string>({
         setNext(false);
       }
     }
-    // While it turns a value is only its best guess so far, none ticked: what is sure is said at the end.
+    // While it turns a value is only its best guess so far, none ticked: what is sure is said at the end. What was
+    // sure as they went on scanning keeps its tick.
+    const { phase: turns, stands = [] } = live.current.turn() ?? {};
     const shows =
-      live.current.turn()?.phase === "turning" ? { ...next, doubt: Object.keys(next.values) } : next;
+      turns === "turning"
+        ? { ...next, doubt: Object.keys(next.values).filter((key) => !stands.includes(key)) }
+        : next;
     setReading((was) => (JSON.stringify(was) === JSON.stringify(shows) ? was : shows));
     // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
     const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
@@ -508,7 +470,7 @@ export function useScan<Kind extends string>({
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
       void scanStep("decided");
-      rest(true, turning ? keepStrips() : undefined);
+      rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
     }
@@ -773,7 +735,6 @@ export function useScan<Kind extends string>({
             draft: shown.target.toDraft(sorted, text, live.current.turn() ?? undefined),
           },
         ],
-        ...(Object.keys(strips.current).length > 0 && { strips: strips.current }),
       },
       again ? { seen: text, record: sorted.values } : undefined,
     );
@@ -826,8 +787,15 @@ export function useScan<Kind extends string>({
       const { since, stood } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
       rest(false);
-      // Its one turn is over: the person wants another, which counts afresh.
-      if (live.current.turn()) return clean();
+      // A bottle stays a bottle: they saw what it was read as and went on with it. Weighed anew, the words of
+      // another side of it may look like a list's. So it is theirs, as if picked, until Start over or the next scan.
+      if (sorts) setKind({ is: "label", byHand: true });
+      // Its one turn is over, and the person wants another: it takes its own time, and nothing read is taken away.
+      if (live.current.turn()) {
+        live.current.goOn();
+        turnSaid.current = null;
+        return setCue("turn");
+      }
       cued.current = readOn(cued.current, reading, now());
       setCue("turn");
     },

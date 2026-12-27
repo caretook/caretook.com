@@ -10,12 +10,14 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 - **Sure** is only for a name or strength: two unmarked looks, and every rival at most half as many. A second bottle's looks never make the first's sure. The lesser fields are never sure (`safe: []`): on the recordings each had a wrong value that looked sure. The scan and its check show them plainly, with no tick and no "?", and count them once ("5 more to check in the form"); the form marks each with a "?".
 - While it turns nothing is ticked (`useScan`).
 - **The prescriber and pharmacy** come from `labelContacts.ts`: the label's own word for them, the large chains, the group's contacts, each a letter or two off. It only offers; a tap links.
+- **Keep scanning takes nothing away; Start over clears everything** (the user, 2026-12-27). `turnAgain` runs another turn on its own time and adds its looks to those before: it fills what is empty and may make sure what wasn't. A name or strength that was sure keeps its tick and its place; read once as another since, it is asked about, and a second name leaves nothing beside the first sure (two bottles never mix). Done right after hands over what was there.
+- **After Keep scanning a bottle stays a bottle:** the kind is theirs, as if picked, until Start over, Change or the next scan.
 - `replayTurn` (`lib/scan/replay.ts`) plays a recording through it; `replay` is the older way. The numbers were set on a small set of recordings: don't tune them there again.
 
 ## The question
 
 - `StripQuestion` (`components/scan/`), through `ScanReview`'s `questions`, is **the one way a scan asks about a value in doubt**, for any kind: the printed row, up to three answers, Other. No answer is chosen beforehand.
-- **The strip** is cut from a still taken as the turn decides (`keepStrips`, `takeQuickStill`), by the row as that still reads it (`rowStrip.ts`), never by the live view's place: the hand has moved. Only that row, since a label names the patient. No still (Android, an older iPhone) or no such row: the printed words. Nothing waits for it, and it must never stop the scanner.
+- **The printed row shows as words.** `StripQuestion` can show it cut out of a picture (`rowStrip.ts`: only that row, as the picture reads it, since a label names the patient), and nothing gives it one now. **Never ask the running scanner for a still** (`capturePhoto`): one in five or so hung on an iPhone, and then no scan after it got the camera, a fresh scanner's included.
 - It is held in memory until the check closes or the app is left; Jot's kept lines show the words.
 
 ## The check and the form

@@ -87,6 +87,7 @@ export {
   NOT_TURNED,
   type TurnLook,
   type TurnReading,
+  turnAgain,
   turnReading,
   type TurnSpec,
   type TurnState,

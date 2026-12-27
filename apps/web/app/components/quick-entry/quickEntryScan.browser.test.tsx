@@ -839,20 +839,6 @@ describe("one scan after another", () => {
     await turnLabel(8, LABEL);
   });
 
-  // The user, on the phone, 2026-12-27: "it jammed up after a few scans", at "Label kept. Show the next one."
-  test("bottle after bottle reads though the camera never answers for their stills", async () => {
-    capture.photoWait = new Promise<void>(() => {});
-    await keepFirst();
-    for (const [i, drug] of ["METFORMIN 500 MG TABLET", "ATORVASTATIN 40 MG TABLET"].entries()) {
-      await turnLabel(8, sibling(drug, `610455${i}`));
-      expect(fieldSays("Rx number")).toContain(`610455${i}`);
-      await userEvent.click(inScan("Done, scan another"));
-      await expect.poll(lines).toHaveLength(i + 2);
-      await expect.poll(() => capture.held).toBe(false);
-    }
-    expect(capture.photosQuick).toBeGreaterThan(1);
-  });
-
   // The iPhone starts a scan that reads on as a new one, and says at once that nothing is in view yet.
   test("Keep scanning at the stop is another turn, over in its own time", async () => {
     await open();
@@ -865,6 +851,58 @@ describe("one scan after another", () => {
     await expect.poll(scanCue).not.toBe("enough");
     await turnLabel(8, LABEL);
     expect(fieldSays("Name")).toContain("Lisinopril");
+  });
+
+  // The user, on the phone, 2026-12-27: "keep scanning shouldn't clear what was read. Start over should".
+  test("Keep scanning takes nothing away, and Done right after hands over what was read", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await turnLabel(8, LABEL);
+    await found(() => document.querySelector("[data-scan-resting]"));
+    const read = fieldsRead();
+    await userEvent.click(inScan("Keep scanning"));
+    await expect.poll(() => capture.held).toBe(false);
+    // As the iPhone says it: nothing in view yet. Then a side with none of it.
+    capture.show();
+    for (let look = 0; look < 10; look++) {
+      capture.turn(
+        { lines: [{ text: "KEEP OUT OF REACH OF CHILDREN" }, { text: "STORE AT ROOM TEMP" }] },
+        look,
+      );
+      await new Promise(requestAnimationFrame);
+      expect(fieldsRead()).toBe(read);
+    }
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    expect(says(0)[0]).toContain("Lisinopril 10");
+  });
+
+  // The user, on the phone, 2026-12-27: "It just decided the bottle was a list after I pushed the "keep scanning"
+  // button. That should never happen".
+  test("a bottle stays a bottle after Keep scanning, whatever its words look like, until the next scan", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const kind = () => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind");
+    await turnLabel(8, LABEL);
+    await found(() => document.querySelector("[data-scan-resting]"));
+    await userEvent.click(inScan("Keep scanning"));
+    await expect.poll(() => capture.held).toBe(false);
+    // Words a list's reader claims: as the first thing in view they are a list (below).
+    const kinds = new Set<string | null | undefined>();
+    for (let look = 0; look < 40; look++) {
+      capture.turn(TABLE, look);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      kinds.add(kind());
+    }
+    expect([...kinds]).toEqual(["label"]);
+
+    await userEvent.click(inScan("Start over"));
+    let look = 0;
+    await expect.poll(() => (capture.turn(TABLE, look++), kind())).toBe("page");
   });
 
   // The user, 2026-12-26: "photos should always go straight to more scanning for lists, like devices" (B-4041).
