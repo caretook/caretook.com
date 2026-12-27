@@ -37,11 +37,16 @@ export type PaperPart = {
   text: ScanText;
   said?: PaperSaid;
   loose?: true;
+  /** A stay's orders: an order is no dose, so only a row that says itself it was given is one. */
+  orders?: true;
 };
 
 const MEDS = "(?:medications?|medicines?|meds|prescriptions?)";
 const MEDS_ES = "(?:medicamentos?|medicinas?|recetas?)";
 const THESE = "(?: these| this| the following| estos| estas| los siguientes| las siguientes)?";
+
+const STAY_ORDERS =
+  /^(?:(?:active |all |current )?(?:inpatient|hospital|in hospital|icu|ed|er|emergency department) (?:\w+ )?orders(?: .*)?|(?:\w+ )?orders (?:during|while|for) (?:this |the |your )?(?:in the |hospital )?(?:stay|hospital|admission|hospitalization|visit)|ordenes (?:\w+ )?(?:hospitalarias|durante (?:la|su) (?:estancia|hospitalizacion|internacion)))$/;
 
 /** The headings known, as folded (`foldHead`) and without a leading "your": the first that fits names the part. */
 const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
@@ -116,10 +121,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
     ),
   ],
   // What a hospital ordered for the stay is the hospital's: none of it is a medicine for home, or one stopped there.
-  [
-    "given",
-    /^(?:(?:active |all |current )?(?:inpatient|hospital|in hospital|icu|ed|er|emergency department) (?:\w+ )?orders(?: .*)?|(?:\w+ )?orders (?:during|while|for) (?:this |the |your )?(?:in the |hospital )?(?:stay|hospital|admission|hospitalization|visit)|ordenes (?:\w+ )?(?:hospitalarias|durante (?:la|su) (?:estancia|hospitalizacion|internacion)))$/,
-  ],
+  ["given", STAY_ORDERS],
   [
     "given",
     new RegExp(
@@ -572,7 +574,10 @@ export function paperParts(text: ScanText): PaperPart[] {
   const alone = rows.filter((row) => row.lines.length === 1);
   // A paper printed in capitals says nothing by them.
   const capitals = alone.filter((row) => isCapitals(row.text)).length * 3 < alone.length;
-  type Open = Pick<PaperPart, "kind" | "heading" | "said" | "loose"> & { lines: ScanLine[]; label?: true };
+  type Open = Pick<PaperPart, "kind" | "heading" | "said" | "loose" | "orders"> & {
+    lines: ScanLine[];
+    label?: true;
+  };
   const parts: Open[] = [];
   for (const [i, row] of rows.entries()) {
     const found = row.chosen ? null : headed(row);
@@ -623,7 +628,13 @@ export function paperParts(text: ScanText): PaperPart[] {
         (row.placed || TABLES_IN.has(open.kind)) &&
         !(about && table === "given")
       )
-        parts.push({ kind: table, heading, ...(about && { loose: true as const }), lines: [] });
+        parts.push({
+          kind: table,
+          heading,
+          ...(about && { loose: true as const }),
+          ...(row.placed && ordersOfStay(row.placed, rows[i + 1], open.heading) && { orders: true as const }),
+          lines: [],
+        });
       else if (open.label && (open.kind === "allergies" || DOSE.test(row.text)))
         parts.push({ kind: "other", heading: "", lines: [] });
       parts.at(-1)!.lines.push(...row.lines);
@@ -631,8 +642,10 @@ export function paperParts(text: ScanText): PaperPart[] {
   }
   return parts
     .filter((part) => part.heading || part.lines.length)
-    .map(({ lines, label: _, ...part }) => ({
+    .map(({ lines, label: _, orders, ...part }) => ({
       ...part,
+      ...(part.kind === "given" &&
+        (orders || STAY_ORDERS.test(asHeading(part.heading))) && { orders: true as const }),
       text: { lines, barcodes: [], ...(text.seen && { seen: true as const }) },
     }));
 }

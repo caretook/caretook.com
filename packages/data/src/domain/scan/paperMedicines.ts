@@ -686,7 +686,7 @@ export function restOf(
     rows.flatMap(({ doubt, reading }) => (doubt === "missed" ? [] : [keyOf(reading.values.name)])),
   );
   const lines = parts
-    .filter((part) => !isAbout(part.heading))
+    .filter((part) => !isAbout(part.heading) && !part.orders)
     .flatMap((part) => printed(part.text).lines)
     .filter((line) => line.text.trim());
   // Only where a dose is printed on a line that no row holds: a second reading of the paper costs its time.
@@ -1374,6 +1374,15 @@ export function givenMedicines(
           at: columnAt(columns!, row.places[i]!)?.column,
         }));
         const named = cells.find(({ at }) => at?.kind === "name");
+        const gave = cells.some(
+          ({ text, at }) =>
+            wasGiven(text) ||
+            (!!at && GIVEN_HEAD.test(foldHead(at.head)) && momentsOf(text, given).length > 0),
+        );
+        if (part.orders && !gave) {
+          last = null;
+          continue;
+        }
         // A line under the table that names no medicine is the paper's own words, not a row.
         // Nor is a sentence under it: a time it tells is no dose of the medicine over it.
         const alone = cells.length === 1 ? cells[0]!.text : "";
@@ -1407,6 +1416,7 @@ export function givenMedicines(
             record.route ??= ROUTE.exec(text)?.[0];
           } else if (at.kind === "route") record.route ??= text;
           else if (at.kind === "every") record.every ??= text;
+          else if (at.kind === "first" && ORDER_START.test(foldHead(at.head))) continue;
           else if (at.kind === "first") record.first.push(...momentsOf(text, given));
           else if (at.kind === "last") record.last.push(...momentsOf(text, given));
           else if (at.kind === "time") timed.push(...(refused ? [] : momentsOf(text, given)));
@@ -1426,7 +1436,7 @@ export function givenMedicines(
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.
       const text = row.text;
       // Sentences among the lines: the time of one is never the next one's medicine's (`givenInSentences`).
-      if (isProse(text)) {
+      if (isProse(text) || (part.orders && !wasGiven(text))) {
         last = null;
         continue;
       }
@@ -1470,6 +1480,8 @@ export function givenMedicines(
     const moments = [...record.first, ...record.last, ...record.times];
     // Never given: every dose it prints was held or refused.
     if (!moments.length && record.skipped) return [];
+    // Words with no listed name, no amount and no moment are the paper's own: a heading, a page's head.
+    if (!moments.length && !record.name && !record.amount) return [];
     const whole = (moment: PaperMoment | undefined) =>
       !!moment && !!moment.day && !!moment.time && !moment.doubt;
     // One moment short of its day or its time is asked for as the first dose is: in a field of a day and a time.
@@ -1523,6 +1535,19 @@ const withoutMark = (row: PageRow): PageRow => {
     places: row.places.filter((_, i) => kept[i]),
     text: cells.map((cell) => cell.text.trim()).join(" "),
   };
+};
+
+/** A column of when a dose was given, and words that say one was: not one to be given, or not given. */
+const GIVEN_HEAD = /\b(?:given|administered|administrad[oa]|aplicad[oa])\b/;
+const wasGiven = (text: string) => {
+  const folded = foldHead(text).replace(
+    /\b(?:be|been ordered|ser|para) (?:given|administered|administrad[oa])\b/g,
+    " ",
+  );
+  return (
+    /\b(?:given|gave|administered|administrad[oa]|aplicad[oa]|dimos|dieron)\b/.test(folded) &&
+    !notGiven(folded)
+  );
 };
 
 /** Words that say a medicine was given there and then, as folded. */

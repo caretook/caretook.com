@@ -248,9 +248,49 @@ describe("medicines given during the stay", () => {
           ["Furosemide", "40 mg", "change"],
           ["Pantoprazole", "40 mg", "new"],
         ]);
-        const dosed = rows.filter(({ values }) => values.name === "Ceftriaxone");
-        expect(dosed.flatMap(dosesOf)).toEqual(["2026-12-18T21:00"]);
+        // An order is no proof of a dose: what was only ordered is no row of what was given.
+        const there = rows.filter(({ values }) => values.part === "given");
+        expect(there.map((one) => [one.values.name, dosesOf(one)])).toEqual([
+          ["Ceftriaxone", ["2026-12-18T21:00"]],
+        ]);
       }
+  });
+
+  it("takes from a stay's orders only the row that says itself it was given", () => {
+    const rows = rowsOf(
+      paper([
+        [
+          title("Discharge Instructions"),
+          p("Admitted: 12/18/2026", "Discharged: 12/21/2026"),
+          h("Hospital orders"),
+          t(
+            ["Medication", "Dose", "Route", "Start", "End", "Status", "Last given"],
+            [
+              "ceftriaxone",
+              "1 g",
+              "IV",
+              "12/18/2026 9:00 PM",
+              "12/20/2026 9:00 PM",
+              "Completed",
+              "12/20/2026 8:55 PM",
+            ],
+            [
+              "enoxaparin",
+              "40 mg",
+              "under the skin",
+              "12/18/2026 8:00 PM",
+              "12/21/2026 9:00 AM",
+              "Discontinued",
+              "",
+            ],
+            ["ondansetron", "4 mg", "IV", "12/18/2026 8:00 PM", "12/21/2026 9:00 AM", "Not given", ""],
+          ),
+        ],
+      ]),
+    );
+    expect(rows.map(({ reading }) => [reading.values.name, dosesOf(reading)])).toEqual([
+      ["Ceftriaxone", ["2026-12-20T20:55"]],
+    ]);
   });
 
   it("gives no dose a day on a paper that prints none", () => {
