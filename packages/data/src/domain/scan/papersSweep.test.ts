@@ -1,0 +1,80 @@
+import type { SweepPaper, SweepRight } from "./papersSweep/sweep";
+import type { ScanLine } from "./scanText";
+
+import { describe, expect, it } from "vitest";
+import { paperListsOf } from "./paperLists.fixture";
+import { dosesOf } from "./paperMedicines";
+import { PAPER_DRUGS, paper } from "./papers.fixture";
+import { papers as columns } from "./papersSweep/columns.fixture";
+import { papers as doses } from "./papersSweep/doses.fixture";
+import { papers as home } from "./papersSweep/home.fixture";
+import { papers as marks } from "./papersSweep/marks.fixture";
+import { papers as names } from "./papersSweep/names.fixture";
+import { papers as notes } from "./papersSweep/notes.fixture";
+import { papers as pageHeads } from "./papersSweep/pageHeads.fixture";
+import { papers as places } from "./papersSweep/places.fixture";
+import { SWEEP_DRUGS } from "./papersSweep/sweep";
+import { paperOf } from "./paperTarget";
+import { level } from "./scanText";
+
+// 555 made-up papers a fresh reader wrote to find a row that opens ticked and is wrong. The law: none does, as
+// printed and as a photo may give it. How many right rows open ticked is held as a floor, so that no rule keeps
+// the law by ticking nothing.
+
+const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
+  doses: [doses(), 32],
+  home: [home(), 20],
+  notes: [notes(), 125],
+  names: [names(), 180],
+  places: [places(), 28],
+  pageHeads: [pageHeads(), 28],
+  marks: [marks(), 16],
+  columns: [columns(), 9],
+};
+
+const LISTS = paperListsOf([...PAPER_DRUGS, ...SWEEP_DRUGS]);
+const tight = (text: string | undefined) => (text ?? "").toLowerCase().replace(/[\s,]+/g, "");
+
+/** The rows of a paper that open ticked, each said, with whether it is one that may. */
+function ticked(lines: ScanLine[], right: SweepRight) {
+  return paperOf({ lines: level(lines), barcodes: [] }, LISTS)
+    .rows.filter(({ doubt }) => !doubt)
+    .map(({ reading }) => {
+      const { values } = reading;
+      const given = values.part === "given";
+      const name = values.name ?? values.nameRead;
+      const [amount, more] = given
+        ? [values.amount, dosesOf(reading).join(" ")]
+        : [values.strength, values.directions];
+      const all = Object.entries((given ? right.g : right.h) ?? {});
+      const may = all.find(([one]) => tight(name).startsWith(tight(one)))?.[1] ?? [];
+      const ok = [may].flat().some((one) => {
+        const [first, second] = one.split("|");
+        return (
+          (first === "*" || tight(first) === tight(amount)) &&
+          (second === undefined || tight(second) === tight(more))
+        );
+      });
+      return { ok, said: [values.part, name, amount, more].filter(Boolean).join(" · ") };
+    });
+}
+
+const LAYOUTS: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
+  "as printed": (lines) => lines,
+  "with every heading in body print": (lines) =>
+    lines.map((line) =>
+      line.box!.height > 18
+        ? { ...line, box: { ...line.box!, width: (line.box!.width * 18) / line.box!.height, height: 18 } }
+        : line,
+    ),
+};
+
+describe.each(Object.entries(LAYOUTS))("papers written to mislead, %s", (layout, laid) => {
+  it.each(Object.entries(SETS))("tick no wrong row: %s", (_, [papers, floor]) => {
+    const rows = papers.flatMap(([name, pages, head, foot, right]) =>
+      ticked(laid(paper(pages, head, foot)), right).map((row) => ({ ...row, name })),
+    );
+    expect(rows.filter(({ ok }) => !ok).map(({ name, said }) => `${name}: ${said}`)).toEqual([]);
+    if (layout === "as printed") expect(rows.length).toBeGreaterThanOrEqual(floor);
+  });
+});
