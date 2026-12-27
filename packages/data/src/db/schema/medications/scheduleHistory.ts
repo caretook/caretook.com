@@ -412,8 +412,13 @@ export function scheduleHistory({
       const earlier =
         began && !(last && last.to === start) && first < start && first >= start - rule.everyMinutes * MINUTE;
       // Never before its start day.
+      // Nor back into the rule before a restart: its slots there are that one's already.
       const opens = earlier
-        ? Math.max(first - intervalWindowMinutes(rule.everyMinutes) * MINUTE, startDay)
+        ? Math.max(
+            first - intervalWindowMinutes(rule.everyMinutes) * MINUTE,
+            startDay,
+            last?.to ?? Number.NEGATIVE_INFINITY,
+          )
         : start;
       intervals.push({ rule, from: opens, to: end, ...(earlier && { setAt: start }) });
     }

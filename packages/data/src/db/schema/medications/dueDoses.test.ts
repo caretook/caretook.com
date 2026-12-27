@@ -2257,6 +2257,21 @@ describe("dueDoses: an interval medication stopped and restarted", () => {
     expect(states(due)).toEqual(["08:00 given", "16:00 upcoming"]);
   });
 
+  it("counted from due and started today: its given dose is there once after a mistaken stop", () => {
+    const due = dueDoses({
+      medications: [med({ id: "a", schedule: { ...everyEight, from: "due", startsAt: AM } })],
+      doses: [given("a", 0)],
+      lastAnswers: [],
+      changes: [
+        { id: "s", occurredAt: iso(60), details: { medicationId: "a", change: "stopped" } },
+        { id: "r", occurredAt: iso(61), details: { medicationId: "a", change: "resumed" } },
+      ],
+      now: at(65),
+      timeZone: LA,
+    });
+    expect(states(due)).toEqual(["08:00 given", "16:00 upcoming"]);
+  });
+
   it("restarted on its own after a shared Med time, it starts again at once, its last dose there once", () => {
     const inPass: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: PASS }] };
     const own = { ...everyEight, everyMinutes: 360 };
