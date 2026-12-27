@@ -1355,16 +1355,13 @@ describe("a row ticks only on what is proved", () => {
       expect(rows("Collected: 03/04/2026", "Sodium 140 mmol/L 135-145", line)[1], line).toMatchObject({
         ticked: false,
       });
-    // A flag's letter in the unit's place is no litre: it is the flag (B-4468).
+    // A flag's letter in the unit's place is no litre.
     for (const line of [
       "Potassium\t3.1\tL mmol/L\t3.5-5.1",
       "Potassium\t3.1\tmmol/L L\t3.5-5.1",
       "INR\t0.8\tL\t0.9 - 1.2",
     ])
-      expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({
-        ticked: true,
-        flag: "low",
-      });
+      expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({ ticked: false });
   });
 
   it("a visit summary's other sections are no results, and a row with a number and a range is never dropped for its name's shape", () => {

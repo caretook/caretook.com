@@ -28,69 +28,55 @@ const read = (...lines: string[]) =>
 const RANGED = "Test | Result | Reference Range";
 const UNITS = "Test | Result | Units | Reference Range";
 
-describe("a lone H or L beside a value", () => {
+describe("a lone H beside a value", () => {
   it("is the flag, and the unit comes from the range's end", () => {
     expect(
       read(
         RANGED,
-        "Potassium | 3.1 L | 3.5-5.1 mmol/L",
         "Glucose | 112 [H] | 70-99 mg/dL",
         "Zinc | 80 ug/dL | 60-120",
+        "Iron | 180 | 60-170 ug/dL H",
       ),
     ).toEqual([
-      "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
       "Zinc | 80 | ug/dL | 60-120 |  | ticked",
+      "Iron | 180 | ug/dL | 60-170 | high | ticked",
     ]);
-    // Under the units' heading, before a unit there, and after the range's unit.
-    expect(read(UNITS, "Potassium | 3.1 | L | 3.5-5.1 mmol/L", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
-      "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
+    // Under the units' heading, alone and before a unit there.
+    expect(read(UNITS, "Glucose | 112 | H | 70-99 mg/dL", "Glucose | 112 | H mg/dL | 70-99")).toEqual([
+      "Glucose | 112 | mg/dL | 70-99 | high | ticked",
       "Glucose | 112 | mg/dL | 70-99 | high | ticked",
     ]);
-    expect(read(RANGED, "Potassium | 3.1 | 3.5-5.1 mmol/L L")).toEqual([
-      "Potassium | 3.1 | mmol/L | 3.5-5.1 | low | ticked",
-    ]);
   });
 
-  it("in a bracket after a word or a grade is the flag too, and the litre of a spaced unit is none", () => {
+  it("in a bracket after a word or a grade is the flag too", () => {
     expect(
-      read(
-        RANGED,
-        "Nitrite | Positive [H] | Negative",
-        "Protein | 2+ [H] | Negative",
-        "Sodium | 131 L mmol / L | 135-145",
-      ).map((row) => row.split(" | ")[4]),
-    ).toEqual(["high", "high", "low"]);
-    expect(read(UNITS, "Sodium | 140 | mmol / L | 135-145")[0]).toMatch(
-      /^Sodium \| 140 \| mmol \/ L \| 135-145 \| {2}\|/,
-    );
+      read(RANGED, "Nitrite | Positive [H] | Negative", "Protein | 2+ [H] | Negative").map(
+        (row) => row.split(" | ")[4],
+      ),
+    ).toEqual(["high", "high"]);
   });
 
-  it("is no flag where it is the litre of a unit, printed in words or given in pieces", () => {
+  it("is no flag where it may be the unit's hour, nor is an L that may be its litre", () => {
     /** The unit and the flag of a row whose unit's column holds these pieces, side by side. */
     const unitOf = (...pieces: string[]) => {
-      const { lines, ...rest } = page(UNITS, "Sodium | 131");
+      const { lines, ...rest } = page(UNITS, "Protein | 140");
       const placed = pieces.map((piece, i) => at(X[2]! + i * 60, 2, piece));
       const [row] = readLabReport({ ...rest, lines: [...lines, ...placed, at(X[3]!, 2, "135-145")] });
       return [row?.reading.values.unit, row?.reading.values.flag];
     };
+    expect(unitOf("mg/24 H")).toEqual(["mg/24 H", undefined]);
+    expect(unitOf("mg/24", "H")).toEqual(["mg/24 H", undefined]);
+    expect(unitOf("mL / H")).toEqual(["mL / H", undefined]);
     expect(unitOf("mmol/", "L")).toEqual(["mmol/ L", undefined]);
-    expect(unitOf("mmol /", "L")).toEqual(["mmol / L", undefined]);
     expect(unitOf("mmol per L")).toEqual(["mmol per L", undefined]);
-    expect(unitOf("L / min")).toEqual(["L / min", undefined]);
-    expect(unitOf("mmol/L", "L")).toEqual(["mmol/L", "low"]);
-    expect(unitOf("H")).toEqual([undefined, "high"]);
-    // A unit begun in the result's cell: the letter may be its end, so it is no flag and the row is for a look.
-    const [begun] = readLabReport(page(UNITS, "Sodium | 140 mmol/ | L | 135-145"));
-    expect([begun?.reading.values.flag, begun?.doubt]).toEqual([undefined, "unsure"]);
+    // A unit begun in the result's cell: the letter may be its end, so the row is for a look.
+    expect(read(UNITS, "Protein | 140 mg/24 | H | 135-145")[0]).toMatch(/\| {2}\| unsure/);
   });
 
   it("beside two results of one row may be either's: for a look", () => {
     const rows = readLabReport(
-      page(
-        "Test | Result | 12/01/2025 | Units | Reference Range",
-        "Potassium | 3.1 | 4.0 | L | 3.5-5.1 mmol/L",
-      ),
+      page("Test | Result | 12/01/2025 | Units | Reference Range", "Glucose | 112 | 90 | H | 70-99 mg/dL"),
     );
     expect(rows.map(({ reading, doubt }) => [reading.values.flag, !!doubt])).toEqual([
       [undefined, true],
