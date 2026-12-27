@@ -733,7 +733,7 @@ const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|nuestr[oa])"
  */
 const FOR_KIN = [
   `(${KIN})(?:['’]?s)?\\s+(?:\\p{L}+\\s+){0,2}(?:${NOUN}|pills?|vitamins?|supplements?|list|ones)(?![\\p{L}])`,
-  `(?:for|belongs? to|de|para)\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})(?:['’]?s)?(?![\\p{L}])`,
+  `(?:for|belongs? to|de|para)\\s*:?\\s+(?:${WHOSE}\\s+)?(?:\\p{L}+\\s+)?(${KIN})(?:['’]?s)?(?![\\p{L}])`,
   `(?:is|are)\\s+(?:${WHOSE}\\s+)?(${KIN})['’]?s\\W*$`,
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */

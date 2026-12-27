@@ -73,6 +73,11 @@ describe("a second person's medicines on one list", () => {
     "Reminder for my husband: his pills",
     "Los siguientes son para mi hermana",
     "Para mi mamá",
+    "for: mom",
+    "for: my son",
+    "para: mi esposa",
+    "for my dad",
+    "wife",
   ])("ticks none by a No after %j, and shows the line", (line) => {
     for (const title of [["My Medicines"], []]) {
       const rows = read(asking, [...title, ...MINE, line, ...THEIRS]);
