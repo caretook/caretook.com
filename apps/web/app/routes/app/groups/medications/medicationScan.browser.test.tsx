@@ -671,7 +671,7 @@ describe("Scan label", () => {
     test("are asked with the row they were read from, and a tap links one, adds the other, with one Undo", async () => {
       const device = await open();
       await turned();
-      // The running scanner is asked for no still: one that never comes takes the camera from every scan after it.
+      // The running scanner is asked for no still: one that never comes can leave the scan after it dead.
       await expect.poll(() => [capture.photos, capture.held]).toEqual([0, true]);
       await checked();
       expect([strip("prescriber"), strip("pharmacy")]).toEqual(["words", "words"]);
