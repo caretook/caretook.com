@@ -4106,11 +4106,13 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   // One person written two ways is one: "Sam Sample" and "Sam J Sample". Only a single letter may be the
   // difference: "Sam Sample Jr" and "Mary Ann Sample" beside "Ann Sample" are someone else. Every two are weighed:
   // "Sam J Sample" and "Sam K Sample" are two people, whatever "Sam Sample" stands beside them.
-  const named = [...people.keys()].map((name) => name.split(" "));
+  const persons = [...people.keys()].map((name) => name.split(" "));
   const holdsAll = (long: string[], short: string[]) =>
     short.every((word) => long.includes(word)) &&
     long.every((word) => short.includes(word) || word.length === 1);
-  if (named.some((one, at) => named.slice(at + 1).some((two) => !holdsAll(one, two) && !holdsAll(two, one))))
+  if (
+    persons.some((one, at) => persons.slice(at + 1).some((two) => !holdsAll(one, two) && !holdsAll(two, one)))
+  )
     for (const page of new Set(foundOn)) {
       untie(page, "unread", ...people.values());
       barred.add(page);
