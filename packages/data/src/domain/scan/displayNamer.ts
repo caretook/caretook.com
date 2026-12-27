@@ -180,8 +180,21 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   return named;
 }
 
-/** A cuff shows three numbers, nine digits at most: whether an answer lists more of either. */
+/**
+ * Two numbers with a slash between that are a top and a bottom pressure ("135/85"), which no day and month can be:
+ * a whole reading a cuff writes on one line, an older one beside this one's.
+ */
+const isPair = (line: string) => {
+  const [, top, bottom] = /(?<!\d)(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/])/.exec(line) ?? [];
+  return inside(whole(top), "systolic") && inside(whole(bottom), "diastolic") && whole(top) > whole(bottom);
+};
+
+/**
+ * A cuff shows three numbers, nine digits at most: whether an answer lists more of either, or a reading written as
+ * a pair, whose numbers are named nowhere (B-4180).
+ */
 const listsTooMuch = (answer: string) => {
+  if (answer.split(/\n+/).some(isPair)) return true;
   const text = answer
     .split(/\n+/)
     .filter((line) => rowsOf(line).every(reads))
