@@ -187,10 +187,20 @@ describe("a lone H beside a value", () => {
     expect(rows(["mg/24 H", "mg/(24 H)", "mL / H"]).join()).not.toContain("high");
   });
 
-  it("under a block's unit before its value is told is no flag: the value may bring the unit it ends", () => {
-    expect(read("Creatinine", "Units: H", "Result: 1000 mg/24", "Reference Range: 800-2000")).toEqual([
-      "Creatinine | 1000 | mg/24 | 800-2000 |  | unsure",
-    ]);
+  it("in a block is the flag wherever the value stands, unless the block has the unit it may end", () => {
+    const block = (...lines: string[]) => read("Glucose", ...lines)[0];
+    for (const lines of [
+      ["Units: H", "Result: 1000 mg/24", "Reference Range: 800-2000"],
+      ["Result: 1000", "Units: H", "Reference Range: 800-2000 mg/24"],
+    ])
+      expect(block(...lines), lines.join()).toBe("Glucose | 1000 | mg/24 | 800-2000 |  | unsure");
+    for (const lines of [
+      ["Reference Range: 70-99 mg/dL H", "Result: 112"],
+      ["Units: mg/dL H", "Result: 112", "Reference Range: 70-99"],
+      ["Units: H", "Result: 112", "Reference Range: 70-99 mg/dL"],
+      ["Reference Range: 70-99 H", "Result: 112 mg/dL"],
+    ])
+      expect(block(...lines), lines.join()).toBe("Glucose | 112 | mg/dL | 70-99 | high | ticked");
   });
 
   it("beside two results of one row may be either's: for a look", () => {

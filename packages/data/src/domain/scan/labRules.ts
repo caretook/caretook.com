@@ -1971,18 +1971,20 @@ function blockRow(
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
-  /**
-   * The unit in what is printed for one; an H alone there is the flag, unless it may end a unit begun with the
-   * value: one already read, or one still to come.
-   */
+  /** Whether the flag is an H that stood in a unit's place: sure only once the block's own unit is known. */
+  let besideUnit = false;
+  /** The unit in what is printed for one; an H alone there is the flag, unless it may end the unit already begun. */
   const takeUnit = (text: string) => {
-    if (!result || OPEN_UNIT.test(values.unit ?? result.unit ?? "")) return text;
+    if (OPEN_UNIT.test(values.unit ?? result?.unit ?? "")) return text;
     const { unit, flag } = partFlag(text, spanish);
     if (flag) {
       flagged = true;
       const read = values.flag ?? result?.flag;
       if (read && read !== flag) doubt = true;
-      if (!read && flag !== "none") values.flag = flag;
+      if (!read && flag !== "none") {
+        values.flag = flag;
+        besideUnit = true;
+      }
     }
     return unit;
   };
@@ -2202,6 +2204,11 @@ function blockRow(
   const read = result;
   if (!read) return null;
   const unit = read.unit ?? values.unit;
+  if (besideUnit && OPEN_UNIT.test(unit ?? "")) {
+    // The H may end the unit the block has ("Units: H" over "1000 mg/24"): no flag, for a look.
+    delete values.flag;
+    doubt = true;
+  }
   // A body's measure or an activity's is no lab value: a vitals card, a fitness summary.
   if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) return null;
   const flagOf = values.flag ?? read.flag;
