@@ -177,6 +177,8 @@ export function PaperReview({
   const [touched, setTouched] = useState(!!keptHead);
   /** The day the field opened with, or a later reading gave: the field shows it from then on. */
   const [dayGiven, setDayGiven] = useState(head.day);
+  /** The paper's day stands cleared or half typed: nothing is saved on the one it showed before. */
+  const noDay = useRef(false);
   const say = (next: Partial<PaperHead>) => {
     mine.current = { title: mine.current.title || "title" in next, day: mine.current.day || "day" in next };
     setHead((was) => ({ ...was, ...next }));
@@ -430,7 +432,10 @@ export function PaperReview({
           ...(!mine.current.title && read.title && { title: read.title }),
           ...(!mine.current.day && read.day && { day: read.day }),
         }));
-        if (!mine.current.day && read.day) setDayGiven(read.day);
+        if (!mine.current.day && read.day) {
+          noDay.current = false;
+          setDayGiven(read.day);
+        }
       } catch (error) {
         // The rows stand as they were read before; the file is kept with the paper all the same.
         console.error("Couldn't read a paper's files again", error);
@@ -441,8 +446,6 @@ export function PaperReview({
   };
 
   const saved = useRef<string | null>(null);
-  /** The paper's day stands cleared or half typed: nothing is saved on the one it showed before. */
-  const noDay = useRef(false);
   const topRef = useRef<HTMLDivElement>(null);
   const top = (
     <div ref={topRef} className="space-y-3 pb-3">
