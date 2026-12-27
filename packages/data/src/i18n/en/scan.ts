@@ -228,6 +228,15 @@ export const scan = defineNamespace("scan", {
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
+    // A value not read surely, asked with a tap: how many are open (beside the title), the caption of the row cut
+    // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
+    toCheck: "{{count}} to check",
+    cut: "Cut from your photo",
+    other: "Other",
+    useThis: "Use this",
+    back: "Back",
+    none: "None",
+    answerFirst: "Answer this first.",
     // One of several checks walked in a row: which one, in its title, and the way on without adding.
     step: "{{at}} of {{of}}",
     skip: "Skip",
