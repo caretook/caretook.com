@@ -2235,7 +2235,7 @@ const rulesOf = (W: ScanWords) => {
         return (isRelease(one) && !!formOf(two)) || (!!formOf(one) && isRelease(two));
       };
       const own = (line: string, release: string) =>
-        words(nameOn(line, matchName).text).includes(release) &&
+        words(nameOn(line, matchName).text).some((word) => word === release) &&
         !words(line).every(isRelease) &&
         (drugRow(line) || words(line).every((word) => isNamePart(word) || !!formOf(word)));
       return releases.length
