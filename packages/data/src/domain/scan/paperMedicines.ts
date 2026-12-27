@@ -11,8 +11,8 @@ import { medicineKey } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
-import { ABOUT } from "./paperParts";
-import { choicesOf, NO_CHOICE, tablesInOrder } from "./paperTables";
+import { isAbout } from "./paperParts";
+import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTables";
 import { isWholeMoment, momentText, paperMoment, paperMoments } from "./paperMoment";
 import { scanTokens } from "./scanText";
 
@@ -37,6 +37,12 @@ const UNIT = `(?:${STRENGTH_UNITS})`;
 const STRENGTH = new RegExp(`\\d[\\d.,/]*\\s?${UNIT}(?![\\p{L}])`, "iu");
 const strengthIn = (text: string) => STRENGTH.exec(text)?.[0]?.replace(/\s+/g, " ").trim();
 const tight = (text: string | undefined) => scanTokens(text ?? "").join("");
+
+/** The words as printed: without the mark a line of boxes left unticked carries. */
+const printed = (text: ScanText): ScanText =>
+  text.lines.some((line) => line.text === NO_CHOICE)
+    ? { ...text, lines: text.lines.filter((line) => line.text !== NO_CHOICE) }
+    : text;
 
 /** A line that only says the dose a medicine had before ("was 20 mg", "antes 500 mg"). */
 const WAS_LINE =
@@ -64,7 +70,11 @@ const WHEN_LINE =
   /^(?:last time this was given|last (?:dose )?given|last dose|next dose(?: due)?|ultima dosis|proxima dosis)\b/;
 /** A line that opens with what to do, in capitals or numbered ("3. DISCONTINUE lisinopril 10 mg"). */
 const LED =
-  /^\s*(?:(\d+)[.)]\s*)?(START|BEGIN|NEW|ADD|INCREASE|DECREASE|REDUCE|CHANGE|DISCONTINUE|D\/C|STOP|HOLD|CONTINUE|RESUME|INICIAR|INICIE|SUSPENDER|SUSPENDA|CONTINUAR|CAMBIAR|AUMENTAR|DISMINUIR)(?: TAKING| taking)?\b[:\s-]+(?=\p{L})/u;
+  /^\s*(?:(\d+)[.)]\s*)?(START|BEGIN|NEW|ADD|INCREASE|DECREASE|REDUCE|CHANGE|DISCONTINUED?|D\/C|STOP(?:PED)?|HOLD|HELD|PAUSE|CONTINUE|RESUME|INICIAR|INICIE|SUSPENDER|SUSPENDA|CONTINUAR|CAMBIAR|AUMENTAR|DISMINUIR)(?: TAKING| taking)?\b[:\s-]+(?=\p{L})/u;
+/** The same in small letters, where the line prints a dose too ("Hold lisinopril 10 mg"). */
+const LED_SMALL = new RegExp(LED.source, "iu");
+const ledOf = (text: string, whole: string) =>
+  LED.exec(text) ?? (STRENGTH.test(whole) ? LED_SMALL.exec(text) : null);
 const LED_SAID: Record<string, PaperSaid> = {
   START: "new",
   BEGIN: "new",
@@ -80,6 +90,10 @@ const LED_SAID: Record<string, PaperSaid> = {
   AUMENTAR: "change",
   DISMINUIR: "change",
   DISCONTINUE: "stop",
+  DISCONTINUED: "stop",
+  STOPPED: "stop",
+  HELD: "stop",
+  PAUSE: "stop",
   "D/C": "stop",
   STOP: "stop",
   HOLD: "stop",
@@ -92,7 +106,7 @@ const LED_SAID: Record<string, PaperSaid> = {
 const STATUS: readonly (readonly [PaperSaid, RegExp])[] = [
   [
     "stop",
-    /^(?:stop(?:ped)?(?: taking)?|discontinued?|on hold|hold|held|do not take|suspendid[oa]|suspender|descontinuad[oa]|en pausa|no tomar|dejar(?: de tomar)?|d c)$/,
+    /^(?:stop(?:ped)?(?: taking)?|discontinued?|on hold|hold|held|paused?|withh[eo]ld|cancel(?:l?ed)?|removed?|no longer (?:take|taking|needed)|do not (?:take|resume|restart|continue)|not continued|suspendid[oa]|suspender|descontinuad[oa]|en pausa|no tomar|dejar(?: de tomar)?|d c)$/,
   ],
   ["new", /^(?:new|start(?:ed)?|begin|added|nuev[oa]|iniciar|inicie|empezar|comenzar|agregad[oa])$/],
   [
@@ -136,7 +150,7 @@ function tailOf(text: string): { at: number; said: PaperSaid; was?: string } | n
 
 /** Words of stopping or holding, wherever they stand in a row's lines. */
 const STOP_WORDS =
-  /\b(?:stop(?:ped|ping)?|discontinu\w*|hold|held|do not take|don t take|quit|suspend\w*|dej[ea]r? de tomar|no tom[ea]r?|descontinu\w*)\b/;
+  /\b(?:stop(?:ped|ping)?|discontinu\w*|hold|held|withh[eo]ld|paus(?:e|ed|ing)|no longer|do not (?:take|resume|restart|continue)|don t take|quit|suspend\w*|ya no|dej[ea]r? de tomar|no tom[ea]r?|descontinu\w*)\b/;
 export const saysStop = (text: string) => STOP_WORDS.test(foldHead(text));
 const CHANGE_WORDS =
   /\b(?:increas\w*|decreas\w*|lower\w*|rais\w*|reduc\w*|went (?:up|down)|chang\w*|new dose|aument\w*|baj[ea]\w*|sub[ae]\w*|cambi\w*|dosis nueva)\b/;
@@ -204,7 +218,8 @@ function pagesOf(part: PaperPart): Page[] {
   const entries: { lines: ScanLine[]; beside: Beside }[] = [];
   const rows = rowsOf(tablesInOrder(part.text));
   // Where lines open with what to do, a line that doesn't goes on from the one over it.
-  const led = rows.some(({ cells }) => LED.test(cells[0]?.text ?? ""));
+  const wholeOf = (cells: readonly ScanLine[]) => cells.map((cell) => cell.text.trim()).join(" ");
+  const led = rows.some(({ cells }) => ledOf(cells[0]?.text ?? "", wholeOf(cells)));
   const under = (place: PagePlace | null, column: PagePlace) =>
     !!place &&
     (Math.abs(place.left - column.left) <= 12 || (place.left < column.right && place.right > column.left));
@@ -230,6 +245,11 @@ function pagesOf(part: PaperPart): Page[] {
         ({ cell, place }) => !WHEN_LINE.test(foldHead(cell.text)) && !when.some((one) => under(place, one)),
       );
     if (!shown.length) continue;
+    if (shown.every(({ cell }) => cell.text === NO_CHOICE)) {
+      const over = entries.at(-1)?.beside;
+      if (over) over.open = true;
+      continue;
+    }
     const choices = choicesOf(shown.map(({ cell }) => cell));
     const picked = choices?.ticked ? (statusOf(choices.ticked) ?? undefined) : undefined;
     if (choices && !choices.cells.length) {
@@ -264,7 +284,7 @@ function pagesOf(part: PaperPart): Page[] {
         (under(places[i]!, status) || (i > 0 && i === cells.length - 1)) &&
         statusOf(one.text),
     );
-    const opens = cell < 0 && !choices ? LED.exec(cells[0]!.text) : null;
+    const opens = cell < 0 && !choices ? ledOf(cells[0]!.text, whole) : null;
     const ends = cell < 0 && !opens && !choices ? tailOf(cells[0]!.text) : null;
     // Beside other cells only brackets say it ("Amlodipine 10 mg tablet (CHANGED - was 5 mg)").
     const tail = cells.length === 1 || cells[0]!.text.trim().endsWith(")") ? ends : null;
@@ -305,7 +325,8 @@ function pagesOf(part: PaperPart): Page[] {
     );
     // Under a status column, or among lines that open with what to do, a row that says neither goes on from
     // the row over it.
-    if ((status || led) && cell < 0 && !opens && !tail && !choices && !open && last) {
+    const goesOn = !!status || (led && !opensOne(whole));
+    if (goesOn && cell < 0 && !opens && !tail && !choices && !open && last) {
       last.lines.push(...lines);
       if (was) last.beside.was ??= was;
     } else {
@@ -327,6 +348,19 @@ function pagesOf(part: PaperPart): Page[] {
   const stopped = entries.filter((entry) => entry.beside.said === "stop");
   if (!stopped.length || stopped.length === entries.length) return [pageOf(entries)];
   return [pageOf(entries.filter((entry) => entry.beside.said !== "stop")), pageOf(stopped)];
+}
+
+/** A line that opens with a name and prints its dose: a medicine of its own, whatever stands over it. */
+function opensOne(text: string): boolean {
+  const dose = STRENGTH.exec(text);
+  const words = dose ? text.slice(0, dose.index).trim() : "";
+  return (
+    /^\p{L}{4}/u.test(words) &&
+    words.split(/\s+/).length <= 4 &&
+    !GOES_ON.test(foldHead(words)) &&
+    !HOW_SENTENCE.test(words) &&
+    !/^(?:from|dose|total|new|increase|decrease|was|desde|hasta)\b/i.test(words)
+  );
 }
 
 /** `advice`: a sentence that says not to take something, which nobody may be taking: no row of its own. */
@@ -368,7 +402,7 @@ function listed(part: PaperPart, lists: PaperLists): Found[] {
   const target = medicationListTarget(lists);
   return pagesOf(part).flatMap(({ lines, beside }) => {
     const left = [...beside];
-    return target.readRows({ ...part.text, lines }).map((row): Found => {
+    return target.readRows({ ...printed(part.text), lines }).map((row): Found => {
       // A row's own lines, from its first on: what stood beside any of them is said of it.
       const at = left.findIndex(({ key }) => key && row.source.includes(key));
       let count = at < 0 ? 0 : 1;
@@ -400,7 +434,7 @@ function listed(part: PaperPart, lists: PaperLists): Found[] {
       return {
         row: undecided(
           judged(said === "stop" || row.doubt !== "stopped" ? read : { ...read, doubt: "stopped" }),
-          open,
+          open || !!part.loose,
         ),
         part,
         key: name ? medicineKey(name, lists.genericOf) : null,
@@ -415,8 +449,8 @@ function listed(part: PaperPart, lists: PaperLists): Found[] {
  * medicine it only adds its word.
  */
 function told(part: PaperPart, lists: PaperLists): Found[] {
-  const sentences = part.text.lines
-    .map((line) => line.text.trim())
+  const sentences = printed(part.text)
+    .lines.map((line) => line.text.trim())
     .join(" ")
     .split(/(?<=[.!?;])\s+/);
   return sentences.flatMap((source): Found[] => {
@@ -502,7 +536,17 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
   const found: Found[] = [];
   for (const part of parts) {
     if (part.kind !== "homeMedicines" && part.kind !== "medicineChanges") continue;
-    const rows = part.kind === "medicineChanges" && !part.said ? told(part, lists) : listed(part, lists);
+    const rows =
+      part.kind === "medicineChanges" && !part.said && !holdsTable(part)
+        ? told(part, lists)
+        : listed(part, lists);
+    if (part.said) {
+      // "ibuprofen, naproxen" is two medicines, which a list's reader takes for one name.
+      const single = rows.filter(
+        ({ row }) => row.reading.values.strength || !namesSeveral(row.source, lists),
+      );
+      rows.splice(0, rows.length, ...single, ...namedOnly(part, single, lists));
+    }
     for (const one of rows) {
       const at = one.key ? found.findIndex((other) => other.key === one.key && other.part !== one.part) : -1;
       if (at < 0 || one.row.doubt === "missed" || found[at]!.row.doubt === "missed") found.push(one);
@@ -521,14 +565,103 @@ export function homeMedicines(all: readonly PaperPart[], lists: PaperLists): Sca
     } else found[at] = alsoTold(found[at]!, one);
   }
   // Whatever the list's reader finds in the paper's own words that no part gave is offered too, for a look.
-  for (const one of leftOver(parts, lists))
-    if (!found.some((other) => other.key === one.key) && !never(one, lists)) found.push(one);
-  return found.map(({ row }) => row);
+  const offer = (all: readonly Found[]) => {
+    for (const one of all)
+      if (!found.some((other) => other.key === one.key && other.row.doubt !== "missed") && !never(one, lists))
+        found.push(one);
+  };
+  offer(leftOver(parts, lists));
+  // A medicine printed with its dose that still has no row: its table may be one that the parts cut or that no
+  // rule here knows, so the paper is read whole, as the list's reader alone would read it.
+  const whole = parts.filter((part) => READ_WHOLE.has(part.kind) && !isAbout(part.heading));
+  const missing = whole.some((part) =>
+    rowsOf(printed(part.text)).some(({ cells }) => {
+      const text = cells.map((cell) => cell.text.trim()).join(" ");
+      if (!STRENGTH.test(text) || (!opensOne(text) && HISTORY.test(foldHead(text)))) return false;
+      return mentionsIn(text, lists).some(({ key }) => !found.some((one) => one.key === key));
+    }),
+  );
+  if (missing)
+    offer(
+      leftOver(
+        [
+          {
+            kind: "homeMedicines",
+            heading: "",
+            text: { lines: whole.flatMap(({ text }) => text.lines), barcodes: [] },
+          },
+        ],
+        lists,
+      ),
+    );
+  return found.map(({ row }) => row).filter((row) => !isColumnWord(row));
 }
 
+/** The parts that may hold a medicine for home, whatever their headings made of them. */
+const READ_WHOLE: ReadonlySet<PaperPart["kind"]> = new Set([
+  "homeMedicines",
+  "medicineChanges",
+  "visit",
+  "other",
+  "followUp",
+  "careTeam",
+  "diagnoses",
+]);
+
+/** A row whose name is a table's own word ("OLD", "New dose") is no medicine. */
+const isColumnWord = ({ reading: { values } }: ScanRow<PaperField>) =>
+  !values.name &&
+  /^(?:(?:old|new|before|after|now|was|previous|current|antes|ahora|anterior|nuev[oa]|actual)(?: (?:dose|strength|directions?))?|dose|strength|status|action|dosis|estado)$/.test(
+    foldHead(values.nameRead ?? ""),
+  );
+
+const holdsTable = (part: PaperPart) =>
+  part.text.lines.every((line) => line.box) &&
+  pageRows({ lines: part.text.lines.filter((line) => line.text.trim()) }).some(
+    (row) => medicineTable(row) === "homeMedicines",
+  );
+
+const namesSeveral = (source: string, lists: PaperLists) =>
+  source.includes(",") && new Set(mentionsIn(source, lists).map(({ key }) => key)).size > 1;
+
+/** The medicines a part of one change only names ("STOP: ibuprofen, naproxen"), where its list's rows have none. */
+function namedOnly(part: PaperPart, rows: readonly Found[], lists: PaperLists): Found[] {
+  const has = new Set(rows.flatMap(({ key, row }) => (key && row.doubt !== "missed" ? [key] : [])));
+  const { said } = part;
+  return printed(part.text).lines.flatMap((line) =>
+    mentionsIn(line.text, lists).flatMap(({ name, key, from }, i, all): Found[] => {
+      if (has.has(key) || line.text.split(/\s+/).length > NAMING_WORDS) return [];
+      // "Enoxaparin, stopped when apixaban was started": past the first, only names in a row are of the list.
+      const between = line.text.slice(all[i - 1]?.to ?? 0, from);
+      if (i > 0 ? !/^[\s,;/&()]*(?:(?:and|or|y|o)\s+)?$/iu.test(between) : between.trim().includes(" "))
+        return [];
+      has.add(key);
+      return [
+        {
+          row: {
+            reading: { values: { part: "home", name, said }, unsure: [] },
+            source: line.text.trim(),
+            doubt: said === "stop" ? "stopped" : "unsure",
+          },
+          part,
+          key,
+        },
+      ];
+    }),
+  );
+}
+/** A line that names medicines is short: a long one says something about them. */
+const NAMING_WORDS = 14;
+
 /** The parts whose words may name a medicine to take, change or stop though they are no list. */
-const SPEAKS: ReadonlySet<PaperPart["kind"]> = new Set(["visit", "other", "followUp"]);
-const speaks = (part: PaperPart) => SPEAKS.has(part.kind) && !ABOUT.test(foldHead(part.heading));
+const SPEAKS: ReadonlySet<PaperPart["kind"]> = new Set([
+  "visit",
+  "other",
+  "followUp",
+  "careTeam",
+  "diagnoses",
+]);
+const speaks = (part: PaperPart) => SPEAKS.has(part.kind) && !isAbout(part.heading);
 
 function wordsOf(parts: readonly PaperPart[]) {
   return {
@@ -536,25 +669,33 @@ function wordsOf(parts: readonly PaperPart[]) {
     elsewhere: (found: readonly Found[]) =>
       parts
         .filter((part) => speaks(part) || part.kind === "homeMedicines")
+        .map((part) => ({ ...part, text: printed(part.text) }))
         .map((part) => {
           if (part.kind !== "homeMedicines") return part;
           // Of a list, the lines no row took: a note under it, or a part told in sentences.
           const taken = found
-            .filter((one) => one.part === part && one.key && one.row.doubt !== "missed")
+            .filter((one) => one.part.heading === part.heading && one.key && one.row.doubt !== "missed")
             .map(({ row }) => row.source);
           const lines = part.text.lines.filter(
             ({ text }) => !taken.some((source) => source.includes(text.trim())),
           );
           return { ...part, text: { ...part.text, lines } };
         }),
-    /** What only a given list or an allergy names is no medicine for home. */
+    /** What only a given list or an allergy names is no medicine for home; what a list for home names is one. */
     never: ({ row }: Found, lists: PaperLists) => {
-      const name = row.reading.values.name;
+      const { name, strength, directions } = row.reading.values;
       if (!name) return true;
       const key = medicineKey(name, lists.genericOf);
+      const forHome =
+        (!!strength && !!directions) ||
+        parts.some(
+          (one) =>
+            (one.kind === "homeMedicines" || one.kind === "medicineChanges") &&
+            one.text.lines.some((line) => mentionsIn(line.text, lists).some((said) => said.key === key)),
+        );
       return parts.some(
         ({ kind, text }) =>
-          (kind === "given" || kind === "allergies") &&
+          ((kind === "given" && !forHome) || kind === "allergies") &&
           text.lines.some((line) => mentionsIn(line.text, lists).some((one) => one.key === key)),
       );
     },
@@ -580,6 +721,9 @@ function mentionsIn(text: string, lists: PaperLists): Mention[] {
       // A name with its brand after it ("naproxen (Aleve)") is the name; the brand stands beside it.
       const first = count === 2 ? lists.matchName(words[i]![0]) : null;
       const second = count === 2 ? lists.matchName(last[0]) : null;
+      // "ibuprofen, naproxen" is one and then the other, never one name of two words.
+      if (first && second && medicineKey(first, lists.genericOf) !== medicineKey(second, lists.genericOf))
+        continue;
       const one = first && second ? first : name;
       found.push({ name: one, key: one === name ? key : medicineKey(one, lists.genericOf), from, to });
       i += count - 1;
@@ -594,10 +738,13 @@ const HISTORY =
   /\b(?:were|was|been|had|have|has|gave|got|received|treated|took|recibio|recibi|tomaba|tomo|fue|le dimos|se le)\b/;
 /** What stands between what to do and the medicine it is said of ("Stop taking your lisinopril"). */
 const TO_DO =
-  /\b(?:start|begin|stop|hold|quit|discontinue|do not take|don t take|continue|keep|resume|restart|increase|decrease|change|empiece|comience|inicie|deje|suspenda|no tome|continue|siga|reanude|aumente|cambie)(?: (?:taking|using|take|with|on|the|your|this|dose|of|to|other|usual|regular|home|medicines?|medications?|sus|otr[oa]s|tomar|tomando|de|a|con|su|la|el|usar))*$/;
+  /\b(?:start|begin|stop|stopped|hold|held|holding|pause|paused|quit|discontinued?|no longer (?:take|need)|ya no|suspendimos|do not (?:take|resume|restart)|don t take|continue|keep|resume|restart|increase|decrease|change|empiece|comience|inicie|deje|suspenda|no tome|continue|siga|reanude|aumente|cambie)(?: (?:taking|using|take|with|on|the|your|this|dose|of|to|other|usual|regular|home|medicines?|medications?|sus|otr[oa]s|tomar|tomando|de|a|con|su|la|el|usar))*$/;
 const ADVICE = /\b(?:do not|don t|avoid|never|not take|no tome|no tomar|evite)\b/;
 const PRESCRIBED = /\b(?:prescribed|recet\w+)\b/;
 const HOW_SENTENCE = /^(?:take|use|inject|inhale|apply|place|tom[ae]|use|inyect\w+|inhale|aplique)\b/i;
+/** A stop said after the medicine's name ("Your lisinopril was stopped", "warfarin: on hold until Friday"). */
+const STOPPED_AFTER =
+  /^(?:[^.]{0,60}\s)?(?:(?:was|were|is|are|has been|have been|should be|fue|fueron|ha sido|queda|esta)\s+(?:now\s+|also\s+|being\s+)?(?:stopped|discontinued|held|paused|on hold|put on hold|suspendid[oa]s?|descontinuad[oa]s?)|on hold)\b/;
 /** Medicines spoken of in general, as an example of their kind: nobody's own. */
 const IN_GENERAL =
   /\b(?:such as|like|includ\w+|for example|sometimes|can (?:cause|raise|make|lower)|may (?:cause|raise|make|lower|help)|tales como|por ejemplo|incluy\w+|a veces|pued\w+ (?:causar|subir|bajar|ayudar))\b/;
@@ -637,17 +784,25 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
         const [ahead, after] = [source.slice(from, mention.from), source.slice(mention.to, until)];
         from = until;
         const lead = foldHead(ahead);
-        const own = saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined);
+        const ended = STOPPED_AFTER.test(foldHead(after)) && !CONTINUE_WORDS.test(foldHead(after));
+        const own = ended
+          ? ("stop" as const)
+          : (saidBy(ahead) ?? (PRESCRIBED.test(lead) ? ("new" as const) : undefined));
         // "Stop taking aspirin and ibuprofen": the word carries on to a name with none of its own.
         const said = own ?? (/^(?:and|y|or|o)?$/.test(lead) ? before : undefined);
         before = said;
         const prescribed = PRESCRIBED.test(lead);
         // Only a word of what to do makes a sentence of the past one of now ("you were taking 10 mg; now take").
-        if (!prescribed && HISTORY.test(foldHead(source.slice(0, until))) && !(own && TO_DO.test(lead)))
+        if (
+          !prescribed &&
+          !ended &&
+          HISTORY.test(foldHead(source.slice(0, until))) &&
+          !(own && TO_DO.test(lead))
+        )
           return;
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
         if (IN_GENERAL.test(foldHead(source.slice(0, until)))) return;
-        const advice = (said === "stop" && (mentions.length > 1 || ADVICE.test(lead))) || undefined;
+        const advice = (said === "stop" && !ended && (mentions.length > 1 || ADVICE.test(lead))) || undefined;
         const conditional = said === "stop" && CONDITION.test(foldHead(`${ahead} ${after}`));
         const fromTo = FROM_TO.exec(after);
         const dose = STRENGTH.exec(after);
@@ -666,7 +821,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
             ? following.replace(/[.\s]+$/, "")
             : undefined;
         const directions = said === "stop" ? undefined : HOW.test(tail) && EVERY.test(tail) ? tail : then;
-        if (!strength && !directions && !(said && (TO_DO.test(lead) || !own))) return;
+        if (!strength && !directions && !ended && !(said && (TO_DO.test(lead) || !own))) return;
         const { name, key } = mention;
         found.push({
           ...(advice && { advice }),
@@ -717,15 +872,17 @@ const GIVING = /\b(?:given|administered|administrad[oa]|aplicad[oa])\b/;
 /** What the list's reader finds in the lines of the parts that are no list of the paper's: never sure. */
 function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
   return parts
-    .filter((part) => speaks(part) || part.kind === "homeMedicines")
+    .filter((part) => speaks(part) || part.kind === "homeMedicines" || part.kind === "medicineChanges")
     .flatMap((part) =>
       medicationListTarget(lists)
-        .readRows(part.text)
+        .readRows(printed(part.text))
         .flatMap((row): Found[] => {
           const { name, strength, directions } = row.reading.values;
           if (!name || row.doubt === "missed" || !(strength || directions)) return [];
           const folded = foldHead(row.source);
-          if (HISTORY.test(folded) || IN_GENERAL.test(folded) || GIVING.test(folded)) return [];
+          if (GIVING.test(folded)) return [];
+          // A line that is the medicine and its dose is a list's, whatever it goes on to say ("… (was 5 mg)").
+          if (!opensOne(row.source) && (HISTORY.test(folded) || IN_GENERAL.test(folded))) return [];
           const stopped = row.doubt === "stopped" || saysStop(row.source);
           const { byField: _, ...plain } = row;
           return [
@@ -802,6 +959,8 @@ type GivenRecord = {
   times: PaperMoment[];
   /** Some cell said a dose wasn't given. */
   skipped: boolean;
+  /** A box beside it is unticked, on a paper that ticks none; or a sentence told it: never sure. */
+  loose?: true;
   source: string[];
 };
 
@@ -836,7 +995,7 @@ const nameIn = (text: string, lists: PaperLists) => {
 };
 
 const ONE_DAY =
-  /\b(?:today|visit|office|clinic|infusions?|procedures?|surgery|sedation|hoy|visita|consulta|consultorio|clinica|infusion|procedimiento|cirugia|sedacion)\b/;
+  /\b(?:today|here|gave|got|shots?|injections?|vaccines?|dimos|aqui|inyecciones|vacunas|visit|office|clinic|infusions?|procedures?|surgery|sedation|hoy|visita|consulta|consultorio|clinica|infusion|procedimiento|cirugia|sedacion)\b/;
 
 /** What a line opens with that goes on from the medicine over it: when it was given, how, or how much. */
 const GOES_ON =
@@ -866,19 +1025,74 @@ const BEFORE_DOSE = 7;
  * that print a dose print the time of it too. A list of what to take prints none.
  */
 function givenByTimes(parts: readonly PaperPart[]): PaperPart[] {
-  return parts.map((part) => {
-    if (part.kind !== "other" && part.kind !== "visit") return part;
-    if (ABOUT.test(foldHead(part.heading))) return part;
-    const dosed = rowsOf(part.text).flatMap(({ cells }) => {
+  return parts.flatMap((part): PaperPart | PaperPart[] => {
+    // A list a table heads by how to take it is one for home, though it says when each was last given.
+    const listed = part.kind === "homeMedicines";
+    if (!listed && !SPEAKS.has(part.kind)) return part;
+    if (isAbout(part.heading) || (listed && FOR_HOME.test(foldHead(part.heading)))) return part;
+    const rows = rowsOf(printed(part.text));
+    if (listed && rows.some(({ cells }) => cells.some((cell) => HOME_ONLY.test(foldHead(cell.text)))))
+      return part;
+    // Each line that prints a dose, with the lines under it up to the next one that does.
+    const blocks: { lines: ScanLine[]; dosed: boolean; timed: boolean; whole: boolean; home: boolean }[] = [];
+    for (const { cells } of rows) {
       const text = cells.map((cell) => cell.text).join(" ");
       const dose = STRENGTH.exec(text);
-      if (!dose || text.slice(0, dose.index).split(/\s+/).length > BEFORE_DOSE) return [];
-      return [!NEXT_DUE.test(foldHead(text)) && paperMoments(text, {}).some(({ time }) => time)];
-    });
-    const timed = dosed.filter(Boolean).length;
-    return timed > 0 && timed * 2 > dosed.length ? { ...part, kind: "given" as const } : part;
+      const dosed = !!dose && text.slice(0, dose.index).split(/\s+/).length <= BEFORE_DOSE;
+      const home = HOW_SENTENCE.test(text);
+      const moments = NEXT_DUE.test(foldHead(text)) ? [] : paperMoments(text, {});
+      if (dosed && !home)
+        blocks.push({
+          lines: [...cells],
+          dosed,
+          timed: moments.some(({ time }) => time),
+          whole: moments.some(({ day, time }) => day && time),
+          home: false,
+        });
+      else {
+        const last = blocks.at(-1);
+        // A table's own head stands with the rows under it.
+        const head = cells.length > 2 && !/\p{N}/u.test(text) && !home;
+        if (last && !head) {
+          last.lines.push(...cells);
+          last.home ||= home;
+        } else blocks.push({ lines: [...cells], dosed: false, timed: false, whole: false, home });
+      }
+    }
+    const dosed = blocks.filter((block) => block.dosed);
+    const timed = dosed.filter((block) => block.timed).length;
+    const most = timed > 0 && timed * 2 > dosed.length;
+    // Under one heading, or none, what was given and what to take may follow each other.
+    const isGiven = (block: (typeof blocks)[number]) =>
+      block.dosed && !block.home && (block.whole || (most && (block.timed || !listed)));
+    if (!blocks.some(isGiven)) return part;
+    const out: PaperPart[] = [];
+    let was: boolean | undefined;
+    for (const [i, block] of blocks.entries()) {
+      const next = blocks[i + 1];
+      const now = isGiven(block) || (!block.dosed && block.lines.length > 2 && !!next && isGiven(next));
+      const open = out.at(-1);
+      if (open && now === was)
+        out[out.length - 1] = {
+          ...open,
+          text: { ...open.text, lines: [...open.text.lines, ...block.lines] },
+        };
+      else
+        out.push({
+          ...part,
+          ...(now && { kind: "given" as const }),
+          text: { ...part.text, lines: [...block.lines] },
+        });
+      was = now;
+    }
+    return out;
   });
 }
+
+/** A heading over medicines to take, and a column or a line that only a list to take from has. */
+const FOR_HOME = /\b(?:home|take|pharmacy|discharge|casa|tomar|farmacia|alta|egreso)\b/;
+const HOME_ONLY =
+  /^(?:next (?:dose|due)|last (?:dose|given|taken)|frequency|how often|directions?|instructions?|how to take|sig|frecuencia|indicaciones|proxima dosis|ultima dosis)\b|\b(?:take|tome) (?:1|one|two|una?|\d)\b/;
 
 /** What a cell of doses adds to a record: its moments, or that one wasn't given. */
 function momentsOf(
@@ -948,7 +1162,10 @@ export function givenMedicines(
     let last: GivenRecord | null = null;
     const lines = part.text.lines.filter((line) => line.text.trim());
     const rows: PageRow[] = pageRows({ lines });
-    for (const row of rows) {
+    for (const printedRow of rows) {
+      const open = printedRow.cells.some((cell) => cell.text === NO_CHOICE);
+      const row = open ? withoutMark(printedRow) : printedRow;
+      if (!row.cells.length) continue;
       // A grid's first column is its medicines, whatever it is headed.
       const head = columnsOf(
         row,
@@ -977,6 +1194,7 @@ export function givenMedicines(
         const record: GivenRecord | null = named?.text ? recordOf(named.text) : last;
         if (!record) continue;
         last = record;
+        if (open) record.loose = true;
         record.source.push(row.text);
         if (named) describe(record, named.text);
         // A row of one giving that says it was refused or held is no dose, whatever time stands on it.
@@ -1011,6 +1229,11 @@ export function givenMedicines(
       }
       // No table: a line a medicine, with what it says of when; a line that names none goes on from the last.
       const text = row.text;
+      // Sentences among the lines: the time of one is never the next one's medicine's (`givenInSentences`).
+      if (isProse(text)) {
+        last = null;
+        continue;
+      }
       // A line with a dose of its own names a medicine, known or not: its times are never the last one's.
       const own = nameIn(text, lists) ?? unknownIn(text);
       // Words that aren't the last one's times or its dose are the paper's own, and end it.
@@ -1021,6 +1244,7 @@ export function givenMedicines(
         continue;
       }
       last = record;
+      if (open) record.loose = true;
       record.source.push(text);
       describe(record, text);
       if (notGiven(foldHead(text))) record.skipped = true;
@@ -1036,10 +1260,14 @@ export function givenMedicines(
     }
   }
 
+  const keyOf = (name: string) => medicineKey(name, lists.genericOf);
+  for (const one of givenInSentences(parts, lists, given))
+    if (!records.some(({ name }) => name && keyOf(name) === keyOf(one.name!))) records.push(one);
+
   return records.flatMap((record): ScanRow<PaperField>[] => {
-    const printed = [...record.first, ...record.last, ...record.times];
+    const moments = [...record.first, ...record.last, ...record.times];
     // Never given: every dose it prints was held or refused.
-    if (!printed.length && record.skipped) return [];
+    if (!moments.length && record.skipped) return [];
     const whole = (moment: PaperMoment | undefined) =>
       !!moment && !!moment.day && !!moment.time && !moment.doubt;
     const [first] = record.first;
@@ -1066,7 +1294,7 @@ export function givenMedicines(
       last: lastOne ? momentText(lastOne) : undefined,
       times: record.times.length ? record.times.map(momentText).join(" ") : undefined,
     };
-    const doubt = unsure.length || !record.name;
+    const doubt = unsure.length || !record.name || record.loose;
     return [
       {
         reading: {
@@ -1075,10 +1303,99 @@ export function givenMedicines(
         },
         source: record.source.join("\n"),
         ...(doubt && { doubt: "unsure" as const }),
-        ...(unsure.length && record.name && { byField: true as const }),
+        ...(unsure.length && record.name && !record.loose && { byField: true as const }),
       },
     ];
   });
+}
+
+const withoutMark = (row: PageRow): PageRow => {
+  const kept = row.cells.map((cell) => cell.text !== NO_CHOICE);
+  const cells = row.cells.filter((_, i) => kept[i]);
+  return {
+    ...row,
+    cells,
+    places: row.places.filter((_, i) => kept[i]),
+    text: cells.map((cell) => cell.text.trim()).join(" "),
+  };
+};
+
+/** Words that say a medicine was given there and then, as folded. */
+const GAVE =
+  /\b(?:(?:was|were|been) (?:given|treated with|started on)|we (?:gave|treated you with)|(?:you|he|she|they|patient|pt) (?:received|got)|received|gave you|administered|(?:se )?(?:le|les) (?:dimos|dieron|dio|administr\w+|aplic\w+|pus\w+)|recibio|fue tratad[oa] con)\b/;
+/** … and a paper that was handed over, a medicine for later, or none given at all. */
+const NOT_THERE =
+  /\b(?:prescri\w+|recet\w+|samples?|to take|at home|instructions?|handout|not|never|no se|en casa|para tomar|if|should|may|will)\b/;
+
+/** A line of the paper speaking to the person, one sentence ending in it and another beginning. */
+const isProse = (text: string) =>
+  /[.!?]\s+\p{Lu}/u.test(text) && /\b(?:you|your|we|usted|su|sus|le)\b/.test(foldHead(text));
+
+const AMOUNT_OF = new RegExp(`(\\d[\\d.,/]*\\s?${UNIT})\\s+(?:of|de)\\s+(?:(?:IV|oral)\\s+)?$`, "iu");
+/** Where a sentence turns to something else than the medicine it named. */
+const ANOTHER_TURN =
+  /,\s+(?:and|which|then|but|y|que|pero|luego)\s|\s(?:and|y)\s+(?:felt|your|the|it|were|was|had|we|you|then|its|su|se|el|la)\s/iu;
+
+/**
+ * What a paper tells in sentences was given during the stay ("In the emergency department you were given
+ * ketorolac 30 mg IV at 9:15 PM"): a record a medicine, for a look. Its moment is the one printed among its own
+ * words; where several stand there and none is called the first or the last, or none has its day, it has none.
+ */
+function givenInSentences(
+  parts: readonly PaperPart[],
+  lists: PaperLists,
+  given: { stay?: PaperStay; foreign: PaperDates },
+): GivenRecord[] {
+  const found: GivenRecord[] = [];
+  for (const part of parts) {
+    if (!speaks(part) && part.kind !== "given") continue;
+    const sentences = printed(part.text)
+      .lines.filter((line) => part.kind !== "given" || isProse(line.text))
+      .map((line) => line.text.trim())
+      .join(" ")
+      .split(/(?<=[.!?;])\s+(?=[\p{Lu}¿¡])/u);
+    for (const source of sentences) {
+      const mentions = mentionsIn(source, lists);
+      const [first] = mentions;
+      if (!first) continue;
+      const lead = foldHead(source.slice(0, first.from));
+      if (!GAVE.test(lead) || NOT_THERE.test(lead)) continue;
+      const alone = mentions.length === 1;
+      for (const [i, mention] of mentions.entries()) {
+        // "30 mg of ketorolac": the amount before a name is that name's, and never the one's before it.
+        const own = source.slice(mention.to, mentions[i + 1]?.from ?? source.length).replace(AMOUNT_OF, "");
+        const before = source.slice(mentions[i - 1]?.to ?? 0, mention.from);
+        // A new turn in the sentence ("…, and started lisinopril 10 mg at home") is no more of what was given.
+        if (i > 0 && saidBy(before)) break;
+        // The words after a pause say something else, unless they still tell how much, how or when.
+        const said = own.split(ANOTHER_TURN)[0]!;
+        const at = alone && i === 0 ? `${source.slice(0, mention.from)} ${said}` : said;
+        if (notGiven(foldHead(said))) continue;
+        const record: GivenRecord = {
+          name: mention.name,
+          nameRead: mention.name,
+          amount: amountIn(said) ?? AMOUNT_OF.exec(before)?.[1]?.replace(/\s+/g, " "),
+          route: ROUTE.exec(said)?.[0],
+          every: EVERY.exec(said)?.[0],
+          first: [],
+          last: [],
+          times: [],
+          skipped: false,
+          loose: true,
+          source: [source],
+        };
+        const moments = paperMoments(at, given).filter(({ time }) => time);
+        const day =
+          moments.length === 1 && !moments[0]!.day && given.stay?.from && given.stay.from === given.stay.to
+            ? { day: given.stay.from }
+            : {};
+        // With several moments and no word of which is which, none is taken as a dose.
+        if (moments.length === 1) record.times.push({ ...moments[0]!, ...day });
+        if (!found.some(({ name }) => name === record.name)) found.push(record);
+      }
+    }
+  }
+  return found;
 }
 
 /**

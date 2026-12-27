@@ -236,7 +236,7 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
       { name: "Lisinopril", said: "stop" },
       { name: "Acetaminophen", strength: "500 mg", directions: "every 6 hours as needed for pain" },
     ],
-    given: [],
+    given: [{ name: "Ceftriaxone", amount: "2 g", doses: [], doubt: true }],
     stay: { from: "2026-05-03", to: "2026-05-07" },
   },
   {
@@ -269,6 +269,167 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
       { name: "Amlodipine", strength: "5 mg", directions: "una vez al día", said: "continue" },
     ],
     given: [{ name: "Ketorolac", amount: "30 mg", doses: ["2026-04-22T11:15"] }],
+  },
+  {
+    // Each choice a line of its own, its box before the word: an unticked one is no row.
+    id: "ReachBoxLines",
+    about: "orders",
+    language: "en",
+    lines: paper([
+      [
+        title("Physician Orders"),
+        p("Patient: Milo Pretend", "Date: 02/11/2027 9:20 AM"),
+        p(
+          "[x] Continue: metoprolol 25 mg by mouth twice a day",
+          "[ ] Start: apixaban 5 mg by mouth twice a day",
+          "[x] Stop: ibuprofen 600 mg",
+          "[ ] Hold: lisinopril 10 mg",
+          "[x] Start: pantoprazole 40 mg by mouth once a day",
+        ),
+        h("Follow-up"),
+        p("[ ] Lab check in 2 weeks", "[x] See your own doctor in 1 week"),
+      ],
+    ]),
+    parts: ["visit: Physician Orders", "homeMedicines: Physician Orders", "followUp: Follow-up"],
+    home: [
+      { name: "Metoprolol", strength: "25 mg", directions: "by mouth twice a day", said: "continue" },
+      { name: "Ibuprofen", strength: "600 mg", said: "stop" },
+      { name: "Pantoprazole", strength: "40 mg", directions: "by mouth once a day", said: "new" },
+    ],
+    given: [],
+  },
+  {
+    // The choices under each medicine, a line each.
+    id: "ReachBoxesUnder",
+    about: "discharge",
+    language: "en",
+    lines: paper([
+      [
+        title("Discharge Instructions"),
+        p("Patient: Una Invented", "Discharged: 01/16/2027"),
+        h("Your medicines"),
+        p(
+          "metoprolol 25 mg twice a day",
+          "[x] Continue",
+          "[ ] Stop",
+          "naproxen 500 mg twice a day",
+          "[ ] Continue",
+          "[x] Stop",
+        ),
+        h("Next steps"),
+        p("See your doctor in 1 week."),
+      ],
+    ]),
+    parts: ["visit: Discharge Instructions", "homeMedicines: Your medicines", "followUp: Next steps"],
+    home: [
+      { name: "Metoprolol", strength: "25 mg", directions: "twice a day", said: "continue" },
+      { name: "Naproxen", strength: "500 mg", directions: "twice a day", said: "stop" },
+    ],
+    given: [],
+  },
+  {
+    // The table stands under a line of allergies, with no heading of its own.
+    id: "ReachUnderAllergies",
+    about: "orders",
+    language: "en",
+    lines: paper([
+      [
+        title("Transfer Orders"),
+        p("Resident: Hal Fabricated", "Date: 03/04/2027", "Allergies: penicillin (hives)"),
+        t(
+          ["Action", "Medication", "Dose", "Route", "Frequency"],
+          ["CONTINUE", "furosemide", "40 mg", "by mouth", "every morning"],
+          ["STOP", "naproxen", "500 mg", "by mouth", "twice a day"],
+          ["NEW", "apixaban", "5 mg", "by mouth", "twice a day"],
+        ),
+        h("Care team"),
+        p("Rowan Placeholder, NP"),
+      ],
+    ]),
+    parts: ["visit: Transfer Orders", "allergies: Allergies", "careTeam: Care team"],
+    home: [
+      { name: "Furosemide", strength: "40 mg", directions: "by mouth every morning", said: "continue" },
+      { name: "Naproxen", strength: "500 mg", directions: "by mouth twice a day", said: "stop" },
+      { name: "Apixaban", strength: "5 mg", directions: "by mouth twice a day", said: "new" },
+    ],
+    given: [],
+  },
+  {
+    // A table under a heading of changes, one under how to take them, and an old dose beside the new.
+    id: "ReachOldAndNew",
+    about: "discharge",
+    language: "en",
+    lines: paper([
+      [
+        title("Discharge Instructions"),
+        p("Patient: Ivo Nobody", "Discharged: 04/09/2027"),
+        h("Medication changes"),
+        t(
+          ["Medication", "Old dose", "New dose"],
+          ["furosemide", "20 mg once a day", "40 mg once a day"],
+          ["lisinopril", "10 mg once a day", "STOP"],
+          ["apixaban", "none", "5 mg twice a day"],
+        ),
+        h("How to take your medicines"),
+        t(
+          ["When to take", "Medicine", "Strength"],
+          ["every morning", "metoprolol", "50 mg"],
+          ["at bedtime", "atorvastatin", "20 mg"],
+        ),
+      ],
+    ]),
+    parts: [
+      "visit: Discharge Instructions",
+      "medicineChanges: Medication changes",
+      "homeMedicines: How to take your medicines",
+    ],
+    home: [
+      { name: "Furosemide", strength: "40 mg", directions: "once a day", said: "change", was: "20 mg" },
+      { name: "Lisinopril", strength: "10 mg", directions: "once a day", said: "stop" },
+      { name: "Apixaban", strength: "5 mg", directions: "twice a day", said: "new" },
+      { name: "Metoprolol", strength: "50 mg", directions: "every morning" },
+      { name: "Atorvastatin", strength: "20 mg", directions: "at bedtime" },
+    ],
+    given: [],
+  },
+  {
+    // What was given, under words no list of headings has, and in sentences; stops told after the name.
+    id: "ReachToldGiven",
+    about: "emergency",
+    language: "en",
+    lines: paper([
+      [
+        title("Visit Summary"),
+        p("Patient: Fern Imaginary", "Visit date: 05/12/2027"),
+        h("Medicines we gave you"),
+        p("ondansetron 4 mg by mouth 05/12/2027 3:10 PM", "acetaminophen 650 mg by mouth 05/12/2027 3:15 PM"),
+        h("What happened"),
+        p(
+          "You came in with back pain. You were given ketorolac 30 mg IV at",
+          "4:05 PM and felt better. We also gave you 2 mg of morphine.",
+          "Your lisinopril was stopped because your blood pressure was low.",
+        ),
+        h("Stop taking"),
+        p("ibuprofen, naproxen"),
+      ],
+    ]),
+    parts: [
+      "visit: Visit Summary",
+      "given: Medicines we gave you",
+      "other: What happened",
+      "medicineChanges/stop: Stop taking",
+    ],
+    home: [
+      { name: "Ibuprofen", said: "stop" },
+      { name: "Naproxen", said: "stop" },
+      { name: "Lisinopril", said: "stop" },
+    ],
+    given: [
+      { name: "Ondansetron", amount: "4 mg", doses: ["2027-05-12T15:10"] },
+      { name: "Acetaminophen", amount: "650 mg", doses: ["2027-05-12T15:15"] },
+      { name: "Ketorolac", amount: "30 mg", doses: ["2027-05-12T16:05"], doubt: true },
+      { name: "Morphine", amount: "2 mg", doses: [], doubt: true },
+    ],
   },
 ];
 

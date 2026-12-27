@@ -167,6 +167,21 @@ describe("medicines given during the stay", () => {
     ]);
   });
 
+  it("never lends the time in one sentence to the medicine the next one names", () => {
+    const rows = rowsOf(
+      [
+        "Visit Summary",
+        "Medications given",
+        "ondansetron 4 mg by mouth 05/12/2027 3:10 PM",
+        "You came in with back pain. You were given ketorolac 30 mg IV at",
+        "4:05 PM and felt better. We also gave you 2 mg of morphine.",
+      ].map((text) => ({ text })),
+    );
+    const morphine = rows.find(({ reading }) => reading.values.name === "Morphine");
+    expect(morphine).toMatchObject({ doubt: "unsure", reading: { values: { amount: "2 mg" } } });
+    expect(dosesOf(morphine!.reading)).toEqual([]);
+  });
+
   it("gives no dose for a value in doubt until it is typed", () => {
     const [paper1] = PAPERS;
     const heparin = givenRows(paper1!, PAPER_LISTS).find(({ reading }) => reading.values.name === "Heparin")!;

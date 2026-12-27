@@ -75,6 +75,21 @@ describe("a paper's medicines for home", () => {
     expect(row).toMatchObject({ doubt: "unsure", reading: { values: { said: "continue" } } });
   });
 
+  it("offers no row for an unticked choice on a paper that ticks others", () => {
+    const paper = PAPERS_REACH.find(({ id }) => id === "ReachBoxLines")!;
+    const names = homeRows(paper, REACH_LISTS).map(({ reading }) => reading.values.name);
+    expect(names).not.toContain("Apixaban");
+    expect(names).not.toContain("Lisinopril");
+  });
+
+  it("is sure of no choice on a paper that ticks none", () => {
+    const paper = PAPERS_REACH.find(({ id }) => id === "ReachBoxLines")!;
+    const lines = paper.lines.map((line) => ({ ...line, text: line.text.replace("[x]", "[ ]") }));
+    const rows = homeRows({ ...paper, lines }, REACH_LISTS);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
   it("shows both printed lines where the changes and the list disagree on a strength", () => {
     const paper = PAPERS.find(({ id }) => id === "EmergencyVisit")!;
     const lines = paper.lines.map((line) =>

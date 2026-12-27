@@ -3,7 +3,8 @@ import type { ScanLine, ScanText } from "./scanText";
 
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
-import { medicineTable } from "./paperTables";
+import { STRENGTH_UNITS } from "../medications/medicationWords";
+import { isTicked, ledByBox, medicineTable, NO_CHOICE } from "./paperTables";
 
 // A paper from a visit or a hospital stay (discharge instructions, an after-visit summary, a doctor's orders)
 // cut into its parts by its headings, before anything in it is read. Each part then goes to the reader that
@@ -26,13 +27,15 @@ export type PaperSaid = "new" | "continue" | "change" | "stop";
 
 /**
  * One part: its heading as printed (none for what stands before the first), and its lines, the heading's own
- * left out. `said`: what a heading of changes says of every medicine under it ("STOP taking").
+ * left out. `said`: what a heading of changes says of every medicine under it ("STOP taking"). `loose`: a table
+ * of medicines under a heading that speaks of medicines in general, so its rows are never sure.
  */
 export type PaperPart = {
   kind: PaperPartKind;
   heading: string;
   text: ScanText;
   said?: PaperSaid;
+  loose?: true;
 };
 
 const MEDS = "(?:medications?|medicines?|meds|prescriptions?)";
@@ -59,7 +62,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   [
     "medicineChanges",
     new RegExp(
-      `^(?:(?:stop|do not take|don t take|quit)(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} (?:to stop|stopped|discontinued|you should stop(?: taking)?)|(?:stopped|discontinued) ${MEDS})$`,
+      `^(?:(?:stop|do not take|don t take|quit|hold|pause|discontinue|do not (?:restart|resume))(?: taking)?${THESE}(?: ${MEDS})?|${MEDS} (?:to stop|stopped|discontinued|on hold|to hold|held|you should stop(?: taking)?)|(?:stopped|discontinued|held) ${MEDS})$`,
     ),
     "stop",
   ],
@@ -120,7 +123,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   [
     "homeMedicines",
     new RegExp(
-      `^(?:(?:discharge |home |current |active |updated |prior to admission )?${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
+      `^(?:(?:(?:discharge|home|current|active|updated|prior to admission|regular|usual|daily|other) )*${MEDS}(?: list| reconciliation| orders| summary| schedule)?(?: after today| to take at home| at discharge| at home| for home)?|${MEDS} (?:you should|to) take(?: at home)?|what ${MEDS} (?:you should|to) take(?: at home)?|take these ${MEDS}|${MEDS} you (?:took|were taking|take) (?:before|prior to) (?:admission|your stay|coming in))$`,
     ),
   ],
   [
@@ -185,12 +188,25 @@ const PLACE_GIVEN =
   "(?:clinic|office|hospital|ed|er|emergency|visit|stay|infusions?|procedures?|surgery|operation|recovery|sedation|anesthesia|appointment|unit|urgent care|treatment|dialysis|admission|today)";
 const PLACE_GIVEN_ES =
   "(?:consultorio|clinica|hospital|urgencias|emergencias|guardia|consulta|visita|estancia|infusion|procedimiento|cirugia|sedacion|anestesia|sala|ingreso|hospitalizacion|hoy)";
+/** Medicines as a clinic hands them over: a prescription given to somebody is one to take. */
+const GOT = "(?:medications?|medicines?|meds|drugs?)";
 const GIVEN_THERE: readonly RegExp[] = [
   new RegExp(
     `^(?:(?:${MEDS}|treatments?|injections?|what (?:we|you)(?: were)?|we)(?: we| you)?(?: were)? )?(?:done|given|gave you|administered|received|used|provided)(?: to you)?(?: (?:in|at|during|for|by|with))?\\b.*\\b${PLACE_GIVEN}\\b`,
   ),
   new RegExp(`^(?:treatments?|injections?|infusions?|${MEDS}) (?:in|at|during) .*\\b${PLACE_GIVEN}\\b`),
-  new RegExp(`^today s (?:treatments?|infusions?|injections?)\\b`),
+  new RegExp(`^today s (?:treatments?|infusions?|injections?|shots?)\\b`),
+  // "What we gave you", "Meds you got here", "While you were here you received": the giving itself says it.
+  new RegExp(
+    `^(?:${GOT}|what|treatments?|shots?|injections?|vaccines?|doses?)(?: that)?(?: (?:we|you|you ve|we ve|the \\w+|were|was|have|had|been))* (?:gave|got|had|received|given|administered)(?: (?:you|to you|here|today|tonight|now|already))*$`,
+  ),
+  new RegExp(
+    `^(?:during|in|at|while|before|today|here)\\b.* (?:you|we|were) (?:were )?(?:received|given|got|gave(?: you)?|had|administered)$`,
+  ),
+  /^(?:shots?|injections?|vaccines?|immunizations?)(?: and \w+)?(?: (?:today|this visit|here))?$/,
+  /^(?:(?:lo que|medicinas que|medicamentos que) )?(?:le|se le) (?:dimos|dieron|dio|pusimos|pusieron|aplicamos|aplico|administro|administramos)(?: (?:hoy|aqui|durante .*|en .*))?$/,
+  /^(?:lo que|medicinas que|medicamentos que) (?:recibio|le toco)(?: (?:hoy|aqui))?$/,
+  /^(?:inyecciones|vacunas)(?: (?:de )?(?:hoy|puestas|aplicadas))?$/,
   new RegExp(
     `^(?:sedation|anesthesia|procedure|infusion|recovery(?: room)?|pre ?op(?:erative)?|intra ?op(?:erative)?|operating room|emergency(?: room| department)?|clinic|in clinic|in office)(?: and \\w+)? (?:${MEDS}|treatments?|drugs)\\b`,
   ),
@@ -286,12 +302,16 @@ const BY_WORD: readonly (readonly [PaperPartKind, RegExp])[] = [
   ["careTeam", /\b(?:team|contacts?|doctors|providers|who (?:took care|cared)|medicos|equipo|contactos?)\b/],
 ];
 /** A heading over what a leaflet says of medicines, not over the person's own. */
-export const ABOUT =
+const ABOUT =
   /\b(?:side effects?|about|information|safety|tips|how to|storing|storage|questions|why|learn|brought|bring(?:ing)?|traid[oa]s|traer|efectos|informacion|sobre|como|consejos|preguntas)\b/;
+
+/** "How to take your medicines" stands over the person's own. */
+const OWN = /\bhow (?:and when )?to (?:take|use) (?:your|these|my|each)\b/;
+export const isAbout = (heading: string) => ABOUT.test(foldHead(heading).replace(OWN, " "));
 
 /** The kind a set-off heading's words give it, or null. */
 const byWord = (text: string): Known | null => {
-  const folded = asHeading(text.replace(/\([^)]*\)/g, " "));
+  const folded = asHeading(text.replace(/\([^)]*\)/g, " ")).replace(OWN, "take");
   const kind = BY_WORD.find(([, words]) => words.test(folded))?.[0];
   if (!kind) return null;
   if (kind !== "homeMedicines") return kind === "given" && ABOUT.test(folded) ? null : { kind };
@@ -368,6 +388,14 @@ function looksLikeHeading(row: Row, usual: number, capitals: boolean): boolean {
   return /:$/.test(text) || (capitals && isCapitals(text) && words.length >= 2);
 }
 
+/** A few words of medicines in no larger print than the rest, right over a medicine or a table of them. */
+function overMedicines(row: Row, next: Row | undefined): boolean {
+  if (row.lines.length !== 1 || !next || !/^\p{Lu}/u.test(row.text)) return false;
+  const words = row.text.trim().split(/\s+/);
+  if (words.length > 6 || /\p{N}|[.,;!?]$/u.test(row.text) || !byWord(row.text)) return false;
+  return (!!next.placed && !!medicineTable(next.placed)) || DOSE.test(next.text);
+}
+
 /** A known heading with its part's first words after a colon ("Follow-up: see Dr. Reyes in a week"). */
 function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) | null {
   if (row.lines.length !== 1) return null;
@@ -381,8 +409,145 @@ function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) 
   return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
 }
 
-/** The parts a table of medicines may stand in under no heading of its own. */
-const TABLES_IN: ReadonlySet<PaperPartKind> = new Set(["visit", "other", "followUp"]);
+const DOSE = new RegExp(`\\d[\\d.,/]*\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
+/** How many rows under a medicine its own choices may start. */
+const CHOICES_UNDER = 3;
+/** What a choice says, as a line that opens with what to do says it (`LED` in paperMedicines.ts). */
+const LED_AS: readonly (readonly [string, RegExp])[] = [
+  ["STOP", /^(?:stop|do not take|hold|discontinue|suspend|dejar|no tomar)/],
+  ["CONTINUE", /^(?:keep|continu|resume|restart|same|no change|reanud|seguir|igual)/],
+  ["CHANGE", /^(?:chang|increase|decrease|cambi)/],
+  ["START", /^/],
+];
+const ledAs = (choice: string) => LED_AS.find(([, words]) => words.test(foldHead(choice)))![0];
+
+/** A row with a cell more, that says no one of its choices is ticked. */
+function leftOpen(row: Row): Row {
+  if (row.lines.some(({ text }) => text === NO_CHOICE)) return row;
+  const last = row.lines.at(-1)!;
+  const { box } = last;
+  const mark: ScanLine = {
+    ...last,
+    text: NO_CHOICE,
+    ...(box && { box: { ...box, x: box.x + box.width + 2 * box.height, width: box.height } }),
+  };
+  return { ...row, lines: [...row.lines, mark] };
+}
+
+/**
+ * The rows with what a box before their words says settled, before any heading is looked for ("[ ] Start: …" is
+ * no heading). A ticked choice opens its line as a printed word would, and `chosen` says the line is a
+ * medicine's. An unticked one is no row at all where the paper ticks others; where it ticks none, nobody knows
+ * what the boxes mean, and the row says so (`NO_CHOICE`). A box and its choice alone are said of the medicine
+ * over them; with a colon, of what stands under them.
+ */
+function boxesSettled(rows: readonly Row[], usual: number): (Row & { chosen?: true })[] {
+  const boxes = rows.map((row) => ledByBox(row.lines));
+  if (!boxes.some(Boolean)) return [...rows];
+  const ticks = rows.some((row) => isTicked(row.text));
+  const out: (Row & { chosen?: true })[] = [];
+  const leftOf = (row: Row) => row.lines[0]?.box?.x;
+  // What an unticked line leaves behind it: its wrapped words, or, where it leads, all to the next box.
+  let under: { from: Row; leads: boolean } | null = null;
+  let group: { at: number; ticked: string[] } | null = null;
+  // Under a table's head a choice stays a cell of its own, in its column.
+  let table = false;
+  const endGroup = () => {
+    if (group) {
+      const row = out[group.at]!;
+      const [said] = group.ticked;
+      if (group.ticked.length === 1) {
+        const [first, ...others] = row.lines;
+        const lines = [{ ...first!, text: `${first!.text.trim()} (${ledAs(said!)})` }, ...others];
+        out[group.at] = { ...row, lines, text: lines.map(({ text }) => text.trim()).join(" ") };
+      } else out[group.at] = leftOpen(row);
+    }
+    group = null;
+  };
+  rows.forEach((row, i) => {
+    const box = boxes[i];
+    if (!box) {
+      if (row.placed && medicineTable(row.placed)) table = true;
+      else if (row.lines.length === 1) table = false;
+      if (under) {
+        const heads = !!headed(row) || (usual > 0 && row.tall >= TALLER * usual);
+        const [left, from] = [leftOf(row), leftOf(under.from)];
+        const inside = left !== undefined && from !== undefined && left > from + row.tall / 3;
+        const wrapped = /^\s*\p{Ll}/u.test(row.text) && !DOSE.test(row.text);
+        if (!heads && (under.leads || inside || wrapped)) {
+          if (!ticks) out.push(DOSE.test(row.text) ? leftOpen(row) : row);
+          return;
+        }
+        under = null;
+      }
+      endGroup();
+      out.push(row);
+      return;
+    }
+    under = null;
+    const { ticked, choice, leads, cells } = box;
+    const words = cells.map(({ text }) => text.trim()).join(" ");
+    if (choice && !words && !leads) {
+      const near = out.slice(-CHOICES_UNDER);
+      const back = [...near].reverse().findIndex((one) => DOSE.test(one.text));
+      const at = group?.at ?? (back < 0 ? -1 : out.length - 1 - back);
+      if (at < 0) return;
+      group ??= { at, ticked: [] };
+      if (ticked) group.ticked.push(choice);
+      return;
+    }
+    endGroup();
+    const made = (lines: ScanLine[], more?: { chosen: true }) => ({
+      ...row,
+      lines,
+      text: lines.map(({ text }) => text.trim()).join(" "),
+      // Its cells' places are gone with the box: it is a line of its own, no table's row.
+      placed: undefined,
+      ...more,
+    });
+    if (leads) {
+      if (ticked) out.push(made([{ ...row.lines[0]!, text: `${choice}:` }]));
+      else under = { from: row, leads: true };
+      return;
+    }
+    if (ticked) {
+      const [first, ...others] = cells;
+      if (!first) return;
+      if (choice && table && row.lines.length > cells.length) {
+        out.push(made([{ ...row.lines[0]!, text: ledAs(choice) }, ...cells]));
+        return;
+      }
+      const text = choice ? `${ledAs(choice)} ${first.text}` : first.text;
+      out.push(made([{ ...first, text }, ...others], choice ? { chosen: true } : undefined));
+      return;
+    }
+    if (!cells.length) return;
+    // A box over words that name no dose and no choice is a list of things to do.
+    if (!choice && !DOSE.test(words)) {
+      out.push(made(cells));
+      return;
+    }
+    if (ticks) under = { from: row, leads: false };
+    else out.push(leftOpen(made(cells, choice ? { chosen: true } : undefined)));
+  });
+  endGroup();
+  return out;
+}
+
+/**
+ * The parts a table of medicines may stand in under no heading of its own: any but a part of medicines, for a
+ * table follows a line of allergies or of who is on the team as often as it does a heading.
+ */
+const TABLES_IN: ReadonlySet<PaperPartKind> = new Set([
+  "visit",
+  "other",
+  "followUp",
+  "careTeam",
+  "diagnoses",
+  "allergies",
+]);
+/** What one line says after its own label ("Allergies: none known"): the lines under it are the paper's. */
+const LABELS: ReadonlySet<PaperPartKind> = new Set(["careTeam", "diagnoses", "allergies"]);
 
 /**
  * The paper's parts, in order. A heading is a known phrase, English or Spanish, alone on its line; one nobody
@@ -390,14 +555,16 @@ const TABLES_IN: ReadonlySet<PaperPartKind> = new Set(["visit", "other", "follow
  * of any kind, and runs over a page's end: each page's repeated head and foot are dropped first.
  */
 export function paperParts(text: ScanText): PaperPart[] {
-  const rows = withoutEnds(rowsOf(text)).flat();
-  const usual = median(rows.flatMap((row) => row.lines.map((line) => line.box?.height ?? 0)));
+  const read = withoutEnds(rowsOf(text)).flat();
+  const usual = median(read.flatMap((row) => row.lines.map((line) => line.box?.height ?? 0)));
+  const rows = boxesSettled(read, usual);
   const alone = rows.filter((row) => row.lines.length === 1);
   // A paper printed in capitals says nothing by them.
   const capitals = alone.filter((row) => isCapitals(row.text)).length * 3 < alone.length;
-  const parts: { kind: PaperPartKind; heading: string; said?: PaperSaid; lines: ScanLine[] }[] = [];
-  for (const row of rows) {
-    const found = headed(row);
+  type Open = Pick<PaperPart, "kind" | "heading" | "said" | "loose"> & { lines: ScanLine[]; label?: true };
+  const parts: Open[] = [];
+  for (const [i, row] of rows.entries()) {
+    const found = row.chosen ? null : headed(row);
     const within = parts.at(-1);
     // Inside a medicine's own lines "What changed" is a label, not the paper's part of changes.
     const label =
@@ -412,8 +579,13 @@ export function paperParts(text: ScanText): PaperPart[] {
         heading: head.heading,
         ...(head.said && { said: head.said }),
         lines: head.rest ? [head.rest] : [],
+        ...(head.rest && LABELS.has(head.kind) && { label: true as const }),
       });
-    } else if (!label && looksLikeHeading(row, usual, capitals)) {
+    } else if (
+      !label &&
+      !row.chosen &&
+      (looksLikeHeading(row, usual, capitals) || overMedicines(row, rows[i + 1]))
+    ) {
       const heading = row.text.trim().replace(/:$/, "");
       const { kind, said } = byWord(heading) ?? { kind: "other" as const };
       parts.push({ kind, heading, ...(said && { said }), lines: [] });
@@ -422,20 +594,37 @@ export function paperParts(text: ScanText): PaperPart[] {
       // A table headed by a medicine's own columns is one wherever it stands, under its part's own heading.
       const open = parts.at(-1)!;
       const table =
-        row.placed && TABLES_IN.has(open.kind) && !ABOUT.test(foldHead(open.heading))
-          ? medicineTable(row.placed)
-          : null;
-      if (table) parts.push({ kind: table, heading: open.heading, lines: [] });
+        row.placed && open.kind !== "homeMedicines" && open.kind !== "medicineChanges"
+          ? medicineTable(row.placed, open.kind)
+          : row.placed && medicineTable(row.placed) === "given"
+            ? "given"
+            : row.chosen
+              ? HOME
+              : null;
+      const about = isAbout(open.heading);
+      // Under a heading that names something else the table stands under none.
+      const heading = TABLES_IN.has(open.kind) && !LABELS.has(open.kind) ? open.heading : "";
+      if (
+        table &&
+        table !== open.kind &&
+        (row.placed || TABLES_IN.has(open.kind)) &&
+        !(about && table === "given")
+      )
+        parts.push({ kind: table, heading, ...(about && { loose: true as const }), lines: [] });
+      else if (open.label && (open.kind === "allergies" || DOSE.test(row.text)))
+        parts.push({ kind: "other", heading: "", lines: [] });
       parts.at(-1)!.lines.push(...row.lines);
     }
   }
   return parts
     .filter((part) => part.heading || part.lines.length)
-    .map(({ lines, ...part }) => ({
+    .map(({ lines, label: _, ...part }) => ({
       ...part,
       text: { lines, barcodes: [], ...(text.seen && { seen: true as const }) },
     }));
 }
+
+const HOME = "homeMedicines" as const;
 
 /** Several files' texts as one paper's, in the order given: photos kept as one paper read as one. */
 export function paperPages(stills: readonly ScanText[]): ScanText {
