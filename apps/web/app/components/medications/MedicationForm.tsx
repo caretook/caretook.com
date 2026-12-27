@@ -41,7 +41,8 @@ import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor } from "~/lib/medications/medicationFormData";
-import { fillFromScan, readAnything } from "~/lib/medications/scanFill";
+import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { ScheduleFields } from "./ScheduleFields";
 import { SchedulePills } from "./SchedulePills";
@@ -51,6 +52,7 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 /** The scan's screen, its rules and its camera: only once it's opened. */
 const MedicationScan = lazy(() => import("./MedicationScan"));
+const loadDirectionsSay = () => optionalChunk(() => import("~/lib/medications/directionsSay"));
 
 /** A one-line text field, posting `name`. */
 function TextField({
@@ -224,8 +226,8 @@ export function MedicationForm({
     };
     box?.addEventListener("click", tapped);
     return () => box?.removeEventListener("click", tapped);
-    // Again after a scan: the short form may show the full schedule fields only from then.
-  }, [scans]);
+    // Again with each schedule put in: the short form may show the full schedule fields only from then.
+  }, [fill.schedule]);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
   /** What the form would post as it opened: a contact, a condition or a tag picked by tap sends no input event. */
@@ -257,9 +259,27 @@ export function MedicationForm({
     if (!holdsEdits()) onScanned?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- judged as Jot closes, by what the form holds then
   }, [jotOpen]);
+  // The schedule a scan put in follows the directions as the person corrects them, until they set it themselves.
+  const directionsNow = useRef<string | null>(null);
+  useEffect(() => {
+    if (scans) void loadDirectionsSay().catch(() => undefined);
+  }, [scans]);
+  const directionsTyped = (directions: string) => {
+    if (!fill.schedule || touched.current.schedule) return;
+    directionsNow.current = directions;
+    void loadDirectionsSay().then(
+      ({ directionsSay }) => {
+        if (directionsNow.current !== directions || touched.current.schedule) return;
+        const says = directionsSay(directions, passes, new Date());
+        setFill((now) => followDirections(now, says));
+      },
+      () => undefined,
+    );
+  };
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
+    directionsNow.current = null;
     const posted = new FormData(formRef.current);
     const turn = scans + 1;
     const next = fillFromScan({
@@ -281,6 +301,7 @@ export function MedicationForm({
     if (scans) formRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [scans]);
   const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
+  const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
   const markOf = (field: { value: string; doubt?: boolean } | undefined) =>
     field?.value ? (field.doubt ? "doubt" : "scanned") : null;
   const pickerMark = (role: "prescriber" | "pharmacy") =>
@@ -465,10 +486,7 @@ export function MedicationForm({
   );
   const scheduleField = (
     <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
-      <ScannedMark
-        key={`schedule-${keyOf(fill.schedule)}`}
-        mark={fill.schedule?.proposed ? "proposed" : null}
-      >
+      <ScannedMark key={`schedule-${scheduleKey}`} mark={fill.schedule?.proposed ? "proposed" : null}>
         <ScheduleFields
           initial={fill.schedule?.value ?? medication?.schedule ?? null}
           passes={passes}
@@ -550,7 +568,7 @@ export function MedicationForm({
       {strengthField}
       {pills ? (
         <div ref={scheduleBox}>
-          <SchedulePills key={`pills-${keyOf(fill.schedule)}`} initial={pills} passes={passes} />
+          <SchedulePills key={`pills-${scheduleKey}`} initial={pills} passes={passes} />
         </div>
       ) : (
         <p className="text-muted text-sm" data-schedule-in-details="">
@@ -618,6 +636,7 @@ export function MedicationForm({
               maxLength={MEDICATION_LIMITS.directions}
               defaultValue={fill.directions?.value ?? medication?.directions ?? draft?.directions ?? ""}
               placeholder={t("form.directionsHint")}
+              onInput={(e) => directionsTyped(e.currentTarget.value)}
             />
           )}
         </Field>

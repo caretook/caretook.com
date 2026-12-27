@@ -752,6 +752,39 @@ describe("Scan label", () => {
     await expect.element(added).toBeInTheDocument();
   });
 
+  test("the schedule read follows the directions as they are corrected, and is cleared where they say none (B-4166)", async () => {
+    const device = await open();
+    await scan(9, label("A"));
+    const proposed = () => FORM()?.querySelector('[data-scanned="proposed"]');
+    expect(scheduleIs()).toBe("scheduled");
+    const directions = async (says: string) => {
+      await showFormTab("Details");
+      await userEvent.fill(await found(() => field("directions")), says);
+    };
+    await directions("Take 1 tablet by mouth as directed");
+    await expect.poll(scheduleIs).toBe("unknown");
+    expect(proposed()).toBeNull();
+    await directions("Take 1 tablet by mouth twice daily");
+    await expect.poll(scheduleIs).toBe("scheduled");
+    expect(proposed()).not.toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "Lisinopril")).length).toBe(2);
+    const { schedule } = (await saved(device, "Lisinopril")).find((one) => one.rx_number === "6104427")!;
+    expect((JSON.parse(String(schedule)) as { slots: unknown[] }).slots).toHaveLength(2);
+  });
+
+  test("a schedule the person set stays when they correct the directions (B-4166)", async () => {
+    await open();
+    await scan(9, label("A"));
+    await userEvent.click(page.getByRole("radio", { name: "As needed" }));
+    await expect.poll(scheduleIs).toBe("asNeeded");
+    await showFormTab("Details");
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet by mouth twice daily");
+    // The reader has answered: a few frames go by.
+    for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
+    expect(scheduleIs()).toBe("asNeeded");
+  });
+
   test("a box's barcode fills the name, strength, form and type", async () => {
     await open();
     const table = new Blob(["# made up\n55555444\tExampril ER\t25 mg\ttablet\totc\n"]);
