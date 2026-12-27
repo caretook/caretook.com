@@ -1769,6 +1769,19 @@ describe("a value that only looks sure", () => {
     ["the word at the end of the line before", typed(...H, `Tel: ${P}, Fax`, `${F}, Cell ${C}`)],
     ["the fax's word first of two", typed(...H, `Fax/Phone: ${F}`, P)],
     ["words after the number", typed(...H, `Phone: ${P}`, `${F} is our fax`)],
+    ["the fax's letter first of two", typed(...H, `F/P: ${F} / ${P}`)],
+    [
+      "a list under a heading of faxes",
+      typed("Referral Fax Numbers", `Mira Lark, MD ${F}`, `Paul Vale, MD ${F}`),
+    ],
+    [
+      "a fax's column first, under a heading no list has",
+      typed(
+        "Name\tSpecialty\tNight Fax\tNight Phone",
+        `Mira Lark, MD\tCardiology\t${F}\t${P}`,
+        `Paul Vale, MD\tNeurology\t${F}\t${C}`,
+      ),
+    ],
     [
       "labels half a line off their numbers",
       [
@@ -1847,12 +1860,66 @@ describe("a value that only looks sure", () => {
     ]);
   });
 
+  it("keeps what somebody does where the numbers follow on its line", () => {
+    for (const line of [`Cardiology P: ${P} F: ${F}`, `Cardiology Phone/Fax: ${P}`])
+      expect(one("Mira Lark, MD", line)).toMatchObject([
+        { values: { specialty: "Cardiology", phone: P }, doubt: null },
+      ]);
+    expect(
+      one(`Mira Lark, MD Cardiology ........ ${P}`, `Paul Vale, MD, Neurology P ${C} F ${F}`),
+    ).toMatchObject([
+      { values: { name: "Mira Lark, MD", specialty: "Cardiology", phone: P }, doubt: null },
+      { values: { name: "Paul Vale, MD", specialty: "Neurology", phone: C }, doubt: null },
+    ]);
+    expect(one(`Robin Vale, RDH | Dental Hygienist | ${P}`)).toMatchObject([
+      { values: { specialty: "Dental Hygienist" }, doubt: null },
+    ]);
+  });
+
+  it("asks about a practice on a list that a title no list has could be, and about a job or a membership", () => {
+    const next = ["Paul Vale, MD", "Neurology", C];
+    const [first] = rowsOf(typed("Mira Lark, PA-C", "Physician Assistant", "Summit Orthopedics", P, ...next));
+    expect(first?.reading).toMatchObject({
+      values: { specialty: "Physician Assistant", placeName: "Summit Orthopedics" },
+      unsure: ["placeName"],
+    });
+    expect(one("Mira Lark, DDS", "Practice Owner", P)[0]?.values.placeName).toBeUndefined();
+    for (const line of [
+      "American Dental Association",
+      "Medical Arts Building",
+      "Woman Owned Dental Practice",
+    ])
+      expect(one(...H, line, P)[0]?.doubt).toBe("unsure");
+  });
+
+  it("asks whose a number is that stands over the names, or once under them all", () => {
+    const over = rowsOf(typed(P, "Mira Lark, MD", "Cardiology", C, "Paul Vale, MD", "Neurology"));
+    expect(over[0]?.reading.unsure).toContain("phone");
+    const under = rowsOf(
+      typed("Mira Lark, MD - Cardiology", "Paul Vale, MD - Neurology", `Appointments: ${P}`),
+    );
+    expect(under[1]?.reading).toMatchObject({ values: { phone: P }, unsure: ["phone"] });
+  });
+
+  it("asks about two addresses on one line", () => {
+    const [row] = rowsOf(
+      typed(...H, "12 Oak Street, Dunmore, OH 45012 • 90 Elm Avenue, Kestrel, OH 45013", `Phone: ${P}`),
+    );
+    expect(row?.reading.unsure).toContain("address");
+  });
+
   it("takes no town and no practice for opening hours", () => {
     expect(one(...H, "12 Oak Street", "Marietta, Georgia 30060", P)[0]?.doubt).toBe("unsure");
     expect(one(...H, "Open Door Health Center", P)).toMatchObject([
       { values: { placeName: "Open Door Health Center" }, doubt: null },
     ]);
-    expect(one(...H, "Mon-Fri 8:00-5:00", P)[0]?.doubt).toBeNull();
+    expect(one("Sun Valley Medical Center, Suite 200", ...H, P)).toMatchObject([
+      { values: { placeName: "Sun Valley Medical Center, Suite 200" }, doubt: null },
+    ]);
+    for (const hours of ["Mon-Fri 8:00-5:00", "Open Mon to Thu 8-5", "Closed Wednesdays", "Sat 9 am - 12 pm"])
+      expect(one(...H, hours, P)[0]?.doubt).toBeNull();
+    for (const note of ["Closed permanently May 2026", "Monday June 1 we move to 90 Elm Avenue"])
+      expect(one(...H, note, P)[0]?.doubt).toBe("unsure");
   });
 
   it("waits where an email was printed and none could be read", () => {
@@ -1871,6 +1938,16 @@ describe("a value that only looks sure", () => {
     ).toMatchObject([
       { values: { name: "Mira Lark, MD", placeName: "Lark Heart Clinic", phone: P }, doubt: null },
       { values: { name: "Paul Vale, MD", placeName: "Vale Neuro Center", phone: C }, doubt: null },
+    ]);
+    // (With no headings, four cells a row say the same.)
+    expect(
+      one(
+        `Mira Lark, MD\tCardiology\tLark Heart Clinic\t${P}`,
+        `Paul Vale, MD\tNeurology\tVale Neuro Center\t${C}`,
+      ),
+    ).toMatchObject([
+      { values: { placeName: "Lark Heart Clinic", phone: P }, doubt: null },
+      { values: { placeName: "Vale Neuro Center", phone: C }, doubt: null },
     ]);
   });
 });
