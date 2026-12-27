@@ -5,7 +5,7 @@ import type { LabelLists } from "./medicationRules";
 import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
-import { scheduleFrom } from "./directionsSchedule";
+import { proposedSchedule, scheduleFrom } from "./directionsSchedule";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
@@ -78,7 +78,19 @@ export function medicationListTarget({
     fields: fieldsFor(matchName),
     rows: "many",
     readRows: (text) =>
-      medicationRows(text, { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) }, today()),
+      medicationRows(
+        text,
+        { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) },
+        today(),
+      ).map((row) => {
+        const { values, unsure } = row.reading;
+        // Dose times are checked with the directions they are read from: a near med time is theirs to ask about.
+        return values.directions &&
+          !unsure.includes("directions") &&
+          proposedSchedule(values.directions, passes, now())?.near
+          ? { ...row, reading: { ...row.reading, unsure: [...unsure, "directions" as const] } }
+          : row;
+      }),
     // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
     readMentions: ({ lines }) => {
       const named = new Map<string, string>();
