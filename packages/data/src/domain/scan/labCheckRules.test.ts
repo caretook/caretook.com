@@ -74,6 +74,110 @@ describe("a lone H beside a value", () => {
     expect(read(UNITS, "Protein | 140 mg/24 | H | 135-145")[0]).toMatch(/\| {2}\| unsure/);
   });
 
+  // Every place a letter may stand, with every unit it may stand after: what one place reads, all do.
+  const PLACES: Record<string, (printed: string) => string[]> = {
+    "the result's cell": (printed) => [RANGED, `Protein | 140 ${printed} | 50-150`],
+    "the units' column": (printed) => [UNITS, `Protein | 140 | ${printed} | 50-150`],
+    "after the range": (printed) => [RANGED, `Protein | 140 | 50-150 ${printed}`],
+    "a line with no header": (printed) => [`Protein 140 ${printed} 50-150`, "Sodium 140 mmol/L 135-145"],
+    "a stacked block": (printed) => ["Protein", `140 ${printed}`, "Reference range: 50-150"],
+  };
+  const UNITS_BEFORE = ["mg/dL", "mg/24 H", "mg/(24 H)", "mL / H", ""];
+  /** What the row reads: value, unit, flag, and whether anything is asked. */
+  const gridRead = (place: string, printed: string) => {
+    const row = readLabReport(page(...PLACES[place]!(printed))).find(
+      ({ reading }) => reading.values.name === "Protein",
+    );
+    if (!row) return "unread";
+    const { result, unit = "", flag = "" } = row.reading.values;
+    return [result, unit, flag, row.doubt || row.reading.unsure.length ? "asks" : "ticked"].join(" | ");
+  };
+
+  it.each(Object.keys(PLACES))("is the flag after a whole unit and never a unit's hour: %s", (place) => {
+    for (const unit of UNITS_BEFORE)
+      for (const letter of ["", "H", "(H)", "[H]"]) {
+        const printed = `${unit} ${letter}`.trim();
+        // A unit with spaces round its stroke is three words: more than some places take for one. Never high there.
+        const unread =
+          unit === "mL / H" &&
+          {
+            "after the range": letter && "140 |  |  | asks",
+            "a line with no header": "unread",
+            "a stacked block": `140 ${printed} |  |  | asks`,
+          }[place];
+        const asks = unit !== "mg/dL" || (place === "the result's cell" && letter.length > 1);
+        expect(gridRead(place, printed), `${place}: ${printed}`).toBe(
+          unread || `140 | ${unit} | ${letter && "high"} | ${asks ? "asks" : "ticked"}`,
+        );
+      }
+  });
+
+  it("leaves an L as it was read before H was told from a unit, for an L may be a litre", () => {
+    const rows = (units: string[]) =>
+      Object.keys(PLACES).flatMap((place) =>
+        units.flatMap((unit) =>
+          ["L", "[L]"].map((letter) => {
+            const printed = `${unit} ${letter}`.trim();
+            return `${place}: ${printed} -> ${gridRead(place, printed)}`;
+          }),
+        ),
+      );
+    expect(rows(["mg/dL", "/uL", "mmol /", "mg/24", ""])).toEqual([
+      "the result's cell: mg/dL L -> 140 | mg/dL | low | ticked",
+      "the result's cell: mg/dL [L] -> 140 | mg/dL [L] |  | asks",
+      "the result's cell: /uL L -> 140 | /uL | low | ticked",
+      "the result's cell: /uL [L] -> 140 | /uL [L] |  | asks",
+      "the result's cell: mmol / L -> 140 | mmol / | low | asks",
+      "the result's cell: mmol / [L] -> 140 | mmol / [L] |  | asks",
+      "the result's cell: mg/24 L -> 140 | mg/24 | low | ticked",
+      "the result's cell: mg/24 [L] -> 140 | mg/24 [L] |  | asks",
+      "the result's cell: L -> 140 |  | low | asks",
+      "the result's cell: [L] -> 140 | [L] |  | asks",
+      "the units' column: mg/dL L -> 140 | mg/dL L |  | asks",
+      "the units' column: mg/dL [L] -> 140 | mg/dL [L] |  | asks",
+      "the units' column: /uL L -> 140 | /uL L |  | asks",
+      "the units' column: /uL [L] -> 140 | /uL [L] |  | asks",
+      "the units' column: mmol / L -> 140 | mmol / L |  | asks",
+      "the units' column: mmol / [L] -> 140 | mmol / [L] |  | asks",
+      "the units' column: mg/24 L -> 140 | mg/24 L |  | asks",
+      "the units' column: mg/24 [L] -> 140 | mg/24 [L] |  | asks",
+      "the units' column: L -> 140 |  | low | asks",
+      "the units' column: [L] -> 140 |  | low | asks",
+      "after the range: mg/dL L -> 140 | mg/dL L |  | asks",
+      "after the range: mg/dL [L] -> 140 | mg/dL [L] |  | asks",
+      "after the range: /uL L -> 140 | /uL L |  | asks",
+      "after the range: /uL [L] -> 140 | /uL [L] |  | asks",
+      "after the range: mmol / L -> 140 | mmol / L |  | asks",
+      "after the range: mmol / [L] -> 140 | mmol / [L] |  | asks",
+      "after the range: mg/24 L -> 140 | mg/24 L |  | asks",
+      "after the range: mg/24 [L] -> 140 | mg/24 [L] |  | asks",
+      "after the range: L -> 140 | L |  | asks",
+      "after the range: [L] -> 140 | [L] |  | asks",
+      "a line with no header: mg/dL L -> 140 | mg/dL | low | ticked",
+      "a line with no header: mg/dL [L] -> 140 | mg/dL [L] |  | asks",
+      "a line with no header: /uL L -> 140 | /uL | low | ticked",
+      "a line with no header: /uL [L] -> 140 | /uL [L] |  | asks",
+      "a line with no header: mmol / L -> 140 | mmol / | low | asks",
+      "a line with no header: mmol / [L] -> 140 |  |  | asks",
+      "a line with no header: mg/24 L -> 140 | mg/24 | low | ticked",
+      "a line with no header: mg/24 [L] -> 140 | mg/24 [L] |  | asks",
+      "a line with no header: L -> 140 |  | low | asks",
+      "a line with no header: [L] -> 140 | [L] |  | asks",
+      "a stacked block: mg/dL L -> 140 | mg/dL | low | ticked",
+      "a stacked block: mg/dL [L] -> 140 | mg/dL [L] |  | asks",
+      "a stacked block: /uL L -> 140 | /uL | low | ticked",
+      "a stacked block: /uL [L] -> 140 | /uL [L] |  | asks",
+      "a stacked block: mmol / L -> 140 | mmol / | low | asks",
+      "a stacked block: mmol / [L] -> 140 mmol / [L] |  |  | asks",
+      "a stacked block: mg/24 L -> 140 | mg/24 | low | ticked",
+      "a stacked block: mg/24 [L] -> 140 | mg/24 [L] |  | asks",
+      "a stacked block: L -> 140 |  | low | asks",
+      "a stacked block: [L] -> 140 |  | low | asks",
+    ]);
+    // After a unit's hour the H is still no flag.
+    expect(rows(["mg/24 H", "mg/(24 H)", "mL / H"]).join()).not.toContain("high");
+  });
+
   it("beside two results of one row may be either's: for a look", () => {
     const rows = readLabReport(
       page("Test | Result | 12/01/2025 | Units | Reference Range", "Glucose | 112 | 90 | H | 70-99 mg/dL"),

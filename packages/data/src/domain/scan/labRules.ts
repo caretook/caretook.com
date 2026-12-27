@@ -586,20 +586,31 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> 
 
 /** A mark a report prints straight after a value: capital letters or stars only, so that no word is taken for one. */
 const MARK =
-  /^[([]?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)[)\]]?$/;
+  /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
 
 /** A flag's whole word after a value, in any case: never a unit. */
 const FLAG_WORD =
   /^(?:high|low|abnormal|normal|alto|alta|bajo|baja|anormal|elevado|elevada|critical|critico)$/i;
 
-/** An H alone beside a value, in a box or a bracket or in none: a flag, never a unit. An L may be a litre. */
-const LONE_FLAG = /^[([]?H[)\]]?$/;
-/** A unit that stops short of its end ("mmol/", "mg/24", "mL per"): a letter after it may be that end, an hour. */
-const OPEN_UNIT = /(?:\/|(?:^|[\s/])(?:\d+|per|por))$/i;
+/** An H alone beside a value, in a whole bracket or in none: the flag, never a unit. An L may be a litre. */
+const LONE_H = /^(?:H|\(H\)|\[H\])$/;
+/** That H, or one with half a bracket, which is no flag: "mg/(24 H)". */
+const ANY_H = /^[([]?H[)\]]?$/;
+/** A unit that stops short of its end ("mL /", "mg/24", "mg per"): an H after it is that end, its hour. */
+const OPEN_UNIT = /(?:\/|(?:^|[\s/([])(?:\d+|per|por))$/i;
+/**
+ * Whether the word at `k` is a flag's mark, among the words printed after a value. Every place that takes a mark
+ * asks here, for an H may be a unit's hour ("mg/24 H", "mL / H").
+ */
+function isMark(words: readonly string[], k: number): boolean {
+  const word = words[k]!;
+  if (!ANY_H.test(word)) return MARK.test(word);
+  return LONE_H.test(word) && !OPEN_UNIT.test(words.slice(0, k).join(" "));
+}
 /** What is printed where a unit stands, parted from an H alone there ("H mg/dL", "H"): the unit, and the flag. */
 function partFlag(printed: string, spanish: boolean): { unit: string; flag?: ReturnType<typeof labFlagOf> } {
   const words = printed.trim().split(/\s+/);
-  const isFlag = (word: string, k: number) => LONE_FLAG.test(word) && !OPEN_UNIT.test(words[k - 1] ?? "");
+  const isFlag = (word: string, k: number) => LONE_H.test(word) && isMark(words, k);
   if (!words.some(isFlag)) return { unit: printed };
   return { unit: words.filter((word, k) => !isFlag(word, k)).join(" "), flag: labFlagOf("H", spanish) };
 }
@@ -621,6 +632,7 @@ function flagPhrase(
       // Words only, with at most a bracket round them all: no unit's stroke, no number.
       if (!/^\(?\p{L}+$/u.test(said[0]!) || !said.slice(1).every((word) => /^\p{L}+\)?$/u.test(word)))
         continue;
+      if (ANY_H.test(said[0]!) && !isMark(words, at)) continue;
       const flag = labFlagOf(said.join(" "), spanish);
       if (flag) return { flag, rest: [...words.slice(0, at), ...words.slice(at + count)] };
     }
@@ -672,7 +684,7 @@ function resultOf(text: string, spanish: boolean): ResultRead {
       .slice(grade[0].length)
       .split(" ")
       .filter(Boolean)
-      .every((word) => MARK.test(word))
+      .every((_, k, words) => isMark(words, k))
       ? { value: grade[0], rest: said.slice(grade[0].length).trim() }
       : null;
   const number: ReturnType<typeof numberAt> = graded ?? numberAt(said);
@@ -686,7 +698,7 @@ function resultOf(text: string, spanish: boolean): ResultRead {
     // A flag's word too, after a result's word whole: "Trace Abnormal". After other words it may be theirs.
     if (
       words.length > 1 &&
-      MARK.test(last) &&
+      isMark(words, words.length - 1) &&
       (!/^(?:High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)$/.test(last) ||
         isWhole(RESULT_WORDS, words.slice(0, -1).join(" ")))
     ) {
@@ -698,10 +710,11 @@ function resultOf(text: string, spanish: boolean): ResultRead {
   const unit: string[] = [];
   const phrase = flagPhrase(words, spanish);
   if (phrase && phrase.flag !== "none") read.flag = phrase.flag;
-  for (const word of phrase ? phrase.rest : words) {
-    const flag = !read.flag && !phrase && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
+  const all = phrase ? phrase.rest : words;
+  for (const [k, word] of all.entries()) {
+    const flag = !read.flag && !phrase && isMark(all, k) ? labFlagOf(word, spanish) : undefined;
     if (flag && flag !== "none") read.flag = flag;
-    else if (LONE_FLAG.test(word) && !OPEN_UNIT.test(unit.at(-1) ?? "")) {
+    else if (LONE_H.test(word) && isMark(all, k)) {
       // The flag said again, or another one: for a look, and no unit either way.
       if (labFlagOf(word, spanish) !== read.flag) read.over = true;
     } else unit.push(word);
@@ -1471,7 +1484,9 @@ const GAS_PRESSURE =
   /\b(?:p[av]?c?o2|p50)\b|\b(?:partial pressure|presion parcial)\b|\b(?:oxygen|carbon dioxide|o2|co2) tension\b/;
 const isGas = (name: string | undefined) => !!name && GAS_PRESSURE.test(foldHead(name));
 /** Whether a unit's word is a medicine's or a body's; a pressure's is a lab's own on a gas's row (`gas`). */
-const notLabWord = (word: string, gas = false) => NOT_A_LAB_UNIT.test(word) && !(gas && /^mmhg$/i.test(word));
+/** A capital H left among a unit's words is its hour ("mg/24 H"): any other is the flag (`isMark`). */
+const notLabWord = (word: string, gas = false) =>
+  NOT_A_LAB_UNIT.test(word) && !(gas && /^mmhg$/i.test(word)) && word !== "H";
 const isLabUnit = (unit: string, gas = false) =>
   unit.split(" ").length <= 2 &&
   !/\d{2}[-/.]\d|^(?:on|at|from|el|de)\b/i.test(unit) &&
@@ -1534,25 +1549,32 @@ function tailOf(
   const before = rest.split(" ").filter(Boolean);
   // A unit said again beside the range is the same unit, said once.
   // The same unit in other capitals ("mg/dl" beside "mg/dL") is the same unit.
-  const saidBefore = new Set(before.filter((word) => !MARK.test(word)).map((word) => word.toLowerCase()));
-  const afterWords = after.split(" ").filter((word) => word && !saidBefore.has(word.toLowerCase()));
+  const saidBefore = new Set(before.filter((_, k) => !isMark(before, k)).map((word) => word.toLowerCase()));
+  // The unit's hour is said again with it; a flag is not.
+  const afterWords = after
+    .split(" ")
+    .filter(Boolean)
+    .filter(
+      (word, k, words) => !saidBefore.has(word.toLowerCase()) || (LONE_H.test(word) && isMark(words, k)),
+    );
   // A flag in a phrase: "Out of range", "(Below range)".
   const phrase = flagPhrase([...before, ...afterWords], spanish);
   if (phrase) {
     flagged = true;
     if (phrase.flag !== "none") values.flag = phrase.flag;
   }
-  for (const word of phrase ? phrase.rest : [...before, ...afterWords]) {
+  const all = phrase ? phrase.rest : [...before, ...afterWords];
+  for (const [k, word] of all.entries()) {
     // A flag's mark, or its word in brackets in any case: "(high)".
     const marked =
-      MARK.test(word) ||
+      isMark(all, k) ||
       FLAG_WORD.test(word) ||
-      (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
+      (!ANY_H.test(word) && /^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
     const flag = !values.flag && !flagged && marked ? labFlagOf(word, spanish) : undefined;
     if (flag) {
       flagged = true;
       if (flag !== "none") values.flag = flag;
-    } else if (LONE_FLAG.test(word) && !OPEN_UNIT.test(unit.at(-1) ?? "")) {
+    } else if (LONE_H.test(word) && isMark(all, k)) {
       // The flag said again, or another one: for a look, and no unit either way.
       clash ||= labFlagOf(word, spanish) !== values.flag;
     } else unit.push(word);
