@@ -968,13 +968,13 @@ const OVER_LABELS = new Set(
   ),
 );
 /**
- * The name a line labels as the person the page is about ("Patient: Sam Sample", "Name: SAMPLE, SAM", "Nombre:
- * …"), or null: the label, a colon, then two or three words in capitals that are no title's, no medicine's and
+ * The name a line labels as the person the page is about ("Patient: Sam Sample", "Patient Name: SAMPLE, SAM",
+ * "Paciente: …"), or null: the label, a colon, then two or three words in capitals that are no title's, no medicine's and
  * no word of doubt. "Patient Phone:" and "Patient Instructions" name nobody.
  */
 const personOver = (line: string): string | null => {
   const [, after] =
-    /^\W*(?:patient(?:\s+name)?|name|nombre(?:\s+del\s+paciente)?|paciente)\s*:\s*(.*)$/iu.exec(line) ?? [];
+    /^\W*(?:patient(?:\s+name)?|nombre\s+del\s+paciente|paciente)\s*:\s*(.*)$/iu.exec(line) ?? [];
   if (after === undefined) return null;
   // What stands after the name is another label's: a day of birth, a record's number.
   const [named] = after.split(PERSON_END);
@@ -2673,6 +2673,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   const untied = new Map<number, PageDoubt>();
   /** The pages whose unread lines are never an aside, whatever their words. */
   const firm = new Set<number>();
+  /** Lines that hold their own page only: the page before ended whole, under a part that lists no medicines. */
+  const apart = new Set<string>();
   /**
    * The pages whose unread lines are no lines to ask about either (`lists.ask`): a medicine's end cut off by a
    * page's end, a line in a part that lists no medicines, a time or a day under a medicine, an allergy that
@@ -3303,16 +3305,18 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             (!watch.parted &&
               (/^\W*\d/.test(lineText) || ofMedicine(lineText) || saysHow(lineText) || saysOver(lineText)));
         }
-        carried =
+        const partsOn =
           !own &&
           watch.cut &&
           watch.parted === true &&
           !cut &&
-          // With no medicine anywhere under it: over one it may head that medicine's list ("Sam Example").
-          !overEntry.has(lineText.trim()) &&
           words(lineText).length <= 4 &&
           !saysOver(lineText) &&
           !words(lineText).some((word) => OVER_SMALL.has(word));
+        // With no medicine anywhere under it, it is that part's ("Hypertension"). Over one it may head that
+        // medicine's list ("Sam Example"): it speaks for its own page's rows, and never for the page before.
+        carried = partsOn && !overEntry.has(lineText.trim());
+        if (partsOn && !carried) apart.add(lineText.trim());
         // The name of a part that lists no medicines, alone on its line: what stands under it is that part's,
         // on this page and on the next ("Conditions" over "Diabetes", then "Hypertension" past the page's end).
         if (own && !note && !broke && (kindHere === "other" || kindHere === "allergies"))
@@ -3993,6 +3997,9 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   for (const [page, why] of [...untied]) {
     for (const other of new Set(foundOn)) {
       if (other === page) continue;
+      // What a page opens with, past a page that ended whole, speaks only for its own rows and those after.
+      if (other < page && why.kind === "unread" && why.lines.every((line) => apart.has(line.trim())))
+        continue;
       untie(other, why.kind, ...why.lines);
       // An order unproved beside the lines goes with them: no tap on an aside frees the other page's rows.
       if (why.order) untie(other, "order");

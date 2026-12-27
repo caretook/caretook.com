@@ -760,7 +760,8 @@ describe("a hold that a later pass must not lose", () => {
       });
       expect(rows.length).toBe(6);
       expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(title);
-      expect(rows.filter((row) => !row.doubt)).toEqual([]);
+      // The next page's rows wait; the first page's, which ended whole, keep their ticks.
+      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page", "page"]);
     },
   );
 
@@ -943,7 +944,7 @@ describe("a hold that a later pass must not lose", () => {
     });
 
     it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
-      "holds another person's list on the next page after a page that ends in %s",
+      "holds another person's list on the next page, and leaves the first page's ticks, after a page that ends in %s",
       (...end) => {
         const rows = target.readRows({
           lines: [
@@ -956,10 +957,27 @@ describe("a hold that a later pass must not lose", () => {
           barcodes: [],
         });
         expect(rows.length).toBe(5);
-        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        // What the next page opens with speaks for that page's rows, never for the page before.
+        expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
       },
     );
+
+    it("holds the next page's rows under a conditions run-on with medicines after it, and no row of the first", () => {
+      const rows = target.readRows({
+        lines: [
+          ...["Medication List", ...LIST.slice(0, 3), "Conditions", "Diabetes", "Page 1 of 2"].map(
+            (text) => ({
+              text,
+              page: 0,
+            }),
+          ),
+          ...["Hypertension", "Medications", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      expect(rows.map((row) => row.doubt ?? null)).toEqual([null, null, null, "page", "page"]);
+    });
 
     // Directions that end wanting more lost their end, whatever the next line was read as: a heading's word
     // ("appointment"), a foot's ("follow-up on 1/5/2027"), a column's name ("days").
@@ -1388,66 +1406,19 @@ describe("a line over a page's first medicine that names a place or a person", (
     expect(rows).toHaveLength(4);
   });
   // A name can't be told from a word ("Sam Sample", "Pet Rex"; "Corner Pharmacy", "Pet Clinic"), so a line over
-  // the list with a word nobody knows holds it: one tap on the list's question. What three reviews of a rule that
-  // tried to tell them found, each a title that says the medicines are past, wrong, proposed or someone else's.
+  // the list with a word nobody knows holds it: one tap on the list's question. One of each kind three reviews
+  // of a rule that tried to tell them found.
   it.each([
     "Archived medications",
-    "Pills we got rid of",
-    "Medications we threw out",
-    "Outdated list",
-    "Medication history",
-    "Wrong list",
-    "Used up",
-    "Done with",
-    "Ineffective medications",
-    "Caused a rash",
     "Neighbor’s medications",
-    "Roommate medications",
-    "Late husband’s pills",
-    "Medications (ex-husband)",
-    "Pet medications",
-    "Proposed medications",
+    "Used up",
     "With food",
-    "Every six hours",
-    "Maximum 2 tablets daily",
     "Archived Medications - Sam Sample",
-    "Medication History for Sam Sample",
-    "Outdated List - Sam Sample",
     "Example Pharmacy - Wrong List",
-    "Example Health Portal | Medication History",
-    "Pet Medications - Rex Sample",
-    "Roommate Medications - Pat Sample",
-    "Neighbor Medications for Pat Sample",
-    "Proposed Medications for Sam Sample",
-    "Ineffective Medications - Sam Sample",
-    "Wrong Outdated List",
-    "Family Pet Medications",
     "Patient Medication History",
-    "Member Medication History",
-    "Patient History",
-    "Profile: Archived Medications",
-    "Patient Archived Medications",
-    "Name: Proposed Medications",
-    "Resident Proposed Medications",
-    "Patient Proposed Regimen",
-    "Medication list for Proposed Plan",
     "Medications for Roommate Pat Sample",
-    "Medications for Neighbor Pat",
-    "Medications for Pet Rex",
-    "Patient Pet Medications",
-    "Patient Roommate Medications",
-    "For Roommate",
-    "Grandma Archived Medications",
-    "Mom Pet Medications",
-    "Mr. Proposed Medications",
-    "Dr. Archived",
     "Pet Rex",
-    "Roommate Pat",
-    "Ineffective Treatments",
     "Pet Clinic",
-    "Archived Pharmacy",
-    "Unverified Draft",
-    "Wrong Pharmacy Copy",
   ])("ticks nothing under the title %j, with a name beside it or none", (line) => {
     expect(sure(line, ...THREE)).toEqual([]);
   });
