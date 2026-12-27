@@ -18,7 +18,7 @@ import {
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { buzz, holdCapture, linesInPicture, takeQuickStill } from "~/lib/native/textCapture";
+import { buzz, holdCapture, linesInPicture, scanStep, takeQuickStill } from "~/lib/native/textCapture";
 import { errorKind } from "./barcode";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
@@ -344,6 +344,7 @@ export function useScan<Kind extends string>({
   const sameAgain = () => {
     const was = last.current;
     if (!was) return;
+    if (was.open || !next) void scanStep("waits: the last one");
     was.open = false;
     // Seen this moment, it has not gone, and is no new thing: both clocks count from here.
     if (was.wordsSince !== null) was.wordsSince = performance.now();
@@ -356,6 +357,7 @@ export function useScan<Kind extends string>({
    * read into it: the last bottle, still in view a moment, would lend the next one its directions.
    */
   const nextOne = () => {
+    void scanStep("next one");
     last.current = null;
     setNext(false);
     clean();
@@ -468,6 +470,7 @@ export function useScan<Kind extends string>({
       if (!was.open) {
         if (was.wordsSince === null || clock - was.wordsSince < OPEN_MS) return;
         was.open = true;
+        void scanStep("opened");
         setNext(false);
       }
     }
@@ -504,6 +507,7 @@ export function useScan<Kind extends string>({
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
+      void scanStep("decided");
       rest(true, turning ? keepStrips() : undefined);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
@@ -553,6 +557,7 @@ export function useScan<Kind extends string>({
     found: ScanFound<Kind>,
     again?: { seen: Pick<ScanText, "lines" | "barcodes">; record: Words["values"] },
   ) => {
+    void scanStep("handed over");
     forget();
     setStaying(false);
     // Between scans nobody knows what comes: neither kind is lit.
@@ -817,6 +822,7 @@ export function useScan<Kind extends string>({
     resting: phase === "live" && state === "running" && resting,
     /** On with a scan that said to stop: it says so again only over something new, or after a while. */
     readOn: () => {
+      void scanStep("keep scanning");
       const { since, stood } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
       rest(false);
@@ -863,6 +869,7 @@ export function useScan<Kind extends string>({
     /** The band's way on where it holds back what is in view: it is read as the next one. */
     scanIt: nextOne,
     startOver: () => {
+      void scanStep("start over");
       // The camera says only what changed, so what a running one sees is read again from here. One held still
       // starts as a scan does and says all it sees: what it last said may be the thing before.
       const seen = phase === "live" && state === "running" && !atRest.current ? view.current : null;

@@ -88,10 +88,23 @@ type TextCapturePlugin = {
   }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
+  step(options: { name: ScanStep }): Promise<void>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
 };
+
+/** TRY ONLY, dropped before this lands: the scan's own steps, for the try's log. A name from here, never what was read. */
+export type ScanStep =
+  "decided" | "handed over" | "waits: the last one" | "opened" | "next one" | "start over" | "keep scanning";
+export async function scanStep(name: ScanStep): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await (await loadCapture()).TextCapture.step({ name });
+  } catch {
+    // An app with no such call.
+  }
+}
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
 let plugin: Promise<{ TextCapture: TextCapturePlugin }> | undefined;
