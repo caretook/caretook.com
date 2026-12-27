@@ -829,6 +829,7 @@ describe("an allergies' line is told item by item, on the part's own line too", 
     ["Sulpha", "Sulfamethoxazole-Trimethoprim 800-160 mg"],
     ["Tylenol #3", "Tramadol 50 mg"],
     ["Potassium - rash", "Klor-Con 10 mEq"],
+    ["Percodan - hives", "Aspirin 81 mg"],
     ["Latex, Zorblaxin", "Amoxicillin 500 mg"],
     ["Codeine, Zorblaxin", "Amoxicillin 500 mg"],
   ])("%j holds %j wherever it stands", (allergy, medicine) => {
@@ -837,6 +838,15 @@ describe("an allergies' line is told item by item, on the part's own line too", 
         page,
         true,
       ]);
+  });
+
+  it("a medicine's salt is no allergy to it", () => {
+    const page = [
+      "Allergies: Losartan potassium - dizziness",
+      "Medications",
+      ...LIST("Potassium chloride 10 mEq"),
+    ];
+    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
   });
 
   it.each([

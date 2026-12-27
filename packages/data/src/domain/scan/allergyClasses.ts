@@ -138,8 +138,12 @@ const KIN: readonly (readonly [said: RegExp, members: string])[] = [
   [/\b(?:paracetamol|acetaminophen|acetaminofen)\b/, "acetaminophen paracetamol"],
   [/\btriple antibiotic\b|\bneosporin\b/, "neomycin bacitracin polymyxin"],
   // Brands with one of these in them, whose parts the names' list doesn't give.
-  [/\b(?:aspirin|nsaids?)\b/, "aggrenox percodan excedrin fiorinal"],
-  [/\bpotassium\b/, "klor klorcon potassium"],
+  [
+    /\b(?:aspirin|nsaids?|aggrenox|percodan|excedrin|fiorinal)\b/,
+    "aspirin aggrenox percodan excedrin fiorinal",
+  ],
+  // "Losartan potassium": there it is the salt.
+  [/(?<!\p{L}{3}[ -])\bpotassium\b/u, "klor klorcon potassium"],
   [/\b(?:sulfas?|sulfonamides?)\b/, "dapsone"],
   [/\b(?:premarin|estrogens?|estradiol)\b/, "estradiol estrogen estrogens estropipate"],
   // Kinds said by name only: an allergy to one of these asks about no other of them.
