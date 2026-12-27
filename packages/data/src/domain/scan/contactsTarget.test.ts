@@ -479,9 +479,7 @@ describe("a contact's lines", () => {
     // Under a page's heading, or a person with a phone of their own, the place is a contact.
     expect(rowsOf([at(60, 1, "Care Team"), ...atTheFoot])).toHaveLength(2);
     expect(
-      rowsOf(
-        typed("Robin Placeholder, MD", "555-555-0131", "", "Maple Example Associates", "555-555-0140"),
-      ),
+      rowsOf(typed("Robin Placeholder, MD", "555-555-0131", "", "Maple Example Associates", "555-555-0140")),
     ).toHaveLength(2);
   });
 
