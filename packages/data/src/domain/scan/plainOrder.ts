@@ -3,12 +3,10 @@ import type { ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { STRENGTH_UNITS } from "../medications/medicationWords";
-import { POINTS, saysChange } from "./medicationListRules";
 import { foldHead } from "./pageColumns";
-import { clockTimes, paperMoments } from "./paperMoment";
+import { paperMoments } from "./paperMoment";
 import { paperParts } from "./paperParts";
-import { DOSE_WORDS, NO_DOSE, WHY } from "./paperSure";
-import { CHANGE_WORDS, STOP_WORDS } from "./stateWords";
+import { DOSE_WORDS, WHY } from "./paperSure";
 
 // Which rows of a page, read as a list or as a paper, may change a medication the group has: only one whose
 // line is a plain current order, every word of it known (name, strength, form, dose, how often, what for). A
@@ -69,28 +67,15 @@ const WHO =
 const CLOCK = /\b(?:[01]\d|2[0-3])[0-5]\d\b(?!\s*\p{L})/u;
 
 /**
- * Whether a plain list's line, as folded, may tell of a dose given, held, ended or changed, by the words the
- * readers have: in doubt, it does. `strange`: its words that no order has.
- */
-const mayTell = (said: string, strange: readonly string[]) =>
-  saysChange(said) ||
-  [STOP_WORDS, CHANGE_WORDS, NOT_GIVEN, NO_DOSE].some((words) => words.test(said)) ||
-  said.search(CHANGED) >= 0 ||
-  POINTS.test(strange.join(" ")) ||
-  strange.some((word) => TOLD.has(word));
-
-/**
  * Whether a row's printed lines hold nothing but a plain current order. `own`: the row's own name. What the row
  * says it is for is no such word: "- Missed" is read as one. `changed`: the paper's reader told old from new.
  * A whole day alone is when it was filled or started; with a time, or on a `record`, it is a dose's.
- * `list`: a plain medication list, where a word nobody knows ("ask Ana") is no reason by itself, but on a line that
- * prints a time of day or may tell of a dose (`mayTell`).
  */
 export function isPlainOrder(
   source: string,
   own: string,
   knows: (word: string) => boolean = () => false,
-  { changed = false, record = false, list = false } = {},
+  { changed = false, record = false } = {},
 ) {
   if (ODD_MARK.test(source)) return false;
   let bare = source
@@ -106,17 +91,16 @@ export function isPlainOrder(
     .replace(changed ? CHANGED : /$^/, " ")
     .replace(TURNS, " ");
   if (ONE_DOSE.test(said)) return false;
-  const strange = said
+  return said
     .split(" ")
-    .filter(
+    .every(
       (word) =>
-        !!word &&
-        !/^\d+(?:st|nd|rd|th)?$/.test(word) &&
-        (TOLD.has(word) || !(DOSE_WORDS.has(word) || ORDER_WORDS.has(word) || WHY.has(word))) &&
-        !mine.has(word) &&
-        !knows(word),
+        !word ||
+        /^\d+(?:st|nd|rd|th)?$/.test(word) ||
+        (!TOLD.has(word) && (DOSE_WORDS.has(word) || ORDER_WORDS.has(word) || WHY.has(word))) ||
+        mine.has(word) ||
+        knows(word),
     );
-  return !strange.length || (list && !clockTimes(bare) && !mayTell(said, strange));
 }
 
 /** A heading that names the stay or the place, or a dose by needle or drip: a hospital's record. */
@@ -183,8 +167,6 @@ export function markTold<Key extends string>(
       !isPlainOrder(row.source, [name, nameRead?.split(" ")[0]].join(" "), knows, {
         changed: said === "change" || !!was,
         record: records,
-        // A page with a record's words is read as strictly as a paper, though it is read as a list.
-        list: !cut && !records,
       })
     )
       return { ...row, told: true as const };
