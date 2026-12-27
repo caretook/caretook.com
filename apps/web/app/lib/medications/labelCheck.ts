@@ -91,6 +91,23 @@ export const namePicks = (scanned: ScannedMedication, values: Checked) =>
   scanned.nameRead && (!values.name || values.name === scanned.nameRead.text) ? scanned.nameRead : null;
 
 /**
+ * The type of the label as the check leaves it. What the label's words or its barcode said stands; one that the
+ * name and numbers as scanned account for by themselves was a guess from them, and is made again from the values
+ * as they stand now: a misread name or number may have been corrected.
+ */
+function checkedType(scanned: ScannedMedication, values: Checked) {
+  const { name, rxNumber, prescriberName, pharmacyName } = scanned;
+  const fromValues = guessMedicationType({ name, rxNumber, prescriberName, pharmacyName });
+  if (scanned.type && scanned.type !== fromValues) return scanned.type;
+  return guessMedicationType({
+    name: values.name,
+    rxNumber: values.rxNumber,
+    prescriberName: values.prescriber,
+    pharmacyName: values.pharmacy,
+  });
+}
+
+/**
  * The scan as the check leaves it, for the full form ("More details"): each value as it stands now, the doubts
  * still open, the schedule its directions propose now.
  */
@@ -111,15 +128,7 @@ export function checkedMedication(
     refillsLeft: values.refillsLeft === undefined ? null : Number(values.refillsLeft),
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
-    // What the label said, else a guess from the values as they stand now (a number typed in the check).
-    type:
-      scanned.type ??
-      guessMedicationType({
-        rxNumber: values.rxNumber,
-        prescriberName: values.prescriber,
-        pharmacyName: values.pharmacy,
-        name: values.name,
-      }),
+    type: checkedType(scanned, values),
     schedule,
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
