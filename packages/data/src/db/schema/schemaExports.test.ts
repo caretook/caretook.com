@@ -697,7 +697,6 @@ const SCHEMA_EXPORTS = [
   "roleChangeRefusal",
   "roleKey",
   "roleName",
-  "sameRule",
   "sameSchedule",
   "savedOrDefault",
   "scheduleChangeParts",
