@@ -3,7 +3,7 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationSchedule } from "@caretook/data/schema";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { medications } from "@caretook/data/i18n";
 import { ChoiceGroup, Collapse } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -36,6 +36,7 @@ export function ScheduleFields({
   issues,
   zoneNote,
   intervalAnchors = null,
+  onSettled,
 }: {
   initial: MedicationSchedule | null;
   /** The group's passes, deleted ones too (`useSchedulePasses`). */
@@ -47,8 +48,12 @@ export function ScheduleFields({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (`intervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
+  /** The fields stand in the form as last changed, by a button too, which sends no input event. */
+  onSettled?: () => void;
 }) {
   const t = useText(medications);
+  // After every render: what the fields post stands in the form by then.
+  useEffect(() => onSettled?.());
   const [type, setType] = useState<ScheduleType>(initial?.type ?? "asNeeded");
   const [start] = useState(() => initialSlots(initial, passes));
   const [ticked, setTicked] = useState(start.passes);
@@ -112,6 +117,7 @@ export function ScheduleFields({
           anchors={intervalAnchors}
           zone={zone}
           issues={issues}
+          onSettled={onSettled}
         />
       ) : type === "asNeeded" ? (
         <AsNeededFields
