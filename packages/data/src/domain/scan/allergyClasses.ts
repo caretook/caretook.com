@@ -122,6 +122,12 @@ const isDenied = (before: string, after: string, next: string) => {
   return no !== null && (REACTS.test(no[1]!) ? REACTS_TO.test(no[1]!) : THEN_NOUN.test(after));
 };
 
+/** A label that says only that allergies follow ("Known allergies:"): a denial may open after it. */
+const LABEL =
+  /^\s*(?:(?:known|drug|medications?|medicines?|allerg(?:y|ies)|intolerances?|sensitivit(?:y|ies)|reactions?|list|and|or|alergias?|intolerancias?|reacciones|conocidas?|medicamentos|a|y|o)\b[\s/&]*)+:/;
+/** Stands for a kind's name of any number of words ("beta blockers") while its clause is judged. */
+const A_KIND = "qqkind";
+
 /**
  * A line less the clauses that only deny an allergy ("Denies codeine allergy; penicillin - rash"), as `isDenied`
  * tells one. `isAllergen`: a word that names what people are allergic to, a medicine's name included.
@@ -130,19 +136,27 @@ export function lessDenied(line: string, isAllergen: (word: string) => boolean):
   const said = foldSearchText(line);
   if (!NONE.test(said)) return line;
   const lessNames = (text: string) =>
-    text.replace(/[\p{L}\p{N}]+/gu, (word) => (isAllergen(word) && !REACTS.test(word) ? " " : word));
+    text.replace(/[\p{L}\p{N}]+/gu, (word) =>
+      word === A_KIND || (isAllergen(word) && !REACTS.test(word)) ? " " : word,
+    );
+  const oneWord = (text: string) =>
+    [...KINDS, ...MORE_KINDS].reduce(
+      (kept, [kind]) => kept.replace(new RegExp(kind.source, "g"), A_KIND),
+      text,
+    );
   return said
+    .replace(LABEL, "")
     .split(CLAUSE)
-    .filter(
-      (clause, at, clauses) =>
-        ![...clause.matchAll(/\p{L}{3,}/gu)].some(({ 0: word, index }) =>
-          isDenied(
-            lessNames(clause.slice(0, index)),
-            lessNames(clause.slice(index + word.length)),
-            clauses[at + 1] ?? "",
-          ),
+    .filter((part, at, clauses) => {
+      const clause = oneWord(part);
+      return ![...clause.matchAll(/\p{L}{3,}/gu)].some(({ 0: word, index }) =>
+        isDenied(
+          lessNames(clause.slice(0, index)),
+          lessNames(clause.slice(index + word.length)),
+          clauses[at + 1] ?? "",
         ),
-    )
+      );
+    })
     .join("; ");
 }
 

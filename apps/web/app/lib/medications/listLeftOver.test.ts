@@ -729,8 +729,25 @@ describe("an allergy to one medicine asks about the others of its kind", () => {
     ["Denies codeine allergy", "Tramadol 50 mg"],
     ["Denies latex or codeine allergy", "Tramadol 50 mg"],
     ["Denies MS Contin allergy", "Tramadol 50 mg"],
+    ["Denies beta blockers allergy", "Metoprolol tartrate 25 mg"],
+    ["Denies beta blockers", "Metoprolol tartrate 25 mg"],
     ["SMZ/TMP - rash", "Metformin 500 mg"],
   ])("%j costs %j nothing", (allergy, medicine) => expect(held(allergy, medicine)).toEqual([]));
+
+  it.each([
+    ["Known allergies: denies codeine", []],
+    ["Allergies/Intolerances: Denies codeine allergy", []],
+    ["Allergy list: denies codeine", []],
+    ["Known allergies: denies latex allergy; codeine - rash", ["Tramadol"]],
+    ["Known allergies: codeine", ["Tramadol"]],
+  ])("%j, a label of its own, makes %j wait", (allergy, waiting) => {
+    const page = [allergy, "Medications", ...["Losartan 50 mg", "Tramadol 50 mg"].map(taken)];
+    expect(
+      read(page)
+        .filter(({ doubt }) => doubt)
+        .map(({ reading }) => reading.values.name),
+    ).toEqual(waiting);
+  });
 
   it("shows the allergy with the row, and hides no medicine offered beside it", () => {
     const rows = read([
