@@ -25,6 +25,7 @@ import {
   recipientHome,
   recipientHomeAddress,
   recipientDocument,
+  recipientDocumentText,
   recordTag,
   series,
   seriesRole,
@@ -96,6 +97,10 @@ const DEFAULTS: Record<string, Fixture[]> = {
     seriesRole(seriesId, "driver", { userId: TEST_USER.id }),
   ],
   recipient_document: [recipientDocument()],
+  recipient_document_text: [
+    recipientDocumentText({ id: newId() }),
+    recipientDocumentText({ id: newId(), pages: 34, pagesRead: 20, cut: 1 }),
+  ],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */

@@ -199,6 +199,18 @@ describe("sync.upload: a read paper", () => {
     });
   });
 
+  it("takes no write of a file's read text: a device only reads it", async () => {
+    const { api } = await setup();
+    const id = randomUUID();
+    expect(
+      await outcomes(api, [
+        putOp("recipient_document_text", id, { text: "Made-up words" }),
+        patchOp("recipient_document_text", id, { text: "Other words" }),
+        deleteOp("recipient_document_text", id),
+      ]),
+    ).toEqual(Array(3).fill("sync:readOnlyTable"));
+  });
+
   it("leaves nothing of a paper saved and undone before the device synced", async () => {
     const { api, save, undo, state } = await setup();
     expect(await outcomes(api, [...save, ...undo])).toEqual(applied([...save, ...undo]));

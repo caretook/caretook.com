@@ -1004,3 +1004,22 @@ export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {})
     ...v,
   });
 };
+
+/** The text read from the file `id`. */
+export const recipientDocumentText = (v: Partial<Values<"recipientDocumentTexts">> & { id: string }) => {
+  const created = hoursAgo(24);
+  return row("recipientDocumentTexts", {
+    groupId,
+    kind: "entry",
+    audience: "everyone",
+    text: "Follow up with your primary care doctor.",
+    pages: null,
+    pagesRead: null,
+    cut: 0,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};

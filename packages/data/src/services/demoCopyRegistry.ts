@@ -341,6 +341,8 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   // Each file key wrapped again by the copier for the copy's group and id; the copy
   // shares the template's stored bytes, naming the id they were sealed under.
   recipient_document: copy(moved(["deleted_at"])),
+  // Under its file's id, so it maps with the file's.
+  recipient_document_text: copy(),
   record_tag: {
     how: "derive",
     dates: moved(),

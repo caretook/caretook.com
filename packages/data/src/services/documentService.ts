@@ -1,3 +1,4 @@
+import type { GroupRoleName } from "../constants/roles";
 import type { Tx } from "../db";
 import type { RecipientDocument, TimelineEntryKind } from "../db/schema";
 import type { FileOwner, ImageMime } from "../domain/documents/documentRules";
@@ -22,6 +23,7 @@ import {
   fileOwnerColumns,
   fileOwnerKey,
   fileOwnerOf,
+  fileTextZSchema,
   GROUP_STORAGE_LIMIT,
   isImageMime,
   MAX_SEALED_BYTES,
@@ -47,6 +49,7 @@ import {
   medicationModel,
   providerModel,
   recipientDocumentModel,
+  recipientDocumentTextModel,
   timelineEntryModel,
   todoModel,
 } from "../models";
@@ -573,6 +576,37 @@ export const documentUpdateZSchema = z
   });
 export type DocumentUpdateInput = z.input<typeof documentUpdateZSchema>;
 
+/** Null when the actor, of `role`, may change the document `file` (its name, mark, audience or read text); else the refusal. */
+const changeRefusal = async (ctx: ServiceContext, file: RecipientDocument, role: GroupRoleName, tx: Tx) => {
+  const owner = fileOwnerOf(file);
+  if (owner) return ownerRefusal(ctx, owner, tx);
+  return isWriterRole(role) ? null : newError({ code: "documentService:notAllowed" });
+};
+
+export const documentTextZSchema = z.object({ id: z.uuid() }).and(fileTextZSchema);
+export type DocumentTextInput = z.input<typeof documentTextZSchema>;
+
+/**
+ * Store the text read from a ready document, or replace it (read again), by
+ * whoever may change the document (`changeRefusal`). It is seen by whoever
+ * sees the file, and goes with it.
+ */
+export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
+  withTransaction(async (tx) => {
+    const parsed = documentTextZSchema.safeParse(input);
+    if (!parsed.success) return invalid("documentService:invalid", parsed.error);
+    const { id, ...values } = parsed.data;
+    const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(file)) return file;
+    if (!file || file.state !== "ready") return notFound();
+    const role = await memberRole(ctx, file.groupId, tx);
+    if (isError(role)) return role;
+    const refused = await changeRefusal(ctx, file, role, tx);
+    if (refused) return refused;
+    const stored = await recipientDocumentTextModel.setFor(actorId(ctx), id, values, tx);
+    return stored ?? notFound();
+  }, ctx);
+
 /**
  * Rename a ready document, set or clear its disturbing mark (a picture's
  * only) or change its audience (to one the actor may give), by whoever may
@@ -589,11 +623,8 @@ export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
     if (!file || file.state !== "ready") return notFound();
     const role = await memberRole(ctx, file.groupId, tx);
     if (isError(role)) return role;
-    const owner = fileOwnerOf(file);
-    if (owner) {
-      const refused = await ownerRefusal(ctx, owner, tx);
-      if (refused) return refused;
-    } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    const refused = await changeRefusal(ctx, file, role, tx);
+    if (refused) return refused;
     if (audience !== undefined) {
       const refused = audienceRefusal(file.kind, audience, role);
       if (refused) return refused;
