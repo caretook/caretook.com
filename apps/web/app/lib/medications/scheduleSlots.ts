@@ -23,13 +23,14 @@ export type InitialSlots = {
 /**
  * Where the form starts. A pass deleted since the schedule was saved reads
  * as a time of its own at the pass's last time (`withoutPass`), as the
- * pass's deletion makes it everywhere else. A new medication (or one that
+ * pass's deletion makes it everywhere else, with the usual `dose`. A new medication (or one that
  * was as needed) starts with nothing ticked, and with one 8:00 row only
  * while the group has no passes to tick.
  */
 export function initialSlots(
   initial: MedicationSchedule | null,
   passes: readonly (Pick<PassLike, "id" | "time"> & { deletedAt?: string | null })[],
+  dose: string | null,
 ): InitialSlots {
   const live = passes.filter((p) => !p.deletedAt);
   if (initial?.type !== "scheduled")
@@ -42,7 +43,7 @@ export function initialSlots(
   const known = new Map(passes.map((p) => [p.id, p]));
   const schedule = passes
     .filter((p) => p.deletedAt)
-    .reduce<MedicationSchedule>((s, pass) => withoutPass(s, pass), initial);
+    .reduce<MedicationSchedule>((s, pass) => withoutPass(s, pass, dose), initial);
   const slots = schedule.type === "scheduled" ? schedule.slots : [];
 
   const ticked: InitialSlots["passes"] = {};

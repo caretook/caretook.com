@@ -1022,6 +1022,28 @@ describe("withDoseWarnings", () => {
     expect(noticesOf([card(TWICE, "2026-11-19T09:50:00.000Z")], twice)).toEqual([[]]);
   });
 
+  test("an as-needed Med time given by name warns as Today's Given all does, each medication by name", () => {
+    const KIT = "77777777-7777-4777-8777-777777777777";
+    const TWO = "88888888-8888-4888-8888-888888888888";
+    const timing = { type: "asNeeded" as const, maxPerDay: 1 };
+    const inKit: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: KIT }] };
+    const kit =
+      (doses: DueDose[]): DueAt =>
+      (when) => ({
+        ...due(when),
+        medications: [medication(PRN, "Tylenol", inKit), medication(TWO, "Senna", inKit)],
+        passes: [{ id: KIT, name: "Comfort kit", time: "08:00", timing, deletedAt: null }],
+        doses,
+      });
+    const byName = card(PRN, "2026-11-19T17:00:00.000Z");
+    byName.reading.actions = [{ type: "givePass", passId: KIT, occurredAt: "2026-11-19T17:00:00.000Z" }];
+    const noon = "2026-11-19T12:00:00.000Z";
+    expect(noticesOf([byName], kit([saved("k1", PRN, noon), saved("k2", TWO, noon)]))).toEqual([
+      [`Senna: ${most}`, `Tylenol: ${most}`],
+    ]);
+    expect(noticesOf([byName], kit([]))).toEqual([[]]);
+  });
+
   test("says nothing of yesterday's given slot once the schedule is unknown", () => {
     const before: DueMedication["schedule"] = { type: "scheduled", slots: [{ time: "08:00" }] };
     const changedTo =

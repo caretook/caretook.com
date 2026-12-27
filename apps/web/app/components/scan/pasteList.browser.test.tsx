@@ -74,7 +74,7 @@ describe("Paste a list, on the website", () => {
     await expect.element(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
     // The promise of where the words go is there, and nothing to press after a paste.
     expect(document.querySelector("[data-scan-privacy]")).not.toBeNull();
-    expect(document.querySelector("[data-scan-read]")).toBeNull();
+    expect(document.querySelector('[data-scan-way="read"]')).toBeNull();
     expect(document.querySelector("[data-scan-said] [role=alert]")).toBeNull();
     // A modal the size of what it holds, never the whole screen.
     const step = await found(() => document.querySelector<HTMLElement>("dialog[data-scan-modal]"));

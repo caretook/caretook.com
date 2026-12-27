@@ -63,13 +63,15 @@ export function slotTap(
   const due = dueDoses(input);
   const hit = answeredBy(input, own);
   if (hit && isSame(hit, slot)) return { type: "log", dose: own, other: null };
-  const target = due.matched.find((s) =>
-    hit
-      ? isSame(s, hit)
-      : s.medication.id === slot.medication.id &&
-        s.day === day &&
-        (slot.passId ? s.passId === slot.passId : s.time === slot.time),
-  );
+  // One a stop was set back over is in the reading only once a dose answers it.
+  const target = hit
+    ? (due.matched.find((s) => isSame(s, hit)) ?? { ...hit, dose: null })
+    : due.matched.find(
+        (s) =>
+          s.medication.id === slot.medication.id &&
+          s.day === day &&
+          (slot.passId ? s.passId === slot.passId : s.time === slot.time),
+      );
   const aheadMs = target ? new Date(target.at).getTime() - now.getTime() : 0;
   if (!target || (target.day > slot.day && aheadMs > due.windowMinutes * 60_000)) return { type: "tooEarly" };
   if (target.dose) {
@@ -80,7 +82,11 @@ export function slotTap(
   if (!hit) return { type: "tooEarly" };
 
   const round = duePasses(
-    { slots: due.matched.filter((s) => s.day === target.day && passKeyOf(s) === passKeyOf(target)) },
+    {
+      slots: [target, ...due.matched.filter((s) => !isSame(s, target))].filter(
+        (s) => s.day === target.day && passKeyOf(s) === passKeyOf(target),
+      ),
+    },
     passes,
   )[0];
   const joined = target.passId && round ? passLogIdFor(round) : null;

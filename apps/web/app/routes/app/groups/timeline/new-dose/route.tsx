@@ -7,6 +7,7 @@ import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 import { useCallback, useMemo, useState } from "react";
 import { redirect, useLocation } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
+import { dayInZone } from "@caretook/data/domain";
 import { timelineForms } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
@@ -18,9 +19,9 @@ import { useCachedSettings } from "~/lib/app-shell/me";
 import { useEasyMode } from "~/lib/assistant/useEasyMode";
 import { doseDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { sessionContext } from "~/lib/auth/session";
-import { loadDueDoses, toDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
+import { loadDueDoses, toDueDoses, toDueDosesInput, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { offerAddedNotice } from "~/lib/medications/addedNotice";
-import { doseUndoLabel } from "~/lib/medications/passUndo";
+import { doseUndoLabel, otherDayUndoLabel, tapRefusedText } from "~/lib/medications/passUndo";
 import {
   logDose,
   logDoseOfNewMedication,
@@ -43,6 +44,7 @@ import {
   doseSheetWarnings,
   NEW_MEDICATION_OPTION,
   quickAddFromForm,
+  sheetDose,
 } from "../doseFormData";
 import { DoseForm } from "../DoseForm";
 import { attachEntryFile } from "../FailedFiles";
@@ -98,6 +100,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
  * the "Added … · Add details" notice for when the sheet has closed. The form's
  * tags go on the dose, or on each dose of a round (`saveHeldTags`), and the files
  * picked with one dose on it (`attachEntryFile`), as a symptom's do. A dose or a
+ * dose for another day's slot than the one chosen goes to that one, and says so (`sheetDose`). A dose or a
  * round offers Undo as the Schedule tab's one tap does (`offerUndoToast`),
  * wherever the sheet was opened; a new medication's dose has its notice instead.
  */
@@ -122,7 +125,13 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   }
   const quickAdd = quickAddFromForm(form);
   if (!quickAdd) {
-    const dose = doseFromForm(form);
+    const typed = doseFromForm(form);
+    const at = typed.occurredAt ? new Date(typed.occurredAt) : new Date();
+    const input = toDueDosesInput(await loadDueDoses(db, group.id, at), at);
+    const read = sheetDose(typed, input, input.passes);
+    const day = dayInZone(at, input.timeZone);
+    if (!read.ok) return refuse(tapRefusedText(read.tap, read.slot, day));
+    const { dose, other } = read;
     const result = await logDose(db, group.id, dose);
     if (!result.ok) return result;
     await saveHeldTags(db, group.id, "entry", [result.id], form);
@@ -130,7 +139,12 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const choices = toDoseChoices(await readRows<DoseChoiceRow>(db, doseChoicesQuery(group.id)));
     // Not on the list any more: stopped or deleted while the sheet was open.
     const name = choices.find((c) => c.id === dose.medicationId)?.name;
-    if (name) offerUndoToast(group.id, doseUndoLabel(name, dose.status, activeWords()), [result.id]);
+    // Another day's slot than the one chosen (last night's, after midnight) says so, as a card's tap does.
+    const label = (medication: string) =>
+      other
+        ? otherDayUndoLabel(medication, dose.status, other, day)
+        : doseUndoLabel(medication, dose.status, activeWords());
+    if (name) offerUndoToast(group.id, label(name), [result.id]);
     return { ok: true };
   }
   const result = await logDoseOfNewMedication(db, group.id, quickAdd);

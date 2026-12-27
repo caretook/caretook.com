@@ -184,7 +184,11 @@ const badPass = () =>
  * last synced becomes a time of its own (as the pass's deletion made every
  * other medication's), so the schedule stored never names a deleted pass.
  */
-const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule) => {
+const checkPasses = async (
+  tx: Tx,
+  groupId: string,
+  { schedule, dose }: Pick<MedicationContent, "schedule" | "dose">,
+) => {
   let checked: MedicationSchedule = schedule;
   for (const passId of schedulePassIds(schedule)) {
     const pass = await medicationPassModel.getById(passId, {
@@ -194,7 +198,7 @@ const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule
     });
     if (isError(pass)) return pass;
     if (!pass || pass.groupId !== groupId) return badPass();
-    if (pass.deletedAt) checked = withoutPass(checked, pass);
+    if (pass.deletedAt) checked = withoutPass(checked, pass, dose);
   }
   return checked;
 };
@@ -317,7 +321,7 @@ export const create = (
 
     const providers = await checkProviders(ctx, tx, data.groupId, data);
     if (providers) return providers;
-    const schedule = await checkPasses(tx, data.groupId, data.schedule);
+    const schedule = await checkPasses(tx, data.groupId, data);
     if (isError(schedule)) return schedule;
 
     // Made when the device added it (an offline add uploads later), and its
@@ -392,7 +396,7 @@ export const update = (
       pharmacyId: merged.data.pharmacyId !== existing.pharmacyId ? merged.data.pharmacyId : null,
     });
     if (providers) return providers;
-    const schedule = await checkPasses(tx, existing.groupId, merged.data.schedule);
+    const schedule = await checkPasses(tx, existing.groupId, merged.data);
     if (isError(schedule)) return schedule;
 
     const updated = await medicationModel.update({
@@ -623,7 +627,7 @@ export const restoreOwn = (
       refuse: badPharmacy,
     });
     if (isError(pharmacyId)) return pharmacyId;
-    const schedule = await checkPasses(tx, visible.groupId, merged.data.schedule);
+    const schedule = await checkPasses(tx, visible.groupId, merged.data);
     if (isError(schedule)) return schedule;
 
     const m = merged.data;
