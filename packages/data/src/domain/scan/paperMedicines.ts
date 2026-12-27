@@ -51,6 +51,7 @@ import {
   piecesOf,
 } from "./paperMoment";
 import { scanTokens } from "./scanText";
+import { CHANGE_WORDS, saysStop, STOP_WORDS } from "./stateWords";
 
 // A paper's medicines for home: each medicine part read by the medication list's own reader, as a page of its
 // own, with what the paper says to do with each medicine (new, continue, change, stop) taken out first and kept
@@ -187,12 +188,6 @@ function tailOf(text: string): { at: number; said: PaperSaid; was?: string } | n
   return word && said ? { at: word.index, said } : null;
 }
 
-/** Words of stopping or holding, wherever they stand in a row's lines. */
-const STOP_WORDS =
-  /\b(?:stop(?:ped|ping)?|discontinu\w*|hold|held|withh[eo]ld|paus(?:e|ed|ing)|no longer|do not (?:take|resume|restart|continue)|don t take|quit|suspend\w*|ya no|dej[ea]r? de tomar|no tom[ea]r?|descontinu\w*)\b/;
-export const saysStop = (text: string) => STOP_WORDS.test(foldHead(text));
-const CHANGE_WORDS =
-  /\b(?:increas\w*|decreas\w*|lower\w*|rais\w*|reduc\w*|went (?:up|down)|chang\w*|new dose|aument\w*|baj[ea]\w*|sub[ae]\w*|cambi\w*|dosis nueva)\b/;
 const NEW_WORDS = /\b(?:start\w*|begin\w*|new|add\w*|empiece|empezar|comience|comenzar|inici\w*|nuev[oa])\b/;
 const CONTINUE_WORDS = /\b(?:continu\w*|keep taking|siga|seguir|sin cambios?)\b/;
 

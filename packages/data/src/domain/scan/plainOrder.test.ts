@@ -54,9 +54,9 @@ describe("a paper read as a list", () => {
 
   it.each([
     "ask Ana which bottle",
-    "Humana mail order",
-    "same time each day",
-    "may cause drowsiness",
+    "Humana by mail",
+    "kept in the kitchen",
+    "lowers blood pressure",
     "para mi abuela",
   ])("keeps the update of a line on a plain list with words nobody knows: %s", (words) => {
     const rows = read(
@@ -66,25 +66,55 @@ describe("a paper read as a list", () => {
     expect(rows).toContainEqual(["Lisinopril", false]);
   });
 
+  // The line as its own rule reads it: some make no row, or a stopped one, before this is asked.
   it.each([
     "given at noon",
+    "taken 9 AM",
+    "took this morning",
+    "did not take",
+    "last dose 9 PM",
     "old dose",
     "now 40 mg daily",
+    "switched to 10 mg",
+    "reduce to 10 mg",
+    "from 10 mg",
+    "replaced by losartan",
+    "paused",
+    "expired",
+    "ended in March",
+    "discontinue",
+    "taper off",
     "refused",
     "12/19 9:00 AM",
     "IV push",
     "oral once",
     "finished",
     "hold until seen",
-    "do not take",
-    "reduced to 10 mg",
+    "suspendido",
     "PO 0815 R. Sample RN",
-  ])("still marks one on a plain list that tells of a dose given, ended or changed: %s", (words) => {
-    const rows = read(
-      title("My medications"),
-      p(`Lisinopril 20 mg tablet - ${words}`, "Metoprolol 25 mg tablet daily"),
-    );
-    expect(rows.filter(([name]) => name === "Lisinopril").every(([, told]) => told)).toBe(true);
+  ])("is no plain order on a plain list where it tells of a dose given, ended or changed: %s", (words) => {
+    expect(
+      isPlainOrder(`Lisinopril 20 mg tablet daily - ${words}`, "Lisinopril", undefined, { list: true }),
+    ).toBe(false);
+  });
+
+  it.each(["switched to 10 mg", "paused", "last dose 9 PM"])(
+    "marks the row of such a line on a plain list: %s",
+    (words) => {
+      const rows = read(
+        title("My medications"),
+        p(`Lisinopril 20 mg tablet daily - ${words}`, "Metoprolol 25 mg tablet daily"),
+      );
+      expect(rows).toContainEqual(["Lisinopril", true]);
+      expect(rows).toContainEqual(["Metoprolol", false]);
+    },
+  );
+
+  it("reads a hospital's page as strictly as a paper, though it is read as a list", () => {
+    const page = (name: string) =>
+      read(title(name), p("Lisinopril 20 mg tablet daily - ask Ana", "Metoprolol 25 mg tablet daily"));
+    expect(page("Hospital Discharge Summary")).toContainEqual(["Lisinopril", true]);
+    expect(page("My medications")).toContainEqual(["Lisinopril", false]);
   });
 
   it("marks a dose omitted where nothing else on the page says given", () => {

@@ -53,7 +53,8 @@ export {
   weighLabel,
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
-export { dosesOf, momentsTyped, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
+export { dosesOf, momentsTyped, type PaperField, type PaperLists } from "./paperMedicines";
+export { saysStop } from "./stateWords";
 export {
   isWholeMoment,
   momentText,

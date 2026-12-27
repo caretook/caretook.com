@@ -973,7 +973,7 @@ const STATE_WORD =
  * cholesterol", "la del colesterol", "the blue ones", "her heart pill", "vamos a darle un descanso". What such a
  * line says of the rows no list of words closes, so it is never waved off.
  */
-const POINTS =
+export const POINTS =
   /(?<![\p{L}])(?:the (?:\p{L}+ ){0,2}ones?|that one|this one|those|these|(?:el|la|los|las) (?:del?|que|otr[oa]s?|mism[oa]s?)|es[eao]s?|aquel\p{L}*|pills?|tablets?|tabs?|capsules?|caps|med|medicine|medication|drugs?|doses?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|prescription|scripts?|pastillas?|p[ií]ldoras?|tabletas?|c[aá]psulas?|comprimidos?|medicamento|medicina|dosis|gotas|inhalador\p{L}*|parches?|inyecci\p{L}+|insulina|vitaminas?|receta|remedios?|(?<!(?:any|all|your|about|of|sus|los|las|cualquier) )(?:meds|medicines|medications|prescriptions|medicamentos|medicinas|recetas)|giv\p{L}*|gave|tak(?:e|es|ing|en)|took|rest\p{L}*|break|paus\p{L}*|skip\p{L}*|miss\p{L}*|d[aá]r\p{L}*|dando|d[aáe]le|tom[aáeoó]\p{L}*|descans\p{L}*|salt[aáeoó]\p{L}*|olvid\p{L}*)(?![\p{L}])/iu;
 /** What a pharmacy prints under a medicine: how many, how many refills, its number. */
 const SUPPLY_SLOT =
@@ -984,7 +984,7 @@ const DOCTOR_TAIL =
 /** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
 const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 /** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
-const saysChange = (line: string) =>
+export const saysChange = (line: string) =>
   WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
