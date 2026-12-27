@@ -946,7 +946,7 @@ export const removeProviders = async (db: SyncDb, { ids, links }: AddedProviders
   for (const id of ids) {
     const removed = await removeProvider(db, id, { onlyIf, metadata: PROVIDER_UNDO_ADD_MANY_METADATA });
     // Any other refusal is a place a kept person is at: said below, for the person is why.
-    if (!removed.ok && removed.error === (forbidden as Refusal).error) return removed;
+    if (removed === forbidden) return removed;
   }
   const left = await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
     "SELECT id FROM provider WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY id",

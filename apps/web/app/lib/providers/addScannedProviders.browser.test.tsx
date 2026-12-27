@@ -4,7 +4,7 @@ import type { ProviderRow } from "./providers.sync";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { directory, GROUP, MERCY } from "../../routes/app/groups/providers/providerWorld";
-import { readRows } from "../timeline/timeline.sync";
+import { forbidden, readRows } from "../timeline/timeline.sync";
 import { addScannedProviders, providersQuery, removeProviders, toProviders } from "./providers.sync";
 import { planScannedContacts } from "./scannedContacts";
 
@@ -120,5 +120,15 @@ describe("removeProviders", () => {
     expect((await removeProviders(db, result)).ok).toBe(false);
     const left = (await live(db)).filter((one) => !before.includes(one.id)).map((one) => one.name);
     expect(left.sort()).toEqual(["Cedar Example Clinic", "Ines Sample, DO"]);
+  });
+
+  test("says a member who may no longer write lacks permission, not that the contacts were used", async () => {
+    const { db } = await device();
+    const result = await addScannedProviders(db, GROUP, await planFor(db, PAGE));
+    if (!result.ok) throw new Error(result.error);
+    const count = (await live(db)).length;
+    await db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [db.userId]);
+    expect(await removeProviders(db, result)).toBe(forbidden);
+    expect(await live(db)).toHaveLength(count);
   });
 });
