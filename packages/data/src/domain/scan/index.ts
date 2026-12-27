@@ -1,6 +1,7 @@
 // Reading printed text into a draft: what a scan looks for (a target), the lines
 // it gathers and how sure it is. Pure: no camera, no list, no screen.
 export {
+  FEW_WORDS,
   type Cued,
   type CueState,
   cueFor,

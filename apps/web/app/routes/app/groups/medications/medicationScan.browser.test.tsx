@@ -323,9 +323,10 @@ describe("one scan after another, where the frame offers Jot", () => {
     // Nothing of the last one's: its directions and its strength were never this bottle's.
     expect(fieldSays("Directions")).not.toContain("TAKE");
     expect(fieldSays("Strength")).toContain("500 mg");
-    expect(document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length).toBe(
-      0,
-    );
+    // What is read once is still being read.
+    await expect
+      .poll(() => document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length)
+      .toBe(0);
   });
 });
 
@@ -602,9 +603,10 @@ describe("Scan label", () => {
     }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
+    // Read more than once: all but the directions have settled.
     await expect
-      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')))
-      .not.toBeNull();
+      .poll(() => (capture.show({ lines }), document.querySelectorAll('[data-scan-field="reading"]').length))
+      .toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     // The check asks of it first, at the value itself.
@@ -669,16 +671,14 @@ describe("Scan label", () => {
         }));
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    // The one number has been read clean six times before the other comes, so the other's first three reads take its
-    // place with a doubt, however long each stood. The scan is held there.
+    // The two numbers stand two reads each, turn about: whichever was seen longest is read, so neither is read three
+    // times in a row and each is said as often. A doubt; the scan is held there.
     const fields = () => [...document.querySelectorAll<HTMLElement>("[data-scan-field]")];
-    let clean = 0;
     let held = false;
-    clock.eachRead(() => {
+    clock.eachRead((at) => {
       held = fields().filter((one) => /reading|doubt/.test(one.dataset.scanField ?? "")).length === 2;
       if (held) return false;
-      if (fields().some((one) => one.textContent?.endsWith("90"))) clean++;
-      capture.show({ lines: lines(clean < 6 ? "90" : "30") });
+      capture.show({ lines: lines(((at + 1) >> 1) % 2 ? "30" : "90") });
     });
     await expect.poll(() => held).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Done" }));
@@ -1010,9 +1010,62 @@ describe("a whole list", () => {
       "Amlodipine",
     );
     expect(under(0, "name")).toContain("Amlodipino");
-    expect(under(1, "name")).toBeNull();
+    // A name printed as listed has no such word under it: only the type its name alone tells.
+    expect(under(1, "name")).not.toContain("Atorvastatin");
     // Added without being opened, so the time it will be given at is said here.
     expect(under(0, "directions")).toBeTruthy();
+  });
+
+  test("a row's type is guessed from its name alone, said under its name, and saved so; a bare row has none", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    // Omeprazole and ibuprofen are sold both ways: their names alone say no type, and nor does the page.
+    await pasteText(
+      [
+        "Carvedilol 25 mg tablet - take 1 tablet daily",
+        "Ibuprofen 200 mg tablet - take 1 tablet daily",
+        "Melatonin 3 mg tablet - take 1 tablet daily",
+      ].join("\n"),
+      box,
+    );
+    await expect.poll(() => reviewRows().length).toBe(3);
+    // The rows stand in the order they are looked at, so each is found by its name.
+    const underName = () =>
+      Object.fromEntries(
+        [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
+          row.querySelector('[data-scan-value="name"]')?.firstChild?.textContent ?? "",
+          row.querySelector(
+            '[data-scan-row-field="name"] [data-scan-under], [data-scan-value="name"] [data-scan-under]',
+          )?.textContent
+            ? "said"
+            : "none",
+        ]),
+      );
+    // Which type each says is in what is saved, below.
+    expect(underName()).toEqual({ Carvedilol: "said", Ibuprofen: "none", Melatonin: "said" });
+
+    for (const name of ["Carvedilol 25 mg", "Ibuprofen 200 mg", "Melatonin 3 mg"]) {
+      const tick = await found(() =>
+        page.getByRole("checkbox", { name: new RegExp(`^Add ${name}`) }).query(),
+      );
+      if (!(tick as HTMLInputElement).checked) await userEvent.click(tick);
+    }
+    await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
+    await expect
+      .poll(() =>
+        device.query<{ name: string; type: string | null }>(
+          "SELECT name, type FROM medication WHERE deleted_at IS NULL AND name IN ('Carvedilol', 'Ibuprofen', 'Melatonin') ORDER BY name",
+          [],
+        ),
+      )
+      .toEqual([
+        { name: "Carvedilol", type: "prescription" },
+        { name: "Ibuprofen", type: null },
+        { name: "Melatonin", type: "supplement" },
+      ]);
   });
 
   test("a line of the list that gave no row is offered under the rows, added by a tap with the rest, and taken back by the one Undo", async () => {

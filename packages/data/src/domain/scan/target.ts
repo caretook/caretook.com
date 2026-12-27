@@ -17,8 +17,30 @@ export type ScanField<Key extends string = string> = {
   unsureShows?: Key;
   /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
   needed?: true;
+  /**
+   * Most things of the kind show it (a bottle's refills): a scan goes on for it, and is never all read without it.
+   * Some have none, so its lack is no doubt and Done never waits for it.
+   */
+  wanted?: true;
   /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
   tells?: true;
+  /**
+   * Words of the value that make it another one, and that a row cut short loses ("ER"). A view that reads the whole
+   * value with them is believed over a longer look without: see `liveReading`.
+   */
+  keeps?: {
+    /** The words of a row, or of a value, that may be such: a view with none isn't read by itself. */
+    words(text: string): readonly string[];
+    /** Whether `said` is `stands` and such words more, nothing else. */
+    more(stands: string, said: string): boolean;
+  };
+  /**
+   * What a live scan's readings of the view alone must say of the value for it to stand with no "?": that one read
+   * it whole (`once`: directions put together from pieces of several views can be a sentence no label says), or that
+   * two did, and at least half of those that read the field at all (`mostly`: a misread shop is a few views' word
+   * against many).
+   */
+  views?: "once" | "mostly";
   /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
   marks?: true;
 };
@@ -51,6 +73,8 @@ export type Reading<Key extends string = string> = {
    * readings as if they had none (which value stands never depends on the edge) and carries the mark beside.
    */
   edge?: readonly Key[];
+  /** The `wanted` fields this one hasn't, by what it says of itself (a box sold over the counter has no refills). */
+  absent?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };

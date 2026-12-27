@@ -1,4 +1,5 @@
 import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
+import { formatList } from "~/lib/core/format";
 import type { ExampleKind } from "~/components/display-scan/ScanExamples";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
@@ -300,9 +301,9 @@ function Screen<Kind extends string>({
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
-  // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903).
-  const settling =
-    live && running && !(note.kind === "read" && (note.cue === "enough" || note.cue === "check"));
+  // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903). Told that Done is
+  // ready it reads on too, but what stands is what Done hands over now.
+  const settling = live && running && !(note.kind === "read" && note.cue && TAP_DONE.includes(note.cue));
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -793,6 +794,8 @@ function Screen<Kind extends string>({
                       (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) ||
                       null
                     }
+                    lacks={(note.kind === "read" && note.lacks) || []}
+                    label={(key) => shown?.words.label(key) ?? ""}
                   />
                 )}
               </div>
@@ -1065,9 +1068,23 @@ const CUES = {
     icon: Check,
     weight: "font-semibold",
   },
-  // Stopped with something still to read: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
+  // Something is still to be read, and it reads on: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
   missing: {
-    words: "notAll",
+    words: "lacking",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // Nothing new for a while: the same, and that Done is fine.
+  either: {
+    words: "lackingOrDone",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // Turned round and the rest never came: no green, since not all is read, and no warning, since many lack it.
+  ready: {
+    words: "ready",
     band: "bg-neutral/80 text-neutral-content",
     icon: null,
     weight: "font-semibold",
@@ -1075,15 +1092,32 @@ const CUES = {
   // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "far"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
+/** The cues that say to tap Done. */
+const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
+/** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
+const LACKS_NAMED = 2;
 
 /**
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
  * says of how far it is. All its faces stand on one another with one showing, so it is as tall as the tallest
- * whatever it says.
+ * whatever it says. `lacks`: the fields still empty, whose names (`label`) it says to turn for.
  */
-function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
+function ScanBand({
+  how,
+  cue,
+  lacks,
+  label,
+}: {
+  how: string;
+  cue: ScanCue | null;
+  lacks: readonly string[];
+  label: (key: string) => string;
+}) {
   const t = useText(scanText);
+  const fields = formatList(lacks.slice(0, LACKS_NAMED).map(label));
+  const says = (key: (typeof CUE_KEYS)[number]) =>
+    key === "missing" || key === "either" ? t(CUES[key].words, { fields }) : t(CUES[key].words);
   return (
     <div
       data-scan-band=""
@@ -1092,7 +1126,7 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
     >
       <p className={`col-start-1 row-start-1 font-semibold ${cue ? "invisible" : ""}`}>{how}</p>
       {CUE_KEYS.map((key) => {
-        const { words, icon: Icon, weight } = CUES[key];
+        const { icon: Icon, weight } = CUES[key];
         return (
           <p
             key={key}
@@ -1100,13 +1134,13 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
             className={`col-start-1 row-start-1 flex items-center gap-2 ${weight} ${key === cue ? "" : "invisible"}`}
           >
             {Icon && <Icon className="size-5 shrink-0" />}
-            {t(words)}
+            {says(key)}
           </p>
         );
       })}
       {/* Said once as it comes: a face that only shows itself isn't. */}
       <p className="sr-only" aria-live="polite">
-        {cue && t(CUES[cue].words)}
+        {cue && says(cue)}
       </p>
     </div>
   );
