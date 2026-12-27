@@ -2310,4 +2310,85 @@ describe("a value that only looks sure", () => {
     ])
       expect(one(...H, P, aside)[0]?.doubt).toBeNull();
   });
+
+  it("takes every number a fax's word goes on over for a fax's", () => {
+    for (const more of [", ", " or ", " & ", "/", " - "]) {
+      const [row] = one(...H, `Phone ${P}`, `Fax ${F}${more}${C}`);
+      expect(row?.values).not.toHaveProperty("phone2");
+      expect(row?.doubt).toBeNull();
+    }
+    // (With only room between them, it may be a phone's own column.)
+    expect(one(...H, `Fax ${F}  ${P}`)).toMatchObject([{ values: { phone: P }, doubt: "unsure" }]);
+  });
+
+  it("asks about a number under somebody else's name or job", () => {
+    for (const label of ["Nurse Pam", "Surgery Scheduler"])
+      expect(rowsOf(typed(...H, `Phone: ${P}`, `${label}: ${C}`))[0]?.reading.unsure).toContain("phone2");
+    expect(one("Lark Home Health", "Nurse Eve Stone", P)[0]?.values).not.toHaveProperty("specialty");
+  });
+
+  it("makes no contact of a certificate, a firm's name, a building or a neighbourhood", () => {
+    const home = ["47 Larch St", "Belfry, OH 45077"];
+    expect(one("Lark Heart Clinic", ...H, ...home, P, "Board Certified, Cardiology")).toMatchObject([
+      { values: { placeName: "Lark Heart Clinic", phone: P }, doubt: null },
+    ]);
+    expect(one(...H, P, "Tidewater Heart, PA", ...home)).toMatchObject([
+      { values: { name: "Mira Lark, MD", placeName: "Tidewater Heart, PA", phone: P } },
+    ]);
+    expect(one(...H, P, "Mira Lark, MD, PA", ...home)).toMatchObject([
+      { values: { name: "Mira Lark, MD", phone: P, address: home.join("\n") }, doubt: null },
+    ]);
+    for (const address of [
+      ["47 Larch St", "Medical Arts Building", "Belfry, OH 45077"],
+      ["Calle Alerce #47", "Col. Centro, C.P. 45077", "Belfry, Jalisco"],
+      ["Calle Alerce #47", "Col. Centro", "45077 Belfry, Jal."],
+      ["Suite 6", "47 Larch St", "Belfry, OH 45077"],
+    ])
+      expect(one(...H, ...address, P)).toMatchObject([
+        { values: { address: address.join("\n"), phone: P }, doubt: null },
+      ]);
+    expect(one(...H, "25000 patients and counting", ...home, P)[0]?.values.address).toBe(home.join("\n"));
+  });
+
+  it.each([
+    "Ohio Academy of Family Physicians",
+    "Lakeside Hospital Privileges",
+    "Falls Prevention Program",
+    "Above Riverside Dental",
+    "Silver Sneakers Physical Therapy",
+    "Advanced Cardiology",
+  ])("asks about a line that is no practice's: %s", (line) => {
+    expect(one(...H, line, P)[0]?.doubt).toBe("unsure");
+  });
+
+  it.each([
+    "J.P. Morrow, MD",
+    "Thomas J. Finch, Jr., MD",
+    "Dr. Nora Vance, Jr.",
+    "Nora Vance, LCSW-C",
+    "Nora Vance, MBChB",
+  ])("reads a name with initials, a Jr. or a state's letters: %s", (name) => {
+    expect(one(name, "Cardiology", P)).toMatchObject([{ values: { name, phone: P }, doubt: null }]);
+  });
+
+  it("reads a medical assistant, whose letters are a degree's too", () => {
+    expect(one("Nora Vance, MA", "Medical Assistant", P)).toMatchObject([
+      { values: { name: "Nora Vance, MA", specialty: "Medical Assistant", phone: P }, doubt: null },
+    ]);
+  });
+
+  it("keeps a person called Heart, and a desk's number", () => {
+    expect(one("Robin Heart, MD", "Cardiology", P)).toMatchObject([
+      { values: { name: "Robin Heart, MD", phone: P }, doubt: null },
+    ]);
+    expect(one(...H, `Phone: ${P}`, `Nurse Advice: ${C}`)).toMatchObject([
+      { values: { phone: P, phone2: C, phone2Label: "Nurse Advice" }, doubt: null },
+    ]);
+  });
+
+  it("says a department once", () => {
+    expect(one(...H, "Department of Cardiology", "Lark Hospital", P)).toMatchObject([
+      { values: { specialty: "Cardiology", placeName: "Lark Hospital" }, doubt: null },
+    ]);
+  });
 });
