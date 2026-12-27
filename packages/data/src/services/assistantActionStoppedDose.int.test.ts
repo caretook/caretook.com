@@ -106,7 +106,7 @@ const world = async () => {
     });
     return read.matched.map((s) => [s.medication.name, s.at, s.state]);
   };
-  return { u, add, log, doses, due };
+  return { u, groupId, add, log, doses, due };
 };
 
 describe("assistantActionService.run: an old dose of a stopped medication", () => {
@@ -257,5 +257,43 @@ describe("assistantActionService.run: an old dose of a stopped, scheduled medica
     const log = await stopped("fromGiven");
     expect((await log(at("2026-05-06", "16:00"))).repeat).toBe(false);
     expect((await log(at("2026-05-06", "08:00"))).repeat).toBe(false);
+  });
+});
+
+describe("a dose at night with no slot near", () => {
+  const evening = async () => {
+    const w = await world();
+    const medication = ok(
+      await medicationService.create(
+        w.u.caretaker.ctx,
+        {
+          groupId: w.groupId,
+          name: "Tylenol",
+          schedule: { type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] },
+        },
+        { changedAt: ADDED },
+      ),
+    )!;
+    await getDb()
+      .update(medicationSchema)
+      .set({ createdAt: ADDED })
+      .where(eq(medicationSchema.id, medication.id));
+    const named = async () =>
+      (await w.doses()).map((d) => d.details.scheduledFor ?? null).sort((a, b) => (a ? (b ? 0 : -1) : 1));
+    return { ...w, id: medication.id, named };
+  };
+
+  it("is written against last night's, and a retry adds nothing", async () => {
+    const { log, id, named } = await evening();
+    expect(await log(id, at(TODAY, "02:05"))).toBe("written");
+    expect(await log(id, at(TODAY, "02:06"))).toBe("written");
+    expect(await named()).toEqual(["20:00"]);
+  });
+
+  it("hours after last night's was given is a dose of its own, never lost as a repeat", async () => {
+    const { log, id, named } = await evening();
+    expect(await log(id, at("2026-06-14", "20:05"))).toBe("written");
+    expect(await log(id, at(TODAY, "02:05"))).toBe("written");
+    expect(await named()).toEqual(["20:00", null]);
   });
 });

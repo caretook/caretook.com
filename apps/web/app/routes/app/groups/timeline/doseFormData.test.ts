@@ -128,6 +128,22 @@ describe("sheetDose", () => {
     expect(sheetDose(chosen("given"), skipped, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
   });
 
+  it("a skip or refusal of tonight's own dose given already writes nothing", () => {
+    const input = inputAt("20:30", [
+      {
+        id: "d2",
+        occurredAt: "2026-11-19T20:05:00.000Z",
+        details: { medicationId: M, status: "given", scheduledFor: "20:00" },
+      },
+    ]);
+    for (const status of ["skipped", "refused"])
+      expect(sheetDose(chosen(status), input, [])).toMatchObject({
+        ok: false,
+        tap: { type: "answered", status: "given" },
+      });
+    expect(sheetDose(chosen("given"), input, [])).toMatchObject({ ok: true, other: null });
+  });
+
   it("no slot last night (added since): a given dose is written as it came, a skip isn't", () => {
     const input = inputAt("00:45");
     const added = {

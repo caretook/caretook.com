@@ -370,11 +370,12 @@ const slotAt = (
 type AnswerName = DoseSlotName & { isOffClock?: boolean };
 
 /**
- * The slot a dose naming none is for with no slot in the window: last night's,
- * while that is the nearest one and its time is far ahead again tonight
- * (`isForNightBefore`), as it is for a dose naming it. So a 20:00 medicine
- * logged at 00:45 from a plain choice is last night's; by day, none, nor once
- * its schedule is another kind (`isOffClock`): on an interval, that one's round.
+ * The slot a dose naming none is for with no slot in the window: last night's
+ * latest, while its time is far ahead again tonight (`isForNightBefore`), until
+ * the same hour as a dose naming it, though this morning's is nearer. So a
+ * 20:00 medicine logged at 00:45 from a plain choice is last night's; by day,
+ * none, nor once its schedule is another kind (`isOffClock`): on an interval,
+ * that one's round.
  */
 const lastNightSlot = (
   own: readonly Working[],
@@ -383,10 +384,38 @@ const lastNightSlot = (
   windowMinutes: number,
   timeZone: string,
 ) => {
-  const near = isOffClock ? null : nearest(own, ms);
-  if (!near || Math.abs(near.ms - ms) <= windowMinutes * MINUTE) return null;
-  const isYesterdays = near.slot.day === addDays(dayInZone(new Date(ms), timeZone), -1);
-  return isYesterdays && isForNightBefore(ms, near.slot.time, timeZone) ? near : null;
+  if (isOffClock || inWindow(own, ms, windowMinutes).length) return null;
+  const yesterday = addDays(dayInZone(new Date(ms), timeZone), -1);
+  const lastNights = own.filter(
+    (w) => w.slot.day === yesterday && isForNightBefore(ms, w.slot.time, timeZone),
+  );
+  return nearest(lastNights, ms);
+};
+
+/**
+ * The slot of last night's a dose of `medicationId` at `at` is written against
+ * when none is in the window (`lastNightSlot`), for every writer that names the
+ * slot of a plain dose (Jot's, the connector's). Null when a dose far from this
+ * one answered it already: this one is a dose of its own, never a repeat of
+ * that one, and stays unnamed (the engine still counts it as last night's extra).
+ * Null too when its Med time moved to an hour that is today's: its id would be.
+ */
+export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
+  const ms = at.getTime();
+  const slots = due.matched.filter(
+    (s) =>
+      s.medication.id === medicationId && s.medication.schedule.type !== "interval" && !isIntervalPassSlot(s),
+  );
+  const own = slots.map((slot): Working => ({ slot, ms: msOf(slot.at), dose: slot.dose }));
+  const isOffClock =
+    due.slotless.has(medicationId) || due.asNeeded.some((a) => a.medication.id === medicationId);
+  const hit = lastNightSlot(own, { isOffClock }, ms, due.windowMinutes, due.timeZone);
+  const slot = hit && slots[own.indexOf(hit)];
+  if (!slot) return null;
+  if (slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE) return null;
+  const today = dayInZone(at, due.timeZone);
+  const moved = slot.passId && slots.find((s) => s.passId === slot.passId && s.day === today);
+  return moved && !isForNightBefore(ms, moved.time, due.timeZone) ? null : slot;
 };
 
 /**
