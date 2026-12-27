@@ -19,6 +19,7 @@ import {
   strengthIn as strengthAlone,
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
+import { isPartsOwn, partKind, type PartKind } from "./partWords";
 import { escaped, FILL_FIRST, scanTokens } from "./scanText";
 import { saysTwoWays } from "./twoWays";
 
@@ -684,6 +685,12 @@ const OWNER = new RegExp(
   `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
   "iu",
 );
+
+/**
+ * The watch kept past a medicine for the rest of its directions: its page, whether that page has ended (`cut`),
+ * and the part that lists no medicines opened since, with whether its name stands past the page's end.
+ */
+type Watch = { page: number; cut: boolean; parted?: { kind: PartKind; past: boolean } };
 
 /** What a short line says the rows under it are, or null when it's no heading. */
 const headingOf = (row: PageRow): Part | null => {
@@ -3284,7 +3291,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    * Where the page stands: under a medicine, or under a page's note that cut one off ("Page 1 of 2" between a
    * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
    */
-  let stands: { page: number; cut: boolean; parted?: boolean } | null = null;
+  let stands: Watch | null = null;
   const met = new Set<string>();
   /** The page the part in hand was opened on. */
   let partPage = 0;
@@ -3342,8 +3349,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       let cut = false;
       /** The line goes on a part that lists no medicines, past its page's end ("Hypertension" under "Conditions"). */
       let carried = false;
+      /** Every word of the line is known to be of the part it stands under. */
+      let partsOwn = false;
       if (stands) {
-        let watch: { page: number; cut: boolean; parted?: boolean } = stands;
+        let watch: Watch = stands;
         if (note || pageOf(one.other) !== watch.page) {
           watch = { ...watch, cut: true };
           // A page's number, or the next page itself: a note about the supply under a medicine ends no page.
@@ -3353,28 +3362,29 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         // a line may be the medicine's end. Where its directions end as directions do, only a line that may go
         // on from them is: one in a small letter or a number, one that tells of a medicine or of how one is
         // taken, one that speaks of the rows. A name written large that says none of it ("Sam Example, MD") is
-        // the next page's own. Under the name of a part that lists no medicines, a medicine's own word is that
-        // part's ("Allergies" over "Penicillin"); "for 7 days" or "Twice daily" may still be the medicine's.
+        // the next page's own. Under the name of a part that lists no medicines a line is that part's where every
+        // word of it is known to be ("Allergies" over "Penicillin"). Where that name itself stands past the
+        // page's end, any other line may still be the medicine's ("Per sliding scale").
         if (!own && watch.cut) {
           const whole = endsWhole(found.at(-1)?.reading.values.directions ?? "");
-          const small = goesOn(lineText);
+          partsOwn = !!watch.parted && isPartsOwn(watch.parted.kind, lineText, listed);
           cut =
             !whole ||
-            small ||
-            /^\W*\d/.test(lineText) ||
-            saysHow(lineText) ||
-            saysOver(lineText) ||
-            // A medicine's word under a part that lists none is that part's ("Penicillin" under "Allergies").
-            (!watch.parted && ofMedicine(lineText));
+            (!partsOwn &&
+              (!!watch.parted?.past ||
+                goesOn(lineText) ||
+                /^\W*\d/.test(lineText) ||
+                saysHow(lineText) ||
+                saysOver(lineText) ||
+                (!watch.parted && ofMedicine(lineText))));
         }
         const partsOn =
           !own &&
           watch.cut &&
-          watch.parted === true &&
+          !!watch.parted &&
           !cut &&
-          words(lineText).length <= 4 &&
-          !saysOver(lineText) &&
-          !words(lineText).some((word) => OVER_SMALL.has(word));
+          (partsOwn ||
+            (words(lineText).length <= 4 && !words(lineText).some((word) => OVER_SMALL.has(word))));
         // With no medicine anywhere under it, it is that part's ("Hypertension"). Over one it may head that
         // medicine's list ("Sam Example"): it speaks for its own page's rows, and never for the page before.
         carried = partsOn && !overEntry.has(lineText.trim());
@@ -3382,7 +3392,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         // The name of a part that lists no medicines, alone on its line: what stands under it is that part's,
         // on this page and on the next ("Conditions" over "Diabetes", then "Hypertension" past the page's end).
         if (own && !note && !broke && (kindHere === "other" || kindHere === "allergies"))
-          watch = { ...watch, parted: true };
+          watch = {
+            ...watch,
+            parted: { kind: partKind(lineText), past: watch.cut },
+          };
         stands = watch;
       }
       // A part that lists no medicines ends with its page: the next page's first line is no allergy for
@@ -3607,15 +3620,18 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     const opensPage = afterEnd;
     if ((part === "other" || part === "allergies") && stands) {
       const before = stands.page;
-      if (pageOf(one.entry[0]) !== before)
-        stands = { page: stands.page, cut: true, ...(stands.parted && { parted: true }) };
-      // Under that part's own name it is the part's, as a line there is: but where the medicine's directions
-      // end on no word directions end on, or the line may go on from them (a small letter, a number, how one
-      // is taken, a word on the medicines). Every line of it is looked at: "For 7 days" may stand under an allergy.
+      if (pageOf(one.entry[0]) !== before) stands = { ...stands, cut: true };
+      // Under that part's own name it is the part's, as a line there is, where each of its lines is: "For 7 days"
+      // may stand under an allergy.
+      const { parted } = stands;
       const parts =
-        stands.parted &&
+        !!parted &&
         endsWhole(found.at(-1)?.reading.values.directions ?? "") &&
-        !one.entry.some(({ text }) => goesOn(text) || /^\W*\d/.test(text) || saysHow(text) || saysOver(text));
+        one.entry.every(
+          ({ text }) =>
+            isPartsOwn(parted.kind, text, listed) ||
+            (!parted.past && !(goesOn(text) || /^\W*\d/.test(text) || saysHow(text) || saysOver(text))),
+        );
       if (stands.cut && !parts) {
         untie(before, "unread", ...one.entry.map((row) => row.text));
         firm.add(before);

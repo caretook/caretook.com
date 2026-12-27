@@ -1105,6 +1105,8 @@ describe("a hold that a later pass must not lose", () => {
     it.each([
       [["Page 1 of 2"], ["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"]],
       [["Page 1 of 2"], ["Appointments", "Dr. Sam Example, January 5", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Appointments", "Dr. Lee, January 5 at 10:00", "Page 2 of 2"]],
+      [["Page 1 of 2"], ["Conditions", "High blood pressure", "Type 2 diabetes", "Heart failure"]],
       [
         ["Conditions", "Diabetes", "Page 1 of 2"],
         ["Hypertension", "Page 2 of 2"],
@@ -1163,20 +1165,32 @@ describe("a hold that a later pass must not lose", () => {
         [["Amoxicillin", "Twice daily"]],
         [["Amoxicillin", "Throw away"]],
         [["Amoxicillin", "Hives", "For 7 days"]],
+        // No list of what directions say is whole: what isn't known to be an allergy's holds.
+        [["Penicillin", "Per sliding scale"]],
+        [["Amoxicillin", "Per sliding scale"]],
+        [["Penicillin", "Per protocol"]],
+        [["Penicillin", "Rotate sites"]],
+        [["Penicillin", "Swish and spit"]],
+        [["Penicillin", "See insert"]],
+        [["Per sliding scale"]],
       ])("holds the first page for a line that may go on from a medicine: %j", (next) => {
         const rows = read(...next);
         expect(rows.filter((row) => !row.doubt)).toEqual([]);
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(next.at(-1));
       });
 
-      it.each([[["Amoxicillin"]], [["Amoxicillin", "Hives"]], [["Amoxicillin", "Penicillin", "Sulfa"]]])(
-        "leaves the first page ticked for the allergies alone: %j",
-        (next) => {
-          expect(read(...next).map((row) => [row.reading.values.name, row.doubt])).toEqual(
-            ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
-          );
-        },
-      );
+      it.each([
+        [["Amoxicillin"]],
+        [["Amoxicillin", "Hives"]],
+        [["Amoxicillin", "Penicillin", "Sulfa"]],
+        [["Penicillin - rash", "Latex (hives)"]],
+        [["ACE inhibitors - cough", "Peanuts"]],
+        [["No known drug allergies"]],
+      ])("leaves the first page ticked for the allergies alone: %j", (next) => {
+        expect(read(...next).map((row) => [row.reading.values.name, row.doubt])).toEqual(
+          ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
+        );
+      });
     });
   });
 
