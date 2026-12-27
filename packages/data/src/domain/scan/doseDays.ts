@@ -52,17 +52,31 @@ const STRETCH = new RegExp(
 );
 /** What the words beside a list of days say of how often, once the week's own count and "daily" are taken out. */
 const DAILY_COUNTED = new RegExp(`(?<![\\p{L}\\d])${HOW_MANY}(?:${BY_DAY}|${EVERY_24})(?![\\p{L}\\d])`, "gu");
-/** "Once every Sunday", "once on Mondays". */
+/** "Once every Sunday", "1 time on Mondays". Any more times ("2 times on Monday, Wednesday and Friday") asks. */
 const ON_DAY = `(?:(?:every|each|other|on|cada|el|los) )*(?:${DAY})(?!\\p{L})`;
 /** "In each eye", "with each meal": where it goes, or what with. */
 const EACH_OF = "(?:meals?|comidas?|dose|eyes?|nostrils?|ears?|sides?|ojos?|oidos?|fosas?)";
 /** "Twice daily", "every 12 hours": how often within a day, whichever days those are. "Daily" is every one. */
 const WITHIN_DAY = new RegExp(
-  `(?<![\\p{L}\\d])(?:(?:twice|(?:[2-9]|1\\d)(?: ?(?:x|times|veces))?) (?:daily|(?:a|per|each|al|por) (?:day|dia))|bid|tid|qid|(?:every|cada|q) ?(?:[2-9]|1[0-2]) ?(?:h|hrs?|hours|horas))(?![\\p{L}\\d])`,
+  `(?<![\\p{L}\\d]|\\d ?(?:-|–|/|to|or|a|o|and|y) ?)(?:(?:twice|(?:[2-9]|1\\d)(?: ?(?:x|times|veces))?) (?:daily|(?:a|per|each|al|por) (?:day|dia))|bid|tid|qid|(?:every|cada|q) ?(?:[2-9]|1[0-2]) ?(?:h|hrs?|hours|horas))(?![\\p{L}\\d])`,
   "gu",
 );
+/** How many times a day one of those is. */
+const timesADay = (rate: string) => {
+  const number = Number(
+    /\d+/.exec(rate)?.[0] ?? { twice: 2, bid: 2, tid: 3, qid: 4 }[/^\p{L}+/u.exec(rate)![0]],
+  );
+  return /^(?:every|cada|q ?\d)/.test(rate) ? 24 / number : number;
+};
+/** A course: "for 5 days". */
+const COURSE =
+  /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(\d+) ?(?:days?|nights?|dias?|noches?)(?!\p{L})/gu;
+/**
+ * Any word of how many times or days that is left once what is proved is taken out: it asks, whatever it says ("2 times
+ * on", "up to 3 times", "a couple of days"). No list of what is wrong is ever whole.
+ */
 const HOW_OFTEN = new RegExp(
-  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|\\d+ ?(?:x|times?|vez|veces)(?! ${ON_DAY})|\\d+ ?(?:days?|dias?)(?= (?:of|in|a|de) )|(?<!(?:for|por|x|durante|up to|hasta) )\\d+ ?(?:days?|nights?|dias?|noches?)|each (?:day|night|morning|afternoon|evening|week|month|hour|\\d)\\p{L}*|(?:every|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
+  `(?<![\\p{L}\\d])(?:once(?! ${ON_DAY})|twice|thrice|1 ?(?:x|time|vez)(?! ${ON_DAY})|(?!1 ?\\p{L})\\d+ ?(?:x|time|vez)|times|veces|days|nights|dias|noches|bid|tid|qid|\\d+ ?(?:day|night|dia|noche)|each (?:day|night|morning|afternoon|evening|week|month|hour|\\d)\\p{L}*|(?:every|per|cada|q)(?! (?:(?:other )?(?:${DAY})|${EACH_OF})(?!\\p{L})))(?!\\p{L})|\\d(?:x|times|days|nights|veces|dias|noches)(?!\\p{L})|/ ?\\p{L}|(?<!\\p{L})q ?\\d`,
   "u",
 );
 const EXCEPT = /(?<!\p{L})(?:except|excepto|salvo)(?!\p{L})/u;
@@ -91,17 +105,25 @@ export function fightsWeekdays(directions: string): boolean {
   // "Avoid the sun" and "after she sat up" name no day.
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
+  // "Twice daily and three times daily": which? "Twice daily, every 12 hours" is one rate said again.
+  if (new Set((said.match(WITHIN_DAY) ?? []).map(timesADay)).size > 1) return true;
   // "Twice a day except Sunday" is every day but one.
   if (EXCEPT.test(said)) said = said.replace(WITHIN_DAY, " daily ");
   said = said.replace(WITHIN_DAY, " ");
   const daily = DAILY.test(said);
   const week = WEEKLY.exec(said);
   const count = week && (week[1] === undefined ? 1 : (COUNTED[week[1]] ?? Number(week[1])));
-  // Any other word of how often ("every 6 hours", "weekly, 2 times a week") isn't weighed against the days: it asks.
-  if (HOW_OFTEN.test(said.replace(WEEKLY, " ").replace(DAILY_COUNTED, " "))) return true;
+  // A course is proved where it is as many days as are named ("for 3 days Monday, Wednesday and Friday"), or two
+  // weeks and more, which is how long and no count of a week's days ("every Monday for up to 90 days").
+  const stretch = STRETCH.exec(said);
+  const run = stretch && named.length === 2 ? ((dayOf(named[1]!) - dayOf(named[0]) + 7) % 7) + 1 : days.size;
+  const rest = said
+    .replace(COURSE, (course, long: string) => (Number(long) === run || Number(long) >= 14 ? " " : course))
+    .replace(WEEKLY, " ")
+    .replace(DAILY_COUNTED, " ");
+  if (HOW_OFTEN.test(rest)) return true;
   // "6 days a week except Friday".
   if (EXCEPT.test(said)) return daily ? count !== null : count !== 7 - days.size;
-  const stretch = STRETCH.exec(said);
   if (!stretch) return daily || (count !== null && days.size !== count);
   // A stretch and a day more ("Monday-Friday and Sunday", "Monday-Wednesday-Friday") is a list.
   if (named.length !== 2) return stretch[1] === undefined || daily || days.size !== count;

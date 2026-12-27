@@ -626,3 +626,52 @@ describe("doses and days in every way they are written", () => {
     expect(beside(line)).toEqual([true, true, true]);
   });
 });
+
+describe("a count or two rates beside weekdays", () => {
+  const PLAIN = [
+    "Losartan 50 mg - Take 1 tablet by mouth once daily",
+    "Metformin 500 mg - Take 1 tablet by mouth twice daily",
+  ];
+  const ticks = (directions: string) =>
+    !read([PLAIN[0]!, `Methotrexate 2.5 mg - ${directions}`, PLAIN[1]!])[1]!.doubt;
+
+  it.each([
+    "Take 1 tablet 2 times on Monday, Wednesday and Friday",
+    "Take 1 tablet two times on Monday, Wednesday and Friday",
+    "Take 1 tablet 2x Monday, Wednesday and Friday",
+    "Take 1 tablet 4 times on Monday, Wednesday and Friday",
+    "Take 1 tablet 2 veces lunes, miercoles y viernes",
+    "Take 1 tablet for 2 days Monday, Wednesday and Friday",
+    "Take 1 tablet 3 times on Monday and Friday",
+    "Take 1 tablet 3 times on Monday",
+    "Take 1 tablet for 3 days on Monday and Thursday",
+    "Take 1 tablet for 3 days Monday through Friday",
+    "Take 1 tablet for 10 days on Monday, Wednesday and Friday",
+    "Take 1 tablet up to 3 times Monday, Wednesday and Friday",
+    "Take 1 tablet a couple of times Monday, Wednesday and Friday",
+    "Take 1 tablet thrice Monday, Wednesday and Friday",
+    "Take 1 tablet 1 to 2 times daily on Monday, Wednesday and Friday",
+    "Take 1 tablet BID, TID on Monday, Wednesday and Friday",
+    "Tome 1 tableta por 2 dias lunes, miercoles y viernes",
+    "Tome 1 tableta 4 veces los lunes, miercoles y viernes",
+    "Tome 1 tableta cada 12 horas y cada 8 horas lunes, miercoles y viernes",
+    "Tome 1 tableta 2 veces al dia y 3 veces al dia lunes, miercoles y viernes",
+    "1 tablet twice daily and three times daily Monday, Wednesday and Friday",
+    "1 tablet twice daily on Monday, Wednesday and Friday, three times daily",
+    "1 tablet every 12 hours and every 8 hours Monday, Wednesday and Friday",
+  ])("asks: %j", (directions) => expect(ticks(directions)).toBe(false));
+
+  it.each([
+    "Take 1 tablet once every Sunday",
+    "Take 1 tablet once on Mondays",
+    "Take 1 tablet twice daily on Monday, Wednesday and Friday",
+    "Take 1 tablet every 12 hours on Monday, Wednesday and Friday",
+    "Take 1 tablet 3 times a week on Monday, Wednesday and Friday",
+    "Take 1 tablet on Monday, Wednesday and Friday",
+    "Take 1 tablet weekly on Monday",
+    "Take 1 tablet for 3 days on Monday, Wednesday and Friday",
+    "Take 1 tablet twice daily, every 12 hours on Monday, Wednesday and Friday",
+    "Tome 1 tableta 3 veces por semana lunes, miercoles y viernes",
+    "Tome 1 tableta 2 veces al dia lunes, miercoles y viernes",
+  ])("ticks: %j", (directions) => expect(ticks(directions)).toBe(true));
+});
