@@ -1380,21 +1380,25 @@ const rulesOf = (W: ScanWords) => {
    * word, a plain word after a "Dr." ("Dr. May"), or nothing after it. Before a form's word it is the release.
    */
   const titleIn = (line: string): { at: number; unsure: boolean } | null => {
-    for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(\.?)(?![\p{L}\p{N}-])\s*([\p{L}'’]*)/giu)) {
-      const [said, point = "", next = ""] = found;
+    for (const found of line.matchAll(/(?<![\p{L}\p{N}-])dr(?![\p{L}\p{N}])([\s.,:;-]*)([\p{L}'’]*)/giu)) {
+      const [said, gap = "", next = ""] = found;
+      const point = gap.includes(".");
+      const ends = !line.slice(found.index + said.length).trim();
       const over = line.slice(0, found.index);
       const amongCapitals = said.startsWith("Dr") && /\p{Lu}{3}/u.test(over) && !/\p{Ll}/u.test(over);
       const word = foldSearchText(next);
       if (next) {
-        if (formOf(word) || ofItsUse(word) || STANDARD.test(word)) continue;
+        const ofForm = !!formOf(word) || ofItsUse(word) || STANDARD.test(word);
+        if (ofForm && !point) continue;
         // One letter is a doctor's initial, whatever word it is besides ("DR A PLACEHOLDER").
         const plain =
           word.length > 1 &&
           (isNamePart(word) || DIRECTIONS_WORDS.has(word) || namesPeople(word) || OTHER_LINE.test(next));
-        if (plain && !point && !amongCapitals) continue;
-        return { at: found.index, unsure: plain || (!point && !amongCapitals) };
+        // Ending its row such a word may be a surname still ("DR MAY").
+        if (plain && !point && !amongCapitals && !(ends && DIRECTIONS_WORDS.has(word))) continue;
+        return { at: found.index, unsure: ofForm || plain || (!point && !amongCapitals) };
       }
-      if (line.slice(found.index + said.length).trim() || !(point || amongCapitals)) continue;
+      if (!ends || !(point || amongCapitals)) continue;
       return { at: found.index, unsure: true };
     }
     return null;
@@ -1403,7 +1407,7 @@ const rulesOf = (W: ScanWords) => {
    * The row with Spanish's "la" blanked where it is surely the article: after "por" and its like, before a feminine
    * word of directions ("LA BOCA"), or between a word of directions and a form ("TRAGUE LA TABLETA").
    */
-  const feminine = (word: string) => /(?:a|as|cion|che|iel)$/.test(word);
+  const feminine = (word: string) => /(?:a|cion|che|iel)$/.test(word);
   const withoutArticle = (line: string) =>
     line.replace(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])/giu, (said, at: number) => {
       const before = words(line.slice(0, at)).at(-1) ?? "";
@@ -2247,7 +2251,8 @@ const rulesOf = (W: ScanWords) => {
               opensWithRelease(line) ||
               // A "Dr." alone under the medicine's row, its surname unread or on a piece of its own.
               (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
-              ((isName(line) || !!strengthIn(line)) && nameOn(line, matchName).loose),
+              ((isName(line) || !!strengthIn(line) || words(line).some(formOf)) &&
+                nameOn(line, matchName).loose),
           );
     };
     const placeUnder = (shop: string) =>

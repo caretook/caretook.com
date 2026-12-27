@@ -1737,6 +1737,8 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
       ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
       ["LISINOPRIL 10 MG TABLET Dr Placeholder"],
+      ["LISINOPRIL 10 MG TABLET DR.PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET DR . PLACEHOLDER"],
       ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
       ["LISINOPRIL 10 MG TABLET", "Dr. Placeholder"],
       ["LISINOPRIL 10 MG TABLET", "Dr. Sodium"],
@@ -1748,6 +1750,8 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     // Capitals with no point after them may be either.
     expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
     expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
+    for (const doctor of ["DR, PLACEHOLDER", "DR: PLACEHOLDER", "DR-PLACEHOLDER", "DR MAY", "DR. PATCH"])
+      expect(nameOf(`LISINOPRIL 10 MG TABLET ${doctor}`), doctor).toEqual(["Lisinopril", true]);
     // A release stays one, wherever it is printed.
     for (const rows of [
       ["OMEPRAZOLE DR 20 MG CAPSULE", "Dr. Placeholder"],
@@ -1788,6 +1792,9 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
     expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
     expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+    // The article before more than one is "las".
+    for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol LA", false]);
   });
 
   it.each(["ER", "XL", "SR", "LA", "CR", "DR"])("keeps %s before a form's word, or asks", (release) => {
@@ -1825,6 +1832,7 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(nameOf("OMEPRAZOLE", "20 MG DR ORAL CAPSULE")).toEqual(["Omeprazole DR", false]);
     for (const rows of [
       ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG", "CAPSULE Dr"],
       ["OMEPRAZOLE 20 MG CAPSULE DR EXAMPLOR"],
       ["METOPROLOL", "25 MG TABLET EXAMPLOR ER"],
       ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR LABORATORIES"],
