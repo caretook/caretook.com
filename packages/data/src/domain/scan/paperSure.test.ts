@@ -99,6 +99,34 @@ describe("the same papers as photos", () => {
   });
 });
 
+describe("what is no medicine at all", () => {
+  const rowsOf = (...pages: TurnedPaper["pages"][number][]) =>
+    paperOf({ lines: level(paper(pages)), barcodes: [] }, LISTS).rows.map(
+      ({ reading: { values } }) => `${values.part} ${values.name ?? values.nameRead}`,
+    );
+
+  it("makes no row from a lab sheet, whose results name the medicines they measure", () => {
+    const table = t(
+      ["Test", "Result", "Reference Range", "Collected"],
+      ["Potassium", "4.1 mmol/L", "3.5 - 5.1 mmol/L", "12/18/2026 6:10 AM"],
+      ["Digoxin level", "0.9 ng/mL", "0.8 - 2.0 ng/mL", "12/18/2026 6:10 AM"],
+      ["Vancomycin trough", "14.2 mcg/mL", "10 - 20 mcg/mL", "12/18/2026 8:30 PM"],
+    );
+    const lines = p("Calcium 9.1 mg/dL (8.5 - 10.2 mg/dL) 12/18/2026 6:10 AM");
+    expect(rowsOf([title("Laboratory Results"), h("Drug Levels"), table, h("Chemistry"), lines])).toEqual([]);
+  });
+
+  it("makes no dose of the next page's top line, the person's name and record number", () => {
+    const given = t(
+      ["Medication", "Dose", "Route", "Given"],
+      ["cefepime", "2 g", "IV", "12/18/2026 9:00 PM"],
+    );
+    expect(
+      rowsOf([title("Discharge Summary"), h("Medications Given"), given], [t(["Pia Fictional", "4471902"])]),
+    ).toEqual(["given Cefepime"]);
+  });
+});
+
 describe("a medicine on hold that no name is given for", () => {
   const paperOn = (...rows: string[][]) => ({
     pages: [

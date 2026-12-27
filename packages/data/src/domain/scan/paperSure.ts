@@ -185,6 +185,16 @@ export const stopsOne = (text: string) =>
     foldHead(text),
   );
 
+/** What a lab measures in, or the range it calls normal: never a dose. */
+const LAB_UNIT = /\/dL\b|\b(?:[np]g\/mL|mmol\/L|m?[IU]U?\/L)\b|\d\s*[-–]\s*[\d.,]+\s*\S+\/m?L\b/iu;
+const TO_TAKE =
+  /\b(?:take|inject|use|give|if|when|over|above|below|tablets?|tome|inyecte|si|cuando|mayor|tabletas?)\b/iu;
+/** A head only a lab's table has. */
+export const LAB_HEAD =
+  /^(?:(?:reference|ref|normal)(?: (?:range|interval|values?))?|flag|results?|resultados?|valores? (?:normal(?:es)?|de referencia))$/;
+/** Whether a line is a lab's result: a drug's level names a medicine too, and its time is the blood's. */
+export const isLabResult = (text: string) => LAB_UNIT.test(text) && !TO_TAKE.test(text);
+
 /** Lines of running words as sentences: a line goes on from the one over it only where it plainly does. */
 export function sentencesOf(lines: readonly string[]): string[] {
   const runs: string[] = [];

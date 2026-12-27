@@ -16,6 +16,7 @@ import { choicesOf, medicineTable, NO_CHOICE, tablesInOrder } from "./paperTable
 import {
   ASIDE_HEAD,
   mayTurn,
+  LAB_HEAD,
   NO_DOSE,
   onlyGiven,
   ORDER_SAYS,
@@ -1311,6 +1312,7 @@ function givenByTimes(parts: readonly PaperPart[]): PaperPart[] {
     if (isAbout(part.heading) || saysNotThere(part.heading)) return part;
     if (listed && FOR_HOME.test(foldHead(part.heading))) return part;
     const rows = rowsOf(printed(part.text));
+    if (rows.some(({ cells }) => cells.some((cell) => LAB_HEAD.test(foldHead(cell.text))))) return part;
     if (listed && rows.some(({ cells }) => cells.some((cell) => HOME_ONLY.test(foldHead(cell.text)))))
       return part;
     // Under a head that says when each was last given or is next due, a time beside each says nothing of a stay.
@@ -1428,6 +1430,10 @@ const FIRST_COLUMN = /^(?:first|start(?:ed)?|given|administered|primera|inicio|a
 const HOME_ONLY =
   /^(?:next (?:dose|due)|last (?:dose|given|taken)|frequency|how often|directions?|instructions?|how to take|sig|frecuencia|indicaciones|proxima dosis|ultima dosis)\b|\b(?:take|tome) (?:1|one|two|una?|\d)\b/;
 
+/** A record's number, or a birth date, in a cell of its own. */
+const PERSON_LINE =
+  /\b(?:mrn|dob|acct|account|medical record|expediente|fecha de nacimiento)\b|^\D{0,4}\d{6,}$/i;
+
 /** What a cell of doses adds to a record: its moments, or that one wasn't given. */
 function momentsOf(
   text: string,
@@ -1524,6 +1530,11 @@ export function givenMedicines(
           at: columnAt(columns!, row.places[i]!)?.column,
         }));
         const named = cells.find(({ at }) => at?.kind === "name");
+        // The next page's top line, who the paper is of and the record's number, goes on with no row.
+        if (!nameIn(row.text, lists) && cells.some(({ text }) => PERSON_LINE.test(text))) {
+          last = null;
+          continue;
+        }
         const gave = cells.some(
           ({ text, at }) =>
             wasGiven(text) ||
