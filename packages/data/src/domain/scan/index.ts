@@ -41,6 +41,7 @@ export {
   withIds,
 } from "./gatherLines";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
+export { type LooksGate, looksGate } from "./looksGate";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";
 export {

@@ -178,6 +178,17 @@ export const en: ScanWords = {
   },
 
   // Directions: where they end, and what puts them in doubt
+  way: ["by"],
+  notWay:
+    "for by with at and then until every in on as to daily twice once mon tue wed thu fri sat sun".split(" "),
+  whenWords: (
+    "once twice time times daily day days every everyday everynight each other morning mornings noon afternoon " +
+    "evening evenings night nights nightly bedtime hour hours hrs minute minutes week weeks weekly month months monthly " +
+    "before after with without between during until then when while if unless needed skip stop waking " +
+    "monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays " +
+    "sundays mon tue tues wed thu thur thurs fri sat sun mwf weekend weekends weekday weekdays " +
+    "bid tid qid qd qod qhs hs prn ac pc breakfast lunch dinner supper"
+  ).split(" "),
   needsMore: (
     "a an the for every each by with without and or to at in into on of as from before after until during per " +
     "other then than except if when while but times twice once not"

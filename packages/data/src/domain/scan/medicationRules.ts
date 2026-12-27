@@ -1,3 +1,4 @@
+import type { GateRules } from "./looksGate";
 import type { MedicationForm } from "../../db/schema/medications/medication";
 import type { ScanLine } from "./scanText";
 import type { ScanLanguage, ScanWords } from "./words";
@@ -2524,6 +2525,46 @@ const rulesOf = (W: ScanWords) => {
     return Object.fromEntries(filled.map(marked)) as Record<LabelField, Answer>;
   }
 
+  const WHEN_WORDS = new Set(W.whenWords);
+  const [WAYS, NOT_WAYS] = [new Set(W.way), new Set(W.notWay)];
+  /** How long the bottle keeps, a printed line known whole, or cut at its end: "USE WITHIN 14 DAYS". */
+  const KEEPS_FOR =
+    /^(?:use within|discard after|usar? (?:dentro de|antes de)|deseche? (?:despues de|a los))(?: \d+(?: \p{L}*)?)?$/u;
+  /** What the last gate on a live scan's directions asks of a row (`looksGate.ts`). */
+  const directionsGate = (matchName: LabelLists["matchName"]): GateRules => {
+    const isName = isNameLine(matchName);
+    const headIn = (text: string) => {
+      const head = headOf(text, isName);
+      return typeof head === "string" ? null : head;
+    };
+    return {
+      isTheirs(row) {
+        if (KEEPS_FOR.test(foldSearchText(row).trim())) return false;
+        const at = directionsStart(row);
+        const starts = at >= 0 && !NOT_A_DOSE.test(row.slice(at)) && !HOLDS_FIRST.test(row);
+        const head = headIn(starts ? row.slice(at) : row);
+        // Another field's row, but for a short word before it: "MY QTY: 45".
+        return !!head && (head.whole || words(head.text).some((word) => word.length > 2));
+      },
+      partOf(row) {
+        const at = Math.max(0, directionsStart(row));
+        const [whole, part] = [headIn(row)?.text ?? "", headIn(row.slice(at))?.text ?? ""];
+        // What stands before the verb is theirs too ("FOR 5 DAYS FOR GOUT, THEN TAKE 1"), when most of it is plain.
+        const before = words(whole.slice(0, whole.length - part.length));
+        const plain = before.filter((word) => DIRECTIONS_WORDS.has(word)).length;
+        const numbers = before.filter((word) => /^\d+$/.test(word)).length;
+        return plain && (plain + numbers) * 2 > before.length ? whole : part;
+      },
+      saysWhen: (word) => WHEN_WORDS.has(foldSearchText(word)),
+      lacksWay(text) {
+        const said = words(text).map((word) => foldSearchText(word));
+        return said.some(
+          (word, i) => WAYS.has(word) && (i + 1 === said.length || NOT_WAYS.has(said[i + 1]!)),
+        );
+      },
+    };
+  };
+
   return {
     knowsLabelWord,
     saysStrength,
@@ -2538,6 +2579,7 @@ const rulesOf = (W: ScanWords) => {
     isOtherField,
     asDirections,
     saysDirections,
+    directionsGate,
     directionsInDoubt,
     printedDay,
     isNameLine,

@@ -5,14 +5,14 @@ import { liveReading, READ_EVERY_MS } from "./liveReading";
 
 const NAMES = drugNames(["Lisinopril"]);
 // The careful way, as each reading here is (`liveReading(…, false)`).
-const target = medicationTarget({
-  fillFirst: false,
-  matchName: (text) => matchDrug(text, NAMES),
-  nearestNames: (text) => nearestDrugs(text, NAMES),
+const LISTS = {
+  matchName: (text: string) => matchDrug(text, NAMES),
+  nearestNames: (text: string) => nearestDrugs(text, NAMES),
   lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
-});
+};
+const target = medicationTarget({ ...LISTS, fillFirst: false });
 const LABEL = SCAN_LABELS[0]!;
 
 /** A label held still, its three large rows (5 to 7) one item, joined by `seam`: an iPhone's scanner did that. */
@@ -588,4 +588,46 @@ describe("a value the views by themselves bear out", () => {
       "pharmacyName",
     );
   });
+});
+
+describe("the last gate on directions", () => {
+  const gated = medicationTarget(LISTS);
+  const plain = { ...gated, asksOf: undefined };
+  /** Random pieces of a label, each row cut where the view ends, as a bottle turned in the hand shows them. */
+  const turned = (rows: readonly string[], random: () => number) =>
+    Array.from({ length: 6 }, () => {
+      const from = Math.floor(random() * 14);
+      const to = from + 10 + Math.floor(random() * 30);
+      const top = Math.floor(random() * 3);
+      return rows.slice(top, top + 4 + Math.floor(random() * rows.length)).flatMap((row, i) => {
+        const text = row.slice(from, to).trim();
+        const box = { x: from ? 0 : 10, y: 20 * i, width: 10 * text.length, height: 14 };
+        return text ? [{ id: `${i}`, text, box }] : [];
+      });
+    });
+
+  it.each(SCAN_LABELS.map((label, i) => [i, label] as const))(
+    "changes no value and takes no question mark away, only adds one to directions (label %i)",
+    (seed, { lines }) => {
+      let now = seed + 1;
+      const random = () => (now = (now * 48271) % 2147483647) / 2147483647;
+      const [one, other] = [liveReading(gated.knowsWord, true), liveReading(plain.knowsWord, true)];
+      const rows = lines.map((line) => line.text);
+      const views = turned(rows, random);
+      const seen = (reading: typeof one) => (reading === one ? gated : plain);
+      for (const [i, view] of views.entries()) {
+        const [after, before] = [one, other].map((reading) => {
+          reading.see({ lines: view, barcodes: [] }, i * READ_EVERY_MS);
+          return reading.read(seen(reading), (i + 1) * READ_EVERY_MS);
+        });
+        const added = (after!.doubt ?? []).filter((key) => !before!.doubt?.includes(key));
+        expect(added.filter((key) => key !== "directions")).toEqual([]);
+        expect({ ...after, doubt: (after!.doubt ?? []).filter((key) => !added.includes(key)) }).toEqual({
+          ...before,
+          doubt: before!.doubt ?? [],
+        });
+      }
+      expect(one.final().values).toEqual(other.final().values);
+    },
+  );
 });

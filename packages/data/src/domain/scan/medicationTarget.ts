@@ -235,10 +235,13 @@ export function medicationTarget({
   };
   const rules = labelRules(languages);
   const { knowsLabelWord, labelLines, printedDay, readLabel } = rules;
+  const gateRules = rules.directionsGate(matchName);
   return {
     fields: fieldsFor(rules, matchName, today),
     rows: "one",
     knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
+    asksOf: (looks, { directions }) =>
+      directions && looks.asks(directions, gateRules) ? ["directions"] : [],
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();

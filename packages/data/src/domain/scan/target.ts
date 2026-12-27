@@ -1,3 +1,4 @@
+import type { LooksGate } from "./looksGate";
 import type { KnowsWord, ScanText } from "./scanText";
 
 /** One thing a target looks for. */
@@ -95,6 +96,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   read(text: ScanText): Reading<Key>;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
+  /** The fields as shown that a live scan's looks don't bear out: each gets a "?", and nothing else of it changes. */
+  asksOf?(looks: LooksGate, shown: Reading<Key>["values"]): readonly Key[];
   /** `text`: what the reading was read from, where the draft says which printed row each value came from. */
   toDraft(reading: Reading<Key>, text?: ScanText): Draft;
 };

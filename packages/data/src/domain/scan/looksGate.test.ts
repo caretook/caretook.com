@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import type { CutEnds, ScanLine } from "./scanText";
+import { looksGate } from "./looksGate";
+import { labelRules } from "./medicationRules";
+
+// Made-up text at made-up places.
+
+const rules = labelRules(["en", "es"]).directionsGate((text) => /topiramate/i.exec(text)?.[0] ?? null);
+
+type Look = (ScanLine & CutEnds)[];
+const box = (text: string, x: number, y: number, cut: CutEnds = {}): Look[number] => ({
+  text,
+  box: { x, y, width: 6 * text.length, height: 12 },
+  ...cut,
+});
+/** Rows one under the other. */
+const look = (...rows: string[]): Look => rows.map((text, i) => box(text, 0, 20 * i));
+
+const asks = (text: string, ...looks: Look[]) => {
+  const gate = looksGate();
+  for (const one of looks) gate.add(one);
+  return gate.asks(text, rules);
+};
+
+describe("the last gate on a live scan's directions", () => {
+  it("lets directions stand that one look showed whole", () => {
+    const whole = look("TOPIRAMATE 25 MG TAB", "CHEW 1 TABLET BY MOUTH", "TWICE DAILY", "QTY: 30");
+    expect(asks("Chew 1 tablet by mouth twice daily", whole)).toBe(false);
+    expect(asks("Chew 1 tablet by mouth twice daily", look("TWICE DAILY", "QTY: 30"), whole)).toBe(false);
+    // A row of it in two boxes, the second a hair higher.
+    const parted = [box("CHEW 1 TABLET", 0, 0), box("BY MOUTH", 84, -0.5), box("TWICE DAILY", 0, 20)];
+    expect(asks("Chew 1 tablet by mouth twice daily", parted)).toBe(false);
+  });
+
+  it("asks where no one look showed the whole of them", () => {
+    expect(
+      asks("Chew 1 tablet by mouth twice daily", look("CHEW 1 TABLET BY MOUTH"), look("TWICE DAILY")),
+    ).toBe(true);
+    expect(asks("Chew 1 tablet daily")).toBe(true);
+  });
+
+  it.each([
+    ["CHEW 1 TABLET", "BY MOUTH EVERY 8 HOURS", "FOR 7 DAYS"],
+    ["TOMAR 1 TABLETA", "POR VIA ORAL CADA 12 HORAS", "POR 5 DIAS"],
+  ])("asks where another look showed a time beside them: %s, %s", (left, right, below) => {
+    const one = [box(left, 0, 0), box(below, 0, 20)];
+    const other = [box(right, 6 * left.length + 6, 0), box(below, 0, 20)];
+    expect(asks(`${left} ${below}`, one, other)).toBe(true);
+    expect(asks(`${left} ${below}`, other, one)).toBe(true);
+  });
+
+  it("takes no other field's row, nor how long the medicine keeps, for a time they lack", () => {
+    const rows = ["CHEW 1 TABLET BY MOUTH", "TWICE DAILY"];
+    expect(asks(rows.join(" "), look(...rows, "USE WITHIN 14 DAYS"))).toBe(false);
+    expect(asks(rows.join(" "), look("TOPIRAMATE 25 MG TAB", ...rows, "QTY: 30"))).toBe(false);
+  });
+
+  it.each(["GIVE 2 PUFFS BY EVERY NIGHT", "GIVE 2 PUFFS BY", "TOMAR 1 TABLETA POR CADA 8 HORAS"])(
+    "asks where the way it is given is missing: %s",
+    (text) => {
+      expect(asks(text, look(text))).toBe(true);
+    },
+  );
+});

@@ -150,6 +150,13 @@ export const es: ScanWords = {
   },
 
   // Directions: where they end, and what puts them in doubt
+  way: ["por"],
+  notWay: "por para con cada hasta y luego en al diario diariamente".split(" "),
+  whenWords: (
+    "cada todos dia dias diario diarios diaria diarias diariamente vez veces hora horas minutos manana mananas tarde " +
+    "tardes noche noches acostarse dormir semana semanas mes meses antes despues con sin durante hasta luego cuando si " +
+    "necesario necesite lunes martes miercoles jueves viernes sabado sabados domingo domingos desayuno almuerzo cena"
+  ).split(" "),
   needsMore:
     "veces luego si cuando un una el la los las al por cada con sin y o de del en para durante hasta antes segun".split(
       " ",

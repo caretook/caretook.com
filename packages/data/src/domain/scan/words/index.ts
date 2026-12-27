@@ -147,6 +147,11 @@ export type ScanWords = {
 
   /** Directions that end here need another word: "… DAILY FOR". */
   needsMore: Words;
+  /** The word before how a dose is given ("by" mouth), and those that never come after it: the way itself is missing. */
+  way: Words;
+  notWay: Words;
+  /** The words that say when, how often, how long or on what condition: one more is another dose. */
+  whenWords: Words;
   /** When or how long, at a row's start: the directions carry on. */
   carriesOn: Words;
   /** "For", before what it is for. */

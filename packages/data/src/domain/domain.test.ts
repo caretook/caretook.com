@@ -306,6 +306,7 @@ const DOMAIN_EXPORTS = [
   "linkLabel",
   "localDate",
   "localTime",
+  "looksGate",
   "maskEmail",
   "maskName",
   "matchDrug",

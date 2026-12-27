@@ -21,6 +21,7 @@ import {
   gatheredLines,
   gatherLines,
   level,
+  looksGate,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
@@ -33,7 +34,7 @@ import { mayBeOne, oneRecord } from "./oneRecord";
 
 /** What a scan reads with: `fields` says which of them tell one record from another. */
 type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
-  Partial<Pick<ScanTarget<Key>, "fields">>;
+  Partial<Pick<ScanTarget<Key>, "fields" | "asksOf">>;
 
 /** One scan so far, in memory only: what the camera saw over time, and the fields it settled on. */
 export type LiveReading<Key extends string> = {
@@ -193,6 +194,13 @@ export function liveReading<Key extends string>(
       }
     }
   };
+  /** Every look so far, and what the target asks of a reading by them: a "?" more, never one less nor another value. */
+  const looks = looksGate();
+  let gate: LiveTarget<Key>["asksOf"];
+  const gated = (reading: Reading<Key>): Reading<Key> => {
+    const more = (gate?.(looks, reading.values) ?? []).filter((key) => !reading.doubt?.includes(key));
+    return more.length ? { ...reading, doubt: [...(reading.doubt ?? []), ...more] } : reading;
+  };
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -226,7 +234,11 @@ export function liveReading<Key extends string>(
       }
       const all = text();
       const read = target.read(all);
-      if (fillFirst) countKept(target);
+      if (fillFirst) {
+        for (const lines of views) looks.add(lines);
+        gate = target.asksOf;
+        countKept(target);
+      }
       views = views.slice(-1);
       seenSince = false;
       if (fillFirst) {
@@ -245,13 +257,13 @@ export function liveReading<Key extends string>(
           countTogether(fields, alone);
         }
         lookedFor = fields;
-        const reading = asked(fields);
+        const reading = gated(asked(fields));
         return read.absent ? { ...reading, absent: read.absent } : reading;
       }
       settled = settle(settled, read, at);
       return settledReading(settled);
     },
-    final: () => (fillFirst ? asked(lookedFor) : finalReading(settled)),
+    final: () => (fillFirst ? gated(asked(lookedFor)) : finalReading(settled)),
     text,
   };
 }
