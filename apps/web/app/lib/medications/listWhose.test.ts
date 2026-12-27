@@ -89,6 +89,22 @@ describe("a second person's medicines on one list", () => {
     "Para mis hijos",
     "Las pastillas de los abuelos",
     "My husband takes these",
+    "My husband's medicines, not safe for children",
+    "My husband's pills - not for kids",
+    "Dad's medicines (not for children)",
+    "My grandchildren's medicines",
+    "My grandkids' medicines",
+    "For my grandchildren",
+    "My stepchildren's medicines",
+    "My siblings' medicines",
+    "My mother in law's medicines",
+    "My mother-in-law's medicines",
+    "My in-laws' medicines",
+    "My great-aunt's medicines",
+    "My ex-husband's pills",
+    "My fiancé's medicines",
+    "Baby's vitamins",
+    "Kids vitamins",
     "Mi hermana toma estas",
   ])("ticks none by a No after %j, and shows the line", (line) => {
     for (const title of [["My Medicines"], []]) {
@@ -138,6 +154,8 @@ describe("'For:' on a line of its own among the medicines", () => {
     "Para: Dolores",
     "For: Ed",
     "For: Al Long",
+    "For: AL LONG",
+    "for: ed",
     "For: J. L.",
   ])("ticks nothing for %j, whatever is answered, and shows the line", (line) => {
     for (const target of [today, asking])
@@ -197,9 +215,12 @@ describe("a line that says the page is someone else's", () => {
     "From the other patient",
     "Otro paciente",
     "Not mine",
+    "These are not for me",
+    "Hers",
     "These are not mine",
     "These aren't mine",
     "No es mi lista",
+    "No es la mía",
     "No son mías",
   ])("ticks nothing for %j, whatever is answered", (line) => {
     for (const target of [today, asking])

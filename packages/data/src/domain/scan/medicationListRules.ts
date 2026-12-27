@@ -144,15 +144,19 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
-/** What a medicine is for: "Zyrtec for allergies". */
-const ALLERGY_REASON =
-  /(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?![\p{L}])|(?<![\p{L}])seasonal allergies(?![\p{L}])/giu;
-/** All of a line that is a title: what is sold for it, with its name or not ("My allergy medicine: Zyrtec"), a clinic, a plan. */
+/** A line that ends on what something is for: "Zyrtec for allergies", "For: seasonal allergies", with what stands before it. */
+const FOR_ALLERGY =
+  /^(.*?)(?<![\p{L}])(?:for|para)\s*:?\s+(?:\p{L}+\s+){0,2}(?:allerg(?:y|ies)|allergic\s+(?:reactions?|rhinitis)|alergias?|reacci[oó]n(?:es)?\s+al[eé]rgicas?)(?:\s+(?:as needed|if needed|prn|daily|only|season|symptoms|relief))?\W*$/iu;
+/** The reason alone, or what is sold for it with whose it is and no more: "Seasonal allergies", "My allergy medicine: …". */
+const ALLERGY_SOLD =
+  /^\W*(?:(?:my|his|her|our|the|mom['’]?s|dad['’]?s|daily|otc|children['’]?s|kids['’]?|adult|day|night|nighttime|indoor|outdoor|seasonal|24[- ]hour)\s+){0,3}(?:allergies|allergy\s+(?:relief|pills?|tablets?|drops|spray|medicines?|medications?|meds?)(?:\s+(?:relief|pills?|tablets?|drops|spray))?)\s*(?:[:–—-]\s*(.*))?$/iu;
+const SEASONAL = /^\W*(?:my\s+)?(?:seasonal|spring|fall|summer|winter)\s+allergies\W*$/iu;
+/** The whole of a line that titles a page: a clinic, or a plan and whose. */
 const ALLERGY_TITLE =
-  /^\W*(?:[\p{L}'’.&-]+\s+){0,4}allergy\s+(?:(?:relief|pills?|tablets?|drops|spray|medicines?|medications?|meds?)(?:\s+(?:relief|pills?|tablets?|drops|spray))?(?:\s*[:–—-]\s*.{1,60})?|(?:(?:action\s+)?plan(?:\s+for\s+.{1,40})?|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology)(?:\s+\p{L}+){0,2})[^\p{L}]*)$/iu;
+  /^\W*(?:[\p{L}'’.&-]+\s+){0,4}allergy\s+(?:(?:action\s+)?plan(?:\s+for\s+.{1,40})?|clinic|cent(?:er|re)|season|associates|specialists?|(?:and|&)\s+(?:asthma|immunology)(?:\s+(?:clinic|cent(?:er|re)|associates|specialists?|group|plan))?)(?:\s+of\s+\p{L}+)?[^\p{L}]*$/iu;
 /** What says something happened, or is not to be: with one, a line is neither. */
 const REACTS =
-  /(?<![\p{L}])(?:rash\p{L}*|hives?|itch\p{L}*|swell\p{L}*|swollen|reacted|bad|worse|sick|vomit\p{L}*|anaphyla\p{L}*|from|due|caused?|causes|by|after|had|has|have|got|gets|gave|said|says|told|no|not|never|stop\p{L}*|avoid\p{L}*|cannot|can['’]?t|don['’]?t|is|was|to|ronchas|sarpullido|hinchaz[oó]n|por|tuvo|tiene|dio|sin|nunca|evit\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:rash\p{L}*|hives?|itch\p{L}*|swell\p{L}*|swollen|react(?:s|ed|ions?)|bad|worse|sick|vomit\p{L}*|anaphyla\p{L}*|due|caused?|causes|gave|from|no|not|never|stop\p{L}*|avoid\p{L}*|cannot|can['’]?t|don['’]?t|ronchas|sarpullido|hinchaz[oó]n|sin|nunca|evit\p{L}*)(?![\p{L}])/iu;
 /** All of a line that says there is no allergy at all ("No known drug allergies", "Allergies: none"). */
 const NO_ALLERGY = (() => {
   const of = "(?:(?:drug|food|medication|medicine|environmental)\\s+)?";
@@ -165,15 +169,29 @@ const NO_ALLERGY = (() => {
     "i",
   );
 })();
-/** Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. */
-const speaksAllergy = (line: string) =>
-  /allerg|al[eé]rgi/i.test(
-    // A line that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason; nor is one that
-    // says what happened ("Rash from allergy tablets").
-    allergyClassMembers(line).size > 0 || REACTS.test(line)
-      ? line.normalize("NFC")
-      : line.normalize("NFC").replace(ALLERGY_TITLE, " ").replace(ALLERGY_REASON, " "),
-  ) && !NO_ALLERGY.test(line);
+/**
+ * Whether a line speaks of an allergy, in whatever words: no answer to the list's question lifts what it holds. Not
+ * where the whole of it says there is none, titles a page, or is a medicine, or how one is taken, with its reason.
+ */
+const speaksAllergy = (line: string, isListed: (word: string) => boolean): boolean => {
+  const said = line.normalize("NFC");
+  if (!/allerg|al[eé]rgi/i.test(said) || NO_ALLERGY.test(line)) return false;
+  // One that names a kind too ("Allergy clinic: no penicillin") is no title, and no reason.
+  if (allergyClassMembers(line).size > 0) return true;
+  if (SEASONAL.test(said)) return false;
+  const holdsOne = (text: string) => words(text).some(isListed);
+  const before = FOR_ALLERGY.exec(said)?.[1];
+  if (before !== undefined)
+    // "Hospitalized for allergic reaction" has neither before its "for".
+    return (
+      REACTS.test(before) || (/\p{L}/u.test(before) && !holdsOne(before) && !startsDirections(before.trim()))
+    );
+  const sold = ALLERGY_SOLD.exec(said);
+  // After the label a medicine's name, and nothing that happened: "Allergy pills: throat closes" is no label.
+  if (sold && /allergy/i.test(said))
+    return !!sold[1]?.trim() && (REACTS.test(sold[1]) || !isListed(words(sold[1])[0] ?? ""));
+  return !ALLERGY_TITLE.test(said) || REACTS.test(said) || holdsOne(said);
+};
 /** What may stand before a medicine's name on a line that opens with it. */
 const NAMED_LEAD =
   /^\W*(?:also\b|(?:otc|over[- ]the[- ]counter|supplements?|vitamins?|suplementos?|vitaminas?|sin receta)\s*:)/i;
@@ -723,16 +741,17 @@ const OWNER = new RegExp(
 );
 
 /** Anyone a list may be of beside the person: family, a friend, whoever shares the house. */
-const KIN = [
+const KIN = `(?:(?:(?:great|grand|step|half|god|foster|ex|bis)[- ]?){0,3}(?:${[
   ...FAMILY_WORDS,
   ...(
-    "husband wife spouse partner sister brother son daughter children child kid baby babies twin triplet parent grandparent mother-in-law father-in-law in-law " +
-    "stepmom stepdad stepson stepdaughter grandmother grandfather grandson granddaughter aunt uncle auntie cousin " +
-    "wives niece nephew boyfriend girlfriend friend roommate neighbou?r " +
-    "madre padre esposo esposa marido mujer pareja hermano hermana hijo hija bebe nino nina hijastro hijastra tio tia " +
-    "primo prima sobrino sobrina suegro suegra nieto nieta novio novia amigo amiga vecino vecina"
+    "husband wife wives spouse partner fianc[e]{1,2} sister brother sibling son daughter children child kid baby babies twin " +
+    "triplet parent mom dad mother father aunt uncle auntie cousin " +
+    "niece nephew boyfriend girlfriend friend roommate housemate neighbou?r relative " +
+    "madre padre esposo esposa marido mujer pareja herman[oa] hermanit[oa] hermanastr[oa] hij[oa] hijit[oa] hijastr[oa] " +
+    "bebe nin[oa] ti[oa] prim[oa] sobrin[oa] suegr[oa] cunad[oa] yerno nuera niet[oa] abuelit[oa] novi[oa] amig[oa] " +
+    "vecin[oa] gemel[oa] padrin[oa] madrina pariente familiar"
   ).split(" "),
-].join("|");
+].join("|")})(?:[- ]in[- ]law)?|in-law)`;
 /** One or more of them, and theirs: "parent's", "parents'", "padres". */
 const KIN_ENDS = "(?:e?s)?['’]?s?";
 const WHOSE = "(?:my|his|her|our|your|their|the|mi|mis|su|sus|el|la|los|las|nuestr[oa]s?)";
@@ -756,9 +775,7 @@ const FOOD_FOR =
 const ASKED_FOR = new RegExp(
   `^\\W*(?:ask|call|phone|text|wait|look|page|pregunt[ae]r?|llam[ae]r?|esper[ae]r?)\\s+(?:\\p{L}+\\s+)?(?:for|por|a)\\s+(?:${WHOSE}\\s+)?\\p{L}[\\p{L}-]*\\W*$|` +
     `^\\W*(?:for|para que)\\s+(?:${WHOSE}\\s+)?\\p{L}[\\p{L}-]*\\s+(?:to\\s+)?(?:pick up|collect|fetch|bring|refill|order|read|see|sign|call|know|recoja|lea|vea|firme|llame)(?:\\s+(?:them|it|this|these|los|las|lo|la))?\\W*$|` +
-    `(?<![\\p{L}])(?:not|safe|unsafe|dos(?:e|es|ing|is)|no)\\s+(?:(?:recommended|meant|apto|es)\\s+)?(?:for|para)\\s+(?:children|kids|babies|ninos|bebes)(?![\\p{L}])|` +
-    // A product by its kind: "Children's vitamins".
-    `^\\W*(?:children|kid|baby|infant)s?['’]?s?\\s+(?:vitamins?|supplements?)\\W*$`,
+    `^\\W*(?:(?:not|un)\\s*)?(?:safe|recommended|meant|for use)?\\s*(?:for|para)\\s+(?:young\\s+|small\\s+)?(?:children|kids|babies|infants)\\W*$(?<!^\\W*(?:for|para)\\s.*)`,
   "iu",
 );
 /** Who such a line says they are of, or null: nobody's line, a medicine's own, or how one is taken. */
@@ -777,8 +794,8 @@ const kinOf = (said: string): string | null => {
     if (kin)
       return foldSearchText(kin)
         .replace(/s$/, "")
-        .replace(/^children$/, "child")
-        .replace(/^babie$/, "baby");
+        .replace(/children$/, "child")
+        .replace(/babie$/, "baby");
   }
   return null;
 };
@@ -997,7 +1014,7 @@ const OVER_DOUBT =
   /(?<![\p{L}])(?:wrong|incorrect\p{L}*|unverified|unconfirmed|draft|void\p{L}*|expired|outdated|old|copy|copia|equivocad[oa]s?|err[oó]ne[oa]s?|borrador|vencid[oa]s?|caducad[oa]s?|antigu[oa]s?|viej[oa]s?|anulad[oa]s?|sin verificar)(?![\p{L}])/iu;
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
-  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs)|no (?:es|son) (?:m[ií][oa]s?|suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1605,7 +1622,7 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // allergic reaction to Lipitor").
   const isAllergy = ({ reading, source }: ScanRow<ListedField>) =>
     !reading.values.strength &&
-    speaksAllergy(source) &&
+    speaksAllergy(source, (word) => lists.matchName(word) !== null) &&
     stay.some((row) => row.why?.lines.includes(source) || row.source.split("\n").includes(source));
   return [
     ...stay,
@@ -4356,7 +4373,7 @@ export function medicationPage(
     if (
       lines.some(
         (line) =>
-          speaksAllergy(line) ||
+          speaksAllergy(line, listed) ||
           // "For her amoxicillin allergy": a reason stands after its medicine ("Zyrtec for allergies").
           (/allerg|al[eé]rgi/i.test(line) && words(line).slice(1).some(listed)),
       )

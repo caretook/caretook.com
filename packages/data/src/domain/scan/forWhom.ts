@@ -123,7 +123,11 @@ export function maybeWhom(line: string): string[] | null {
   if (words.length === 1 && words[0] === "dolores") return words;
   // Initials, but for a condition's ("B.P."), and the names that are words of a reason in other letters ("ED").
   const initials = /^(?:\p{L}\.\s*){2,3}$/u.test(said) && !isKnown(words.join(""));
-  if (initials || /(?<![\p{L}])Ed(?![\p{L}])|(?<![\p{L}])Al(?=\W*$|\s+\p{Lu})/u.test(said)) return words;
+  // "Al" is a word only in Spanish; "ED" alone in capitals is the condition.
+  const isShort =
+    (/(?<![\p{L}])al(?![\p{L}])/iu.test(said) && /^\W*for/i.test(line)) ||
+    /(?<![\p{L}])(?:Ed|ed)(?![\p{L}])/u.test(said);
+  if (initials || isShort) return words;
   // A name is written large, stands after a title, or alone ("for: walter"). An unknown word in small letters
   // among known ones ("high triglycerides") is a reason this list lacks.
   const all = said.replace(EPONYM, " ").match(/[\p{L}\p{N}]+/gu) ?? [];

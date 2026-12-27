@@ -494,6 +494,11 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     ["Bad reaction to allergy relief"],
     ["Rash from allergy tablets"],
     ["RASH FROM ALLERGY TABLETS"],
+    ["Allergy pills: throat closes"],
+    ["Allergy tablets - trouble breathing"],
+    ["Hospitalized for allergic reaction"],
+    ["Seasonal allergies bother her"],
+    ["Hates allergy pills"],
   ];
   it.each(
     LINES.flatMap((lines) => [
@@ -525,6 +530,7 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     "No allergies on file",
     "Allergies: Not on file",
     "Pretendo Allergy Associates",
+    "Asthma & Allergy Associates of Pretendo",
   ])("%s says there is none, or titles the list: it may be asked about", (line) => {
     expect(question([...LIST, line])).toEqual([line]);
   });
@@ -534,6 +540,11 @@ describe("a line that speaks of an allergy is never asked about nor offered", ()
     "Zyrtec for seasonal allergies",
     "Zyrtec para la alergia",
     "My allergy medicine: Zyrtec",
+    "OTC: Zyrtec by mouth for allergies",
+    "also Zyrtec by mouth for allergies",
+    "Zyrtec tablets by mouth for allergies",
+    "Zyrtec is for allergies",
+    "Allergy pills: Zyrtec",
   ])("%s gives a reason: the medicine is still offered", (line) => {
     expect(read(asking, [...LIST, line]).map(nameOf)).toContain("Zyrtec");
   });
