@@ -185,6 +185,9 @@ function setInOrder(rows: readonly Made[], columns: readonly Column[], head: Sca
   );
 }
 
+/** A note that says what became of a medicine. */
+const SAYS_WHAT =
+  /^(?:stop|discontinu|hold|held|on hold|paus|no longer|do not take|new\b|start|chang|increas|decreas|continu|unchanged|resume|same\b|suspen|descontinu|dej[ea]|no tom|nuev[oa]|inici|cambi|aument|dismin|seguir|sin cambio)/;
 const NONE = /^(?:[-–—/]*|n ?a|none|not taking|nothing|new|nuev[oa]|ning[uú]n[oa]?|no tomaba)$/iu;
 const ENDS = /^(?:stop(?:ped)?|discontinued?|none|hold|held|suspend\w*|ningun[oa]?)\b/;
 const DOSE = new RegExp(`\\d[\\d.,/]*(?:-\\d[\\d.,/]*)?\\s?(?:${STRENGTH_UNITS})(?![\\p{L}])`, "iu");
@@ -270,6 +273,9 @@ export function tablesInOrder(text: ScanText): ScanText {
     const ticked: string[] = [];
     for (const { text: said, at } of cells) {
       if (!at || !said || said === NO_CHOICE) continue;
+      // A column of notes, or one nobody knows, may be where the paper says to stop: that is never dropped.
+      if (!at.kind && !at.choice && !made.cells[4]!.length && SAYS_WHAT.test(foldHead(said)))
+        made.cells[4]!.push(said);
       if (at.kind === "was" || at.kind === "now")
         doses[at.kind] = [doses[at.kind], said].filter(Boolean).join(" ");
       else if (at.choice) {

@@ -524,6 +524,73 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
     ],
     stay: { from: "2027-06-01", to: "2027-06-04" },
   },
+  {
+    // A column of notes that says to stop, last in a table; a timed note under a table of doses.
+    id: "ReachNotesLast",
+    about: "afterVisit",
+    language: "en",
+    lines: paper([
+      [
+        title("After Visit Summary"),
+        p("Patient: Otis Pretend", "Visit date: 09/30/2027"),
+        h("Medications given in clinic"),
+        t(
+          ["Time", "Medication", "Dose", "Route"],
+          ["9:15 AM", "ceftriaxone", "1 g", "IM"],
+          ["9:20 AM", "acetaminophen", "650 mg", "by mouth"],
+        ),
+        p("Blood pressure checked again in clinic at 10:05 AM and it was better."),
+        h("Your medicines"),
+        t(
+          ["When", "Medicine", "Strength", "Amount", "Notes"],
+          ["once a day", "pantoprazole", "40 mg", "1 tablet", "Stop"],
+          ["twice a day", "metoprolol", "25 mg", "1 tablet", "Continue"],
+          ["at bedtime", "gabapentin", "100 mg", "1 capsule", "New"],
+        ),
+        h("Before your next visit"),
+        p("Bring this paper with you."),
+      ],
+    ]),
+    parts: [
+      "visit: After Visit Summary",
+      "given: Medications given in clinic",
+      "homeMedicines: Your medicines",
+      "other: Before your next visit",
+    ],
+    home: [
+      { name: "Pantoprazole", strength: "40 mg", said: "stop" },
+      { name: "Metoprolol", strength: "25 mg", said: "continue" },
+      { name: "Gabapentin", strength: "100 mg", said: "new" },
+    ],
+    given: [
+      { name: "Ceftriaxone", amount: "1 g", doses: ["2027-09-30T09:15"] },
+      { name: "Acetaminophen", amount: "650 mg", doses: ["2027-09-30T09:20"] },
+    ],
+  },
+  {
+    id: "ReachHoldReason",
+    about: "discharge",
+    language: "en",
+    lines: paper([
+      [
+        title("Discharge Instructions"),
+        p("Patient: Pia Fictional", "Discharged: 10/02/2027"),
+        h("Medications"),
+        p(
+          "1. Metoprolol 25 mg tablet - 1 tablet twice a day",
+          "2. Lisinopril 10 mg tablet - HOLD. Do not take until your follow-up visit.",
+        ),
+        h("Follow-up"),
+        p("See your doctor in 1 week."),
+      ],
+    ]),
+    parts: ["visit: Discharge Instructions", "homeMedicines: Medications", "followUp: Follow-up"],
+    home: [
+      { name: "Metoprolol", strength: "25 mg" },
+      { name: "Lisinopril", strength: "10 mg", said: "stop" },
+    ],
+    given: [],
+  },
 ];
 
 /** `PAPER_DRUGS` lacks these. */

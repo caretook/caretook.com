@@ -143,6 +143,9 @@ function tailOf(text: string): { at: number; said: PaperSaid; was?: string } | n
     const said = statusOf(inside) ?? saidBy(inside.split(/[;,]/)[0] ?? "");
     return said ? { at: bracket.index, said, was: wasIn(inside) } : null;
   }
+  // "… 10 mg tablet - HOLD. Do not take until your visit": what follows says why, not how to take it.
+  const mid = /\s[:–—-]\s*(\p{Lu}[\p{Lu} ]{3,})[.,;:]\s/u.exec(text);
+  if (mid && statusOf(mid[1]!) === "stop") return { at: mid.index, said: "stop" };
   const word = /\s*[:–—-]\s*(\p{Lu}[\p{Lu} ]{3,})\s*$/u.exec(text);
   const said = word ? statusOf(word[1]!) : null;
   return word && said ? { at: word.index, said } : null;
@@ -661,6 +664,20 @@ export function restOf(
       return [row];
     },
   );
+}
+
+/**
+ * A row whose directions were cut from words that say not to ("Do not take until your visit" as "take until your
+ * visit") has none, and is for a look: directions never lose their "do not".
+ */
+export function notTurned(row: ScanRow<PaperField>): ScanRow<PaperField> {
+  const { directions } = row.reading.values;
+  const opens = directions?.split(/\s+/).slice(0, 3).join(" ");
+  const source = row.source.replace(/\s+/g, " ");
+  const at = opens ? source.toLowerCase().indexOf(opens.toLowerCase()) : -1;
+  if (at < 0 || !/\b(?:not|never|don['’]?t|no|nunca)\s+$/iu.test(source.slice(0, at))) return row;
+  const { byField: _, ...plain } = withValues(row, { directions: undefined });
+  return { ...plain, doubt: row.doubt ?? "unsure" };
 }
 
 /** A way of giving that nobody uses at home by themselves. */
@@ -1296,7 +1313,10 @@ export function givenMedicines(
         }));
         const named = cells.find(({ at }) => at?.kind === "name");
         // A line under the table that names no medicine is the paper's own words, not a row.
-        if (named && cells.length === 1 && !nameIn(named.text, lists)) {
+        // Nor is a sentence under it: a time it tells is no dose of the medicine over it.
+        const alone = cells.length === 1 ? cells[0]!.text : "";
+        const words = alone.split(/\s+/).filter((word) => /\p{L}{3}/u.test(word)).length;
+        if ((named && alone && !nameIn(named.text, lists)) || (!named && words > 2)) {
           last = null;
           continue;
         }

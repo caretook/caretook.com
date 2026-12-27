@@ -8,7 +8,7 @@ import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { mayBeDayFirst } from "./labRules";
 import { medicationListTarget } from "./medicationListTarget";
-import { dosesOf, givenMedicines, homeMedicines, restOf } from "./paperMedicines";
+import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
 import { paperDates, paperStay } from "./paperMoment";
 import { paperParts } from "./paperParts";
 
@@ -43,7 +43,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
   return {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,
     stay,
-    rows: [...home, ...restOf(parts, [...home, ...given], lists), ...given],
+    rows: [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given],
   };
 }
 

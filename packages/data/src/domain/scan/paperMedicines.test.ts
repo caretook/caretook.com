@@ -75,6 +75,22 @@ describe("a paper's medicines for home", () => {
     expect(row).toMatchObject({ doubt: "unsure", reading: { values: { said: "continue" } } });
   });
 
+  it("never turns words that say not to into directions", () => {
+    const rows = homeRows(
+      {
+        ...PAPERS[0]!,
+        lines: [
+          { text: "Discharge Instructions" },
+          { text: "Medications" },
+          { text: "Lisinopril 10 mg tablet Do not take until your follow-up visit" },
+        ],
+      },
+      PAPER_LISTS,
+    );
+    const said = rows.map(({ doubt, reading: { values } }) => [values.name, values.directions, !!doubt]);
+    expect(said).toEqual([["Lisinopril", undefined, true]]);
+  });
+
   it("offers no row for an unticked choice on a paper that ticks others", () => {
     const paper = PAPERS_REACH.find(({ id }) => id === "ReachBoxLines")!;
     const names = homeRows(paper, REACH_LISTS).map(({ reading }) => reading.values.name);
