@@ -1093,7 +1093,16 @@ describe("a hold that a later pass must not lose", () => {
       );
     });
 
-    it.each(["for 7 days", "For 7 days", "Take with food"])(
+    it.each([
+      "for 7 days",
+      "For 7 days",
+      "Take with food",
+      "Twice daily",
+      "14 days",
+      "At bedtime",
+      "As needed for pain",
+      "Throw away",
+    ])(
       "still holds the first page for a line under the next page's allergies that may go on from a medicine: %s",
       (line) => {
         const rows = target.readRows({

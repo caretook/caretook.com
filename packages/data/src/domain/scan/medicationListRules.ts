@@ -875,13 +875,12 @@ const saysState = (text: string) =>
   DATE_RANGE.test(text) ||
   (DO_NOT.test(text) && words(text).length <= 6);
 /**
- * Words over a list that speak of its medicines: what became of them, that they are not to be taken, that the
- * list is an older one, where or on what occasion they were given. A closed list: a place's or a person's name
- * holds none of them.
+ * Words in a line past a page's end that speak of the medicines before it: what became of them, that they are
+ * not to be taken, that the list is an older one, where or on what occasion they were given. A closed list.
  */
 const OVER_SAYS =
   /(?<![\p{L}])(?:dispos\p{L}*|discard\p{L}*|destroy\p{L}*|trash|throw\p{L}*|toss\p{L}*|return\p{L}*|devol\p{L}*|desech\p{L}*|back|expir\p{L}*|void\p{L}*|unused|recall\p{L}*|left ?overs?|spare|refus\p{L}*|rechaz\p{L}*|declin\p{L}*|cancel\p{L}*|nix\p{L}*|lower\p{L}*|fail\p{L}*|avoid\p{L}*|evit\p{L}*|cannot|can['’]?t|tolerat\p{L}*|intoleran\p{L}*|adverse|reactions?|allerg\p{L}*|al[eé]rg\p{L}*|contra\p{L}*|unsafe|danger\p{L}*|harmful|deceased|died|passed|discharged|prior|pre-?admission|pre-?op\p{L}*|earlier|obsolete|duplicate\p{L}*|historical|transfer\p{L}*|emergenc\p{L}*|only|solo|kit|sick|miss\p{L}*|resuscitate|hospice|comfort|stay|inpatient|outside|acute|critical|intensive|at|during|while|when|if|unless|except|without|before|after|until|since|for an?|(?:medications?|medicines?|meds|drugs|taken|given|used) in)(?![\p{L}])/iu;
-/** A time of day or a day of the week in a line over a list: when its medicines are taken. */
+/** A time of day in such a line: when the medicines are taken. */
 const OVER_WHEN =
   /(?<![\p{L}])(?:day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|ma[ñn]ana|mediod[ií]a|tarde|noche)(?![\p{L}])/iu;
 /**
@@ -924,9 +923,8 @@ const CARE_PLACE =
 /** The list to go home with. */
 const GOES_HOME = /(?<![\p{L}])(?:discharge|home|alta|casa)(?![\p{L}])/iu;
 /**
- * Whether a line that stands over a page's first medicine says something of the medicines under it: a state or
- * a change, a row it points at, when they are taken, or one of the words above. A line that says none of it
- * (who printed the page, whose list it is, what the page is called) holds no row.
+ * Whether a line past a page's end says something of the medicines before it, so may be the last one's end or
+ * a word on them all: a state or a change, a row it points at, when they are taken, or one of the words above.
  */
 const saysOver = (line: string) => {
   const said = line
@@ -3302,8 +3300,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           cut =
             !whole ||
             small ||
-            (!watch.parted &&
-              (/^\W*\d/.test(lineText) || ofMedicine(lineText) || saysHow(lineText) || saysOver(lineText)));
+            /^\W*\d/.test(lineText) ||
+            saysHow(lineText) ||
+            saysOver(lineText) ||
+            // A medicine's word under a part that lists none is that part's ("Penicillin" under "Allergies").
+            (!watch.parted && ofMedicine(lineText));
         }
         const partsOn =
           !own &&
@@ -3552,7 +3553,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       const parts =
         stands.parted &&
         endsWhole(found.at(-1)?.reading.values.directions ?? "") &&
-        !goesOn(one.entry[0]?.text ?? "");
+        !goesOn(one.entry[0]?.text ?? "") &&
+        !/^\W*\d/.test(one.entry[0]?.text ?? "") &&
+        !saysHow(one.entry[0]?.text ?? "") &&
+        !saysOver(one.entry[0]?.text ?? "");
       if (stands.cut && !parts) {
         untie(before, "unread", ...one.entry.map((row) => row.text));
         firm.add(before);
@@ -3986,6 +3990,14 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   for (const { text: said } of text.lines) {
     const name = personOver(said);
     if (name && !heads.has(said.trim()) && !words(name).some(listed)) people.set(name, said.trim());
+  }
+  // One person written two ways is one: "Sam Sample" and "Sam J Sample".
+  for (const name of [...people.keys()]) {
+    const mine = new Set(name.split(" "));
+    if (
+      [...people.keys()].some((other) => other !== name && other.split(" ").every((word) => mine.has(word)))
+    )
+      people.delete(name);
   }
   if (people.size > 1)
     for (const page of new Set(foundOn)) {
