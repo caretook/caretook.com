@@ -789,3 +789,57 @@ describe("an allergy to one medicine asks about the others of its kind", () => {
     expect(row?.source).toContain("Codeine - rash");
   });
 });
+
+describe("an allergy's line holds what it is of, wherever its part stands", () => {
+  const taken = (name: string) => `${name} - Take 1 tablet by mouth once daily`;
+  const doubts = (page: string[]) =>
+    read(page).map(({ reading, doubt }) => `${reading.values.name ?? ""}${doubt ? "?" : ""}`);
+
+  it.each([
+    ["Sulfa (Sulfonamide Antibiotics)", "Amoxicillin 500 mg", ["Losartan", "Amoxicillin"]],
+    ["Penicillin antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline"]],
+    ["Vancomycin - rash (antibiotic)", "Doxycycline 100 mg", ["Losartan", "Doxycycline"]],
+    ["Penicillin and other antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline?"]],
+    ["Antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline?"]],
+    ["Morphine Sulfate - itching", "Tramadol 50 mg", ["Losartan", "Tramadol?"]],
+    ["Lortab - itching", "Tramadol 50 mg", ["Losartan", "Tramadol?"]],
+  ])("%j beside %j", (allergy, medicine, rows) => {
+    const list = [taken("Losartan 50 mg"), taken(medicine)];
+    expect(doubts(["Allergies", allergy, "Medications", ...list])).toEqual(rows);
+    expect(doubts([...list, "Allergies", allergy])).toEqual(rows);
+  });
+
+  it("an allergy's salt is no other row's", () => {
+    const list = [taken("Ferrous sulfate 325 mg"), taken("Tramadol 50 mg")];
+    const rows = ["Ferrous sulfate", "Tramadol?"];
+    expect(doubts(["Allergies", "Morphine Sulfate - itching", "Medications", ...list])).toEqual(rows);
+    expect(doubts([...list, "Allergies", "Morphine Sulfate - itching"])).toEqual(rows);
+  });
+
+  // A letter off, another name for it, or a kind said by its name.
+  it.each([
+    ["Penicilin - rash", "Amoxicillin 500 mg"],
+    ["Codine", "Oxycodone 5 mg"],
+    ["Paracetamol", "Tylenol 500 mg"],
+    ["SMZ-TMP - rash", "Sulfamethoxazole-Trimethoprim 800-160 mg"],
+    ["Steroids", "Prednisone 5 mg"],
+    ["SSRIs", "Sertraline 50 mg"],
+    ["Thiazides", "Hydrochlorothiazide 25 mg"],
+    ["Calcium channel blockers", "Amlodipine 5 mg"],
+    ["Anti-inflammatories", "Ibuprofen 400 mg"],
+  ])("%j holds %j", (allergy, medicine) => {
+    const list = [taken("Losartan 50 mg"), taken(medicine)];
+    expect(read(["Allergies", allergy, "Medications", ...list]).map(({ doubt }) => !!doubt)).toEqual([
+      false,
+      true,
+    ]);
+    expect(read([...list, "Allergies", allergy]).at(1)?.doubt).toBeTruthy();
+  });
+
+  it("one that can't be told holds every row", () => {
+    const list = [taken("Losartan 50 mg"), taken("Metformin 500 mg")];
+    expect(read(["Allergies", "Zorblaxin - rash", "Medications", ...list]).every(({ doubt }) => doubt)).toBe(
+      true,
+    );
+  });
+});

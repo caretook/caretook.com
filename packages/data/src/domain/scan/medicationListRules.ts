@@ -10,6 +10,7 @@ import {
   allergyRelatives,
   isAllergyKindMember,
   isTakenForAllergy,
+  nearAllergen,
 } from "./allergyClasses";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, isSpanishSalt, medicineKey } from "./drugMatch";
@@ -886,7 +887,7 @@ const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "
  * person, and so do "For him:" and "Las pastillas de él"; "sus medicinas" may be "your medicines".
  */
 const THIRD_PERSON = (() => {
-  const things = `(?:${NOUN}|pills|tablets|capsules|drops|inhalers|creams|vitamins|supplements|list|ones)`;
+  const things = `(?:${NOUN}|pills|tablets|capsules|drops|inhalers?|injections?|patch(?:es)?|creams?|vitamins|supplements|list|ones)`;
   const cosas = `(?:${NOUN}|p[ií]ldoras?|pastillas?|tabletas?|c[aá]psulas?|gotas|vitaminas?|suplementos?|listas?|recetas?)`;
   return [
     `^\\W*(his|her|their)\\s+(?:own\\s+|other\\s+|current\\s+|daily\\s+)?${things}(?:\\s+list)?\\W*$`,
@@ -913,7 +914,7 @@ const thirdPerson = (said: string): string | null => {
 const ENDS_IN_COLON = /[:：][^\p{L}\d]*$/u;
 /** "1 tablet in the morning:" is how the medicine over it is taken, whatever ends it. */
 const OWN_DOSE =
-  /^\W*(?:(?:\d[\d.,/]*|½|one|two|half|una?|dos|media)\s+(?:tab|cap|pill|puff|drop|spray|patch|unit|pastilla|c[aá]psula|gota|comprimido)|(?:take|give|tom[ae]r?|dar)\s+(?:\d|½|one|two|half|una?\s|dos|media))/iu;
+  /^\W*(?:(?:sig|directions?|instructions?)\s*:\s*)?(?:rx\s*(?:#|no\.?|number)\s*:|(?:\d[\d.,/]*|½|one|two|half|una?|dos|media)\s+(?:tab|cap|pill|puff|drop|spray|patch|unit|pastilla|c[aá]psula|gota|comprimido)|(?:take|give|tom[ae]r?|dar)\s+(?:\d|½|one|two|half|una?\s|dos|media))/iu;
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
@@ -3660,6 +3661,8 @@ export function medicationPage(
   // wherever they stand: with no page between, a line there is read as one more line of the medicine over them. It
   // only holds rows: whether that line is an allergy or the end of some directions, it frees none.
   let underAllergies = false;
+  /** Lines under it that name nothing any list has as it is spelled ("Penicilin - rash"). */
+  const strangeAllergies: typeof allergens = [];
   /** Every line under that heading. */
   const pastHeading = new Set<PageRow>();
   /** The part that lists no medicines a page's lines stand after, where the page before named it. */
@@ -3679,7 +3682,10 @@ export function medicationPage(
     const block = rows.slice(at + 1, end < 0 ? undefined : end);
     const saysNone = (row: PageRow) => NO_ALLERGY.test(row.text) || isNoneKnown(row.text);
     const isPlainAllergy = (row: PageRow) =>
-      row.cells.length === 1 && strengthIn(row.text) === null && isWholeAllergy(row.text, listed);
+      row.cells.length === 1 &&
+      strengthIn(row.text) === null &&
+      // "Morphine sulfate": the salt is the medicine's.
+      isWholeAllergy(row.text, (word) => listed(word) || isSaltOrSpelledRelease(foldSearchText(word)));
     // "Benadryl - itching" may be a medicine that is taken and what for: a medicine is an allergy's by a reaction no
     // medicine is taken for, or as one of the kinds people are allergic to.
     const isSurely = (row: PageRow) => {
@@ -3719,6 +3725,15 @@ export function medicationPage(
       allergens.push({ page: pageOf(row), said: row.text });
     else {
       const kind = headingOf(row);
+      if (
+        underAllergies &&
+        !kind &&
+        strengthIn(row.text) === null &&
+        !pageNote(row.text) &&
+        !NO_ALLERGY.test(row.text) &&
+        !isPartsOwn("allergies", row.text, listed)
+      )
+        strangeAllergies.push({ page: pageOf(row), said: row.text });
       if (kind) underAllergies = kind === "allergies";
       else if (strengthIn(row.text) !== null) underAllergies = false;
     }
@@ -4629,10 +4644,15 @@ export function medicationPage(
   });
   // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside
   // "Hydrocodone-acetaminophen"), it speaks of that row alone: the row waits, the line shown with it.
-  for (const allergen of [...rowOnly, ...allergens]) {
+  /** The allergies' lines shown with the rows they hold: they say nothing of those rows. */
+  const shownAllergies = new Set<string>();
+  for (const allergen of [...rowOnly, ...allergens, ...strangeAllergies]) {
     const { said } = allergen;
     // A combination by its parts, as the rows are: "Norco - rash" speaks of any row with one of them.
-    const named = namedIn(said).flatMap((name) => name.split("-"));
+    const named = [
+      ...namedIn(said).flatMap((name) => name.split("-")),
+      ...words(said).flatMap((word) => (listed(word) ? [] : (nearAllergen(word) ?? []))),
+    ];
     // A name no list has is met as printed ("Doxiciclina"), each written plainly.
     // One opioid named asks about the others too (the user's pick, B-4226).
     const kind = new Set(
@@ -4640,6 +4660,9 @@ export function medicationPage(
         plainSpelling,
       ),
     );
+    // Under the allergies' name, and no telling what it is: it may be any row's.
+    if (strangeAllergies.some((one) => one === allergen) && !named.length && !kind.size)
+      untie(allergen.page, "unread", said);
     // A name within a name is close kin ("Cortisone" and hydrocortisone): the row waits for a look.
     const isKin = (part: string, one: string) =>
       part === one || (Math.min(part.length, one.length) > 4 && (part.includes(one) || one.includes(part)));
@@ -4657,7 +4680,10 @@ export function medicationPage(
       allergen.holds = true;
       if (row.doubt !== "stopped") row.doubt = "unsure";
       delete row.byField;
-      if (!row.source.split("\n").includes(said)) row.source += `\n${said}`;
+      if (!row.source.split("\n").includes(said)) {
+        row.source += `\n${said}`;
+        shownAllergies.add(said);
+      }
     }
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
@@ -5015,7 +5041,9 @@ export function medicationPage(
     for (const [from, row] of found.entries()) {
       const mine = medicineOf(row);
       // What the row says beside its own name.
-      const said = tokens(row.source).filter((word) => !own[from]!.has(word));
+      // Not by an allergy's line shown with it: the salt of "Morphine sulfate" is no ferrous sulfate.
+      const lines = row.source.split("\n").filter((line) => !shownAllergies.has(line));
+      const said = tokens(lines.join("\n")).filter((word) => !own[from]!.has(word));
       const keys = new Set<string>();
       for (const [at, word] of said.entries()) {
         const names = [

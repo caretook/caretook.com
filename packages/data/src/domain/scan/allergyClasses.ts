@@ -41,7 +41,7 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
       "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin",
   ],
   [
-    /\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b/,
+    /\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b|\bseptra\b|\bsm[xz]\b/,
     "sulfacetamide sulfadiazine sulfamethoxazole sulfisoxazole sulfasalazine celecoxib zonisamide",
   ],
   [
@@ -58,12 +58,12 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
     "demeclocycline doxycycline eravacycline minocycline omadacycline sarecycline tetracycline tigecycline",
   ],
   [
-    /\bnsaids?\b|\bnon-?steroidal\b|\baines?\b|\bno esteroide(?:o|a)s?\b/,
+    /\bnsaids?\b|\bnon-?steroidal\b|\banti-?inflammator(?:y|ies)\b|\bantiinflamatorios?\b|\btoradol\b|\baines?\b|\bno esteroide(?:o|a)s?\b/,
     "aspirin bromfenac celecoxib diclofenac diflunisal etodolac fenoprofen flurbiprofen ibuprofen indomethacin " +
       "ketoprofen ketorolac mefenamic meloxicam nabumetone naproxen nepafenac oxaprozin piroxicam salsalate sulindac tolmetin",
   ],
   [
-    /\b(?:opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
+    /\b(?:lortab|opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
     "alfentanil benzhydrocodone buprenorphine butorphanol codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol meperidine " +
       "methadone morphine nalbuphine oxycodone oxymorphone pentazocine propoxyphene remifentanil sufentanil tapentadol tramadol",
   ],
@@ -97,6 +97,11 @@ const ANTIBIOTICS =
   " bacitracin clindamycin fidaxomicin fosfomycin polymyxin gentamicin linezolid metronidazole mupirocin neomycin nitrofurantoin rifaximin rifampin " +
   "tinidazole tobramycin trimethoprim vancomycin aztreonam ertapenem imipenem meropenem";
 const ANTIBIOTIC = /\bantibiotics?\b|\bantibioticos?\b/;
+/** "Sulfonamide antibiotics", "Vancomycin - rash (antibiotic)": the word says what the one named is, not all of them. */
+const ITS_KIND = new RegExp(
+  `(?:${KINDS.map(([kind]) => kind.source).join("|")}|\\btriple)\\s+antibiotic(?:o?s|o)?\\b|(?<=\\p{L}.*)\\(antibiotico?\\)`,
+  "gu",
+);
 const MEMBERS = new Set(KINDS.flatMap(([, members]) => members.split(" ")));
 /** Whether a medicine, by its plain generic name, is of a kind people write as an allergy. */
 export const isAllergyKindMember = (name: string) => MEMBERS.has(foldSearchText(name));
@@ -130,11 +135,46 @@ const KIN: readonly (readonly [said: RegExp, members: string])[] = [
   [/\b(?:shellfish|shrimp|crab|lobster|mariscos?|camaron(?:es)?)\b/, "krill glucosamine"],
   [/\b(?:fish|pescado)\b/, "fish omega icosapent lovaza"],
   [/\b(?:wheat|gluten|trigo)\b/, "wheat"],
+  [/\b(?:paracetamol|acetaminophen|acetaminofen)\b/, "acetaminophen paracetamol"],
+  [/\btriple antibiotic\b/, "neomycin bacitracin polymyxin"],
+  // Kinds said by name only: an allergy to one of these asks about no other of them.
+  [
+    /\b(?:cortico)?steroids?\b|(?<!\bno )\b(?:cortico)?esteroid(?:e|es)\b/,
+    "prednisone prednisolone methylprednisolone dexamethasone hydrocortisone cortisone betamethasone triamcinolone " +
+      "budesonide fluticasone mometasone clobetasol fluocinonide beclomethasone",
+  ],
+  [/\bssris?\b/, "citalopram escitalopram fluoxetine fluvoxamine paroxetine sertraline"],
+  [
+    /\b(?:thiazides?|tiazidas?)\b/,
+    "hydrochlorothiazide chlorothiazide chlorthalidone indapamide metolazone methyclothiazide",
+  ],
+  [
+    /\bcalcium channel blockers?\b|\bccbs?\b/,
+    "amlodipine diltiazem felodipine isradipine levamlodipine nicardipine nifedipine nimodipine nisoldipine verapamil",
+  ],
 ];
 /** The words of a medicine's name an allergy line speaks of beside its kinds. `named`: the listed names in it, plain. */
 export const allergyKin = (line: string, named: readonly string[]): string[] => {
   const said = `${foldSearchText(line)} ${named.join(" ")}`;
   return KIN.flatMap(([one, members]) => (one.test(said) ? members.split(" ") : []));
+};
+
+/** Whether two words are one letter apart: one more, one less, another, or two swapped. */
+const isLetterOff = (a: string, b: string) => {
+  let from = 0;
+  while (from < a.length && a[from] === b[from]) from++;
+  const [one, other] = [a.slice(from), b.slice(from)];
+  return (
+    one.slice(1) === other.slice(1) ||
+    one.slice(1) === other ||
+    one === other.slice(1) ||
+    (one.length > 1 && one[0] === other[1] && one[1] === other[0] && one.slice(2) === other.slice(2))
+  );
+};
+/** The allergen a word no list has is a letter off ("Penicilin", "Codine"), or null. It only holds rows. */
+export const nearAllergen = (word: string): string | null => {
+  const said = foldSearchText(word);
+  return said.length < 6 ? null : ([...MEMBERS].find((member) => isLetterOff(said, member)) ?? null);
 };
 
 /**
@@ -205,5 +245,7 @@ export function allergyClassMembers(line: string): ReadonlySet<string> {
     ),
   );
   const all = named.flatMap(([, members]) => members.split(" "));
-  return new Set(!none && ANTIBIOTIC.test(said) ? [...all, ...ANTIBIOTICS.split(" ")] : all);
+  return new Set(
+    !none && ANTIBIOTIC.test(said.replace(ITS_KIND, " ")) ? [...all, ...ANTIBIOTICS.split(" ")] : all,
+  );
 }
