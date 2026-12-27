@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cutOf, findPieces, findPrinted, findRow } from "./rowStrip";
+import { cutOf, findPieces, findRow, layOut } from "./rowStrip";
 
 // Which row of a still is the one a value was read from, and how much of the picture is cut for it. All words
 // here are made up.
@@ -59,27 +59,29 @@ describe("a page's row, read as pieces side by side", () => {
     ["Sodium, urine", "139", "mmol/L", "20-220"],
   ];
 
-  test.each([0, 0.12, -0.12])("is cut as one, its neighbours' pieces left out, leaning by %f", (tilt) => {
-    const found = findPieces(page(REPORT, tilt), "Potassium 4.1 mmol/L 3.5-5.1")!;
-    const cut = cutOf(found);
-    expect(found.tilt).toBe(tilt);
-    // One row high, and as wide as from the first cell to the last.
-    expect(found.box.height).toBeCloseTo(30);
-    expect(found.box.width).toBeCloseTo(1200 + 7 * 15);
-    // Its middle, turned level again, is on the second row.
-    expect(cut.y * Math.cos(tilt) - cut.x * Math.sin(tilt)).toBeCloseTo(245);
-  });
+  const texts = (lines: ReturnType<typeof page>, row: string) =>
+    findPieces(lines, row)?.pieces.map((box) => lines.find((one) => one.box === box)?.text);
+
+  test.each([0, 0.12, -0.12])(
+    "is found whole and in order, no neighbour's piece in it, leaning by %f",
+    (tilt) => {
+      const lines = page(REPORT, tilt);
+      expect(texts(lines, "Potassium 4.1 mmol/L 3.5-5.1")).toEqual(REPORT[1]);
+      const { pieces } = findPieces(lines, "Potassium 4.1 mmol/L 3.5-5.1")!;
+      // The unit is the row's own, not the one over or under it.
+      expect(pieces[2]).toBe(lines[6]!.box);
+      expect(findPieces(lines, "Potassium 4.1 mmol/L 3.5-5.1")?.tilt).toBe(tilt);
+    },
+  );
 
   test("is found where one line says it whole, a letter off in a long word", () => {
     const lines = page([["Potassium 4.1 mmol/L"], ["Sodium 139 mmol/L"]]);
-    expect(findPieces(lines, "Potasslum 4.1 mmol/L")?.box.y).toBe(185);
+    expect(texts(lines, "Potasslum 4.1 mmol/L")).toEqual(["Potassium 4.1 mmol/L"]);
   });
 
   test("takes the nearer of two columns' same words", () => {
     const two = page([["Sodium", "139", "mmol/L", "Urea", "14", "mmol/L"]]);
-    const found = findPieces(two, "Sodium 139 mmol/L")!;
-    expect(found.box.x).toBeCloseTo(100);
-    expect(found.box.width).toBeCloseTo(800 + 6 * 15);
+    expect(findPieces(two, "Sodium 139 mmol/L")?.pieces.at(-1)).toBe(two[2]!.box);
   });
 
   test("is none where two places say it alike, or its pieces say too little of it", () => {
@@ -89,14 +91,27 @@ describe("a page's row, read as pieces side by side", () => {
     expect(findPieces(page(REPORT), "Magnesium 2.0 mmol/L")).toBeNull();
     expect(findPieces([], "Sodium 139")).toBeNull();
   });
+});
 
-  test("of two printed lines is one cut over both, and none where they stand apart or one isn't there", () => {
-    const lines = page([["mlark@maple.example"], ["Cardiology"], ["tash@maple.example"], ...REPORT], 0.1);
-    const both = findPrinted(lines, "mlark@maple.example\nCardiology")!;
-    expect(both.box.height).toBeCloseTo(30 + 45);
-    expect(both.box.width).toBeCloseTo(19 * 15);
-    expect(findPrinted(lines, "mlark@maple.example\nPotassium 4.1 mmol/L 3.5-5.1")).toBeNull();
-    expect(findPrinted(lines, "Cardiology\nDermatology")).toBeNull();
-    expect(findPrinted(lines, "")).toBeNull();
+describe("a strip of a page's rows", () => {
+  const box = (x: number, width: number) => ({ x, y: 50, width, height: 20 });
+
+  test("draws a row's pieces close together, the gaps of its table gone", () => {
+    const { laid, width, height } = layOut([{ tilt: 0, pieces: [box(0, 100), box(900, 40), box(1500, 60)] }]);
+    expect(laid.map(({ x }) => x)).toEqual([4, 4 + 100 + 16, 4 + 100 + 16 + 40 + 16]);
+    expect([width, height]).toEqual([232 + 8, 28]);
+  });
+
+  test("goes on to another line where they are too many for one, and gives each printed row its own", () => {
+    const long = layOut([{ tilt: 0, pieces: [box(0, 200), box(900, 200)] }]);
+    expect(long.laid.map(({ x, y }) => [x, y])).toEqual([
+      [4, 4],
+      [4, 32],
+    ]);
+    const two = layOut([
+      { tilt: 0, pieces: [box(0, 100)] },
+      { tilt: 0, pieces: [box(0, 50)] },
+    ]);
+    expect(two.height).toBe(2 * 28);
   });
 });

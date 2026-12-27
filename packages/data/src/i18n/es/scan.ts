@@ -222,6 +222,7 @@ export default {
       unnamed: "No se leyó el nombre",
       toCheck: "{{count}} por revisar",
       cut: "Recortado de tu foto",
+      quoted: "«{{text}}»",
       other: "Otro",
       useThis: "Usar esto",
       leaveOut: "Omitir",

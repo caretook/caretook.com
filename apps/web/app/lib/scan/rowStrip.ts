@@ -1,4 +1,5 @@
 import type { ScanBox, ScanLine } from "@caretook/data/domain";
+import type { ScanPicture } from "./scanFound";
 
 import { lettersApart, scanTokens } from "@caretook/data/domain";
 import { errorKind } from "./barcode";
@@ -71,13 +72,16 @@ const takeWords = (words: readonly string[], left: readonly string[]) => {
   return { rest, letters };
 };
 
+/** A printed row as its photo shows it: the pieces that together say it, from the left, and the page's lean there. */
+export type PrintedRow = { pieces: readonly ScanBox[]; tilt: number };
+
 /**
- * Where a page's row stands in its photo, as one box over the pieces side by side that together say it: a table's
- * row is often read as several. Every word of a piece is the row's own, a letter off at most, so a neighbour's
- * piece is never in it, and the pieces are level with one another by the page's lean there. Null where the pieces
- * say too little of the row, or where two places say it equally well: a wrong strip is worse than none.
+ * Where a page's row stands in its photo: the pieces side by side that together say it, for a table's row is often
+ * read as several. Every word of a piece is the row's own, a letter off at most, so a neighbour's piece is never
+ * among them, and they are level with one another by the page's lean there. Null where they say too little of the
+ * row, or where two places say it equally well: a wrong strip is worse than none.
  */
-export function findPieces(lines: readonly ScanLine[], row: string): { box: ScanBox; tilt: number } | null {
+export function findPieces(lines: readonly ScanLine[], row: string): PrintedRow | null {
   const said = scanTokens(row);
   const all = said.join("").length;
   if (all < 3) return null;
@@ -114,57 +118,104 @@ export function findPieces(lines: readonly ScanLine[], row: string): { box: Scan
       letters += took.letters;
       taken.push(one);
     }
-    const from = Math.min(...taken.map((one) => one.at.along - one.line.box.width / 2));
-    const to = Math.max(...taken.map((one) => one.at.along + one.line.box.width / 2));
-    const top = Math.min(...taken.map((one) => one.at.down - one.line.box.height / 2));
-    const foot = Math.max(...taken.map((one) => one.at.down + one.line.box.height / 2));
-    return { letters, taken: new Set(taken.map(({ line }) => line)), tilt, from, to, top, foot };
+    taken.sort((a, b) => a.at.along - b.at.along);
+    const [first, last] = [taken[0]!, taken.at(-1)!];
+    const span = last.at.along + last.line.box.width / 2 - (first.at.along - first.line.box.width / 2);
+    return { letters, taken: taken.map(({ line }) => line), tilt, span };
   });
   const [best, ...others] = groups
     .filter(({ letters }) => letters >= all * MOST)
-    .sort((a, b) => b.letters - a.letters || a.to - a.from - (b.to - b.from));
+    .sort((a, b) => b.letters - a.letters || a.span - b.span);
   if (!best) return null;
   const elsewhere = others.some(
-    ({ letters, taken }) => letters === best.letters && [...taken].every((line) => !best.taken.has(line)),
+    ({ letters, taken }) => letters === best.letters && taken.every((line) => !best.taken.includes(line)),
   );
-  if (elsewhere) return null;
-  const { tilt, from, to, top, foot } = best;
-  const [width, height] = [to - from, foot - top];
-  // The middle, turned back to where it lies in the picture.
-  const { along: x, down: y } = turned({ x: (from + to) / 2, y: (top + foot) / 2 }, -tilt);
-  return { box: { x: x - width / 2, y: y - height / 2, width, height }, tilt };
+  return elsewhere ? null : { pieces: best.taken.map(({ box }) => box), tilt: best.tilt };
 }
 
-/** An entry's lines stand under one another: farther apart than this, in a line's height, they are no one cut. */
-const LINES_APART = 2.5;
+/** The room between two pieces of a strip, in their own height: a table's wide gaps would leave its words tiny. */
+const GAP = 0.8;
+/** A strip's line is at most this many times as wide as it is high: on a phone its words are still read at a glance. */
+const LONGEST = 16;
+
+type Laid = { box: ScanBox; tilt: number; x: number; y: number };
 
 /**
- * Where the printed words of a question stand in the photo: a row (`findPieces`), or two under one another, cut as
- * one. Null where one of them isn't found, or they stand apart: a strip that shows half says less than the words.
+ * How printed rows are laid out as one strip: each row's pieces drawn close, side by side, and on to a line more
+ * where they are too many for one. Sizes are in the photo's pixels, `scale` what the strip is drawn at.
  */
-export function findPrinted(lines: readonly ScanLine[], printed: string) {
-  const rows = printed.split("\n").filter((row) => row.trim());
-  const found = rows.map((row) => findPieces(lines, row));
-  const [first, ...more] = found;
-  if (!first || !more.every((one) => one !== null)) return null;
-  const { tilt } = first;
-  const sides = [first, ...more].map((one) => {
-    const { along, down } = turned(middle(one), tilt);
-    const { width, height } = one.box;
-    return {
-      from: along - width / 2,
-      to: along + width / 2,
-      top: down - height / 2,
-      foot: down + height / 2,
-    };
-  });
-  const [from, to] = [Math.min(...sides.map((one) => one.from)), Math.max(...sides.map((one) => one.to))];
-  const [top, foot] = [Math.min(...sides.map((one) => one.top)), Math.max(...sides.map((one) => one.foot))];
-  const heights = sides.reduce((sum, one) => sum + one.foot - one.top, 0);
-  if (foot - top > heights + LINES_APART * first.box.height * more.length) return null;
-  const { along: x, down: y } = turned({ x: (from + to) / 2, y: (top + foot) / 2 }, -tilt);
-  const [width, height] = [to - from, foot - top];
-  return { box: { x: x - width / 2, y: y - height / 2, width, height }, tilt };
+export const layOut = (rows: readonly PrintedRow[]) => {
+  const tall = Math.max(...rows.flatMap(({ pieces }) => pieces.map(({ height }) => height)));
+  const room = tall * ROOM;
+  const laid: Laid[] = [];
+  let [wide, line] = [0, 0];
+  for (const { pieces, tilt } of rows) {
+    let at = 0;
+    for (const box of pieces) {
+      if (at && at + tall * GAP + box.width > tall * LONGEST) {
+        at = 0;
+        line++;
+      }
+      const from = at ? at + tall * GAP : 0;
+      laid.push({ box, tilt, x: room + from, y: line * (tall + 2 * room) + room + (tall - box.height) / 2 });
+      at = from + box.width;
+      wide = Math.max(wide, at);
+    }
+    line++;
+  }
+  const [width, height] = [wide + 2 * room, line * (tall + 2 * room)];
+  return { laid, room, width, height, scale: Math.min(1, WIDEST / width) };
+};
+
+/**
+ * The printed words of a page's questions, each cut out of the photo they were read from. `wanted`: by question, its
+ * printed row or rows. One whose rows aren't all found has none, and nothing here throws: the words stand then.
+ */
+export async function cutPrinted(
+  { photo, lines }: ScanPicture,
+  wanted: Partial<Record<string, string>>,
+): Promise<RowStrips> {
+  const strips: RowStrips = {};
+  try {
+    const found = Object.entries(wanted).flatMap(([name, printed = ""]) => {
+      const rows = printed.split("\n").filter((row) => row.trim());
+      const at = rows.flatMap((row) => findPieces(lines, row) ?? []);
+      return rows.length && at.length === rows.length ? [{ name, rows: at }] : [];
+    });
+    if (!found.length) return strips;
+    const image = await createImageBitmap(photo, { imageOrientation: "from-image" });
+    try {
+      for (const { name, rows } of found) {
+        const { laid, room, width, height, scale } = layOut(rows);
+        const size = {
+          width: Math.max(1, Math.round(width * scale)),
+          height: Math.max(1, Math.round(height * scale)),
+        };
+        strips[name] = drawn(size, (context) => {
+          context.scale(scale, scale);
+          // The page's own paper behind the pieces: a spot right beside the first one.
+          const { x, y } = laid[0]!.box;
+          const spot = (at: number, most: number) => Math.min(Math.max(0, at - room / 2), most - 2);
+          context.drawImage(image, spot(x, image.width), spot(y, image.height), 2, 2, 0, 0, width, height);
+          for (const { box, tilt, x: left, y: top } of laid) {
+            context.save();
+            context.beginPath();
+            context.rect(left - room, top - room, box.width + 2 * room, box.height + 2 * room);
+            context.clip();
+            context.translate(left + box.width / 2, top + box.height / 2);
+            context.rotate(-tilt);
+            context.drawImage(image, -(box.x + box.width / 2), -(box.y + box.height / 2));
+            context.restore();
+          }
+        });
+      }
+    } finally {
+      image.close();
+    }
+  } catch (error) {
+    console.warn("A page's rows weren't cut out of its photo", errorKind(error));
+  }
+  return strips;
 }
 
 /** Where a row is cut: its middle in the picture, its lean, and the cut's own size in the picture's pixels. */
@@ -186,14 +237,12 @@ export const cutOf = ({ box, tilt = 0 }: { box: ScanBox; tilt?: number }) => {
  * The rows these fields were read from, each cut out of the picture and turned level. `rows`: by field, the
  * printed rows as they were read; the first that the picture shows is the one. A field whose row isn't in it has
  * none, and nothing here throws: the words are shown then. `read`: the phone's reading of this very picture, its
- * rows placed in the picture's own pixels as it stands upright, and not turned level. `find`: `findPrinted` for a
- * page's rows.
+ * rows placed in the picture's own pixels as it stands upright, and not turned level.
  */
 export async function cutRows(
   picture: Blob,
   rows: Partial<Record<string, readonly string[]>>,
   read: (picture: Blob) => Promise<readonly ScanLine[] | null>,
-  find: (lines: readonly ScanLine[], row: string) => { box: ScanBox; tilt?: number } | null = findRow,
 ): Promise<RowStrips> {
   const strips: RowStrips = {};
   try {
@@ -202,7 +251,7 @@ export async function cutRows(
     const image = await createImageBitmap(picture, { imageOrientation: "from-image" });
     try {
       for (const [field, printed = []] of Object.entries(rows)) {
-        const line = printed.map((row) => find(lines, row)).find((one) => one !== null);
+        const line = printed.map((row) => findRow(lines, row)).find((one) => one !== null);
         if (!line) continue;
         const cut = cutOf(line);
         strips[field] = drawn(cut, (context) => {

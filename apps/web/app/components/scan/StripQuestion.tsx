@@ -28,6 +28,8 @@ export type StripAsk = {
   printed?: string;
   /** Over those words: what they were read off ("From the label:"). */
   from?: string;
+  /** The picture may come after the words: they stand quoted in a place that keeps its size as it takes theirs. */
+  steady?: true;
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
@@ -121,6 +123,7 @@ export function StripQuestion({
   onTyped,
   refused,
   above,
+  title,
   children,
 }: {
   /** The field's key, for `data-scan-ask`. */
@@ -147,6 +150,8 @@ export function StripQuestion({
    * row of its own, the question has no box round it, and answered it is a line like the card's numbers.
    */
   above?: RefObject<HTMLElement | null>;
+  /** Over the question: whose value it is, one of a page's rows ("Potassium"). */
+  title?: ReactNode;
   /** What stands with the value whether it is asked or answered (an allergy it matches). */
   children?: ReactNode;
 }) {
@@ -263,6 +268,7 @@ export function StripQuestion({
       className={above ? "space-y-2 py-2" : "bg-base-200 rounded-box space-y-3 p-4"}
       data-scan-ask={name}
     >
+      {title && <p className="text-muted wrap-anywhere">{title}</p>}
       <h3 id={`scan-ask-${name}`} className="font-semibold">
         {asked.ask}
         {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
@@ -276,7 +282,28 @@ export function StripQuestion({
           </span>
         )}
       </h3>
-      {(asked.strip ?? asked.printed) && (
+      {asked.steady && asked.printed && (
+        <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
+          <div className="rounded-field border-base-300 bg-base-100 relative grid min-h-20 items-center overflow-hidden border px-3 py-2">
+            <blockquote
+              className={`font-medium wrap-anywhere whitespace-pre-line ${address ? "invisible" : ""}`}
+            >
+              {t("review.quoted", { text: asked.printed })}
+            </blockquote>
+            {address && (
+              <img
+                src={address}
+                alt={asked.printed}
+                className="bg-base-100 absolute inset-0 size-full object-contain"
+              />
+            )}
+          </div>
+          <p className={`text-muted pt-1 text-end text-xs ${address ? "" : "invisible"}`}>
+            {t("review.cut")}
+          </p>
+        </div>
+      )}
+      {!asked.steady && (asked.strip ?? asked.printed) && (
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
           {address ? (
             <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">

@@ -234,6 +234,7 @@ export const scan = defineNamespace("scan", {
     // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
     toCheck: "{{count}} to check",
     cut: "Cut from your photo",
+    quoted: "“{{text}}”",
     other: "Other",
     useThis: "Use this",
     // The same with the box empty, where there may be no value.
