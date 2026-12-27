@@ -235,7 +235,10 @@ const emailOf = (text: string): string | undefined => {
 
 /** Words that tell of a change or a "not so": a note about the contact, which someone should see. */
 const NOTE_WORDS = set(
-  "no not never nor longer cannot dont doesnt isnt stop stops stopped quit moved left retired former " +
+  "january february march april june july august september october november december monday tuesday " +
+    "wednesday thursday friday saturday sunday weekends weekdays tomorrow lunes martes miercoles jueves viernes " +
+    "sabado domingo appointment appointments cita citas bring opens opening relocated network covers used old new " +
+    "no not never nor longer cannot dont doesnt isnt stop stops stopped quit moved left retired former " +
     "formerly until only before after unless except must solo solamente despues excepto wrong number " +
     "message call text leave leaves leaving moving moves vacation away through till starting ending " +
     "daughter son wife husband mother father sister brother hija hijo esposa esposo madre padre hermana " +
@@ -244,26 +247,26 @@ const NOTE_WORDS = set(
 );
 /** What a card says to its reader, or of itself: words that make running words a slogan. */
 const SLOGAN_MARK = set(
-  "your yours you our ours we us me my every everyone caring care cared better best quality trusted compassionate " +
-    "gentle healthy healthier smile smiles life lives together excellence dedicated commitment committed " +
-    "su sus nuestro nuestra nuestros nuestras tu usted cuidamos cuidado cuidando calidad vida sonrisa sonrisas juntos",
+  "your yours every everyone caring better best quality trusted compassionate gentle healthy healthier " +
+    "smile smiles excellence dedicated commitment committed " +
+    "nuestro nuestra nuestros nuestras cuidamos cuidando calidad sonrisa sonrisas juntos",
 );
-/** What else a slogan says round the specialty it names. */
-const SLOGAN_WORDS = set("all for with to close home modern expert experts family families para con");
-/**
- * Plain running words, lower case after the first: a card's slogan. A name or a field is printed in capitals or
- * holds a number, and what may be a note about the contact is none.
- */
-const isSlogan = (text: string) => {
+/** Running words: lower case after the first, and no number. */
+const isRunning = (text: string) => {
   const printed = text.trim().split(/\s+/);
   return (
     printed.length > 1 &&
     !/[\d:：]/.test(text) &&
     printed.slice(1).every((word) => !/\p{Lu}/u.test(word)) &&
-    printed.slice(1).some((word) => /\p{Ll}{2}/u.test(word)) &&
-    !words(text.replace(/['’]/g, "")).some((word) => NOTE_WORDS.has(word))
+    printed.slice(1).some((word) => /\p{Ll}{2}/u.test(word))
   );
 };
+/**
+ * Plain running words, lower case after the first: a card's slogan. A name or a field is printed in capitals or
+ * holds a number, and what may be a note about the contact is none.
+ */
+const isSlogan = (text: string) =>
+  isRunning(text) && !words(text.replace(/['’]/g, "")).some((word) => NOTE_WORDS.has(word));
 
 // ---------------------------------------------------------------------------
 // Addresses
@@ -468,6 +471,21 @@ const JOB_ENDING = set(
     "technician technologist supervisor administrator liaison advocate coach instructor assistant coordinadora " +
     "coordinador directora director gerente consejera consejero especialista terapeuta educadora educador asesora asesor",
 );
+/** Words of a post or a membership: a line with one is about the person, and never a place. */
+const POST_WORD = set(
+  "professor professors profesor profesora fellow fellowship member membership chair chairman chairwoman chairperson " +
+    "vice lecturer faculty dean diplomate miembro catedratico catedratica jefe jefa",
+);
+/** Parts and complaints a narrower specialty names: "Breast Oncology", "Hand Surgery". */
+const NARROWER = set(
+  "breast hand hip knee foot ankle spine shoulder joint head neck skin eye ear nose throat heart brain sleep pain " +
+    "addiction trauma cataract retina cornea glaucoma headache stroke epilepsy movement memory",
+);
+/** What the jobs we know are about: "Discharge Planning Coordinator", "Office Manager". */
+const JOB_WORD = set(
+  "discharge planning office life aging care case social patient program practice home health transition transitions " +
+    "referral referrals intake outreach service services",
+);
 const isTitleWord = (word: string) =>
   QUALIFIER.has(word) || SPECIALTY_PARTS.has(word) || SMALL.has(word) || word === "and";
 const allCapitals = (text: string) =>
@@ -494,10 +512,15 @@ const isTitle = (text: string) => {
   );
 };
 
+/** Words of someone who speaks, or is spoken of: "used to be my cardiologist". */
+const SPEAKS = set("i me my we us our you he she they his her is are was be mi su es era");
 /** Running words that name a specialty and say nothing else of a slogan's: "Ginecología y obstetricia". */
 const maybeSpecialty = (text: string) => {
   const said = words(text);
-  return said.length <= 6 && !said.some((word) => SLOGAN_MARK.has(word) || SLOGAN_WORDS.has(word));
+  return (
+    said.length <= 6 &&
+    !said.some((word) => SLOGAN_MARK.has(word) || NOTE_WORDS.has(word) || SPEAKS.has(word))
+  );
 };
 /**
  * Running words that are a specialty or a role and no slogan that names one ("Quality cardiology close to home"):
@@ -516,8 +539,9 @@ const isPracticeOf = (text: string, specialty: string) => {
   const stems = words(specialty).flatMap((word) => (word.length >= 5 ? [word.slice(0, 5)] : []));
   return (
     allCapitals(text) &&
+    !said.some((word) => POST_WORD.has(word)) &&
     said.some((word) => SPECIALTY_PARTS.has(word) && stems.includes(word.slice(0, 5))) &&
-    said.some((word) => !isTitleWord(word)) &&
+    said.some((word) => !isTitleWord(word) && !NARROWER.has(word)) &&
     !WORKER_ENDING.test(said.at(-1)!)
   );
 };
@@ -601,7 +625,7 @@ const isCredential = (word: string) => {
       /^(?:AuD|DrNP|EdD|CPhT)$/.test(word))
   );
 };
-/** Two to seven capitals and nothing else, as a credential is printed; "ENT" or "PCP" is what they do. */
+/** Two to eight capitals and nothing else, as a credential is printed; "ENT" or "PCP" is what they do. */
 const isLetters = (word: string) =>
   /^(?=.{2,8}$)\p{Lu}+(?:-\p{Lu}+)?$/u.test(word.replace(/\./g, "")) && !isSpecialty(word);
 const NAME_PARTICLE = set("de del la las los van von der den da di du bin al el y st");
@@ -701,6 +725,77 @@ function personOf(text: string): Person | null {
     .filter(Boolean);
   return { name, proven: titled || credentialed, rest };
 }
+
+/** Letters after a name that no list has, whichever they are: "RN, ICU" may be where they work. */
+const hasUnknownLetters = (name: string) => {
+  const all = name.split(new RegExp(`${PARTS}|\\s+`, "u")).filter(Boolean);
+  const from = all.findIndex((word, i) => i > 0 && isCredential(word));
+  return from > 0 && all.slice(from).some((word) => !isCredential(word));
+};
+/** A title no word list proves: "Ana Pine Office Manager" ends as a job does, and starts as a name. */
+const isGuessedTitle = (said: string) =>
+  !isSpecialty(said) &&
+  JOB_ENDING.has(words(said).at(-1) ?? "") &&
+  !words(said).every((word) => isTitleWord(word) || JOB_WORD.has(word) || JOB_ENDING.has(word));
+/**
+ * The last word on a person's row, whichever rule filled it: the values their own words don't prove. A rule may
+ * fill a field on a guess; only what is positively known comes without a mark.
+ */
+const unproven = (
+  values: Reading<ContactField>["values"],
+  address: readonly string[],
+  rows: readonly PageRow[],
+): ContactField[] => [
+  ...(hasUnknownLetters(values.name ?? "") ? (["name"] as const) : []),
+  ...(values.specialty?.split(", ").some(isGuessedTitle) ? (["specialty"] as const) : []),
+  ...(values.placeName && words(values.placeName).some((word) => POST_WORD.has(word))
+    ? (["placeName"] as const)
+    : []),
+  // Two streets are two places, whatever stands between them.
+  ...(address.filter(isStreet).length > 1 ? (["address"] as const) : []),
+  // "Fax" on a line of its own: a number that has no word may be the fax's.
+  ...(values.phone2 && !values.phone2Label && rows.some((row) => FAX_ALONE.test(row.text))
+    ? (["phone2"] as const)
+    : []),
+];
+
+/**
+ * A card's line that is positively accounted for: a value or a part of one, a number with a label's words, an
+ * email or a website, a fax's or an hours' line, a slogan, or words that only invite a call. Any other line was
+ * understood by nobody, whichever rule let it go, and the card waits.
+ */
+const isAccounted = (text: string, values: Reading<ContactField>["values"]) => {
+  const { name, specialty, placeName, address, phoneLabel, phone2Label } = values;
+  const taken = [name, specialty, placeName, address].map((value) => ` ${words(value ?? "").join(" ")} `);
+  const isTaken = (part: string) => {
+    const said = words(part).join(" ");
+    return !said || taken.some((value) => value.includes(` ${said} `));
+  };
+  const known = new Set(words(`${phoneLabel ?? ""} ${phone2Label ?? ""}`));
+  const left = (part: string) => {
+    const label = labelOf(part);
+    if (isTaken(part) || emailOf(part) || UNREAD.test(fold(part)) || FAX_ALONE.test(part)) return false;
+    if (label && (UNREAD_LABEL.test(label.label) || isTaken(label.rest))) return false;
+    if (isSlogan(part) && words(part).some((word) => SLOGAN_MARK.has(word))) return false;
+    const phones = phonesIn(part, true);
+    const rest = words(withoutPhones(part, phones).replace(EMAIL, " ").replace(WEBSITE, " "));
+    if (!rest.length) return false;
+    const said = rest.join(" ");
+    return !(
+      isTaken(said) ||
+      isLabelWords(said) ||
+      onlyInvites(said) ||
+      rest.every(
+        (word) => known.has(word) || PHONE_WORDS.has(word) || EMAIL_WORDS.has(word) || isFormLabel(word),
+      )
+    );
+  };
+  return !left(text) || text.split(new RegExp(PARTS, "u")).every((part) => !left(part));
+};
+
+/** The same of a row: as one line, or each of its cells. */
+const isAccountedRow = (row: PageRow, values: Reading<ContactField>["values"]) =>
+  isAccounted(row.text, values) || row.cells.every(({ text }) => isAccounted(text, values));
 
 /** A person's name without its title and the letters after it, folded: "Dr. Mira Lark, MD" is "mira lark". */
 export const bareContactName = (name: string) => {
@@ -964,12 +1059,12 @@ function captioned(rows: readonly PageRow[]): PageRow[] {
       joined.push(row);
       continue;
     }
-    const [said, dialled] = over ? [row, next] : [next, row];
-    const cells = dialled.cells.map((cell, k) => ({
+    const [said, numbered] = over ? [row, next] : [next, row];
+    const cells = numbered.cells.map((cell, k) => ({
       ...cell,
       text: `${said.cells[k]!.text.replace(/[\s:：]+$/, "")}: ${cell.text}`,
     }));
-    joined.push({ ...dialled, cells, text: cells.map(({ text }) => text).join(" ") });
+    joined.push({ ...numbered, cells, text: cells.map(({ text }) => text).join(" ") });
     i++;
   }
   return joined;
@@ -1547,9 +1642,10 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
         !(numbers.length > 0 && overNumber) &&
         words(line).some((word) => SLOGAN_MARK.has(word));
       const named = isSpecialty(line);
-      const plainly = !slogan || isPlainSpecialty(line);
+      const plainly = !isRunning(line) || isPlainSpecialty(line);
       if (named && (plainly || maybeSpecialty(line))) {
-        if (!plainly && card) unsureOf.add("specialty");
+        // (Right under the name, printed as a line of its own, it stands where the title does.)
+        if (!plainly && card && !(step === 1 && isCapital(line))) unsureOf.add("specialty");
         const over = saidAt === step - 1 && values.specialty;
         const plain = line.replace(/[\s,;:–—-]+$/, "");
         if (before && values.specialty && isNameLine(line)) return void loose.push({ said: line, step });
@@ -1560,7 +1656,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
           card &&
           over &&
           isNameLine(plain) &&
-          words(plain).some((word) => !isTitleWord(word) && !endsInJob(plain))
+          !words(plain).some((word) => POST_WORD.has(word)) &&
+          words(plain).some((word) => !isTitleWord(word) && !NARROWER.has(word) && !endsInJob(plain))
         )
           unsureOf.add("specialty");
         return specialty(line, at);
@@ -1642,8 +1739,11 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
       if (practice && !placed) {
         values.placeName = practice.name;
         if (practice.unsure) unsureOf.add("placeName");
-      } else if (practice && !practice.unsure && fold(practice.name) !== fold(values.placeName ?? ""))
+      } else if (practice && !practice.unsure && fold(practice.name) !== fold(values.placeName ?? "")) {
         unsureOf.add("placeName");
+        // Of two, the one printed over the name is likelier theirs.
+        if (runs.includes(practice.run)) values.placeName = practice.name;
+      }
       if (under.some((run) => run !== title && (placed || run !== practice?.run))) unsure = true;
       // In a column of its own beside the name, a practice's first line may stand on another row than its last.
       const {
@@ -1722,6 +1822,9 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     if (address.length) values.address = address.join("\n");
     if (stray && !values.phone) values.phone = stray;
 
+    if (card && rows.some((row) => !dropped.has(row) && !isAccountedRow(row, values))) unsure = true;
+    if (person) for (const key of unproven(values, address, entry)) unsureOf.add(key);
+
     // A name with nothing beside it may be one a page only mentions.
     const bare = !values.phone && !values.email && !values.address && !values.specialty && !values.placeName;
     const whole = unsure || bare;
@@ -1772,7 +1875,8 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     !tabled &&
     !rows.some((row) => headerFor.get(row) || row.cells.some((cell) => isPatient(cell.text))) &&
     entries.every((entry) => {
-      const { name: _n, kind, ...more } = entry.row.reading.values;
+      // (An email under the practice's name is the card's.)
+      const { name: _n, kind, email: _e, ...more } = entry.row.reading.values;
       return kind === "practice" || kind === "place"
         ? !Object.keys(more).length || (!headed && theirs.length === 1 && theirs[0] === entry)
         : kind !== "pharmacy" && kind !== "lab";
@@ -1784,6 +1888,24 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     const row = read([first, ...all.slice(at + 1)], null, { over: all.slice(0, at) })!;
     parts = [{ entry: all }];
     order.splice(0, order.length, { ...row, listed: false });
+  }
+  // An email that ends a page of several may be the page's own: the last contact's only where it holds their name.
+  const lastOne = order.at(-1);
+  const ends = emailOf(rows.at(-1)?.text ?? "");
+  if (lastOne && ends && people.length > 1 && lastOne.reading.values.email === ends) {
+    const { name = "" } = lastOne.reading.values;
+    const theirOwn = fold(ends.split("@")[0]!);
+    if (
+      !bareContactName(name)
+        .split(" ")
+        .some((word) => word.length > 2 && theirOwn.includes(word))
+    )
+      order[order.length - 1] = {
+        ...lastOne,
+        reading: { ...lastOne.reading, unsure: [...lastOne.reading.unsure, "email"] },
+        ...(!lastOne.doubt && { byField: true as const }),
+        doubt: "unsure",
+      };
   }
   /** Where each part's row went in `found`; -1 for a part that is no entry's. */
   const foundAt: number[] = [];

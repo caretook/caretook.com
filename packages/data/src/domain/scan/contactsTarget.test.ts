@@ -212,7 +212,7 @@ describe("a contact's lines", () => {
           phone: "555-555-0100",
           phone2: "555-555-0105",
         },
-        unsure: ["placeName"],
+        unsure: ["placeName", "name"],
       },
       byField: true,
     });
@@ -513,7 +513,7 @@ describe("a contact's lines", () => {
         },
       ]);
     // A slogan under a whole name is no part of it.
-    for (const under of ["Caring for every family", "for all of life"]) {
+    for (const under of ["Caring for every family", "for a better life"]) {
       const [row] = rowsOf(beside("Maple Skin Center", under));
       expect(row).toMatchObject({ reading: { values: { placeName: "Maple Skin Center" }, unsure: [] } });
       expect(row).not.toHaveProperty("doubt");
@@ -915,7 +915,7 @@ describe("a contact's lines", () => {
       expect(one("Mira Lark, MD", "Cardiology", line, "555-555-0100")[0]?.doubt, line).toBe("unsure");
   });
 
-  it("reads a specialty in several small words, sure on a page and shown with a mark on a card", () => {
+  it("reads a specialty in several small words, and holds a card where it stands lower down", () => {
     const page = [
       "Dra. Mira Lark",
       "Ginecología y obstetricia",
@@ -926,10 +926,64 @@ describe("a contact's lines", () => {
     const [first] = rowsOf(typed(...page));
     expect(first?.reading.values.specialty).toBe("Ginecología y obstetricia");
     expect(first?.doubt).toBeUndefined();
-    for (const line of ["Traumatología y ortopedia", "Foot and ankle specialist"])
+    for (const line of ["Traumatología y ortopedia", "Foot and ankle specialist", "Primary care for adults"])
       expect(one("Dra. Mira Lark", line, "555-555-0100")).toMatchObject([
-        { values: { specialty: line }, doubt: "unsure" },
+        { values: { specialty: line }, doubt: null },
       ]);
+    expect(one("Dr. Mira Lark", "Dentist", "used to be my cardiologist", "555-555-0100")).toMatchObject([
+      { values: { specialty: "Dentist" }, doubt: "unsure" },
+    ]);
+  });
+
+  it("ticks only what its own words prove, on a card and on a page", () => {
+    const office = "Office 555-555-0100";
+    const waits = (key: string, ...lines: string[]) => {
+      const row = rowsOf(typed(...lines)).at(-1);
+      expect(row?.doubt, lines.join(" / ")).toBe("unsure");
+      if (key) expect(row?.reading.unsure, lines.join(" / ")).toContain(key);
+    };
+    // Letters no list has may be a ward or an employer.
+    waits("name", "Mira Lark, RN, ICU", "555-555-0100");
+    waits("name", "Jon Oak, MD", "Neurology", "555-555-0101", "", "Mira Lark, MD, UCLA", "555-555-0100");
+    waits("phone2", "Mira Lark, MD", "Cardiology", "555-555-0100", "555-555-0199", "Fax");
+    waits("specialty", "Dr. Mira Lark", "Ana Pine Office Manager", office);
+    waits("placeName", "Mira Lark, DDS", "General Dentistry", "Member American Dental Association", office);
+    waits(
+      "address",
+      "Mira Lark, MD",
+      "12 Oak Street, Suite 2",
+      office,
+      "88 Elm Avenue, Suite 5",
+      "Cell 555-555-0101",
+    );
+    for (const line of [
+      "We are out of network",
+      "Our new office opens in march",
+      "su consulta es los martes",
+    ])
+      waits("", "Dr. Mira Lark", "Dentist", line, office);
+    // An email at the foot of a page of several is the last one's only where it holds their name.
+    const page = ["Mira Lark, MD", "Cardiology", "555-555-0100", "Jon Oak, MD", "Neurology", "555-555-0102"];
+    waits("email", ...page, "help@maple.example");
+    expect(rowsOf(typed(...page, "joak@maple.example")).at(-1)?.doubt).toBeUndefined();
+  });
+
+  it("takes a post or a narrower specialty for no practice, and a practice's email for no contact", () => {
+    for (const [first, second] of [
+      ["Cardiology", "Assistant Professor of Cardiology"],
+      ["Oncology", "Breast Oncology"],
+    ] as const)
+      expect(one("Mira Lark, MD", first, second, "Office 555-555-0100")).toMatchObject([
+        { values: { specialty: `${first}, ${second}` }, doubt: null },
+      ]);
+    expect(
+      one("Maple Heart Clinic", "info@maple.example", "Mira Lark, MD", "Cardiology", "555-555-0100"),
+    ).toMatchObject([
+      {
+        values: { name: "Mira Lark, MD", placeName: "Maple Heart Clinic", email: "info@maple.example" },
+        doubt: null,
+      },
+    ]);
   });
 
   it("takes the label words left between two numbers for nobody's name", () => {

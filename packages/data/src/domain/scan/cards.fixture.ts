@@ -150,6 +150,9 @@ export const CARDS: readonly Card[] = [
       "After hours 555-555-0131",
       "Fax 555-555-0193",
     ],
+    1,
+    // "Movement disorders and memory care" is in no field, and no slogan: someone should see it.
+    true,
   ),
   card(
     "PharmacyWithPharmacist",
