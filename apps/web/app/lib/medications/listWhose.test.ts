@@ -121,17 +121,24 @@ describe("a second person's medicines on one list", () => {
     expect(ticked(read(asking, ["My husband's medicines", ...MINE, "My medicines", ...THEIRS]))).toEqual([]);
   });
 
-  it.each(["Their meds:", "Their medications", "His meds:", "Her medicines", "Their list", "Her pills"])(
-    "ticks none at open or by a No after %j",
-    (line) => {
-      for (const target of [today, asking])
-        for (const title of [["My Medicines"], []]) {
-          const rows = read(target, [...title, ...MINE, line, ...THEIRS]);
-          expect(ticked(rows)).toEqual([]);
-          expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
-        }
-    },
-  );
+  it.each([
+    ...["Their meds:", "Their medications", "His meds:", "Her medicines", "Their list", "Her pills"],
+    ...["For him:", "For her", "Meds for them", "Las pastillas de él:", "Las medicinas de él", "LAS DE ÉL:"],
+    ...["Para él:", "Pastillas de el", "Medicinas para ellos"],
+  ])("ticks none at open or by a No after %j", (line) => {
+    for (const target of [today, asking])
+      for (const title of [["My Medicines"], []]) {
+        const rows = read(target, [...title, ...MINE, line, ...THEIRS]);
+        expect(ticked(rows)).toEqual([]);
+        expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
+      }
+  });
+
+  // Ella is a medicine's name too, and shows as a row.
+  it("ticks none by a No after a heading of hers in Spanish", () => {
+    for (const line of ["Las pastillas de ella:", "LAS DE ELLA:"])
+      expect(ticked(read(asking, [...MINE, line, ...THEIRS]))).toEqual([]);
+  });
 
   it.each([
     ["Mom's medications", "His medicines"],

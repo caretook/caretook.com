@@ -877,12 +877,19 @@ const FOR_KIN = [
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "iu");
 /**
  * A heading of someone's, with no word who: "Their meds:", "Her medicines". Among the rows it turns the list to another
- * person; "sus medicinas" may be "your medicines".
+ * person, and so do "For him:" and "Las pastillas de él"; "sus medicinas" may be "your medicines".
  */
 const THIRD_PERSON = new RegExp(
-  `^\\W*(his|her|their)\\s+(?:own\\s+|current\\s+|daily\\s+)?(?:${NOUN}|pills|vitamins|supplements|list|ones)(?:\\s+list)?\\W*$`,
+  `^\\W*(?:(his|her|their)\\s+(?:own\\s+|current\\s+|daily\\s+)?(?:${NOUN}|pills|vitamins|supplements|list|ones)(?:\\s+list)?|` +
+    `(?:(?:${NOUN}|pills|vitamins|supplements|list|ones)\\s+)?for\\s+(him|her|them)|` +
+    `(?:(?:las?|los|el)\\s+)?(?:(?:${NOUN}|pastillas?|medicinas?|medicamentos?|vitaminas?|suplementos?|listas?)\\s+)?(?:de|para)\\s+([eé]l|ell[ao]s?))\\W*$`,
   "iu",
 );
+/** Whose such a heading says they are, or null. */
+const thirdPerson = (line: string): string | null => {
+  const [, ...said] = THIRD_PERSON.exec(line.normalize("NFC")) ?? [];
+  return said.find((word) => word !== undefined)?.toLowerCase() ?? null;
+};
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
@@ -3095,6 +3102,8 @@ export function medicationPage(
   /** A page's end was passed since the last medicine: the next one opens what follows it. */
   // Set by `ended`, which the checker doesn't follow: so said to be either.
   let afterEnd = false as boolean;
+  /** The medicine before took a heading into its directions: this one stands under it. */
+  let underTaken = false;
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -4362,6 +4371,11 @@ export function medicationPage(
     )
       untie(on, "unread", ...one.entry.map((row) => row.text));
     const doubted = new Set(block.unsureOf);
+    // "Take 1 tablet at bedtime" / "Las pastillas de la tarde:": a line that ends in a colon heads what is under
+    // it. Read into the directions over it, neither those nor how the next medicine is taken is sure.
+    const tookHeading = one.entry.length > 1 && /:\s*$/.test(values.directions ?? "");
+    if (tookHeading || underTaken) doubted.add("directions");
+    underTaken = tookHeading;
     if (oddClause(values.directions ?? "") || saysTwoWays(values.directions ?? "") || bareNumber)
       doubted.add("directions");
     // A name no list can place that holds a listed one ("Warfarin dropped 5 mg") is that medicine with a word
@@ -4624,7 +4638,7 @@ export function medicationPage(
     let whose = null as { of: string; line: string } | null;
     for (const row of rows) {
       const line = row.text.trim();
-      const third = THIRD_PERSON.exec(line)?.[1]?.toLowerCase();
+      const third = thirdPerson(line);
       // "Her pills" reads as a row with no name: it is a heading still.
       const first = !third && firstLines.has(line);
       begun ||= first;

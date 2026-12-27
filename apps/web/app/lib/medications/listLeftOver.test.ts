@@ -712,3 +712,31 @@ describe("an allergy that names no medicine by its own name", () => {
     expect(rows[1]!.source).toContain(allergy);
   });
 });
+
+describe("a heading read into the directions over it", () => {
+  it.each([
+    "At bedtime:",
+    "Por la noche:",
+    "Evening pills:",
+    "Eye drops:",
+    "For the heart:",
+    "Las pastillas:",
+  ])("%j ticks neither that medicine nor the one under it", (heading) => {
+    const rows = read([
+      ...["Losartan 50 mg", "Take 1 tablet by mouth once daily"],
+      ...["Atorvastatin 40 mg", "Take 1 tablet by mouth at bedtime", heading],
+      ...["Citalopram 20 mg", "Take 1 tablet by mouth once a day"],
+      ...["Furosemide 40 mg", "Take 1 tablet by mouth every morning"],
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false, false, true]);
+    expect(rows[1]!.reading.unsure).toContain("directions");
+  });
+
+  it("costs nothing where the directions only go on", () => {
+    const rows = read([
+      ...["Losartan 50 mg", "Take 1 tablet by mouth once daily", "with food"],
+      ...["Citalopram 20 mg", "Take 1 tablet by mouth once a day"],
+    ]);
+    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, true]);
+  });
+});
