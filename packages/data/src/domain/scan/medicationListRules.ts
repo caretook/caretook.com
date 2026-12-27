@@ -4569,10 +4569,7 @@ export function medicationPage(
   });
   // The line without its denials: "Denies codeine allergy" asks about no other opioid.
   const relatives = [...allergic, ...allergens].map(({ said }) => {
-    const line = lessDenied(
-      ALLERGIES.test(said) ? said.replace(/^[^:]*:/, "") : said,
-      (word) => listed(word) || isAllergenWord(word),
-    );
+    const line = lessDenied(said, (word) => listed(word) || isAllergenWord(word));
     return { said, members: new Set([...allergyRelatives(line, namedIn(line))].map(plainSpelling)) };
   });
   // By the kind it is of ("statins"), or as one part of a combination ("acetaminophen" beside

@@ -702,6 +702,24 @@ describe("an allergy to one medicine asks about the others of its kind", () => {
     expect(held(allergy, `${relative} 50 mg`, "Metformin 500 mg")).toEqual([relative]);
   });
 
+  it.each([
+    "Allergic to codeine: rash",
+    "Allergies codeine: rash",
+    "Allergies - codeine: rash",
+    "Allergies: codeine (rash)",
+  ])("%j makes Tramadol wait, before the list and after it", (allergy) => {
+    const list = ["Losartan 50 mg", "Tramadol 50 mg"].map(taken);
+    for (const page of [
+      [allergy, "Medications", ...list],
+      ["Medications", ...list, allergy],
+    ])
+      expect(
+        read(page)
+          .filter(({ doubt }) => doubt)
+          .map(({ reading }) => reading.values.name),
+      ).toEqual(["Tramadol"]);
+  });
+
   // One penicillin asks about the penicillins, not about every beta-lactam; a denial asks about none.
   it.each([
     ["Amoxicillin - hives", "Cephalexin 500 mg"],
