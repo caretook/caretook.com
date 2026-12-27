@@ -726,10 +726,6 @@ describe("a heading in doubt, asked once over its rows", () => {
     doubt: "unsure",
     byField: true,
   });
-  const sure = (name: string, day: string): ScanRow<Dated> => ({
-    reading: { values: { name, day }, unsure: [] },
-    source: `${name} as printed`,
-  });
   const show = async (found: readonly ScanRow<Dated>[]) => {
     const save = vi.fn<(rows: readonly ReviewRow<Dated>[]) => Promise<ReviewSaved>>();
     save.mockResolvedValue({ ok: true });
@@ -842,31 +838,6 @@ describe("a heading in doubt, asked once over its rows", () => {
     await expect.poll(pressed).toEqual(["2026-04-03"]);
     expect(ticks()).toEqual(["ticked", "unticked"]);
     expect(heads()[1]).toEqual(["05/06*read, but not sure", "open"]);
-  });
-
-  test("a day that may be another report's stands over its rows with the mark, and Tick all takes the rows with nothing else against them", async () => {
-    const save = await show([
-      sure("Alpha", "2026-03-09"),
-      dated("Hotel", "2026-03-04"),
-      dated("India", "2026-03-04"),
-      dated("Juliett", "2026-03-04", undefined, true),
-    ]);
-    await expect.poll(heads).toEqual([["On 2026-03-04read, but not sure", "open"]]);
-    // Nothing is asked: there is one way to read it. The rows carry no date and no mark for it.
-    expect(document.querySelector("[data-scan-ask-group]")).toBeNull();
-    expect(document.querySelector("[data-scan-tag]")).toBeNull();
-    expect(ticks()).toEqual(["ticked", "unticked", "unticked", "unticked"]);
-    // The heading once, and the row with a doubt of its own.
-    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("2");
-    await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector('[data-scan-tick-all="on"]'))),
-    );
-    await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "unticked"]);
-    expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
-    await userEvent.click(page.elementLocator(await found(saveButton)));
-    await expect
-      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
-      .toEqual(["Alpha", "Hotel", "India"]);
   });
 });
 

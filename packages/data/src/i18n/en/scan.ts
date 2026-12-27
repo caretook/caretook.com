@@ -268,7 +268,13 @@ export const scan = defineNamespace("scan", {
     clearly_other: "{{count}} read clearly",
     showAll: "Show all",
     showLess: "Show less",
+    // The last section of a page's check, closed: lines seen that ask nothing, each added with a tap.
+    othersShort: "{{count}} other",
+    others_one: "{{count}} other line, left out",
+    others_other: "{{count}} other lines, left out",
     cut: "Cut from your photo",
+    // The same under a piece that opens the whole photo at its line.
+    cutTap: "From your photo. Tap to see it whole.",
     quoted: "“{{text}}”",
     other: "Other",
     // Under a name to tap that isn't the one printed, only one like it.
@@ -471,6 +477,11 @@ export const scan = defineNamespace("scan", {
     leaveOut: "You can leave this out.",
     // A date whose day and month could be either way round, asked once over its results.
     askDay: "Read as “{{value}}”. Which day is it?",
+    // A date nobody proved is the day of taking, asked once for every result that has it.
+    askDayAll_one: "Collected {{day}}: is that right?",
+    askDayAll_other: "Collected {{day}}: right for all {{count}}?",
+    dayYes: "Yes",
+    dayOther: "Another day",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
     here_one: "{{count}} is already here",

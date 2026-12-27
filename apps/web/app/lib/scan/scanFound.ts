@@ -46,9 +46,10 @@ export const pagesSaid = ({ read, pages, unread }: PagesRead, t: TFunction<"scan
 /**
  * A photo as it was read, for the check to cut its rows out of (`cutRows`): at most 2,000 px, upright, with the
  * lines it gave, placed in its own pixels and not turned level. In memory only, and dropped when the check is done:
- * never stored, sent, logged or attached.
+ * never stored, sent, logged or attached. `original`: the same photo as it was taken, larger: what is cut and shown
+ * for a person to read.
  */
-export type ScanPicture = { photo: Blob; lines: readonly ScanLine[] };
+export type ScanPicture = { photo: Blob; original?: Blob; lines: readonly ScanLine[] };
 
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
