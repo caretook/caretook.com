@@ -545,6 +545,37 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     },
   );
 
+  // The same kinds as a Spanish list says them, on the heading's line and under it (B-4185).
+  const SPANISH = [
+    ["estatinas", "Rosuvastatina 10 mg - 1 tableta al acostarse"],
+    ["inhibidores de la ECA", "Lisinopril 10 mg - 1 tableta diaria"],
+    ["IECA (tos)", "Enalapril 5 mg - 1 tableta diaria"],
+    ["ARA II", "Losartán 50 mg - 1 tableta diaria"],
+    ["antagonistas de los receptores de angiotensina", "Valsartán 80 mg - 1 tableta diaria"],
+    ["penicilinas", "Amoxicilina 500 mg - 1 cápsula tres veces al día"],
+    ["cefalosporinas", "Cefalexina 500 mg - 1 cápsula dos veces al día"],
+    ["sulfamidas", "Sulfametoxazol-trimetoprima 800-160 mg - 1 tableta dos veces al día"],
+    ["macrólidos", "Azitromicina 250 mg - 1 tableta diaria"],
+    ["quinolonas", "Ciprofloxacino 500 mg - 1 tableta dos veces al día"],
+    ["tetraciclinas", "Doxiciclina 100 mg - 1 cápsula dos veces al día"],
+    ["AINEs", "Naproxeno 500 mg - 1 tableta dos veces al día"],
+    ["antiinflamatorios no esteroideos", "Ibuprofeno 400 mg - 1 tableta tres veces al día"],
+    ["opioides", "Tramadol 50 mg - 1 tableta cada 6 horas"],
+    ["macrólidos", "Eritromicina 500 mg - 1 tableta dos veces al día"],
+    ["opioides", "Oxicodona 5 mg - 1 tableta cada 6 horas"],
+    ["sulfonilureas", "Glibenclamida 5 mg - 1 tableta diaria"],
+    ["sulfonilureas", "Glimepirida 2 mg - 1 tableta diaria"],
+  ];
+  it.each(SPANISH)("Alergias, %j: leaves unticked %j", (kind, line) => {
+    const plain = ["Metformina 500 mg - 1 tableta dos veces al día", line];
+    expect(rowsOf(...plain)).toHaveLength(2);
+    for (const under of [[`Alergias: ${kind}`], ["ALERGIAS", kind]])
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({ lines: [...plain, ...under].map((text) => ({ text })), barcodes: [] });
+        expect(["unsure", "stopped"]).toContain(rows[1]!.doubt);
+      }
+  });
+
   it.each(["Allergies: statins", "Allergies: Sulfa", "Allergies: NKDA", "Allergies: latex, peanuts"])(
     "%j keeps the ticks of a list with nothing of that kind",
     (allergy) => {

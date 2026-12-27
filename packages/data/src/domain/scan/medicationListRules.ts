@@ -4164,10 +4164,16 @@ export function medicationPage(
   for (const allergen of [...rowOnly, ...allergens]) {
     const { said } = allergen;
     const named = namedIn(said);
-    const kind = allergyClassMembers(said);
+    // A name no list has is met as printed ("Doxiciclina"), each written plainly.
+    const kind = new Set([...allergyClassMembers(said)].map(plainSpelling));
     for (const row of found) {
-      const parts = key(row.reading.values.name ?? "").split("-");
-      if (!parts.some((part) => named.includes(part) || part.split(" ").some((word) => kind.has(word))))
+      const { name, nameRead } = row.reading.values;
+      const parts = key(name ?? nameRead ?? "").split("-");
+      if (
+        !parts.some(
+          (part) => named.includes(part) || part.split(" ").some((word) => kind.has(plainSpelling(word))),
+        )
+      )
         continue;
       allergen.holds = true;
       if (row.doubt !== "stopped") row.doubt = "unsure";
