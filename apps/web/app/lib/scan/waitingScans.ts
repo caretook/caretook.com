@@ -32,8 +32,13 @@ export type WaitingScan = {
   userId: string;
   /** Pasted or picked, and not read yet. */
   given?: Given;
-  /** What was given is a photo from the scanner, read behind its camera: it may be a device's screen. */
-  shot?: true;
+  /**
+   * What was given is a photo from the scanner, read behind its camera: it may be a device's screen. `taken` with
+   * the camera just now, or `chosen` from the phone's files.
+   */
+  shot?: "taken" | "chosen";
+  /** That photo, kept while its row says nothing came of it: it shows which one. In memory only, gone with the row. */
+  picture?: Blob;
   /** Its words are a saved note's: the note stays as it is, so it is no note to add, and what is found is added. */
   saved?: true;
   /** The medicines a note's words name, asked for from that note's line (its id): read one way only. */
@@ -78,7 +83,7 @@ export function startScan(
   groupId: string,
   userId: string,
   given?: Given,
-  { saved, shot }: { saved?: true; shot?: true } = {},
+  { saved, shot }: { saved?: true; shot?: WaitingScan["shot"] } = {},
 ) {
   const id = next++;
   set([
@@ -163,7 +168,11 @@ export const scansNow = () => scans;
 
 /** A file that gave no words. */
 export const refuseScan = (id: number, refused: StillRefusal) =>
-  change(id, ({ given: _, ...one }) => ({ ...one, refused }));
+  change(id, ({ given, ...one }) => ({
+    ...one,
+    refused,
+    ...(one.shot && given && "file" in given && { picture: given.file }),
+  }));
 
 /** Shown another way, with that way's reading when it was only now read so. The line as it is then. */
 export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>) => {

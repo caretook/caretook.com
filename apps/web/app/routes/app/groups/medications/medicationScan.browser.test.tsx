@@ -159,7 +159,14 @@ describe("one scan after another, where the frame offers Jot", () => {
     files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
     const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
     input.files = files.files;
+    let go = () => {};
+    capture.readWait = new Promise<void>((done) => (go = done));
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    // Here the page is read first, and the wait shows the photo as Jot's list does.
+    await found(() =>
+      document.querySelector("[data-scan-screen] [role=status] [data-display-photo=reading]"),
+    );
+    go();
     await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
     expect(document.querySelector("[data-scan-taken]")).toBeNull();
     await expect.poll(() => [capture.running, capture.held]).toEqual([true, false]);

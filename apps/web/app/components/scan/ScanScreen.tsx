@@ -18,7 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
-import { ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
+import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -80,7 +80,7 @@ export type ScanAnother<Kind extends string> = {
    * The place reads photos itself, behind the camera (Jot's list): each is a row there as it is taken, and the
    * camera runs on (B-4041). With none, a photo is read on this screen first.
    */
-  onPhoto?: (picture: Blob) => void;
+  onPhoto?: (picture: Blob, taken: boolean) => void;
   /** Opens the place's own list of them. */
   onAll: () => void;
   /** Under a page just read from a photo: the place's control for a wrong kind ("Read as"). */
@@ -207,6 +207,8 @@ function Screen<Kind extends string>({
   const [pasting, setPasting] = useState(!canCapture);
   /** What was last handed to the readers: the hint under "nothing found" fits it. */
   const [given, setGiven] = useState<ScanGiven>("photo");
+  /** The picture last given, which the wait for its words shows. */
+  const [inHand, setInHand] = useState<Blob | null>(null);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const scan = useScan({
@@ -234,18 +236,19 @@ function Screen<Kind extends string>({
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
-  const take = (one: Blob, live = false) => {
+  const take = (one: Blob, how: { live?: boolean; taken?: boolean } = {}) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
-    setGiven(givenAs({ file: one }));
-    void readFile(one, live);
+    setGiven(how.taken ? "shot" : givenAs({ file: one }));
+    setInHand(one.type.startsWith("image/") ? one : null);
+    void readFile(one, how);
   };
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
     input.value = "";
     if (!one) return;
-    take(one);
+    take(one, { taken: input === photo.current });
   };
   /**
    * Take a photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
@@ -297,7 +300,7 @@ function Screen<Kind extends string>({
       noStill.current = true;
       return photo.current?.click();
     }
-    take(still.picture, true);
+    take(still.picture, { live: true, taken: true });
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
@@ -320,7 +323,15 @@ function Screen<Kind extends string>({
       ))}
     </ul>
   );
-  const status = <ScanStatus note={note} words={words} given={given} />;
+  // A picture on its way to words shows as it does in Jot's list: itself, the spinner, "Reading…" (B-4041).
+  const status =
+    inHand && busy ? (
+      <div role="status" className="border-base-300 rounded-box border">
+        <ScanRow lead={<FileLead file={inHand} reading />} name={t("jot.reading")} />
+      </div>
+    ) : (
+      <ScanStatus note={note} words={words} given={given} />
+    );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
@@ -673,6 +684,7 @@ function Screen<Kind extends string>({
             // scanner's, not this step.
             if (another) setPasting(false);
             setGiven("pasted");
+            setInHand(null);
             void scan.readPasted(text);
           }}
           onFile={(one) => take(one)}
@@ -1128,8 +1140,8 @@ function ScanBand({
   );
 }
 
-/** What the readers were given: a photo (any picture), a file with its own words (a PDF), or pasted text. */
-export type ScanGiven = "photo" | "file" | "pasted";
+/** What the readers were given: a photo just taken (`shot`) or any other picture, a file with its own words (a PDF), or pasted text. */
+export type ScanGiven = "shot" | "photo" | "file" | "pasted";
 export const givenAs = (given: { text: string } | { file: Blob } | null | undefined): ScanGiven =>
   !given ? "photo" : "text" in given ? "pasted" : given.file.type.startsWith("image/") ? "photo" : "file";
 
@@ -1164,8 +1176,14 @@ export function ScanStatus({
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
   if (note.kind === "tooLong") return <Message tone="error">{t("paste.tooLong")}</Message>;
-  const hint = given === "photo" ? ` ${t("photoHint")}` : given === "pasted" ? ` ${t("paste.hint")}` : "";
+  const hint =
+    given === "photo" || given === "shot"
+      ? ` ${t("photoHint")}`
+      : given === "pasted"
+        ? ` ${t("paste.hint")}`
+        : "";
   if (note.kind === "unreadable") return <Message tone="error">{t("unreadable")}</Message>;
+  if (note.kind === "noWords" && given === "shot") return <Message tone="error">{t("noWordsPhoto")}</Message>;
   if (note.kind === "noWords")
     return (
       <Message tone="error">

@@ -49,12 +49,23 @@ export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (
   <IconChip icon={ICONS[as].icon} accent={ICONS[as].accent} size={size} />
 );
 
-/** What stands at a line's start: its kind's icon, or a scanner's photo while it is read. */
-export const lineLead = (line: WaitingScan) =>
-  line.shot && line.given && "file" in line.given ? <FileLead file={line.given.file} /> : lineIcon(line.as);
+/**
+ * What stands at a line's start: its kind's icon; or a scanner's photo while it is read, and when nothing came of
+ * it, for that shows which one (it has no kind).
+ */
+export const lineLead = (line: WaitingScan) => {
+  const photo = line.picture ?? (line.shot && line.given && "file" in line.given ? line.given.file : null);
+  return photo ? <FileLead file={photo} reading={!line.refused} /> : lineIcon(line.as);
+};
 /** What a file or a photo nothing came of says. */
 export const lineFailed = (line: WaitingScan) =>
-  line.refused && <ScanStatus note={line.refused} words={{ nothing: "" }} given={givenAs(line.given)} />;
+  line.refused && (
+    <ScanStatus
+      note={line.refused}
+      words={{ nothing: "" }}
+      given={line.shot === "taken" ? "shot" : givenAs(line.given)}
+    />
+  );
 
 const holds = (reading: ScanMatch) =>
   reading.rows === "many" ? reading.found.length > 0 : readAnything(reading.draft as ScannedMedication);
@@ -276,7 +287,7 @@ export function QuickEntryLine({
       aria-labelledby={id}
     >
       {line.refused ? (
-        <ScanRowFailed id={id} lead={lineIcon(line.as)} remove={remove}>
+        <ScanRowFailed id={id} lead={lineLead(line)} remove={remove}>
           {lineFailed(line)}
         </ScanRowFailed>
       ) : (

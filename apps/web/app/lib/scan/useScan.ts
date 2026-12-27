@@ -147,7 +147,8 @@ export function useScan<Kind extends string>({
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onAnother?: (found: ScanFound<Kind>) => void;
-  takesPhoto?: (picture: Blob) => void;
+  /** `taken`: with the camera just now, not chosen from the phone's files. */
+  takesPhoto?: (picture: Blob, taken: boolean) => void;
   /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
 }) {
@@ -586,8 +587,14 @@ export function useScan<Kind extends string>({
     park({ ...text, pages: 1, pagesRead: 1 });
   };
 
-  /** `live`: the picture is the running camera's own still, so the words in view are this picture's. */
-  const readFile = async (picked: Blob, live = false) => {
+  /**
+   * `live`: the picture is the running camera's own still, so the words in view are this picture's. `taken`: it was
+   * taken just now, by that camera or the phone's own.
+   */
+  const readFile = async (
+    picked: Blob,
+    { live = false, taken = false }: { live?: boolean; taken?: boolean } = {},
+  ) => {
     // A device by the person's own say: its picture is not read for words at all.
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
@@ -598,7 +605,7 @@ export function useScan<Kind extends string>({
     // Got at once, and read behind the camera, which runs on. A label in hand is read on here: the photo is its.
     if (takesPhoto && followed && kind?.is !== "label" && picked.type.startsWith("image/")) {
       runOn();
-      return takesPhoto(picked);
+      return takesPhoto(picked, taken);
     }
     forget();
     setStopped(null);

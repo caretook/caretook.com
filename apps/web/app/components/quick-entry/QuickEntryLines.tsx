@@ -499,7 +499,12 @@ function Lines({
     void check(line, on);
   };
   const goOn = useEffectEvent(() => {
-    if (awaited) go(awaited);
+    if (!awaited) return;
+    // Never over something the person has opened since, or is typing: the row waits then as any other.
+    const at = document.activeElement;
+    const typing = (at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && !!at.value;
+    if (checking || door.checking || camera || typing) return setAwaited(null);
+    go(awaited);
   });
   const waitsFor = awaited?.steps[awaited.at];
   const isRead = waitsFor !== undefined && !lines.some((one) => one.id === waitsFor && stillRead(one));
@@ -672,9 +677,9 @@ function Lines({
               />
             ),
             // A photo is a row at once and read here, behind the camera: the next can be taken (B-4041).
-            onPhoto: (picture) => {
+            onPhoto: (picture, taken) => {
               setAwaited(null);
-              startScan(group.id, userId, { file: picture }, { shot: true });
+              startScan(group.id, userId, { file: picture }, { shot: taken ? "taken" : "chosen" });
             },
             onDone: (found) => {
               // The next one's line first: the camera's screen never finds itself without one.

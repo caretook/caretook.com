@@ -915,6 +915,23 @@ describe("one scan after another", () => {
       await expect.poll(lines).toEqual(["medicationList", "medicationList"]);
     });
 
+    test("read after Done, its check never opens over what the person opened since", async () => {
+      const go = hold();
+      await start(TABLE.lines);
+      await pick();
+      await expect.poll(rows).toEqual(["reading"]);
+      await userEvent.click(inScan("Done"));
+      await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+      // The wait shows the photo itself in Jot's list, not an empty screen.
+      await expect.poll(lines).toEqual(["reading"]);
+      expect(document.querySelector("[data-quick-lines] [data-display-photo=reading]")).not.toBeNull();
+      await userEvent.fill(box(), "walked to the park");
+      go();
+      await expect.poll(lines).toEqual(["medicationList"]);
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      expect(review()).toBeNull();
+    });
+
     test("its x takes it out before it is read, with Undo", async () => {
       const go = hold();
       await start(TABLE.lines);
@@ -932,7 +949,9 @@ describe("one scan after another", () => {
       await start([]);
       await pick();
       const row = await found(() => document.querySelector("[data-scan-screen] [data-scan-item-failed]"));
-      expect(row.querySelector("[role=alert]")).not.toBeNull();
+      // Its picture stays, with no spinner: with several taken it shows which one.
+      expect(row.querySelector("[data-display-photo=read] img")).not.toBeNull();
+      expect(row.querySelector("[role=alert]")?.textContent).toContain("that photo");
       expect([capture.running, capture.held]).toEqual([true, false]);
       await expect.element(inScan("Take a photo")).toBeEnabled();
     });

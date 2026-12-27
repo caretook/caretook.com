@@ -184,13 +184,13 @@ export const PhotoLead = ({
   </span>
 );
 
-/** The same lead for a photo still in hand as a file (a page's, while Jot's list reads it): drawn while it stands. */
-export function FileLead({ file }: { file: Blob }) {
+/** The same lead for a photo in hand as a file (a page's), drawn while it stands. */
+export function FileLead({ file, reading }: { file: Blob; reading?: boolean }) {
   const img = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const url = URL.createObjectURL(file);
     if (img.current) img.current.src = url;
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  return <PhotoLead img={img} reading />;
+  return <PhotoLead img={img} reading={reading} />;
 }

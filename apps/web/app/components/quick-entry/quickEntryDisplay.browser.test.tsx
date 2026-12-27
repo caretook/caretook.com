@@ -240,7 +240,8 @@ test("a phone that reads no device: a photo with no words is said to have none, 
   await photoOf();
   await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
   expect(phone.reads).toHaveLength(0);
-  expect(document.querySelector("[data-display-photo]")).toBeNull();
+  // The photo's row says why, and is no device's.
+  expect(document.querySelector("[data-quick-device]")).toBeNull();
 });
 
 test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
