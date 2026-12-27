@@ -1408,7 +1408,12 @@ describe("a line that gave no row and looks like a medicine", () => {
       asRead(typed("Atorvastatin 20 mg tablet", "Take 1 tablet at bedtime", line)).map(
         ({ values, doubt }) => [values.directions, values.strength, doubt],
       );
-    for (const line of ["the little white one 25 mg", "The blue pill 25 mg"])
+    for (const line of [
+      "the little white one 25 mg",
+      "The blue pill 25 mg",
+      "small white 25 mg",
+      "la pastilla blanca 25 mg",
+    ])
       expect(under(line), line).toEqual([
         ["take 1 tablet at bedtime", "20 mg", "unsure"],
         [undefined, "25 mg", "missed"],

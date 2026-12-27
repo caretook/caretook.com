@@ -1219,16 +1219,20 @@ const nameShaped = (text: string) => {
     ? name
     : null;
 };
+/** How a medicine looks, which a line may tell it by with no word for what it is: "small white 25 mg". */
+const LOOKS =
+  /(?<![\p{L}])(?:white|yellow|orange|pink|red|blue|green|purple|brown|gr[ae]y|beige|round|oval|oblong|little|small|big|blanc[oa]s?|amarill[oa]s?|naranjas?|anaranjad[oa]s?|rosad[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|morad[oa]s?|caf[eé]s?|gris(?:es)?|redond[oa]s?|ovalad[oa]s?|peque[ñn][oa]s?|chiquit[oa]s?|grandes?)(?![\p{L}])/iu;
+/** The words for the thing itself, which there say nothing of how much is taken. */
+const THING =
+  /(?<![\p{L}])(?:one|pill|tablet|tab|capsule|cap|pastilla|tableta|p[ií]ldora|c[aá]psula|comprimido)s?(?![\p{L}])/giu;
 /**
- * Whether a line gives a strength to a medicine it only points at ("the little white one 25 mg"): it is of
- * another medicine than the one it stands under, and no part of how that is taken.
+ * Whether a line gives a strength to a medicine it only points at ("the little white one 25 mg") or tells by its
+ * looks ("small white 25 mg"): it is of another medicine than the one it stands under, and no part of how that is
+ * taken.
  */
 const strengthOfAnother = (line: string, at: number) => {
   const head = line.slice(0, at);
-  return (
-    POINTS.test(head) &&
-    !holdsHow(head.replace(/(?<![\p{L}])(?:one|pill|tablet|capsule)s?(?![\p{L}])/giu, " "))
-  );
+  return (POINTS.test(head) || LOOKS.test(head)) && !holdsHow(head.replace(THING, " "));
 };
 
 /**
