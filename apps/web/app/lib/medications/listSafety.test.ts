@@ -1116,6 +1116,39 @@ describe("a hold that a later pass must not lose", () => {
         expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
       },
     );
+
+    // An allergy the medicine lists know stands as an entry with the lines under it: each of them is looked at.
+    describe("a listed medicine under the next page's allergies", () => {
+      const read = (...next: string[]) =>
+        target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+            ...["Allergies", ...next, "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+
+      it.each([
+        [["Amoxicillin", "For 7 days"]],
+        [["Amoxicillin", "14 days"]],
+        [["Amoxicillin", "Twice daily"]],
+        [["Amoxicillin", "Throw away"]],
+        [["Amoxicillin", "Hives", "For 7 days"]],
+      ])("holds the first page for a line that may go on from a medicine: %j", (next) => {
+        const rows = read(...next);
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(next.at(-1));
+      });
+
+      it.each([[["Amoxicillin"]], [["Amoxicillin", "Hives"]], [["Amoxicillin", "Penicillin", "Sulfa"]]])(
+        "leaves the first page ticked for the allergies alone: %j",
+        (next) => {
+          expect(read(...next).map((row) => [row.reading.values.name, row.doubt])).toEqual(
+            ["Metformin", "Prednisone", "Atorvastatin"].map((name) => [name, undefined]),
+          );
+        },
+      );
+    });
   });
 
   it("ticks a list that only goes on over a page's foot", () => {

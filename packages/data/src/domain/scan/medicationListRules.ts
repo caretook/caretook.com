@@ -3609,14 +3609,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         stands = { page: stands.page, cut: true, ...(stands.parted && { parted: true }) };
       // Under that part's own name it is the part's, as a line there is: but where the medicine's directions
       // end on no word directions end on, or the line may go on from them (a small letter, a number, how one
-      // is taken, a word on the medicines).
+      // is taken, a word on the medicines). Every line of it is looked at: "For 7 days" may stand under an allergy.
       const parts =
         stands.parted &&
         endsWhole(found.at(-1)?.reading.values.directions ?? "") &&
-        !goesOn(one.entry[0]?.text ?? "") &&
-        !/^\W*\d/.test(one.entry[0]?.text ?? "") &&
-        !saysHow(one.entry[0]?.text ?? "") &&
-        !saysOver(one.entry[0]?.text ?? "");
+        !one.entry.some(({ text }) => goesOn(text) || /^\W*\d/.test(text) || saysHow(text) || saysOver(text));
       if (stands.cut && !parts) {
         untie(before, "unread", ...one.entry.map((row) => row.text));
         firm.add(before);
