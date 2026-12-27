@@ -1243,8 +1243,8 @@ export type ListedPage = {
   unread: string[];
   /** The lines under the allergies' heading that name a medicine or a kind of one. */
   allergens: Allergen[];
-  /** Every printed row in reading order, and whether a medicine's row opens with it. */
-  printed: { text: string; opens: boolean }[];
+  /** Every printed row in reading order: the first line of the medicine it was read as part of, and whether it is it. */
+  printed: { text: string; of: string | null; opens: boolean }[];
 };
 /** `holds`: a row of the page is of it, and waits with the line shown. */
 type Allergen = { page: number; said: string; holds?: true };
@@ -1398,20 +1398,25 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // Only one that opens with its medicine's name after whole directions is surely none ("Ibuprofen for headaches",
   // "also gabapentin").
   const cutFrom = new Map<number, string[]>();
-  // The medicine over it is the last one that opened before it, by its place on the page: a line of directions may
-  // be printed under several. Two rows that open with the same words can't be told apart, so both wait; so does
-  // every row where none is found that opens so.
-  let over: string | null = null;
-  for (const { text: line, opens } of offered.size ? first.printed : []) {
+  // Whose it is goes by its place on the page: a line of directions may be printed under several medicines. It is
+  // the one whose lines it was read among, the one the line before it is of (a table's cell may start over its
+  // medicine's name) or the last one that opened: all of them wait. So do two rows that open with the same words,
+  // and every row where none is found that opens so.
+  let last: string | null = null;
+  let before: string | null = null;
+  for (const { text: line, of, opens } of offered.size ? first.printed : []) {
     if (!offered.has(line)) {
-      if (opens) over = line;
+      if (opens) last = line;
+      before = of ?? before;
       continue;
     }
-    if (over === null) continue;
-    const opening = over;
+    const openings = new Set([of, before, last].filter((one) => one !== null));
+    if (!openings.size) continue;
     const named = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
     const all = [...page.rows.keys()];
-    const those = all.filter((at) => page.rows[at]!.source.split("\n").some((one) => one.trim() === opening));
+    const those = all.filter((at) =>
+      page.rows[at]!.source.split("\n").some((one) => openings.has(one.trim())),
+    );
     for (const at of those.length ? those : all) {
       if (named && endsWhole(page.rows[at]!.reading.values.directions ?? "")) continue;
       cutFrom.set(at, [...new Set([...(cutFrom.get(at) ?? []), line])]);
@@ -2746,8 +2751,8 @@ export function medicationPage(
   /** A page's end was passed since the last medicine: the next one opens what follows it. */
   // Set by `ended`, which the checker doesn't follow: so said to be either.
   let afterEnd = false as boolean;
-  /** The printed rows that open one of `found`. */
-  const openings = new Set<PageRow>();
+  /** The printed rows of each of `found`, with the one it opens with. */
+  const openingOf = new Map<PageRow, PageRow>();
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -4012,7 +4017,7 @@ export function medicationPage(
       untie(on, "unread", ...one.entry.map((line) => line.text));
     }
     rowOver = row;
-    openings.add(one.entry[0]!);
+    for (const line of one.entry) openingOf.set(line, one.entry[0]!);
     found.push(row);
   }
   for (const page of paired) if (unpaired.has(page)) untie(page, "order");
@@ -4625,6 +4630,10 @@ export function medicationPage(
     ),
     unread,
     allergens,
-    printed: rows.map((row) => ({ text: row.text.trim(), opens: openings.has(row) })),
+    printed: rows.map((row) => ({
+      text: row.text.trim(),
+      of: openingOf.get(row)?.text.trim() ?? null,
+      opens: openingOf.get(row) === row,
+    })),
   };
 }

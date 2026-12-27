@@ -567,6 +567,32 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
           ).toBeTruthy();
       });
 
+      it.each([
+        ["under the directions", ["Take 1 tablet by mouth twice daily", end]],
+        ["over the directions", [end, "Take 1 tablet by mouth twice daily"]],
+      ])("in a table's cell that starts over its medicine's name, %s, holds that one", (_, cell) => {
+        const page: [string, number, number][] = [
+          [HEADS[0]!, 0.05, 0.1],
+          [DAILY, 0.4, 0.1],
+          [cell[0]!, 0.4, 0.18],
+          [cell[1]!, 0.4, 0.205],
+          [HEADS[1]!, 0.05, 0.23],
+          [HEADS[2]!, 0.05, 0.33],
+          [DAILY, 0.4, 0.33],
+        ];
+        const lines = page.map(([text, x, y]) => ({
+          text,
+          box: { x, y, width: text.length * 0.009, height: 0.018 },
+        }));
+        for (const reader of [target, asking]) {
+          const row = reader
+            .readRows({ lines, barcodes: [] })
+            .find(({ reading }) => reading.values.name === NAMES[1])!;
+          expect(row.doubt).toBeTruthy();
+          expect(row.why?.kind).not.toBe("ask");
+        }
+      });
+
       it.each([0, 1])("of one medicine printed twice, after number %i, ticks neither", (cut) => {
         const page = [HEADS[0]!, HEADS[0]!].flatMap((head, at) => [
           head,
