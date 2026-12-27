@@ -3,6 +3,7 @@ import type { GroupSetup } from "@caretook/data/schema";
 
 import { isOwnerRole } from "@caretook/data/permissions";
 import { GROUP_SETUP_STEPS } from "./groupSetupSteps";
+import { STANDALONE_QUERY } from "./installWatch";
 import { inSetupWindow } from "./setupWindow";
 
 export {
@@ -73,8 +74,14 @@ export const firstUnfinishedStep = (facts: GroupSetupFacts): GroupSetupStep | nu
 export const setupOpened = (groupSetup: GroupSetup | undefined, groupId: string) =>
   groupSetup?.[groupId]?.opened === true;
 
-/** Whether this is the installed app (the native build), which has a first open of its own. */
-export const inInstalledApp = () => import.meta.env.BUILD_TARGET === "native";
+/**
+ * Whether this is the installed app, which has a first open of its own: the native build, or the website opened
+ * from the home screen (`navigator.standalone` is Safari's own word for it). Both share the one record.
+ */
+export const inInstalledApp = () =>
+  import.meta.env.BUILD_TARGET === "native" ||
+  window.matchMedia(STANDALONE_QUERY).matches ||
+  (navigator as { standalone?: boolean }).standalone === true;
 
 /**
  * Whether the setup pages have had their first open here: any open, for the
