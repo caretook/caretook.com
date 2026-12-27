@@ -249,6 +249,9 @@ describe("a cuff's screen that shows more than one reading", () => {
       "12/26 135/85\n72",
     ])
       expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
+    // One number alone is never a sure top: it may as well be the pulse.
+    for (const text of ["72", "136/8?\n74", "cut off: 32/86\n71", "141/9 cut off\n85"])
+      expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
     // A pulse left unread leaves nothing over: the two pressures stay sure.
     expect(nameDisplay("cuff", ["120\n80\n?", "120\n80\n?"])).toEqual({
       values: { systolic: 120, diastolic: 80 },

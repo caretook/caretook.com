@@ -235,7 +235,8 @@ function namePair(text: string): Named | null {
  * kept cuffs (2026-12-26, 37) it marks both that were sure and wrong, and three whole ones that were right.
  */
 const isAccounted = (answer: string, values: Values) => {
-  if (pairsIn(answer).length) return false;
+  // A top with no bottom may be any number that stood alone: the pulse, as likely as the top.
+  if (pairsIn(answer).length || values.diastolic === undefined) return false;
   const left = answer
     .split(/\n+/)
     .filter((line) => !MEMORY.test(line))
