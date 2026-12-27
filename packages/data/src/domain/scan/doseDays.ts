@@ -56,32 +56,17 @@ const DAILY_COUNTED = new RegExp(`(?<![\\p{L}\\d])${HOW_MANY}(?:${BY_DAY}|${EVER
 const ON_DAY = `(?:(?:every|each|other|on|cada|el|los) )*(?:${DAY})(?!\\p{L})`;
 /** "In each eye", "with each meal": where it goes, or what with. */
 const EACH_OF = "(?:meals?|comidas?|dose|eyes?|nostrils?|ears?|sides?|ojos?|oidos?|fosas?)";
-/** "Twice daily", "every 12 hours": how often within a day, whichever days those are. "Daily" is every one. */
-const WITHIN_DAY = new RegExp(
-  `(?<![\\p{L}\\d]|\\d ?(?:-|–|/|to|or|a|o|and|y) ?)(?:(?:twice|(?:[2-9]|1\\d)(?: ?(?:x|times|veces))?) (?:daily|(?:a|per|each|al|por) (?:day|dia))|bid|tid|qid|(?:every|cada|q) ?(?:[2-9]|1[0-2]) ?(?:h|hrs?|hours|horas))(?![\\p{L}\\d])`,
-  "gu",
-);
-/** How many times a day one of those is. */
-const timesADay = (rate: string) => {
-  const number = Number(
-    /\d+/.exec(rate)?.[0] ?? { twice: 2, bid: 2, tid: 3, qid: 4 }[/^\p{L}+/u.exec(rate)![0]],
-  );
-  return /^(?:every|cada|q ?\d)/.test(rate) ? 24 / number : number;
-};
 /** A course of weeks or months is how long, and no count of a week's days. */
 const LONG_COURSE =
   /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(?:\d+|the next \d+) ?(?:weeks?|months?|semanas?|mes(?:es)?)(?!\p{L})/gu;
 /** Words of weeks, months, a limit or an order left beside the days: "weekends Tuesday", "Monday, first week of the month". */
 const OTHER_TIME =
-  /(?<!\p{L})(?:weeks?|wks|weekends?|weekdays?|semanas?|months?|mes(?:es)?|years?|anos?|(?:a|per|al|por) (?:day|night|morning|evening|dia|noche)|max(?:imum)?|maximo|up to|hasta|at (?:most|least)|(?:more|less|fewer) than|mas de|menos de|repeat|repetir|first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|altern\p{L}+|none|then|luego|despues|unless|a menos que|skip|omit[ae]?r?|other than|apart from|but|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|primer[oa]?s?|ultim[oa]s?|couple|few|several|some|most|algun[oa]s?|vari[oa]s)(?!\p{L})/u;
+  /(?<!\p{L})(?:day|dia|both|ambos|[ap]\.?c|weeks?|wks|weekends?|weekdays?|semanas?|months?|mes(?:es)?|years?|anos?|(?:a|per|al|por) (?:day|night|morning|evening|dia|noche)|max(?:imum)?|maximo|up to|hasta|at (?:most|least)|(?:more|less|fewer) than|mas de|menos de|repeat|repetir|first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|altern\p{L}+|none|then|luego|despues|unless|a menos que|skip|omit[ae]?r?|other than|apart from|but|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|primer[oa]?s?|ultim[oa]s?|couple|few|several|some|most|algun[oa]s?|vari[oa]s)(?!\p{L})/u;
 /** A word that turns the days away or ends at one: "not on Monday", "skip Sundays", "until Monday". "Do not crush" does not. */
 const NOT_ON = new RegExp(
   `(?<!\\p{L})(?:not|no|never|without|skip|omit|avoid|hold|off|stop|until|till|before|after|start\\p{L}*|begin\\p{L}*|sin|nunca|menos|hasta|desde|antes de|despues de|empe[zc]\\p{L}*|omit[ae]r?)[ ,:;]+(?:(?:on|every|each|any|el|los|cada|taken?|tomar) )*${alone(DAY)}`,
   "u",
 );
-/** A part of the day or an hour of the clock, each a dose's own. */
-const PART_OF_DAY =
-  /(?<!\p{L})(?:mornings?|noon|midday|afternoons?|evenings?|bedtime|nights?|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche|acostarse|desayuno|almuerzo|cena|(?:\d{1,2}(?::\d\d)? ?)?(?:am|pm))(?!\p{L})/gu;
 /** A start or an end, no list of days: "from Monday", "through Friday" with no day before it. */
 const TILL_DAY = new RegExp(`(?<!\\p{L})(?:from|through|thru|by) ${alone(DAY)}`, "u");
 /** A course: "for 5 days". */
@@ -95,7 +80,7 @@ const EXCEPT = /(?<!\p{L})(?:except|excepto|salvo)(?!\p{L})/u;
  */
 export function fightsWeekdays(directions: string): boolean {
   // "Two (2) times a week": the count said again. "3x/week", "every seven days", "q7d", as they are said in full.
-  let said = foldSearchText(directions)
+  const said = foldSearchText(directions)
     .replace(AGAIN, "")
     .replace(NUMBER_WORDS, (word) => String(COUNTED[word]))
     .replace(/[()]/g, " ")
@@ -114,31 +99,20 @@ export function fightsWeekdays(directions: string): boolean {
   // "Avoid the sun" and "after she sat up" name no day.
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
-  // "Twice daily and three times daily": which? "Twice daily, every 12 hours" is one rate said again. Nor may "once
-  // on" stand beside one, or other parts of the day than it has doses ("twice daily at bedtime").
-  const rates = new Set((said.match(WITHIN_DAY) ?? []).map(timesADay));
-  if (rates.size > 1) return true;
-  if (rates.size) {
-    const parts = new Set(said.match(PART_OF_DAY) ?? []).size;
-    if (/(?<!\p{L})(?:once|twice|(?:1|una) ?(?:x|time|vez))(?!\p{L})/u.test(said.replace(WITHIN_DAY, " ")))
-      return true;
-    if (parts > 0 && !rates.has(parts)) return true;
-  }
-  // "Twice a day except Sunday" is every day but one.
-  if (EXCEPT.test(said)) said = said.replace(WITHIN_DAY, " daily ");
-  said = said.replace(WITHIN_DAY, " ");
+  // Two parts of the day are two doses, and beside named days any more than one a day asks ("twice daily", "BID").
+  if (TIMES.filter((time) => time.test(said)).length > 1) return true;
   const daily = DAILY.test(said);
   const week = WEEKLY.exec(said);
   const count = week && (week[1] === undefined ? 1 : (COUNTED[week[1]] ?? Number(week[1])));
-  // A course is proved where it is as many days as are named ("for 3 days Monday, Wednesday and Friday"), or two
-  // weeks and more, which is how long and no count of a week's days ("every Monday for up to 90 days").
+  // A course is proved where it is as many days as are named ("for 3 days Monday, Wednesday and Friday"), or a
+  // week and more, which is how long and no count of a week's days ("every Monday for up to 90 days").
   const stretch = STRETCH.exec(said);
   if (!stretch && TILL_DAY.test(said)) return true;
   const run = stretch && named.length === 2 ? ((dayOf(named[1]!) - dayOf(named[0]) + 7) % 7) + 1 : days.size;
   const rest = said
-    .replace(COURSE, (course, long: string) => (Number(long) === run || Number(long) >= 14 ? " " : course))
+    .replace(COURSE, (course, long: string) => (Number(long) === run || Number(long) >= 7 ? " " : course))
     .replace(WEEKLY, " ")
-    .replace(DAILY_COUNTED, " ")
+    .replace(DAILY_COUNTED, (daily, times?: string) => (/^(?:once|1|una?)$/.test(times ?? "1") ? " " : daily))
     .replace(LONG_COURSE, " ");
   if (HOW_OFTEN.test(rest) || OTHER_TIME.test(rest) || NOT_ON.test(rest) || LOOSE_NUMBER.test(rest))
     return true;
@@ -257,11 +231,17 @@ const measured = (text: string): { of: string; much: number } | null => {
   return { of, much: valueOf(count) * size };
 };
 const IN_EACH = /(?<!\p{L})(?:each|per|every|cada) (?:nostril|nare|eye|ear|side|fosa|ojo|oido)/u;
+/** Nothing but numbers, what they are of and where each goes. */
+const ONLY_AMOUNT = new RegExp(
+  `^(?:[^\\p{L}]|(?:${FORMS}|${SIZES}|total|equals?|of|to|or|a|an|in|per|each|every|dose|and|cada|en|de|por|y|o|nostrils?|nares?|eyes?|ears?|sides?|fosas?|ojos?|oidos?|nasal(?:es)?)(?!\\p{L}))*$`,
+  "u",
+);
 /** "1 tablet (20 mg)", "5 mL (1 teaspoon)": said again, and dropped. "1 tablet (2 tablets)" is another dose. */
 const withoutSaidAgain = (text: string) =>
   text.replace(/\(([^()]*)\)/gu, (_, inside: string, at: number) => {
     const before = text.slice(0, at);
-    if (!/\d/.test(inside)) return ` ${inside} `;
+    // Only an amount: "1 tablet (1 tablet twice daily) daily" says more than that again.
+    if (!/\d/.test(inside) || !ONLY_AMOUNT.test(inside)) return ` ${inside} `;
     if (/(?:pain|dolor) ?$/u.test(before) && /^[\d\s/–—-]+$/u.test(inside)) return " ";
     if (/^ ?\d+ ?$/.test(inside))
       return Number(/(\d+) ?$/.exec(before)?.[1]) === Number(inside) ? " " : ` ${inside} `;
