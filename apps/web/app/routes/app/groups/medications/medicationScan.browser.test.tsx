@@ -1,5 +1,6 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
+import type * as DirectionsSay from "~/lib/medications/directionsSay";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
@@ -40,6 +41,17 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
     keys: () => Promise.resolve({ value: [] }),
   },
 }));
+/** The reader of corrected directions, which can be made to fail as a chunk that can't be fetched does. */
+const reader = vi.hoisted(() => ({ gone: false }));
+vi.mock("~/lib/medications/directionsSay", async (original) => {
+  const { directionsSay } = await original<typeof DirectionsSay>();
+  return {
+    directionsSay: (...asked: Parameters<typeof directionsSay>) => {
+      if (reader.gone) throw new Error("no connection");
+      return directionsSay(...asked);
+    },
+  };
+});
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -771,6 +783,22 @@ describe("Scan label", () => {
     await expect.poll(async () => (await saved(device, "Lisinopril")).length).toBe(2);
     const { schedule } = (await saved(device, "Lisinopril")).find((one) => one.rx_number === "6104427")!;
     expect((JSON.parse(String(schedule)) as { slots: unknown[] }).slots).toHaveLength(2);
+  });
+
+  test("the times misread go when the corrected directions can't be read (B-4166)", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    reader.gone = true;
+    onTestFinished(() => {
+      reader.gone = false;
+      said.mockRestore();
+    });
+    await open();
+    await scan(9, label("A"));
+    expect(scheduleIs()).toBe("scheduled");
+    await showFormTab("Details");
+    await userEvent.fill(await found(() => field("directions")), "Take 1 tablet by mouth twice daily");
+    await expect.poll(scheduleIs).toBe("unknown");
+    expect(said).toHaveBeenCalled();
   });
 
   test("a schedule the person set stays when they correct the directions (B-4166)", async () => {

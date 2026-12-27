@@ -52,6 +52,7 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 /** The scan's screen, its rules and its camera: only once it's opened. */
 const MedicationScan = lazy(() => import("./MedicationScan"));
+const directionsUnread = (error: unknown) => console.error("The directions' reader didn't load", error);
 const loadDirectionsSay = () => optionalChunk(() => import("~/lib/medications/directionsSay"));
 
 /** A one-line text field, posting `name`. */
@@ -262,19 +263,22 @@ export function MedicationForm({
   // The schedule a scan put in follows the directions as the person corrects them, until they set it themselves.
   const directionsNow = useRef<string | null>(null);
   useEffect(() => {
-    if (scans) void loadDirectionsSay().catch(() => undefined);
+    if (scans) loadDirectionsSay().catch(directionsUnread);
   }, [scans]);
   const directionsTyped = (directions: string) => {
     if (!fill.schedule || touched.current.schedule) return;
     directionsNow.current = directions;
-    void loadDirectionsSay().then(
-      ({ directionsSay }) => {
+    void loadDirectionsSay()
+      .then(({ directionsSay }) => directionsSay(directions, passes, new Date()))
+      .catch((error: unknown) => {
+        // What the corrected words say can't be told: the misread ones' times don't stand beside them.
+        directionsUnread(error);
+        return null;
+      })
+      .then((says) => {
         if (directionsNow.current !== directions || touched.current.schedule) return;
-        const says = directionsSay(directions, passes, new Date());
         setFill((now) => followDirections(now, says));
-      },
-      () => undefined,
-    );
+      });
   };
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
