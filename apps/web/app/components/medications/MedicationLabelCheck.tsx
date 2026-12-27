@@ -141,6 +141,7 @@ export function MedicationLabelCheck({
           label: key === "prescriber" || key === "pharmacy" ? t(`providers.${key}.title`) : t(`form.${key}`),
           answers,
           from: said("check.from"),
+          ...(!answers.length && { typed: true as const }),
           ...(pictures?.[SCANNED[key]] && { strip: pictures[SCANNED[key]] }),
           ...(printed && { printed }),
           ...(key === "name"

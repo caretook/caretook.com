@@ -26,6 +26,8 @@ export type StripAsk = {
   read?: string;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
+  /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
+  typed?: true;
 };
 
 /** A picture held in memory, as an address while it shows. */
@@ -86,14 +88,17 @@ export function StripQuestion({
   const row = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
-  const [other, setOther] = useState<string | null>(null);
+  const resting = asked.typed ? (asked.read ?? "") : null;
+  const [other, setOther] = useState<string | null>(resting);
+  /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
+  const tapped = useRef(false);
   const typing = other !== null;
   // The button tapped goes as the question folds or opens: the focus goes to what took its place, never nowhere.
   const [was, setWas] = useState(open);
   const moved = useRef(false);
   if (was !== open) {
     setWas(open);
-    setOther(null);
+    setOther(resting);
   }
   useEffect(() => {
     if (!moved.current) return;
@@ -102,7 +107,8 @@ export function StripQuestion({
   }, [open]);
   // The row stays in view over the keys while the person types what it says.
   useEffect(() => {
-    if (!typing) return;
+    if (!typing || !tapped.current) return;
+    tapped.current = false;
     box.current?.focus({ preventScroll: true });
     box.current?.select();
     const show = () => row.current?.scrollIntoView({ block: "start" });
@@ -173,7 +179,7 @@ export function StripQuestion({
           )}
         </div>
       )}
-      {first && <Message tone="warning">{t("review.answerFirst")}</Message>}
+      {first && <Message tone="error">{t("review.answerFirst")}</Message>}
       {typing ? (
         // No form of its own: the check may stand inside one, and forms don't nest.
         <div className="space-y-2">
@@ -198,15 +204,18 @@ export function StripQuestion({
                   // The key is this box's: the review under it stays open.
                   e.preventDefault();
                   e.stopPropagation();
+                  if (asked.typed) return e.currentTarget.blur();
                   setOther(null);
                 }}
               />
             )}
           </Field>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOther(null)}>
-              {t("review.back")}
-            </Button>
+            {!asked.typed && (
+              <Button variant="ghost" onClick={() => setOther(null)}>
+                {t("review.back")}
+              </Button>
+            )}
             <Button
               variant="outlined"
               disabled={cantUse || disabled}
@@ -242,7 +251,10 @@ export function StripQuestion({
               disabled={disabled}
               className="bg-base-100 h-auto min-h-12 py-2"
               data-scan-other=""
-              onClick={() => setOther(asked.read ?? "")}
+              onClick={() => {
+                tapped.current = true;
+                setOther(asked.read ?? "");
+              }}
             >
               {t("review.other")}
             </Button>
