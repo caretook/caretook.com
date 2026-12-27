@@ -35,6 +35,7 @@ export const medicationText = defineNamespace("medicationText", {
     overdueSlot: "{{medication}} · {{time}} dose, overdue",
     alreadyGiven: "The {{time}} dose was already given at {{givenAt}}.",
     most: "{{given}} of {{max}} already given today, the most a day.",
+    mostThatDay: "{{given}} of {{max}} already given that day, the most a day.",
     tooSoon_one: "Given at {{givenAt}}. At least 1 hour between doses.",
     tooSoon_other: "Given at {{givenAt}}. At least {{count}} hours between doses.",
     nextFrom: "Next dose from {{time}}",
