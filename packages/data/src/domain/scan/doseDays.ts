@@ -285,6 +285,12 @@ const TIMES: readonly RegExp[] = [
   /night|bedtime|noche|acostarse|dormir|(?<![\p{L}])q?hs(?!\p{L})/u,
 ];
 
+/** The parts of the day directions say, each by its place among them: none where they say no time. */
+export const dayPartsIn = (directions: string): readonly number[] => {
+  const plain = foldSearchText(directions).replace(CLOCK, partOfDay);
+  return TIMES.flatMap((time, part) => (time.test(plain) ? [part] : []));
+};
+
 /** How many times of the day are said: hours of the clock, each its own, or parts of the day. */
 const timesSaid = (said: string) => {
   const plain = said.replace(/(?<!\p{L})([ap])\. ?m(?!\p{L})\.?/gu, "$1m");

@@ -6,6 +6,7 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { proposedSchedule } from "./directionsSchedule";
+import { dayPartsIn } from "./doseDays";
 import { medicineKey } from "./drugMatch";
 import { guessMedicationType } from "./guessMedicationType";
 import { medicationRows } from "./medicationListRules";
@@ -37,10 +38,26 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
 ];
 
 /**
+ * Whether rows of one medicine are doses of their own: two strengths are stated, or two rows share no time of day.
+ * As a label one of them would be filled as if sure and the other lost; a list asks about both.
+ */
+const saysTwoDoses = (rows: readonly ScanRow<ListedField>[]) => {
+  const values = rows.map(({ reading }) => reading.values);
+  const strengths = values.flatMap(({ strength }) => strength?.toLowerCase().replace(/\s/g, "") ?? []);
+  const times = values
+    .map(({ directions }) => dayPartsIn(directions ?? ""))
+    .filter((parts) => parts.length > 0);
+  return (
+    new Set(strengths).size > 1 ||
+    times.some((one, at) => times.slice(at + 1).some((other) => !one.some((part) => other.includes(part))))
+  );
+};
+
+/**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
  * it. A page that names one medicine alone is its label, or a mention, however often it prints it (B-4486: a
- * bottle's name and strength read twice, a little differently, were two rows): unless it says it is stopped. A
- * line that gave no row (`missed`) proves nothing.
+ * bottle's name and strength read twice, a little differently, were two rows): unless it says it is stopped, or
+ * its rows are two doses. A line that gave no row (`missed`) proves nothing.
  */
 export const weighList = (
   rows: readonly ScanRow<ListedField>[],
@@ -54,7 +71,8 @@ export const weighList = (
   const medicines = new Set(
     rows.flatMap(({ reading: { values } }) => (values.name ? [medicineKey(values.name, genericOf)] : [])),
   );
-  if (proven >= 2 && (medicines.size > 1 || read.some(({ doubt }) => doubt === "stopped"))) return proven;
+  const isList = medicines.size > 1 || read.some(({ doubt }) => doubt === "stopped") || saysTwoDoses(read);
+  if (proven >= 2 && isList) return proven;
   // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add
   // it as taken now.
   const [only] = read;

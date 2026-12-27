@@ -959,7 +959,9 @@ describe("a whole page", () => {
   });
 
   test("a bottle taken for a page part-way goes on by one tap, with what was read and what came since (B-4486)", async () => {
-    const { drafts } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    let weighed = 0;
+    const label = labelReader({ ...TARGET, read: (text) => (weighed++, TARGET.read(text)) });
+    const { drafts } = await open("ios", TARGET, [label, rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show({ lines: [{ text: "Rx# 6104427" }] });
     await expect.poll(named).toBe("label");
@@ -973,6 +975,13 @@ describe("a whole page", () => {
     await expect.element(button("Change")).toHaveFocus();
     expect(button("It's a label").query()).toBeNull();
     await expect.poll(() => ticked().length).toBe(2);
+    // It still looks like a page, read after read: the person's own say holds.
+    for (const row of ["Row three", "Row four"]) {
+      const before = weighed;
+      capture.show({ lines: [...PAGE.lines.slice(0, 2), { text: row }, { text: "QTY: 30" }] });
+      await expect.poll(() => weighed).toBeGreaterThan(before + 4);
+      expect(named()).toBe("label");
+    }
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
   });

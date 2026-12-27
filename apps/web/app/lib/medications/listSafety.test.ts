@@ -937,7 +937,12 @@ describe("which reader a text is for", () => {
   // B-4486: a bottle that prints its name and strength twice was taken for a list part-way through a scan.
   it.each([
     ["alike", "Metformin 500 mg tablet", "Metformin 500 mg tablet"],
-    ["with one strength misread", "Metformin 500 mg tablet", "Metformin 50 mg tab"],
+    ["once without its strength", "Metformin 500 mg tablet", "Metformin", "Take 1 tablet twice daily"],
+    [
+      "with its time of day cut short",
+      "Metformin 500 mg - 1 tablet in the morning and at bedtime",
+      "Metformin 500 mg - 1 tablet at bedtime",
+    ],
     ["as the brand and its generic", "Lasix 40 mg tablet", "Take 1 tablet daily", "Furosemide 40 mg"],
   ])("is no list for one medicine printed twice, %s", (_, ...text) => {
     expect(listed(...text)).toBe(0);
@@ -947,8 +952,29 @@ describe("which reader a text is for", () => {
     ["another medicine", "Metformin 500 mg tablet", "Metformin 500 mg tablet", "Lisinopril 10 mg tablet"],
     // A label has no way to say stopped: the dose that ended would be added as taken now.
     ["one of its doses stopped", "Lisinopril 10 mg tablet - stopped", "Lisinopril 20 mg tablet daily"],
+    ["two strengths of one", "Lisinopril 10 mg every morning", "Lisinopril 20 mg at bedtime"],
+    [
+      "two times of day for one",
+      "Lisinopril 10 mg - 1 tablet every morning",
+      "Lisinopril 10 mg - 2 tablets at bedtime",
+    ],
+    [
+      "two times of day for one, by the clock",
+      "Lisinopril 10 mg - 1 tablet at 8 am",
+      "Lisinopril 10 mg - 1 tablet at 9 pm",
+    ],
   ])("is a list where the page has %s", (_, ...text) => {
     expect(listed(...text)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("asks about both of one medicine's two doses, and ticks neither", () => {
+    const rows = rowsOf("Lisinopril 10 mg every morning", "Lisinopril 20 mg at bedtime");
+    expect(
+      rows.map(({ reading, doubt }) => [reading.values.strength, reading.values.directions, doubt]),
+    ).toEqual([
+      ["10 mg", "every morning", "unsure"],
+      ["20 mg", "at bedtime", "unsure"],
+    ]);
   });
 
   it.each([
