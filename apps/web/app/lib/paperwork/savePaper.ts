@@ -1,0 +1,394 @@
+import type { MedicationUpdateInput } from "@caretook/data/schema";
+import type { PickedPaper } from "../../components/paperwork/PaperFiles";
+import type { Refusal } from "../core/api";
+import type { MedicationRow } from "../medications/medications.sync";
+import type { UndoStays } from "../medications/undoStays";
+import type { SyncDb } from "../sync/index";
+import type { DeviceRow } from "../sync/schema";
+import type { PaperPlan } from "./paperPlan";
+
+import { canLogEntry, zonedInstant } from "@caretook/data/domain";
+import { isLoggerRole } from "@caretook/data/permissions";
+import { timelineEntryContentZSchema } from "@caretook/data/schema";
+import { eq, inArray } from "drizzle-orm";
+import { storePaperFiles } from "../../routes/app/groups/entry/EntryPaperFiles";
+import { changedPrior, sameValue } from "../app-shell/editUndo";
+import { refuse } from "../core/api";
+import { discardWaiting } from "../documents/uploadOutbox";
+import {
+  claimDoseIds,
+  doseRows,
+  medicationQuery,
+  newMedicationDoseRow,
+  newMedicationRows,
+  planMedicationUpdate,
+  removeDoses,
+  removeMedications,
+  toMedication,
+  updateMedication,
+} from "../medications/medications.sync";
+import { takeBackBeside } from "../medications/takeBackBeside.sync";
+import { undoStaysText } from "../medications/undoStays";
+import { medications, recordTags, tags, timelineEntries, timelineEntryMedications } from "../sync/schema";
+import { newTagRow, recordTagRow } from "../tags/tags.sync";
+import { entryMedicationRow } from "../timeline/entryMedications.sync";
+import {
+  canWrite,
+  forbidden,
+  futureRefusal,
+  groupFor,
+  invalid,
+  newEntryRow,
+  nowTimestamp,
+  readIn,
+  readRows,
+  removeEntry,
+} from "../timeline/timeline.sync";
+
+// A read paper's save on this device, and its Undo. One save is one local transaction, so the group never
+// has half a paper: the new medications (each before its "started" entry), the changes and stops, the
+// paper's entry, the doses, the tag and what it goes on, then the paper's links to its medications. They
+// upload in that order, each row after the ones it names. The paper's files are stored after, on the
+// written entry.
+
+/** What a save wrote, by id: everything its Undo takes back. */
+export type SavedPaper = {
+  /** The paper's entry. */
+  entry: string;
+  /** The new medications, by the plan's row: each one's id, its "started" entry, and whether it took the tag. */
+  medications: { row: number; id: string; entry: string | null; tagged: boolean }[];
+  /**
+   * The medications changed or stopped, by the plan's row: the fields the save changed as they were before
+   * (`prior`) and as it wrote them (`wrote`). One the save left as it was is not here.
+   */
+  changes: { row: number; id: string; prior: MedicationUpdateInput; wrote: MedicationUpdateInput }[];
+  /** The doses logged, in the plan's order. */
+  doses: string[];
+  /** The tag put on the doses and the tagged medications; `made`: this save added it to the group. */
+  tag: { id: string; made: boolean } | null;
+  /** The tag's links (`record_tag`) on the doses. */
+  doseTags: string[];
+  /** The paper's links to its medications (`timeline_entry_medication`). */
+  links: string[];
+  /** The files stored on the entry, uploaded or waiting to be. */
+  files: string[];
+};
+
+/** `row` of a refusal: the plan's row the save stopped on, where one is at fault. */
+export type SavePaperResult = ({ ok: true } & SavedPaper) | (Refusal & { row?: number });
+
+/** What an Undo left, for its toast: the names (`stays`) and the sentence that says them, null when nothing stays. */
+export type PaperUndone = { ok: true; stays: UndoStays; text: string | null } | Refusal;
+
+const medicationGone = refuse("That medication is gone. It may have been deleted.");
+const changedSince = refuse("That medication was changed after the paper was read.");
+const tagGone = refuse("That tag is gone. It may have been deleted.");
+const noRecipient = refuse("This care group has no care recipient yet");
+
+type Judged = PaperPlan["changes"][number]["judged"];
+
+/** A live medication of the group as this device has it now, or null. */
+const liveMedication = async (db: SyncDb, groupId: string, id: string) => {
+  const [row] = await readRows<MedicationRow>(db, medicationQuery(id));
+  const medication = row ? toMedication(row) : null;
+  return medication && !medication.deletedAt && medication.groupId === groupId ? medication : null;
+};
+
+/** Whether a medication is still what its row was judged by. */
+const asJudged = (
+  now: { strength: string | null; directions: string | null; status: string | null },
+  judged: Judged,
+) =>
+  now.status === judged.status &&
+  sameValue(now.strength, judged.strength) &&
+  sameValue(now.directions, judged.directions);
+
+/** A medication found changed inside the save's transaction: thrown, so the transaction writes nothing. */
+class ChangedMeanwhile extends Error {
+  row: number;
+  constructor(row: number) {
+    super("A medication was changed while its paper was saved");
+    this.row = row;
+  }
+}
+
+type NewTagRow = Extract<Awaited<ReturnType<typeof newTagRow>>, { ok: true }>["row"];
+
+/** The plan's tag, checked: the group's own (`row` null), or the row of one to make by `createTag`'s rule. */
+const plannedTag = async (
+  db: SyncDb,
+  groupId: string,
+  wanted: PaperPlan["tag"],
+): Promise<{ ok: true; tag: { id: string; row: NewTagRow } | null } | Refusal> => {
+  if (!wanted) return { ok: true, tag: null };
+  if ("create" in wanted) {
+    const planned = await newTagRow(db, groupId, wanted.create);
+    return planned.ok ? { ok: true, tag: { id: planned.id, row: planned.row } } : planned;
+  }
+  const [has] = await readRows<DeviceRow<typeof tags, "id">>(db, {
+    sql: "SELECT id FROM tag WHERE id = ? AND group_id = ?",
+    params: [wanted.id, groupId],
+  });
+  return has ? { ok: true, tag: { id: has.id, row: null } } : tagGone;
+};
+
+/**
+ * Save a read paper: everything `plan` names in one local transaction, in the plan's order, then `files` on
+ * the paper's entry, one after another. All or none: every check runs before the transaction opens, and a
+ * refusal names the plan's row at fault. The medications a change or a stop was judged by are read again
+ * inside the transaction: one whose strength, directions or status is no longer so stops the save on its
+ * row, with nothing written. A plan of the entry alone (who may log but not write) writes the entry and
+ * the files. The answer names every row written, for `undoPaper`.
+ */
+export const savePaper = async (
+  db: SyncDb,
+  groupId: string,
+  plan: PaperPlan,
+  files: readonly PickedPaper[] = [],
+): Promise<SavePaperResult> => {
+  const group = await groupFor(db, groupId);
+  if (!isLoggerRole(group?.role)) return forbidden as Refusal;
+  if (!group?.recipient) return noRecipient;
+  const beyondEntry =
+    plan.medications.length + plan.changes.length + plan.doses.length + plan.links.length > 0 || !!plan.tag;
+  if (beyondEntry && !(await canWrite(db, groupId))) return forbidden as Refusal;
+
+  const { title, day, time, summary, timeZone } = plan.entry;
+  const at = zonedInstant(day, time ?? "00:00", timeZone);
+  const content = timelineEntryContentZSchema.safeParse({
+    kind: "paperwork",
+    // A day that is none is refused by the schema, on its field.
+    occurredAt: Number.isNaN(at.getTime()) ? "" : at.toISOString(),
+    timeZone,
+    allDay: time === null,
+    title: title?.trim() || null,
+    details: summary?.trim() ? { summary } : null,
+  });
+  if (!content.success) return invalid(content.error) as Refusal;
+  if (!canLogEntry(group.role, content.data.kind, content.data)) return forbidden as Refusal;
+  const future = futureRefusal(content.data.kind, content.data.occurredAt);
+  if (future) return future as Refusal;
+
+  // New medications, by the row that adds each.
+  const added = new Map<number, Exclude<Awaited<ReturnType<typeof newMedicationRows>>, Refusal>>();
+  for (const { row, content: input } of plan.medications) {
+    const rows = await newMedicationRows(db, groupId, input);
+    if ("ok" in rows) return { ...rows, row };
+    added.set(row, rows);
+  }
+
+  const changes: {
+    row: number;
+    id: string;
+    judged: Judged;
+    prior: MedicationUpdateInput;
+    wrote: MedicationUpdateInput;
+    write: NonNullable<Extract<Awaited<ReturnType<typeof planMedicationUpdate>>, { ok: true }>["write"]>;
+  }[] = [];
+  const changed = new Set<string>();
+  for (const { row, id, judged, patch: asked } of plan.changes) {
+    const before = await liveMedication(db, groupId, id);
+    if (!before) return { ...medicationGone, row };
+    // A paper dated before the day the medication says it started (the day it was added, often) can't stop it
+    // on its own day: it is stopped on a day nobody knows.
+    const patch =
+      asked.stoppedOn && before.startedOn && asked.stoppedOn < before.startedOn
+        ? { ...asked, stoppedOn: null }
+        : asked;
+    // Each write is planned from the medication as it is now: a second one of the same would not see the first.
+    if (!asJudged(before, judged) || changed.has(id)) return { ...changedSince, row };
+    changed.add(id);
+    const planned = await planMedicationUpdate(db, id, patch);
+    if (!planned.ok) return { ...planned, row };
+    if (!planned.write) continue;
+    const prior = changedPrior(before, patch) as MedicationUpdateInput;
+    const wrote = Object.fromEntries(
+      Object.keys(prior).map((key) => [key, (patch as Record<string, unknown>)[key]]),
+    ) as MedicationUpdateInput;
+    changes.push({ row, id, judged, prior, wrote, write: planned.write });
+  }
+
+  const now = nowTimestamp();
+  const doses: (typeof timelineEntries.$inferInsert)[] = [];
+  for (const { row, medication, dose } of plan.doses) {
+    if ("id" in medication) {
+      const planned = await doseRows(db, groupId, [{ ...dose, medicationId: medication.id }]);
+      if (!planned.ok) return { ...planned, row };
+      doses.push(...planned.rows);
+      continue;
+    }
+    const onto = added.get(medication.row)?.medication;
+    if (!onto) return { ...medicationGone, row };
+    const made = newMedicationDoseRow(onto, dose, {
+      id: crypto.randomUUID(),
+      now,
+      groupId,
+      userId: db.userId,
+    });
+    if ("ok" in made) return { ...made, row };
+    doses.push(made);
+  }
+
+  const plannedFor = await plannedTag(db, groupId, plan.tag);
+  if (!plannedFor.ok) return plannedFor;
+  const { tag } = plannedFor;
+
+  const linked: string[] = [];
+  for (const ref of plan.links) {
+    if ("row" in ref) {
+      const made = added.get(ref.row)?.medication.id;
+      if (!made) return { ...medicationGone, row: ref.row };
+      linked.push(made);
+      continue;
+    }
+    if (!(await liveMedication(db, groupId, ref.id))) {
+      // A link has no row of its own: the row that changes the medication or logs its doses, where one does.
+      const row =
+        plan.changes.find((one) => one.id === ref.id)?.row ??
+        plan.doses.find(({ medication }) => "id" in medication && medication.id === ref.id)?.row;
+      return { ...medicationGone, ...(row !== undefined && { row }) };
+    }
+    linked.push(ref.id);
+  }
+
+  const entry = newEntryRow(content.data, {
+    id: crypto.randomUUID(),
+    groupId,
+    recipientId: group.recipient.id,
+    userId: db.userId,
+    now,
+  });
+  const tagged = plan.medications.flatMap(({ row, tagged: takes }) =>
+    takes && tag ? [added.get(row)!.medication.id] : [],
+  );
+  let tagMade = false;
+  let doseTags: string[] = [];
+  const links = linked.map((medicationId) => entryMedicationRow(db, groupId, entry.id, medicationId));
+  try {
+    await db.drizzle.transaction(async (tx) => {
+      for (const { medication, entry: started } of added.values()) {
+        await tx.insert(medications).values(medication);
+        if (started) await tx.insert(timelineEntries).values(started);
+      }
+      for (const change of changes) {
+        const [row] = await readIn<MedicationRow>(tx, medicationQuery(change.id));
+        const stored = row ? toMedication(row) : null;
+        if (!stored || stored.deletedAt || !asJudged(stored, change.judged))
+          throw new ChangedMeanwhile(change.row);
+        await change.write(tx);
+      }
+      await tx.insert(timelineEntries).values(entry);
+      await claimDoseIds(tx, doses);
+      for (const dose of doses) await tx.insert(timelineEntries).values(dose);
+      if (tag) {
+        if (tag.row) {
+          // Looked up inside the write: the same name made on another device may have synced down since.
+          const [has] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.id, tag.row.id));
+          if (!has) await tx.insert(tags).values(tag.row);
+          tagMade = !has;
+        }
+        const onDoses = doses.map((dose) => recordTagRow(db, groupId, tag.id, "entry", dose.id));
+        const onMedications = tagged.map((id) => recordTagRow(db, groupId, tag.id, "medication", id));
+        for (const row of [...onDoses, ...onMedications]) await tx.insert(recordTags).values(row);
+        doseTags = onDoses.map((row) => row.id);
+      }
+      for (const link of links) await tx.insert(timelineEntryMedications).values(link);
+    });
+  } catch (error) {
+    if (error instanceof ChangedMeanwhile) return { ...changedSince, row: error.row };
+    throw error;
+  }
+
+  const stored = await storePaperFiles(db, {
+    groupId,
+    entryId: entry.id,
+    files: files.map((one) => one.file),
+  });
+  return {
+    ok: true,
+    entry: entry.id,
+    medications: plan.medications.map(({ row, tagged: takes }) => {
+      const rows = added.get(row)!;
+      return { row, id: rows.medication.id, entry: rows.entry?.id ?? null, tagged: takes && !!tag };
+    }),
+    changes: changes.map(({ row, id, prior, wrote }) => ({ row, id, prior, wrote })),
+    doses: doses.map((dose) => dose.id),
+    tag: tag && { id: tag.id, made: tagMade },
+    doseTags,
+    links: links.map((link) => link.id),
+    files: stored,
+  };
+};
+
+/**
+ * Undo `savePaper`, as one action, taking back exactly what it wrote (`saved`):
+ * 1. its files still waiting to upload are dropped; its doses go, each with its tag link (a dose is always
+ *    taken back, so its link is too, and the tag is then free to go); the paper's links to medications are
+ *    deleted, for a link is a use that would keep a new medication;
+ * 2. each change and stop is put back, the fields the save changed at the values they had before, unless
+ *    somebody has changed one of them since: that medication is left as it is, and said;
+ * 3. the new medications go with their "started" entries (`removeMedications`: one changed or used since
+ *    stays, and is said). A new medication's tag link is not deleted here: it is named on the delete, and
+ *    the server takes it with a medication it lets go;
+ * 4. the paper's entry goes, and last the tag, if the save made it and nothing else has used it since.
+ */
+export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper): Promise<PaperUndone> => {
+  const beyondEntry =
+    saved.medications.length + saved.changes.length + saved.doses.length + saved.links.length > 0 ||
+    !!saved.tag;
+  if (beyondEntry && !(await canWrite(db, groupId))) return forbidden as Refusal;
+
+  for (const id of saved.files) await discardWaiting(id);
+  const doses = await removeDoses(db, saved.doses);
+  if (!doses.ok) return doses;
+  if (saved.doseTags.length || saved.links.length)
+    await db.drizzle.transaction(async (tx) => {
+      if (saved.doseTags.length) await tx.delete(recordTags).where(inArray(recordTags.id, saved.doseTags));
+      if (saved.links.length)
+        await tx.delete(timelineEntryMedications).where(inArray(timelineEntryMedications.id, saved.links));
+    });
+
+  const left: string[] = [];
+  for (const { id, prior, wrote } of saved.changes) {
+    const now = await liveMedication(db, groupId, id);
+    if (!now) continue;
+    const asWritten = Object.keys(prior).every((key) =>
+      sameValue((now as Record<string, unknown>)[key], (wrote as Record<string, unknown>)[key]),
+    );
+    const back = asWritten ? await updateMedication(db, id, prior) : null;
+    if (!back?.ok) left.push(now.name);
+  }
+
+  const fresh = saved.medications.map((one) => one.id);
+  if (fresh.length) {
+    const { tag } = saved;
+    // What is left says which stayed; the answer only says that some did.
+    await removeMedications(db, groupId, {
+      medications: fresh,
+      entries: saved.medications.flatMap((one) => (one.entry ? [one.entry] : [])),
+      links: Object.fromEntries(
+        saved.medications.flatMap((one) =>
+          one.tagged && tag ? [[one.id, { tagIds: [tag.id], conditionIds: [] }]] : [],
+        ),
+      ),
+    });
+    const kept = await readRows<DeviceRow<typeof medications, "name">>(db, {
+      sql: `SELECT name FROM medication WHERE deleted_at IS NULL AND group_id = ?
+            AND id IN (SELECT value FROM json_each(?)) ORDER BY name, id`,
+      params: [groupId, JSON.stringify(fresh)],
+    });
+    left.push(...kept.map((one) => one.name ?? ""));
+  }
+
+  const removed = await removeEntry(db, saved.entry);
+  if (!removed.ok) return removed;
+  let leftTags: string[] = [];
+  if (saved.tag?.made) {
+    // With no new medication, the entry's id stands in for one: no medication has it.
+    const [first = saved.entry, ...rest] = fresh;
+    const beside = { contacts: [], medTimes: [], tags: [saved.tag.id] };
+    leftTags = (await takeBackBeside(db, groupId, first, beside, { medications: rest })).tags;
+  }
+  const stays: UndoStays = { medications: left, contacts: [], medTimes: [], tags: leftTags };
+  return { ok: true, stays, text: undoStaysText(stays) };
+};

@@ -1367,6 +1367,23 @@ export const quickAddRows = (
 };
 
 /**
+ * The row of a dose of a medication the caller's own transaction writes before it (so not on this device yet),
+ * checked as `quickAddRows` checks its dose. The id is the caller's: a random one, claimed in the transaction
+ * (`claimDoseIds`) as any dose's is.
+ */
+export const newMedicationDoseRow = (
+  medication: { id: string; recipientId: string },
+  dose: NewMedicationDose & ParsedDoseTime,
+  ctx: { id: string; now: string; groupId: string; userId: string },
+) => {
+  const { occurredAt, timeZone, ...details } = dose;
+  const parsed = doseContent({ medicationId: medication.id, ...details }, { occurredAt, timeZone });
+  return parsed.success
+    ? doseRow(parsed.data, medication, ctx)
+    : invalid("The dose is invalid", parsed.error);
+};
+
+/**
  * Add a medication and log a dose of it (the Dose sheet's "+ New
  * medication"), in one local transaction: the medication, its "started"
  * entry, then the dose, so they upload in that order and neither is ever

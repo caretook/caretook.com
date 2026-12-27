@@ -272,6 +272,7 @@ export const scan = defineNamespace("scan", {
   undoKept: "Some were changed or used since, so they stay.",
   // After an Undo of a medication's add: a contact or med time the same save made, which stays.
   undoStays: {
+    medication: "{{name}} stays in Medications.",
     contact: "{{name}} stays in Contacts.",
     medTime: "The med time “{{name}}” stays.",
     tag: "The tag “{{name}}” stays.",

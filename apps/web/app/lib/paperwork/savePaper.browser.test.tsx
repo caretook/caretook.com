@@ -1,0 +1,371 @@
+import type { GroupRole } from "../../../test/fixtures";
+import type { PaperPlan } from "./paperPlan";
+
+import { medicationUndoAddMetadata, recordTagId, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { openDevice } from "../../../test/device";
+import { TEST_USER } from "../../../test/fixtures";
+import {
+  ACETAMINOPHEN,
+  GROUP,
+  LISINOPRIL,
+  METFORMIN,
+  world,
+} from "../../routes/app/groups/medications/medicationWorld";
+import { drawnJpeg } from "../../routes/app/groups/profile/documentsWorld";
+import { forgetDeviceFiles, waiting } from "../documents/deviceFiles";
+import { uploadQueued } from "../sync/uploader";
+import { planPaper } from "./paperPlan";
+import { savePaper, undoPaper } from "./savePaper";
+
+// A read paper's save on the test device: one transaction in the plan's order or nothing at all, and an Undo
+// that leaves the group as it was but for what somebody changed since. Nobody and no paper here is real.
+
+const device = (role: GroupRole = "caretaker") => openDevice({ fixtures: world(), role });
+type Db = Awaited<ReturnType<typeof device>>["db"];
+
+// The test clock stands at 2027-06-09: the paper is two days old, and after every medication's start.
+const DAY = "2027-06-07";
+const ZONE = "America/Chicago";
+const ENTRY = {
+  title: "Discharge papers",
+  day: DAY,
+  time: null,
+  summary: "Home on a water pill.",
+  timeZone: ZONE,
+};
+
+/** The plan's rows: Furosemide is new, Lisinopril stops, Acetaminophen changes, Cefazolin was given in the hospital. */
+const [FUROSEMIDE, STOP, CHANGE, CEFAZOLIN, GIVEN] = [0, 1, 2, 4, 5];
+
+const given = (row: number, medication: PaperPlan["doses"][number]["medication"], occurredAt: string) => ({
+  row,
+  medication,
+  dose: { occurredAt, timeZone: ZONE, status: "given" as const, amount: "1 g", note: null },
+});
+
+const plan = (over: Partial<PaperPlan> = {}): PaperPlan => ({
+  entry: ENTRY,
+  medications: [
+    {
+      row: FUROSEMIDE,
+      content: { name: "Furosemide", strength: "20 mg", schedule: { type: "unknown" } },
+      tagged: false,
+    },
+    {
+      row: CEFAZOLIN,
+      content: {
+        name: "Cefazolin",
+        strength: "1 g",
+        type: null,
+        schedule: { type: "unknown" },
+        status: "discontinued",
+        stopReason: "other",
+        startedOn: "2027-06-05",
+        stoppedOn: "2027-06-06",
+      },
+      tagged: true,
+    },
+  ],
+  changes: [
+    {
+      row: STOP,
+      id: LISINOPRIL.id,
+      judged: {
+        strength: "10 mg",
+        directions: "Once every morning, with or without food.",
+        status: "current",
+      },
+      patch: { status: "discontinued", stopReason: "prescriberStopped", stoppedOn: DAY },
+    },
+    {
+      row: CHANGE,
+      id: ACETAMINOPHEN.id,
+      judged: {
+        strength: "500 mg",
+        directions: "For knee pain. At least 6 hours between doses.",
+        status: "current",
+      },
+      patch: { strength: "650 mg" },
+    },
+  ],
+  doses: [
+    given(CEFAZOLIN, { row: CEFAZOLIN }, "2027-06-05T15:00:00.000Z"),
+    given(GIVEN, { id: METFORMIN.id }, "2027-06-06T14:00:00.000Z"),
+    given(CEFAZOLIN, { row: CEFAZOLIN }, "2027-06-06T15:00:00.000Z"),
+  ],
+  tag: { create: "In hospital" },
+  links: [
+    { row: FUROSEMIDE },
+    { id: LISINOPRIL.id },
+    { id: ACETAMINOPHEN.id },
+    { row: CEFAZOLIN },
+    { id: METFORMIN.id },
+  ],
+  ...over,
+});
+
+type Op = { tx: number; table: string; op: string; id: string; metadata?: string };
+const queued = async (db: Db): Promise<Op[]> =>
+  (
+    await db.powersync.getAll<{ tx_id: number; data: string }>("SELECT tx_id, data FROM ps_crud ORDER BY id")
+  ).map((row) => {
+    const op = JSON.parse(row.data) as { op: string; type: string; id: string; metadata?: string };
+    return { tx: row.tx_id, table: op.type, op: op.op, id: op.id, metadata: op.metadata };
+  });
+
+/**
+ * What the group has, as its screens read it: live medications, live entries, tags, tag links and paper links.
+ * A changed medication's own history (its "stopped" and "resumed" entries) is left out: an Undo adds to it.
+ */
+const rows = async (db: Db) => {
+  const all = <T,>(sql: string, params: unknown[] = []) => db.powersync.getAll<T>(sql, params);
+  return {
+    medications: await all(
+      `SELECT id, name, strength, directions, schedule, status, stopped_on, stop_reason FROM medication
+       WHERE deleted_at IS NULL ORDER BY id`,
+    ),
+    entries: await all(
+      `SELECT id, kind, title, details FROM timeline_entry WHERE deleted_at IS NULL
+         AND NOT (kind = 'medicationChange' AND json_extract(details, '$.medicationId') IN (?, ?))
+       ORDER BY id`,
+      [LISINOPRIL.id, ACETAMINOPHEN.id],
+    ),
+    tags: await all("SELECT id, name FROM tag ORDER BY id"),
+    tagLinks: await all(
+      `SELECT r.id FROM record_tag r LEFT JOIN medication m ON m.id = r.medication_id
+       WHERE r.medication_id IS NULL OR m.deleted_at IS NULL ORDER BY r.id`,
+    ),
+    links: await all("SELECT id FROM timeline_entry_medication ORDER BY id"),
+  };
+};
+
+const saved = async (db: Db, wanted = plan()) => {
+  const result = await savePaper(db, GROUP, wanted);
+  if (!result.ok) throw new Error(result.error);
+  return result;
+};
+
+const medication = async (db: Db, id: string) =>
+  (
+    await db.powersync.getAll<{ strength: string | null; status: string | null }>(
+      "SELECT strength, status FROM medication WHERE id = ?",
+      [id],
+    )
+  )[0];
+
+describe("savePaper", () => {
+  test("writes the whole plan as one transaction, each row after the ones it names", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    const ops = await queued(db);
+    expect(new Set(ops.map((op) => op.tx)).size).toBe(1);
+
+    const tag = result.tag!.id;
+    const [furosemide, cefazolin] = result.medications;
+    const inOrder = [
+      furosemide!.id,
+      furosemide!.entry!,
+      cefazolin!.id,
+      LISINOPRIL.id,
+      ACETAMINOPHEN.id,
+      result.entry,
+      ...result.doses,
+      tag,
+      ...result.doseTags,
+      recordTagId(tag, cefazolin!.id),
+      ...result.links,
+    ];
+    const places = inOrder.map((id) => ops.findIndex((op) => op.id === id));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(result.doses).toHaveLength(3);
+    expect(result.links).toHaveLength(5);
+    // The tag is on every dose and on the hospital's medication alone.
+    expect(ops.filter((op) => op.table === "record_tag")).toHaveLength(4);
+    expect(await medication(db, LISINOPRIL.id)).toMatchObject({ status: "discontinued" });
+    expect(await medication(db, ACETAMINOPHEN.id)).toMatchObject({ strength: "650 mg" });
+  });
+
+  test("a refusal late in the plan leaves no row at all, and names its row", async () => {
+    const { db } = await device();
+    const before = await rows(db);
+    const gone = "00000000-0000-4000-8000-00000000d05e";
+    const result = await savePaper(db, GROUP, {
+      ...plan(),
+      doses: [...plan().doses, given(GIVEN, { id: gone }, "2027-06-06T16:00:00.000Z")],
+    });
+    expect(result).toMatchObject({ ok: false, row: GIVEN });
+    expect(await rows(db)).toEqual(before);
+    expect(await queued(db)).toEqual([]);
+  });
+
+  test("a medication changed since its row was judged stops the save on that row", async () => {
+    const { db } = await device();
+    // Another caregiver's edit, as a sync brings it in after the paper was read.
+    await db.powersync.execute("UPDATE medication SET strength = '20 mg' WHERE id = ?", [LISINOPRIL.id]);
+    const [before, queue] = [await rows(db), await queued(db)];
+    expect(await savePaper(db, GROUP, plan())).toMatchObject({ ok: false, row: STOP });
+    expect(await rows(db)).toEqual(before);
+    expect(await queued(db)).toEqual(queue);
+  });
+
+  test("a paper dated before the medication's start day still stops it, on a day unknown", async () => {
+    const { db } = await device();
+    // Added to the group the day after the paper's date, as one typed in before its paper was scanned is.
+    await db.powersync.execute("UPDATE medication SET started_on = '2027-06-08' WHERE id = ?", [
+      LISINOPRIL.id,
+    ]);
+    const [stop] = plan().changes;
+    const saved = await savePaper(
+      db,
+      GROUP,
+      plan({ medications: [], changes: [stop!], doses: [], tag: null, links: [{ id: LISINOPRIL.id }] }),
+    );
+    expect(saved.ok).toBe(true);
+    const [row] = await db.powersync.getAll<{ status: string; stopped_on: string | null }>(
+      "SELECT status, stopped_on FROM medication WHERE id = ?",
+      [LISINOPRIL.id],
+    );
+    expect(row).toEqual({ status: "discontinued", stopped_on: null });
+  });
+
+  test("who may log but not write saves the paper alone", async () => {
+    const { db } = await device("easy_helper");
+    expect((await savePaper(db, GROUP, plan())).ok).toBe(false);
+    expect(await queued(db)).toEqual([]);
+
+    const alone = planPaper([], {
+      canWrite: false,
+      paper: { title: ENTRY.title, day: DAY, time: "14:30", summary: null },
+      timeZone: ZONE,
+      given: {},
+      tags: [],
+      hospitalTag: { name: "In hospital", names: ["In hospital"] },
+      lastDoseNote: "Last dose before home",
+    });
+    const result = await saved(db, alone);
+    expect(await queued(db)).toMatchObject([{ table: "timeline_entry", op: "PUT", id: result.entry }]);
+    const [entry] = await db.powersync.getAll<{ kind: string; all_day: number; occurred_at: string }>(
+      "SELECT kind, all_day, occurred_at FROM timeline_entry WHERE id = ?",
+      [result.entry],
+    );
+    expect(entry).toMatchObject({ kind: "paperwork", all_day: 0 });
+    expect(new Date(entry?.occurred_at ?? 0).toISOString()).toBe("2027-06-07T19:30:00.000Z");
+
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
+    expect(
+      await db.powersync.getAll(
+        "SELECT id FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("undoPaper", () => {
+  test("puts the group back as it was, the tag it made last", async () => {
+    const { db } = await device();
+    const before = await rows(db);
+    const result = await saved(db);
+    expect(await rows(db)).not.toEqual(before);
+    const savedOps = (await queued(db)).length;
+
+    expect(await undoPaper(db, GROUP, result)).toEqual({
+      ok: true,
+      stays: { medications: [], contacts: [], medTimes: [], tags: [] },
+      text: null,
+    });
+    expect(await rows(db)).toEqual(before);
+
+    // What lets the server let go too: the hospital medication's delete names its own tag link, and the
+    // tag's delete comes after everything that used it.
+    const undo = (await queued(db)).slice(savedOps);
+    const cefazolin = result.medications[1]!.id;
+    expect(undo.find((op) => op.table === "medication" && op.id === cefazolin)?.metadata).toBe(
+      medicationUndoAddMetadata({ tagIds: [result.tag!.id], conditionIds: [] }),
+    );
+    expect(undo.at(-1)).toMatchObject({
+      table: "tag",
+      op: "DELETE",
+      id: result.tag!.id,
+      metadata: TAG_UNDO_ADD_METADATA,
+    });
+    for (const id of result.doseTags)
+      expect(undo.find((op) => op.id === id)).toMatchObject({ table: "record_tag", op: "DELETE" });
+  });
+
+  test("leaves a medication somebody changed since, and says so", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    // Another caregiver's edit of the strength this save wrote, synced down since.
+    await db.powersync.execute("UPDATE medication SET strength = '325 mg' WHERE id = ?", [ACETAMINOPHEN.id]);
+
+    const undone = await undoPaper(db, GROUP, result);
+    expect(undone).toMatchObject({ ok: true, stays: { medications: ["Acetaminophen"] } });
+    expect(undone.ok && undone.text).toContain("Acetaminophen");
+    expect(await medication(db, ACETAMINOPHEN.id)).toMatchObject({ strength: "325 mg" });
+    // The stop nobody touched is still put back.
+    expect(await medication(db, LISINOPRIL.id)).toMatchObject({ status: "current" });
+  });
+
+  test("keeps a tag the group already had", async () => {
+    const { db } = await device();
+    const first = await saved(
+      db,
+      plan({ medications: [], changes: [], links: [], doses: [plan().doses[1]!] }),
+    );
+    const tag = first.tag!.id;
+    const second = await saved(db, {
+      ...plan({ medications: [], changes: [], links: [] }),
+      doses: [given(GIVEN, { id: METFORMIN.id }, "2027-06-06T20:00:00.000Z")],
+      tag: { id: tag },
+    });
+    expect(second.tag).toEqual({ id: tag, made: false });
+    expect((await undoPaper(db, GROUP, second)).ok).toBe(true);
+    expect(await db.powersync.getAll("SELECT id FROM tag WHERE id = ?", [tag])).toHaveLength(1);
+  });
+});
+
+describe("a paper saved with no connection", () => {
+  let online = true;
+  let jpeg: Awaited<ReturnType<typeof drawnJpeg>>;
+  beforeAll(async () => {
+    jpeg = await drawnJpeg();
+  });
+  beforeEach(async () => {
+    online = false;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+    await forgetDeviceFiles();
+  });
+  afterEach(async () => {
+    delete (navigator as { onLine?: boolean }).onLine;
+    await forgetDeviceFiles();
+  });
+
+  test("keeps its files to upload, sends its rows in the saved order, and its Undo drops the files", async () => {
+    const { db } = await device();
+    const pages = ["page-1.jpg", "page-2.jpg"].map((name) => ({
+      id: name,
+      file: new File([jpeg], name, { type: "image/jpeg" }),
+    }));
+    const result = await savePaper(db, GROUP, plan(), pages);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.files).toHaveLength(2);
+    const waits = await waiting(TEST_USER.id);
+    expect(waits.map((file) => file.id)).toEqual(result.files);
+    expect(waits.map((file) => file.target)).toEqual([{ entryId: result.entry }, { entryId: result.entry }]);
+
+    const local = (await queued(db)).map((op) => `${op.op} ${op.table} ${op.id}`);
+    const sent: string[] = [];
+    for (let batch = 0; batch < 5 && (await queued(db)).length; batch++)
+      await uploadQueued(db.powersync, ({ ops }) => {
+        sent.push(...ops.map((op) => `${op.op} ${op.table} ${op.id}`));
+        return Promise.resolve({ results: ops.map(({ id }) => ({ id, status: "applied" as const })) });
+      });
+    expect(sent).toEqual(local);
+    expect(await queued(db)).toEqual([]);
+
+    expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect(await waiting(TEST_USER.id)).toEqual([]);
+  });
+});

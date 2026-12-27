@@ -265,6 +265,7 @@ export default {
     undoKept: "Algunos se cambiaron o se usaron desde entonces, así que se quedan.",
     // After an Undo of a medication's add: a contact or med time the same save made, which stays.
     undoStays: {
+      medication: "{{name}} sigue en Medicamentos.",
       contact: "{{name}} sigue en Contactos.",
       medTime: "La ronda «{{name}}» sigue.",
       tag: "La etiqueta «{{name}}» sigue.",
