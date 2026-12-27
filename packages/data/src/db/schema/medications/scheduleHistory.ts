@@ -135,6 +135,8 @@ type Parsed =
       ms: number;
       id: string;
       change: string;
+      /** Of a stop: "YYYY-MM-DD", the day it was stopped as of, when the entry says. */
+      stoppedOn?: string;
       /** The zone it was written in, when the entry says. */
       zone?: string;
       before: MedicationSchedule | null;
@@ -179,6 +181,7 @@ const parseChange = (
     id,
     change: d.change,
     ...(timeZone ? { zone: timeZone } : {}),
+    ...(d.change === "stopped" && typeof d.stoppedOn === "string" ? { stoppedOn: d.stoppedOn } : {}),
     before: before ? normalizeSchedule(before) : null,
   };
   if (!was || !("dose" in was)) return own;
@@ -201,6 +204,18 @@ const undo = (state: State, change: Parsed): State => {
     return { ...state, schedule, dose, taking: false };
   return { ...state, schedule, dose };
 };
+
+/** A state from its moment until the next newer one's, and the change that made it. */
+type Span = { from: number; state: State; by?: Parsed };
+
+/** `spans` (newest first) with nothing taken in `[from, to)`: a stop set back to a day before it was typed. */
+const withoutTaking = (spans: readonly Span[], from: number, to: number): Span[] =>
+  spans.flatMap((span, i) => {
+    const end = spans[i - 1]?.from ?? Number.POSITIVE_INFINITY;
+    if (span.from >= to || end <= from) return [span];
+    const off = { from: Math.max(span.from, from), state: { ...span.state, taking: false } };
+    return span.from < from ? [off, span] : [off];
+  });
 
 const passList = (state: State): HistoryPass[] => [...state.passes].map(([id, pass]) => ({ id, ...pass }));
 
@@ -267,12 +282,16 @@ export function scheduleHistory({
     taking: medication.status === "current" || (!stopRecorded && !!medication.stoppedOn),
     dose: medication.dose ?? null,
   };
-  const spans: { from: number; state: State; by?: Parsed }[] = [];
+  let spans: Span[] = [];
   for (const change of parsed) {
     spans.push({ from: change.ms, state, by: change });
     state = undo(state, change);
   }
   spans.push({ from: Number.NEGATIVE_INFINITY, state });
+  // A stop typed days after the day it names: not taken from that day on, as `stoppedOn` reads while stopped.
+  for (const { stoppedOn, ms } of own)
+    if (stoppedOn && stoppedOn < dayInZone(new Date(ms), timeZone))
+      spans = withoutTaking(spans, zonedInstant(stoppedOn, "00:00", timeZone).getTime(), ms);
   const stateAt = (ms: number) => spans.find((s) => s.from <= ms)?.state ?? state;
 
   // No slot before the row was made. Its "started" entry may be dated
