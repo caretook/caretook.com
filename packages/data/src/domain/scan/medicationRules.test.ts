@@ -1838,12 +1838,30 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
           ["METOPROLOL 60 MG", `${over} CAPSULA LA ${under}`],
           ["METOPROLOL 60 MG", `${over} LA CAPSULA ${under}`],
         ]) {
-          // "UNA CAPSULA …" is a row of directions.
-          if (/^UNA CAPSULA/.test(rows[1] ?? "")) continue;
+          // Words of directions, on a row with no name or strength, lead to the article: "POR LA CAPSULA".
+          if (/^(?:UNA CAPSULA|(?:POR|CADA|DIARIA|PARA|UNA|BOCA) LA) /.test(rows[1] ?? "")) continue;
           const said = rows.map((row) => row.replace(/\s+/g, " ").trim());
           const [name, asks] = nameOf(...said);
           expect(name !== "Metoprolol" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
         }
+    // Another release kept, an English verb, or a sentence that ended before it proves nothing of a "LA".
+    for (const rows of [
+      ["METOPROLOL ER 60 MG POR LA"],
+      ["METOPROLOL 60 MG ORAL SPRAY LA CAPSULA"],
+      ["METOPROLOL 60 MG NO MASTIQUE. LA CAPSULA"],
+      ["METOPROLOL 60 MG TAKE DAILY LA A DAY"],
+    ]) {
+      const [name, asks] = nameOf(...rows);
+      expect(/ LA$/.test(name as string) || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // A row of directions or a place's, under the medicine's.
+    for (const row of [
+      "UNA TABLETA POR LA BOCA AL DIA",
+      "AGITE BIEN LA SUSPENSION",
+      "TOME 5 ML POR LA BOCA CADA DIA",
+      "EXAMPLE TABLETS INC, ANYTOWN, LA 70112",
+    ])
+      expect(nameOf("METOPROLOL 60 MG TABLETA", row), row).toEqual(["Metoprolol", false]);
     // The article before more than one is "las".
     for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])
       expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol LA", false]);

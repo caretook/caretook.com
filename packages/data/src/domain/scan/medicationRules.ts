@@ -1412,9 +1412,16 @@ const rulesOf = (W: ScanWords) => {
     }
     return null;
   };
-  /** A phrase of directions, from its verb, in whatever language: "TOME 1 TABLETA POR ". */
-  const FROM_VERB = new RegExp(`\\b${any(ALL_WORDS.verbs)}\\b(.*)$`, "iu");
-  const feminine = (word: string) => /(?:a|cion|che|iel)$/.test(word);
+  /**
+   * A phrase of Spanish directions, from its verb to the row's end or a full stop: "TOME 1 TABLETA POR ". An English
+   * verb leads to no Spanish article ("SPRAY LA").
+   */
+  const SPANISH = wordsFor(["es"]);
+  const FROM_VERB = new RegExp(`\\b${any(SPANISH.verbs)}\\b((?:[^.]|\\.(?=\\d))*)$`, "iu");
+  const PHRASE_WORDS = directionsWordsOf(ALL_WORDS);
+  const ofPhrase = (word: string) =>
+    /^\d/.test(word) || PHRASE_WORDS.has(word) || Object.hasOwn(ALL_WORDS.forms, word) || !!formOf(word);
+  const feminine = (word: string) => /..(?:a|cion|che|iel)$/.test(word);
   /**
    * What each "la" of a row may be besides the release: Spanish's article. `sure` only in a phrase of directions that
    * began with its verb ("TOME 1 TABLETA POR LA BOCA"). Elsewhere it may be either: `after` a word like "por" it is
@@ -1425,13 +1432,12 @@ const rulesOf = (W: ScanWords) => {
       const over = line.slice(0, index);
       const next = words(line.slice(index + 2))[0] ?? "";
       const after = /^(?:por|en|bajo|sobre|con|de|a|toda)$/.test(words(over).at(-1) ?? "");
-      const before = feminine(next) && (DIRECTIONS_WORDS.has(next) || !!formOf(next));
+      const before = feminine(next) && ofPhrase(next);
       if (!after && !before) return [];
       const phrase = FROM_VERB.exec(over)?.[1];
+      // Right after a strength it is the medicine's still; after "por" a strength is the dose's ("TOME 5 ML POR LA").
       const sure =
-        phrase !== undefined &&
-        strengthIn(phrase) === null &&
-        words(phrase).every((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word) || !!formOf(word));
+        phrase !== undefined && (after || strengthIn(phrase) === null) && words(phrase).every(ofPhrase);
       return [{ index, is: sure ? ("sure" as const) : after ? ("after" as const) : ("before" as const) }];
     });
   /** The row with each "la" that is read as the article blanked, letter for letter. */
@@ -1441,10 +1447,22 @@ const rulesOf = (W: ScanWords) => {
       .reduce((text, { index }) => `${text.slice(0, index)}  ${text.slice(index + 2)}`, line);
   /** Whether a "la" of the row may be the article or the release. */
   const mayBeArticle = (line: string) => articlesIn(line).some(({ is }) => is !== "sure");
-  /** Whether a row has a "la" that isn't surely the article: a name read without it may have lost its release. */
-  const leavesLa = (line: string) =>
-    words(line).filter((word) => word === "la").length >
-    articlesIn(line).filter(({ is }) => is === "sure").length;
+  /**
+   * Whether a row has a "la" that isn't surely the article: a name read without it may have lost its release. On a row
+   * with no name or strength (`bare`) only one that follows the medicine's own words: "24 HORAS LA CAPSULA", never
+   * "AGITE BIEN LA SUSPENSION" or a place's.
+   */
+  const leavesLa = (row: string, bare: boolean) => {
+    const line = row.slice(0, titleIn(row)?.at);
+    const said = articlesIn(line);
+    return [...line.matchAll(/(?<![\p{L}\p{N}-])la(?![\p{L}\p{N}-])(?!\W+\d{5}\b)/giu)].some(({ index }) => {
+      if (said.some((one) => one.index === index && one.is === "sure")) return false;
+      const last = words(line.slice(0, index)).at(-1);
+      return (
+        !bare || !last || /^(?:\d+|horas?)$/.test(last) || !!formOf(last) || ofItsUse(last) || isRelease(last)
+      );
+    });
+  };
   /** How long it lasts or how it is given, which a release may stand after: "24 HR TABLET ER", "ORAL TABLET ER". */
   const ofItsUse = (word: string) => FORM_LEADS.has(word) || /^(?:hr|hrs|hour|hours)$/.test(word);
   const withoutTitle = (line: string) => withoutArticle(line.slice(0, titleIn(line)?.at));
@@ -2270,6 +2288,18 @@ const rulesOf = (W: ScanWords) => {
         !(release === "la" && mayBeArticle(line)) &&
         !words(line).every(isRelease) &&
         (drugRow(line) || words(line).every((word) => isNamePart(word) || !!formOf(word)));
+      // Read without a "LA" that a row of the medicine's may print as its release.
+      const lost =
+        !releases.includes("la") &&
+        rest.some((line) =>
+          isName(line)
+            ? leavesLa(line, false)
+            : strengthIn(line)
+              ? !isPlaceRow(line, isName) &&
+                (words(line).some(formOf) ? leavesLa(line, false) : mayBeArticle(line))
+              : words(line).some(formOf) && leavesLa(line, true),
+        );
+      if (lost) return true;
       return releases.length
         ? releases.some((release) => !rest.some((line) => own(line, release)))
         : rest.some(
@@ -2278,11 +2308,7 @@ const rulesOf = (W: ScanWords) => {
               // A "Dr." alone under the medicine's row, its surname unread or on a piece of its own.
               (/^\W*dr\W*$/i.test(line) && i > 0 && drugRow(rest[i - 1]!)) ||
               ((isName(line) || !!strengthIn(line) || words(line).some(formOf)) &&
-                nameOn(line, matchName).loose) ||
-              // Beside a strength alone it may be a place's ("LA 27 G"): only what looks like the article asks there.
-              (isName(line) || words(line).some(formOf)
-                ? leavesLa(line)
-                : !!strengthIn(line) && mayBeArticle(line)),
+                nameOn(line, matchName).loose),
           );
     };
     const placeUnder = (shop: string) =>
