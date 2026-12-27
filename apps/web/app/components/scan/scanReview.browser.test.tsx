@@ -882,6 +882,121 @@ test("a warning on a row's name shows under it at rest and under its box while t
     .toContain("Zulu");
 });
 
+// A list's row of an entry the group has (`ReviewWords.update`): it is written only as the person saw it, old →
+// new, and ticked after seeing it.
+describe("a row that would update an entry the group has", () => {
+  /** Golf is in the group, small: a row of another size would change it. */
+  const openUpdates = async (found: readonly ScanRow<Key>[]) => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview
+        found={found}
+        fields={[
+          { key: "name", label: "Name" },
+          { key: "size", label: "Size" },
+        ]}
+        rules={{
+          name: "name",
+          isHere: ({ name }) => (name === "Golf" ? "other" : false),
+          same: ({ name }) => name ?? "",
+        }}
+        words={{
+          title: "What the page held",
+          add: (count, updates = 0) => `Add ${count - updates}, update ${updates}`,
+          summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
+          hereMore: (count) => `${count} here already`,
+          updates: "New for things you have",
+          update: ({ values }) =>
+            values.name === "Golf"
+              ? {
+                  note: "Golf is here. This would change:",
+                  changes:
+                    values.size && values.size !== "small"
+                      ? [
+                          {
+                            key: "size",
+                            label: "Size",
+                            text: `small → ${values.size}`,
+                            heard: `Size: was small, now ${values.size}`,
+                          },
+                        ]
+                      : [],
+                }
+              : null,
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    return save;
+  };
+  const tick = () => page.getByRole("checkbox", { name: /^Update Golf/ });
+  const update = () => document.querySelector('[data-scan-part="updates"] [data-scan-row]');
+
+  test("a box still open at Save is never written as the update that was ticked: the new lines show, unticked, and Save waits", async () => {
+    const save = await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await userEvent.click(tick());
+    await expect.element(tick()).toBeChecked();
+    // Fixed after the tick, and Save pressed with the box still open.
+    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await page.getByRole("textbox", { name: "Size" }).fill("huge");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => update()?.textContent ?? "").toContain("small → huge");
+    expect(save).not.toHaveBeenCalled();
+    await expect.element(tick()).not.toBeChecked();
+    // Seen, ticked, saved: what is written is what the row says now.
+    await userEvent.click(tick());
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls).toHaveLength(1);
+    expect(save.mock.calls[0]?.[0].map((one) => [one.values.size, one.as])).toEqual([
+      ["huge", "update"],
+      ["small", undefined],
+    ]);
+  });
+
+  test("a value fixed and closed with Done after the tick takes the tick off too", async () => {
+    await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await userEvent.click(tick());
+    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await page.getByRole("textbox", { name: "Size" }).fill("huge");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    await expect.poll(() => update()?.textContent ?? "").toContain("small → huge");
+    await expect.element(tick()).not.toBeChecked();
+  });
+
+  test("its name in doubt holds its tick and shows on the row; so does a page in doubt, until the row is looked at", async () => {
+    await openUpdates([
+      row("Golf", "large", { reading: { values: { name: "Golf", size: "large" }, unsure: ["name"] } }),
+      row("Hotel", "small"),
+    ]);
+    await expect.poll(() => update()?.querySelector('[data-scan-badge="check"]')).not.toBeNull();
+    // The tick opens the row at its name, and ticks nothing.
+    await userEvent.click(tick());
+    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
+    await userEvent.click(page.elementLocator(done));
+    await expect.element(tick()).not.toBeChecked();
+    expect(update()?.querySelector('[data-scan-badge="check"]')).toBeNull();
+    await userEvent.click(tick());
+    await expect.element(tick()).toBeChecked();
+  });
+
+  test("a page in doubt holds an update's tick until its row is looked at", async () => {
+    await openUpdates([row("Golf", "large", { doubt: "page" }), row("Hotel", "small", { doubt: "page" })]);
+    await expect.poll(() => update()?.querySelector('[data-scan-badge="check"]')).not.toBeNull();
+    await userEvent.click(tick());
+    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
+    await expect.element(page.getByRole("checkbox", { name: /Golf/ })).not.toBeInTheDocument();
+    await userEvent.click(page.elementLocator(done));
+    await expect.element(tick()).not.toBeChecked();
+    await userEvent.click(tick());
+    await expect.element(tick()).toBeChecked();
+  });
+});
+
 // One record's quick check (`one`): the promises of the check once kept apart (`ScanReviewOne`, gone at a merge),
 // held by the one built on the page's own rows.
 describe("the quick check of one record", () => {
@@ -954,7 +1069,7 @@ describe("the quick check of one record", () => {
     expect(onPress.mock.calls[0]?.[0].values).toEqual({ name: "Golf", size: "small" });
   });
 
-  test("a record the group has is updated by the primary, a doubted change keeps its mark, and adding a second stays", async () => {
+  test("a record the group has is updated by the primary once a doubted change is looked at, and adding a second stays", async () => {
     const write = vi.fn<() => Promise<ReviewSaved>>();
     write.mockResolvedValue({ ok: true });
     const { save } = await openOne(
@@ -977,6 +1092,12 @@ describe("the quick check of one record", () => {
     );
     const change = await found(() => document.querySelector('[data-scan-change="size"]'));
     expect(change.querySelector("[data-doubt-mark]")).not.toBeNull();
+    // A value it would write that is in doubt holds Update: its box opens, and nothing is written.
+    await userEvent.click(page.getByRole("button", { name: "Update it" }));
+    const done = await found(() => document.querySelector<HTMLElement>("[data-scan-done]"));
+    expect(write).not.toHaveBeenCalled();
+    // Looked at (Done), Update writes it.
+    await userEvent.click(page.elementLocator(done));
     await userEvent.click(page.getByRole("button", { name: "Update it" }));
     await expect.poll(() => write.mock.calls).toHaveLength(1);
     expect(save).not.toHaveBeenCalled();

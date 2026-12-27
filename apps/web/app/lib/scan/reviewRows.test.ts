@@ -466,8 +466,11 @@ describe("tickAllBut", () => {
 
 describe("a row the group has, ticked as an update or as a new one", () => {
   // Aspirin 81 mg is in the group; a row of another strength would change it.
-  const updates = (one: { values: Partial<Record<Key, string>> }) =>
-    one.values.name === "Aspirin" && one.values.strength !== "81 mg";
+  const said = (one: { values: Partial<Record<Key, string>> }) =>
+    one.values.name === "Aspirin" && one.values.strength !== "81 mg"
+      ? `81 mg → ${one.values.strength}`
+      : null;
+  const SEEN = "81 mg → 325 mg";
   const WRITES: Key[] = ["strength"];
   const opened = () => reviewRows([row("Aspirin", "325 mg"), row("Lisinopril", "10 mg")], RULES);
 
@@ -475,11 +478,11 @@ describe("a row the group has, ticked as an update or as a new one", () => {
     const rows = opened();
     expect(rows[0]).toMatchObject({ ticked: false, here: "other" });
     expect(tickAllOf(rows, RULES, 1)).toBeNull();
-    const asUpdate = tickUpdate(rows, 0, RULES, WRITES);
+    const asUpdate = tickUpdate(rows, 0, RULES, WRITES, SEEN);
     expect(asUpdate[0]).toMatchObject({ ticked: true, own: true, as: "update" });
     // The tick again takes it off; "Add as a new one" ticks it as an addition.
-    expect(tickUpdate(asUpdate, 0, RULES, WRITES)[0]).toMatchObject({ ticked: false, unticked: true });
-    expect(tickUpdate(asUpdate, 0, RULES, WRITES)[0]).not.toHaveProperty("as");
+    expect(tickUpdate(asUpdate, 0, RULES, WRITES, SEEN)[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(tickUpdate(asUpdate, 0, RULES, WRITES, SEEN)[0]).not.toHaveProperty("as");
     expect(tickNew(asUpdate, 0, RULES)[0]).toMatchObject({ ticked: true, own: true, as: "new" });
   });
 
@@ -493,33 +496,52 @@ describe("a row the group has, ticked as an update or as a new one", () => {
       RULES,
     );
     expect(updateHeldBy(unsure[0]!, RULES, WRITES)).toBe("strength");
-    expect(tickUpdate(unsure, 0, RULES, WRITES)[0]?.ticked).toBe(false);
+    expect(tickUpdate(unsure, 0, RULES, WRITES, SEEN)[0]?.ticked).toBe(false);
     // Looked at (Done), nothing holds it: Done itself never ticks a row the group has.
     const looked = doneRow(unsure, 0, RULES);
     expect(looked[0]?.ticked).toBe(false);
     expect(updateHeldBy(looked[0]!, RULES, WRITES)).toBeNull();
-    expect(tickUpdate(looked, 0, RULES, WRITES)[0]).toMatchObject({ ticked: true, as: "update" });
+    expect(tickUpdate(looked, 0, RULES, WRITES, SEEN)[0]).toMatchObject({ ticked: true, as: "update" });
 
     const lines = reviewRows([row("Aspirin", "325 mg", { doubt: "unsure" })], RULES);
     expect(updateHeldBy(lines[0]!, RULES, WRITES)).toBe("lines");
-    // A value in doubt that it wouldn't write holds nothing.
-    expect(updateHeldBy(unsure[0]!, RULES, ["name"] as Key[])).toBeNull();
+    // A value in doubt that it wouldn't write holds nothing; its name in doubt always does.
+    expect(updateHeldBy(unsure[0]!, RULES, [])).toBeNull();
+    const name = reviewRows(
+      [
+        row("Aspirin", "325 mg", {
+          reading: { values: { name: "Aspirin", strength: "325 mg" }, unsure: ["name"] },
+        }),
+      ],
+      RULES,
+    );
+    expect(updateHeldBy(name[0]!, RULES, WRITES)).toBe("name");
+    // A page in doubt holds it until the person has looked at the row.
+    const page = reviewRows([row("Aspirin", "325 mg", { doubt: "page" })], RULES);
+    expect(updateHeldBy(page[0]!, RULES, WRITES)).toBe("page");
+    expect(tickUpdate(page, 0, RULES, WRITES, SEEN)[0]?.ticked).toBe(false);
+    expect(updateHeldBy(doneRow(page, 0, RULES)[0]!, RULES, WRITES)).toBeNull();
   });
 
   it("loses its tick when an edit, or what the group has since, leaves it no update: never an addition instead", () => {
-    const ticked = tickUpdate(opened(), 0, RULES, WRITES);
-    expect(settleUpdates(ticked, updates)).toBe(ticked);
+    const ticked = tickUpdate(opened(), 0, RULES, WRITES, SEEN);
+    expect(settleUpdates(ticked, said)).toBe(ticked);
     // Typed to the strength the group has: nothing to update.
-    const same = settleUpdates(editRow(ticked, 0, "strength", "81 mg", RULES), updates);
+    const same = settleUpdates(editRow(ticked, 0, "strength", "81 mg", RULES), said);
     expect(same[0]).toMatchObject({ ticked: false, here: "here" });
     expect(same[0]).not.toHaveProperty("as");
+    // Typed to another strength again: another update than the one ticked, so the tick is given anew.
+    const other = settleUpdates(editRow(ticked, 0, "strength", "500 mg", RULES), said);
+    expect(other[0]?.ticked).toBe(false);
+    expect(other[0]).not.toHaveProperty("as");
+    expect(other[0]).not.toHaveProperty("seen");
     // Renamed to a medicine the group hasn't: an edit ticks such a row, but not one that was an update.
-    const renamed = settleUpdates(editRow(ticked, 0, "name", "Warfarin", RULES), updates);
+    const renamed = settleUpdates(editRow(ticked, 0, "name", "Warfarin", RULES), said);
     expect(renamed[0]).toMatchObject({ ticked: false, here: false });
     // Kept from an earlier look, its update gone meanwhile: it opens unticked. One ticked as new stays.
-    expect(settleUpdates(weighAgain(ticked, RULES), () => false)[0]?.ticked).toBe(false);
+    expect(settleUpdates(weighAgain(ticked, RULES), () => null)[0]?.ticked).toBe(false);
     const asNew = tickNew(opened(), 0, RULES);
-    expect(settleUpdates(weighAgain(asNew, RULES), () => false)[0]).toMatchObject({
+    expect(settleUpdates(weighAgain(asNew, RULES), () => null)[0]).toMatchObject({
       ticked: true,
       as: "new",
     });

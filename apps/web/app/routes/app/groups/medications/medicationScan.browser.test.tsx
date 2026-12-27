@@ -13,6 +13,7 @@ import { pasteText } from "../../../../../test/pasteText";
 import { scanClock } from "../../../../../test/scanClock";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { updateMedication } from "~/lib/medications/medications.sync";
 import { REFILL_FIELDS } from "~/lib/medications/refillUpdate";
 import { markAdded, dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import {
@@ -473,6 +474,24 @@ describe("Scan label", () => {
     // The edit's Undo puts the fill back as it was.
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(fill).toEqual(was);
+  });
+
+  test("a refill's Update is refused when the medication's fill changed since the check showed it", async () => {
+    const device = await open();
+    await check();
+    await found(() => document.querySelector("[data-scan-change]"));
+    // Someone else's save, after the check showed the old values.
+    const [here] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    const written = await updateMedication(device.db, String(here?.id), { refillsLeft: 9 });
+    expect(written.ok).toBe(true);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
+    );
+    await expect
+      .element(page.getByText("This medicine changed since the scan. Scan the label again."))
+      .toBeVisible();
+    const [row] = (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at);
+    expect(row).toMatchObject({ refills_left: 9, last_filled_on: here?.last_filled_on });
   });
 
   test("a scanned medicine the recipient is allergic to is warned of over its check, until its name says another", async () => {
@@ -979,6 +998,9 @@ describe("a whole list", () => {
     const fold = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-here]"));
     expect(fold.querySelectorAll("[data-scan-row]")).toHaveLength(1);
     expect(fold.querySelector('[data-scan-update="0"]')).not.toBeNull();
+    // It has no tick of its own: "Add as a new one" is its one way in.
+    expect(fold.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(fold.querySelector('[data-scan-as="new"]')).not.toBeNull();
 
     await userEvent.click(page.getByRole("checkbox", { name: /^Update Metformin/ }));
     await userEvent.click(page.getByRole("button", { name: "Update 1" }));
@@ -1011,6 +1033,33 @@ describe("a whole list", () => {
     await expect
       .poll(async () => (await lisinoprils(device)).map((one) => one.strength))
       .toEqual(["10 mg", "20 mg"]);
+  });
+
+  test("dose times that would become every so many hours say that the first dose is now", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril", "10 mg", "Take 1 tablet every 8 hours"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
+    expect(updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent).toContain(
+      "first dose now",
+    );
+  });
+
+  test("a name with something more in brackets is another medicine than the plain one: no update, and not here", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(
+      ["Lisinopril (with Hydrochlorothiazide)", "20 mg", "Take 1 tablet by mouth twice daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBeGreaterThan(0);
+    expect(updateRows()).toEqual([]);
+    expect(document.querySelector("[data-scan-update]")).toBeNull();
   });
 
   test("with two of its name in the group, a row is no update: it stands as one the group has, as before", async () => {

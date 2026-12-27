@@ -121,6 +121,8 @@ export type ReviewUpdate<Key extends string> = {
  */
 export type ReviewRowUpdate<Key extends string> = {
   note: string;
+  /** The entry's name as `note` says it: it stands in a name's weight there. */
+  name?: string;
   changes: readonly ReviewChange<Key>[];
   after?: readonly string[];
 };
@@ -423,9 +425,16 @@ export function ScanReview<Key extends string>({
   /** What a list's row would change in the entry the group has, where its kind says (`ReviewWords.update`). */
   const rowUpdate = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
     one || cards ? null : (words.update?.(row, all) ?? null);
-  // A row ticked as an update that has none any more (an edit, or what the group has since an earlier look)
-  // loses its tick, whatever changed the rows: weighed as they are drawn, never after.
-  const settled = settleUpdates(rows, (row, all) => !!rowUpdate(row, all)?.changes.length);
+  /** What a row's update says it would change, as shown: the tick is given on exactly this. */
+  const updateSaid = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) => {
+    const update = rowUpdate(row, all);
+    return update?.changes.length
+      ? JSON.stringify(update.changes.map((change) => [change.id ?? change.key, change.text]))
+      : null;
+  };
+  // A row ticked as an update that says something else now, or nothing (an edit, or what the group has since
+  // an earlier look), loses its tick, whatever changed the rows: weighed as they are drawn, never after.
+  const settled = settleUpdates(rows, updateSaid);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
   const [stood] = useState(
@@ -747,8 +756,21 @@ export function ScanReview<Key extends string>({
     onSkip?.();
   };
   const submit = async () => {
+    const updating = latest.current.filter((row) => row.ticked && row.as === "update").map((row) => row.id);
     // A box still open keeps what it holds first, and at once.
     flushSync(close);
+    // An update is written only as the person saw it and then ticked it: where what the box held (or anything
+    // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
+    // is saved until Save is pressed again.
+    const weighed = settleUpdates(latest.current, updateSaid);
+    const fell = updating.find((id) => {
+      const row = weighed.find((each) => each.id === id);
+      return !(row?.ticked && row.as === "update");
+    });
+    if (fell !== undefined) {
+      if (weighed !== latest.current) setRows(weighed);
+      return setRefused({ message: t("review.updateChanged"), row: fell });
+    }
     const chosen = chosenOf(latest.current);
     if (out.current || !chosen.length || cardsWait) return;
     out.current = true;
@@ -774,6 +796,10 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     const now = updateOf(latest.current);
     if (out.current || !now?.changes.length) return;
+    // A value it would write that is still in doubt is looked at first: it opens, and Update waits.
+    const [row] = latest.current;
+    const doubted = row && now.changes.find((change) => row.unsure.includes(change.key));
+    if (doubted) return openRow(row.id, doubted.key);
     out.current = true;
     setSaving(true);
     setRefused(null);
@@ -825,11 +851,12 @@ export function ScanReview<Key extends string>({
           const now = latest.current.find((each) => each.id === row.id);
           if (!now) return;
           if (now.as !== "new") return setRows((all) => tickNew(all, row.id, rules));
-          // Back to an update: ticked as one, unless a value it would write is to be looked at first.
+          // Back to an update: ticked as one, unless something of it is to be looked at first.
           const writes = rowUpdate(now, latest.current)?.changes.map((change) => change.key) ?? [];
           const held = updateHeldBy(now, rules, writes);
-          setRows((all) => tickUpdate(all, row.id, rules, writes));
-          if (held) openRow(row.id, held === "lines" ? (writes[0] ?? rules.name) : held);
+          const seen = updateSaid(now, latest.current) ?? "";
+          setRows((all) => tickUpdate(all, row.id, rules, writes, seen));
+          if (held) openRow(row.id, held === "lines" || held === "page" ? (writes[0] ?? rules.name) : held);
         }}
         tag={tag}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
@@ -846,12 +873,15 @@ export function ScanReview<Key extends string>({
           const now = latest.current.find((each) => each.id === row.id) ?? row;
           const update = rowUpdate(now, latest.current);
           if (update?.changes.length && now.as !== "new") {
-            // Its tick updates the entry the group has. A value it would write that is in doubt (or its
-            // lines) is looked at first: the row opens there, Done settles it, and the person ticks.
+            // Its tick updates the entry the group has. Its name or a value it would write that is in doubt
+            // (or its lines, or its page) is looked at first: the row opens there, Done settles it, and the
+            // person ticks.
             const writes = update.changes.map((change) => change.key);
             const held = now.ticked ? null : updateHeldBy(now, rules, writes);
-            if (held) return openRow(row.id, held === "lines" ? (writes[0] ?? rules.name) : held);
-            return setRows((all) => tickUpdate(all, row.id, rules, writes));
+            if (held)
+              return openRow(row.id, held === "lines" || held === "page" ? (writes[0] ?? rules.name) : held);
+            const seen = updateSaid(now, latest.current) ?? "";
+            return setRows((all) => tickUpdate(all, row.id, rules, writes, seen));
           }
           // With nothing new, its tick is "Add as a new one".
           if (update && !now.ticked) return setRows((all) => tickNew(all, row.id, rules));
@@ -1529,6 +1559,17 @@ function ReviewItem<Key extends string>({
   const standing = !one && !!listed?.changes.length && row.as !== "new";
   /** One with nothing new: it only says so, until it is taken as a new one. */
   const same = !one && !!listed && !listed.changes.length && row.as !== "new";
+  /** What holds its tick as an update with no changed value to carry the "?": its name, its lines, its page. */
+  const heldBy =
+    standing && !row.ticked
+      ? updateHeldBy(
+          row,
+          rules,
+          listed.changes.map((change) => change.key),
+        )
+      : null;
+  const heldRow =
+    heldBy !== null && (heldBy === rules.name || !listed?.changes.some((change) => change.key === heldBy));
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
@@ -1618,7 +1659,9 @@ function ReviewItem<Key extends string>({
   return (
     <li className="flex items-start gap-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
       {/* The tick is its own target, apart from the values: a tap on a name opens the row and ticks nothing. */}
-      {!one && (
+      {/* One with nothing new has no tick: "Add as a new one" is its one way in, and gives it its tick. */}
+      {same && <span className="-ms-2.5 size-11 shrink-0" />}
+      {!one && !same && (
         <label className="-ms-2.5 -mt-0.5 grid size-11 shrink-0 place-items-center">
           <input
             type="checkbox"
@@ -1635,7 +1678,18 @@ function ReviewItem<Key extends string>({
       <div className="min-w-0 grow space-y-2">
         {(standing || same) && listed && (
           <div className="space-y-1 text-sm" data-scan-update={String(listed.changes.length)}>
-            <p>{listed.note}</p>
+            <p>
+              {listed.name && listed.note.includes(listed.name) ? (
+                <>
+                  {listed.note.slice(0, listed.note.indexOf(listed.name))}
+                  <span className="font-medium">{listed.name}</span>
+                  {listed.note.slice(listed.note.indexOf(listed.name) + listed.name.length)}
+                </>
+              ) : (
+                listed.note
+              )}
+            </p>
+            {heldRow && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
             <ChangeLines changes={listed.changes} unsure={row.unsure} />
             {standing &&
               listed.after?.map((line) => (

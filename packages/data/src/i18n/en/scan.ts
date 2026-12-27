@@ -235,6 +235,7 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
+    updateChanged: "What this would change is different now. Look at it again, then tick it.",
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {
@@ -251,6 +252,7 @@ export const scan = defineNamespace("scan", {
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",
+    changedSince: "This medicine changed since the scan. Scan the label again.",
     refillNone: "{{name}} is already in your medications, and this label says nothing new about it.",
     update: "Update",
     addNew: "Add as a new one",
@@ -287,6 +289,7 @@ export const scan = defineNamespace("scan", {
     updated_other: "{{count}} medications updated",
     addedUpdated: "{{added}} added, {{updated}} updated",
     changedSince: "This medicine changed since the scan. Scan the list again.",
+    firstNow: "{{schedule}}, first dose now",
     // A row of a medicine the group has: what the list says anew of it, ticked to update it.
     updates: "New for medicines you have",
     updateNote: "{{name}} is in your medications. This list would change:",

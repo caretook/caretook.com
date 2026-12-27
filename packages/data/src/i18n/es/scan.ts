@@ -225,6 +225,7 @@ export default {
       leave: "Salir",
       stay: "Seguir revisando",
       refused: "No se pudo guardar, así que no se agregó nada. Inténtalo de nuevo.",
+      updateChanged: "Lo que esto cambiaría ya es distinto. Revísalo otra vez y luego márcalo.",
     },
     check: {
       title: "Revisa este medicamento",
@@ -239,6 +240,7 @@ export default {
       from: "De la etiqueta:",
       noContact: "Aún sin vincular a un contacto: {{names}}. Puedes hacerlo en Más detalles.",
       refill: "{{name}} ya está en tus medicamentos. Esta etiqueta lo actualizaría:",
+      changedSince: "Este medicamento cambió después del escaneo. Escanea la etiqueta otra vez.",
       refillNone: "{{name}} ya está en tus medicamentos, y esta etiqueta no dice nada nuevo.",
       update: "Actualizar",
       addNew: "Agregar como uno nuevo",
@@ -275,6 +277,7 @@ export default {
       updated_other: "{{count}} medicamentos actualizados",
       addedUpdated: "{{added}} agregados, {{updated}} actualizados",
       changedSince: "Este medicamento cambió después del escaneo. Escanea la lista otra vez.",
+      firstNow: "{{schedule}}, primera dosis ahora",
       updates: "Novedades de medicamentos que ya tienes",
       updateNote: "{{name}} ya está en tus medicamentos. Esta lista cambiaría:",
       nothingNew: "{{name}} ya está en tus medicamentos, y esta lista no dice nada nuevo.",

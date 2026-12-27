@@ -20,7 +20,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { addScannedMedications } from "~/lib/medications/addScannedMedications";
+import { addScannedMedications, holds } from "~/lib/medications/addScannedMedications";
 import {
   acceptChecked,
   checkedInput,
@@ -29,7 +29,7 @@ import {
   namePicks,
   unlinked,
 } from "~/lib/medications/labelCheck";
-import { updateMedication } from "~/lib/medications/medications.sync";
+import { liveMedication, updateMedication } from "~/lib/medications/medications.sync";
 import { refillUpdate } from "~/lib/medications/refillUpdate";
 import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
@@ -147,6 +147,9 @@ export function MedicationLabelCheck({
             addNew: said("check.addNew"),
             save: async () => {
               const db = getSync();
+              // Written only over what the check showed as the old values: one changed since is left alone.
+              const live = await liveMedication(db, refill.id);
+              if (!live || !holds(live, refill.before)) return { failed: said("check.changedSince") };
               const written = await updateMedication(db, refill.id, refill.patch);
               if (!written.ok) return { failed: written.error };
               // The edit page's Undo: the same columns, back to what they were.

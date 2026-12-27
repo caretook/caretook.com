@@ -30,9 +30,9 @@ export type ScannedUpdate = { id: string; name: string; patch: ScannedPatch; bef
 export type ScannedWriteResult =
   ({ ok: true; updated: string[] } & AddedMedications) | (Refusal & { row?: number; update?: number });
 
-/** Whether a medication holds these values now: texts as stored, the schedule by what it says. */
-const holds = (medication: LocalMedication, values: ScannedPatch) =>
-  (Object.keys(values) as (keyof ScannedPatch)[]).every((key) =>
+/** Whether a medication holds these values now: each as stored, the schedule by what it says. */
+export const holds = <Patch extends Partial<LocalMedication>>(medication: LocalMedication, values: Patch) =>
+  (Object.keys(values) as (keyof Patch & keyof LocalMedication)[]).every((key) =>
     key === "schedule"
       ? !!values.schedule && sameSchedule(medication.schedule, values.schedule)
       : (medication[key] ?? null) === (values[key] ?? null),

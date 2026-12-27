@@ -125,6 +125,9 @@ export function MedicationListReview({
     rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
   const times = (schedule: MedicationSchedule) => scheduleText(schedule, passes, null, words);
+  /** The times an update would write: one every so many hours starts now, which is said. */
+  const newTimes = (schedule: MedicationSchedule) =>
+    schedule.type === "interval" ? said("list.firstNow", { schedule: times(schedule) }) : times(schedule);
   const rules: ReviewRules<ListedField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
@@ -170,10 +173,11 @@ export function MedicationListReview({
           const label = { strength: t("form.strength"), directions: t("form.directions") };
           return {
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
+            name,
             changes: update.changes.map((change) => {
               const [what, was, now] =
                 change.field === "schedule"
-                  ? [said("list.doseTimes"), times(change.from), times(change.to)]
+                  ? [said("list.doseTimes"), times(change.from), newTimes(change.to)]
                   : [label[change.field], change.from, change.to];
               return {
                 id: change.field,
