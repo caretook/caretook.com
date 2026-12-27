@@ -92,7 +92,7 @@ test("editing a saved reading has no scan button, and no line about the phone", 
   expect(missingLine()).toBeNull();
 });
 
-test("two devices are two quick photos, checked together while one still reads, and saved as two readings at their own times", async () => {
+test("three devices are three quick photos, checked together while one still reads, and saved as three readings at their own times", async () => {
   // Opened for one reading (a tile's form): the same camera, no device told, any device read.
   const device = await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
@@ -107,13 +107,15 @@ test("two devices are two quick photos, checked together while one still reads, 
   // The camera never waits for a read.
   await expect.element(button("Take a photo")).toBeEnabled();
   await snap();
+  await snap();
   expect(phone.reads[0]?.options.known).toBeUndefined();
   phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   await expect.poll(() => strip()[0]?.textContent).toBe("121/79");
+  phone.reads[2]!.answer(cuff({ systolic: 118, diastolic: 77 }));
 
   await button("Done").click();
-  await expect.poll(title).toContain("2 readings");
-  expect(cards().map((card) => card.dataset.scanCard)).toEqual(["read", "reading"]);
+  await expect.poll(title).toContain("3 readings");
+  expect(cards().map((card) => card.dataset.scanCard)).toEqual(["read", "reading", "read"]);
   expect(cards()[0]?.textContent).toContain("Blood pressure");
   expect(cards()[0]?.querySelector("img")).not.toBeNull();
   await expect.element(button("Save")).toBeDisabled();
@@ -143,14 +145,34 @@ test("two devices are two quick photos, checked together while one still reads, 
       { type: "spo2", value: 97 },
       { type: "heartRate", value: 71 },
     ],
+    [{ type: "bloodPressure", systolic: 118, diastolic: 77 }],
   ]);
   // Each at the time its own photo was taken, not the time of the Save.
-  const [first, second] = saved.map((one) => Date.parse(one.occurred_at));
+  const [first, second, third] = saved.map((one) => Date.parse(one.occurred_at));
   expect(second).toBeGreaterThan(first ?? Infinity);
+  expect(third).toBeGreaterThan(second ?? Infinity);
   // One toast takes them all back.
-  await expect.element(page.getByText("2 readings saved")).toBeVisible();
+  await expect.element(page.getByText("3 readings saved")).toBeVisible();
   await button("Undo").click();
   await expect.poll(() => entries(device)).toEqual([]);
+});
+
+test("one photo from the vitals form is one reading, saved by the check's Save", async () => {
+  const device = await open(BOTH);
+  await button("Scan a reading").click();
+  await expect.element(button("Take a photo")).toBeEnabled();
+  await snap();
+  phone.reads[0]!.answer(oximeter({ spo2: 96, heartRate: 70 }));
+  await button("Done").click();
+  await expect.poll(title).toContain("1 reading");
+  await button("Save").click();
+  await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
+  expect((await entries(device)).map((one) => JSON.parse(one.readings) as unknown)).toEqual([
+    [
+      { type: "spo2", value: 96 },
+      { type: "heartRate", value: 70 },
+    ],
+  ]);
 });
 
 test("Cancel saves nothing and leaves at once; its Undo brings the photos back to the check", async () => {

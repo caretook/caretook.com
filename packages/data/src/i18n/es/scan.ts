@@ -72,6 +72,17 @@ export default {
         bottle: "Un frasco o etiqueta: que quepa en el contorno",
         list: "Una lista o informe: llena la imagen",
       },
+      point: "Apunta la cámara a uno de estos",
+      guide: {
+        typed: "Puedes escribir la lectura.",
+        device: { name: "Aparato", how: "Llena el recuadro con su pantalla. Toma una foto." },
+        label: { name: "Etiqueta de medicamento", how: "Ponla plana, o aleja el frasco y gíralo despacio." },
+        list: { name: "Lista", how: "Ponla plana, que se vea toda. Toma una foto." },
+        labs: {
+          name: "Informe de laboratorio",
+          how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
+        },
+      },
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },
@@ -156,11 +167,11 @@ export default {
       asideNone: "No cambia estos medicamentos",
       askAlso: "También dice:",
       ask_one:
-        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió o se cambió?",
+        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_many:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       ask_other:
-        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       askNo: "No, marcar los medicamentos",
       askOne: "Iré uno por uno",
       askHeld_one:
@@ -472,6 +483,7 @@ export default {
         needed: "No se leyó. Escríbelo viendo la foto.",
         optional: "No se leyó. Escríbelo o déjalo vacío.",
         point: "Compara el punto decimal con la foto.",
+        check: "Compara este número con la foto.",
         swapped: "El oxígeno y el pulso pueden estar al revés. Compáralos con la foto.",
         unit: "¿Libras o kilogramos?",
       },

@@ -28,6 +28,13 @@ export const DISPLAY_SETS = {
     button: "Read the unseen set",
     sent: true,
   },
+  // Glucose meters, a kind the app does not read yet: read to measure the question that tells the model so.
+  glucose: {
+    phone: "display-try/picture-sets/glucose",
+    mac: "display-sets/glucose",
+    button: "Read the glucose set",
+    sent: true,
+  },
   own: { phone: "display-try/photos", mac: "display-photos", button: "Read my kept photos", sent: false },
 } as const satisfies Record<string, DisplaySet>;
 
@@ -135,6 +142,8 @@ export const TEXT_ANSWERS_KIND = "caretook-still-text" as const;
 export const TEXT_ANSWERS_ASKS = "read-picture-1" as const;
 
 export type DisplaySetName = keyof typeof DISPLAY_SETS;
+/** One tap for a sitting's reads, one after the other, with nothing more asked: the glucose set, then the papers. */
+export const SITTING_BUTTON = "Run today's reads: glucose, then the papers" as const;
 export const DISPLAY_SET_NAMES = Object.keys(DISPLAY_SETS) as DisplaySetName[];
 
 /** What a file of the model's answers says it is. */
@@ -144,3 +153,10 @@ export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
  * questions with more told, twice each (B-3472). Answers under another mark (an earlier try's) are asked again.
  */
 export const DISPLAY_ANSWERS_ASKS = "display-photo-2" as const;
+
+/**
+ * The answer files a picture may have beside it other than the model's (`<id>.<name>.json`): the still reader's
+ * two reads, a sheet's, and the reader of documents'. The one list: the phone's Swift (`DisplaySets.swift`,
+ * `answersName`) is held to it by a test, and a name not in it would be kept as the model's.
+ */
+export const ANSWER_FILES = ["text", "full.text", "sheet", "doc"] as const;

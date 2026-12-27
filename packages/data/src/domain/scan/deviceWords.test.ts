@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isDevicePhoto, isDeviceWord, saysDevice, showsName, WORDY_PHOTO } from "./deviceWords";
+import {
+  deviceKindSaid,
+  isDevicePhoto,
+  isDeviceWord,
+  saysDevice,
+  showsName,
+  WORDY_PHOTO,
+} from "./deviceWords";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
 
 // Every word here is what a device or a label prints; every number is made up.
@@ -23,6 +30,24 @@ describe("saysDevice", () => {
     ["a label", ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY 30"]],
     ["nothing", []],
   ])("%s say none", (_, lines) => expect(saysDevice(text(...lines))).toBe(false));
+});
+
+describe("deviceKindSaid", () => {
+  it.each([
+    ["cuff", ["SYSTOLIC", "DIASTOLIC", "PULSE"]],
+    ["cuff", ["SYS mmHg", "DIA mmHg"]],
+    ["oximeter", ["%SpO2", "PRbpm"]],
+    ["oximeter", ["SpO2", "PULSE", "bpm"]],
+  ] as const)("names a %s by the words only it prints", (kind, lines) =>
+    expect(deviceKindSaid(text(...lines))).toBe(kind),
+  );
+
+  it.each([
+    ["words both kinds print", ["PULSE", "bpm"]],
+    ["both kinds' words in view", ["SYS mmHg", "%SpO2"]],
+    ["one word alone, which says no device", ["SYSTOLIC"]],
+    ["a label", ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"]],
+  ])("names none for %s", (_, lines) => expect(deviceKindSaid(text(...lines))).toBeNull());
 });
 
 describe("isDevicePhoto", () => {

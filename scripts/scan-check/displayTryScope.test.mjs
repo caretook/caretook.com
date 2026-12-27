@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ANSWER_FILES } from "../../apps/web/app/routes/dev/scan-check/displaySetNames.ts";
 import { passes, report } from "./pullDisplayTry.mjs";
 
 const root = new URL("../../", import.meta.url);
@@ -20,6 +21,9 @@ describe("the display try", () => {
 
   it("reads a set of pictures with the app's own reader in the label check alone, writing only its answers", () => {
     const sets = read("apps/web/ios/App/App/DisplaySets.swift");
+    // The answer files' names are written once for the page and the Mac; the phone's own list is held to them.
+    const named = sets.match(/return \[([^\]]*)\]\.contains\(named\)/)?.[1];
+    expect(named?.split(",").map((one) => one.trim().replace(/"/g, ""))).toEqual([...ANSWER_FILES]);
     expect(sets.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
     expect(sets.trimEnd().endsWith("#endif")).toBe(true);
     expect(sets.match(/^#(if|endif)\b/gm)).toHaveLength(2);

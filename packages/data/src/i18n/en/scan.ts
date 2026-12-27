@@ -77,6 +77,19 @@ export const scan = defineNamespace("scan", {
       bottle: "A bottle or label: fit it inside the outline",
       list: "A list or report: fill the picture",
     },
+    // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
+    point: "Point the camera at one of these",
+    guide: {
+      // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
+      typed: "You can type the reading.",
+      device: { name: "Device", how: "Fill the box with its screen. Take a photo." },
+      label: { name: "Medicine label", how: "Lay it flat, or hold the bottle back and turn it slowly." },
+      list: { name: "List", how: "Lay it flat with all of it in view. Take a photo." },
+      labs: {
+        name: "Lab report",
+        how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",
+      },
+    },
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
   },
@@ -167,9 +180,10 @@ export const scan = defineNamespace("scan", {
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
     askAlso: "It also says:",
-    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_one:
+      "This line isn't part of a medication. Does it mean a medication was stopped or changed, or is for someone else?",
     ask_other:
-      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
@@ -473,6 +487,7 @@ export const scan = defineNamespace("scan", {
       needed: "Not read. Type it from the photo.",
       optional: "Not read. Type it, or leave it out.",
       point: "Check the decimal point against the photo.",
+      check: "Check this number against the photo.",
       swapped: "Oxygen and pulse may be swapped. Check the photo.",
       unit: "Pounds or kilograms?",
     },
