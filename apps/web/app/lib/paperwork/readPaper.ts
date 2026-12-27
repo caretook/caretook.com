@@ -24,14 +24,24 @@ export type PaperStill = {
 
 const reads = new WeakMap<Blob, Promise<Still | StillRefusal>>();
 
-/** A file's text, read once: the same file asked for again (to join it to a paper) is not read twice. */
+/**
+ * A file's text, read once: the same file asked for again (to join it to a paper) is not read twice. One that was
+ * refused, or whose reading failed, is tried anew: the reader may be there by then.
+ */
 export const stillOnce = (file: Blob, canCapture: boolean) => {
   const held = reads.get(file);
   if (held) return held;
-  const read = stillFrom(file, canCapture).then((still) => {
-    if ("text" in still) holdText(file, still);
-    return still;
-  });
+  const read = stillFrom(file, canCapture).then(
+    (still) => {
+      if ("text" in still) holdText(file, still);
+      else reads.delete(file);
+      return still;
+    },
+    (error: unknown) => {
+      reads.delete(file);
+      throw error;
+    },
+  );
   reads.set(file, read);
   return read;
 };

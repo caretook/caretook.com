@@ -10,7 +10,7 @@ import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperGone, PickedPaper } from "./PaperFiles";
 
-import { clockText, isWholeMoment, momentsTyped } from "@caretook/data/domain";
+import { clockText, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
@@ -150,9 +150,15 @@ export function PaperReview({
   day?: string;
   /**
    * The paper's page it is read on, and the title and summary typed there: they stand over what the paper says,
-   * and Save writes on that paper where it is stored already.
+   * and Save writes on that paper where it is stored already. `at`: when it is, for a stored paper read again: that
+   * day stands too, and its time while the day is left.
    */
-  onto?: { id: string; title: string; summary: string };
+  onto?: {
+    id: string;
+    title: string;
+    summary: string;
+    at?: { occurredAt: string; allDay: boolean; timeZone: string };
+  };
   /** Left unsaved: all of it as it stands, for the caller to hold. */
   keep?: (kept: PaperKept) => void;
   /** The paper came from a file put into Jot: "Keep this document" may be switched off, and only what is ticked saved. */
@@ -188,11 +194,16 @@ export function PaperReview({
   const { checked } = now;
   const { medications, contacts } = checked;
   const read = headRead(checked, today);
+  /** The day and time a stored paper has. */
+  const stood = onto?.at && {
+    day: dayKeyIn(onto.at.occurredAt, onto.at.allDay ? onto.at.timeZone : timeZone),
+    time: onto.at.allDay ? null : timeInZone(new Date(onto.at.occurredAt), timeZone),
+  };
   const [head, setHead] = useState<PaperHead>(
     () =>
       keptHead ?? {
         title: onto?.title || read.title,
-        day: read.day ?? (day && day < today ? day : today),
+        day: stood?.day ?? read.day ?? (day && day < today ? day : today),
         summary: onto?.summary ?? "",
         tagged: true,
         about: null,
@@ -201,7 +212,7 @@ export function PaperReview({
       },
   );
   /** What the person set of the paper itself: a page read after it fills only the rest. */
-  const mine = useRef({ title: !!keptHead || !!onto?.title, day: !!keptHead });
+  const mine = useRef({ title: !!keptHead || !!onto?.title, day: !!keptHead || !!onto?.at });
   const [touched, setTouched] = useState(!!keptHead);
   /** The day the field opened with, or a later reading gave: the field shows it from then on. */
   const [dayGiven, setDayGiven] = useState(head.day);
@@ -560,7 +571,7 @@ export function PaperReview({
           name="paper-day"
           defaultValue={head.day}
           required
-          help={!read.day && head.day === today ? t("paper.dayToday") : undefined}
+          help={!read.day && !stood && head.day === today ? t("paper.dayToday") : undefined}
           onChange={(day) => {
             noDay.current = !day;
             if (day) say({ day });
@@ -655,7 +666,12 @@ export function PaperReview({
     const title = head.title.trim();
     const plan = planPaper(ticked, {
       canWrite,
-      paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
+      paper: {
+        title: title || null,
+        day: head.day,
+        time: stood?.day === head.day ? stood.time : null,
+        summary: head.summary.trim() || null,
+      },
       timeZone,
       given: logged,
       passes,
@@ -675,7 +691,13 @@ export function PaperReview({
       taken: { about: head.about, event: head.event },
       keep: head.keep,
     });
-    const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
+    const result = await savePaper(
+      db,
+      groupId,
+      plan,
+      files.current.filter((one) => !one.stored),
+      { onto: onto?.id },
+    );
     if (!result.ok) {
       const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
       return { failed: result.error, ...(at >= 0 && { row: at }) };
@@ -805,7 +827,7 @@ export function PaperReview({
           <PaperLinks
             entryId={onto?.id}
             // Today alone is the day of a paper that says none: no visit is told by it.
-            day={read.day || head.day !== today ? head.day : null}
+            day={read.day || stood || head.day !== today ? head.day : null}
             suggested={suggested}
             contacts={contacts}
             about={head.about}

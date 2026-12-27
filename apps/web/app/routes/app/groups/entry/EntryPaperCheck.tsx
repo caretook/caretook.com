@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { PaperChecked } from "~/lib/paperwork/paperCheck";
@@ -36,8 +37,8 @@ export default function EntryPaperCheck({
   files: readonly PickedPaper[];
   /** The draft's day, for a paper that says none. */
   day: string;
-  /** The paper's own page: its id, and the title and summary typed there before its files. */
-  onto: { id: string; title: string; summary: string };
+  /** The paper's own page: what stands there already, its files read before or again. */
+  onto: ComponentProps<typeof PaperReview>["onto"];
   /** A file was added or taken out in the check. */
   onFiles: (files: readonly PickedPaper[]) => void;
   /** The check was left, or couldn't be made: the paper is kept with these files and no more. */

@@ -1,12 +1,13 @@
 # Sync: PowerSync
 
-- Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins.
+- A device keeps a SQLite copy; writes upload through **our** API (permissions, audits). Last write wins.
 - **Hosting:** PowerSync Cloud; locally `powersync-service:1.28.3`.
-- **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one, restart `powersync`.
+- **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name columns**: add one, restart `powersync`.
   - `care_groups`: a bucket per member's group: the care tables (most soft-deleted), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `_event`, `_medication`, `provider_place` (hard deletes).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`, `FROM public_profile AS "user"`.
   - `care_group_writers`: `care_recipient_details`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
+  - Text, priority: [file-text](file-text.md).
 - **Publication** (`powersync`): the care tables, `public_profile`, never `user`. Migrations never `SET TABLE` (drops the rest).
 - **Local:** `serve`, browser checks refuse a trailing slot: `datastore:reset`. JWKS: `PS_JWKS_URL`.
 - **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.

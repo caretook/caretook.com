@@ -168,6 +168,11 @@ export default {
         readText: "Texto leído de este archivo",
         pagesRead: "Se leyeron {{read}} de sus {{pages}} páginas.",
         textCut: "El texto es largo: solo se guarda la primera parte.",
+        readFile: "Leer este archivo",
+        readAgain: "Leer de nuevo",
+        reading: "Leyendo…",
+        readDone: "Se leyó el archivo.",
+        noWords: "No se leyeron palabras en este archivo.",
       },
       removed: {
         title: "Archivos quitados",

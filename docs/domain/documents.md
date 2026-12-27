@@ -1,6 +1,6 @@
 # Documents
 
-A recipient's photos and PDFs, encrypted on the device. On entries and notes: _Files with an owner_.
+A recipient's photos, PDFs, sealed on the device; on entries: _Files with an owner_. [Text](file-text.md).
 
 ## Decisions
 

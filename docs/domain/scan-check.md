@@ -33,7 +33,7 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 ## A paper's rows
 
-`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given.
+`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given; a contact as a page of contacts asks it (`contactQuestions`, its words from `useContactFields`).
 
 - **When:** a day and time read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
 - **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, shows the printed words that say so (`stopWords`) and names the tick ("Tick to stop it"), which is the person's. Only a change of nothing but directions is ticked by the yes to them.

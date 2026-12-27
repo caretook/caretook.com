@@ -4,8 +4,8 @@ import { useRef } from "react";
 import { Button, ChipList, toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
-/** A file chosen for a paper, not stored yet; `id` is the pick's own. */
-export type PickedPaper = { id: string; file: File };
+/** A file chosen for a paper; `id` is the pick's own. `stored`: it is the paper's already, only read again. */
+export type PickedPaper = { id: string; file: File; stored?: true };
 
 /** A file just taken out, with the way to put it back. */
 export type PaperGone = { name: string; undo: () => void };
@@ -109,7 +109,8 @@ export function PaperFiles({
             id: pick.id,
             label: pick.file.name,
             to: null,
-            onRemove: disabled ? undefined : () => remove(pick),
+            // One on the paper is removed from its own sheet.
+            onRemove: disabled || pick.stored ? undefined : () => remove(pick),
           }))}
         />
       )}

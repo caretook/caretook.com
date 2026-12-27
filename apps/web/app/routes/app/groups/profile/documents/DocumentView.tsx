@@ -104,6 +104,7 @@ export function DocumentView({
   onMark,
   choices,
   onAudience,
+  readAgain,
   onClose,
 }: {
   document: LocalDocument;
@@ -122,6 +123,8 @@ export function DocumentView({
   choices: readonly FileAudience[];
   /** Change who can see it: resolves null when done, else why not. */
   onAudience: (audience: FileAudience) => Promise<string | null>;
+  /** "Read again", for an entry's file and who may change it. */
+  readAgain?: ReactNode;
   onClose: () => void;
 }) {
   const t = useText(profilePages);
@@ -172,6 +175,7 @@ export function DocumentView({
         </ShownUnlessMarked>
       )}
       <DocumentText documentId={document.id} />
+      {readAgain}
       {canRemove && isImageMime(document.mime) && (
         // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
         <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />
