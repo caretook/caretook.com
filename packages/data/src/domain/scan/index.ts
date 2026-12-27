@@ -40,7 +40,6 @@ export {
   scanMemo,
   withIds,
 } from "./gatherLines";
-export { scheduleFrom } from "./directionsSchedule";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";
@@ -55,6 +54,7 @@ export { type PageRow, pageRows } from "./pageRows";
 export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
+export { scheduleFrom } from "./directionsSchedule";
 export { type ScanLanguage, scanLanguagesFor } from "./words";
 export {
   type CutEnds,
