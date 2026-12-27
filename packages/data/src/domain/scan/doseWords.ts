@@ -11,7 +11,7 @@ const COUNT = "(?:\\d+(?:[.,]\\d+)?(?:[ -]\\d\\/\\d)?|\\d\\/\\d)";
 /** One amount, or from one to another: "1", "1 1/2", "4-6", "1 to 2", "one (1)". */
 const AMOUNT = `(?<![\\d.,/:#$-])${COUNT}(?:\\s*(?:-|to|or|a|o|y)\\s*${COUNT})?(?![\\d/:])`;
 /** What may stand between a count and its form: "2 oral tablets", "1 small amount", "1 full glass". */
-const KIND = "oral|small|full|large|tall|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
+const KIND = "oral|new|small|full|large|tall|whole|half|big|level|chewable|soft|extra|mas|more|of|a";
 const SPAN =
   "h|hrs?|hours?|seconds?|segundos?|min|mins|minutes?|d|days?|wks?|weeks?|months?|nights?|horas?|minutos?|dias?|semanas?|mes|meses|noches";
 /** A number and what makes it a dose, a time or a limit. Each is taken out whole; no number may be left. */
@@ -74,7 +74,7 @@ const SHORT = new Set(
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +
     "carb carbs drowsiness cause drive driving refrigerate apart separate shakes irritation both alternate nostrils cheek " +
-    "gum chewed swallowed whole crushed liquids plain cool tap large tall"
+    "gum chewed swallowed whole crushed liquids plain cool tap large tall apple orange cranberry prune"
   ).split(" "),
 );
 const FORM_WORD = new RegExp(`^(?:${FORM}|${KIND}|${SPAN})$`, "u");

@@ -3686,14 +3686,14 @@ export function medicationPage(
       if (/[:–—-]\s*$/.test(next.text)) return false;
       if (/\p{Lu}{5}/u.test(next.text) && /\p{Ll}{3}/u.test(over!.text)) return false;
       // So may a page's last line head the next page's first medicine, where that one doesn't say when itself.
-      // The page's own foot ("Page 1 of 2") is no line of it.
-      const below = rows.slice(rows.indexOf(next) + 1).find((row) => !pageNote(row.text));
-      if (below && pageOf(below) !== page) {
-        const first = entries.find((other) => "entry" in other && pageOf(other.entry[0]) === pageOf(below));
-        if (first && "entry" in first) {
-          const [top, ...rest] = first.entry;
-          if (!saysOften([afterStrength(top!.text), ...rest.map(({ text }) => text)].join(" "))) return false;
-        }
+      // No medicine starts under it on its page: whatever stands there ("Page 1 of 2", a rule, a phone) is the foot.
+      const at = rows.indexOf(next);
+      const starting = entries.flatMap((other) => ("entry" in other ? [other.entry] : []));
+      const later = starting.filter(([top]) => rows.indexOf(top!) > at);
+      const [first] = later;
+      if (first && pageOf(first[0]!) !== page) {
+        const [top, ...rest] = first;
+        if (!saysOften([afterStrength(top!.text), ...rest.map(({ text }) => text)].join(" "))) return false;
       }
       under.push(next);
       return more.every(({ text }) => !holdsHow(text) && !/\d/.test(text));

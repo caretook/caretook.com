@@ -271,6 +271,8 @@ describe("how often alone under a medicine that may say it itself", () => {
     expect(sure(pages(first, ["Trazodone 50 mg", "Atorvastatin 20 mg"]))).toBe(0);
     expect(sure(pages(first, ["Trazodone 50 mg", "Every evening"]))).toBe(3);
     expect(sure(pages(first, ["Trazodone 50 mg - 1 tablet every evening"]))).toBe(3);
+    for (const foot of ["Questions? Call 555-555-0142", "* * *", "-----", "Medication list"])
+      expect(sure(pages([...first, foot], ["Trazodone 50 mg", "Atorvastatin 20 mg"]))).toBe(0);
     // The page's own foot is no line between them.
     for (const foot of [
       "Page 1 of 2",
@@ -515,8 +517,35 @@ describe("doses and days in every way they are written", () => {
     "Methotrexate 2.5 mg - 1 tablet every 24 hours on Monday",
     "Methotrexate 2.5 mg - 1 tablet every other week on Monday and Thursday",
     "Methotrexate 2.5 mg - 1 tablet weekly, 2 times a week on Monday",
+    "Trazodone 50 mg - Take 1 tablet at bedtime, another tablet at bedtime",
+    "Methotrexate 2.5 mg - 1 tablet every two weeks on Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet una vez/semana lunes y jueves",
+    "Methotrexate 2.5 mg - 1 tablet 1/week Monday and Thursday",
+    "Trazodone 50 mg - Take 1 tablet at bedtime, a second tablet at bedtime",
+    "Metoprolol 25 mg - 1 tablet daily, a second tablet daily",
+    "Methotrexate 2.5 mg - Take 1 tablet by mouth two days of the week: Monday, Wednesday, Friday",
+    "Methotrexate 2.5 mg - Take 1 tablet on 2 days of the week, Monday",
+    "Methotrexate 2.5 mg - Take 1 tablet 3 days of the week (Monday, Friday)",
+    "Methotrexate 2.5 mg - 1 tablet 2 days, Monday",
+    "Methotrexate 2.5 mg - 1 tablet all week, Monday",
+    "Methotrexate 2.5 mg - 1 tablet all days on Monday",
+    "Methotrexate 2.5 mg - 1 tablet (two) times weekly on Monday",
+    "Methotrexate 2.5 mg - 1 tablet two-times weekly on Monday",
+    "Methotrexate 2.5 mg - 1 tablet three-times-weekly on Monday",
+    "Metformin 500 mg - 1 tablet - 2 tablets at bedtime",
+    "Metformin 500 mg - Take 2 tablets (5 mL) daily",
+    "Metformin 500 mg - Take 5 mL (2 puffs) daily",
   ])("%s waits", (line) => {
     expect(beside(line)).toEqual([true, false, true]);
+  });
+
+  // Short forms the page doesn't place hold more than their own row.
+  it.each([
+    "Methotrexate 2.5 mg - 1 tablet 1x/wk Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet q7d Monday and Thursday",
+    "Losartan 50 mg - 1 tablet / 2 tablets at bedtime",
+  ])("%s never ticks", (line) => {
+    expect(beside(line)[1]).toBe(false);
   });
 
   it.each([
@@ -533,6 +562,35 @@ describe("doses and days in every way they are written", () => {
     "Amoxicillin 250 mg/5 mL - Give 5 mL twice daily with a syringe",
     "Metformin 500 mg - Take a tablet in the morning and a tablet in the evening",
     "Alendronate 70 mg - Take 1 tablet every Sunday with a full glass of water",
+    "Methotrexate 2.5 mg - 1 tablet 1x/week on Monday",
+    "Methotrexate 2.5 mg - 1 tablet once a week on Monday",
+    "Methotrexate 2.5 mg - 1 tablet on Monday, Wednesday and Friday",
+    "Methotrexate 2.5 mg - 1 tablet every Monday and Thursday",
+    "Methotrexate 2.5 mg - 1 tablet on Monday with each meal",
+    "Enoxaparin 40 mg - Inject 1 syringe at bedtime",
+    "Amoxicillin 250 mg/5 mL - Give 5 mL with an oral syringe twice daily",
+    "Testosterone 1.62% gel - Apply 2 pumps daily",
+    "Potassium 20 mEq - Take 1 tablet daily with a glass of water",
+    "Vitamin D 1000 units - Take a capsule daily",
+    "Methotrexate 2.5 mg - Take 1 tablet by mouth once every Sunday",
+    "Methotrexate 2.5 mg - Take 1 tablet once on Mondays",
+    "Methotrexate 2.5 mg - Tomar 1 tableta una vez cada lunes",
+    "Methotrexate 2.5 mg - Take 1 tablet on Monday/Wednesday/Friday",
+    "Prednisolone 1% - 1 drop in each eye twice a week on Monday and Thursday",
+    "Tiotropium 18 mcg - Inhale contents of 1 capsule (2 puffs) once daily",
+    "Azithromycin 250 mg - Take 1 packet (2 tablets) daily",
+    "Methylprednisolone 4 mg - Take 4 tablets (1 packet) daily",
+    "Oxymetazoline 0.05% - 2 sprays (0.274 mL) in one nostril daily",
+    "Vitamin D 1000 units - 1 capsule (1 mL) daily",
+    "Alendronate 70 mg - Take 1 tablet every Sunday with a big glass of water",
+    "Psyllium 500 mg - Take 1 capsule in a glass of apple juice daily",
+    "Psyllium 500 mg - Take 1 capsule daily with a full glass of water",
+    "Insulin Lispro 100 units/mL - Inject 10 units at bedtime with a new syringe",
+    "Rivastigmine 4.6 mg - Apply 1 new patch daily",
+    "Morphine 20 mg/mL - Take 0.25 mL - 0.5 mL every 4 hours as needed",
+    "Metformin 500 mg - Take 1 to 2 tablets daily",
+    "Metformin 500 mg - Take 1-2 tablets daily",
+    "Doxycycline 100 mg - Take 1 tablet daily for 10 days",
   ])("%s ticks", (line) => {
     expect(beside(line)).toEqual([true, true, true]);
   });
