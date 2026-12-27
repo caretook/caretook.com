@@ -1,6 +1,6 @@
 import type { paper } from "../papers.fixture";
 
-// The shape of the papers four fresh readers wrote to find a ticked row that is wrong (about 1,800), each with the
+// The shape of the papers four fresh readers wrote to find a ticked row that is wrong (about 1,850), each with the
 // rows that may open ticked. Kept whole: whatever a rule learns later, none of these goes wrong again.
 
 export type Item = Parameters<typeof paper>[0][number][number];

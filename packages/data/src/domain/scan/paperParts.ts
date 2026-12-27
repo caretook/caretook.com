@@ -377,8 +377,21 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
     foot: rows.slice(-END_ROWS).map(({ text }) => likeness(text)),
   });
   const all = pages.map(ends);
-  const repeats = (like: string, end: "head" | "foot", page: number) =>
-    !!like && all.some((other, at) => at !== page && other[end].includes(like));
+  // An hour is a dose's as easily as a print's: a cell's last time at two pages' feet ("12/18 2205", "12/20
+  // 0610") is no foot. A row with one repeats only where the other page prints it the same, to the minute.
+  const repeats = ({ text }: Row, end: "head" | "foot", page: number) => {
+    const like = likeness(text);
+    const exact = !/\b(?:page|pagina|pag)\b/.test(like) && paperMoments(text).some(({ time }) => time);
+    return (
+      !!like &&
+      pages.some((other, at) => {
+        if (at === page) return false;
+        if (!exact) return all[at]![end].includes(like);
+        const rows = end === "head" ? other.slice(0, END_ROWS) : other.slice(-END_ROWS);
+        return rows.some((row) => row.text.trim() === text.trim());
+      })
+    );
+  };
   const isHead = (row: Row) => {
     const kind = (known(row.text) ?? byWord(row.text))?.kind;
     // Whatever else speaks of doses or medicines, or closes with a colon, may turn what stands under it.
@@ -407,7 +420,7 @@ function withoutEnds(pages: readonly Row[][]): Row[][] {
     if ((atHead || atFoot) && PAGE_NUMBER.test(like) && like.includes("#")) return true;
     // A foot that ends with the page's number is one whatever stands before it.
     if (atFoot && /(?:page|pagina|pag) # (?:of|de) #$/.test(like)) return true;
-    return (atHead && repeats(like, "head", page)) || (atFoot && repeats(like, "foot", page));
+    return (atHead && repeats(row, "head", page)) || (atFoot && repeats(row, "foot", page));
   }
 }
 

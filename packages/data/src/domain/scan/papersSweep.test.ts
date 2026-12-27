@@ -34,6 +34,8 @@ import { papers as awkward3 } from "./papersSweep/awkward3.fixture";
 import { papers as awkward4 } from "./papersSweep/awkward4.fixture";
 import { papers as trap1 } from "./papersSweep/trap1.fixture";
 import { papers as trap2 } from "./papersSweep/trap2.fixture";
+import { papers as layout1 } from "./papersSweep/layout1.fixture";
+import { papers as layout2 } from "./papersSweep/layout2.fixture";
 import { papers as home } from "./papersSweep/home.fixture";
 import { papers as marks } from "./papersSweep/marks.fixture";
 import { papers as names } from "./papersSweep/names.fixture";
@@ -84,6 +86,8 @@ const SETS: Record<string, [papers: SweepPaper[], ticked: number]> = {
   awkward4: [awkward4(), 6],
   trap1: [trap1(), 24],
   trap2: [trap2(), 15],
+  layout1: [layout1(), 2],
+  layout2: [layout2(), 0],
 };
 
 const LISTS = paperListsOf([...PAPER_DRUGS, ...SWEEP_DRUGS]);
@@ -123,6 +127,23 @@ const LAYOUTS: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
         ? { ...line, box: { ...line.box!, width: (line.box!.width * 18) / line.box!.height, height: 18 } }
         : line,
     ),
+  // As a scanner may read a table: each printed row one line, its columns gone.
+  "with every row one line": (lines) => {
+    const out: ScanLine[] = [];
+    const order = (a: ScanLine, b: ScanLine) =>
+      (a.page ?? 0) - (b.page ?? 0) || a.box!.y - b.box!.y || a.box!.x - b.box!.x;
+    for (const line of [...lines].sort(order)) {
+      const last = out.at(-1);
+      if (last && last.page === line.page && Math.abs(last.box!.y - line.box!.y) < 6)
+        out[out.length - 1] = {
+          ...last,
+          text: `${last.text} ${line.text}`,
+          box: { ...last.box!, width: line.box!.x + line.box!.width - last.box!.x },
+        };
+      else out.push(line);
+    }
+    return out;
+  },
 };
 
 describe.each(Object.entries(LAYOUTS))("papers written to mislead, %s", (layout, laid) => {

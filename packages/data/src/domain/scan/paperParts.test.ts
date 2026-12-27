@@ -34,6 +34,35 @@ describe("a paper's parts", () => {
     },
   );
 
+  it("keeps a dose's last time at two pages' feet, and drops a foot printed alike with its hour", () => {
+    const page = (name: string, ...times: string[]) => [
+      title("Medication Administration Record"),
+      t(["Medication", "Dose", "Given"], [name, "600 mg", times.join("\n")]),
+    ];
+    const kept = paperParts(
+      textOf(
+        paper([
+          page("Clindamycin IV", "12/18/2026 1400", "12/18/2026 2205"),
+          page("Ampicillin IV", "12/19/2026 0600", "12/20/2026 0610"),
+        ]),
+      ),
+    );
+    const words = kept.map((part) => said(part.text)).join("\n");
+    expect(words).toContain("12/18/2026 2205");
+    expect(words).toContain("12/20/2026 0610");
+
+    const foot = paperParts(
+      textOf(
+        paper(
+          [page("Clindamycin IV", "12/18/2026 1400"), page("Ampicillin IV", "12/19/2026 0600")],
+          [],
+          "Printed 12/20/2026 10:14",
+        ),
+      ),
+    );
+    expect(foot.map((part) => said(part.text)).join("\n")).not.toContain("10:14");
+  });
+
   it("drops what each page repeats at its ends, so a table over a page's end is one part", () => {
     const [paper] = PAPERS;
     const parts = paperParts(textOf(paper!.lines));
