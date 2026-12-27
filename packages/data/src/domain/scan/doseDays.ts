@@ -73,12 +73,17 @@ const LONG_COURSE =
   /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(?:\d+|the next \d+) ?(?:weeks?|months?|semanas?|mes(?:es)?)(?!\p{L})/gu;
 /** Words of weeks, months, a limit or an order left beside the days: "weekends Tuesday", "Monday, first week of the month". */
 const OTHER_TIME =
-  /(?<!\p{L})(?:weeks?|wks|weekends?|weekdays?|semanas?|months?|mes(?:es)?|years?|anos?|(?:a|per|al|por) (?:day|night|morning|evening|dia|noche)|max(?:imum)?|maximo|up to|hasta|at (?:most|least)|(?:more|less|fewer) than|mas de|menos de|repeat|repetir|first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|altern\p{L}+|none|other than|apart from|but|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|primer[oa]?s?|ultim[oa]s?|couple|few|several|some|most|algun[oa]s?|vari[oa]s)(?!\p{L})/u;
+  /(?<!\p{L})(?:weeks?|wks|weekends?|weekdays?|semanas?|months?|mes(?:es)?|years?|anos?|(?:a|per|al|por) (?:day|night|morning|evening|dia|noche)|max(?:imum)?|maximo|up to|hasta|at (?:most|least)|(?:more|less|fewer) than|mas de|menos de|repeat|repetir|first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|altern\p{L}+|none|then|luego|despues|unless|a menos que|skip|omit[ae]?r?|other than|apart from|but|segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|primer[oa]?s?|ultim[oa]s?|couple|few|several|some|most|algun[oa]s?|vari[oa]s)(?!\p{L})/u;
 /** A word that turns the days away or ends at one: "not on Monday", "skip Sundays", "until Monday". "Do not crush" does not. */
 const NOT_ON = new RegExp(
   `(?<!\\p{L})(?:not|no|never|without|skip|omit|avoid|hold|off|stop|until|till|before|after|start\\p{L}*|begin\\p{L}*|sin|nunca|menos|hasta|desde|antes de|despues de|empe[zc]\\p{L}*|omit[ae]r?)[ ,:;]+(?:(?:on|every|each|any|el|los|cada|taken?|tomar) )*${alone(DAY)}`,
   "u",
 );
+/** A part of the day or an hour of the clock, each a dose's own. */
+const PART_OF_DAY =
+  /(?<!\p{L})(?:mornings?|noon|midday|afternoons?|evenings?|bedtime|nights?|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche|acostarse|desayuno|almuerzo|cena|(?:\d{1,2}(?::\d\d)? ?)?(?:am|pm))(?!\p{L})/gu;
+/** A start or an end, no list of days: "from Monday", "through Friday" with no day before it. */
+const TILL_DAY = new RegExp(`(?<!\\p{L})(?:from|through|thru|by) ${alone(DAY)}`, "u");
 /** A course: "for 5 days". */
 const COURSE =
   /(?<!\p{L})(?:for|por|durante) (?:up to |hasta )?(\d+) ?(?:days?|nights?|dias?|noches?)(?!\p{L})/gu;
@@ -109,8 +114,16 @@ export function fightsWeekdays(directions: string): boolean {
   // "Avoid the sun" and "after she sat up" name no day.
   if (!days.size || (named.length === 1 && /^(?:sun|sat)$/.test(named[0]))) return false;
   if (OTHERWISE.test(said)) return true;
-  // "Twice daily and three times daily": which? "Twice daily, every 12 hours" is one rate said again.
-  if (new Set((said.match(WITHIN_DAY) ?? []).map(timesADay)).size > 1) return true;
+  // "Twice daily and three times daily": which? "Twice daily, every 12 hours" is one rate said again. Nor may "once
+  // on" stand beside one, or other parts of the day than it has doses ("twice daily at bedtime").
+  const rates = new Set((said.match(WITHIN_DAY) ?? []).map(timesADay));
+  if (rates.size > 1) return true;
+  if (rates.size) {
+    const parts = new Set(said.match(PART_OF_DAY) ?? []).size;
+    if (/(?<!\p{L})(?:once|twice|(?:1|una) ?(?:x|time|vez))(?!\p{L})/u.test(said.replace(WITHIN_DAY, " ")))
+      return true;
+    if (parts > 0 && !rates.has(parts)) return true;
+  }
   // "Twice a day except Sunday" is every day but one.
   if (EXCEPT.test(said)) said = said.replace(WITHIN_DAY, " daily ");
   said = said.replace(WITHIN_DAY, " ");
@@ -120,6 +133,7 @@ export function fightsWeekdays(directions: string): boolean {
   // A course is proved where it is as many days as are named ("for 3 days Monday, Wednesday and Friday"), or two
   // weeks and more, which is how long and no count of a week's days ("every Monday for up to 90 days").
   const stretch = STRETCH.exec(said);
+  if (!stretch && TILL_DAY.test(said)) return true;
   const run = stretch && named.length === 2 ? ((dayOf(named[1]!) - dayOf(named[0]) + 7) % 7) + 1 : days.size;
   const rest = said
     .replace(COURSE, (course, long: string) => (Number(long) === run || Number(long) >= 14 ? " " : course))
