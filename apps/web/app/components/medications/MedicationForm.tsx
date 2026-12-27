@@ -111,6 +111,7 @@ const LOOK_FIELDS = [
   { key: "strength", tab: "essentials" },
   { key: "prescriber", tab: "essentials" },
   { key: "pharmacy", tab: "essentials" },
+  { key: "schedule", tab: "essentials" },
   { key: "form", tab: "details" },
   { key: "directions", tab: "details" },
   { key: "refillsLeft", tab: "refills" },
@@ -249,7 +250,13 @@ export function MedicationForm({
       if (changed) setChangedSchedule(null);
       return;
     }
-    touched.current.schedule = true;
+    if (!touched.current.schedule) {
+      touched.current.schedule = true;
+      // A time tapped or added by its button sends no input event, which is what takes a scan's mark off.
+      formRef.current
+        .querySelector('[data-scanned-field="schedule"]')
+        ?.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     if (!changed || changedSchedule.text !== text)
       setChangedSchedule({ shown: scheduleShown, text, schedule });
   };
@@ -332,12 +339,20 @@ export function MedicationForm({
     field?.value ? (field.doubt ? "doubt" : "scanned") : null;
   const pickerMark = (role: "prescriber" | "pharmacy") =>
     fill[role]?.value.id || fill[role]?.value.newName ? (fill[role].doubt ? "doubt" : "scanned") : null;
+  /** Proposed from the directions, or in doubt where it is only near what they say. */
+  const scheduleMark = fill.schedule?.proposed ? (fill.schedule.doubt ? "doubt" : "proposed") : null;
   // A doubt the person has looked at (they changed the field) is off the list, and no longer colours its tab.
   const [seen, setSeen] = useState<readonly string[]>([]);
-  const inDoubt = (key: LookKey) =>
-    (key === "prescriber" || key === "pharmacy" ? pickerMark(key) : markOf(fill[key])) === "doubt" &&
-    !seen.includes(`${key}-${keyOf(fill[key])}`);
-  const sawDoubt = (key: LookKey) => () => setSeen((all) => [...all, `${key}-${keyOf(fill[key])}`]);
+  /** A field as this scan put it there; the schedule as the directions last gave it. */
+  const lookKey = (key: LookKey) => `${key}-${key === "schedule" ? scheduleKey : keyOf(fill[key])}`;
+  const lookMark = (key: LookKey) =>
+    key === "schedule"
+      ? scheduleMark
+      : key === "prescriber" || key === "pharmacy"
+        ? pickerMark(key)
+        : markOf(fill[key]);
+  const inDoubt = (key: LookKey) => lookMark(key) === "doubt" && !seen.includes(lookKey(key));
+  const sawDoubt = (key: LookKey) => () => setSeen((all) => [...all, lookKey(key)]);
   /** The scanned fields in doubt and not yet changed: the line that names them, each tab's dot and each mark. */
   const toLook = LOOK_FIELDS.filter(({ key }) => inDoubt(key));
   const looks = (tab: (typeof LOOK_FIELDS)[number]["tab"]) => toLook.some((field) => field.tab === tab);
@@ -346,6 +361,7 @@ export function MedicationForm({
     strength: t("form.strength"),
     prescriber: t("providers.prescriber.title"),
     pharmacy: t("providers.pharmacy.title"),
+    schedule: t(essentials ? "pills.title" : "schedule.title"),
     form: t("form.form"),
     directions: t("form.directions"),
     refillsLeft: t("form.refillsLeft"),
@@ -512,7 +528,12 @@ export function MedicationForm({
   );
   const scheduleField = (
     <div onInput={scheduleSettled}>
-      <ScannedMark key={`schedule-${scheduleKey}`} mark={fill.schedule?.proposed ? "proposed" : null}>
+      <ScannedMark
+        key={`schedule-${scheduleKey}`}
+        mark={scheduleMark}
+        field="schedule"
+        onChanged={sawDoubt("schedule")}
+      >
         <ScheduleFields
           initial={fill.schedule?.value ?? medication?.schedule ?? null}
           passes={passes}
@@ -596,12 +617,14 @@ export function MedicationForm({
       {nameField}
       {strengthField}
       {pills ? (
-        <SchedulePills
+        <ScannedMark
           key={`pills-${scheduleKey}`}
-          initial={pills}
-          passes={passes}
-          onSettled={scheduleSettled}
-        />
+          mark={scheduleMark}
+          field="schedule"
+          onChanged={sawDoubt("schedule")}
+        >
+          <SchedulePills initial={pills} passes={passes} onSettled={scheduleSettled} />
+        </ScannedMark>
       ) : (
         <div className="fieldset" data-schedule-in-details="">
           <p className={FIELD_LABEL}>{t("pills.title")}</p>
