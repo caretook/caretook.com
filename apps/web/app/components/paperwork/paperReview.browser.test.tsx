@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
-import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import * as entryRoute from "~/routes/app/groups/entry/route";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { postedDay } from "../../../test/dayField";
@@ -547,6 +547,28 @@ describe("a paper's check", () => {
     // With a file on it, the page shows its Files band.
     await found(() => document.querySelector('[data-region="files"] [data-waiting-document]'));
     expect(document.querySelector("[data-paper-input]")).toBeNull();
+  });
+
+  test.each([
+    ["while it is read", false],
+    ["with its check open", true],
+  ])("the page left %s keeps the chosen file on the paper", async (_, opened) => {
+    const device = await open();
+    const field = await found(() =>
+      document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
+    );
+    await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => papers(device)).toHaveLength(1);
+    const [stored] = await papers(device);
+    await pick("pdf", [pdf()]);
+    if (opened) await found(review);
+    else await found(() => document.querySelector("[data-paper-reading]"));
+    await device.screen.unmount();
+    await expect
+      .poll(async () => (await waiting(null)).map((one) => one.target))
+      .toMatchObject([{ entryId: stored!.id }]);
+    expect(await medications(device)).toHaveLength(2);
   });
 
   test("left with Cancel, the paper is kept with its file and nothing else is written", async () => {

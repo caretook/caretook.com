@@ -367,6 +367,25 @@ describe("a paper stored before its files, by its title", () => {
     expect(await paperRows(db)).toMatchObject([{ id, title: "Renamed", day: "2027-06-08", details: null }]);
   });
 
+  test("a day set since the save stays all day at its Undo, never at the old day's hour", async () => {
+    const { db } = await device();
+    const id = await titled(db);
+    await db.powersync.execute(
+      "UPDATE timeline_entry SET all_day = 0, occurred_at = '2027-06-08T15:30:00.000Z' WHERE id = ?",
+      [id],
+    );
+    const result = await savePaper(db, GROUP, plan(), [], { onto: id });
+    if (!result.ok) throw new Error(result.error);
+    await db.powersync.execute(
+      "UPDATE timeline_entry SET occurred_at = '2027-06-11T05:00:00.000Z' WHERE id = ?",
+      [id],
+    );
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true });
+    const all = await db.powersync.getAll("SELECT all_day FROM timeline_entry WHERE id = ?", [id]);
+    expect(all).toEqual([{ all_day: 1 }]);
+    expect(await paperRows(db)).toMatchObject([{ day: "2027-06-11", title: "St. Nowhere" }]);
+  });
+
   test("one never stored, or deleted meanwhile, is saved as a new paper", async () => {
     const { db } = await device();
     const id = await titled(db);

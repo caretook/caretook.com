@@ -110,6 +110,7 @@ export function PaperReview({
   onto,
   keep,
   onFiles,
+  onSaving,
   onSaved,
   onCancel,
   ...walk
@@ -133,6 +134,8 @@ export function PaperReview({
   keep?: (kept: PaperKept) => void;
   /** A file was added or taken out in the check. */
   onFiles?: (files: readonly PickedPaper[]) => void;
+  /** Save began to write (true), or was refused (false). */
+  onSaving?: (now: boolean) => void;
   onSaved: (entryId: string) => void;
   onCancel: (worked?: boolean) => void;
 } & Pick<ComponentProps<typeof ScanReview<CheckField>>, "step" | "onSkip" | "readAs">) {
@@ -725,8 +728,10 @@ export function PaperReview({
           lastDoseNote: t("paper.lastDose"),
           same,
         });
+        onSaving?.(true);
         const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
         if (!result.ok) {
+          onSaving?.(false);
           const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
           return { failed: result.error, ...(at >= 0 && { row: at }) };
         }

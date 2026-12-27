@@ -29,6 +29,7 @@ export default function EntryPaperCheck({
   onto,
   onFiles,
   onPlain,
+  onSaving,
   onSaved,
 }: {
   files: readonly PickedPaper[];
@@ -40,6 +41,8 @@ export default function EntryPaperCheck({
   onFiles: (files: readonly PickedPaper[]) => void;
   /** Nothing to check, or the check was left: the paper is kept with these files and no more. */
   onPlain: () => void;
+  /** Its Save began to write (true), or was refused (false). */
+  onSaving: (now: boolean) => void;
   onSaved: (entryId: string) => void;
 }) {
   const t = useText(scan);
@@ -98,6 +101,7 @@ export default function EntryPaperCheck({
       day={day}
       onto={onto}
       onFiles={onFiles}
+      onSaving={onSaving}
       onSaved={onSaved}
       onCancel={onPlain}
     />

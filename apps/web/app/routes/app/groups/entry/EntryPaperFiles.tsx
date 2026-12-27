@@ -4,7 +4,7 @@ import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type EntryPaperCheck from "./EntryPaperCheck";
 
 import { entrySections } from "@caretook/data/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { PaperFiles } from "~/components/paperwork/PaperFiles";
@@ -74,23 +74,25 @@ export function EntryPaperFiles({
   /** The check of what is chosen, while it is read and checked. */
   const [Check, setCheck] = useState<{ it: Check } | null>(null);
   const checking = useRef(false);
+  /** The check's own Save is storing them. */
+  const saving = useRef(false);
+  /** Taken as they are chosen: signing out from then on stops all of them. */
+  const since = useRef(0);
 
   const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
     chosen.current = next(chosen.current);
     setPicked(chosen.current);
   };
   const store = async () => {
-    if (storing.current) return;
+    if (storing.current || !chosen.current.length) return;
     storing.current = true;
-    // Signing out while these are stored stops the rest of them too.
-    const since = wipesBegun();
     try {
       if (!(await ensureStored())) return;
       // Until none is left: a Remove's Undo may put one back while these are stored.
       for (let next = chosen.current[0]; next; next = chosen.current[0]) {
         const { id, file } = next;
         change((now) => now.filter((p) => p.id !== id));
-        await storePaperFiles(getSync(), { groupId, entryId, files: [file], since });
+        await storePaperFiles(getSync(), { groupId, entryId, files: [file], since: since.current });
       }
     } finally {
       storing.current = false;
@@ -116,6 +118,19 @@ export function EntryPaperFiles({
     void store().finally(() => (checking.current = false));
   };
 
+  // The page left while its files are read or checked: they are kept as they are, as the check's Cancel keeps them.
+  const latest = useRef(store);
+  useEffect(() => {
+    latest.current = store;
+  });
+  useEffect(
+    () => () => {
+      if (checking.current && !saving.current)
+        latest.current().catch((error: unknown) => console.error("Couldn't keep a paper's files", error));
+    },
+    [],
+  );
+
   if (stored && !awaits && !Check) return stored;
   return (
     <section aria-label={t("files.title")} className="space-y-1.5 pb-1.5" data-region="files">
@@ -125,6 +140,7 @@ export function EntryPaperFiles({
         disabled={!!Check}
         onChange={(next) => {
           change(next);
+          if (!checking.current && !storing.current) since.current = wipesBegun();
           void chose();
         }}
       />
@@ -135,6 +151,7 @@ export function EntryPaperFiles({
           onto={{ id: entryId, title, summary }}
           onFiles={(files) => change(() => [...files])}
           onPlain={plain}
+          onSaving={(now) => (saving.current = now)}
           onSaved={(saved) => {
             // Saved onto this very paper, the page stays: the check closes, and what was chosen is on the paper.
             change(() => []);

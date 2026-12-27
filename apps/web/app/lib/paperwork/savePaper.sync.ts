@@ -18,6 +18,7 @@ import { isPaperworkDetails, timelineEntryContentZSchema } from "@caretook/data/
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { changedPrior, sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
+import { refusalCode } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { wipesBegun } from "../documents/deviceFiles";
 import { discardWaiting } from "../documents/uploadOutbox";
@@ -427,7 +428,8 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
       try {
         await rpc.documents.remove({ id }, { context: { forUser: db.userId } });
       } catch (error) {
-        return refuse(errorText(error));
+        // One taken off the paper since is gone already.
+        if (refusalCode(error) !== "documentService:notFound") return refuse(errorText(error));
       }
     }
     saved.files.shift();
@@ -477,13 +479,15 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     const now = await existingEntry(db, saved.entry);
     const { prior, wrote } = saved.onto;
     // A field somebody changed since is left as they put it.
-    const back = now
-      ? Object.fromEntries(
-          Object.entries(changedPrior(prior, wrote)).filter(([key]) =>
-            sameValue(fieldsOf(now)[key as keyof PaperFields], wrote[key as keyof PaperFields]),
-          ),
-        )
-      : {};
+    const same = (key: string) =>
+      !!now && sameValue(fieldsOf(now)[key as keyof PaperFields], wrote[key as keyof PaperFields]);
+    // Its day and its time are one: a new day never gets the old one's clock.
+    const day = ["occurredAt", "timeZone", "allDay"];
+    const back = Object.fromEntries(
+      Object.entries(changedPrior(prior, wrote)).filter(([key]) =>
+        day.includes(key) ? day.every(same) : same(key),
+      ),
+    );
     if (Object.keys(back).length) {
       const put = await updateEntry(db, saved.entry, back);
       if (!put.ok) return put;
