@@ -1415,7 +1415,7 @@ export function ScanReview<Key extends string>({
     }
     const Item = compact ? CompactItem : ReviewItem;
     const [doubt] = !one && row.here && !checks.includes(row.id) ? rowAsks(row) : [];
-    const question = doubt ? (
+    const rowAsk = doubt ? (
       <StripQuestion
         key={`${doubt.key}-${tries[row.id] ?? 0}`}
         name={`${row.id}-${doubt.key}`}
@@ -1489,7 +1489,7 @@ export function ScanReview<Key extends string>({
         }}
         tag={tag}
         toLook={looks(row) || looksApart(row)}
-        question={question}
+        rowAsk={rowAsk}
         asking={!!doubt || asksApart(row)}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
@@ -2399,7 +2399,7 @@ type ItemProps<Key extends string> = {
    * What the row is asked where it stands (`asking`), or that it was said right: under the value the row's tick
    * doesn't stand for, or under the lines of an update.
    */
-  question?: ReactNode;
+  rowAsk?: ReactNode;
   asking?: boolean;
 };
 
@@ -2495,7 +2495,7 @@ function ReviewItem<Key extends string>({
   update: listed,
   onAs,
   note,
-  question,
+  rowAsk,
   asking: asked,
 }: ItemProps<Key>) {
   const t = useText(scanText);
@@ -2610,7 +2610,7 @@ function ReviewItem<Key extends string>({
             <span className="col-start-2">{under}</span>
           </p>
         )}
-        {field.key === rules.apart && question && <div className="pt-1 pb-2">{question}</div>}
+        {field.key === rules.apart && rowAsk && <div className="pt-1 pb-2">{rowAsk}</div>}
       </div>
     );
   };
@@ -2660,7 +2660,7 @@ function ReviewItem<Key extends string>({
                   {line}
                 </p>
               ))}
-            {standing && question && <div className="pt-1">{question}</div>}
+            {standing && rowAsk && <div className="pt-1">{rowAsk}</div>}
           </div>
         )}
         {update ? (
@@ -2832,7 +2832,7 @@ function CompactItem<Key extends string>({
   onOpen,
   onTick,
   note,
-  question,
+  rowAsk,
   asking,
 }: ItemProps<Key>) {
   const t = useText(scanText);
@@ -2965,7 +2965,7 @@ function CompactItem<Key extends string>({
             {note}
           </div>
         )}
-        {question && <div className="pb-2">{question}</div>}
+        {rowAsk && <div className="pb-2">{rowAsk}</div>}
         {/* A row that reads clearly keeps its printed line for the tap that opens it. */}
         {look && !asking && (
           <p className="text-muted pb-2 text-sm" data-scan-source="">
