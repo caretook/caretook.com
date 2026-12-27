@@ -1403,7 +1403,12 @@ describe("as-needed Med times", () => {
 describe("a Med time given after midnight or late in the evening", () => {
   const inputAt = (
     now: string,
-    { was, time, doses = [] }: { was?: string; time: string; doses?: DueDose[] },
+    {
+      was,
+      time,
+      doses = [],
+      movedAt = "2026-11-19T00:20:00Z",
+    }: { was?: string; time: string; doses?: DueDose[]; movedAt?: string },
   ) => ({
     medications: [med("a", inPasses({ passId: EVENING }))],
     passes: [{ ...PASSES[1]!, time }],
@@ -1413,7 +1418,7 @@ describe("a Med time given after midnight or late in the evening", () => {
       ? [
           {
             id: "moved",
-            occurredAt: "2026-11-19T00:20:00Z",
+            occurredAt: movedAt,
             details: {
               change: "passMoved",
               passId: EVENING,
@@ -1457,6 +1462,30 @@ describe("a Med time given after midnight or late in the evening", () => {
     expect(pressed(now, { was, time, doses: first.doses }).doses).toEqual([]);
     const given = dose("a", `2026-11-18T${was}:00Z`, { passId: EVENING, scheduledFor: was });
     expect(pressed(now, { was, time, doses: [given] }).doses).toEqual([]);
+  });
+
+  it.each(["2026-11-18T23:50:00Z", "2026-11-18T10:00:00Z"])(
+    "20:00 moved to 16:00 yesterday (%s), given at 00:45: last night's, once, never today's",
+    (movedAt) => {
+      const now = "2026-11-19T00:45:00Z";
+      const world = { was: "20:00", time: "16:00", movedAt };
+      const first = pressed(now, world);
+      expect(first.days).toEqual(["2026-11-18"]);
+      expect(pressed(now, { ...world, doses: first.doses }).doses).toEqual([]);
+      const given = dose("a", "2026-11-18T20:00:00Z", { passId: EVENING, scheduledFor: "20:00" });
+      expect(pressed(now, { ...world, doses: [given] }).doses).toEqual([]);
+      // Its id is last night's too, never the one today's 16:00 dose gets.
+      const idOf = (details: DueDose["details"], occurredAt: string) =>
+        doseSlotIdFor({ ...details, occurredAt }, { timeZone: "UTC", passTime: "16:00" });
+      const today = { medicationId: "a", status: "given", passId: EVENING, scheduledFor: "16:00" } as const;
+      expect(idOf(first.doses[0]!.details, now)).toBe(doseSlotId("a", "2026-11-18", EVENING, "given"));
+      expect(idOf(today, "2026-11-19T16:05:00Z")).toBe(doseSlotId("a", "2026-11-19", EVENING, "given"));
+    },
+  );
+
+  it("moved the day before yesterday: 16:00 is today's, as without a move", () => {
+    const world = { was: "20:00", time: "16:00", movedAt: "2026-11-17T10:00:00Z" };
+    expect(pressed("2026-11-19T00:45:00Z", world).days).toEqual(["2026-11-19"]);
   });
 
   it.each(["22:30", "23:50"])("today's 00:00 still open at %s is given, once", (at) => {
