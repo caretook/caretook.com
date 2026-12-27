@@ -144,6 +144,21 @@ describe("scheduleFrom", () => {
     "Take 1 tablet every 4 hours for breakthrough pain",
     "Take 1 tablet every 6 hours for pain",
     "Take 1 capsule every 8 hours for severe nausea",
+    ...["sore throat", "chest tightness", "trouble breathing", "allergies", "insomnia", "fevers"].map(
+      (what) => `Take 1 tablet every 4 hours for ${what}`,
+    ),
+    // Only a known reason is one: any other word may be a limit.
+    ...[
+      "blood pressure greater than",
+      "blood pressure withhold",
+      "swelling as tolerated",
+      "nausea following chemo",
+      "pain between feedings",
+      "infection starting tomorrow",
+      "several",
+      "thirteen",
+      "pain may repeat",
+    ].map((what) => `Take 1 tablet twice daily for ${what}`),
     // How many tablets, in words.
     "Take four tablets daily with a full glass of water",
     "Take two tablets daily on an empty stomach",
@@ -263,8 +278,12 @@ describe("the group's med times", () => {
     ],
   ] as const)("tells %j from %j", (evening, bed) => {
     const slots = [MORNING, evening, bed];
+    // A name that says nothing of the evening may be no supper.
+    const unsaid = evening[0].startsWith("Slot");
     for (const words of EVENING_WORDS)
-      expect(given(`Take 1 tablet ${words}`, slots), words).toEqual([evening[0]]);
+      expect(given(`Take 1 tablet ${words}`, slots), words).toEqual(
+        unsaid && /supper|dinner/.test(words) ? null : [evening[0]],
+      );
     for (const words of BED_WORDS) expect(given(`Take 1 tablet ${words}`, slots), words).toEqual([bed[0]]);
   });
 
@@ -274,17 +293,101 @@ describe("the group's med times", () => {
     expect(given("Take 1 tablet in the evening", slots)).toEqual(["Evening"]);
   });
 
-  it("never lends a med time to another part of the day: the usual time, or nothing where that is a guess", () => {
-    // One med time only.
-    expect(given("Take 1 tablet twice daily", [MORNING])).toEqual(["Morning", "20:00"]);
-    expect(given("Take 1 tablet at bedtime", [MORNING])).toEqual(["21:00"]);
-    // The default two: bedtime is not the evening.
+  it("asks where the group has no evening or bedtime, and never lends it another part of the day's", () => {
+    expect(given("Take 1 tablet twice daily", [MORNING])).toBeNull();
+    expect(given("Take 1 tablet at bedtime", [MORNING])).toBeNull();
+    // The default two: bedtime is not the evening, but the evening is a night's.
     const two = [MORNING, ["Evening", "20:00"]] as const;
     expect(given("Take 1 tablet twice daily", two)).toEqual(["Morning", "Evening"]);
-    expect(given("Take 1 tablet at bedtime", two)).toEqual(["21:00"]);
-    // Supper with no evening med time, and a time that another part of the day has.
+    expect(given("Take 1 tablet every night", two)).toEqual(["Evening"]);
+    expect(given("Take 1 tablet at bedtime", two)).toBeNull();
+    expect(given("Take 1 tablet three times daily", two)).toEqual(["Morning", "14:00", "Evening"]);
     expect(given("Inject 8 units with supper", [MORNING, BED])).toBeNull();
     expect(given("Take 1 tablet in the evening", [MORNING, ["Bedtime", "20:00"]])).toBeNull();
+    expect(given("Take 1 tablet twice daily", [MORNING, BED])).toBeNull();
+  });
+
+  it.each([
+    [
+      ["Breakfast", "08:00"],
+      ["After work", "17:00"],
+      ["Supper", "19:30"],
+    ],
+    [
+      ["Mañana", "08:00"],
+      ["Merienda", "17:15"],
+      ["Cena", "20:30"],
+      ["Al acostarse", "23:00"],
+    ],
+    [
+      ["Desayuno", "09:00"],
+      ["Comida", "14:30"],
+      ["Tarde", "18:00"],
+      ["Cena", "21:00"],
+    ],
+    [
+      ["Morning", "08:00"],
+      ["Evening", "18:00"],
+      ["Dinner", "19:30"],
+      ["Bedtime", "22:00"],
+    ],
+    [
+      ["Breakfast", "09:00"],
+      ["Before dinner", "17:30"],
+      ["Dinnertime", "19:00"],
+    ],
+  ] as const)("gives supper the med time named for it: %j", (...slots) => {
+    const supper = slots.find(([name]) => /^(?:Supper|Cena|Dinner)/.test(name))![0];
+    expect(given("Inject 8 units with supper", slots)).toEqual([supper]);
+    expect(given("Take 1 tablet twice daily with meals", slots)).toEqual([slots[0][0], supper]);
+  });
+
+  it("asks where only another thing's time stands at supper's hour, or a name and its hour disagree", () => {
+    for (const other of [
+      ["Snack", "17:00"],
+      ["Blood pressure check", "18:00"],
+      ["Evening", "00:00"],
+    ] as const)
+      expect(given("Inject 8 units with supper", [MORNING, other, BED]), other[0]).toBeNull();
+    // Someone who works nights.
+    const nights = [
+      ["Morning", "17:00"],
+      ["Evening", "05:00"],
+      ["Bedtime", "09:00"],
+    ] as const;
+    for (const words of ["twice daily", "in the evening", "at bedtime", "once daily"])
+      expect(given(`Take 1 tablet ${words}`, nights), words).toBeNull();
+  });
+
+  it("knows a late med time by any of its names, beside an evening or alone", () => {
+    for (const name of ["Night", "HS", "Sleep", "Night meds"]) {
+      const slots = [MORNING, EVENING, [name, "20:00"]] as const;
+      for (const words of ["in the evening", "with supper"])
+        expect(given(`Take 1 tablet ${words}`, slots), `${words}, ${name}`).toEqual(["Evening"]);
+      expect(given("Take 1 tablet twice daily", slots), name).toEqual(["Morning", "Evening"]);
+      expect(given("Take 1 tablet every night", slots), name).toEqual([name]);
+      expect(given("Take 1 tablet every night", [MORNING, [name, "19:30"]]), name).toEqual([name]);
+    }
+    expect(given("Take 1 tablet every morning and night", [MORNING, ["Night", "21:00"]])).toEqual([
+      "Morning",
+      "Night",
+    ]);
+  });
+
+  it("spreads three doses over the day, or asks", () => {
+    expect(
+      given("Take 1 tablet three times daily", [
+        ["Morning", "10:30"],
+        ["Evening", "17:00"],
+      ]),
+    ).toBeNull();
+    expect(
+      given("Take 1 tablet three times daily with meals", [
+        ["Morning", "09:30"],
+        ["Lunch", "12:00"],
+        ["Supper", "18:00"],
+      ]),
+    ).toEqual(["Morning", "Lunch", "Supper"]);
   });
 
   it("proposes no two doses close together", () => {
@@ -317,10 +420,13 @@ describe("the group's med times", () => {
       ]) {
         const said = given(`Take 1 tablet ${words}`, group) as string[] | null;
         const where = `${words} in ${group.map(([name]) => name).join(", ")}`;
-        if (late) expect(said, where).toEqual([group.includes(BED) ? "Bedtime" : "21:00"]);
-        else {
+        if (late) {
+          if (group.includes(BED)) expect(said, where).toEqual(["Bedtime"]);
+          else expect(said, where).toBeNull();
+        } else {
           expect(said ?? [], where).not.toContain("Bedtime");
           if (group.includes(EVENING)) expect(said, where).toContain("Evening");
+          else expect(said, where).toBeNull();
         }
       }
   });
