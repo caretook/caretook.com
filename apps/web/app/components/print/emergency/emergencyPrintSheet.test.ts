@@ -325,7 +325,7 @@ describe("emergencySheet", () => {
 
   it("lists current medications only, by name, with dose and schedule", () => {
     expect(section(full(), "medications")?.medications.map((m) => [m.title, m.howTaken])).toEqual([
-      ["Acetaminophen 500 mg", "As needed, up to 4 a day"],
+      ["Acetaminophen 500 mg", "As needed, up to 4 in 24 hours"],
       [
         "Metformin 500 mg",
         `1 tablet · ${clockText("08:00", activeWords())} and ${clockText("20:00", activeWords())}`,

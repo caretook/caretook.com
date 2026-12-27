@@ -359,8 +359,8 @@ export const withPassNotices = (
 
 /**
  * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
- * each given dose: its slot already given by a saved dose, an as-needed day
- * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * each given dose: its slot already given by a saved dose, an as-needed one
+ * at its maximum over 24 hours, a least gap not yet passed. A notice, not a refusal: a second
  * dose can be meant. Each is checked against the slot Save writes it against
  * (`slotNameFor`), so one between a given slot and an open one warns when
  * it's written against the given one. Only doses from yesterday on, whose rows are all here

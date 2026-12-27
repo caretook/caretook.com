@@ -13,14 +13,13 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 
 // log_dose answers with the Dose sheet's warnings (doseWarnings in
 // doseWarningText's words) on a given dose: its slot already given, an
-// as-needed day at its maximum, a least gap not yet passed. A notice, not a refusal: the dose is logged.
+// as-needed one at its maximum over 24 hours, a least gap not yet passed. A notice, not a refusal: the dose is logged.
 // On an interval (an interval Med time's too) the dose names the instance it
 // answers (`intervalSlotFor`), and is checked as that instance.
 // Times are from the file's now, read once and the tools' now too (a dose
 // can't be ahead), slots from them in the group's zone, so they pass at any
 // hour and on a day the clocks change (`slotMoments`): a medication is added a week ago (`added`),
-// so a slot just before midnight is on yesterday's schedule, and a round
-// counted toward today's maximum is given since midnight. give_pass on an as-needed Med time warns as its round does (over the
+// so a slot just before midnight is on yesterday's schedule. give_pass on an as-needed Med time warns as its round does (over the
 // maximum, too soon). All data is fictional.
 
 const LA = "America/Los_Angeles";
@@ -134,9 +133,8 @@ describe("log_dose: the Dose sheet's warnings", () => {
     expect(entryIdsOf(second)).not.toEqual(entryIdsOf(first));
   });
 
-  it("an as-needed dose past the day's maximum is logged with the over-maximum warning", async () => {
+  it("an as-needed dose past its maximum is logged with the over-maximum warning", async () => {
     const med = await medication("Acetaminophen", { type: "asNeeded", maxPerDay: 2 });
-    // One now for all three: a dose past midnight starts a new day's count.
     const now = minutesAgo(0);
 
     const first = await logDose({ medicationId: med.id, status: "given", occurredAt: now });
@@ -429,13 +427,12 @@ describe("give_pass on an as-needed Med time: its round's warnings", () => {
     return { pass, med };
   };
 
-  it("a round over the day's maximum is given with the over-maximum warning", async () => {
+  it("a round over the maximum in 24 hours is given with the over-maximum warning", async () => {
     const { pass } = await medTime("Comfort", { type: "asNeeded", maxPerDay: 1 });
 
-    // Today in the group's zone, both: a round before midnight isn't today's.
+    // Midnight between them or not, both are within 24 hours.
     const now = minutesAgo(0);
-    const midnight = startOfDay(dayInZone(new Date(now), LA), LA).toISOString();
-    const first = await give({ passId: pass.id, occurredAt: [minutesAgo(5), midnight].sort().at(-1) });
+    const first = await give({ passId: pass.id, occurredAt: minutesAgo(5) });
     expect(first.isError).toBeUndefined();
     expect(warningsOf(first)).toEqual([]);
 

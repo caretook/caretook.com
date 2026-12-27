@@ -302,7 +302,7 @@ describe("the add-pass sheet's URL", () => {
 });
 
 describe("a writer", () => {
-  test('adds a pass, in its place by time, and the sheet closes back to the tab; a taken name (any case) is refused on its field. One every 4 hours from when given, its first dose at 14:00, reads so on the tab, empty hours being said on their field with focus and adding nothing; "Comfort kit" as needed, up to 4 a day, 4 hours apart, reads so on its row', async () => {
+  test('adds a pass, in its place by time, and the sheet closes back to the tab; a taken name (any case) is refused on its field. One every 4 hours from when given, its first dose at 14:00, reads so on the tab, empty hours being said on their field with focus and adding nothing; "Comfort kit" as needed, up to 4 in 24 hours, 4 hours apart, reads so on its row', async () => {
     const device = await open();
     await addPass();
     await expect.poll(() => device.location()).toBe(NEW_PASS);

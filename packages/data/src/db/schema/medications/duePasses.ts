@@ -418,15 +418,14 @@ export type AsNeededRound = {
   /** The pass's name. */
   name: string;
   timing: AsNeededTiming;
-  /** Its current, live medications, by name, each with today's count and next allowed moment. */
+  /** Its current, live medications, by name, each with its count over the last 24 hours and next allowed moment. */
   medications: AsNeededToday[];
   /**
    * When the next round is allowed (ISO 8601): the latest of its medications'
-   * `nextAt`; null while it is now, or while one at its maximum has no time
-   * and the latest is still today (that one can't be given then).
+   * `nextAt`; null while it is now.
    */
   nextAt: string | null;
-  /** Rounds given today: the most doses given today of any one of its medications. */
+  /** Rounds given in the last 24 hours: the most doses given in them of any one of its medications. */
   count: number;
   /** The recipient's zone (`DueDoses.timeZone`): a round's id keys by its day there. */
   timeZone: string;
@@ -450,13 +449,10 @@ export function asNeededRounds(
     if (pass.deletedAt || timing?.type !== "asNeeded") return [];
     const medications = due.asNeeded.filter((a) => a.passId === pass.id);
     if (!medications.length) return [];
-    const latest = medications.reduce<string | null>(
+    const nextAt = medications.reduce<string | null>(
       (last, a) => (a.nextAt && (!last || msOf(a.nextAt) > msOf(last)) ? a.nextAt : last),
       null,
     );
-    const heldToday = medications.some((a) => a.left === 0 && !a.nextAt);
-    const nextAt =
-      latest && heldToday && dayInZone(new Date(latest), due.timeZone) === due.day ? null : latest;
     const warnings = (at: Date) =>
       medications.flatMap(({ medication }) =>
         doseWarnings(

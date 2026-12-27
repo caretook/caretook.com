@@ -63,7 +63,7 @@ const slotWrittenFor = (
 
 /**
  * The Dose sheet's warnings on a dose about to be logged, in its words: its
- * slot already given, an as-needed day at its maximum, a least gap not yet
+ * slot already given, an as-needed one at its maximum over 24 hours, a least gap not yet
  * passed. Only a given dose from yesterday on in the recipient's zone (the
  * days the due doses cover) is checked; read before the dose is saved. A
  * dose that names no slot is checked as the slot it will be written against,
@@ -111,7 +111,7 @@ export const roundWarningTexts = (
 
 /**
  * The Dose sheet's warnings on giving an as-needed Med time's round at `at`,
- * in its words: any of its medications over the day's maximum or within its
+ * in its words: any of its medications over its maximum in 24 hours or within its
  * least gap (`asNeededRounds`' `warnings`), each naming its medication
  * (`roundWarningTexts`). None for a
  * clock or every-few-hours Med time, or a time before yesterday in the

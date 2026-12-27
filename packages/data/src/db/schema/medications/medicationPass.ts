@@ -215,7 +215,7 @@ export const nextSortOrder = (passes: readonly PassLike[]) =>
   );
 
 /**
- * As needed with its limits, as it reads: "As needed, up to 4 a day, at least
+ * As needed with its limits, as it reads: "As needed, up to 4 in 24 hours, at least
  * 4 hours apart", "As needed, at least 1 hour apart", "As needed, up to 4 a
  * day", "As needed". An as-needed schedule reads the same (`scheduleText`).
  */

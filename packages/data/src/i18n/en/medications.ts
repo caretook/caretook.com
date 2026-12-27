@@ -141,7 +141,7 @@ export const medications = defineNamespace("medications", {
     everyDay: "Every day.",
     everyDayZone: "Every day. {{note}}.",
     usualDose: "Usual dose",
-    most: "Most in a day",
+    most: "Most in 24 hours",
     limitsHelp: "Logging past either shows a warning, never a block.",
     least: "Least hours between doses",
     hours: "Hours between doses",
