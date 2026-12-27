@@ -12,13 +12,16 @@ import { foldSearchText } from "../search/search";
 // means by one). Each kind is known by its English and its Spanish name; the Spanish ones are our plain
 // translations, for RxClass has none.
 //
-// Ours, not RxClass's: "antibiotics" (every antibiotic above and the other common ones), beta-lactams, beta
-// blockers, proton pump inhibitors and benzodiazepines, by their names' plain sense; and beside the sulfonamides the
-// three whose own leaflets warn of a sulfa allergy (sulfasalazine, celecoxib, zonisamide). Beside the classes above,
-// members of the same kind that RxClass files by another use: those for the eye or the skin (sulfacetamide,
-// besifloxacin, gatifloxacin, bacitracin), salsalate, and the opioids butorphanol, nalbuphine and pentazocine.
+// Ours, not RxClass's, by their names' plain sense: beta-lactams, beta blockers, proton pump inhibitors and
+// benzodiazepines (`MORE_KINDS`).
 
-const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
+const PENICILLINS = "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin";
+const CEPHALOSPORINS =
+  "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
+  "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin";
+
+type Kinds = readonly (readonly [said: RegExp, members: string])[];
+const KINDS: Kinds = [
   [
     /\bace[- ]?(?:i|inhibitors?)\b|\biecas?\b|\binhibidor(?:es)? de la (?:eca\b|enzima (?:convertidora|conversora)\b)/,
     "benazepril captopril enalapril fosinopril lisinopril moexipril perindopril quinapril ramipril trandolapril",
@@ -31,41 +34,36 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
     /\bstatins?\b|\bestatinas?\b/,
     "atorvastatin fluvastatin lovastatin pitavastatin pravastatin rosuvastatin simvastatin",
   ],
-  [
-    /\bpenicillins?\b|\bpcns?\b|\bpenicilinas?\b|\bamox\b|\bpen[ -]?vk\b/,
-    "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin",
-  ],
-  [
-    /\bcephalosporins?\b|\b(?:rocephin|ceftin|omnicef)\b|\bcefalosporinas?\b/,
-    "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
-      "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin",
-  ],
-  [
-    /\bsul(?:f|ph)as?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b|\bseptra\b|\bsm[xz]\b/,
-    "sulfacetamide sulfadiazine sulfamethoxazole sulfisoxazole sulfasalazine celecoxib zonisamide",
-  ],
+  [/\bpenicillins?\b|\bpcn\b|\bpenicilinas?\b/, PENICILLINS],
+  [/\bcephalosporins?\b|\bcefalosporinas?\b/, CEPHALOSPORINS],
+  [/\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b/, "sulfadiazine sulfamethoxazole"],
   [
     /\bsulfonylureas?\b|\bsulfonilureas?\b/,
     "chlorpropamide glibenclamide glimepiride glipizide glyburide tolazamide tolbutamide",
   ],
-  [/\bmacrolid(?:e|o)s?\b|\bbiaxin\b|\bz-?pac?ks?\b/, "azithromycin clarithromycin erythromycin"],
-  [
-    /\b(?:fluoro)?quinolon(?:e|a)s?\b/,
-    "besifloxacin ciprofloxacin delafloxacin gatifloxacin levofloxacin moxifloxacin ofloxacin",
-  ],
+  [/\bmacrolid(?:e|o)s?\b/, "azithromycin clarithromycin erythromycin"],
+  [/\b(?:fluoro)?quinolon(?:e|a)s?\b/, "ciprofloxacin delafloxacin levofloxacin moxifloxacin ofloxacin"],
   [
     /\btetracyclines?\b|\btetraciclinas?\b/,
     "demeclocycline doxycycline eravacycline minocycline omadacycline sarecycline tetracycline tigecycline",
   ],
   [
-    /\bnsaids?\b|\bnon-?steroidal\b|\banti-?inflammator(?:y|ies)\b|\bantiinflamatorios?\b|\btoradol\b|\baines?\b|\bno esteroide(?:o|a)s?\b/,
+    /\bnsaids?\b|\bnon-?steroidal\b|\baines?\b|\bno esteroide(?:o|a)s?\b/,
     "aspirin bromfenac celecoxib diclofenac diflunisal etodolac fenoprofen flurbiprofen ibuprofen indomethacin " +
-      "ketoprofen ketorolac mefenamic meloxicam nabumetone naproxen nepafenac oxaprozin piroxicam salsalate sulindac tolmetin",
+      "ketoprofen ketorolac mefenamic meloxicam nabumetone naproxen nepafenac oxaprozin piroxicam sulindac tolmetin",
   ],
   [
-    /\btylenol (?:#|no\.? ?|number )?[34]\b|\b(?:ms contin|percodan|duragesic|lortab|opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
-    "alfentanil benzhydrocodone buprenorphine butorphanol codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol meperidine " +
-      "methadone morphine nalbuphine oxycodone oxymorphone pentazocine propoxyphene remifentanil sufentanil tapentadol tramadol",
+    /\b(?:opioids?|opiates?|narcotics?|opioides?|opiaceos?|narcoticos?)\b/,
+    "alfentanil buprenorphine codeine dihydrocodeine fentanyl hydrocodone hydromorphone levorphanol meperidine " +
+      "methadone morphine oxycodone oxymorphone propoxyphene remifentanil sufentanil tapentadol tramadol",
+  ],
+];
+
+/** Kinds that only make a relative wait (`allergyRelatives`): elsewhere a line that says one is still an unknown one. */
+const MORE_KINDS: Kinds = [
+  [
+    /\bbeta[- ]?lactams?\b|\bbetalactamicos?\b/,
+    `${PENICILLINS} ${CEPHALOSPORINS} aztreonam ertapenem imipenem meropenem`,
   ],
   [
     /\bbeta[- ]?blockers?\b|\b(?:beta ?bloqueador(?:es)?|betabloqueantes?)\b/,
@@ -81,122 +79,7 @@ const KINDS: readonly (readonly [said: RegExp, members: string])[] = [
     "alprazolam chlordiazepoxide clobazam clonazepam clorazepate diazepam estazolam flurazepam lorazepam midazolam " +
       "oxazepam quazepam temazepam triazolam",
   ],
-  [
-    /\bbeta[- ]?lactams?\b|\bbetalactamicos?\b/,
-    "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin cefaclor cefadroxil cefazolin " +
-      "cefdinir cefepime cefixime cefotaxime cefoxitin cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime " +
-      "cephalexin aztreonam ertapenem imipenem meropenem",
-  ],
 ];
-const isAntibiotic = /penicillins|cephalosporins|sulfonamides|macrolid|quinolon|tetracyclines/;
-const ANTIBIOTICS =
-  KINDS.filter(([kind]) => isAntibiotic.test(kind.source))
-    .map(([, members]) => members)
-    .join(" ")
-    .replace(/ (?:celecoxib|zonisamide)/g, "") +
-  " bacitracin clindamycin fidaxomicin fosfomycin polymyxin gentamicin linezolid metronidazole mupirocin neomycin nitrofurantoin rifaximin rifampin " +
-  "tinidazole tobramycin trimethoprim vancomycin aztreonam ertapenem imipenem meropenem";
-const ANTIBIOTIC = /\bantibiotics?\b|\bantibioticos?\b/;
-/** "Sulfonamide antibiotics", "Vancomycin - rash (antibiotic)": the word says what the one named is, not all of them. */
-const ITS_KIND = new RegExp(
-  `(?:${KINDS.map(([kind]) => kind.source).join("|")}|\\btriple)\\s+antibiotic(?:o?s|o)?\\b|(?<=\\p{L}.*)\\(antibiotico?\\)`,
-  "gu",
-);
-const MEMBERS = new Set(KINDS.flatMap(([, members]) => members.split(" ")));
-/** Whether a medicine, by its plain generic name, is of a kind people write as an allergy. */
-export const isAllergyKindMember = (name: string) => MEMBERS.has(foldSearchText(name));
-
-const TAKEN_FOR_ALLERGY = new Set(
-  (
-    "epinephrine diphenhydramine cetirizine levocetirizine loratadine desloratadine fexofenadine hydroxyzine " +
-    "chlorpheniramine hydrocortisone triamcinolone betamethasone clobetasol mometasone fluticasone fluocinonide " +
-    "budesonide azelastine olopatadine ketotifen montelukast cromolyn calamine prednisone prednisolone methylprednisolone"
-  ).split(" "),
-);
-/** Whether a medicine is one taken for a rash, an itch or a reaction: "EpiPen - anaphylaxis" says what it is for. */
-export const isTakenForAllergy = (name: string) => TAKEN_FOR_ALLERGY.has(foldSearchText(name));
-
-/** One medicine under two names, or an allergen that a medicine is made of: an allergy to one asks about the other. */
-const KIN: readonly (readonly [said: RegExp, members: string])[] = [
-  [/\b(?:es)?omeprazole\b/, "omeprazole esomeprazole"],
-  [/\b(?:dex)?lansoprazole\b/, "lansoprazole dexlansoprazole"],
-  [/\b(?:es)?citalopram\b/, "citalopram escitalopram"],
-  [/\b(?:lev)?albuterol\b/, "albuterol levalbuterol"],
-  [/\b(?:levo)?cetirizine\b/, "cetirizine levocetirizine"],
-  [/\b(?:des)?loratadine\b/, "loratadine desloratadine"],
-  [
-    /\b(?:(?:methyl)?predniso(?:lo)?ne|(?:hydro)?cortisone|cortisona|dexamethasone)\b/,
-    "prednisone prednisolone methylprednisolone hydrocortisone cortisone dexamethasone",
-  ],
-  [/\b(?:ar)?modafinil\b/, "modafinil armodafinil"],
-  [/\b(?:des)?venlafaxine\b/, "venlafaxine desvenlafaxine"],
-  [/\bmethylphenidate\b|\bdexmethylphenidate\b/, "methylphenidate dexmethylphenidate"],
-  [/\b(?:iodine|contrast|yodo)\b/, "iodine iodide amiodarone"],
-  [/\b(?:shellfish|shrimp|crab|lobster|mariscos?|camaron(?:es)?)\b/, "krill glucosamine"],
-  [/\b(?:fish|pescado)\b/, "fish omega icosapent lovaza"],
-  [/\b(?:wheat|gluten|trigo)\b/, "wheat"],
-  [/\b(?:paracetamol|acetaminophen|acetaminofen)\b/, "acetaminophen paracetamol"],
-  [/\btriple antibiotic\b|\bneosporin\b/, "neomycin bacitracin polymyxin"],
-  // Brands with one of these in them, whose parts the names' list doesn't give.
-  [
-    /\b(?:aspirin|nsaids?|aggrenox|percodan|excedrin|fiorinal)\b/,
-    "aspirin aggrenox percodan excedrin fiorinal",
-  ],
-  // "Losartan potassium": there it is the salt.
-  [/(?<!\p{L}{3}[ -])\bpotassium\b/u, "klor klorcon potassium"],
-  [/\b(?:sulfas?|sulfonamides?)\b/, "dapsone"],
-  [/\b(?:premarin|estrogens?|estradiol)\b/, "estradiol estrogen estrogens estropipate"],
-  // Kinds said by name only: an allergy to one of these asks about no other of them.
-  [
-    /\b(?:cortico)?steroids?\b|(?<!\bno )\b(?:cortico)?esteroid(?:e|es)\b/,
-    "prednisone prednisolone methylprednisolone dexamethasone hydrocortisone cortisone betamethasone triamcinolone " +
-      "budesonide fluticasone mometasone clobetasol fluocinonide beclomethasone",
-  ],
-  [/\bssris?\b/, "citalopram escitalopram fluoxetine fluvoxamine paroxetine sertraline"],
-  [
-    /\b(?:thiazides?|tiazidas?)\b/,
-    "hydrochlorothiazide chlorothiazide chlorthalidone indapamide metolazone methyclothiazide",
-  ],
-  [
-    /\bcalcium channel blockers?\b|\bccbs?\b/,
-    "amlodipine diltiazem felodipine isradipine levamlodipine nicardipine nifedipine nimodipine nisoldipine verapamil",
-  ],
-];
-/** The words of a medicine's name an allergy line speaks of beside its kinds. `named`: the listed names in it, plain. */
-export const allergyKin = (line: string, named: readonly string[]): string[] => {
-  const said = `${foldSearchText(line)} ${named.join(" ")}`;
-  return KIN.flatMap(([one, members]) => (one.test(said) ? members.split(" ") : []));
-};
-
-/** Whether two words are one letter apart: one more, one less, another, or two swapped. */
-const isLetterOff = (a: string, b: string) => {
-  let from = 0;
-  while (from < a.length && a[from] === b[from]) from++;
-  const [one, other] = [a.slice(from), b.slice(from)];
-  return (
-    one.slice(1) === other.slice(1) ||
-    one.slice(1) === other ||
-    one === other.slice(1) ||
-    (one.length > 1 && one[0] === other[1] && one[1] === other[0] && one.slice(2) === other.slice(2))
-  );
-};
-/** The allergen a word no list has is a letter off ("Penicilin", "Codine"), or null. It only holds rows. */
-export const nearAllergen = (word: string): string | null => {
-  const said = foldSearchText(word);
-  return said.length < 6 ? null : ([...MEMBERS].find((member) => isLetterOff(said, member)) ?? null);
-};
-
-/**
- * The other medicines of each kind a named one is of ("codeine": every opioid): an allergy to one asks about them.
- * One penicillin asks about the penicillins, not about every beta-lactam.
- */
-export const allergyRelatives = (named: readonly string[]): string[] => {
-  const said = new Set(named.flatMap((name) => foldSearchText(name).split(/[\s-]+/)));
-  return KINDS.filter(([kind]) => !kind.source.includes("lactam"))
-    .map(([, members]) => members.split(" "))
-    .filter((members) => members.some((member) => said.has(member)))
-    .flat();
-};
 
 /** A line with a denial of an allergy anywhere in it: with none, every kind it names holds. */
 const NONE =
@@ -239,6 +122,46 @@ const isDenied = (before: string, after: string, next: string) => {
   return no !== null && (REACTS.test(no[1]!) ? REACTS_TO.test(no[1]!) : THEN_NOUN.test(after));
 };
 
+/**
+ * A line less the clauses that only deny an allergy ("Denies codeine allergy; penicillin - rash"), as `isDenied`
+ * tells one. `isAllergen`: a word that names what people are allergic to, a medicine's name included.
+ */
+export function lessDenied(line: string, isAllergen: (word: string) => boolean): string {
+  const said = foldSearchText(line);
+  if (!NONE.test(said)) return line;
+  const lessNames = (text: string) =>
+    text.replace(/[\p{L}\p{N}]+/gu, (word) => (isAllergen(word) && !REACTS.test(word) ? " " : word));
+  return said
+    .split(CLAUSE)
+    .filter(
+      (clause, at, clauses) =>
+        ![...clause.matchAll(/\p{L}{3,}/gu)].some(({ 0: word, index }) =>
+          isDenied(
+            lessNames(clause.slice(0, index)),
+            lessNames(clause.slice(index + word.length)),
+            clauses[at + 1] ?? "",
+          ),
+        ),
+    )
+    .join("; ");
+}
+
+/**
+ * The medicines of each kind that a line names, or that a medicine it names is of ("codeine": every opioid).
+ * One penicillin asks about the penicillins, not about every beta-lactam. `named`: its medicines' generic names.
+ */
+export const allergyRelatives = (line: string, named: readonly string[]): ReadonlySet<string> => {
+  const said = foldSearchText(line);
+  const names = new Set(named.flatMap((name) => foldSearchText(name).split(/[\s-]+/)));
+  return new Set(
+    [...KINDS, ...MORE_KINDS].flatMap(([kind, members]) => {
+      const all = members.split(" ");
+      const isNamed = !kind.source.includes("lactam") && all.some((member) => names.has(member));
+      return isNamed || kind.test(said) ? all : [];
+    }),
+  );
+};
+
 /** The medicines of every kind a line under allergies names, or none ("statins", "PCN", "ACE inhibitors"). */
 export function allergyClassMembers(line: string): ReadonlySet<string> {
   const said = foldSearchText(line);
@@ -253,8 +176,5 @@ export function allergyClassMembers(line: string): ReadonlySet<string> {
       ),
     ),
   );
-  const all = named.flatMap(([, members]) => members.split(" "));
-  return new Set(
-    !none && ANTIBIOTIC.test(said.replace(ITS_KIND, " ")) ? [...all, ...ANTIBIOTICS.split(" ")] : all,
-  );
+  return new Set(named.flatMap(([, members]) => members.split(" ")));
 }

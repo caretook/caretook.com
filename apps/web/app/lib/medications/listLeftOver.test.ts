@@ -673,194 +673,57 @@ describe("how often beside days of the week, or in brackets", () => {
   ])("ticks: %j", (directions) => expect(ticks(directions)).toBe(true));
 });
 
-describe("an allergy that names no medicine by its own name", () => {
-  it.each([
-    ["Fish oil 1000 mg - Take 1 capsule daily", "Fish - hives"],
-    ["Amiodarone 200 mg - Take 1 tablet daily", "Iodine"],
-    ["Amiodarone 200 mg - Take 1 tablet daily", "Contrast dye"],
-    ["Glucosamine 500 mg - Take 1 tablet daily", "Shellfish"],
-    ["Sulfacetamide 10% - Place 1 drop in both eyes twice daily", "Sulfa - rash"],
-    ["Salsalate 500 mg - Take 1 tablet twice daily", "NSAIDs - hives"],
-  ])("%s waits beside %s, and nothing else does", (line, allergy) => {
-    const rows = read([
-      "Losartan 50 mg - Take 1 tablet by mouth once daily",
-      line,
-      "Drug Allergies",
-      "Penicillin - rash",
-      allergy,
-    ]);
-    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false]);
-    expect(rows[1]!.source).toContain(allergy);
-  });
-
-  it.each([
-    ["Hydrocortisone 10 mg", "Cortisone"],
-    ["Prednisone 10 mg", "Cortisone - rash"],
-    ["Dextroamphetamine 5 mg", "Amphetamine"],
-    ["Medroxyprogesterone 10 mg", "Progesterone"],
-    ["Hydrochlorothiazide 25 mg", "Chlorothiazide"],
-    ["Esomeprazole 40 mg", "Omeprazole - rash"],
-    ["Lovaza 1000 mg", "Fish - hives"],
-  ])("%s waits beside its close kin %s, and nothing else does", (name, allergy) => {
-    const rows = read([
-      "Losartan 50 mg - Take 1 tablet by mouth once daily",
-      `${name} - Take 1 tablet by mouth once daily`,
-      "Drug Allergies:",
-      allergy,
-    ]);
-    expect(rows.map(({ doubt }) => !doubt)).toEqual([true, false]);
-    expect(rows[1]!.source).toContain(allergy);
-  });
-});
-
 describe("an allergy to one medicine asks about the others of its kind", () => {
-  const LIST = [
-    ["Losartan", "Losartan 50 mg - Take 1 tablet by mouth once daily"],
-    ["Tramadol", "Tramadol 50 mg - Take 1 tablet by mouth every 6 hours as needed"],
-    ["Penicillin V potassium", "Penicillin V potassium 500 mg - Take 1 tablet by mouth twice daily"],
-    ["Cephalexin", "Cephalexin 500 mg - Take 1 capsule by mouth twice daily"],
-    ["Benazepril", "Benazepril 10 mg - Take 1 tablet by mouth once daily"],
-    ["Naproxen", "Naproxen 500 mg - Take 1 tablet by mouth twice daily"],
-    ["Atorvastatin", "Atorvastatin 20 mg - Take 1 tablet by mouth every evening"],
-  ] as const;
-  const held = (page: string[]) =>
-    read(page)
-      .filter(({ doubt }) => doubt)
-      .map(({ reading }) => reading.values.name);
-  const lines = LIST.map(([, line]) => line);
-
-  it.each([
-    ["Codeine - rash", ["Tramadol"]],
-    ["Percocet - itching", ["Tramadol"]],
-    // One penicillin asks about the penicillins, not about every beta-lactam.
-    ["Amoxicillin - hives", ["Penicillin V potassium"]],
-    ["Lisinopril - cough", ["Benazepril"]],
-    ["Aspirin", ["Naproxen"]],
-    ["Simvastatin - muscle pain", ["Atorvastatin"]],
-    ["Azithromycin", []],
-    ["Latex", []],
-  ])("%j", (allergy, waiting) => {
-    expect(held([...lines, "Allergies", allergy])).toEqual(waiting);
-    expect(held([`Allergies: ${allergy}`, "Medications", ...lines])).toEqual(waiting);
-  });
-
-  it("shows the allergy with the row it holds", () => {
-    const row = read([...lines, "Allergies", "Codeine - rash"]).find(
-      ({ reading }) => reading.values.name === "Tramadol",
-    );
-    expect(row?.source).toContain("Codeine - rash");
-  });
-});
-
-describe("an allergy's line holds what it is of, wherever its part stands", () => {
   const taken = (name: string) => `${name} - Take 1 tablet by mouth once daily`;
-  const doubts = (page: string[]) =>
-    read(page).map(({ reading, doubt }) => `${reading.values.name ?? ""}${doubt ? "?" : ""}`);
+  const held = (allergy: string, ...medicines: string[]) => {
+    const list = ["Losartan 50 mg", ...medicines].map(taken);
+    const waiting = [
+      ["Allergies", allergy, "Medications", ...list],
+      [`Allergies: ${allergy}`, "Medications", ...list],
+    ].map((page) =>
+      read(page)
+        .filter(({ doubt }) => doubt)
+        .map(({ reading }) => reading.values.name),
+    );
+    expect(waiting[1]).toEqual(waiting[0]);
+    return waiting[0];
+  };
 
   it.each([
-    ["Sulfa (Sulfonamide Antibiotics)", "Amoxicillin 500 mg", ["Losartan", "Amoxicillin"]],
-    ["Penicillin antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline"]],
-    ["Vancomycin - rash (antibiotic)", "Doxycycline 100 mg", ["Losartan", "Doxycycline"]],
-    ["Penicillin and other antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline?"]],
-    ["Antibiotics", "Doxycycline 100 mg", ["Losartan", "Doxycycline?"]],
-    ["Morphine Sulfate - itching", "Tramadol 50 mg", ["Losartan", "Tramadol?"]],
-    ["Lortab - itching", "Tramadol 50 mg", ["Losartan", "Tramadol?"]],
-  ])("%j beside %j", (allergy, medicine, rows) => {
-    const list = [taken("Losartan 50 mg"), taken(medicine)];
-    expect(doubts(["Allergies", allergy, "Medications", ...list])).toEqual(rows);
-    expect(doubts([...list, "Allergies", allergy])).toEqual(rows);
+    ["Codeine - rash", "Tramadol"],
+    ["Percocet - itching", "Tramadol"],
+    ["Amoxicillin - hives", "Ampicillin"],
+    ["Lisinopril - cough", "Benazepril"],
+    ["Aspirin", "Naproxen"],
+    ["Omeprazole - rash", "Pantoprazole"],
+    ["Beta-lactams", "Amoxicillin"],
+    ["Denies latex allergy; codeine - rash", "Tramadol"],
+  ])("%j makes %j wait, and no other", (allergy, relative) => {
+    expect(held(allergy, `${relative} 50 mg`, "Metformin 500 mg")).toEqual([relative]);
   });
 
-  it("an allergy's salt is no other row's", () => {
-    const list = [taken("Ferrous sulfate 325 mg"), taken("Tramadol 50 mg")];
-    const rows = ["Ferrous sulfate", "Tramadol?"];
-    expect(doubts(["Allergies", "Morphine Sulfate - itching", "Medications", ...list])).toEqual(rows);
-    expect(doubts([...list, "Allergies", "Morphine Sulfate - itching"])).toEqual(rows);
-  });
-
-  // A letter off, another name for it, or a kind said by its name.
+  // One penicillin asks about the penicillins, not about every beta-lactam; a denial asks about none.
   it.each([
-    ["Penicilin - rash", "Amoxicillin 500 mg"],
-    ["Codine", "Oxycodone 5 mg"],
-    ["Paracetamol", "Tylenol 500 mg"],
-    ["SMZ-TMP - rash", "Sulfamethoxazole-Trimethoprim 800-160 mg"],
-    ["Steroids", "Prednisone 5 mg"],
-    ["SSRIs", "Sertraline 50 mg"],
-    ["Thiazides", "Hydrochlorothiazide 25 mg"],
-    ["Calcium channel blockers", "Amlodipine 5 mg"],
-    ["Anti-inflammatories", "Ibuprofen 400 mg"],
-  ])("%j holds %j", (allergy, medicine) => {
-    const list = [taken("Losartan 50 mg"), taken(medicine)];
-    expect(read(["Allergies", allergy, "Medications", ...list]).map(({ doubt }) => !!doubt)).toEqual([
-      false,
-      true,
+    ["Amoxicillin - hives", "Cephalexin 500 mg"],
+    ["Azithromycin", "Doxycycline 100 mg"],
+    ["Denies penicillin allergy", "Amoxicillin 500 mg"],
+    ["Denies codeine allergy", "Tramadol 50 mg"],
+    ["Denies latex or codeine allergy", "Tramadol 50 mg"],
+    ["SMZ/TMP - rash", "Metformin 500 mg"],
+  ])("%j costs %j nothing", (allergy, medicine) => expect(held(allergy, medicine)).toEqual([]));
+
+  it("shows the allergy with the row, and hides no medicine offered beside it", () => {
+    const rows = read([
+      ...["Losartan 50 mg", "Tramadol 50 mg"].map(taken),
+      "Allergies",
+      "Codeine - rash",
+      "Benadryl - itching",
     ]);
-    expect(read([...list, "Allergies", allergy]).at(1)?.doubt).toBeTruthy();
-  });
-
-  it("one that can't be told holds every row", () => {
-    const list = [taken("Losartan 50 mg"), taken("Metformin 500 mg")];
-    expect(read(["Allergies", "Zorblaxin - rash", "Medications", ...list]).every(({ doubt }) => doubt)).toBe(
+    expect(rows.find(({ reading }) => reading.values.name === "Tramadol")?.source).toContain(
+      "Codeine - rash",
+    );
+    expect(rows.some(({ source, doubt }) => source === "Benadryl - itching" && doubt === "missed")).toBe(
       true,
     );
-  });
-});
-
-describe("an allergies' line is told item by item, on the part's own line too", () => {
-  const taken = (name: string) => `${name} - Take 1 tablet by mouth once daily`;
-  const LIST = (medicine: string) => [taken("Finasteride 5 mg"), taken(medicine), taken("Metformin 500 mg")];
-  const PLACES = (allergy: string, medicine: string) => [
-    ["Allergies", allergy, "Medications", ...LIST(medicine)],
-    [`Allergies: ${allergy}`, "Medications", ...LIST(medicine)],
-    [...LIST(medicine), "Allergies", allergy],
-    [...LIST(medicine), "Allergies", "Latex", allergy],
-    [...LIST(medicine), `Allergies: ${allergy}`],
-  ];
-
-  it.each([
-    ["PCNs", "Amoxicillin 500 mg"],
-    ["Rocephin - hives", "Ceftriaxone 1 g"],
-    ["Biaxin", "Clarithromycin 500 mg"],
-    ["Omnicef - rash", "Cefdinir 300 mg"],
-    ["Z-Pack", "Azithromycin 250 mg"],
-    ["Percodan", "Oxycodone 5 mg"],
-    ["MS Contin", "Morphine 15 mg"],
-    ["MS Contin", "Tramadol 50 mg"],
-    ["Sulpha", "Sulfamethoxazole-Trimethoprim 800-160 mg"],
-    ["Tylenol #3", "Tramadol 50 mg"],
-    ["Potassium - rash", "Klor-Con 10 mEq"],
-    ["Percodan - hives", "Aspirin 81 mg"],
-    ["Latex, Zorblaxin", "Amoxicillin 500 mg"],
-    ["Codeine, Zorblaxin", "Amoxicillin 500 mg"],
-  ])("%j holds %j wherever it stands", (allergy, medicine) => {
-    for (const page of PLACES(allergy, medicine))
-      expect([page, !!read(page).find(({ source }) => source.includes(medicine))?.doubt]).toEqual([
-        page,
-        true,
-      ]);
-  });
-
-  it("a medicine's salt is no allergy to it", () => {
-    const page = [
-      "Allergies: Losartan potassium - dizziness",
-      "Medications",
-      ...LIST("Potassium chloride 10 mEq"),
-    ];
-    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
-  });
-
-  it.each([
-    "Seasonal",
-    "Adhesive tape - skin irritation",
-    "Red dye",
-    "Bananas, avocado, kiwi",
-    "Latex, natural rubber",
-    "Neosporin - rash",
-    "Latex - contact dermatitis",
-    "Shellfish - shortness of breath, swelling",
-    "Penicillin - rash, noted 3/4/2015",
-  ])("%j costs the others nothing", (allergy) => {
-    const page = ["Allergies", allergy, "Medications", ...LIST("Losartan 50 mg")];
-    expect(read(page).map(({ doubt }) => !!doubt)).toEqual([false, false, false]);
   });
 });
