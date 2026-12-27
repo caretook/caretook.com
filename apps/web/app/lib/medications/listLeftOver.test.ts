@@ -122,3 +122,34 @@ describe("ordinary ways to say how a medicine is taken", () => {
     expect(read(page).filter(({ doubt }) => !doubt)).toEqual([]);
   });
 });
+
+describe("two known ways to say a dose that can't both be meant", () => {
+  it.each([
+    "Amoxicillin 250 mg/5 mL - take 5 mL at bedtime, 10 mL at bedtime",
+    "Amoxicillin 250 mg/5 mL - take 5 mL daily, 10 mL daily",
+    "Amoxicillin 250 mg/5 mL - take 5 mL or 10 mL daily",
+    "Metformin 500 mg - 1 tablet daily, Monday Wednesday Friday",
+    "Metformin 500 mg - 1 tablet weekly, Monday, Thursday",
+  ])("%s waits for a look", (line) => {
+    expect(ticked(line)).toEqual(["Losartan", "Warfarin"]);
+  });
+
+  it.each([
+    "Oxycodone 5 mg - Take 1 tablet by mouth every 4 hours as needed for moderate pain (4-6).",
+    "Hydrocodone-acetaminophen 5-325 mg - Take 1 tablet every 6 hours as needed for severe pain (7-10)",
+    "Amoxicillin 250 mg/5 mL - take 5 mL every 8 hours, max 15 mL daily",
+    "Alendronate 70 mg - 1 tablet weekly, Monday",
+  ])("%s says one thing", (line) => {
+    expect(ticked(line)).toHaveLength(3);
+  });
+
+  it("a time under a medicine is not its own where one below gives only a count", () => {
+    const rows = read([
+      "Metformin 500 mg",
+      "At bedtime",
+      "Trazodone 50 mg - 1 tablet",
+      "Atorvastatin 20 mg - 1 tablet",
+    ]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});

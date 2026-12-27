@@ -42,6 +42,13 @@ const NUMBERED = [
   // The kind or stage of what it is for: "type 2 diabetes", "stage 3 kidney disease".
   "(?<![\\p{L}])(?:type|tipo|stage|etapa) [1-5][ab]?(?![\\p{L}\\d/.])",
   "(?<![\\d/])12 (?:noon|midnight)(?![\\p{L}])",
+  // How bad a pain it is for, by the score a hospital prints: "moderate pain (4-6)", "pain score 7-10".
+  "(?<=(?:pain|dolor) ?)\\((?:10|\\d) ?(?:-|to|a) ?(?:10|\\d)(?: ?\\/ ?10)?\\)",
+  // The same at a line's end, its brackets read as a dash.
+  "(?<=(?:pain|dolor) )- (?:10|\\d) ?(?:-|to|a) ?(?:10|\\d)(?: ?\\/ ?10)?\\W*$",
+  "(?<=(?:pain|dolor) )(?:score|level) (?:of )?(?:10|\\d) ?(?:-|to) ?(?:10|\\d)(?: ?\\/ ?10)?(?![\\d/])",
+  "(?<![\\d/.])\\d{1,2} ?\\/ ?(?:day|dia)(?![\\p{L}])",
+  "(?<=(?:daily|every day|each day) )except (?:on )?(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekends?)(?![\\p{L}])",
 ];
 /** A count said again in letters: "4 (four) times", "1 (one) tablet". */
 const AGAIN =
@@ -66,7 +73,7 @@ const SHORT = new Set(
     // How it is taken, and with what care.
     "quarter quarters cuarto through thru onto intramuscularly sparingly powder groin outer inner ribbon eyelid eyelids tube using sign thing early late stay " +
     "taken painful soften sprinkle inhaled comer vacio subcutanea subcutaneas subcutaneo zona capa capas fina delgada diarias " +
-    "dar poner puesto luego " +
+    "dar poner puesto luego subcutaneous " +
     "wheeze open onset contents cycle occur occurs dissolved melt allow gargle spit seconds spacer chamber device machine bottle " +
     "well thoroughly site sites rotate clean cover bandage folds pea sized dime applesauce pudding yogurt snacks antacid " +
     "antacids dairy grapefruit exercise activity shower bath wake waking awake upright tolerated taper sliding ratio " +

@@ -852,6 +852,14 @@ const FOR_KIN = [
 ].map((said) => new RegExp(`(?<![\\p{L}])${said}`, "iu"));
 /** The person alone on the line, as a heading: "My sister", "Dad:". */
 const KIN_ALONE = new RegExp(`^\\W*(?:${WHOSE}\\s+)?(${KIN})${KIN_ENDS}\\W*$`, "iu");
+/**
+ * A heading of someone's, with no word who: "Their meds:", "Her medicines". Among the rows it turns the list to another
+ * person; "sus medicinas" may be "your medicines".
+ */
+const THIRD_PERSON = new RegExp(
+  `^\\W*(his|her|their)\\s+(?:own\\s+|current\\s+|daily\\s+)?(?:${NOUN}|pills|vitamins|supplements|list|ones)(?:\\s+list)?\\W*$`,
+  "iu",
+);
 /** Something to eat, or an errand, opening the line: what is for someone is that ("El pan es para los nietos", "Copy for my daughter"). */
 const FOOD_FOR =
   /^\W*(?:(?:the|some|this|el|la|los|las)\s+)?(?:bread|cakes?|cookies?|candy|soup|snacks?|juice|fruit|pan|pastel|galletas?|dulces?|sopa|jugo|fruta|comida)(?![\p{L}])|^\W*(?:refills?|copy|copies|questions?|reminders?)\s+for\s+(?:\p{L}+\s+)?(?!(?:pills?|med\p{L}*|vitamins?|supplements?|list|ones)(?![\p{L}]))\p{L}+(?:\s+to\s+(?:pick up|read))?\W*$|^\W*(?:not for|keep (?:away )?from)\s+(?:a\s+|any\s+)?child(?:ren)?\s+under\s+\d+\W*$/iu;
@@ -1112,11 +1120,37 @@ const dosesByTime = (how: string): number | null => {
     ? parts.length
     : null;
 };
+/** "Daily, Monday Wednesday Friday", "weekly, Monday, Thursday": the days say another count than the words. */
+const fightsWeekdays = (directions: string) => {
+  const days = words(directions).filter(
+    (word) => WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, "")) || WEEKDAYS_SHORT.includes(word),
+  );
+  return (
+    (/(?<![\p{L}])(?:daily|every ?day|each day|nightly|a day|per day|diari\p{L}*|al d[ií]a)(?![\p{L}])/iu.test(
+      directions,
+    ) &&
+      !/(?<![\p{L}])(?:through|thru|to|except|a|excepto)(?![\p{L}])|\p{L}\s*[-–]\s*\p{L}/iu.test(
+        directions,
+      )) ||
+    (/(?<![\p{L}])(?:weekly|(?:a|per|every|each) week|semanal\p{L}*|(?:a|por) la semana)(?![\p{L}])/iu.test(
+      directions,
+    ) &&
+      !/(?<![\p{L}])(?:twice|times|two|three|dos|tres|veces|\dx?)\s*(?:times|veces)?\s*(?:weekly|a|per|every|each|por)/iu.test(
+        directions,
+      ) &&
+      new Set(days).size > 1)
+  );
+};
 const oddClause = (directions: string) =>
   directions
     .split(/[,;–—]|\s-\s|\.\s/)
     .slice(1)
-    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause) && !ONLY_WEEKDAYS.test(clause));
+    .some(
+      (clause) =>
+        /\p{L}{3}/u.test(clause) &&
+        !HOW_WORD.test(clause) &&
+        !(ONLY_WEEKDAYS.test(clause) && !fightsWeekdays(directions)),
+    );
 /** A cross printed beside a medicine: it may strike it out, or any other. */
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
@@ -1134,6 +1168,9 @@ const OVER_DOUBT =
 /** Said of a page that is someone else's, or not to be used: "Wrong patient", "Not the right list", "Otro paciente". */
 const NOT_THEIRS =
   /(?<![\p{L}])(?:(?:wrong|incorrect|not (?:the |my |her |his )?(?:right|correct)) (?:patient|person|chart|record|list|name)|(?<!(?:share|shared|sharing) with )(?:(?:an)?other|different) (?:patient|person)|(?<!(?:from|see) the )(?:(?:an)?other|different) (?:chart|record|list|name(?!\s*:))|not (?:my|her|his|our|this patient['’]?s) (?:list|chart|record|meds|medicines|medications)|(?:not|\p{L}+n['’]t) (?:mine|hers|ours|theirs|(?:for )?me)|^\W*(?:his|hers|theirs)\W*$|no (?:es|son) (?:(?:l[ao]s? )?m[ií][oa]s?|(?:l[ao]s? )?suy[oa]s?|nuestr[oa]s?|(?:mis?|sus?) (?:listas?|medic\p{L}+|recetas?|pastillas?))|someone else['’]?s|(?:paciente|persona|expediente|lista|nombre) (?:equivocad[oa]|incorrect[oa])|otr[oa] (?:paciente|persona)|de otra persona)(?![\p{L}])/iu;
+/** A caution not to share them, which says the list is the reader's own: "Not for another person". */
+const NOT_TO_SHARE =
+  /(?<![\p{L}])(?:(?:never|do not|don['’]?t|not to)\s+(?:give|share|lend|let|use)|not\s+(?:meant\s+|to be used\s+)?(?:for|by)|no\s+(?:l[oa]s?\s+)?(?:d[eé]|dar|compart[aei]r?|prest[ae]r?)(?:\s+(?:a|con))?)\s+(?:\p{L}+\s+){0,5}?(?:(?:an)?other|different|otr[oa])\s+(?:person|patient|persona|paciente)(?!['’]|[\p{L}])/giu;
 /** Words no name is made of: a phrase in capitals is still a phrase ("Used Up", "CAUSED A RASH"). */
 const OVER_SMALL = new Set(
   "a an the of to up out off on in at by with without from as is are was were be been not no all any some this that these those it its he she we they got did do does done had has have".split(
@@ -1666,10 +1703,12 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // "Lasix is done with" beside a furosemide speaks of that row: it is no medicine of its own.
   const isOfRow = (line: string) => {
     const meant = words(line).flatMap(partsOf).filter(Boolean);
+    // By whole words: "metoprolol" is of "metoprolol succinate", cetirizine is no levocetirizine.
+    const holdsWhole = (long: string, short: string) => ` ${long} `.includes(` ${short} `);
     return page.rows.some(({ reading: { values } }) =>
       medicineKey(values.name ?? values.nameRead ?? "", lists.genericOf)
         .split("-")
-        .some((one) => one !== "" && meant.some((part) => one.includes(part) || part.includes(one))),
+        .some((one) => one !== "" && meant.some((part) => holdsWhole(one, part) || holdsWhole(part, one))),
     );
   };
   // Under the allergies' own heading, a medicine, or one set off from what it does ("Codeine - GI upset"), is an
@@ -3607,6 +3646,15 @@ export function medicationPage(
     const strength = strengthIn(text);
     return strength && strength !== "open" ? text.slice(strength.end) : "";
   };
+  /** How it is taken, and not how many alone: "1 tablet" still wants a time. */
+  const saysOften = (text: string) =>
+    holdsHow(text) &&
+    !words(text).every(
+      (word) =>
+        /^\d+$/.test(word) ||
+        formOf(word) ||
+        /^(?:take|by|mouth|oral|orally|po|tome|por|boca|half|one|two)$/.test(word),
+    );
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   for (const page of new Set(rows.map(pageOf))) {
     const often = rows.filter(
@@ -3615,7 +3663,7 @@ export function medicationPage(
     if (!often.length) continue;
     // The entries that say on their own line nothing of how they are taken.
     const wants = entries.flatMap((one) =>
-      "entry" in one && pageOf(one.entry[0]) === page && !holdsHow(afterStrength(one.entry[0]!.text))
+      "entry" in one && pageOf(one.entry[0]) === page && !saysOften(afterStrength(one.entry[0]!.text))
         ? [one.entry]
         : [],
     );
@@ -4264,6 +4312,12 @@ export function medicationPage(
         ) ?? []
       ).length > (dosesByTime(how) ?? 1) ||
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
+      // Two doses of a liquid for one time; a limit, or the water it is mixed in, is no dose.
+      (
+        how.match(
+          /(?<!(?:max(?:imum)?|m[aá]ximo|up to|hasta|exceed|more than|m[aá]s de)(?: of| de)?\s{0,2}|[\d.,/])\d[\d.,]*\s*mls?(?![\p{L}])(?!\s+(?:of\s+|de\s+)?(?:water|juice|milk|liquid|fluid|agua|jugo|leche))/giu,
+        ) ?? []
+      ).length > (dosesByTime(how) ?? 1) ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
         [...how.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*${escaped(unit)}(?![\\p{L}/])`, "giu"))].some(
@@ -4475,9 +4529,11 @@ export function medicationPage(
     let whose = null as { of: string; line: string } | null;
     for (const row of rows) {
       const line = row.text.trim();
-      const first = firstLines.has(line);
+      const third = THIRD_PERSON.exec(line)?.[1]?.toLowerCase();
+      // "Her pills" reads as a row with no name: it is a heading still.
+      const first = !third && firstLines.has(line);
       begun ||= first;
-      const kin = first ? null : kinOf(line);
+      const kin = first ? null : (kinOf(line) ?? (third ? `third ${third}` : null));
       const of = kin ?? (MEDICINES.test(line) && OWNER.test(line) && isPlainHeading(line) ? "own" : null);
       if (of === null || of === whose?.of) continue;
       if (begun && (whose || kin))
@@ -4542,7 +4598,7 @@ export function medicationPage(
     }
   // "Wrong patient", a short line anywhere: none of it is this person's, and no answer to the question lifts it.
   for (const { text: said, page = 0 } of text.lines)
-    if (NOT_THEIRS.test(said) && words(said).length <= 6)
+    if (NOT_THEIRS.test(said.replace(NOT_TO_SHARE, " ")) && words(said).length <= 6)
       for (const on of new Set([...foundOn, page])) {
         untie(on, "unread", said);
         firm.add(on);
