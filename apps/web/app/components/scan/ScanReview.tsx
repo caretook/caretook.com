@@ -354,7 +354,7 @@ export const valuesToLook = <Key extends string>(
 /** A printed line no row took that looks like one, offered as a row to add: it asks nothing and is counted nowhere. */
 const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row.doubt === "missed";
 
-/** A foot of three buttons on the narrowest phone: each a little less wide, so they share one row. */
+/** The foot's buttons on the narrowest phone: each a little less wide, so three, or two with long words, share one row. */
 const NARROW = "max-[22rem]:px-2.5";
 
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
@@ -1376,12 +1376,12 @@ export function ScanReview<Key extends string>({
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
               {!(allHere && !chosen.length) && !(update && !update.changes.length) && (
-                <Button disabled={saving} className={cards ? NARROW : undefined} onClick={cancel}>
+                <Button disabled={saving} className={NARROW} onClick={cancel}>
                   {t("cancel")}
                 </Button>
               )}
               {onSkip && (
-                <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                <Button disabled={saving} className={NARROW} data-scan-skip="" onClick={skip}>
                   {t("review.skip")}
                 </Button>
               )}
@@ -1409,7 +1409,7 @@ export function ScanReview<Key extends string>({
                   (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
                 }
                 busy={saving}
-                className={cards ? NARROW : undefined}
+                className={NARROW}
                 data-scan-save=""
                 data-scan-update={update?.changes.length ? "" : undefined}
                 onClick={() =>
