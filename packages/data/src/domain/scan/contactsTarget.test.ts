@@ -2505,6 +2505,68 @@ describe("a value that only looks sure", () => {
     }
   });
 
+  it("leaves the way there out of an address, and asks about it", () => {
+    const home = ["47 Larch St", "Belfry, OH 45077"] as const;
+    for (const line of [
+      "Third door past the Plaza",
+      "THIRD DOOR PAST THE PLAZA",
+      "2 doors past Main Street",
+      "Left of the tower",
+      "Red brick building",
+      "Building behind",
+      "Local calls",
+      "Col. frente al parque",
+      "Third door past Plaza, OH",
+    ])
+      for (const lines of [
+        [home[0], line, home[1]],
+        [line, ...home],
+        [home[0], "Suite 4", line, home[1]],
+      ]) {
+        const [row] = rowsOf(typed(...H, ...lines, P));
+        expect(row?.reading.values.address, line).toBe(lines.filter((one) => one !== line).join("\n"));
+        expect(row?.doubt, line).toBe("unsure");
+        if (lines[0] === home[0]) expect(row?.reading.unsure, line).toContain("address");
+      }
+    const beside = `${home[0]}, third door past the Plaza`;
+    expect(rowsOf(typed(...H, beside, home[1], P))[0]).toMatchObject({
+      reading: { values: { address: `${beside}\n${home[1]}` }, unsure: ["address"] },
+      doubt: "unsure",
+    });
+  });
+
+  it("keeps a line that proves itself between a street and its town", () => {
+    for (const line of [
+      "Suite 300",
+      "Unit B-2",
+      "Floor two",
+      "Second Floor",
+      "Lakeside Medical Plaza",
+      "PO Box 12",
+    ])
+      expect(one(...H, "47 Larch St", line, "Belfry, OH 45077", P)).toMatchObject([
+        { values: { address: `47 Larch St\n${line}\nBelfry, OH 45077` }, doubt: null },
+      ]);
+  });
+
+  it("keeps Washington, DC with no postcode, and asks about it", () => {
+    for (const town of ["Washington, DC", "WASHINGTON, DC", "Washington, D.C."])
+      for (const street of [["12 Placeholder St NW"], ["12 Placeholder St NW", "Suite 4"]])
+        expect(rowsOf(typed(...H, "Maple Heart Clinic", ...street, town, P))).toMatchObject([
+          {
+            reading: {
+              values: { placeName: "Maple Heart Clinic", address: [...street, town].join("\n") },
+              unsure: ["address"],
+            },
+            doubt: "unsure",
+          },
+        ]);
+    // (Under no street, the letters are a chiropractor's.)
+    expect(one("Lark Sample, DC", "Chiropractor", P)).toMatchObject([
+      { values: { name: "Lark Sample, DC" }, doubt: null },
+    ]);
+  });
+
   it("asks about a shared mailbox at a domain nothing on the card names", () => {
     const marked = (email: string) => rowsOf(typed("Lark Heart Clinic", ...H, P, email))[0]?.reading.unsure;
     expect(marked("info@larkheart.example")).toEqual([]);
