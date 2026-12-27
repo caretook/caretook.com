@@ -111,7 +111,8 @@ describe("listedMedicationInput", () => {
     expect(strengthKey("1,000 mcg")).toBe(strengthKey("1000 mcg"));
     expect(strengthKey("0,125 mg")).toBe(strengthKey("0.125 mg"));
   });
-  it("saves a row with no type, since a list says none, and the schedule its directions gave, or unknown", () => {
+  it("saves a row with the type its draft guessed, or none, and the schedule its directions gave, or unknown", () => {
+    expect(listedMedicationInput(scanned({ type: "supplement" }), false).type).toBe("supplement");
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({
       name: "Warfarin",
       strength: "5 mg",

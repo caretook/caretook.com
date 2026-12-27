@@ -13,6 +13,7 @@ export default {
     box: {
       placeholder: "Anota lo que pasó…",
       label: "¿Qué pasó?",
+      failed: "No se pudo cargar Jot. Revisa tu conexión e inténtalo de nuevo.",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o un informe",
       pdf: "PDF",

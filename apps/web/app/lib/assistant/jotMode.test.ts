@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { jotMode, noteWords, plainParts } from "./jotMode";
+import { jotMode } from "./jotMode";
+import { noteWords, plainParts } from "./plainNote";
 
 const NOW = new Date("2026-03-04T18:00:00Z");
 

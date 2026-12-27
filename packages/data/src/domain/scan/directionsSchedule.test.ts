@@ -98,6 +98,8 @@ describe("scheduleFrom", () => {
     "Take 1 tablet daily, stop if rash occurs",
     "Take 1 tablet daily; increase to 2 after one week",
     "Take 1 tablet by mouth daily alternating with 2 tablets",
+    // "No" before an English word forbids no handling: it says something of when.
+    "Take 1 tablet daily, no break",
   ])("proposes nothing for %s", (text) => {
     expect(from(text)).toBeNull();
   });

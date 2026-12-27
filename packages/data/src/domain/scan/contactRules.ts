@@ -472,6 +472,19 @@ const digitsOf = (phone: string) => phone.replace(/\D/g, "");
 const dialled = (phone: string) => digitsOf(phone).replace(/^1(?=\d{10})/, "");
 /** Nothing but digits as a phone number has them. */
 const DIGITS_ALONE = /^[\d\s().+x-]+$/i;
+/**
+ * Told a page's lines in order, whether each is the word "Fax" alone or the number under it: that number is
+ * nobody's phone. `alone`: the line stands in no column and shares its row with nothing.
+ */
+const faxReader = () => {
+  let under = false;
+  return (text: string, alone: boolean): "word" | "number" | null => {
+    const was = under;
+    under = alone && FAX_ALONE.test(text);
+    if (under) return "word";
+    return was && alone && DIGITS_ALONE.test(text) ? "number" : null;
+  };
+};
 
 export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
   const rows = pageRows(text, (line) => (startOf(line) ? "contact" : false));
@@ -509,16 +522,14 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   {
     let header: Header | null = null;
     let patient = false;
-    /** The line before was the word "Fax" alone: a number under it is nobody's phone. */
-    let underFax = false;
+    const faxAt = faxReader();
     for (const [i, row] of rows.entries()) {
       const table = headerOf(row);
       const heading = !table && headingOf(row);
-      const faxed = underFax && row.cells.length === 1 && DIGITS_ALONE.test(row.text);
-      underFax = row.cells.length === 1 && FAX_ALONE.test(row.text);
+      const fax = faxAt(row.text, row.cells.length === 1);
       // Words over a number are the number's label, and end nothing: among the patient's lines, it is theirs.
-      const labels = heading && !underFax && numberAlone(rows[i + 1]);
-      if (faxed) nobody(row);
+      const labels = heading && fax !== "word" && numberAlone(rows[i + 1]);
+      if (fax === "number") nobody(row);
       else if (labels) {
         dropped.add(row);
         if (patient) nobodys.add(row);
@@ -603,8 +614,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     let saidAt = -2;
     const address: string[] = [];
     let addressOpen = false;
-    /** The line before was the word "Fax" alone. */
-    let faxNext = false;
+    const faxAt = faxReader();
     /** A number under a label that doesn't say whose it is: the phone only where no other is read. */
     let stray: string | undefined;
 
@@ -676,15 +686,12 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       let line = said.trim();
       if (!line || column === "unread" || column === "fax") return;
       if (over !== undefined && !column) {
-        faxNext = false;
+        faxAt(line, false);
         addressOpen = false;
         step++;
         return labelled(over, phonesIn(line, true), at);
       }
-      // "Fax:" over its number: the number is nobody's phone.
-      const underFax = faxNext;
-      faxNext = !column && FAX_ALONE.test(line);
-      if (faxNext || (underFax && !column && DIGITS_ALONE.test(line))) return;
+      if (faxAt(line, !column)) return;
       step++;
       const wasOpen = addressOpen;
       addressOpen = false;
