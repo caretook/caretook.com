@@ -1243,6 +1243,8 @@ export type ListedPage = {
   unread: string[];
   /** The lines under the allergies' heading that name a medicine or a kind of one. */
   allergens: Allergen[];
+  /** Every printed row in reading order, and whether a medicine's row opens with it. */
+  printed: { text: string; opens: boolean }[];
 };
 /** `holds`: a row of the page is of it, and waits with the line shown. */
 type Allergen = { page: number; said: string; holds?: true };
@@ -1396,18 +1398,24 @@ export const medicationRows = (text: ScanText, lists: ListLists, today: string):
   // Only one that opens with its medicine's name after whole directions is surely none ("Ibuprofen for headaches",
   // "also gabapentin").
   const cutFrom = new Map<number, string[]>();
-  let over = -1;
-  for (const line of offered.size ? text.lines.map((one) => one.text.trim()) : []) {
+  // The medicine over it is the last one that opened before it, by its place on the page: a line of directions may
+  // be printed under several. Two rows that open with the same words can't be told apart, so both wait; so does
+  // every row where none is found that opens so.
+  let over: string | null = null;
+  for (const { text: line, opens } of offered.size ? first.printed : []) {
     if (!offered.has(line)) {
-      const at = page.rows.map(({ source }) => source.split("\n").includes(line)).lastIndexOf(true);
-      if (at >= 0) over = at;
+      if (opens) over = line;
       continue;
     }
-    const row = page.rows[over];
-    if (!row) continue;
-    const opens = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
-    if (opens && endsWhole(row.reading.values.directions ?? "")) continue;
-    cutFrom.set(over, [...(cutFrom.get(over) ?? []), line]);
+    if (over === null) continue;
+    const opening = over;
+    const named = lists.matchName(words(line.replace(/^\W*also\b/i, ""))[0] ?? "") !== null;
+    const all = [...page.rows.keys()];
+    const those = all.filter((at) => page.rows[at]!.source.split("\n").some((one) => one.trim() === opening));
+    for (const at of those.length ? those : all) {
+      if (named && endsWhole(page.rows[at]!.reading.values.directions ?? "")) continue;
+      cutFrom.set(at, [...new Set([...(cutFrom.get(at) ?? []), line])]);
+    }
   }
   const waiting = page.rows.map((row, at): ScanRow<ListedField> => {
     const lines = cutFrom.get(at);
@@ -2738,6 +2746,8 @@ export function medicationPage(
   /** A page's end was passed since the last medicine: the next one opens what follows it. */
   // Set by `ended`, which the checker doesn't follow: so said to be either.
   let afterEnd = false as boolean;
+  /** The printed rows that open one of `found`. */
+  const openings = new Set<PageRow>();
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -4002,6 +4012,7 @@ export function medicationPage(
       untie(on, "unread", ...one.entry.map((line) => line.text));
     }
     rowOver = row;
+    openings.add(one.entry[0]!);
     found.push(row);
   }
   for (const page of paired) if (unpaired.has(page)) untie(page, "order");
@@ -4105,7 +4116,7 @@ export function medicationPage(
       allergen.holds = true;
       if (row.doubt !== "stopped") row.doubt = "unsure";
       delete row.byField;
-      if (!row.source.includes(said)) row.source += `\n${said}`;
+      if (!row.source.split("\n").includes(said)) row.source += `\n${said}`;
     }
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
@@ -4614,5 +4625,6 @@ export function medicationPage(
     ),
     unread,
     allergens,
+    printed: rows.map((row) => ({ text: row.text.trim(), opens: openings.has(row) })),
   };
 }

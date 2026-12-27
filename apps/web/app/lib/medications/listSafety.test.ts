@@ -515,6 +515,72 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     }
   });
 
+  // The same line of directions under more than one medicine: the row over the end is told by its place.
+  describe.each(["or codeine", "no aspirin", "not with aspirin"])(
+    "%j under a shared line of directions",
+    (end) => {
+      const DAILY = "Take 1 tablet by mouth daily";
+      const NAMES = ["Lisinopril", "Metformin", "Amlodipine"];
+      const HEADS = ["Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Amlodipine 5 mg tablet"];
+      it.each([
+        [2, 0],
+        [2, 1],
+        [3, 0],
+        [3, 1],
+        [3, 2],
+      ])("of %i medicines, after number %i (from 0), holds that one and shows the line", (count, cut) => {
+        const lines = HEADS.slice(0, count).flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const boxed of [false, true]) {
+          const page = lines.map((text, at) => ({
+            text,
+            ...(boxed && { box: { x: 0.1, y: 0.05 + at * 0.03, width: text.length * 0.012, height: 0.02 } }),
+          }));
+          for (const reader of [target, asking]) {
+            const rows = reader.readRows({ lines: page, barcodes: [] });
+            const row = rows.find(({ reading }) => reading.values.name === NAMES[cut])!;
+            expect(row.doubt).toBeTruthy();
+            expect([row.source, ...(row.why?.lines ?? [])].join("\n")).toContain(end);
+            // No other medicine is given the line for its own.
+            for (const other of rows.filter(({ reading }) => NAMES.includes(reading.values.name ?? "")))
+              if (other !== row) expect(other.source).not.toContain(end);
+          }
+        }
+      });
+
+      it("between two medicines with other directions between them", () => {
+        const page = [
+          HEADS[0]!,
+          DAILY,
+          end,
+          HEADS[1]!,
+          "Take 1 tablet by mouth twice daily",
+          HEADS[2]!,
+          DAILY,
+        ];
+        for (const reader of [target, asking])
+          expect(
+            reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] })[0]!.doubt,
+          ).toBeTruthy();
+      });
+
+      it.each([0, 1])("of one medicine printed twice, after number %i, ticks neither", (cut) => {
+        const page = [HEADS[0]!, HEADS[0]!].flatMap((head, at) => [
+          head,
+          DAILY,
+          ...(at === cut ? [end] : []),
+        ]);
+        for (const reader of [target, asking]) {
+          const rows = reader.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+          expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+        }
+      });
+    },
+  );
+
   it.each(["Latex", "headache", "aspirin or ibuprofen"])(
     "directions that end open and go on under the allergies leave their row unticked: %s",
     (said) => {
