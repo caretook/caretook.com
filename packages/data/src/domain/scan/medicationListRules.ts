@@ -1077,11 +1077,46 @@ const WANTS_MORE =
   /^(?:with|without|before|after|at|every|each|if|when|take|use|apply|by mouth|prn|needed|con|sin|antes|despu[eé]s|cada|si|necesari\p{L}*|tomar?|usar?)$/iu;
 /** Where a piece of a line is set off from what stands before it: a dash, a comma, brackets, a label after a stop. */
 const SET_OFF = /(\s+[-–—]+\s+|\s*[,;]\s+|\s*\(|\)\s*|\.\s+(?=\p{L}[\p{L} ]{1,24}:))/u;
+/** How often or when, and not a word more: "once daily", "at bedtime", "every 8 hours as needed", "dos veces al día". */
+const OFTEN_ALONE = (() => {
+  const day = "(?:(?:a|per|each|every)\\s+day|daily)";
+  const time = "(?:morning|afternoon|evening|night|bedtime|noon|day)";
+  const meal = "(?:(?:each|every|the)\\s+)?(?:food|meals?|breakfast|lunch|dinner|supper|bed)";
+  const often =
+    `(?:(?:once|twice|(?:two|three|four|\\d)\\s+times)\\s+${day}|daily|nightly|every\\s+(?:other\\s+day|${time}|\\d{1,2}\\s+hours)|` +
+    `(?:in\\s+the|each)\\s+${time}|at\\s+(?:bedtime|night|noon)|bid|tid|qid|qd|qhs|once\\s+(?:a|per)\\s+week|weekly)`;
+  const veces = "(?:una\\s+vez|(?:dos|tres|cuatro|\\d)\\s+veces)\\s+(?:al|por)\\s+d[ií]a";
+  const cuando = `(?:${veces}|diari(?:o|a|amente)|cada\\s+(?:d[ií]a|noche|ma[ñn]ana|\\d{1,2}\\s+horas)|al\\s+acostarse|(?:por|en)\\s+la\\s+(?:noche|ma[ñn]ana)|antes\\s+de\\s+dormir)`;
+  const more = `(?:,?\\s+(?:${often}|(?:with|before|after)\\s+${meal}|at\\s+(?:bedtime|night)|as\\s+needed|prn))?`;
+  const mas = "(?:,?\\s+(?:con\\s+(?:comidas?|alimentos)|si\\s+es\\s+necesario|al\\s+acostarse))?";
+  return new RegExp(`^(?:${often}${more}|${cuando}${mas})\\W*$`, "iu");
+})();
+/**
+ * How many doses directions give, each at a time of day of its own ("1 tablet in the morning and 2 tablets at
+ * bedtime"), or null where any part says no time, or two the same: one of them may be struck or changed.
+ */
+const dosesByTime = (how: string): number | null => {
+  const parts = how.split(
+    /\s*(?:[,;]\s*(?:(?:and|then|y|luego)\s+)?|\s(?:and|then|y|luego)\s+)(?=(?:take\s+|tome\s+)?(?:\d|½|one|two|half|una?|dos|media))/iu,
+  );
+  if (parts.length < 2 || parts.length > 4) return null;
+  const TIMES: readonly RegExp[] = [
+    /morning|breakfast|ma[ñn]ana|desayuno|\bam\b/iu,
+    /noon|midday|lunch|mediod[ií]a|almuerzo/iu,
+    /afternoon|tarde/iu,
+    /evening|dinner|supper|cena/iu,
+    /night|bedtime|noche|acostarse|dormir/iu,
+  ];
+  const at = parts.map((part) => TIMES.flatMap((time, i) => (time.test(part) ? [i] : [])));
+  return at.every((times, i) => times.length === 1 && (i === 0 || times[0]! > at[i - 1]![0]!))
+    ? parts.length
+    : null;
+};
 const oddClause = (directions: string) =>
   directions
     .split(/[,;–—]|\s-\s|\.\s/)
     .slice(1)
-    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause));
+    .some((clause) => /\p{L}{3}/u.test(clause) && !HOW_WORD.test(clause) && !ONLY_WEEKDAYS.test(clause));
 /** A cross printed beside a medicine: it may strike it out, or any other. */
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
@@ -2166,6 +2201,12 @@ export function medicationPage(
     asides.has(row) ||
     outside.has(row);
 
+  /**
+   * The lines that say how often and nothing else, each straight under a medicine. Only on a page where every
+   * medicine with no directions on its line has one and none stands over the first: else "Once daily" may head the
+   * medicines under it.
+   */
+  const oftenUnder = new Set<PageRow>();
   /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
   const heldEnd = new Set<PageRow>();
   /** A typed table's top lines, each with the words of it that name no column anyone knows. */
@@ -2535,6 +2576,12 @@ export function medicationPage(
             continue;
           }
         }
+      }
+      // "Losartan 50 mg" / "once daily": how often and nothing else, on a page whose medicines each have theirs.
+      if (kept.length > 0 && rows.some((row) => oftenUnder.has(row) && row.cells.includes(line))) {
+        told.push({ text, line, proven: true });
+        wrote = "told";
+        continue;
       }
       // A line under the medicine that opens with how much ("1 tablet twice a day") is how it is taken, and
       // so is the line such directions wrap onto. Where a verb's directions came first it is their next line.
@@ -3555,7 +3602,32 @@ export function medicationPage(
       else if (strengthIn(row.text) !== null) underAllergies = false;
     }
   }
+  /** What a medicine's line says after its strength. */
+  const afterStrength = (text: string) => {
+    const strength = strengthIn(text);
+    return strength && strength !== "open" ? text.slice(strength.end) : "";
+  };
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
+  for (const page of new Set(rows.map(pageOf))) {
+    const often = rows.filter(
+      (row) => pageOf(row) === page && row.cells.length === 1 && OFTEN_ALONE.test(row.text.trim()),
+    );
+    if (!often.length) continue;
+    // The entries that say on their own line nothing of how they are taken.
+    const wants = entries.flatMap((one) =>
+      "entry" in one && pageOf(one.entry[0]) === page && !holdsHow(afterStrength(one.entry[0]!.text))
+        ? [one.entry]
+        : [],
+    );
+    const under = wants.flatMap(([over, next]) =>
+      next && often.includes(next) && strengthIn(over!.text) !== null ? [next] : [],
+    );
+    if (
+      under.length === often.length &&
+      wants.every(([, next]) => next && (often.includes(next) || startsDirections(next.text)))
+    )
+      for (const row of under) oftenUnder.add(row);
+  }
   {
     // On any page after it: a page's last line may head the next page's first medicine.
     let under = false;
@@ -4010,7 +4082,9 @@ export function medicationPage(
     const wasBelow = doubtBelow;
     if (!stopped && WARY.test(last) && words(last).length <= 4 && !startsDirections(last)) doubtBelow = true;
     // A time of day alone on a line of the entry ("8:00 AM" between medicines) may be the next one's.
-    const loneTime = one.entry.some((row) => TIME_HEAD.test(words(row.text).join(" ")));
+    const loneTime = one.entry.some(
+      (row) => !oftenUnder.has(row) && TIME_HEAD.test(words(row.text).join(" ")),
+    );
     // With no strength, a number that opens the directions may be the strength ("25-100 TAB").
     const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
@@ -4178,14 +4252,17 @@ export function medicationPage(
     // another unit is no second strength ("100 units/mL - 10 units").
     // None taken ("0 tablets"), two counts ("1 tablet daily 1/2 tablet daily"), two times how often, or the
     // strength's unit again later on ("1 tablet at bedtime - 40 mg"): a dose struck or changed.
-    const unit = /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
+    // What it is in is no dose: "250 mg/5 mL - give 7.5 mL".
+    const unit = /\/\s*\d[\d.,]*\s*m?l\s*$/i.test(values.strength ?? "")
+      ? undefined
+      : /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
     if (
       /(?<![\d.,/:])0(?![\d.,/:])/.test(how) ||
       (
         how.match(
           /(?<![\p{L}])(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|tabletas?|c[aá]psulas?|pastillas?|comprimidos?)(?![\p{L}])/giu,
         ) ?? []
-      ).length > 1 ||
+      ).length > (dosesByTime(how) ?? 1) ||
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
