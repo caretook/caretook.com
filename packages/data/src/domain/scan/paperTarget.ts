@@ -10,7 +10,7 @@ import { markTold } from "./plainOrder";
 import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
-import { medicationListTarget } from "./medicationListTarget";
+import { askNearTimes, medicationListTarget } from "./medicationListTarget";
 import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
 import { paperDates, paperStay } from "./paperMoment";
 import { paperParts } from "./paperParts";
@@ -80,8 +80,14 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
   return {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,
     stay,
-    // One that is no plain order adds or is linked, and changes nothing the group has.
-    rows: markTold(rows, text, (word) => !!lists.matchName(word)?.length, parts),
+    // One that is no plain order adds or is linked, and changes nothing the group has. The list's reader asked
+    // about near med times by its own lines: directions joined since are asked about here.
+    rows: markTold(
+      askNearTimes(rows, lists.passes, lists.now()),
+      text,
+      (word) => !!lists.matchName(word)?.length,
+      parts,
+    ),
   };
 }
 

@@ -259,3 +259,27 @@ describe("a list under a heading of information", () => {
     },
   );
 });
+
+it.each([
+  ["18:00", true],
+  ["20:00", false],
+])("a paper's row asks about a med time only near the one it says: Evening at %s", (time, asks) => {
+  const passes = [{ id: "evening", name: "Evening", time, timing: null }];
+  const { rows } = paperOf(
+    {
+      lines: level(
+        paper([
+          [
+            title("Discharge Instructions"),
+            h("Medications to take at home"),
+            t(["Medication", "How to take"], ["Lisinopril 10 mg", "Take 1 tablet at bedtime"]),
+          ],
+        ]),
+      ),
+      barcodes: [],
+    },
+    { ...LISTS, passes },
+  );
+  expect(rows[0]?.reading.values.directions).toBe("Take 1 tablet at bedtime");
+  expect(rows[0]?.reading.unsure.includes("directions")).toBe(asks);
+});
