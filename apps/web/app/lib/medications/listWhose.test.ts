@@ -117,6 +117,10 @@ describe("'For:' on a line of its own among the medicines", () => {
     "FOR: J. EXAMPLE",
     "Para: María Ejemplo",
     "For: Pat",
+    "for: walter",
+    "For: walter example",
+    "For: mr. halloran",
+    "Para: doña ana",
     "Para: Dolores",
   ])("ticks nothing for %j, whatever is answered, and shows the line", (line) => {
     for (const target of [today, asking])

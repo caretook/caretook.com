@@ -4,7 +4,7 @@ import { isConditionWord } from "./partWords";
 
 // "For: High blood pressure" on a line of its own says what a medicine is for; "For: John Example" says whose the
 // medicines under it are. No list of names is ever whole, so it is asked the other way round: the line is a
-// reason, a time or a doctor's only where every word of it written large is known to be. Any other may be a person.
+// reason, a time or a doctor's only where every word of it written large is known to be, and some word is. Any other may be a person.
 
 const known = new Set(
   // Small words, and how often, how long or when.
@@ -28,7 +28,7 @@ const known = new Set(
     "rate rhythm irregular beat heartbeat angina edema fluid water dry dryness runny stuffy watery red mild moderate " +
     "severe acute recurring seasonal occasional type stage chronic " +
     // Where.
-    "sibo djd ddd add leiden head eye eyes ear ears nose mouth throat tooth teeth neck shoulder arm hand hands finger wrist back spine chest " +
+    "travel sibo djd ddd add leiden head eye eyes ear ears nose mouth throat tooth teeth neck shoulder arm hand hands finger wrist back spine chest " +
     "stomach abdominal belly hip knee leg legs foot feet ankle toe joint joints muscle muscles bone bones skin scalp " +
     "nail nails body brain bladder kidneys bladder immune system artery arteries vein veins " +
     // More of what a medicine is for.
@@ -112,6 +112,8 @@ const DOCTOR = /(?<![\p{L}])(?:dra?\.?\s+\p{L}|(?:m\.?d|d\.?o|np|pa-c|rph|pharmd
 const EPONYM =
   /(?<![\p{L}])(?:lewy|graves|barrett|raynaud|parkinson|alzheimer|tourette|huntington|hodgkin|bell|meniere|hashimoto|addison|cushing|sjogren|sjögren|ménière)(?:['’]s(?![\p{L}])|(?:['’]?s)?(?=\s+(?:disease|syndrome|esophagus|phenomenon|palsy|lymphoma|thyroiditis|body)(?![\p{L}])))/giu;
 
+const TITLE = /^\W*(?:mr|mrs|ms|miss|sr|sra|srta|do[nñ]a?)(?![\p{L}])\.?\s+\p{L}/iu;
+
 /** The words after "For:" or "Para:" on a line of its own, where they may say who. Null where they can't. */
 export function maybeWhom(line: string): string[] | null {
   const said = /^\W*(?:for|para)\s*:\s*(.*)$/iu.exec(line)?.[1];
@@ -119,8 +121,13 @@ export function maybeWhom(line: string): string[] | null {
   const words = foldSearchText(said).match(/[\p{L}\p{N}]+/gu) ?? [];
   // Alone it is a name as well as "pains" ("Para: Dolores").
   if (words.length === 1 && words[0] === "dolores") return words;
-  // A name is written large. An unknown word that isn't ("high triglycerides") is a reason this list lacks.
-  const large = said.replace(EPONYM, " ").match(/[\p{L}\p{N}]+/gu) ?? [];
-  const isWho = large.some((word) => /^\p{Lu}\p{L}/u.test(word) && !isKnown(foldSearchText(word)));
+  // A name is written large, stands after a title, or alone ("for: walter"). An unknown word in small letters
+  // among known ones ("high triglycerides") is a reason this list lacks.
+  const all = said.replace(EPONYM, " ").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const unknown = all.filter((word) => /^\p{L}{2}/u.test(word) && !isKnown(foldSearchText(word)));
+  const isWho =
+    TITLE.test(said) ||
+    unknown.some((word) => /^\p{Lu}/u.test(word)) ||
+    (unknown.length > 0 && unknown.length === all.length);
   return isWho ? words : null;
 }
