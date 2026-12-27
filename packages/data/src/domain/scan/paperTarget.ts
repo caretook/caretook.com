@@ -13,6 +13,7 @@ import { medicationListTarget } from "./medicationListTarget";
 import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
 import { paperDates, paperStay } from "./paperMoment";
 import { paperParts } from "./paperParts";
+import { pageRows } from "./pageRows";
 import { mixesPapers } from "./paperWhose";
 
 /** One row of a paper as a draft: the medicine, what the paper says to do with it, and the doses it prints. */
@@ -43,6 +44,13 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
   const stay = paperStay(parts, foreign);
   const home = homeMedicines(parts, lists);
   const given = givenMedicines(parts, lists, { stay, foreign });
+  const held = new Set(
+    parts.flatMap((part) => [
+      part.heading,
+      `${part.heading}:`,
+      ...part.text.lines.map((line) => line.text.trim()),
+    ]),
+  );
   return {
     title: parts.find(({ kind }) => kind === "visit")?.heading || null,
     stay,
@@ -53,7 +61,15 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       ),
       parts,
       lists,
-      { mixed: mixesPapers(text.lines.map((line) => line.text)), until: stay.to ?? stay.from },
+      {
+        // A label and what it says may stand in two cells of one row.
+        mixed: mixesPapers([
+          ...text.lines.map((line) => line.text),
+          ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
+        ]),
+        until: stay.to ?? stay.from,
+        dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
+      },
     ),
   };
 }

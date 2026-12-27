@@ -747,6 +747,15 @@ const leavesNumbers = (row: ScanRow<PaperField>, tables: readonly string[]) => {
   );
 };
 
+/** A list that stands in another's place. */
+const NEWER = /\b(?:new|updated|final|latest|revised|corrected|nueva|actualizada|definitiva)\b/;
+/** A heading over a list of another day, another place or another person, whatever its rows' own words say. */
+const namesAnother = (heading: string) =>
+  // "As of" a day is how a list of now is dated.
+  /['’]s\b|\d/.test(heading.replace(/\b(?:Today|Patient)['’]s\b|\bas of .*$/gi, "")) ||
+  /\b(?:proposed|waiting|pending|draft|last|previous|prior|old|icu|while|during|propuest[oa]|pendiente|anterior|ultima)\b/.test(
+    foldHead(heading),
+  );
 /** A day as "12/20", and no part of a tablet ("1/2"). */
 const SOME_DAY = /\b(?!(?:1\/[234]|2\/3|3\/4)\b)\d{1,2}\/\d{1,2}\b/;
 /**
@@ -784,10 +793,26 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     ({ part, row }) =>
       part.kind === "homeMedicines" && row.doubt !== "missed" && saysHome(part.heading) === 2,
   );
+  // A newer list, or the one of what to go on with: what it leaves out the paper may not mean to be taken.
+  const newer = all.filter(
+    ({ kind, heading, said }) =>
+      (kind !== "given" && NEWER.test(foldHead(heading)) && /\b(?:list|lista)\b/.test(foldHead(heading))) ||
+      (kind === "homeMedicines" && NEWER.test(foldHead(heading))) ||
+      (kind === "medicineChanges" && said === "continue"),
+  );
+  const kept = new Set(
+    all
+      .filter((part) => newer.includes(part) || (part.kind === "medicineChanges" && !!part.said))
+      .flatMap((part) =>
+        part.text.lines.flatMap(({ text }) => mentionsIn(text, lists).map((one) => one.key)),
+      ),
+  );
   return ({ row, part, key }: Found): boolean => {
     if (row.doubt) return false;
+    if (newer.length && part.kind === "homeMedicines" && !newer.includes(part) && saysHome(part.heading) < 2)
+      if (!key || !kept.has(key)) return true;
     const said = row.reading.values.said ?? "";
-    const own = !part.said && ["new", "continue", "change"].includes(said);
+    const own = !part.said && ["new", "continue", "change"].includes(said) && !namesAnother(part.heading);
     const says = part.said && saysToTake(part.heading) ? 2 : saysHome(part.heading);
     if (part.loose) return true;
     if (!own && (!says || (says === 1 && fromNow && !part.said))) return true;
@@ -797,6 +822,7 @@ function doubtedHome(all: readonly PaperPart[], found: readonly Found[], lists: 
     const { directions } = row.reading.values;
     // Nor is a day of the calendar: a column of the next dose, read as one of the hours to take it.
     const when = directions ? paperMoments(directions) : [];
+    if (/\b(?:next|tomorrow|proxim[oa]|manana por)\b/.test(foldHead(directions ?? ""))) return true;
     if (when.some(({ day }) => day) || SOME_DAY.test(directions ?? "")) return true;
     if (when.some(({ time }) => time) && !EVERY.test(directions!)) return true;
     const told = said === "new" || said === "change";
@@ -1187,7 +1213,20 @@ function leftOver(parts: readonly PaperPart[], lists: PaperLists): Found[] {
           const { name, nameRead, strength, directions } = row.reading.values;
           if (row.doubt === "missed" || !(strength || directions)) return [];
           // A name no list has is offered as printed, where its line is a medicine and its dose.
-          if (!name && !(nameRead && strength && SOLID.test(strength) && opensOne(row.source))) return [];
+          if (
+            !name &&
+            !(
+              nameRead &&
+              strength &&
+              (SOLID.test(strength) ||
+                (/%$/.test(strength) &&
+                  /\b(?:drops?|gotas?|cream|ointment|gel|crema|unguento|apply|aplique)\b/i.test(
+                    row.source,
+                  ))) &&
+              opensOne(row.source)
+            )
+          )
+            return [];
           const folded = foldHead(row.source);
           if (GIVING.test(folded)) return [];
           // A line that is the medicine and its dose is a list's, whatever it goes on to say ("… (was 5 mg)").
@@ -1372,6 +1411,10 @@ const ONE_DAY =
 /** What a line opens with that goes on from the medicine over it: when it was given, how, or how much. */
 const GOES_ON =
   /^(?:\d|given|first|last|started?|stopped|ended|times?|doses?|dates?|at|on|and|then|every|by|via|iv|im|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|primera|ultima|hora|fecha|dosis (?:dada|administrada)|administrad[oa]|dad[oa]|cada|el|las?|y|ene|abr|ago|dic|noon|midnight)\b/;
+
+/** What a line opens with that may be somebody's signature. */
+const SIGNED =
+  /^(?:dates?|times?|at|by|nurse|signed|signature|(?:given|administered) by|fecha|hora|por|firma|enfermera|administrad[oa] por)\b/;
 
 /** The words before a line's dose, where no list knows them: a medicine all the same. */
 const unknownIn = (text: string) => {
@@ -1588,9 +1631,18 @@ export function givenMedicines(
     if (part.kind !== "given") continue;
     // What one day's visit gave "today" was given on that day: its times need no date beside them.
     const today = stay?.from && stay.from === stay.to && ONE_DAY.test(foldHead(part.heading));
+    // Doses late in the evening and before dawn: the visit ran over midnight, and those have another day.
+    const hours = today
+      ? part.text.lines.flatMap(({ text }) => paperMoments(text, given)).flatMap(({ time }) => time ?? [])
+      : [];
+    const overnight = hours.some((time) => time >= "18:00");
     const onDay = (moments: PaperMoment[]) =>
       moments.map((moment) =>
-        today && moment.time && !moment.day && !(stay.came && moment.time < stay.came)
+        today &&
+        !(overnight && moment.time && moment.time < "06:00") &&
+        moment.time &&
+        !moment.day &&
+        !(stay.came && moment.time < stay.came)
           ? { ...moment, day: stay.from! }
           : moment,
       );
@@ -1756,6 +1808,13 @@ export function givenMedicines(
       }
       last = record;
       if (open) record.loose = true;
+      // A day and an hour under a dose that has its own are a signature's, or another dose's: nobody can tell.
+      if (
+        !own &&
+        SIGNED.test(foldHead(text)) &&
+        [...record.first, ...record.last, ...record.times].some(({ time }) => time)
+      )
+        record.loose = true;
       if (said || wasGiven(text)) record.told = true;
       if (elsewhere || mixed || !(said || wasGiven(text))) record.loose = true;
       const dose = withoutLater(text);

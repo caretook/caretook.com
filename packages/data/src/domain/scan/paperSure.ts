@@ -168,7 +168,10 @@ const ASIDES: readonly (readonly [RegExp, (cell: string) => boolean])[] = [
       /^(?:RN\s+)?(?:\p{Lu}{2,3}|(?:\p{Lu}\.?\s*)?\p{Lu}[\p{Ll}'’-]+(?:\s\p{Lu}[\p{Ll}'’-]+)?)(?:,?\s*(?:RN|LPN|LVN|MA|CMA|MD|DO|NP|PA|RT))?$/u.test(
         cell,
       ) &&
-      !/^(?:NPO|REF|NG|DC|HLD|N\/?A|PTA|Held|Missed|Refused|Home|Patient|Self|Wife|Husband|Family)$/i.test(
+      !/^(?:Ask|Call|Wait|See|Check|Hold|Stop|Not|No)\s/.test(cell) &&
+      // One word alone may be what became of the dose ("Withheld", "Daughter"), and so may letters.
+      !/^\p{Lu}\p{Ll}*(?:ed|eld|ing|ido|ado|ida|ada|self|er|or|oid|one|ome|ent|e)$/u.test(cell) &&
+      !/^(?:NPO|REF|NG|DC|HLD|LOA|OOF|OOB|NR|OFF|WH|HH|ND|NT|ABS|VOM|SLP|CXL|REJ|HSP|NN|NS|N\/?A|PTA|Held|Missed|Refused|Home|Patient|Self|Wife|Husband|Family)$/i.test(
         cell,
       ),
   ],

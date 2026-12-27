@@ -305,6 +305,7 @@ const OTHER_DATE =
 export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = false): PaperStay {
   const stay: PaperStay = {};
   let visit: string | undefined;
+  let bare = false;
   for (const part of parts) {
     if (part.kind !== "visit") continue;
     for (const { text } of part.text.lines) {
@@ -319,9 +320,18 @@ export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = fal
         if (!day || doubt) return;
         if (FROM.test(said)) stay.from ??= day;
         else if (TO.test(said)) stay.to ??= day;
-        else if (VISIT.test(said)) visit ??= day;
+        else if (VISIT.test(said) && !visit) [visit, bare] = [day, /^(?:date|fecha)$/.test(said)];
       });
     }
+  }
+  // A bare "Date" beside another day of the visit may be the day it was printed.
+  if (bare && visit && !stay.from && !stay.to) {
+    const others = parts
+      .filter(({ kind }) => kind === "visit")
+      .flatMap(({ text }) => text.lines)
+      .filter(({ text }) => !OTHER_DATE.test(foldHead(text)))
+      .flatMap(({ text }) => paperMoment(text, { foreign }).day ?? []);
+    if (others.some((day) => day !== visit)) return stay;
   }
   if (!stay.from && !stay.to && visit) return { ...stay, from: visit, to: visit };
   return stay;
