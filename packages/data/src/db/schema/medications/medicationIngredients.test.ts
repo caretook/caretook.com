@@ -103,6 +103,7 @@ describe("medicationStrength", () => {
     const liquid = per(of({ strength: "250 mg" }), "5 mL");
     expect(strength("Amoxicillin", liquid)).toEqual(["250 mg/5 mL", "Amoxicillin 250 mg/5 mL"]);
     expect(strength("Amoxicillin", per(of({ strength: "250 mg/5mL" }), "5 mL"))[0]).toBe("250 mg/5mL");
+    expect(strength("Morphine", per(of({ strength: "20 mg/mL" }), "1 mL"))[0]).toBe("20 mg/mL");
     expect(strength(COMBO_NAME, per(COMBO, "15 mL"))[0]).toBe("5-325 mg/15 mL");
     expect(strength("Cold", per(of(...COLD.lines.slice(0, 2)), "15 mL"))[1]).toBe(
       "Cold (acetaminophen 325 mg/15 mL, dextromethorphan 10 mg/15 mL)",

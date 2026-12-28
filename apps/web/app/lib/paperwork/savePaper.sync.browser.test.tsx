@@ -1,7 +1,12 @@
 import type { GroupRole } from "../../../test/fixtures";
 import type { PaperPlan } from "./paperPlan";
 
-import { medicationUndoAddMetadata, recordTagId, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
+import {
+  medicationUndoAddMetadata,
+  parseIngredients,
+  recordTagId,
+  TAG_UNDO_ADD_METADATA,
+} from "@caretook/data/schema";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { fx, TEST_USER } from "../../../test/fixtures";
@@ -614,6 +619,30 @@ describe("undoPaper", () => {
     });
     for (const id of result.doseTags)
       expect(undo.find((op) => op.id === id)).toMatchObject({ table: "record_tag", op: "DELETE" });
+  });
+
+  test("a strength it changed comes back with what its amounts are for", async () => {
+    const { db } = await device();
+    const ingredients = { per: "5 mL", lines: [{ strength: "500 mg" }] };
+    await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
+      JSON.stringify(ingredients),
+      ACETAMINOPHEN.id,
+    ]);
+    const { changes } = plan();
+    const result = await saved(
+      db,
+      plan({
+        changes: changes.map((one) =>
+          one.id === ACETAMINOPHEN.id ? { ...one, judged: { ...one.judged, strength: "500 mg/5 mL" } } : one,
+        ),
+      }),
+    );
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
+    const [now] = await db.powersync.getAll<{ ingredients: string }>(
+      "SELECT ingredients FROM medication WHERE id = ?",
+      [ACETAMINOPHEN.id],
+    );
+    expect(parseIngredients(now?.ingredients)).toEqual(ingredients);
   });
 
   test("leaves a medication somebody changed since, and says so", async () => {

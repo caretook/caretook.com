@@ -309,6 +309,8 @@ export const savePaper = async (
     if (!planned.ok) return { ...planned, row };
     if (!planned.write) continue;
     const prior = changedPrior(before, patch) as MedicationUpdateInput;
+    // A strength goes back as the ingredients it was made from: its text alone would lose what the amounts are for.
+    if ("strength" in prior) prior.ingredients = before.ingredients;
     // Putting the status back clears why and when it stopped: those too must still be as this save left them.
     const guarded = [...Object.keys(prior), ...("status" in prior ? STOP_FIELDS : [])];
     changes.push({ row, id, judged, prior, guarded, wrote: {}, write: planned.write });

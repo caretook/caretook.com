@@ -244,6 +244,7 @@ export function PaperReview({
     [checked, contacts],
   );
   const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
+  const nameOf = (id: string) => medications.find((one) => one.id === id)?.name;
   /** A day, with its year where that isn't this one: a December paper is often read in January. */
   const dayWord = (day: string) =>
     formatDate(
@@ -425,7 +426,7 @@ export function PaperReview({
       const stop = t("paper.stopLine", { day: dayWord(head.day) });
       const [paper, was] = [values.strength, act.was.strength];
       // The paper may mean another one than the group has: its dose is said beside theirs.
-      const other = isOtherStrength(paper, act.was);
+      const other = isOtherStrength(paper, { ...act.was, name: nameOf(act.id) });
       return ofOurs(other ? `${stop}. ${t("paper.stopOther", { paper: paper!, was: was! })}` : stop);
     }
     if (act.act === "add") {

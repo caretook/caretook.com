@@ -74,7 +74,10 @@ class ChangedSince extends Error {
  * is weighed again inside the transaction, so a change that lands after the check is never written over.
  * `refused`: the first write refused for a reason of its own (a viewer's), to be said as it is.
  */
-const takeBackUpdates = async (db: SyncDb, updates: readonly ScannedUpdate[]) => {
+const takeBackUpdates = async (
+  db: SyncDb,
+  updates: readonly (Pick<ScannedUpdate, "id" | "patch"> & { before: MedicationUpdateInput })[],
+) => {
   const writes: { checked: LocalMedication; patch: ScannedPatch; write: (tx: SyncTx) => Promise<void> }[] =
     [];
   let left = false;
@@ -155,6 +158,12 @@ export async function addScannedMedications(
   }
 
   const { medications, entries } = added;
+  // A strength goes back as the ingredients it was made from: its text alone would lose what the amounts are for.
+  const written = updates.map(({ id, patch, before }, update) => ({
+    id,
+    patch,
+    before: "strength" in before ? { ...before, ingredients: checked[update]!.ingredients } : before,
+  }));
   const title = (one?: { name: string; strength?: string | null }) =>
     medicationTitle({ name: one?.name ?? "", strength: one?.strength ?? null });
   const [firstAdded] = inputs;
@@ -177,7 +186,7 @@ export async function addScannedMedications(
       ...(updates.length > 0 && { "data-medications-updated": String(updates.length) }),
     },
     undo: async (): Promise<ActionResult> => {
-      const { left, refused } = await takeBackUpdates(db, updates);
+      const { left, refused } = await takeBackUpdates(db, written);
       const removed = medications.length
         ? await removeMedications(db, groupId, { medications, entries })
         : ({ ok: true } as const);

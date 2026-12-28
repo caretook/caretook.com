@@ -150,10 +150,11 @@ export const splitStrength = (text: string | null | undefined, count: number): s
   return strengths.every((strength) => strength !== null) ? strengths : null;
 };
 
-/** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is. */
+/** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
 const withBasis = (strength: string, per: string | undefined) => {
   const tight = (text: string) => text.replace(/\s+/g, "").toLowerCase();
-  return !per || tight(strength).endsWith(`/${tight(per)}`) ? strength : `${strength}/${per}`;
+  const ends = (text: string) => tight(text).replace(/\/1(?=[a-z]+$)/, "/");
+  return !per || ends(strength).endsWith(ends(`/${per}`)) ? strength : `${strength}/${per}`;
 };
 
 /** Several strengths as one text: "5-325 mg/15 mL" where they share a unit, else "5 mg / 325 mcg". */
