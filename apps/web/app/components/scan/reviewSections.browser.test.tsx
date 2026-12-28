@@ -489,6 +489,12 @@ test("another day said brings back a row the group had under the day in doubt, u
   await expect.poll(back).toContain("Glucose");
   expect(folded()).toBe("");
   expect(primary()).toBe("Add 2 results");
+  // Opened to be edited, it stays there, in sight.
+  await userEvent.click(page.getByRole("button", { name: /Glucose/ }).first());
+  await expect
+    .poll(() => document.querySelector("[data-scan-came-back] [data-scan-box]")?.checkVisibility())
+    .toBe(true);
+  await press("[data-scan-done]");
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press(`[data-scan-answer='${DAY}']`);
   await expect.poll(folded).toContain("Glucose");

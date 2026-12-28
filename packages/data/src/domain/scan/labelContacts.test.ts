@@ -136,6 +136,10 @@ it("links a contact unasked only where both whole first names are the same", () 
 
 it("tells a contact entered twice from two of a surname, or two shops of a chain", () => {
   const same = (a: LabelContact, b: LabelContact) => isOneContact(a, b);
+  const named = (name: string): LabelContact => ({ name, pharmacy: false });
+  expect(same(named("John Alan Example"), named("John Brian Example"))).toBe(false);
+  expect(same(named("John Alan Example"), named("John A. Example"))).toBe(true);
+  expect(same(named("John Alan Example"), named("John Example"))).toBe(true);
   expect(same(person("Dr. Jane Example"), person("J Example, MD"))).toBe(true);
   expect(same(person("Jane Example"), person("John Example"))).toBe(false);
   expect(same(person("Jane Example"), person("Jane Exemple"))).toBe(false);

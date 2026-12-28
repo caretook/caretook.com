@@ -262,8 +262,8 @@ export function isContactOf(
 }
 
 /**
- * Whether two contacts are one person or one shop entered twice: a person by the same surname and first names that
- * agree, a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and "CVS Elm").
+ * Whether two contacts are one person or one shop entered twice: a person by the same surname, and first and middle
+ * names that agree ("John Alan" is not "John Brian"), a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and "CVS Elm").
  */
 export function isOneContact(a: LabelContact, b: LabelContact, languages?: readonly ScanLanguage[]): boolean {
   const rules = rulesFor(languages);
@@ -274,7 +274,8 @@ export function isOneContact(a: LabelContact, b: LabelContact, languages?: reado
   }
   const [one, other] = [personWords(a.name, rules), personWords(b.name, rules)];
   if (!one.length || one.at(-1) !== other.at(-1)) return false;
-  return one.length < 2 || other.length < 2 || firstsAgree(one[0], other[0]);
+  const given = other.slice(0, -1);
+  return one.slice(0, -1).every((name, i) => firstsAgree(name, given[i]));
 }
 
 /** Who prescribed it, from one look. */

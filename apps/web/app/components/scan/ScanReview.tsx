@@ -909,8 +909,7 @@ export function ScanReview<Key extends string>({
       new Set(sectioned ? opened.filter((row) => rowQuestions?.seen?.(row, opened)).map(({ id }) => id) : []),
   );
   /** One the group had under a day since said wrong, and has no more: it stands under that day's question. */
-  const cameBack = (row: ReviewRow<Key>) =>
-    !row.here && open?.id !== row.id && !!groupOf(row.id)?.here.includes(row.id);
+  const cameBack = (row: ReviewRow<Key>) => !row.here && !!groupOf(row.id)?.here.includes(row.id);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   // Where the kind says what a row would change, only one with nothing new folds.
   const folds = (row: ReviewRow<Key>) =>
