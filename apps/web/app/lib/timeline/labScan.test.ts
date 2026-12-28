@@ -481,6 +481,8 @@ describe("checkLabRows", () => {
       row("Creatinine", { unit: "mg/dL" }),
       row("WBC", { unit: "x10E3/uL" }),
       row("Ferritin", { unit: "ng/mL" }),
+      // Not listed as a blood test by this name, yet blood panels print it.
+      row("Protein", { unit: "mg/dL" }),
     ];
     expect(
       checkLabRows(rows, marks).map(({ reading, doubt }) => [reading.values.name, reading.unsure, doubt]),
@@ -488,6 +490,7 @@ describe("checkLabRows", () => {
       ["Creatinine", ["name"], "unsure"],
       ["WBC", [], undefined],
       ["Ferritin", [], undefined],
+      ["Protein", ["name"], "unsure"],
     ]);
   });
 

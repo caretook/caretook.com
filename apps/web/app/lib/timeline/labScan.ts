@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { daysOf, labTarget, labTestOf, plainSpecimen, urineLabName, weighLabs } from "@caretook/data/domain";
+import { daysOf, labTarget, plainSpecimen, urineLabName, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -216,10 +216,7 @@ export const isUrines = (values: ScanRow<LabKey>["reading"]["values"], name = va
 
 /** Whether a row may be the urine test or the blood test of its bare name, and nothing on its page tells which. */
 export const isEithers = (values: ScanRow<LabKey>["reading"]["values"], name = values.name): boolean =>
-  values.specimen === "either" &&
-  !!urineLabName(name ?? "") &&
-  !!labTestOf(name ?? "") &&
-  !plainSpecimen(name ?? "", values);
+  values.specimen === "either" && !!urineLabName(name ?? "") && !plainSpecimen(name ?? "", values);
 
 /**
  * A row that is surely urine's by its urine test's own name, where the page prints it bare ("Glucose" as "Glucose,

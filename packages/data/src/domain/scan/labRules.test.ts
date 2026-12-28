@@ -1474,153 +1474,199 @@ describe("whose the rows of a page that says urine are", () => {
     ).toEqual(["Creatinine", "Glucose*", "Creatinine*", "WBC*", "Triglycerides", "Creatinine"]);
   });
 
-  // Every heading once: as the first of its page, and after a urinalysis. "*" urine's, "?" asked, "" blood's.
-  it.each<[string, string, string[]]>([
-    [
-      ...(["*", "*"] as const),
-      [
-        ...[
-          "Urinalysis",
-          "URINALYSIS, COMPLETE",
-          "Urinalysis:",
-          "UA",
-          "U/A",
-          "Urine Studies",
-          "Routine Urinalysis",
-        ],
-        ...[
-          "Urinalysis with Reflex to Culture",
-          "Urine, Random",
-          "24 Hour Urine",
-          "Urine Electrolytes",
-          "Orina",
-        ],
-        ...[
-          "Urinalysis - Final result",
-          "Urinalysis w/ Microscopic",
-          "Urinalysis 11/18/2026",
-          "Análisis de orina",
-        ],
-        ...["POC Urinalysis", "POCT Urinalysis Dipstick", "Urinalysis, Dipstick Only", "Urinalysis, Office"],
-        ...[
-          "Urinalysis Macroscopic (POC)",
-          "Urinalysis (continued)",
-          "Urine Chemistry",
-          "Examen general de orina",
-        ],
-      ],
+  const FORMS: ((heading: string) => string[])[] = [
+    (heading) => [heading, HEAD],
+    (heading) => [HEAD, heading],
+    (heading) => [`${heading} | Result | Units | Range`],
+    (heading) => [`Order: ${heading}`, HEAD],
+    (heading) => [`${heading}: Collected 11/18/2026`, HEAD],
+    (heading) => [`${heading} | Collected: 11/18/2026`, HEAD],
+  ];
+  const PLACES: [string, string[]][] = [
+    ["first on its page", []],
+    ["after a urinalysis", ["Urinalysis, Complete", HEAD, "Glucose | Negative", "Specific Gravity | 1.015"]],
+    ["after a blood panel", ["Lipid Panel", HEAD, "Triglycerides | 120 | mg/dL | 0 - 150"]],
+  ];
+  /** Tests both have, by rows that tell nothing themselves. */
+  const EITHERS = [
+    ...["Creatinine | 88 | mg/dL", "Sodium | 100 | mmol/L", "Glucose | 12 | mg/dL"],
+    ...["Albumin | 12 | mg/L", "Protein | 12 | mg/dL"],
+  ];
+  /** The marks of those rows under a heading, each kind once, in every form it is printed in. */
+  const marks = (place: string[], heading: string, forms = FORMS) => {
+    const names = EITHERS.map((row) => row.split(" | ")[0]!);
+    const got = forms.flatMap((form) => {
+      const rows = read([...place, ...form(heading), ...EITHERS, "Urine Culture | Pending"]);
+      return names.map((name) =>
+        rows
+          .filter((one) => one.replace(/[*?]$/, "") === name)
+          .at(-1)!
+          .slice(name.length),
+      );
+    });
+    return [...new Set(got)].sort();
+  };
+  const each = (headings: string[], of: (heading: string) => unknown) =>
+    Object.fromEntries(headings.map((heading) => [heading, of(heading)]));
+
+  const URINES = [
+    ...[
+      "Urinalysis",
+      "URINALYSIS, COMPLETE",
+      "Urinalysis:",
+      "UA",
+      "U/A",
+      "Urine Studies",
+      "Routine Urinalysis",
     ],
-    [
-      ...(["?", "?"] as const),
-      [
-        ...[
-          "No urine received",
-          "Urine sample not received",
-          "Urinary tract infection",
-          "Urine results reviewed",
-        ],
-        ...[
-          "Patient has urinary symptoms",
-          "Kidney stones in urine",
-          "Specimen: Urine",
-          "Source: Urine",
-          "urinalysis",
-        ],
-        ...["Microalbumin/Creatinine Ratio, Random Urine", "Kidney Profile, Urine"],
-        ...["Blood and Urine Tests", "Blood in Urine", "Urinalysis Collected: 11/18/2026"],
-      ],
+    ...["Urinalysis with Reflex to Culture", "Urine, Random", "24 Hour Urine", "Urine Electrolytes", "Orina"],
+    ...[
+      "Urinalysis - Final result",
+      "Urinalysis w/ Microscopic",
+      "Urinalysis 11/18/2026",
+      "Análisis de orina",
     ],
-    [
-      ...(["?", "*"] as const),
-      [
-        ...[
-          "Physical Exam",
-          "Physical Examination",
-          "Chemical",
-          "Chemical Examination",
-          "Gross Exam",
-          "Dipstick",
-        ],
-        ...[
-          "Macroscopic",
-          "Microscopic Exam",
-          "Physical and Chemical Examination",
-          "Sediment",
-          "Clean Catch",
-        ],
-        ...[
-          "Examen Físico",
-          "Examen Químico",
-          "Examen Microscópico",
-          "Sedimento",
-          "Tira Reactiva",
-          "Al Azar",
-        ],
-        ...["Random", "Midstream", "First Morning", "Comments:", "Results", "Specific Gravity", "Bacteria"],
-        ...[
-          "Albumin/Creatinine Ratio, Urine",
-          "Ascorbic Acid | Negative",
-          "Ketones | Negative",
-          "Reference Range",
-        ],
-      ],
+    ...["POC Urinalysis", "POCT Urinalysis Dipstick", "Urinalysis, Dipstick Only", "Urinalysis, Office"],
+    ...[
+      "Urinalysis Macroscopic (POC)",
+      "Urinalysis (continued)",
+      "Urine Chemistry",
+      "Examen general de orina",
     ],
-    [
-      ...(["", ""] as const),
-      [
-        ...[
-          "Metabolic Panel",
-          "Comprehensive Metabolic Panel",
-          "LIPID PANEL",
-          "CBC With Differential",
-          "Hematology",
-        ],
-        ...[
-          "Thyroid",
-          "Liver Function",
-          "Vitamins",
-          "Hormones",
-          "Coagulation",
-          "Química Sanguínea",
-          "Tiroides",
-        ],
-        ...[
-          "Perfil Lipídico",
-          "Hemograma",
-          "Biometría Hemática",
-          "Función Hepática",
-          "Vitaminas",
-          "Coagulación",
-        ],
-      ],
+  ];
+  /** Urine's too, but not plainly. */
+  const MAYBE_URINES = [
+    ...[
+      "Microalbumin/Creatinine Ratio, Random Urine",
+      "Albumin/Creatinine Ratio, Urine",
+      "Kidney Profile, Urine",
     ],
-    [
-      ...(["", "?"] as const),
-      [
-        "Chemistry",
-        "Chemistry Panel",
-        "Electrolytes",
-        "Química",
-        "Electrolitos",
-        "Iron and TIBC | 92 | ug/dL | 50 - 170",
-      ],
+    ...[
+      "Protein, 24 Hour Urine",
+      "Albumin/Creatinine Ratio",
+      "Specimen: Urine",
+      "urinalysis",
+      "Urine Drug Screen",
     ],
-    [
-      ...(["?", "?"] as const),
-      [
-        ...["Renal", "Diabetes", "Hemoglobin A1c", "Immunology", "Zorb9+Extra", "Quib-5", "Zorbium Studies"],
-        ...["Estudios Zorbianos", "Cerebrospinal Fluid", "Specimen: Blood", "Iron", "Blood Tests"],
-        ...["TSH | 2.1 | uIU/mL | 0.4 - 4.0", "Ferritin | 80 | ng/mL | 15 - 150", BLOOD],
-      ],
+  ];
+  const BLOODS = [
+    ...[
+      "Metabolic Panel",
+      "Comprehensive Metabolic Panel",
+      "LIPID PANEL",
+      "CBC With Differential",
+      "Hematology",
     ],
-  ])("is %j first on a page and %j after urine's", (first, after, headings) => {
-    const last = (rows: string[]) => read(rows).at(-1);
-    const got = headings.map((heading) => [
-      heading,
-      last([heading, HEAD, EITHER, "Urine Culture | Pending"]),
-      last(["Urinalysis, Complete", HEAD, URINE, heading, EITHER]),
-    ]);
-    expect(got).toEqual(headings.map((heading) => [heading, `Creatinine${first}`, `Creatinine${after}`]));
+    ...["Thyroid", "Liver Function", "Vitamins", "Hormones", "Coagulation", "Química Sanguínea", "Tiroides"],
+    ...["Perfil Lipídico", "Hemograma", "Biometría Hemática", "Función Hepática", "Vitaminas", "Coagulación"],
+  ];
+  const UNKNOWN = [
+    ...[
+      "Renal",
+      "Kidney Tests",
+      "Kidney Health",
+      "Lytes",
+      "Minerals",
+      "Microalbumin Panel",
+      "Kidney Profile",
+    ],
+    ...["Drug Screen", "Toxicology", "Chemistry", "Electrolytes", "Química", "Diabetes", "Immunology"],
+    ...["Cerebrospinal Fluid", "No urine received", "Urine sample not received", "Urinary tract infection"],
+    ...[
+      "Urine results reviewed",
+      "Kidney stones in urine",
+      "Blood and Urine Tests",
+      "Performed at Zorb Labs",
+    ],
+    ...[
+      "Zorb9+Extra",
+      "Quib-5",
+      "Zorbium",
+      "zorbium",
+      "Quibble Group",
+      "Fluid X",
+      "Vexil / Morn",
+      "Orbis (3)",
+    ],
+    ...["Level Two", "Section B", "Grupo Zeta", "Otros", "Miscellaneous", "Send Out", "Other", "Marrow Set"],
+  ];
+
+  describe.each(PLACES)("%s", (_, place) => {
+    it("are urine's under a plain urine heading, and never blood's unasked under any", () => {
+      expect(each(URINES, (one) => marks(place, one, FORMS.slice(0, 3)))).toEqual(each(URINES, () => ["*"]));
+      expect(each([...URINES, ...MAYBE_URINES], (one) => marks(place, one).includes(""))).toEqual(
+        each([...URINES, ...MAYBE_URINES], () => false),
+      );
+    });
+
+    it("are blood's under a heading of blood's tests, and never urine's unasked", () => {
+      expect(each(BLOODS, (one) => marks(place, one, FORMS.slice(0, 3)))).toEqual(each(BLOODS, () => [""]));
+      expect(each(BLOODS, (one) => marks(place, one).includes("*"))).toEqual(each(BLOODS, () => false));
+    });
+
+    it("are asked about under any other line", () => {
+      expect(each(UNKNOWN, (one) => marks(place, one))).toEqual(each(UNKNOWN, () => ["?"]));
+    });
+  });
+
+  it.each([
+    ...[
+      "Physical Exam",
+      "Chemical",
+      "Chemical Examination",
+      "Gross Exam",
+      "Dipstick",
+      "Macroscopic",
+      "Sediment",
+    ],
+    ...["Physical and Chemical Examination", "Examen Físico", "Examen Químico", "Sedimento", "Tira Reactiva"],
+    ...["Clean Catch", "Random", "Midstream", "First Morning", "Al Azar", "Specimen: Urine", "Comments:"],
+    ...[
+      "Results",
+      "Reference Range",
+      "Page 1 of 2",
+      "Specific Gravity",
+      "Bacteria",
+      "Urine Culture | Pending",
+    ],
+  ])("stay urine's past %s, which is a urinalysis's own", (line) => {
+    expect(read(["Urinalysis, Complete", HEAD, URINE, line, EITHER])).toEqual(["Glucose*", "Creatinine*"]);
+  });
+
+  it("asks nothing of a usual urinalysis", () => {
+    const rows = [
+      ...["Urinalysis, Complete", "Collected: 11/18/2026 8:00 AM", "Specimen: Urine, Clean Catch", HEAD],
+      ...[
+        "Color | Yellow",
+        "Appearance | Clear",
+        "Specific Gravity | 1.015",
+        "pH | 6.0",
+        "Protein | 12 | mg/dL",
+      ],
+      ...["Glucose | 12 | mg/dL", "Ketones | Negative", "Bilirubin | Negative", "Microscopic Examination"],
+      ...["WBC | 2 | /hpf | 0 - 5", "Epithelial Cells (non renal) | 3 | /hpf", "Creatinine | 88 | mg/dL"],
+    ];
+    expect(read(rows).filter((row) => row.endsWith("?"))).toEqual([]);
+    expect(read(rows).at(-1)).toBe("Creatinine*");
+  });
+
+  it("asks after a row that is no test of the section's, or that nobody lists", () => {
+    for (const row of [
+      "Ascorbic Acid | Negative",
+      "BUN | 14 | mg/dL | 7 - 20",
+      "TSH | 2.1 | uIU/mL | 0.4 - 4.0",
+      "Iron and TIBC | 92 | ug/dL | 50 - 170",
+      BLOOD,
+      "Zorbium | 4",
+    ])
+      expect(read(["Urinalysis", HEAD, URINE, row, EITHER]).at(-1)).toBe("Creatinine?");
+    for (const row of [
+      "WBC | 5 | /hpf | 0 - 5",
+      "Protein, Urine | 12 | mg/dL",
+      "Specific Gravity | 1.015",
+      "Zorbium | 4",
+    ])
+      expect(read(["Lipid Panel", HEAD, row, EITHER, "Urine Culture | Pending"])[1]).toBe("Creatinine?");
   });
 
   it("goes by what the row itself tells, whatever stands over it", () => {
@@ -1635,13 +1681,6 @@ describe("whose the rows of a page that says urine are", () => {
         expect(read(["Urine Culture | Pending", over, HEAD, row])).toEqual([told[i]]);
     // A stool's blood is no urine's.
     expect(read(["No urine received", HEAD, "Occult Blood | Negative"])[0]).not.toBe("Occult Blood*");
-  });
-
-  it("keeps a dipstick's rows urine's past ascorbic acid", () => {
-    const rows = ["Glucose | Negative", "Ascorbic Acid | Negative", "Microscopic", "WBC | 5 | /hpf", EITHER];
-    expect(read(["Urinalysis, Complete", HEAD, ...rows])).toEqual([
-      ...["Glucose*", "Ascorbic Acid*", "WBC*", "Creatinine*"],
-    ]);
   });
 
   it("says nothing on a page that never says urine, and each page is its own", () => {
