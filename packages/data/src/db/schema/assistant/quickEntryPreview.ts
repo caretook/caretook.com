@@ -8,7 +8,8 @@ import { common } from "../../../i18n/en/common";
 import { planText } from "../../../i18n/en/planText";
 import { vitalText } from "../../../i18n/en/vitalText";
 import { ENGLISH, listWords, type Words } from "../../../i18n/words";
-import { doseText, medicationTitle } from "../medications/medicationDisplay";
+import { doseText } from "../medications/medicationDisplay";
+import { medicationTitle, type TitledMedication } from "../medications/medicationIngredients";
 import { dueText, todoRepeatLine } from "../../../domain/todos/todoDisplay";
 import { isKnownReading } from "../timeline/vitals";
 import { labResultLine } from "../timeline/labValueText";
@@ -24,7 +25,7 @@ export type PreviewContext = {
   units: UnitChoices;
   now: Date;
   /** The group's medications and providers by id, for their names. */
-  medications: ReadonlyMap<string, { name: string; strength?: string | null }>;
+  medications: ReadonlyMap<string, TitledMedication>;
   providers: ReadonlyMap<string, { name: string }>;
   /** The group's passes by id, with how many medications are still open in each today. */
   passes?: ReadonlyMap<string, { name: string; open?: number }>;

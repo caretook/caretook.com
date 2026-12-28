@@ -79,6 +79,21 @@ describe("isMedicationHere", () => {
       expect(isMedicationHere({ name: "Cardizem", strength: "120 mg" }, kept)).toBe(false);
     },
   );
+  it("weighs a medicine's named ingredients' strengths as a label prints them", () => {
+    const kept = (...strengths: string[]) => [
+      {
+        name: "Example Relief",
+        strength: null,
+        ingredients: { lines: strengths.map((strength, i) => ({ name: `ingredient ${i}`, strength })) },
+      },
+    ];
+    const here = (strength: string, current: ReturnType<typeof kept>) =>
+      isMedicationHere({ name: "Example Relief", strength }, current);
+    expect(here("325 mg", kept("325 mg"))).toBe("here");
+    expect(here("500 mg", kept("325 mg"))).toBe("other");
+    expect(here("3-111 mg", kept("3 mg", "111 mg"))).toBe("here");
+    expect(here("4-111 mg", kept("3 mg", "111 mg"))).toBe("other");
+  });
   it("finds nothing for another name, or none", () => {
     expect(isMedicationHere({ name: "Lisinopril HCTZ", strength: "10 mg" }, CURRENT)).toBe(false);
     expect(isMedicationHere({ strength: "10 mg" }, CURRENT)).toBe(false);
@@ -119,7 +134,7 @@ describe("listedMedicationInput", () => {
     expect(listedMedicationInput(scanned({ type: "supplement" }), false).type).toBe("supplement");
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({
       name: "Warfarin",
-      strength: "5 mg",
+      ingredients: { lines: [{ strength: "5 mg" }] },
       form: "tablet",
       type: null,
       status: "current",

@@ -10,6 +10,7 @@ export default {
       backToList: "Volver a medicamentos",
       deleted: "Este medicamento se eliminó.",
       add: "Agregar",
+      ingredients: { title: "Ingredientes", showAll: "Ver los {{count}}" },
       details: {
         title: "Detalles",
         type: "Tipo",

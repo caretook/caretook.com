@@ -14,7 +14,6 @@ import {
   formatDate,
   listText,
   medicationSummaryLine,
-  medicationTitle,
   scheduleChangeParts,
   scheduleText,
   scheduleZoneNote,
@@ -29,6 +28,8 @@ import {
   passTitle,
   clockAt,
 } from "./medicationDisplay";
+import { ingredientsText, ingredientSummary, shownIngredients } from "./medicationDisplay";
+import { medicationTitle } from "./medicationIngredients";
 import { REMOVED_PASS } from "./medicationPass";
 import {
   medicationChange,
@@ -694,5 +695,39 @@ describe("the medication sentences follow the clock (B-2079)", () => {
     expect(
       plain(slotStateText({ state: "given", dose: { occurredAt: given } } as never, "UTC", US)),
     ).toContain("8:05 PM");
+  });
+});
+
+describe("a medication's ingredients beside its name", () => {
+  const of = (name: string, ...names: string[]) => ({
+    name,
+    ingredients: { lines: names.map((one) => ({ name: one, strength: "1 mg" })) },
+  });
+  const many = (count: number) =>
+    of("Daily Multi", ...Array.from({ length: count }, (_, i) => `vitamin ${i}`));
+
+  it("sums them up for a list: the names up to four, then how many", () => {
+    expect(ingredientSummary(many(1))).toBe("vitamin 0");
+    expect(ingredientSummary(many(3))).toBe("vitamin 0, vitamin 1, vitamin 2");
+    expect(ingredientSummary(many(4))).toBe("vitamin 0, vitamin 1, vitamin 2, vitamin 3");
+    expect(ingredientSummary(many(5))).toBe("5 ingredients");
+    expect(ingredientSummary(many(20))).toBe("20 ingredients");
+    expect(ingredientSummary(of("Zinc-iron", "zinc", "iron"))).toBeNull();
+    const plain = { name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] } };
+    expect([ingredientSummary(plain), ingredientSummary({ ...plain, ingredients: null })]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("shows none where the title says it all already", () => {
+    expect(shownIngredients(of("Zinc-iron", "zinc", "iron"))).toHaveLength(2);
+    expect(shownIngredients(of("Zinc", "zinc"))).toEqual([]);
+    expect(shownIngredients({ name: "Zinc", ingredients: { lines: [{ strength: "11 mg" }] } })).toEqual([]);
+    expect(ingredientsText(of("Zinc", "zinc"))).toBeNull();
+    const nameless = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+    expect(ingredientsText({ name: "Zinc", ingredients: nameless })).toBe("250 mg · Amounts per 5 mL");
+    const per = { ...of("Zinc", "zinc").ingredients, per: "1 tablet" };
+    expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("zinc 1 mg · Amounts per 1 tablet");
   });
 });

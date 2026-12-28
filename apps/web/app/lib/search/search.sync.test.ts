@@ -36,7 +36,7 @@ const COLUMNS: Record<string, string[]> = {
   user: ["name"],
   provider: ["group_id", "type", "name", "specialty", "phones", "deleted_at"],
   provider_place: ["group_id", "provider_id", "place_id"],
-  medication: ["group_id", "name", "strength", "type", "reason", "directions", "deleted_at"],
+  medication: ["group_id", "name", "ingredients", "type", "reason", "directions", "deleted_at"],
   timeline_entry_provider: ["group_id", "entry_id", "provider_id"],
   todo: ["group_id", "title", "done_at", "deleted_at"],
   recipient_condition: ["group_id", "name", "note", "status", "deleted_at"],
@@ -116,7 +116,7 @@ const seed = (s: ReturnType<typeof makeStore>) => {
   s.put("medication", "m-lis", {
     group_id: G1,
     name: "Lisinopril",
-    strength: "10 mg",
+    ingredients: '{"lines":[{"strength":"10 mg"}]}',
     reason: "Blood pressure",
   });
   s.put("timeline_entry", "e-walk", {
@@ -208,8 +208,25 @@ describe("the device search index", () => {
     expect(await ids(s, "kim -dizziness")).toEqual(["e-bp", "e-dose", "e-visit"]);
   });
 
+  it("finds a medication by an ingredient", async () => {
+    const lines = [{ name: "acetaminophen", strength: "325 mg" }, { name: "guaifenesin" }];
+    s.put("medication", "m-cold", {
+      group_id: G1,
+      name: "Daytime Cold",
+      ingredients: JSON.stringify({ lines }),
+    });
+    await indexSearchChanges(s.store);
+    const { hits } = (await searchGroup(s.db, G1, parseSearch("guaifenesin"))).medication;
+    expect(hits.map((h) => h.id)).toEqual(["m-cold"]);
+  });
+
   it("finds a medication by its type's label", async () => {
-    s.put("medication", "m-d3", { group_id: G1, name: "Vitamin D", strength: "1000 IU", type: "supplement" });
+    s.put("medication", "m-d3", {
+      group_id: G1,
+      name: "Vitamin D",
+      ingredients: '{"lines":[{"strength":"1000 IU"}]}',
+      type: "supplement",
+    });
     await indexSearchChanges(s.store);
     expect((await searchGroup(s.db, G1, parseSearch("supplement"))).medication.hits.map((h) => h.id)).toEqual(
       ["m-d3"],
@@ -260,7 +277,11 @@ describe("the device search index", () => {
 
     // An author renamed, a medication renamed, a link removed.
     s.put("user", "u-sam", { name: "Samantha Rivera" });
-    s.put("medication", "m-lis", { group_id: G1, name: "Lisinopril XR", strength: "10 mg" });
+    s.put("medication", "m-lis", {
+      group_id: G1,
+      name: "Lisinopril XR",
+      ingredients: '{"lines":[{"strength":"10 mg"}]}',
+    });
     s.remove("timeline_entry_provider", "l1");
     await indexSearchChanges(s.store);
     expect(await ids(s, "samantha")).toEqual(["e-walk"]);

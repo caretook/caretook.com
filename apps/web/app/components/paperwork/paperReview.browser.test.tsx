@@ -130,7 +130,7 @@ const sayRight = async (name: string) => {
 
 const medications = (device: Device) =>
   device.query<{ id: string; name: string; strength: string | null; status: string }>(
-    "SELECT id, name, strength, status FROM medication WHERE deleted_at IS NULL ORDER BY name, status",
+    "SELECT id, name, json_extract(ingredients, '$.lines[0].strength') AS strength, status FROM medication WHERE deleted_at IS NULL ORDER BY name, status",
   );
 const doses = (device: Device) =>
   device.query<{ details: string; note: string | null }>(
@@ -715,7 +715,7 @@ describe("a paper's check", () => {
     await save();
     const said = () =>
       device.query(
-        "SELECT name, strength, directions FROM medication WHERE deleted_at IS NULL AND name LIKE 'Met%' ORDER BY name",
+        "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, directions FROM medication WHERE deleted_at IS NULL AND name LIKE 'Met%' ORDER BY name",
       );
     expect(await said()).toEqual([
       { name: "Metformin", strength: "1000 mg", directions: "1 tablet daily" },

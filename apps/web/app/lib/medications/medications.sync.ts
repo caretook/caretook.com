@@ -38,9 +38,13 @@ import {
   medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
+  medicationStrength,
   medicationTitle,
   medicationUndoAddMetadata,
   medicationUpdateZSchema,
+  ingredientsAfter,
+  markPlain,
+  parseIngredients,
   parseMedicationSchedule,
   recordTagId,
   schedulePassIds,
@@ -110,6 +114,8 @@ import {
 export type MedicationRow = DeviceRow<typeof medications>;
 
 export type LocalMedication = MedicationContent & {
+  /** Made from its ingredients where the row is read (`medicationStrength`); never stored. */
+  strength: string | null;
   id: string;
   groupId: string;
   recipientId: string;
@@ -137,12 +143,14 @@ export const typeAndStatus = (row: { type: string | null; status: string | null 
 export const toMedication = (row: MedicationRow): LocalMedication | null => {
   const schedule = parseMedicationSchedule(row.schedule);
   if (!schedule || !row.group_id || !row.name) return null;
+  const ingredients = parseIngredients(row.ingredients);
   return {
     id: row.id,
     groupId: row.group_id,
     recipientId: row.recipient_id ?? "",
     name: row.name,
-    strength: row.strength,
+    strength: medicationStrength({ name: row.name, ingredients }),
+    ingredients,
     form: oneOf(MEDICATION_FORMS, row.form),
     dose: row.dose,
     directions: row.directions,
@@ -547,7 +555,7 @@ const newRowsBeside = async (db: SyncDb, groupId: string, { passes = [], ...name
 
 const contentColumns = (content: MedicationContent) => ({
   name: content.name,
-  strength: content.strength,
+  ingredients: content.ingredients && JSON.stringify(content.ingredients),
   form: content.form,
   dose: content.dose,
   directions: content.directions,
@@ -910,11 +918,16 @@ export const planMedicationUpdate = async (
   if (!shape.success) return invalid("The medication is invalid", shape.error);
   const added = await newRowsBeside(db, existing.groupId, newWith);
   if ("ok" in added) return added;
+  const { strength, ingredients, ...fields } = shape.data;
   const defined = Object.fromEntries(
-    Object.entries({ ...shape.data, ...added.ids }).filter(([, v]) => v !== undefined),
+    Object.entries({ ...fields, ...added.ids }).filter(([, v]) => v !== undefined),
   );
   const before = medicationContentOf(existing);
-  const merged = medicationContentZSchema.safeParse({ ...before, ...defined });
+  const merged = medicationContentZSchema.safeParse({
+    ...before,
+    ...defined,
+    ingredients: ingredientsAfter(before.ingredients, { strength, ingredients }),
+  });
   if (!merged.success) return invalid("The medication is invalid", merged.error);
   const badProviders = await checkProviders(
     db,
@@ -935,7 +948,12 @@ export const planMedicationUpdate = async (
 
   // Only what changed: the schedule rewritten unchanged would be re-sent and
   // overwrite a co-member's newer one on the server.
-  const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule"]);
+  const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule", "ingredients"]);
+  // Marked for the server where this device knew no named ingredient, so it never erases ones not synced here.
+  if ("ingredients" in changed) {
+    const written = markPlain(before.ingredients, after.ingredients);
+    changed.ingredients = written && JSON.stringify(written);
+  }
   if (!Object.keys(changed).length && !added.any) return { ok: true, id, write: null };
 
   const recipient = await recipientOf(db, existing.groupId);

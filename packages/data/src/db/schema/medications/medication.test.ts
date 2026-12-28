@@ -280,7 +280,7 @@ describe("medicationContentZSchema", () => {
       medicationContentZSchema.parse({ name: " Aspirin ", schedule: { type: "asNeeded" }, reason: " " }),
     ).toEqual({
       name: "Aspirin",
-      strength: null,
+      ingredients: null,
       form: null,
       dose: null,
       directions: null,
@@ -301,6 +301,17 @@ describe("medicationContentZSchema", () => {
     });
     expect(issuePaths(medicationContentZSchema, content({ name: "  " }))).toEqual(["name"]);
     expect(issuePaths(medicationContentZSchema, { name: "Aspirin" })).toEqual(["schedule"]);
+  });
+
+  it("keeps a strength text as one ingredient line, and the ingredients where both are given", () => {
+    expect(parsed({ strength: " 10 mg " })).toMatchObject({
+      ingredients: { lines: [{ strength: "10 mg" }] },
+    });
+    expect(parsed()).not.toHaveProperty("strength");
+    const ingredients = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }] };
+    expect(parsed({ strength: "10 mg", ingredients }).ingredients).toEqual(ingredients);
+    expect(issuePaths(medicationContentZSchema, content({ strength: "1".repeat(61) }))).toEqual(["strength"]);
+    expect(issuePaths(medicationUpdateZSchema, { strength: "1".repeat(61) })).toEqual(["strength"]);
   });
 
   it("takes a known type or none, and refuses another", () => {
@@ -546,6 +557,25 @@ describe("medicationChange", () => {
         strength: "20 mg",
         schedule: { type: "scheduled", slots: [{ time: "08:00" }, { time: "20:00" }] },
       },
+    });
+  });
+
+  it("records an ingredient's change as the whole strength text, before and after", () => {
+    const cold = (acetaminophen: string) =>
+      parsed({
+        name: "Daytime Cold",
+        ingredients: {
+          lines: ["a", "b", "c", "d"]
+            .map((name): { name: string; strength: string } => ({ name, strength: "1 mg" }))
+            .concat({ name: "acetaminophen", strength: acetaminophen }),
+        },
+      });
+    const said = (strength: string) => `a 1 mg, b 1 mg, c 1 mg, d 1 mg, acetaminophen ${strength}`;
+    expect(medicationChange(cold("325 mg"), cold("500 mg"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: said("325 mg") },
+      after: { strength: said("500 mg") },
     });
   });
 

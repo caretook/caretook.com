@@ -90,7 +90,12 @@ const findRecord = async (ctx: ToolContext, target: TagTarget, recordId: string)
     case "medication": {
       const m = await medicationService.getById(member, recordId);
       if (isError(m)) return m;
-      if (m) found = { ...m, title: medicationTitle(m), url: url(medicationPath(ctx.groupId, m.id)) };
+      if (m)
+        found = {
+          ...m,
+          title: medicationTitle(m, { full: true }),
+          url: url(medicationPath(ctx.groupId, m.id)),
+        };
       break;
     }
   }

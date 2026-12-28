@@ -13,6 +13,8 @@ export { PassUndoStatus } from "./PassUndoStatus";
 export { usePassLog, undoPassLog, offerUndoToast, UndoToastProvider, useUndoToast } from "./usePassLog";
 export { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 export { useMedicationLog } from "./MedicationLog";
+export { IngredientList } from "./IngredientList";
+export { IngredientFields } from "./IngredientFields";
 export { NameField } from "./NameField";
 export { MedicationCard } from "./MedicationCard";
 export { ActionsColumn } from "./ActionsColumn";

@@ -34,6 +34,8 @@ import {
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
+  ingredientsAfter,
+  keepNamed,
   toChangeTime,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -368,7 +370,8 @@ export const create = (
  * group and recipient are fixed. The merged medication must be valid (a
  * discontinued one needs a reason), a changed prescriber or pharmacy is
  * checked, and what changed is recorded on the timeline (see `writeChange`),
- * with `via` when an assistant saved it.
+ * with `via` when an assistant saved it. A strength text, and the value of a
+ * device that hasn't synced someone's named ingredients, leave those alone.
  */
 export const update = (
   ctx: ServiceContext,
@@ -379,7 +382,8 @@ export const update = (
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
-    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const { strength, ingredients, ...fields } = parsed.data;
+    const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 
     const existing = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
@@ -388,7 +392,14 @@ export const update = (
     // Read through the schema, so an old-shape stored schedule compares as slots.
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
-    const merged = medicationContentZSchema.safeParse({ ...before, ...patch });
+    const merged = medicationContentZSchema.safeParse({
+      ...before,
+      ...patch,
+      ingredients: keepNamed(
+        before.ingredients,
+        ingredientsAfter(before.ingredients, { strength, ingredients }),
+      ),
+    });
     if (!merged.success) return invalid("medicationService:invalid", merged.error);
 
     const providers = await checkProviders(ctx, tx, existing.groupId, {
@@ -611,10 +622,16 @@ export const restoreOwn = (
       startedOn: _started,
       stoppedOn: _stopped,
       lastFilledOn: _filled,
+      strength,
+      ingredients,
       ...given
     } = parsed.data;
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
-    const merged = medicationContentZSchema.safeParse({ ...medicationContentOf(visible), ...patch });
+    const merged = medicationContentZSchema.safeParse({
+      ...medicationContentOf(visible),
+      ...patch,
+      ingredients: ingredientsAfter(visible.ingredients, { strength, ingredients }),
+    });
     if (!merged.success) return invalid("medicationService:invalid", merged.error);
 
     const prescriberId = await keptProvider(ctx, tx, visible.groupId, merged.data.prescriberId, {
@@ -635,7 +652,7 @@ export const restoreOwn = (
       id,
       {
         name: m.name,
-        strength: m.strength,
+        ingredients: m.ingredients,
         form: m.form,
         dose: m.dose,
         directions: m.directions,

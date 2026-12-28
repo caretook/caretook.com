@@ -6,6 +6,7 @@ import {
   isError,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   newError,
   normalizeSchedule,
@@ -89,7 +90,8 @@ export const doseSchedule = defineTool({
         {
           id: m.id,
           name: m.name,
-          strength: m.strength,
+          strength: medicationStrength(m, { full: true }),
+          ingredients: m.ingredients,
           dose: m.dose,
           // Read through its med time: one every few hours makes it an interval.
           schedule: scheduleWithPasses(schedule, passes.data),
@@ -107,12 +109,14 @@ export const doseSchedule = defineTool({
       day: d.day,
       weekday: weekdayOf(d.day),
       rounds: d.rounds.map((r) => ({
-        name: r.name ?? (r.medications[0] ? medicationTitle(r.medications[0].medication) : r.time),
+        name:
+          r.name ??
+          (r.medications[0] ? medicationTitle(r.medications[0].medication, { full: true }) : r.time),
         time: r.time,
         at: zonedIso(r.at, timeZone),
         medications: r.medications.map((m) => ({
           medicationId: m.medication.id,
-          medication: medicationTitle(m.medication),
+          medication: medicationTitle(m.medication, { full: true }),
           amount: m.amount,
         })),
       })),
@@ -124,7 +128,7 @@ export const doseSchedule = defineTool({
           ? [
               {
                 medicationId: m.id,
-                medication: medicationTitle(m),
+                medication: medicationTitle(m, { full: true }),
                 every: intervalText(m.schedule),
                 from: m.schedule.from,
               },
@@ -134,7 +138,7 @@ export const doseSchedule = defineTool({
       .sort((a, b) => a.medication.localeCompare(b.medication, undefined, { sensitivity: "base" }));
     const asNeeded = plan.asNeeded.map((a) => ({
       medicationId: a.medication.id,
-      medication: medicationTitle(a.medication),
+      medication: medicationTitle(a.medication, { full: true }),
       maxPerDay: a.max,
       minHoursBetween: a.minMinutes ? a.minMinutes / 60 : null,
     }));

@@ -78,16 +78,19 @@ const allIn = (needles: readonly string[], haystack: ReadonlySet<string>) =>
  * and accents are folded, and words are whole: every word of the substance
  * is in the name ("Penicillin" on "Penicillin VK"), or every word of the
  * name is in the substance ("Sulfa" on "Sulfa drugs"). "Penicillin" never
- * matches "Amoxicillin": plain words, no drug families.
+ * matches "Amoxicillin": plain words, no drug families. Each ingredient's
+ * name is matched as the medication's own is.
  */
-export const allergyMatches = <A extends AllergyLike>(name: string, allergies: readonly A[]): A[] => {
-  const nameWords = foldedWords(name);
-  if (!nameWords.length) return [];
-  const nameSet = new Set(nameWords);
+export const allergyMatches = <A extends AllergyLike>(
+  name: string,
+  allergies: readonly A[],
+  ingredientNames: readonly string[] = [],
+): A[] => {
+  const names = [name, ...ingredientNames].map(foldedWords).filter((words) => words.length > 0);
   return sortAllergies(
     allergies.filter((a) => {
       const substance = foldedWords(a.substance);
-      return allIn(substance, nameSet) || allIn(nameWords, new Set(substance));
+      return names.some((words) => allIn(substance, new Set(words)) || allIn(words, new Set(substance)));
     }),
   );
 };

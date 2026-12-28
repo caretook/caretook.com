@@ -19,7 +19,7 @@ import { doseIds } from "./textIds";
 /** One slot as the assistant sees it, in the recipient's zone. */
 const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null>) => ({
   medicationId: slot.medication.id,
-  medication: medicationTitle(slot.medication),
+  medication: medicationTitle(slot.medication, { full: true }),
   // "every 4 hours, from when given" for a medication every few hours, else null.
   interval: slot.medication.schedule.type === "interval" ? intervalText(slot.medication.schedule) : null,
   amount: slot.amount,
@@ -78,7 +78,7 @@ export const todaysDoses = defineTool({
     const missed = due.missed.map((slot) => toSlot(slot, timeZone, who));
     const asNeeded = due.asNeeded.map((a) => ({
       medicationId: a.medication.id,
-      medication: medicationTitle(a.medication),
+      medication: medicationTitle(a.medication, { full: true }),
       countLast24Hours: a.count,
       maxPerDay: a.max,
       left: a.left,

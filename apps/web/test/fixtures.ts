@@ -4,6 +4,7 @@ import type {
   ConditionChangeType,
   DoseStatus,
   MedicationChangeType,
+  MedicationIngredients,
   MedicationSchedule,
   NutritionDetails,
   SymptomDetails,
@@ -26,6 +27,7 @@ import {
   tagKey,
   tagName,
   medicationConditionId,
+  withStrength,
   seriesHolderRoleId,
   symptomTypeRow,
 } from "@caretook/data/schema";
@@ -397,17 +399,24 @@ const link = (entryId: string, providerId: string, v: Partial<Values<"timelineEn
   });
 };
 
+/** `strength` is a text as people give it, stored as the one ingredient line; `ingredients` for named ones. */
 const medication = ({
   schedule = { type: "scheduled", slots: [{ time: "08:00" }] },
+  strength = "10 mg",
+  ingredients = withStrength(null, strength),
   ...v
-}: Partial<Omit<Values<"medications">, "schedule">> & { schedule?: MedicationSchedule } = {}) => {
+}: Partial<Omit<Values<"medications">, "schedule" | "ingredients">> & {
+  schedule?: MedicationSchedule;
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
+} = {}) => {
   const created = hoursAgo(24 * 30);
   return row("medications", {
     id: newId(),
     groupId,
     recipientId,
     name: "Lisinopril",
-    strength: "10 mg",
+    ingredients: ingredients && pgJson(ingredients),
     form: "tablet",
     dose: "1 tablet",
     // `type: null` for one added before types.

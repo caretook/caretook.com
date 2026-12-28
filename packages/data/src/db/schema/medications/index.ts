@@ -1,4 +1,5 @@
 export * from "./medication";
+export * from "./medicationIngredients";
 export * from "./medicationPass";
 export * from "./dueDoses";
 export * from "./duePasses";

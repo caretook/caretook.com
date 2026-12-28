@@ -98,7 +98,7 @@ const CASES: Case[] = [
       group_id,
       recipient_id,
       name: "Lisinopril",
-      strength: "10 mg",
+      ingredients: JSON.stringify({ lines: [{ strength: "10 mg" }] }),
       form: "tablet",
       dose: "1 tablet",
       directions: null,

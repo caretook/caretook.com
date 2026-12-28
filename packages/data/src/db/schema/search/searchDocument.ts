@@ -1,4 +1,6 @@
 import type { MedicationType } from "../medications/medication";
+import type { MedicationIngredients } from "../medications/medicationIngredients";
+import { ingredientSearchText, medicationTitle } from "../medications/medicationIngredients";
 import { medicationTypeLabel } from "../../../domain/medications/medicationTypeDisplay";
 import { VITALS } from "../timeline/vitals";
 
@@ -68,7 +70,8 @@ export type MedicationSearchSource = {
   id: string;
   groupId: string;
   name?: Text;
-  strength?: Text;
+  /** What is in it and how strong (`medicationIngredients.ts`). */
+  ingredients?: MedicationIngredients | null;
   /** The stored type; its label is searchable. Anything unknown or unset adds nothing. */
   type?: Text;
   reason?: Text;
@@ -193,10 +196,14 @@ export const medicationSearchDocument = (medication: MedicationSearchSource): Se
     id: medication.id,
     type: "medication",
     groupId: medication.groupId,
-    title: join([medication.name, medication.strength]),
+    title: medicationTitle({
+      name: medication.name ?? "",
+      ingredients: medication.ingredients ?? null,
+    }).trim(),
     body: join([
       // The type reads as its label ("Over the counter"); a medication with no type says nothing.
       medication.type ? medicationTypeLabel(medication.type as MedicationType) : null,
+      ingredientSearchText(medication.ingredients),
       medication.reason,
       medication.directions,
       ...(medication.conditionNames ?? []),

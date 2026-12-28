@@ -11,14 +11,17 @@ const NO_ALLERGIES: AllergyRows = { allergyRows: [], statusRows: [] };
 
 /**
  * What to warn of a medicine by this name: "Matches an allergy on file: Penicillin (severe)", or null. Wherever a
- * medicine is about to be added, typed or scanned; it never blocks the save.
+ * medicine is about to be added, typed or scanned; it never blocks the save. `ingredientNames`: what is in it.
  */
 export function useAllergyWarning() {
   const words = useWords();
   const { id: groupId } = useGroup();
   const { allergies } = useAllergies(groupId, NO_ALLERGIES);
   return useCallback(
-    (name: string | undefined) => (name ? allergyWarning(allergyMatches(name, allergies), words) : null),
+    (name: string | undefined, ingredientNames: readonly string[] = []) =>
+      name || ingredientNames.length
+        ? allergyWarning(allergyMatches(name ?? "", allergies, ingredientNames), words)
+        : null,
     [allergies, words],
   );
 }

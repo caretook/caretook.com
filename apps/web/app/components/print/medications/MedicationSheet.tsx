@@ -31,6 +31,12 @@ const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-base-content/70 block">{children}</span>
 );
 
+const Ingredients = ({ children }: { children: ReactNode }) => (
+  <span className="text-base-content/70 block font-normal" data-print-ingredients="">
+    {children}
+  </span>
+);
+
 /** `allergies` is the allergies and conditions blocks, shown first under the header. */
 export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; allergies?: ReactNode }) {
   const t = useText(medicationPrint);
@@ -97,6 +103,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                     <tr key={m.id} data-print-medication={m.id}>
                       <th scope="row" className={`${TD} font-semibold`} data-print-title>
                         {m.title}
+                        {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                         {m.form && <Muted>{m.form}</Muted>}
                       </th>
                       <td className={TD}>
@@ -145,6 +152,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                 <tr key={m.id} data-print-stopped={m.id}>
                   <th scope="row" className={`${TD} font-semibold`} data-print-title>
                     {m.title}
+                    {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                   </th>
                   <td className={TD} data-print-when>
                     {t("list.stopped.when", { status: m.statusLabel, date: m.stopped })}

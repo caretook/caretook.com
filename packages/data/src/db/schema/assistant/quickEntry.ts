@@ -1,5 +1,6 @@
 import type { ActionKind, AssistantAction } from "./assistantActions";
 import type { DoseStatus } from "../medications/medication";
+import type { MedicationIngredients } from "../medications/medicationIngredients";
 import type { ProviderType } from "../providers/provider";
 import type { NewItemDraft } from "./quickEntryNewItem";
 import type { ResolvedTime, TimeDirection, TimeSpec } from "../../../domain/assistant/quickEntryTime";
@@ -101,6 +102,8 @@ export type QuickEntryMedication = {
   id: string;
   name: string;
   strength?: string | null;
+  /** What is in it, for its title. */
+  ingredients?: MedicationIngredients | null;
   /** The usual amount ("1 tablet"), used when none is typed. */
   dose?: string | null;
   directions?: string | null;

@@ -22,6 +22,12 @@ export default {
       inPass: "{{pass}}, {{timing}}",
       zone: "Las horas son las de {{place}}",
     },
+    ingredients: {
+      per: "Cantidades por {{per}}",
+      count_one: "{{count}} ingrediente",
+      count_many: "{{count}} de ingredientes",
+      count_other: "{{count}} ingredientes",
+    },
     stopped: {
       completed: "Completado el {{date}}",
       discontinued: "Suspendido el {{date}}",

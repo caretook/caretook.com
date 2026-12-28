@@ -10,6 +10,7 @@ export const medicationPrint = defineNamespace("medicationPrint", {
     deleted: "This medication was deleted.",
     // The button in an empty section; `providers.add` and `refills.add` are its full name.
     add: "Add",
+    ingredients: { title: "Ingredients", showAll: "Show all {{count}}" },
     details: {
       title: "Details",
       type: "Type",

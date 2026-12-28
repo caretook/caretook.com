@@ -77,7 +77,7 @@ export const SCRUB_SPECS = {
   medication: {
     columns: {
       name: "empty",
-      strength: "null",
+      ingredients: "null",
       form: "null",
       dose: "null",
       directions: "null",

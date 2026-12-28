@@ -59,7 +59,7 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
         ? {
             id: row.medication_id,
             name: row.medication_name,
-            strength: row.medication_strength,
+            ingredients: row.medication_ingredients,
             type: row.medication_type,
             status: row.medication_status,
             deleted_at: row.medication_deleted_at,

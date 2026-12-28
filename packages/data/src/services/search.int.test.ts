@@ -1,6 +1,6 @@
 import type { AuthUser } from "../permissions";
 import type { SearchOptions, SearchResult } from ".";
-import type { TimelineEntryCreateInput } from "../db";
+import type { MedicationIngredients, TimelineEntryCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -111,6 +111,30 @@ const setup = async () => {
 };
 
 describe("searchService: what matches", () => {
+  it("finds a medication by an ingredient or its strength, titled by what is in it", async () => {
+    const { caretaker, group, search } = await setup();
+    const add = async (content: { name: string; strength?: string; ingredients?: MedicationIngredients }) =>
+      ok(
+        await medicationService.create(caretaker.ctx, {
+          groupId: group.id,
+          schedule: { type: "unknown" },
+          ...content,
+        }),
+      )!.id;
+    const cold = await add({
+      name: "Daytime Cold",
+      ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "guaifenesin" }] },
+    });
+    const plain = await add({ name: "Zanthoxyl", strength: "325 mg" });
+    const found = async (q: string) => (await search(caretaker.ctx, q)).medications.map((m) => m.id);
+    expect(await found("guaifenesin")).toEqual([cold]);
+    expect((await found("325")).sort()).toEqual([cold, plain].sort());
+    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]?.title).toBe(
+      "Daytime Cold (acetaminophen 325 mg, guaifenesin)",
+    );
+    expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
+  });
+
   it("finds entries by every searchable field", async () => {
     const s = await setup();
     const { caretaker, group } = s;

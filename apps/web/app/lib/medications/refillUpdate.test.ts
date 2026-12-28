@@ -153,3 +153,24 @@ it("a shop entered twice is no other shop: the medicine keeps its own, unless th
     pharmacyId: "oak",
   });
 });
+
+it("a combination takes its label's refill in whichever order its ingredients were typed", () => {
+  const ingredients = {
+    lines: [
+      { name: "acetaminophen", strength: "325 mg" },
+      { name: "hydrocodone", strength: "5 mg" },
+    ],
+  };
+  const name = "Hydrocodone-acetaminophen";
+  const label = { ...LABEL, name, strength: "5-325 mg", refillsLeft: 5 };
+  const kept = { ...HERE, name, strength: "5-325 mg", ingredients };
+  expect(refillUpdate(label, [kept], CONTACTS)?.patch.refillsLeft).toBe(5);
+});
+
+it("a brand kept with its ingredient's strength takes no other strength's refill", () => {
+  const ingredients = { lines: [{ name: "acetaminophen", strength: "325 mg" }] };
+  const kept = { ...HERE, name: "Example Relief", strength: "acetaminophen 325 mg", ingredients };
+  const label = { ...LABEL, name: "Example Relief", refillsLeft: 5 };
+  expect(refillUpdate({ ...label, strength: "500 mg" }, [kept], CONTACTS)).toBeNull();
+  expect(refillUpdate({ ...label, strength: "325 mg" }, [kept], CONTACTS)?.patch.refillsLeft).toBe(5);
+});

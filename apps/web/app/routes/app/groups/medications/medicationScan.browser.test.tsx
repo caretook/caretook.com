@@ -113,7 +113,10 @@ const marked = () =>
   );
 const scheduleIs = () => FORM()?.querySelector<HTMLInputElement>('[name="scheduleType"]:checked')?.value;
 const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
-  device.query<Record<string, unknown>>("SELECT * FROM medication WHERE name = ?", [name]);
+  device.query<Record<string, unknown>>(
+    "SELECT *, json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE name = ?",
+    [name],
+  );
 
 let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {
@@ -760,7 +763,7 @@ describe("Scan label", () => {
       await userEvent.click(inCheck("Add medication"));
       await waitUntil(() => !at("[data-scan-more]"), "the check closed");
       const [row] = await device.query<{ name: string }>(
-        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.strength = '20 mg' AND m.deleted_at IS NULL",
+        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE json_extract(m.ingredients, '$.lines[0].strength') = '20 mg' AND m.deleted_at IS NULL",
         [],
       );
       expect(row?.name).toBe("Dr. Noa Placeholder");
@@ -1253,7 +1256,7 @@ describe("a whole list", () => {
   });
   const lisinoprils = (device: Awaited<ReturnType<typeof open>>) =>
     device.query<{ strength: string; directions: string; schedule: string; dose: string }>(
-      "SELECT strength, directions, schedule, dose FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril' ORDER BY strength",
+      "SELECT json_extract(ingredients, '$.lines[0].strength') AS strength, directions, schedule, dose FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril' ORDER BY strength",
       [],
     );
   /** Rows with their schedule read: the store's own spacing of it says nothing. */
@@ -1886,7 +1889,12 @@ describe("a whole list", () => {
     await expect.poll(() => reviewRows().filter(([ticked]) => ticked === "ticked").length).toBe(1);
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add \d+ / }).query()));
     await expect
-      .poll(() => device.query("SELECT strength FROM medication WHERE name = 'Zorblatine'", []))
+      .poll(() =>
+        device.query(
+          "SELECT json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE name = 'Zorblatine'",
+          [],
+        ),
+      )
       .toEqual([{ strength: "25 mg" }]);
   });
 

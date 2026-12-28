@@ -1,10 +1,10 @@
 import type { ScannedMedication } from "@caretook/data/domain";
-import type { MedicationStatus, MedicationUpdateInput } from "@caretook/data/schema";
+import type { MedicationIngredients, MedicationStatus, MedicationUpdateInput } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 
 import { isEnteredTwice } from "./contactMatch";
 import { scannedProvider } from "./scanFill";
-import { isSameName, sameText, strengthKey } from "./scannedMedications";
+import { isSameName, ownStrength, sameText, strengthKey } from "./scannedMedications";
 
 // A scanned refill bottle of a medication the group already has: which one it is, and what of its fill the
 // label says anew. Only the fill's five facts are ever written: never the name, strength, form, directions or
@@ -19,6 +19,7 @@ export type RefillCurrent = {
   id: string;
   name: string;
   strength: string | null;
+  ingredients?: MedicationIngredients | null;
   refillsLeft: number | null;
   lastFilledOn: string | null;
   rxNumber: string | null;
@@ -64,7 +65,7 @@ export function refillUpdate(
     (one) =>
       (one.status ?? "current") === "current" &&
       isSameName(one.name, scanned.name) &&
-      (!strength || !one.strength || strengthKey(one.strength) === strength),
+      (!strength || !ownStrength(one) || strengthKey(ownStrength(one)) === strength),
   );
   const [match] = same;
   if (!match || same.length > 1) return null;

@@ -3,6 +3,7 @@ import type {
   DueDoses,
   IntervalAnchor,
   MedicationForm,
+  MedicationIngredients,
   MedicationSchedule,
   MedicationType,
   PassLike,
@@ -36,6 +37,11 @@ export const FIELD = {
   /** Prescription, otc, supplement or other (required on save). */
   type: "type",
   strength: "strength",
+  /** An ingredient line's name and strength, one each per line, so they line up. */
+  ingredientName: "ingredientName",
+  ingredientStrength: "ingredientStrength",
+  /** What the lines' amounts are for. Posted whenever the form speaks for the ingredients: with lines, or with all of a saved medication's removed. */
+  ingredientsPer: "ingredientsPer",
   form: "form",
   dose: "dose",
   directions: "directions",
@@ -80,7 +86,9 @@ export type MedicationFormInput = {
   name: string;
   /** None chosen (an old medication) is null: the save refuses it. */
   type: MedicationType | null;
-  strength: string;
+  /** A plain medication's Strength box. With ingredient lines, `ingredients` in its place. */
+  strength?: string;
+  ingredients?: MedicationIngredients | null;
   form: MedicationForm | null;
   dose: string;
   directions: string;
@@ -119,6 +127,27 @@ const isForm = (value: string): value is MedicationForm =>
 
 const isType = (value: string): value is MedicationType =>
   (MEDICATION_TYPES as readonly string[]).includes(value);
+
+/**
+ * The form's ingredients: its lines, or, with all of a saved medication's
+ * lines removed, the Strength box's text as the one line. From a form that
+ * never had a line, only the Strength text, which the save sets by its own
+ * rule: it never takes away lines someone else has added since.
+ */
+const strengthFields = (form: FormData): Pick<MedicationFormInput, "strength" | "ingredients"> => {
+  const strength = formString(form, FIELD.strength);
+  if (!form.has(FIELD.ingredientsPer)) return { strength };
+  const text = (value: FormDataEntryValue | undefined) => (typeof value === "string" ? value : "");
+  const strengths = form.getAll(FIELD.ingredientStrength);
+  const lines = form
+    .getAll(FIELD.ingredientName)
+    .map((name, i) => ({ name: text(name), strength: text(strengths[i]) }));
+  return {
+    ingredients: lines.length
+      ? { per: formString(form, FIELD.ingredientsPer), lines }
+      : { lines: [{ strength }] },
+  };
+};
 
 /**
  * The medication in a submitted form. A scheduled medication's slots are the
@@ -203,7 +232,7 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     input: {
       name: formString(form, FIELD.name),
       type: isType(rawType) ? rawType : null,
-      strength: formString(form, FIELD.strength),
+      ...strengthFields(form),
       form: isForm(rawForm) ? rawForm : null,
       dose: formString(form, FIELD.dose),
       directions: formString(form, FIELD.directions),

@@ -80,7 +80,7 @@ const world = async () => {
     id,
     ...owned,
     name: "Lisinopril",
-    strength: "10 mg",
+    ingredients: { lines: [{ name: "lisinopril", strength: "10 mg" }] },
     form: "tablet",
     dose: "1 tablet",
     directions: "With water",
@@ -475,6 +475,9 @@ describe("the migration's backfill and the live triggers", () => {
     return null;
   };
 
+  /** Columns out of the schema that wait in the database for their drop: still cleared. */
+  const RETIRED: Partial<Record<ScrubTable, Record<string, string>>> = { medication: { strength: "NULL" } };
+
   it("match the spec (drift)", async () => {
     for (const table of SCRUB_TABLES) {
       const spec = SCRUB_SPECS[table];
@@ -488,7 +491,7 @@ describe("the migration's backfill and the live triggers", () => {
           rule === "keep" ? [] : [[c, sqlOf(rule)]],
         ),
       );
-      expect(assigned, table).toEqual(cleared);
+      expect(assigned, table).toEqual({ ...cleared, ...RETIRED[table] });
       expect(def.includes("PERFORM scrub_document(NEW.id)"), `${table}: document`).toBe(spec.document);
       const summaries = "summaries" in spec ? spec.summaries : undefined;
       expect(def.includes("UPDATE timeline_entry SET details"), `${table}: summaries`).toBe(!!summaries);
