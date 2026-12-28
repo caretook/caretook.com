@@ -12,6 +12,7 @@ import type { PaperGone, PickedPaper } from "./PaperFiles";
 
 import { clockText, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
+import { Tag } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
   MEDICATION_FORMS,
@@ -58,6 +59,7 @@ import {
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
+import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { aboutFor } from "~/lib/paperwork/paperSuggest";
@@ -302,28 +304,41 @@ export function PaperReview({
     },
   };
 
+  /** How often and how, in the reader's language; words nobody knows stay as the paper prints them. */
+  const everyWord = (printed: string | undefined) => {
+    const often = printed && everyOf(printed);
+    if (!often) return printed;
+    const { say, withAsNeeded, ...counts } = often;
+    const said = t(`paper.often.${say}`, counts as { count: number; from: number; to: number });
+    return withAsNeeded ? `${said} ${t("paper.often.asNeeded")}` : said;
+  };
+  const routeWord = (printed: string | undefined) => {
+    const how = printed && routeOf(printed);
+    return how ? t(`paper.how.${how}`) : printed;
+  };
   const given = (values: CheckValues) => {
     const moments = momentsOf(values);
+    const every = everyWord(values.every);
     const whole = moments.filter(isWholeMoment);
     const short = moments.filter((moment) => !whole.includes(moment)).map(momentWord);
     if (!whole.length)
       return [
         t(isDayless(values) ? "paper.unloggedDay" : "paper.unlogged"),
-        [...short, values.every].filter(Boolean).join(" · "),
+        [...short, every].filter(Boolean).join(" · "),
       ]
         .filter(Boolean)
         .join("\n");
     const unlogged = short.length ? `\n${t("paper.someUnlogged", { at: short.join(", ") })}` : "";
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
     if (whole.length === 1)
-      return values.every
-        ? `${[t("paper.doses", { count: 1 }), first, values.every].join(" · ")}${unlogged}`
+      return every
+        ? `${[t("paper.doses", { count: 1 }), first, every].join(" · ")}${unlogged}`
         : `${t("paper.once", { at: first })}${unlogged}`;
     return `${[
       // A first and a last are the two doses it prints, however many there were between them.
       values.times && t("paper.doses", { count: whole.length }),
       t("paper.firstLast", { first, last }),
-      values.every,
+      every,
     ]
       .filter(Boolean)
       .join(" · ")}${unlogged}`;
@@ -883,6 +898,7 @@ export function PaperReview({
           printed: ({ source, values }) => printedDirections(source, values.directions ?? ""),
           all: (count) => t("list.directionsAll", { count }),
           right: t("list.directionsRight"),
+          allRight: (count) => t("list.directionsRightAll", { count }),
           asks: (row, rows) => directionsIn(row, rows).asks,
           only: (row, rows) => directionsIn(row, rows).only,
           left: (count) => t("list.directionsLeft", { count }),
@@ -923,7 +939,7 @@ export function PaperReview({
                 .filter(Boolean)
                 .join(" · ")
             : isGiven(values)
-              ? [given(values), values.route].filter(Boolean).join(" · ")
+              ? [given(values), routeWord(values.route)].filter(Boolean).join(" · ")
               : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
                   .filter(Boolean)
                   .join(" · "),
@@ -941,12 +957,12 @@ export function PaperReview({
             key === GIVEN.heading && (
               <Button
                 size="xs"
+                icon={Tag}
                 pressed={head.tagged}
-                aria-label={t("paper.tagOn", { tag: t("paper.tag") })}
                 data-paper-tag=""
                 onClick={() => say({ tagged: !head.tagged })}
               >
-                {t("paper.tag")}
+                {t("paper.tagOn", { tag: t("paper.tag") })}
               </Button>
             ),
         },
