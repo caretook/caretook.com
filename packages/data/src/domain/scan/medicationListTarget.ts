@@ -9,7 +9,7 @@ import type { ScanField, ScanListTarget, ScanRow } from "./target";
 import { foldSearchText } from "../search/search";
 import { isPlainSaid, proposedSchedule } from "./directionsSchedule";
 import { WEEKDAY_WORDS, WEEKDAYS_SHORT } from "./doseDays";
-import { isOtherForm, medicineKey } from "./drugMatch";
+import { isOtherForm, isRelease, medicineForm, medicineKey } from "./drugMatch";
 import { guessMedicationType } from "./guessMedicationType";
 import { isListHeading, medicationRows } from "./medicationListRules";
 import { maybeLabel } from "./medicationTarget";
@@ -99,7 +99,8 @@ const isOf = (medicine: string, { reading: { values } }: Listed, genericOf: Gene
 /**
  * Whether two rows of one medicine are plainly one print said again. What counts as the same is listed, and all else
  * is another dose: a label would fill one of the two as if sure and lose the other, where a list asks about both.
- * - No two salts or releases; a brand is its generic, and a name that says no salt may be the one that does.
+ * - One release, said by both or neither, and no two salts: a name that says no salt may be the one that does. A brand
+ *   is its generic.
  * - One strength by its amount, one form, and the same directions or one cut short (`saysAgain`); or one row says none.
  * - A name not all read may be another product: what its row says, the other must say too.
  */
@@ -113,12 +114,36 @@ const isSaidAgain = (
     if (one && other) return same(one, other);
     return !(one && !a.name) && !(other && !b.name);
   };
+  const releaseOf = ({ name, nameRead }: typeof a) =>
+    medicineForm(name ?? nameRead ?? "", genericOf)
+      .split(" ")
+      .filter(isRelease)
+      .join(" ");
   return (
+    releaseOf(a) === releaseOf(b) &&
     !isOtherForm(a.name ?? a.nameRead ?? "", b.name ?? b.nameRead ?? "", genericOf) &&
     isSame("strength", (one, other) => amountOf(one) === amountOf(other)) &&
     isSame("form", (one, other) => one === other) &&
     isSame("directions", saysAgain)
   );
+};
+
+/**
+ * Whether the lines that name one medicine name it as one product: no release on one alone ("Oxycodone", "Oxycodone
+ * ER"), and no two brands ("Lantus", "Basaglar"), which the reader may have made one row.
+ */
+const isOneProduct = (lines: readonly { text: string }[], medicine: string, genericOf: GenericOf) => {
+  const named = lines.flatMap(({ text }) => {
+    const said = foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const names = [1, 2, 3].flatMap((count) => said.map((_, at) => said.slice(at, at + count).join(" ")));
+    const name = names.find((one) => genericOf(one) !== null && medicineKey(one, genericOf) === medicine);
+    const releases = said.filter(
+      (word) => isRelease(word) || /^(?:release|liberacion|acting|coated)$/.test(word),
+    );
+    return name === undefined ? [] : [{ name, releases: [...new Set(releases)].sort().join(" ") }];
+  });
+  const brands = named.flatMap(({ name }) => (name === medicine ? [] : [name]));
+  return new Set(named.map(({ releases }) => releases)).size < 2 && new Set(brands).size < 2;
 };
 
 /** A time or a day, which over a row says when it is taken: "AM", "Friday", "9p", "0800". */
@@ -128,9 +153,9 @@ const WHEN = new RegExp(
     "mananas?|mediodia|tardes?|noches?|desayuno|almuerzo|cena|acostarse|dormir)(?![\\p{L}\\d])|^\\W*(?:[01]?\\d|2[0-4])(?::?[0-5]\\d)?\\W*$",
   "gu",
 );
-/** A line about more than the one medicine, or against it: "Throw away both bottles", "Medications to avoid". */
+/** A line about more than the one medicine, or against it: "Throw away both bottles", "Medications to avoid", "Allergies". */
 const OF_MORE =
-  /(?<!\p{L})(?:medications|medicines|meds|drugs|prescriptions|bottles|pills|both|avoid|old|expired|throw|toss|return\p{L}*|medicamentos|medicinas|recetas|frascos|amb[oa]s|evitar|tirar|vencid[oa]s?)(?!\p{L})/u;
+  /(?<!\p{L})(?:medications|medicines|meds|drugs|prescriptions|bottles|pills|both|avoid|allerg\p{L}*|alergi\p{L}*|old|expired|throw|toss|return\p{L}*|medicamentos|medicinas|recetas|frascos|amb[oa]s|evitar|tirar|vencid[oa]s?)(?!\p{L})/u;
 
 /** What `weighList` weighs the rows against: the page's lines, and what its label would be read as. */
 export type ListPage = Pick<ScanText, "lines"> & {
@@ -159,7 +184,11 @@ const isKept = (read: readonly Listed[], { lines, label }: ListPage) => {
     return false;
   const whys = read.flatMap(({ why }) => why ?? []);
   if (whys.some(({ kind, changes }) => kind === "state" || changes?.length)) return false;
-  const isUntold = whys.some((why) => why.lines.length) || read.some(({ reading }) => !reading.values.name);
+  // A heading the reader took for itself ("Allergies") is in no row and no `why`: every line is to be some row's.
+  const isUntold =
+    whys.some((why) => why.lines.length) ||
+    read.some(({ reading }) => !reading.values.name) ||
+    lines.some(({ text }) => !read.some(({ source }) => source.includes(text.trim())));
   // A label prints much no row takes (a shop, a patient); on any other page such a line may be a warning.
   return (
     !isUntold ||
@@ -196,7 +225,13 @@ export const weighList = (rows: readonly Listed[], page: ListPage) => {
         (row.reading.values.name || row.reading.values.strength || row.reading.values.directions),
     );
     const isStopped = read.some(({ doubt }) => doubt === "stopped");
-    return isOnePrint && !others && !isStopped && isKept(read, page) ? 0 : proven;
+    return isOnePrint &&
+      !others &&
+      !isStopped &&
+      isOneProduct(page.lines, medicine!, genericOf) &&
+      isKept(read, page)
+      ? 0
+      : proven;
   }
   if (!isOnePrint) return 2;
   // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add

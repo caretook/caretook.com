@@ -1006,6 +1006,13 @@ describe("which reader a text is for", () => {
     `My medicines | ${TWICE}`,
     // Another salt, form, strength, time, amount, day, course or condition.
     "Metoprolol succinate ER 25 mg tablet | Take 1 tablet daily | Metoprolol tartrate 25 mg tablet | Take 1 tablet twice daily",
+    // A release that one side alone says, and two brands of one generic.
+    "Oxycodone 10 mg tablet | Oxycodone ER 10 mg tablet",
+    "Oxycodone ER 10 mg tablet | Take 1 tablet every 12 hours | Oxycodone 10 mg tablet",
+    "Metformin 500 mg tablet | Metformin 500 mg ER tablet",
+    "Metformin 500 mg tablet | Metformin ER tablet",
+    "Wellbutrin 150 mg tablet | Wellbutrin XL 150 mg tablet",
+    "Lantus 100 units/mL | Basaglar 100 units/mL",
     "Hydroxyzine 25 mg tablet | Hydroxyzine 25 mg capsule",
     "Lisinopril 10 mg every morning | Lisinopril 20 mg at bedtime",
     "Lisinopril 10 mg - 1 tablet at 8 am | Lisinopril 10 mg - 1 tablet at 10 am",
@@ -1031,6 +1038,8 @@ describe("which reader a text is for", () => {
     `Medications to avoid | ${TWICE}`,
     `${TWICE} | Throw away both bottles`,
     `Not for her | ${TWICE}`,
+    `Allergies | ${TWICE}`,
+    `Rx 1234567 | Qty: 60 | Refills: 2 | Allergies: sulfa | ${TWICE}`,
     `Rx 1234567 | Qty: 60 | Refills: 2 | ${TWICE} | Throw away both bottles`,
   ])("is a list where the page may say more than one dose: %s", (page) => {
     for (const by of [target, asking]) expect(listed(page, by)).toBeGreaterThanOrEqual(2);
