@@ -113,6 +113,7 @@ export const jot = defineNamespace("jot", {
       note: "Make it a note",
       event: "Make it an event",
       todo: "Make it a todo",
+      labResults: "Make it lab results",
       medication: "Make it a new medication",
       provider: "Make it a new contact",
     },

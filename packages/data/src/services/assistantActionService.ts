@@ -24,7 +24,6 @@ import { z } from "zod";
 import { withTransaction } from "../db";
 import {
   actionDocument,
-  addLabResultsActionZSchema,
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
@@ -176,10 +175,9 @@ const isConditionPlan = (plan: TodoPlan | EditPlan | ConditionPlan): plan is Con
   "type" in plan &&
   (plan.type === "addCondition" || plan.type === "updateCondition" || plan.type === "resolveCondition");
 
-/** What `run` carries out: quick entry's actions, and the lab results, edits and conditions only the server makes. */
+/** What `run` carries out: quick entry's actions, and the edits and conditions only the server makes. */
 const runnableActionZSchema = z.discriminatedUnion("type", [
   ...assistantActionZSchema.options,
-  addLabResultsActionZSchema,
   ...entryEditActionZSchema.options,
   ...conditionActionZSchema.options,
 ]);

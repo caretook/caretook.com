@@ -4,6 +4,7 @@ import type { VitalReading } from "../../src/db/schema/timeline/vitals";
 import type { Entry, JotList, Phrase, Sorted, When } from "./phrases";
 
 import { assistantActionZSchema } from "../../src/db/schema/assistant/assistantActions";
+import { labResultLine } from "../../src/db/schema/timeline/labValueText";
 import { similarSymptoms } from "../../src/db/schema/timeline/symptomCatalog";
 import { toDisplay, VITALS } from "../../src/db/schema/timeline/vitals";
 import { FUTURE_DATE_MESSAGE, localDate } from "../../src/domain/core/entryTiming";
@@ -95,6 +96,12 @@ const entryOf = (action: AssistantAction): Entry => {
       return {
         kind: "vital",
         readings: Object.fromEntries(action.readings.map((r) => [r.type, vitalText(r)])),
+      };
+    case "addLabResults":
+      return {
+        kind: "labs",
+        results: (action.results ?? []).map((result) => labResultLine(result)),
+        day: localDate(action.occurredAt, CAST.timeZone),
       };
     case "givePass":
       return {
@@ -347,6 +354,7 @@ const FIELDS: Record<Entry["kind"], Record<string, Compare>> = {
   note: { text: compareText },
   vital: { readings: same(sameReadings) },
   medTime: { which: exact, time },
+  labs: { results: same((a: string[], b: string[]) => a.join("\n") === b.join("\n")), day: exact },
 };
 
 // ---------------------------------------------------------------------------

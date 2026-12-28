@@ -114,7 +114,10 @@ describe("the words", () => {
   const only = (id: string) => QUICK_ENTRY_WORDS.find((group) => group.id === id)?.words;
 
   test.each([
-    ["prefix", Object.entries(PREFIXES).map(([p, kind]) => [kind, /^[a-z]$/.test(p) ? `${p}:` : p] as const)],
+    [
+      "prefix",
+      Object.entries(PREFIXES).map(([p, kind]) => [kind, /^(?:[a-z]|labs?)$/.test(p) ? `${p}:` : p] as const),
+    ],
     ["vital", VITAL_WORDS.map(([words, type]) => [type, words.join(" ")] as const)],
     [
       "unit",

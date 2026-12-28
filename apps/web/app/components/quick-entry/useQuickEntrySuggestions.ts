@@ -4,7 +4,7 @@ import type { QuickEntryReads } from "./useQuickEntryReads";
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_UNITS, parseQuickEntry } from "@caretook/data/schema";
 import { useGroup } from "~/lib/app-shell/group";
-import { completeName } from "~/lib/assistant/quickEntryCompletion";
+import { completeLabTest, completeName, inLabLine } from "~/lib/assistant/quickEntryCompletion";
 import { reduceRecentLines, useRecentLines } from "~/lib/assistant/recentLines";
 
 const NO_LINES: string[] = [];
@@ -34,7 +34,7 @@ function usePainted() {
 /**
  * Quick entry's suggestions for what's typed so far, all from this device
  * (so they work offline): the medication, pass and provider names the last word
- * starts, what the group usually logs around now (`usualAtHour`, in the
+ * starts (after `labs:`, the lab tests), what the group usually logs around now (`usualAtHour`, in the
  * recipient's zone), and your own recent lines in this group. The recent
  * lines are read once the box has painted: each is parsed again against the
  * group's names, the most a first open paid for before its field showed.
@@ -51,7 +51,7 @@ export function useQuickEntrySuggestions({
 }) {
   const group = useGroup();
   const timeZone = group.recipient?.timeZone ?? deviceZone();
-  const { medications, providers, passes, usual } = reads;
+  const { medications, providers, passes, usual, labTests } = reads;
 
   const painted = usePainted();
   const lines = useRecentLines(group.userId, groupId);
@@ -81,7 +81,10 @@ export function useQuickEntrySuggestions({
     ],
     [medications, passes, providers],
   );
-  const completions = useMemo(() => completeName(text, names), [text, names]);
+  const completions = useMemo(
+    () => (inLabLine(text) ? completeLabTest(text, labTests) : completeName(text, names)),
+    [text, names, labTests],
+  );
 
   return { usual, recent, completions };
 }

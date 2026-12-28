@@ -4,7 +4,7 @@
   "voice": "typed",
   "version": 1,
   "date": "2026-12-14",
-  "prompt": "Not from a writer: the misreadings reported in B-1188 and B-1189, and the lines they call already right.",
+  "prompt": "Not from a writer: the misreadings reported in B-1188 and B-1189, and the lines they call already right. With them, a few lab lines.",
   "phrases": [
     {
       "id": "known-to-do-comma",
@@ -458,6 +458,49 @@
           "kind": "symptom",
           "name": "Too sleepy",
           "time": "now"
+        }
+      ]
+    },
+    {
+      "id": "known-labs-two",
+      "line": "labs: sodium 131, potassium 4.1",
+      "expected": [
+        {
+          "kind": "labs",
+          "results": ["sodium 131", "potassium 4.1"],
+          "day": "2026-11-19"
+        }
+      ]
+    },
+    {
+      "id": "known-labs-yesterday",
+      "line": "labs: sodium 131, potassium 4.1 yesterday",
+      "expected": [
+        {
+          "kind": "labs",
+          "results": ["sodium 131", "potassium 4.1"],
+          "day": "2026-11-18"
+        }
+      ]
+    },
+    {
+      "id": "known-labs-names",
+      "line": "lab: vitamin B12 450; CA 125 30 and nitrite negative",
+      "expected": [
+        {
+          "kind": "labs",
+          "results": ["vitamin B12 450", "CA 125 30", "nitrite negative"],
+          "day": "2026-11-19"
+        }
+      ]
+    },
+    {
+      "id": "known-labs-half",
+      "line": "labs: sodium 131, potassium",
+      "expected": [
+        {
+          "kind": "note",
+          "text": "sodium 131, potassium"
         }
       ]
     }

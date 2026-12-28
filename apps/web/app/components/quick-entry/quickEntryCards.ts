@@ -515,7 +515,7 @@ export const cardsAnnouncement = (
  * the Dose sheet on that medication (a pass's Given all to the Dose sheet on
  * the pass), each filled in through history state
  * (and coming back to the timeline on close). A todo opens the add-todo
- * sheet, filled in the same way (closing comes back). Notes and events
+ * sheet, filled in the same way (closing comes back). Notes, events and lab results
  * have no sheet: their page is where they're written, so Edit saves the
  * card and opens it.
  */
@@ -582,14 +582,15 @@ export const editTarget = (
       };
     case "addNote":
     case "addEvent":
+    case "addLabResults":
       return "saveAndOpen";
   }
 };
 
 /**
  * The entry to open after a line saved: its id when the whole line wrote
- * exactly one thing and it's a note or an event (their pages hold the live
- * document); nothing otherwise (several entries, a vital, a dose, a todo).
+ * exactly one thing and it's a note, an event or lab results (their pages hold the live
+ * document, and the results' form); nothing otherwise (several entries, a vital, a dose, a todo).
  * `saved` is each action's type with the ids it wrote, in order. Pure.
  */
 export const openAfterSave = (
@@ -598,12 +599,14 @@ export const openAfterSave = (
   const written = saved.filter((s) => s.ids.length > 0);
   const only = written.length === 1 ? written[0]! : null;
   if (!only || only.ids.length !== 1) return null;
-  return only.type === "addNote" || only.type === "addEvent" ? only.ids[0]! : null;
+  return only.type === "addNote" || only.type === "addEvent" || only.type === "addLabResults"
+    ? only.ids[0]!
+    : null;
 };
 
 /**
  * Whether Save will open an entry's page: the line has a provider event that
- * opens as the draft, or writes one note or event and nothing else. Known
+ * opens as the draft, or writes one note, event or lab results and nothing else. Known
  * before the write, so the landing can begin in the tap. Not a new
  * medication or provider (its Add sheet isn't an entry's page). Pure.
  */

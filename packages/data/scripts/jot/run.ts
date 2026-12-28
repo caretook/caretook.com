@@ -65,6 +65,7 @@ const JOT_PATHS = [
   "packages/data/src/domain/appointments/repeatRule.ts",
   "packages/data/src/domain/assistant",
   "packages/data/src/domain/core",
+  "packages/data/src/domain/labs",
   "packages/data/src/domain/search",
   "packages/data/src/domain/todos/todoRules.ts",
   "packages/data/src/i18n/en/labels/assistant.ts",

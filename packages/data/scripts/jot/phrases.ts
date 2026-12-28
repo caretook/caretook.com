@@ -180,6 +180,12 @@ export const entryZSchema = z.discriminatedUnion("kind", [
     /** By type, in the cast's units: `{ "bloodPressure": "130/85", "heartRate": "72" }`. */
     readings: z.partialRecord(z.enum(VITAL_TYPES), z.string()),
   }),
+  z.strictObject({
+    kind: z.literal("labs"),
+    /** Each result as its entry shows it: "sodium 131 mmol/L, Low". */
+    results: z.array(text).min(1),
+    day,
+  }),
   z.strictObject({ kind: z.literal("medTime"), which: namesOf(CAST.passes), time: whenZSchema }),
 ]);
 export type Entry = z.infer<typeof entryZSchema>;
