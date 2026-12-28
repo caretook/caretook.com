@@ -363,8 +363,17 @@ export type ReviewQuestion = {
   picks: readonly { label: string; value: string; way: string }[];
 };
 
-/** The rows under one heading whose own value is in doubt, as the page was read: `asked` where it is a question. */
-type Doubted = { key: string; asked: boolean; together?: string; ids: readonly number[] };
+/**
+ * The rows under one heading whose own value is in doubt, as the page was read: `asked` where it is a question.
+ * `here`: those of a day asked over the page that the group has under it, which stay folded while it has them.
+ */
+type Doubted = {
+  key: string;
+  asked: boolean;
+  together?: string;
+  ids: readonly number[];
+  here: readonly number[];
+};
 
 /**
  * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
@@ -737,22 +746,21 @@ export function ScanReview<Key extends string>({
   /**
    * The headings in doubt, each with its rows, by the page as it was read and in its order: a date that reads
    * two ways (asked), or one that may be another report's. Fixed as the review opens: an answered heading
-   * stays where it is. Rows the group has already are folded away as any.
+   * stays where it is. Rows the group has already are folded away as any, but another day said is theirs too.
    */
   const [dated] = useState(() => {
-    const all = new Map<string, { key: string; asked: boolean; together?: string; ids: number[] }>();
+    const all = new Map<string, Doubted & { ids: number[]; here: number[] }>();
     if (!by || !groups) return [] as Doubted[];
     found.forEach(({ reading }, id) => {
       if (!reading.unsure.includes(by)) return;
       const ask = groups.ask?.(reading.values);
-      // A row the group has already is folded away as any, but never one under a question: what it is here
-      // by may be the answer, so it stands with its heading and is weighed again with each answer.
-      if (!ask && !!words.hereMore && !!opened[id]?.here) return;
       // With no value and no question, the page's one day is asked over all of them (`day`).
       if (!ask && !reading.values[by]) return;
       const key = ask ? `?${ask.key}` : groups.of(reading.values);
-      const group = all.get(key) ?? { key, asked: !!ask, together: ask?.together, ids: [] };
-      group.ids.push(id);
+      const group = all.get(key) ?? { key, asked: !!ask, together: ask?.together, ids: [], here: [] };
+      // A row the group has already is folded away as any, but never one under a question: what it is here
+      // by may be the answer, so it stands with its heading and is weighed again with each answer.
+      (!ask && !!words.hereMore && !!opened[id]?.here ? group.here : group.ids).push(id);
       all.set(key, group);
     });
     // Past results alone ask nothing: their day stands on them.
@@ -766,7 +774,11 @@ export function ScanReview<Key extends string>({
   /** A day answered already, asked again by a tap on it; and one another day is being picked for. */
   const [againDay, setAgainDay] = useState<string | null>(null);
   const [otherDay, setOtherDay] = useState<string | null>(null);
-  const groupOf = (id: number) => dated.find((group) => group.ids.includes(id));
+  const under = (group: Doubted) => [...group.ids, ...group.here];
+  const groupOf = (id: number) => dated.find((group) => under(group).includes(id));
+  /** "Another day" was tapped and no whole day is typed: the rows it is for wait for one, and Add with them. */
+  const dayBlank = (now: readonly ReviewRow<Key>[]) =>
+    !!by && now.some((row) => row.unsure.includes(by) && !!otherDay && groupOf(row.id)?.key === otherDay);
   /**
    * The questions answered by another's answer, not by hand: only these, and one nobody answered yet, take a
    * later answer's way. One answered by hand, in this look or an earlier one, is never written over.
@@ -837,7 +849,7 @@ export function ScanReview<Key extends string>({
   const dayOpen = (row: ReviewRow<Key>) =>
     sectioned &&
     dayKeys.some((key) => row.unsure.includes(key)) &&
-    ((!picked && dayRows.has(row.id)) || confirmed.some(({ ids }) => ids.includes(row.id)));
+    ((!picked && dayRows.has(row.id)) || confirmed.some((group) => under(group).includes(row.id)));
   /** One with nothing else against it: it shows its tick, which the day's answer gives it. */
   const ticksWithDay = (row: ReviewRow<Key>) =>
     dayOpen(row) && !row.ticked && !row.unticked && dayKeys.some((key) => clearBut(row, key, rules));
@@ -846,7 +858,7 @@ export function ScanReview<Key extends string>({
     now.filter((row) => ticksWithDay(row) || (row.ticked && dayOpen(row)));
   /** The day is said in its question alone: no look at a row settles it. */
   const rulesOf = (id: number): ReviewRules<Key> =>
-    confirmed.some(({ ids }) => ids.includes(id))
+    confirmed.some((group) => under(group).includes(id))
       ? { ...rules, holds: (key, values) => key === by || !!rules.holds?.(key, values) }
       : rules;
   /** Add waits for the page's day: a ticked row needs it, or nothing is ticked before it is picked. */
@@ -878,9 +890,10 @@ export function ScanReview<Key extends string>({
     looksUpdate(row);
   /** A heading whose rows wait only for it; a day asked over the page, while a row still waits for it. */
   const headAsks = (group: Doubted) =>
+    (group.key === otherDay && dayBlank(rows)) ||
     rows.some(
       (row) =>
-        group.ids.includes(row.id) &&
+        under(group).includes(row.id) &&
         (group.asked
           ? asksLook(row, rules) && headed(row)
           : !!by && row.unsure.includes(by) && (row.ticked || asksLook(row, rules))),
@@ -893,12 +906,15 @@ export function ScanReview<Key extends string>({
     () =>
       new Set(sectioned ? opened.filter((row) => rowQuestions?.seen?.(row, opened)).map(({ id }) => id) : []),
   );
+  /** One the group had under a day since said wrong, and has no more: it stands under that day's question. */
+  const cameBack = (row: ReviewRow<Key>) =>
+    !row.here && open?.id !== row.id && !!groupOf(row.id)?.here.includes(row.id);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   // Where the kind says what a row would change, only one with nothing new folds.
   const folds = (row: ReviewRow<Key>) =>
     !!words.hereMore &&
     !!opened[row.id]?.here &&
-    !groupOf(row.id) &&
+    (!groupOf(row.id) || (!!groupOf(row.id)?.here.includes(row.id) && !cameBack(row))) &&
     !inSight.has(row.id) &&
     (!words.update || stood.get(row.id) === 0);
   /** The rows that opened as updates of what the group has: a part of their own, under those that ask. */
@@ -1018,6 +1034,7 @@ export function ScanReview<Key extends string>({
             (row) =>
               !folds(row) &&
               !groupOf(row.id)?.asked &&
+              !groupOf(row.id)?.here.includes(row.id) &&
               !isMissed(row) &&
               !stood.get(row.id) &&
               !checks.includes(row.id),
@@ -1127,13 +1144,13 @@ export function ScanReview<Key extends string>({
   const sayDay = (group: Doubted, value: string) => {
     if (!by) return;
     flushSync(close);
-    setRows((now) => settleAll(now, new Set(group.ids), by, value, rules));
+    setRows((now) => settleAll(now, new Set(under(group)), by, value, rules));
   };
   /** The day said for its rows is turned down or erased: they wait for one as they opened, and none is saved before. */
   const unsayDay = (group: Doubted) => {
     if (!by) return;
     flushSync(close);
-    setRows((now) => takeBackAll(now, new Set(group.ids), by, rules, group.key));
+    setRows((now) => takeBackAll(now, new Set(under(group)), by, rules, group.key));
   };
   /** Whether a row's tick only adds: "Tick all" takes no other. */
   const adds = (row: ReviewRow<Key>) => actOf(row, rows) === null;
@@ -1552,7 +1569,7 @@ export function ScanReview<Key extends string>({
       );
       return at?.scrollIntoView({ block: "nearest" });
     }
-    if (forDay(latest.current).length) return toDay();
+    if (forDay(latest.current).length || dayBlank(latest.current)) return toDay();
     // An update is written only as the person saw it and then ticked it: where what the box held (or anything
     // since the tick) makes it say something else, its tick is off, the row says its lines anew, and nothing
     // is saved until Save is pressed again.
@@ -1981,9 +1998,9 @@ export function ScanReview<Key extends string>({
     );
   };
   /** Said before Save: how many rows nobody answered it leaves out. */
-  const waiting = forDay(rows).length;
+  const waiting = forDay(rows).length > 0 || dayBlank(rows);
   /** While a row waits for the day, or nothing is to add yet: the primary goes on to what is left to check. */
-  const leads = sectioned && toLook > 0 && (waiting > 0 || (!chosen.length && !saveNone));
+  const leads = sectioned && toLook > 0 && (waiting || (!chosen.length && !saveNone));
   /** Nothing to add and nothing to ask: the primary closes the check, unless the page itself is there to save. */
   const ends = sectioned && !toLook && !chosen.length && !waiting && !saveNone;
   const leftOut = chosen.length || saveNone ? unsettled(rows) : 0;
@@ -2066,6 +2083,7 @@ export function ScanReview<Key extends string>({
       {confirmed.map((group) => {
         const own = byId(group.ids).filter((row) => row.doubt !== "past" && !isMissed(row));
         const now = own[0]?.values[by!] ?? group.key;
+        const back = byId(group.here).filter(cameBack);
         const waiting = headAsks(group);
         const asks = groups.confirm!(
           group.key,
@@ -2118,6 +2136,11 @@ export function ScanReview<Key extends string>({
                   />
                 </InlineCalendars>
               </div>
+            )}
+            {back.length > 0 && (
+              <ul className="divide-base-300 divide-y" data-scan-came-back="">
+                {back.map((row) => item(row, null, true))}
+              </ul>
             )}
           </div>
         );

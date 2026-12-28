@@ -8,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { blankPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
@@ -243,7 +244,6 @@ const ENTRY_DAY = "2026-03-05";
 test.each([
   ["a new entry, one date", false, false],
   ["a new entry, two dates", false, true],
-  ["a stored entry, one date", true, false],
   // It holds Glucose on its own day: the page's, of another day, is no such row while two dates stand.
   ["a stored entry, two dates", true, true],
 ])("after Another day left empty no lab row is saved or dropped: %s", async (_, stored, two) => {
@@ -282,6 +282,80 @@ test.each([
   await expect.poll(primary).toBe(`Add ${rows.length} results`);
   await press("[data-scan-save]");
   await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(rows.length);
+});
+
+/** A lab check on an entry of `ENTRY_DAY`: a stored one that holds `has`, else a new one; `onDays`: the group's. */
+const openLabs = async (
+  found: ScanRow<LabKey>[],
+  has: string[],
+  onDays: Parameters<typeof labsOnDays>[0] = [],
+) => {
+  const save = vi.fn<ComponentProps<typeof LabReportReview>["save"]>().mockResolvedValue({ ok: true });
+  await render(
+    <LabReportReview
+      listed={{ found, onDays: labsOnDays(onDays) }}
+      into={{ isNew: !has.length, results: has.map((name) => ({ name, value: 80 })), day: ENTRY_DAY }}
+      today={ENTRY_DAY}
+      save={save}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  return save;
+};
+
+test("a stored entry and one date on the page, doubted on some rows: no day is asked and all go on the entry", async () => {
+  const save = await openLabs([result("Calcium", DAY, true), result("Glucose", DAY)], ["Albumin"]);
+  await expect.poll(primary).toBe("Add 2 results");
+  expect(asks()).toEqual([]);
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+});
+
+test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {
+  const save = await openLabs(
+    [result("Glucose", DAY), result("Calcium", DAY)],
+    [],
+    [{ name: "Glucose", day: DAY }],
+  );
+  const back = () => document.querySelector("[data-scan-came-back]")?.textContent ?? "";
+  const folded = () => document.querySelector("[data-scan-here]")?.textContent ?? "";
+  await expect.poll(folded).toContain("Glucose");
+  expect(primary()).toBe("1 to check");
+  await press("[data-scan-answer=other]");
+  // No day said yet: it stays where it was.
+  await expect.poll(folded).toContain("Glucose");
+  expect(back()).toBe("");
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(back).toContain("Glucose");
+  expect(folded()).toBe("");
+  expect(primary()).toBe("Add 2 results");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press(`[data-scan-answer='${DAY}']`);
+  await expect.poll(folded).toContain("Glucose");
+  expect(back()).toBe("");
+  expect(primary()).toBe("Add 1 result");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(1);
+});
+
+test("while an opened Another day is blank Add waits, though the entry holds its row by the days as they stand", async () => {
+  const other = "2026-02-01";
+  const save = await openLabs([result("Glucose", DAY), result("Calcium", other)], ["Glucose"]);
+  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer='${DAY}']`);
+  await press(`[data-scan-ask='day-${other}'] [data-scan-answer=other]`);
+  // The page now has one date, so its Glucose is the one the entry holds.
+  await typeDay(`scan-day-${other}`, DAY);
+  await expect.poll(primary).toBe("Add 1 result");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer=other]`);
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe("Add 2 results");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(2);
 });
 
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {

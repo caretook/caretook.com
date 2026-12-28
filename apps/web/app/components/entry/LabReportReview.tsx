@@ -198,7 +198,10 @@ export function LabReportReview({
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
   // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
-  const shown = onEntry ? labDaySaid(found, entryDay) : found;
+  // Where the page's one date was read whole, only its doubt goes: the save puts its rows on the entry whatever
+  // the answer, so asking would be a step for nothing. The day stays as read, one date for sure rows and others.
+  const oneDate = !fresh && days.length === 1 && !asked.size && !undated;
+  const shown = onEntry ? labDaySaid(found, entryDay) : oneDate ? labDaySaid(found) : found;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
