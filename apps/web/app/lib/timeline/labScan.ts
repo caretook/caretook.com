@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { daysOf, labTarget, weighLabs } from "@caretook/data/domain";
+import { daysOf, labTarget, urineLabName, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -211,11 +211,23 @@ export const labEdited = (
 };
 
 /**
- * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
- * comma may part thousands) is unsure in that value, shown as printed for the person to retype.
+ * A row under a urine heading by its urine test's own name, where the page prints it bare ("Glucose" as "Glucose,
+ * Urine"): saved as printed it would mix with the blood test's values. The person sees it before the save, over the
+ * line as printed.
+ */
+const urineNamed = (row: ScanRow<LabKey>): ScanRow<LabKey> => {
+  const { values } = row.reading;
+  const name = values.specimen === "urine" && values.name ? urineLabName(values.name) : undefined;
+  return name ? { ...row, reading: { ...row.reading, values: { ...values, name } } } : row;
+};
+
+/**
+ * The scanned rows as the review takes them: a urine test under its own name (`urineNamed`), and one whose number
+ * the by-hand form would refuse ("1,200", where the comma may part thousands) unsure in that value, shown as
+ * printed for the person to retype.
  */
 export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): ScanRow<LabKey>[] =>
-  (rows as readonly ScanRow<LabKey>[]).map((row) => {
+  (rows as readonly ScanRow<LabKey>[]).map(urineNamed).map((row) => {
     const refused = unreadNumbers(row.reading.values, marks);
     if (!refused.length) return row;
     const unsure = [...new Set([...row.reading.unsure, ...refused])];

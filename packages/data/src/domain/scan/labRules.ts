@@ -3,6 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
+import { isListedLabName, nearLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
@@ -37,6 +38,9 @@ import { escaped } from "./scanText";
  * day, a line break, then its words as printed ("2026-04-11\nVisit date: 04/11/2026"): the review offers the
  * day, one tap, and quotes the words. "none" where the page prints several such dates or one nobody can read:
  * nothing is offered, another page's day neither. No field of a result.
+ *
+ * `specimen`: "urine" on a row whose nearest heading over it on its page says urine, else absent: a bare name
+ * there ("Glucose") is the urine test's. The name stays as printed. No field of a result.
  */
 export type LabKey =
   | "name"
@@ -50,6 +54,7 @@ export type LabKey =
   | "dayAsked"
   | "dayApart"
   | "dayOffer"
+  | "specimen"
   | "resultIs"
   | "lowIs"
   | "highIs";
@@ -1122,33 +1127,20 @@ type TableRead = {
   past?: true;
 };
 
-/** A test's name in one word, as a reader may split it ("Hemo globin"): only these are joined again. */
+/** A test's name in one word: two of them side by side are two tests ("Sodium Glucose"). */
 const KNOWN_TEST =
   /^(?:hemoglobin|hematocrit|platelets?|neutrophils|lymphocytes|monocytes|eosinophils|basophils|sodium|potassium|chloride|bicarbonate|creatinine|glucose|calcium|magnesium|phosphorus|phosphate|albumin|globulin|bilirubin|cholesterol|triglycerides|ferritin|transferrin|fibrinogen|troponin|thyroxine|testosterone|cortisol|hemoglobina|hematocrito|plaquetas|neutrofilos|linfocitos|monocitos|eosinofilos|basofilos|sodio|potasio|cloro|creatinina|glucosa|calcio|magnesio|fosforo|albumina|globulina|bilirrubina|colesterol|trigliceridos|ferritina)$/;
+
+/**
+ * Whether a name is no known test's but can only be a listed one misread: a letter off ("Potasium"), or its spaces
+ * elsewhere ("Hemo globin A1c").
+ */
+const nearKnown = (name: string) => !isWhollyTest(name) && nearLabName(name) !== undefined;
 
 /**
  * A lab test that has no unit by its nature, by its name: a ratio, an index, pH. Its name shows a lab's table
  * where no unit can.
  */
-const KNOWN_NAMES = KNOWN_TEST.source.slice("^(?:".length, -")$".length).split("|");
-/** One letter off: a letter changed, lost or added. */
-const oneOff = (a: string, b: string) => {
-  if (a === b || Math.abs(a.length - b.length) > 1) return false;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  let i = 0;
-  while (i < short.length && short[i] === long[i]) i++;
-  return short.length === long.length
-    ? short.slice(i + 1) === long.slice(i + 1)
-    : short.slice(i) === long.slice(i + 1);
-};
-/** A one-word name one letter off a known test's and no known test itself ("Potasium"): a letter read wrong. */
-const nearKnown = (name: string) => {
-  const word = foldHead(name);
-  return (
-    /^[a-z]{5,}$/.test(word) && !KNOWN_TEST.test(word) && KNOWN_NAMES.some((known) => oneOff(word, known))
-  );
-};
-
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
 /** A ratio to creatinine has a unit of its own (mg/g), unitless by no nature; urea's (BUN's) to it has none. */
@@ -1286,9 +1278,10 @@ function tableRow(
     }
   }
   const said = (kind: Column) => placed.get(kind) ?? under_(kind);
-  // A name the reader gave in pieces: joined when that is a test's own name, else as read and for a look.
+  // A name the reader gave in pieces: joined when that is a listed test's own name, else as read and for a look.
   const pieces = [...cells].flatMap(([column, texts]) => (column.kind === "name" ? texts : []));
-  const joined = pieces.length > 1 && KNOWN_TEST.test(foldHead(pieces.join(""))) ? pieces.join("") : null;
+  const joined =
+    pieces.length > 1 ? ([pieces.join(" "), pieces.join("")].find(isListedLabName) ?? null) : null;
   const split = pieces.length > 1 && !joined;
   const name = joined ?? said("name");
   const range = rangeOf(said("range") || (under ?? ""));
@@ -1781,12 +1774,13 @@ const NOT_BACK =
 const OF_TWO = /[/(,]|\b(?:ratio|index|corrected|indice|razon|relacion|cociente|corregid[oa])\b/i;
 /**
  * Whether a name may be two tests': two tests' words side by side ("Sodium Glucose"), in cells of their own or
- * more than a space apart ("LDL | Ferritin"), or a test's beside words for a result still to come.
+ * more than a space apart ("LDL | Ferritin"), or a test's beside words for a result still to come. A name that is
+ * wholly one listed test's is one ("LDL Cholesterol").
  */
 const isTwoNames = (name: string, row: PageRow | undefined) => {
   const said = fold(name);
   if (NOT_BACK.test(said) && isKnownTest(said.replace(NOT_BACK, " "))) return true;
-  if (OF_TWO.test(said)) return false;
+  if (OF_TWO.test(said) || isListedLabName(name)) return false;
   const words = foldHead(name).split(" ");
   if (
     words.some(
@@ -5023,6 +5017,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
     }
   }
+  // A row under a heading that says urine is a urine test's, whatever its name leaves out.
+  {
+    const urine = underUrine(rows, (k) => found.some((one) => one.at <= k && k <= one.last));
+    for (const row of found)
+      if (urine.has(row.at))
+        row.reading = { ...row.reading, values: { ...row.reading.values, specimen: "urine" } };
+  }
   // A date left out of a row's line as an earlier result's is this reader's say: the table's rows are for a look.
   for (const row of found)
     if (row.table && otherDays(row.at, row.table).length !== otherDays(row.at).length)
@@ -5080,6 +5081,53 @@ const OTHER_SECTION =
 /** A heading that results stand under again. */
 const RESULTS_SECTION =
   /\b(?:results?|resultados?|labs?|laboratory|laboratorio|panel|profile|perfil|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|cbc|cmp|bmp)\b/;
+/** A heading that says its results are urine's. */
+const URINE_SECTION = /\b(?:urine|urinary|urinalysis|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
+/** One that says they are blood's: beside urine in one heading ("Blood and urine tests"), it says neither. */
+const BLOOD_SECTION =
+  /\b(?:blood|serum|plasma|sangre|suero|sanguine[oa]|lipids?|lipidos|lipidico|metabolic|metabolico|cbc|cmp|bmp|hematology|hematologia|hemograma?|biometria|differential|diferencial|thyroid|tiroides|tiroideo|coagulation|coagulacion|liver|hepatic[oa]?|iron|vitamins?|vitaminas?|hormones?|hormonas?|cardiac|serology|serologia)\b/;
+/** One that opens a section of its own, of whatever kind. "Test", "Result" and "Comments" open none. */
+const ANY_SECTION =
+  /\b(?:panel|profile|perfil|chemistry|quimica|electrolytes|electrolitos|function|funcion|immunology|inmunologia|endocrinology|endocrinologia|microbiology|microbiologia|toxicology|toxicologia|markers|marcadores)\b/;
+/** The parts of a urinalysis: they end none. */
+const URINE_PART = /\b(?:microscop\w*|macroscop\w*|sediment\w*|dipstick|tira reactiva)\b/;
+/** A line that says something of the rows, and heads none. */
+const REMARK =
+  /^(?:comments?|notes?|footnotes?|comentarios?|notas?|observaciones|interpretation|interpretacion)\b/;
+
+/**
+ * The lines under a heading that says urine, up to the next heading of another section or the page's end. A heading
+ * is a line no row was read from (`isRead`) that names a panel or a section. Any may end the urine's; only one
+ * that is plainly a heading, with no result of its own still to come, may begin it: a blood test named as urine's
+ * is the fault to fear.
+ */
+function underUrine(rows: readonly PageRow[], isRead: (at: number) => boolean): ReadonlySet<number> {
+  const urine = new Set<number>();
+  let [on, page] = [false, NaN];
+  rows.forEach((row, at) => {
+    if (pageOn(row) !== page) [on, page] = [false, pageOn(row)];
+    const text = row.text.trim();
+    const said = foldHead(text);
+    if (isRead(at)) {
+      if (on) urine.add(at);
+    } else if (!explains(row) && !STARRED.test(text) && !REMARK.test(said) && said.split(" ").length <= 8) {
+      const blood = BLOOD_SECTION.test(said);
+      const head = row.cells[0]?.text.trim() ?? "";
+      const begins =
+        URINE_SECTION.test(foldHead(head)) &&
+        !blood &&
+        !/:\s*\S/.test(head) &&
+        !/^\p{Ll}/u.test(head) &&
+        !row.cells.some((cell) => NO_RESULT.test(cell.text.trim())) &&
+        !NOT_BACK.test(fold(text));
+      if (begins) on = true;
+      else if (blood || OTHER_SECTION.test(said) || (ANY_SECTION.test(said) && !URINE_PART.test(said)))
+        on = false;
+    }
+  });
+  return urine;
+}
+
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
   if (row.cells.length !== 1 || !onePage(row, above) || explains(row) || STARRED.test(row.text)) return false;

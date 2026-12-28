@@ -53,6 +53,27 @@ describe("a scanned result's questions", () => {
     expect(got?.answers.map(({ value }) => value)).toEqual(["high", "low", "abnormal", ""]);
   });
 
+  it("offers a missing unit its test's usual ones, and none where it doesn't know the test", () => {
+    const units = (values: Partial<Record<LabKey, string>>) =>
+      asks(values, ["unit"])[0]?.answers.map(({ value }) => value);
+    expect(units({ name: "Potassium", result: "4.1" })).toEqual(["mmol/L", "mEq/L"]);
+    expect(units({ name: "WBC", result: "12" })?.[0]).toBe("x10E3/uL");
+    expect(units({ name: "WBC", result: "12", specimen: "urine" })?.[0]).toBe("/hpf");
+    expect(asks({ name: "Zorbium", result: "4.1" }, ["unit"])[0]).toMatchObject({ answers: [], typed: true });
+    expect(units({ name: "Potassium", result: "4.1", unit: "mmol" })).toEqual(["mmol"]);
+  });
+
+  it("offers a misread name the listed one it can only be, then itself, the urine test's under urine", () => {
+    const names = (name: string, specimen?: string) =>
+      asks({ name, result: "4.1", ...(specimen && { specimen }) }, ["name"])[0]?.answers.map(
+        ({ value }) => value,
+      );
+    expect(names("Potasium")).toEqual(["Potassium", "Potasium"]);
+    expect(names("Hemo globin A1c")).toEqual(["Hemoglobin A1c", "Hemo globin A1c"]);
+    expect(names("Glucase", "urine")).toEqual(["Glucose, Urine", "Glucase"]);
+    expect(names("Zorbium")).toEqual(["Zorbium"]);
+  });
+
   it("shows only the lines that hold the value of an entry of many", () => {
     const source = "Glucose\nfasting, by finger\n5.4 mmol/L\nchecked twice";
     expect(asks({ name: "Glucose", result: "5.4" }, ["result"], source)[0]?.printed).toBe("5.4 mmol/L");

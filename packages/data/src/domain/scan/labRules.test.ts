@@ -39,6 +39,7 @@ const asRead = (lines: readonly ScanLine[]) =>
       dayAsked: ____,
       dayApart: ______,
       dayOffer: _____,
+      specimen: _______,
       ...values
     } = reading.values;
     return { values, doubt: doubt ?? null };
@@ -1406,5 +1407,75 @@ describe("a test's history under its name", () => {
     expect(read("Sodium", "140 mmol/L", "Normal range: 135 - 145 mmol/L", "Collected: 2026-12-01")).toEqual([
       "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | ",
     ]);
+  });
+});
+
+describe("a name against the listed tests", () => {
+  const HEADER = [at(40, 1, "Test"), at(400, 1, "Result"), at(520, 1, "Units"), at(640, 1, "Range")];
+  /** The first row under a lab's header, its name in these cells, and whether that name is in doubt. */
+  const named = (...cells: [number, string][]) => {
+    const [row] = readAsIs({
+      lines: level([
+        ...HEADER,
+        ...cells.map(([left, text]) => at(left, 3, text)),
+        ...[at(400, 3, "4.1"), at(520, 3, "mg/dL"), at(640, 3, "3.5 - 5.1")],
+      ]),
+      barcodes: [],
+    });
+    return [row?.reading.values.name, !!row?.reading.unsure.includes("name")];
+  };
+
+  it("takes a listed name in two cells whole, and one of its parts for no second test", () => {
+    expect(named([40, "Alkaline"], [150, "Phosphatase"])).toEqual(["Alkaline Phosphatase", false]);
+    expect(named([40, "Hemo"], [150, "globin"])).toEqual(["Hemoglobin", false]);
+  });
+
+  it("asks about two tests side by side, a ratio's two with no slash printed among them", () => {
+    expect(named([40, "Sodium Glucose"])).toEqual(["Sodium Glucose", true]);
+    expect(named([40, "BUN"], [150, "Creatinine"])).toEqual(["BUN Creatinine", true]);
+    expect(named([40, "PT"], [150, "INR"])).toEqual(["PT INR", true]);
+  });
+
+  it("asks about a name that is a listed one misread", () => {
+    for (const name of ["Hemo globin A1c", "Hemoglobln A1c", "LDL Cholesteral"])
+      expect(named([40, name])).toEqual([name, true]);
+    expect(named([40, "Hemoglobin A1c"])).toEqual(["Hemoglobin A1c", false]);
+  });
+});
+
+describe("the rows under a urine heading", () => {
+  /** Each row's name, a star after urine's. */
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: level(
+        pages.flatMap((lines, page) =>
+          lines.flatMap((line, i) =>
+            line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
+          ),
+        ),
+      ),
+      barcodes: [],
+    }).map(({ reading: { values } }) => `${values.name}${values.specimen === "urine" ? "*" : ""}`);
+  const HEAD = "Test | Result | Units | Range";
+  const [BLOOD, URINE] = ["Glucose | 92 | mg/dL | 70 - 99", "Glucose | 15 | mg/dL | 0 - 15"];
+
+  it("are urine's, past a header, a comment and a urinalysis's own parts, up to another section", () => {
+    expect(
+      read([
+        ...["Metabolic Panel", HEAD, BLOOD, "Urinalysis, Complete", HEAD, URINE],
+        ...["Comments:", "Protein | 12 | mg/dL | 0 - 20", "Microscopic", "WBC | 2 | /hpf | 0 - 5"],
+        ...["Lipid Panel", HEAD, "Triglycerides | 120 | mg/dL | 0 - 150"],
+      ]),
+    ).toEqual(["Glucose", "Glucose*", "Protein*", "WBC*", "Triglycerides"]);
+  });
+
+  it("are the page's own: the next page starts on none", () => {
+    expect(read(["Urinalysis", HEAD, URINE], [HEAD, BLOOD])).toEqual(["Glucose*", "Glucose"]);
+  });
+
+  it("are told in Spanish, and never by a urine test still to come or a heading of both", () => {
+    expect(read(["Examen general de orina", HEAD, "Glucosa | 15 | mg/dL | 0 - 15"])).toEqual(["Glucosa*"]);
+    expect(read([HEAD, "Urine culture | Pending", BLOOD])).toEqual(["Glucose"]);
+    expect(read(["Blood and Urine Tests", HEAD, BLOOD])).toEqual(["Glucose"]);
   });
 });
