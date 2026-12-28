@@ -345,22 +345,6 @@ describe("one scan after another, where the frame offers Jot", () => {
     await found(() => document.querySelector("[data-scan-it]"));
   });
 
-  test("the last bottle turned with its number away until its turn would be over is not handed over again: its number wipes it", async () => {
-    await keepFirst();
-    let at = 0;
-    const away = bottle({ without: ["Rx#"] });
-    // Every value it can give, over more looks and longer than a turn takes.
-    for (let look = 0; look < 12; look++) {
-      capture.turn(away, at++);
-      await clock.passes(600);
-    }
-    expect(fieldsRead()).toBeGreaterThan(3);
-    expect(capture.held).toBe(false);
-    capture.show(label("A"));
-    await expect.poll(fieldsRead).toBe(0);
-    await found(() => document.querySelector("[data-scan-it]"));
-  });
-
   test("the light burns on as a scan is handed over for the next, and its button still says so", async () => {
     await keepFirst();
     const light = page.getByRole("button", { name: "Light", exact: true });

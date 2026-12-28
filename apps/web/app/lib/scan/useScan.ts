@@ -61,6 +61,8 @@ const CLEAR_MS = 1500;
  * never waits without end on a value that tells (a second bottle of one medicine, its number turned away).
  */
 const OPEN_MS = 2000;
+/** What is in view must read as another record this long before it is one: a misreading passes sooner. */
+const OTHER_MS = 800;
 /** This many of a label's fields read say it is a label. */
 const LABEL_FIELDS = 2;
 /**
@@ -89,6 +91,8 @@ type Last = {
   wordsSince: number | null;
   /** Nothing told in time, so what is in view shows: it is still wiped if it turns out to be the last one. */
   open: boolean;
+  /** Since when the view by itself has read as another record. */
+  otherSince: number | null;
 };
 const alike = (a: string | undefined, b: string | undefined) =>
   a?.trim().toLowerCase() === b?.trim().toLowerCase();
@@ -130,6 +134,23 @@ const turnCue = (
           ? "turn"
           : null;
   return { cued: null, shows, stops: phase !== "turning" && shows !== was, lacks: asks.slice(0, 1) };
+};
+
+/**
+ * The same of what is in view alone, whatever was gathered before it: values read with a mark tell nothing but that
+ * it is the last one, by its very number. `holds`: a value that would differ in another record is the last one's.
+ */
+const inViewAgainst = (
+  fields: readonly { key: string; tells?: true; marks?: true }[],
+  was: Words["values"],
+  { values, unsure, doubt = [] }: Words,
+): "same" | "new" | "holds" | null => {
+  if (against(fields, was, values) === "same") return "same";
+  const clear = Object.fromEntries(
+    Object.entries(values).filter(([key]) => !unsure.includes(key) && !doubt.includes(key)),
+  );
+  if (against(fields, was, clear) === "new") return "new";
+  return fields.some(({ key, marks }) => marks && clear[key] && alike(clear[key], was[key])) ? "holds" : null;
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -344,11 +365,17 @@ export function useScan<Kind extends string>({
         // emptied view is said once and never again.
         const at = performance.now();
         const few = scanWords(seen).length < FEW_WORDS;
+        const emptied = was.clearSince !== null && at - was.clearSince >= CLEAR_MS;
         was.clearSince = few ? (was.clearSince ?? at) : null;
         was.wordsSince = few ? null : (was.wordsSince ?? at);
         // Anything with a barcode the last one didn't have is new.
         if (text.barcodes.length) {
           nextOne();
+          return setLines(text.lines);
+        }
+        // Shown though nothing told whose it was, and then taken away: what comes now takes nothing over from it.
+        if (was.open && emptied && !few) {
+          clean();
           return setLines(text.lines);
         }
       }
@@ -425,8 +452,17 @@ export function useScan<Kind extends string>({
     if (was) {
       const clock = performance.now();
       const verdict = against(followed.target.fields, was.record, next.values);
+      // By the view alone too: what was gathered may be the last one's, and outweigh the next one's for long.
+      const alone = view.current
+        ? inViewAgainst(followed.target.fields, was.record, followed.target.read(view.current))
+        : null;
       // Known for the last one, it is never gone: its number alone in view is few words, and is still it.
-      if (verdict === "same") return sameAgain();
+      if (verdict === "same" || alone === "same") return sameAgain();
+      if (alone === "holds") was.otherSince = null;
+      if (alone === "new") {
+        was.otherSince ??= clock;
+        if (clock - was.otherSince >= OTHER_MS) return nextOne();
+      }
       // Next to nothing in view for a while: the last one has gone, and whatever comes is new.
       if (!was.open && was.clearSince !== null && clock - was.clearSince >= CLEAR_MS) return nextOne();
       if (verdict === "new") return nextOne();
@@ -454,14 +490,7 @@ export function useScan<Kind extends string>({
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    let turning = live.current.turn();
-    const isOver = () => turning?.phase === "decided" && (page || kind?.byHand || !isPage());
-    // Read as the last one is, with nothing yet that tells them apart: most likely it is the last one, its number
-    // turned away. It never stops here to be handed over twice: it reads on until the number shows, or Done.
-    if (last.current && isOver()) {
-      live.current.goOn();
-      turning = live.current.turn();
-    }
+    const turning = live.current.turn();
     const step = turning
       ? turnCue(turning, next, followed.target.turn?.vital ?? [], turnSaid.current)
       : unseen
@@ -475,8 +504,11 @@ export function useScan<Kind extends string>({
       setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
     // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
-    const over = isOver();
+    const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
     if (over && sorts && !kind) setKind({ is: "label", byHand: false });
+    // Read as the last one is, with nothing yet that tells them apart: most likely it is the last one, its number
+    // turned away. It shows, for Done, but never stops here to be handed over twice: the view is watched on.
+    if (over && last.current) return;
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
@@ -545,6 +577,7 @@ export function useScan<Kind extends string>({
           clearSince: null,
           wordsSince: null,
           open: false,
+          otherSince: null,
         }
       : null;
     setStopped(null);
