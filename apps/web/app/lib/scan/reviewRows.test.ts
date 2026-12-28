@@ -346,6 +346,43 @@ describe("one thing said for the whole page", () => {
     expect(ticks(settleAll(back, ids, "strength", "81 mg", RULES))).toEqual([true, true, false]);
   });
 
+  it("taken back to what the page has, its rows are weighed by the whole page, and a tick given by hand stays", () => {
+    // In the group only while the whole page has one strength, as a report's results are its entry's.
+    const rules: ReviewRules<Key> = {
+      ...RULES,
+      isHere: ({ name }, page) =>
+        name === "Metformin" && new Set(page.map(({ values }) => values.strength)).size < 2 ? "here" : false,
+    };
+    const read = (name: string, strength: string, unsure: Key[], doubt?: ScanRow<Key>["doubt"]) => ({
+      reading: { values: { name, strength }, unsure },
+      source: name,
+      ...(doubt && { doubt }),
+      ...(unsure.length && { byField: true as const }),
+    });
+    const opened = reviewRows<Key>(
+      [
+        read("Metformin", "81 mg", ["strength"], "unsure"),
+        read("Losartan", "50 mg", []),
+        read("Warfarin", "81 mg", ["strength"], "past"),
+      ],
+      rules,
+    );
+    expect(opened.map(({ here }) => here)).toEqual([false, false, false]);
+    const ids = new Set([0, 2]);
+    // Said as the other row's: one strength on the page, so the first is here.
+    const said = settleAll(opened, ids, "strength", "50 mg", rules).map((one) =>
+      one.id === 2 ? { ...one, ticked: true } : one,
+    );
+    expect(said[0]?.here).toBe("here");
+    const back = takeBackAll(said, ids, "strength", rules, "81 mg");
+    expect(back.map(({ values, here, ticked, unsure }) => [values.strength, here, ticked, unsure])).toEqual([
+      ["81 mg", false, false, ["strength"]],
+      ["50 mg", false, true, []],
+      ["81 mg", false, true, ["strength"]],
+    ]);
+    expect(ticks(settleAll(back, ids, "strength", "20 mg", rules))).toEqual([true, true, true]);
+  });
+
   it("gives its value to the rows it is said for, ticks those with nothing else against them, and weighs each again: in the group now, a twin now", () => {
     const opened = reviewRows(
       [asked("Metformin"), asked("Aspirin"), asked("Losartan"), asked("Losartan"), asked("Warfarin", false)],

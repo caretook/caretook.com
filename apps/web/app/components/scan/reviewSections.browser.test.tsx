@@ -1,12 +1,14 @@
-import type { ScanRow } from "@caretook/data/domain";
+import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { ComponentProps } from "react";
 import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { typeDay } from "../../../test/dayField";
+import { blankPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
 // The check in its three sections (`ReviewRowQuestions.sections`), with made-up rows that have a day.
@@ -162,6 +164,85 @@ test("another day is taken by every row at once, and the answer can be changed",
     ]);
 });
 
+test("a day turned down or erased is saved for no row: the button goes to the question until a whole day stands", async () => {
+  const save = await open(["Alpha", "Bravo"].map((name) => row(name, ["day"])));
+  await press(`[data-scan-answer='${DAY}']`);
+  await expect.poll(primary).toBe("Add 2 things");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press("[data-scan-answer=other]");
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  await typeDay(`scan-day-${DAY}`, "2026-05-06");
+  await expect.poll(primary).toBe("Add 2 things");
+  // Half a day is no day either.
+  await blankPart(`scan-day-${DAY}`, "year");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  for (const part of ["month", "day"] as const) await blankPart(`scan-day-${DAY}`, part);
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe("Add 2 things");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "2026-05-07"],
+      ["Bravo", "2026-05-07"],
+    ]);
+});
+
+/** A lab result as read, on a day in doubt unless `sure`. */
+const result = (name: string, day: string, sure = false): ScanRow<LabKey> => ({
+  reading: {
+    values: { name, result: "90", unit: "mg/dL", low: "70", high: "99", day },
+    unsure: sure ? [] : ["day"],
+  },
+  source: `${name} 90 mg/dL 70 - 99`,
+  ...(!sure && { doubt: "unsure" as const, byField: true as const }),
+});
+const ENTRY_DAY = "2026-03-05";
+test.each([
+  ["a new entry, one date", false, false],
+  ["a new entry, two dates", false, true],
+  ["a stored entry, one date", true, false],
+  // It holds Glucose on its own day: the page's, of another day, is no such row while two dates stand.
+  ["a stored entry, two dates", true, true],
+])("after Another day left empty no lab row is saved or dropped: %s", async (_, stored, two) => {
+  const save = vi.fn<ComponentProps<typeof LabReportReview>["save"]>().mockResolvedValue({ ok: true });
+  const rows = [
+    result("Glucose", DAY),
+    result("Calcium", DAY),
+    ...(two ? [result("Sodium", ENTRY_DAY, true)] : []),
+  ];
+  await render(
+    <LabReportReview
+      listed={{ found: rows, onDays: new Set() }}
+      into={{
+        isNew: !stored,
+        results: stored ? [{ name: two ? "Glucose" : "Albumin", value: 80 }] : [],
+        day: ENTRY_DAY,
+      }}
+      today={ENTRY_DAY}
+      save={save}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  await press(`[data-scan-answer='${DAY}']`);
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press("[data-scan-answer=other]");
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(ticks()).toEqual(rows.map(() => "ticked"));
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe(`Add ${rows.length} results`);
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(rows.length);
+});
+
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {
   await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["day"], { day: "2026-02-01" })]);
   expect(asks()).toEqual([`day-${DAY}`, "day-2026-02-01"]);
@@ -187,6 +268,11 @@ test("a page that names no day asks it first among what is to check, and the cou
   await typeDay("scan-day", DAY);
   await expect.poll(primary).toBe("Add 5 things");
   expect(links()).toEqual([["ticked", 5]]);
+  // Emptied again, it is asked again.
+  for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
+  await expect.poll(primary).toBe("1 to check");
+  await typeDay("scan-day", DAY);
+  await expect.poll(primary).toBe("Add 5 things");
 });
 
 test("a row ticked off before the day is said stays off, and a look at a row says nothing of its day", async () => {

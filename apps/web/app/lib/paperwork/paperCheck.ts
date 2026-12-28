@@ -266,6 +266,13 @@ const saidOnce = (found: readonly ScanRow<PaperField>[]) => {
 };
 
 /**
+ * Whether adding a home row may make a second copy of one the group has: another form of it, or a medicine the
+ * paper changes that matches none of theirs (typed another way, "Metoprolol 25 mg"). The person says.
+ */
+const mayBeTheirs = (act: PaperAct | undefined, { said }: CheckValues) =>
+  act?.act === "add" && (!!act.beside || said === "change");
+
+/**
  * The paper's rows as the check opens with them. A row that would stop or change a medication of the group's
  * is in doubt by the row (unticked, counted as needing a look, passed over by "Tick all"); one whose name
  * several current medications share waits for the person's pick (`which`).
@@ -298,9 +305,10 @@ export function checkRows(
       );
     }
     if (!("row" in act.onto)) return false;
-    // Unticked by the reading, or below, as another form of a medicine the group takes.
+    // Unticked by the reading, or below, as one the group may have.
     const home = acts[act.onto.row];
-    return home?.act === "add" && !!(found[act.onto.row]!.doubt || home.beside);
+    const { doubt, reading } = found[act.onto.row]!;
+    return home?.act === "add" && (!!doubt || mayBeTheirs(home, reading.values));
   };
   return (
     found
@@ -323,8 +331,7 @@ export function checkRows(
             ...row,
             reading: { ...row.reading, values: { ...row.reading.values, which: act.onto.id } },
           };
-        // Another form of a medicine the group takes: whether it is in its place, the person says.
-        if (act.act === "add" && act.beside) return { ...row, doubt: row.doubt ?? "unsure" };
+        if (mayBeTheirs(act, row.reading.values)) return { ...row, doubt: row.doubt ?? "unsure" };
         if (!actsOnGroup(act)) return row;
         if (act?.act === "pick")
           return {

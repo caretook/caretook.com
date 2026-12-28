@@ -114,6 +114,8 @@ export const scan = defineNamespace("scan", {
     // Last among the kinds: no camera reads it, and a tap goes on to choosing its files.
     paper: "Paperwork",
     change: "Change",
+    // Over the camera where it took a bottle being read for a page: one tap back.
+    isLabel: "It's a label",
   },
   page: {
     keep: "Keep scanning",

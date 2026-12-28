@@ -311,8 +311,8 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    // The scanner's own quick still hangs over a device's lit screen and takes the scan with it (B-4037), so it is
-    // asked only of what is known to be none.
+    // The scanner's own quick still can hang over a device's lit screen and take the scan with it (B-4037), so it
+    // is asked only where nothing says a device may be in view.
     const still = await takeStill(scan.maybeDevice());
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
@@ -787,6 +787,21 @@ function Screen<Kind extends string>({
                 {scan.next && !scan.resting && (
                   <Button variant="ghost" className="bg-base-100" data-scan-it="" onClick={scan.scanIt}>
                     {t("another.scanIt")}
+                  </Button>
+                )}
+                {/* It took a bottle it was reading for a page: one tap goes on with what it had read (B-4486). */}
+                {scan.asksPhoto && note.kind === "read" && !shooting && !picking && (
+                  <Button
+                    variant="ghost"
+                    className="bg-base-100"
+                    data-scan-is-label=""
+                    onClick={() => {
+                      scan.choose("label");
+                      // It goes with the tap: the focus goes where a pick of the kind puts it.
+                      change.current?.focus();
+                    }}
+                  >
+                    {t("kind.isLabel")}
                   </Button>
                 )}
                 <ScanBand

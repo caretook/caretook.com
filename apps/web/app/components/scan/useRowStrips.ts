@@ -25,8 +25,14 @@ export function useRowStrips(
   const [pieces, setPieces] = useState<RowPieces>(() =>
     Object.fromEntries(
       asked.flatMap(({ name, printed, photo }) => {
-        const place = placeOf(pictures?.[photo]?.lines ?? [], printed);
-        return place ? [[name, place]] : [];
+        try {
+          const place = placeOf(pictures?.[photo]?.lines ?? [], printed);
+          return place ? [[name, place]] : [];
+        } catch (error) {
+          // A box it can't work with costs the picture, never the check: the words show.
+          console.warn("A printed line's place wasn't found", error);
+          return [];
+        }
       }),
     ),
   );

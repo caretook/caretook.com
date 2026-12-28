@@ -375,7 +375,10 @@ function Lines({
     }
     if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
     try {
-      keepScan(id, await readStill(still, all));
+      const found = await readStill(still, all);
+      // A barcode nothing here knows, and no words beside it: a note of nothing would be added as if it were one.
+      if (!still.text.lines.length && !found.readings.length) return refuseScan(id, { kind: "noWords" });
+      keepScan(id, found);
     } catch (error) {
       // Its words are never lost to a reader's fault: they stay, as a note.
       console.error("Couldn't sort what was put into Jot", error);

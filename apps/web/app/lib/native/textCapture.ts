@@ -284,7 +284,7 @@ export type Still = { picture: Blob; pixels: number };
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
  * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
- * `own`: what is in view is a device, held close as its guide asks, where the scanner's own still does not come:
+ * `own`: what is in view is or may be a device, held close as its guide asks, where the scanner's own still does not come:
  * the phone takes it with a camera session of its own at once.
  * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
  * comes later is dropped), and the next may come: the live view stays and says so (B-4037).

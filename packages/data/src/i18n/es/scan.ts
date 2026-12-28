@@ -105,6 +105,7 @@ export default {
       // Last among the kinds: no camera reads it, and a tap goes on to choosing its files.
       paper: "Papeles médicos",
       change: "Cambiar",
+      isLabel: "Es una etiqueta",
     },
     page: {
       keep: "Seguir escaneando",
