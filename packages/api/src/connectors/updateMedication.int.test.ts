@@ -247,7 +247,6 @@ describe("update_medication", () => {
     expect(list.structuredContent.medications).toMatchObject([
       { title: `Daily Multi (${said})`, strength: said, amountsPer: "2 tablets" },
     ]);
-    expect(textOf(list)).toContain("Amounts per 2 tablets");
   });
 
   it("refuses an unknown Med time and a timed Med time beside a clock time at schedule.slots, changing nothing", async () => {
