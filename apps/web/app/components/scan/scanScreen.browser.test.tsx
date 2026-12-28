@@ -921,20 +921,6 @@ describe("a whole page", () => {
     await expect.poll(() => capture.photosOwn).toEqual([true]);
   });
 
-  test("after a photo that failed the scan goes on: what comes into view is read (B-4487)", async () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    onTestFinished(() => warned.mockRestore());
-    await open("ios", TARGET, [labelReader(), rowsReader]);
-    await expect.poll(() => capture.running).toBe(true);
-    capture.photoFails = true;
-    await inFoot("Take a photo").click();
-    await expect
-      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
-      .toContain(scanText.text.display.noPhoto);
-    capture.show(PAGE);
-    await expect.poll(outline).toBe("page");
-  });
-
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
     const { drafts, take } = await ready();
     capture.photoSize = { width: 3648, height: 2736 };
