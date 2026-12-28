@@ -9,6 +9,7 @@ import type { LabelContact } from "./labelContacts";
 import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
 import type { ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
+import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
@@ -65,7 +66,7 @@ export type ScannedMedication = {
  * The heading of a facts panel. Only a product sold with no prescription has one, so a turn looks for no prescriber
  * or pharmacy with it in view, and for both on every other box and bottle (the user, 2026-12-28).
  */
-const FACTS_PANEL = /\b(?:drug|supplement)\s+facts\b/i;
+const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. */
 const PACKAGE = /\bdrug\s+facts\b|\bactive\s+ingredients?\b/i;
 const isPackage = ({ lines }: Pick<ScanText, "lines">) => lines.some((line) => PACKAGE.test(line.text));
@@ -278,11 +279,12 @@ export function medicationTarget({
             else values[key] = value;
             if (found) from[key] = [...found.from];
           }
+          const heading = text.lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0];
           const parts = panelParts(text.lines, { matchName, nearName });
           return {
             reading: { ...reading, values },
             from,
-            ...(text.lines.some((line) => FACTS_PANEL.test(line.text)) && { panel: true as const }),
+            ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
             ...(parts.length && { parts }),
           };
         },

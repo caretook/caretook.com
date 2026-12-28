@@ -65,7 +65,11 @@ const turned = (...looks: (readonly TurnPart[])[]) => {
   let state = NOT_TURNED as Parameters<typeof turnStep<"name" | "strength">>[1];
   looks.forEach((parts, i) => {
     const reading = { values: { name: "Riboflavin", strength: "9 mg" }, unsure: [] };
-    state = turnStep(SPEC, state, { at: i * 200, words: 12, look: { reading, panel: true, parts } });
+    state = turnStep(SPEC, state, {
+      at: i * 200,
+      words: 12,
+      look: { reading, panel: parts[0]?.kind ?? "supplement", parts },
+    });
   });
   return { state, reading: turnReading(SPEC, state).reading };
 };
@@ -101,6 +105,11 @@ describe("a box's turn", () => {
     const { doubt } = turned(...Array.from({ length: 9 }, () => [zinc, part("", "")])).reading;
     expect(doubt).toEqual(["name", "strength"]);
     expect(turned(...Array.from({ length: 9 }, () => [zinc])).reading.doubt).toBeUndefined();
+  });
+
+  it("asks about a supplement's name that its panel didn't give, however often it was read", () => {
+    const { reading } = turned(...Array.from({ length: 9 }, () => []));
+    expect(reading).toMatchObject({ values: { name: "Riboflavin", strength: "9 mg" }, doubt: ["name"] });
   });
 
   it("keeps the longest panel to what a medicine's name and strength take, no ingredient cut short", () => {

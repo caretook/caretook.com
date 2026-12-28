@@ -30,7 +30,7 @@ export type TurnLook<Key extends string = string> = {
   /** The printed row(s) each value was read from. */
   from?: Partial<Record<Key, readonly string[]>>;
   /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
-  panel?: true;
+  panel?: TurnPart["kind"];
   /** The ingredients that panel shows. */
   parts?: readonly TurnPart[];
 };
@@ -60,7 +60,7 @@ export type TurnState<Key extends string = string> = {
   /** How many looks there were, and since when, and since which of them, the values that end it are the same. */
   looks: number;
   same: { said: string; at: number; looks: number } | null;
-  panel: boolean;
+  panel: TurnPart["kind"] | null;
   /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
   parts: Readonly<Record<string, CountedPart>>;
   /**
@@ -81,7 +81,7 @@ export const NOT_TURNED: TurnState<never> = {
   begun: null,
   looks: 0,
   same: null,
-  panel: false,
+  panel: null,
   parts: {},
 };
 
@@ -244,6 +244,8 @@ function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, 
   if (!leader) return false;
   const id = idOf(leader.words);
   if (state.past?.stood[key] === id) return true;
+  // A supplement's name from elsewhere on its bottle was wrong on real ones: only its panel's is sure.
+  if (key === name && state.panel === "supplement" && !joinedParts(state.parts)) return false;
   if (!wins(values, spec.vital.includes(key), key === name)) return false;
   // The name sure first may be this one cut short.
   const first = state.first[key];
@@ -317,7 +319,7 @@ export function turnStep<Key extends string>(
   if (was.phase === "decided") return was;
   const state: TurnState<Key> = {
     ...was,
-    panel: was.panel || !!look?.panel,
+    panel: was.panel ?? look?.panel ?? null,
     ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };

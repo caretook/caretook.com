@@ -158,7 +158,7 @@ describe("a bottle's turn", () => {
   it("waits for no prescriber or pharmacy, and says none, once a facts panel was seen", () => {
     const facts = scan();
     const front = look({ ...NAME, pharmacyName: LINKS.pharmacyName });
-    facts.see(front, { ...look(NAME), panel: true });
+    facts.see(front, { ...look(NAME), panel: "drug" });
     facts.see(...Array.from({ length: 5 }, () => look({})));
     expect(facts.now()).toMatchObject({ phase: "decided", why: "held" });
     expect(facts.read().reading).toEqual({
