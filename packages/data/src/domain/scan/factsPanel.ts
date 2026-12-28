@@ -42,7 +42,9 @@ const SUPPLEMENTS = new Map([
 
 /** A percent is of the daily value, never how much. */
 const UNITS = [...STRENGTH_UNITS.split("|").filter((unit) => unit !== "%"), "cfu"].join("|");
-const AMOUNT = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s*(${UNITS})(?![\\p{L}\\p{N}])`, "iu");
+/** Never a part of a number: ".5 mg" is no 5 mg. A row of dots before it, or one after a word, is no decimal point. */
+const NUMBER = String.raw`(?<!\p{N}|\p{N}[.,]|(?<![\p{L}.])[.,])\d+(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+`;
+const AMOUNT = new RegExp(String.raw`(${NUMBER})\s*(${UNITS})(?![\p{L}\p{N}])`, "iu");
 
 /** A liquid's amount is in so much of it, said after the amount ("160 mg/5 mL") or once over them all ("in each 5 mL"). */
 const VOLUME = String.raw`(\d+(?:\.\d+)?)?\s*ml(?![\p{L}\p{N}])`;
@@ -138,7 +140,11 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
     if (found && !parts.has(found)) {
       const volume = perVolume(PER_VOLUME.exec(row.text.slice(amount.index + amount[0].length)) ?? each);
-      parts.set(found, { name: found, amount: `${amount[1]} ${amount[2]!.toLowerCase()}${volume}`, kind });
+      parts.set(found, {
+        name: found,
+        amount: `${amount[1]!.replace(/^\./, "0.")} ${amount[2]!.toLowerCase()}${volume}`,
+        kind,
+      });
     }
   }
   return [...parts.values()];

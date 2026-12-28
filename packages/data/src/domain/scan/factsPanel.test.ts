@@ -45,6 +45,16 @@ describe("a facts panel", () => {
     expect(liquid("(in each tablet)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg"]);
   });
 
+  it("reads an amount whole or not at all, never a part of its number", () => {
+    const amount = (row: string) => said(at("Active ingredient", 10, 10), at(row, 10, 13));
+    expect(amount("Examplol .5 mg")).toEqual(["Examplol: 0.5 mg"]);
+    expect(amount("Examplol 0.5 mg")).toEqual(["Examplol: 0.5 mg"]);
+    expect(amount("Examplol 1,500 mg")).toEqual(["Examplol: 1,500 mg"]);
+    expect(amount("Examplol ,500 mg")).toEqual([]);
+    expect(amount("Examplol....65 mg")).toEqual(["Examplol: 65 mg"]);
+    expect(amount("Examplol.65 mg")).toEqual(["Examplol: 65 mg"]);
+  });
+
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
     const table = [
       at("Supplement Facts", 10, 10),
