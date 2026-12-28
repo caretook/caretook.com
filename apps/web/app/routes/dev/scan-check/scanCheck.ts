@@ -31,7 +31,6 @@ export const checkTarget = (day?: string, turn?: Parameters<typeof medicationTar
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
     nearName: (text) => nearDrug(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => (day ? new Date(`${day}T12:00:00`) : new Date()),
     turn,

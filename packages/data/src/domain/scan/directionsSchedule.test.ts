@@ -603,7 +603,7 @@ describe("the question a near med time asks", () => {
     ["18:00", true],
     ["20:00", undefined],
   ])("stands on a label's dose times, not on its directions: Evening at %s", (time, near) => {
-    const label = medicationTarget({ ...lists, lookUpBarcode: () => null, passes: evening(time) });
+    const label = medicationTarget({ ...lists, passes: evening(time) });
     const draft = label.toDraft({
       values: { name: "Lisinopril", directions: "Take 1 tablet at bedtime" },
       unsure: [],

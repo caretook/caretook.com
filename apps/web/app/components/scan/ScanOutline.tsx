@@ -22,11 +22,9 @@ const SIZES: Record<OutlineSize, string> = {
 };
 
 /**
- * Where to hold what is scanned in the camera's picture: one outline for everything. `small`, a square, so a
- * tall thing and a wide thing both fit: filling it means holding the thing back, where the phone's camera can
- * focus and all of it shows (the user: "our outline should make that clear. The bottle should be pretty
- * small"). On the user's own scans a label's words stood about a third of the picture's width where its fields
- * came out right, and over half of it where none did. `page`: nearly the whole picture, for a list or a report,
+ * Where to hold what is scanned in the camera's picture: one outline for everything. `small`, a square, to fill
+ * with a bottle's label or a device's screen, not the whole thing: bottles are tall, wide and short, and a label
+ * in it is as large on each (the user, 2026-12-28), still far enough back for the phone's camera to focus. `page`: nearly the whole picture, for a list or a report,
  * which a photo reads; the corners glide out to it, the only thing that moves them. It teaches a distance and
  * cuts nothing: what stands outside it is read all the same. White corners, the outside dimmed. It takes the
  * room a column leaves it (the picture above the band at its foot), so the band never covers its corners.

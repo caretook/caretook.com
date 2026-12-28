@@ -77,15 +77,13 @@ export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
 /**
- * Whether a photo shows where a medicine's name read in it came from: printed in its words (a listed name is
- * written out as listed, "succinate" for a label's SUCC, so its first word is what shows), or given by a
- * product's barcode, which names a box that prints no name on that side. A name with neither was a near
- * one's, corrected from some other word.
+ * Whether a photo prints a medicine's name read in it (a listed name is written out as listed, "succinate" for a
+ * label's SUCC, so its first word is what shows). One it doesn't was a near one's, corrected from some other word.
  */
-export function showsName(text: Pick<ScanText, "lines" | "barcodes">, name: string | undefined): boolean {
+export function showsName(text: Pick<ScanText, "lines">, name: string | undefined): boolean {
   // Cut as the words are, so a listed "Sulfamethoxazole-trimethoprim" is found in a label that prints a space.
   const first = scanTokens(name ?? "")[0];
-  if (!first || text.barcodes.length > 0) return true;
+  if (!first) return true;
   return text.lines.some((line) => scanTokens(line.text).includes(first));
 }
 

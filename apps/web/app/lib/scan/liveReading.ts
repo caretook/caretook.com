@@ -4,7 +4,6 @@ import type {
   KnowsWord,
   Numbered,
   Reading,
-  ScanBarcode,
   ScanField,
   ScanLine,
   ScanTarget,
@@ -45,10 +44,6 @@ type LiveTarget<Key extends string> = Pick<ScanTarget<Key>, "read"> &
 /** How far a target's one turn is (`turnStep`), and what it has beside its reading. */
 export type LiveTurn<Key extends string> = Pick<TurnState<Key>, "phase" | "why"> &
   Pick<TurnReading<Key>, "others" | "from" | "othersFrom"> & {
-    /** What its one ask names, while it asks. */
-    asks: readonly Key[];
-    /** It has asked. */
-    asked: boolean;
     /** The vital values that were sure as the person went on scanning, and are still. */
     stands: readonly Key[];
   };
@@ -58,11 +53,14 @@ export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
-  /** `known`: it is known for a label; until it is, a target's one turn counts its looks and runs no clock. */
+  /**
+   * `known`: it is known for a label. Until it is, a target's one turn counts its looks and runs no clock, but for
+   * `CLOCK_BY_MS` at most where anything of a label was read.
+   */
   read(target: LiveTarget<Key>, at: number, known?: boolean): Reading<Key>;
   /** The reading to end with: what never settled is unsure. */
   final(): Reading<Key>;
-  /** All the label's lines and barcodes so far. */
+  /** All the label's lines so far. */
   text(): ScanText;
   /** Where the target's turn is; null for a target with none, or before the first read. Once it decided nothing seen or read changes anything. */
   turn(): LiveTurn<Key> | null;
@@ -72,19 +70,12 @@ export type LiveReading<Key extends string> = {
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
 export const READ_EVERY_MS = 200;
+/** The clock of a turn waits this long from the first words, at most, for the thing to be known for a label. */
+const CLOCK_BY_MS = 2000;
 /** The most views looked at in one reading: with no reading for a while (a device in view) they would pile up. */
 const MOST_VIEWS = 6;
 /** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
 const KEPT_AFTER = 2;
-
-/** One view read by itself, its rows as a live reading takes them: level, and those the edge cut marked as cut. */
-export const viewAlone = <Key extends string>(
-  target: LiveTarget<Key> & { knowsWord?: KnowsWord },
-  { lines, barcodes }: ScanText,
-): Reading<Key> => {
-  const placed = level(lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
-  return target.read({ lines: cutEnds(placed, target.knowsWord), barcodes });
-};
 
 /**
  * A new scan. `knowsWord`: the target's, to tell where rows start from where the edge of view cut them.
@@ -149,7 +140,7 @@ export function liveReading<Key extends string>(
     if (first && next && !together.some(([a, b]) => a === first && b === next)) together.push([first, next]);
     if (first) names.add(first);
   };
-  /** The first field's values some view read: a barcode's own is in none, and is sure. */
+  /** The first field's values some view read. */
   const names = new Set<string>();
   /** The strength, where views read it beside another name only: the name changed since, and it may be the last one's. */
   const leftBehind = (fields: readonly ScanField<Key>[], { values }: Reading<Key>): Key[] => {
@@ -183,7 +174,7 @@ export function liveReading<Key extends string>(
   /**
    * The filled fields with the words a longer look at a cut row lost: a bottle's "ER" was read whole in six looks,
    * and the row without it, seen longer, won. Laid over what is filled, so no count of the shorter one hides it.
-   * Seen once, or beside another such value, it is in doubt. A barcode's own stands in no view, and is sure.
+   * Seen once, or beside another such value, it is in doubt.
    */
   const withKept = (fields: readonly ScanField<Key>[], read: Reading<Key>): Reading<Key> => {
     let whole = read;
@@ -225,7 +216,6 @@ export function liveReading<Key extends string>(
       }
     }
   };
-  const barcodes = new Map<string, ScanBarcode>();
   // A target with a turn: each view with other rows than the one before is one look, however long it is held.
   let turned: TurnState<Key> = NOT_TURNED;
   let looks: ScanText[] = [];
@@ -235,23 +225,28 @@ export function liveReading<Key extends string>(
   let beneath: Reading<Key> = { values: {}, unsure: [] };
   /** The same by a look alone, the longest said: a turn over at once has gathered too little to say it. */
   const aloneSaid: Partial<Record<Key, string>> = {};
-  const nextLook = (lines: readonly ScanLine[], codes: readonly ScanBarcode[]) => {
+  const nextLook = (lines: readonly ScanLine[]) => {
     const rows = lines
       .map((line) => line.text)
       .sort()
       .join("\n");
-    const fresh = codes.filter((code) => !barcodes.has(`${code.kind} ${code.value}`));
-    if (rows === lastLook && !fresh.length) return;
+    if (rows === lastLook) return;
     lastLook = rows;
-    if (lines.length || fresh.length) looks = [...looks, { lines, barcodes: codes }].slice(-MOST_VIEWS);
+    if (lines.length) looks = [...looks, { lines, barcodes: [] }].slice(-MOST_VIEWS);
   };
+  let wordsSince: number | null = null;
   const countLooks = (target: LiveTarget<Key>, at: number, known: boolean) => {
     const spec = target.turn;
     if (!spec) return;
     turnOf = spec;
-    const words = known ? scanWords({ lines: views.at(-1) ?? [] }).length : 0;
+    const inView = scanWords({ lines: views.at(-1) ?? [] }).length;
+    if (inView) wordsSince ??= at;
+    // With nothing of a label on it, it is some other thing's page: that never ends a label's scan.
+    const waited =
+      wordsSince !== null && at - wordsSince >= CLOCK_BY_MS && Object.keys(beneath.values).length > 0;
+    const words = known || waited ? inView : 0;
     for (const text of looks) {
-      const reading = text.barcodes.length ? target.read(text) : readAlone(target, text.lines);
+      const reading = readAlone(target, text.lines);
       for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
         if (value.length > (aloneSaid[key]?.length ?? 0)) aloneSaid[key] = value;
       turned = turnStep(spec, turned, { at, words, look: spec.look(text, reading) });
@@ -276,7 +271,7 @@ export function liveReading<Key extends string>(
   };
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
-    barcodes: [...barcodes.values()],
+    barcodes: [],
   });
   return {
     see(seen, at) {
@@ -290,9 +285,8 @@ export function liveReading<Key extends string>(
       if (fillFirst) {
         views = seenSince ? [...views, numbered.lines].slice(-MOST_VIEWS) : [numbered.lines];
         seenSince = true;
-        nextLook(numbered.lines, seen.barcodes);
+        nextLook(numbered.lines);
       }
-      for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
     read(target, at, known = true) {
       if (target.turn && turned.phase === "decided") return turnSays(target.turn);
@@ -344,15 +338,13 @@ export function liveReading<Key extends string>(
     turn: () => {
       if (!turnOf) return null;
       const { reading, others, from, othersFrom } = turnReading(turnOf, turned);
-      const { phase, why, asks } = turned;
+      const { phase, why } = turned;
       return {
         phase,
         ...(why && { why }),
         others,
         from,
         othersFrom,
-        asks: phase === "asking" ? (asks?.fields ?? []) : [],
-        asked: !!asks,
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };
     },

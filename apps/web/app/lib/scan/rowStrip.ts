@@ -3,7 +3,7 @@ import type { ScanPicture } from "./scanFound";
 
 import { lettersApart, scanTokens } from "@caretook/data/domain";
 import { fitWithin, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 import { drawn } from "./displayPicture";
 
 // The printed rows of a page cut out of its photo, for the questions about the values read from them. A page names

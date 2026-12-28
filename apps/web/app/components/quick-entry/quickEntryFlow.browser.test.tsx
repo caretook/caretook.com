@@ -12,6 +12,7 @@ import { FORM, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medica
 import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
+import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
 import { fieldsRead, scanCue } from "../../../test/turnLabel";
 
@@ -134,6 +135,7 @@ const closeJot = async () => {
 };
 
 beforeEach(() => {
+  scanClock();
   capture.reset();
   setFlagOverride("labScan", true);
 });

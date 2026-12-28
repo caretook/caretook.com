@@ -2,7 +2,7 @@ import type { DrugNames } from "@caretook/data/domain";
 
 import { drugNames } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
-import { errorKind } from "~/lib/scan/barcode";
+import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
 import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 
