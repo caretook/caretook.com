@@ -816,12 +816,15 @@ export function useScan<Kind extends string>({
     const text = live.current.text();
     // The phone's model failing leaves what the rules read: that is the record as shown.
     const read = live.current.final();
-    const sorted = await sortScan(shown.target, text, read).catch((error: unknown) => {
+    // Not told apart from the last one yet: it goes with the "?" the screen shows at every value.
+    const beside = !!last.current && !!shown.target.turn;
+    const record = await sortScan(shown.target, text, read).catch((error: unknown) => {
       // Said, not dropped: only a fault in the rules lands here, and nothing else would tell.
       console.warn("Scan: sorting the record failed; what the rules read stands", errorKind(error));
       return read;
     });
     if (mine !== turn.current) return;
+    const sorted = beside ? { ...record, doubt: Object.keys(record.values) } : record;
     hand(
       {
         text: scanLinesText(text),

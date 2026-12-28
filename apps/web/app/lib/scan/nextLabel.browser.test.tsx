@@ -10,7 +10,8 @@ import { READ_EVERY_MS } from "./liveReading";
 import { useScan } from "./useScan";
 
 // Every way from one bottle to the next after "Done, scan another", through the scan's own loop and the label's
-// real reader (how the last one's own turn ended made no difference): how long the last bottle stays with its number turned away, what lies between, and what comes.
+// real reader (how the last one's own turn ended made no difference): how long the last bottle stays with its
+// number turned away, what lies between, and what comes.
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 
@@ -181,4 +182,35 @@ describe("after Done, scan another", () => {
           if (rows === LAST && !gone) expect([scan().next, scan().reading.values]).toEqual([true, {}]);
         });
     }
+
+  // Done in the next one's first moments, before the two are told apart.
+  for (const [read, name] of Object.entries(NAMES).slice(0, 3))
+    for (const [after, times] of Object.entries({ "0.2 s": 1, "0.8 s": 4, "2 s": 10, "3 s": 15 }))
+      for (const [seen, stay] of Object.entries(STAYS))
+        test(`Done ${after} into the next bottle, its name ${read}, the last one seen ${seen} more`, async () => {
+          const { kept, scan, reads, done } = await start();
+          await reads(LAST, 80, () => scan().resting);
+          await done();
+          await reads(AWAY, stay);
+          await reads(without(named(`${name}10 MG TABLET`), "RX#"), times);
+          const { values, doubt = [] } = scan().reading;
+          await done();
+          const next = kept[1]!;
+          const said = {
+            name: next.name || next.nameRead?.text,
+            strength: next.strength,
+            pharmacyName: next.pharmacyName,
+            prescriberName: next.prescriberName,
+            directions: next.directions,
+          };
+          const ofLast = Object.entries(said).filter(([, value]) =>
+            /lisinopril|maple|placeholder|take 1/i.test(value ?? ""),
+          );
+          const sure = (keys: string[]) => keys.filter((key) => !next.doubt?.includes(key as never));
+          expect(sure(ofLast.map(([key]) => key))).toEqual([]);
+          // A strength both have is no surer than the name it stands with.
+          if (ofLast.length) expect(sure(["strength"])).toEqual([]);
+          if (/lisinopril/i.test(values.name ?? ""))
+            expect(sure(doubt.filter((key) => key in said))).toEqual([]);
+        });
 });
