@@ -134,12 +134,31 @@ it("links a contact unasked only where both whole first names are the same", () 
   expect(isContactOf("CVS", shop("CVS Pharmacy"))).toBe(true);
 });
 
+it.each([
+  ["John Brian Example", "John Alan Example", false],
+  ["John B Example", "John Alan Example", false],
+  ["John A Example", "John Alan Example", true],
+  ["John Example", "John Alan Example", true],
+  ["John Alan Example", "John Example", true],
+  ["EXAMPLE, JOHN B", "John Alan Example", false],
+  ["EXAMPLE, JOHN A", "John Alan Example", true],
+  ["John Example", "Example, John A", true],
+  ["John Example Jr", "John Example Sr", false],
+  ["John Example, Jr., MD", "John Example Jr", true],
+  ["John Example", "John Example Jr", true],
+  ["James Smith", "S. James", false],
+  ["JAMES, S", "S. James", true],
+])("links %s with %s unasked: %s", (said, name, is) => {
+  expect(isContactOf(said, person(name))).toBe(is);
+});
+
 it("tells a contact entered twice from two of a surname, or two shops of a chain", () => {
   const same = (a: LabelContact, b: LabelContact) => isOneContact(a, b);
-  const named = (name: string): LabelContact => ({ name, pharmacy: false });
-  expect(same(named("John Alan Example"), named("John Brian Example"))).toBe(false);
-  expect(same(named("John Alan Example"), named("John A. Example"))).toBe(true);
-  expect(same(named("John Alan Example"), named("John Example"))).toBe(true);
+  expect(same(person("John Alan Example"), person("John Brian Example"))).toBe(false);
+  expect(same(person("John Alan Example"), person("John A. Example"))).toBe(true);
+  expect(same(person("John Alan Example"), person("John Example"))).toBe(true);
+  expect(same(person("John Example"), person("Example, John"))).toBe(true);
+  expect(same(person("John Example"), person("John Example Jr"))).toBe(false);
   expect(same(person("Dr. Jane Example"), person("J Example, MD"))).toBe(true);
   expect(same(person("Jane Example"), person("John Example"))).toBe(false);
   expect(same(person("Jane Example"), person("Jane Exemple"))).toBe(false);

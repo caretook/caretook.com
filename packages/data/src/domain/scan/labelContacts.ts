@@ -214,6 +214,22 @@ const shopOwn = (name: string, { noOnes, W }: Rules) =>
 const firstsAgree = (a: string | undefined, b: string | undefined) =>
   !a || !b || a === b || ((a.length === 1 || b.length === 1) && a[0] === b[0]);
 
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
+/** A person's words with the surname last ("Example, Jane A" turned round), and the "Jr" or "III" after them. */
+const personOf = (name: string, rules: Rules) => {
+  const words = personWords(name, rules);
+  const own = words.filter((word) => !SUFFIXES.has(word));
+  const before = personWords(name.split(",")[0]!, rules).filter((word) => !SUFFIXES.has(word));
+  return {
+    words: name.includes(",") && before.length === 1 && own.length > 1 ? [...own.slice(1), own[0]!] : own,
+    suffix: words.find((word) => SUFFIXES.has(word)),
+  };
+};
+
+/** Whether two people's first and middle names may be one person's: each beside the other's, as `firstsAgree`. */
+const givenAgree = (a: readonly string[], b: readonly string[]) =>
+  a.every((name, i) => firstsAgree(name, b[i]));
+
 /** Where a contact's surname stands among the words read, or -1. */
 const surnameAt = (said: readonly string[], name: readonly string[]) => {
   const surname = name.at(-1);
@@ -244,26 +260,30 @@ export function fitsContact(
 }
 
 /**
- * Whether a name read on a label is this contact, closely enough to link it unasked: as `fitsContact`, but two
- * whole first names must be the same ("Andrea" is not "Andrew"), an initial the other's first letter.
+ * Whether a name read on a label is this contact, closely enough to link it unasked: as `fitsContact`, but first and
+ * middle names must agree ("Andrea" is not "Andrew", nor "John Brian" "John Alan"), and so must a "Jr" where both
+ * say one. An initial is any name's of that letter; what one leaves out is no objection.
  */
 export function isContactOf(
   value: string,
   contact: LabelContact,
   languages?: readonly ScanLanguage[],
 ): boolean {
-  if (!fitsContact(value, contact, languages)) return false;
-  if (contact.pharmacy) return true;
+  if (contact.pharmacy) return fitsContact(value, contact, languages);
   const rules = rulesFor(languages);
-  const [said, name] = [personWords(value, rules), personWords(contact.name, rules)];
-  const at = surnameAt(said, name);
-  const [first] = said.filter((_, i) => i !== at);
-  return name.length < 2 || firstsAgree(first, name[0]);
+  const [said, own] = [personOf(value, rules), personOf(contact.name, rules)];
+  const at = surnameAt(said.words, own.words);
+  if (at < 0 || (said.suffix && own.suffix && said.suffix !== own.suffix)) return false;
+  const given = own.words.slice(0, -1);
+  // "James Smith" is not "S. James": a surname read first is one only where the first name is said whole.
+  if (at === 0 && said.words.length > 1 && given[0]?.length === 1) return false;
+  return givenAgree(at ? said.words.slice(0, at) : said.words.slice(1), given);
 }
 
 /**
- * Whether two contacts are one person or one shop entered twice: a person by the same surname, and first and middle
- * names that agree ("John Alan" is not "John Brian"), a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and "CVS Elm").
+ * Whether two contacts are one person or one shop entered twice: a person by the same surname and "Jr", and first and
+ * middle names that agree, a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and
+ * "CVS Elm").
  */
 export function isOneContact(a: LabelContact, b: LabelContact, languages?: readonly ScanLanguage[]): boolean {
   const rules = rulesFor(languages);
@@ -272,10 +292,10 @@ export function isOneContact(a: LabelContact, b: LabelContact, languages?: reado
     const [one, other] = [shopOwn(a.name, rules), shopOwn(b.name, rules)];
     return one.length > 0 && one.join(" ") === other.join(" ");
   }
-  const [one, other] = [personWords(a.name, rules), personWords(b.name, rules)];
-  if (!one.length || one.at(-1) !== other.at(-1)) return false;
-  const given = other.slice(0, -1);
-  return one.slice(0, -1).every((name, i) => firstsAgree(name, given[i]));
+  const [one, other] = [personOf(a.name, rules), personOf(b.name, rules)];
+  if (!one.words.length || one.words.at(-1) !== other.words.at(-1) || one.suffix !== other.suffix)
+    return false;
+  return givenAgree(one.words.slice(0, -1), other.words.slice(0, -1));
 }
 
 /** Who prescribed it, from one look. */
