@@ -60,7 +60,7 @@ import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
-import { LINE, optionsOf, saidIn, TAP } from "./reviewParts";
+import { CHANGE, LINE, optionsOf, saidIn, TAP } from "./reviewParts";
 import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
@@ -626,11 +626,32 @@ export function ScanReview<Key extends string>({
         )
       : now;
   const [opened] = useState(() => {
-    const rows = kept ? weighAgain(kept, rules) : reviewRows(found, rules);
+    // Cards are handed over in the order they stood (`cardOrder`); a row's id is its place here all the same.
+    const rows = kept
+      ? weighAgain(cards ? [...kept].sort((a, b) => a.id - b.id) : kept, rules)
+      : reviewRows(found, rules);
     if (cards) return settle(rows.map(cardAsked));
     return settle(one?.questions ? rows.map((row) => ({ ...row, asked: row.asked ?? row.unsure })) : rows);
   });
   const [rows, setRows] = useState(opened);
+  /**
+   * The order the cards stand in, fixed as the check opens: those read with nothing to ask first, then the rest,
+   * each in the photos' order; as an earlier look had them, where there was one.
+   */
+  const [cardOrder] = useState(() => {
+    if (!cards) return [];
+    if (kept) return kept.map(({ id }) => id);
+    const asks = (row: ReviewRow<Key>) =>
+      cards.state(row) !== "read" || !!row.asked?.some((key) => row.unsure.includes(key));
+    return [...opened.filter((row) => !asks(row)), ...opened.filter(asks)].map(({ id }) => id);
+  });
+  /** The cards as they stand: one that came since the check opened is last. */
+  const inCardOrder = (now: readonly ReviewRow<Key>[]) =>
+    cardOrder
+      .flatMap((id) => now.find((row) => row.id === id) ?? [])
+      .concat(now.filter(({ id }) => !cardOrder.includes(id)));
+  /** The rows as they are handed to the caller, to open with again. */
+  const handOver = () => keep?.(cards ? inCardOrder(latest.current) : latest.current, picked || undefined);
   const settled = settle(rows);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
@@ -1189,6 +1210,9 @@ export function ScanReview<Key extends string>({
       at?.querySelector<HTMLElement>(`[data-scan-ask] ${ANSWERS}`) ?? at?.querySelector<HTMLElement>(ANSWERS)
     )?.focus({ preventScroll: true });
   }, [rows, checks]);
+  /** The value of each row last answered: "Change" opens the row there. */
+  const [answers, setAnswers] = useState<Readonly<Record<number, Key>>>({});
+  const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
   /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
   const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
@@ -1205,6 +1229,8 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     answeredRow.current = id;
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
+    const asked = latest.current.find((each) => each.id === id);
+    if (asked) answeredAt(id, key === WHOLE ? focusOf(asked) : (key as Key));
     setRows((now) => {
       if (key === WHOLE) return seeing(doneRow(now, id, rulesOf(id)), [id]);
       const own = key as Key;
@@ -1242,6 +1268,40 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     answeredRow.current = id;
     setRows((now) => leaveRow(now, id, true));
+  };
+  /** A row left out is asked about again: no tick takes a doubt unsaid. False where nothing in it is to ask. */
+  const askAgain = (id: number) => {
+    const next = leaveRow(latest.current, id, false);
+    const again = next.find((each) => each.id === id);
+    if (!again || !rowAsks(again).length) return false;
+    answeredRow.current = id;
+    setRows(next);
+    return true;
+  };
+  /**
+   * What takes back a row's answer once nothing in it is asked any more: the row opens at the value answered; left
+   * out, it asks again. None on a row nobody asked about.
+   */
+  const changeOf = (row: ReviewRow<Key>) => {
+    const own = checks.includes(row.id);
+    const key = answers[row.id] ?? (own ? focusOf(row) : undefined);
+    if (!sectioned || (!own && !stood.get(row.id)) || !key || rowAsks(row).length) return undefined;
+    const field = fields.find((one) => one.key === key);
+    const says = row.left
+      ? words.summary(row.values)
+      : [
+          field && (typeof field.label === "string" ? field.label : field.label(row.values)),
+          field && saidIn(field, row.values),
+        ]
+          .filter(Boolean)
+          .join(", ");
+    return {
+      says,
+      onPress: () => {
+        flushSync(close);
+        if (!row.left || !askAgain(row.id)) openRow(row.id, key);
+      },
+    };
   };
   const dayRoot = useRef<HTMLDivElement>(null);
   const confirmRoot = useRef<HTMLDivElement>(null);
@@ -1414,6 +1474,8 @@ export function ScanReview<Key extends string>({
       setRows(boxed);
       return hold(null);
     }
+    // Fixed there, its question is answered: "Change" goes back to it.
+    if (held.focus !== rules.apart && before && rowAsks(before).length) answeredAt(held.id, held.focus);
     // Opened at the value its tick doesn't stand for, Done is the person's yes to it as its box holds it.
     const looked = doneRow(boxed, held.id, rulesOf(held.id));
     const after = seeing(apart && held.focus === rules.apart ? agree(looked, [held.id]) : looked, [held.id]);
@@ -1446,7 +1508,7 @@ export function ScanReview<Key extends string>({
     takeOthers();
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
-      keep(latest.current, picked || undefined);
+      handOver();
       return onCancel(isTouched(latest.current, opened) || !!kept);
     }
     // Rows it opened with from an earlier look, held by nobody now, are the person's work too.
@@ -1458,7 +1520,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     takeBoxes();
     takeOthers();
-    keep?.(latest.current, picked || undefined);
+    handOver();
     onSkip?.();
   };
   const submit = async () => {
@@ -1513,7 +1575,7 @@ export function ScanReview<Key extends string>({
     setSaving(false);
     if ("ok" in saved) {
       // Held for an Undo, which brings the scan back as it was checked.
-      keep?.(latest.current, picked || undefined);
+      handOver();
       return onSaved(chosen.length);
     }
     const refusedRow = saved.row === undefined ? undefined : chosen[saved.row]?.id;
@@ -1559,7 +1621,7 @@ export function ScanReview<Key extends string>({
     out.current = false;
     setSaving(false);
     if ("ok" in saved) {
-      keep?.(latest.current, picked || undefined);
+      handOver();
       return onSaved(1);
     }
     setRefused({ message: saved.failed });
@@ -1697,7 +1759,15 @@ export function ScanReview<Key extends string>({
       // Said by the one tap for all, it is said once, beside that tap's Undo.
       <p className="text-muted flex items-center gap-1 text-sm" data-scan-said-right="">
         <Check aria-hidden="true" className="size-4 shrink-0" />
-        {apart.right}
+        <span className="grow">{apart.right}</span>
+        <ChangeTap
+          says={apart.label}
+          disabled={saving}
+          onPress={() => {
+            flushSync(close);
+            openRow(row.id, rules.apart!);
+          }}
+        />
       </p>
     ) : shown ? (
       <SharedPiece
@@ -1737,6 +1807,8 @@ export function ScanReview<Key extends string>({
         tag={tag}
         toLook={looks(row) || looksApart(row)}
         rowAsk={rowAsk}
+        change={changeOf(row)}
+        saving={saving}
         tickSays={words.tickSays?.(row, rows)}
         asking={!!doubt || asksApart(row) || !!shown}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
@@ -1751,14 +1823,7 @@ export function ScanReview<Key extends string>({
           // Under a question nobody answered yet the row has no day: the tick says to answer first.
           if (waits(row)) return setNudged(row.id);
           // One left out with something still in doubt is asked about again: no tick takes a doubt unsaid.
-          if (row.left) {
-            const asksAgain = leaveRow(latest.current, row.id, false);
-            const again = asksAgain.find((each) => each.id === row.id);
-            if (again && rowAsks(again).length) {
-              answeredRow.current = row.id;
-              return setRows(asksAgain);
-            }
-          }
+          if (row.left && askAgain(row.id)) return;
           const now = latest.current.find((each) => each.id === row.id) ?? row;
           // The day's answer ticks it, or no longer does.
           if (
@@ -2328,7 +2393,7 @@ export function ScanReview<Key extends string>({
               onChange={(as) => {
                 if (out.current || as === readAs.as) return;
                 flushSync(close);
-                keep?.(latest.current, picked || undefined);
+                handOver();
                 // With nobody keeping them, rows the person has worked on go with the choice.
                 if (!keep && (kept || isTouched(latest.current, opened))) readAs.onLeave?.(latest.current);
                 readAs.onChange(as);
@@ -2439,7 +2504,7 @@ export function ScanReview<Key extends string>({
                     flushSync(close);
                     const [row] = latest.current;
                     if (!row || out.current) return;
-                    keep?.(latest.current, picked || undefined);
+                    handOver();
                     one.more?.onPress(row);
                   }}
                 >
@@ -2458,7 +2523,7 @@ export function ScanReview<Key extends string>({
           )}
           {cards && (
             <ul ref={cardList} className="space-y-3 pb-2" data-scan-cards="">
-              {rows
+              {inCardOrder(rows)
                 .filter((row) => !cards.gone(row))
                 .map((row) => (
                   <CardItem
@@ -2558,7 +2623,7 @@ export function ScanReview<Key extends string>({
                     // A number typed and not taken yet goes with the rest; one the row refuses is mended first.
                     const no = takeBoxes();
                     if (no) return askCard(no);
-                    keep?.(latest.current, picked || undefined);
+                    handOver();
                     cards.another?.onPress();
                   }}
                 >
@@ -2721,7 +2786,27 @@ type ItemProps<Key extends string> = {
   rowAsk?: ReactNode;
   asking?: boolean;
   tickSays?: string | null;
+  /** Its answer can be taken back: what that is, for a screen reader, and the tap. */
+  change?: { says: string; onPress: () => void };
+  saving?: boolean;
 };
+
+/** "Change", on an answered line, as `StripQuestion`'s says it. */
+function ChangeTap({ says, disabled, onPress }: { says: string; disabled?: boolean; onPress: () => void }) {
+  const t = useText(scanText);
+  return (
+    <button
+      type="button"
+      className={`${CHANGE} rounded-field hover:bg-base-200 -my-1 min-h-11 px-1.5`}
+      aria-label={`${t("kind.change")}: ${says}`}
+      disabled={disabled}
+      data-scan-reopen=""
+      onClick={onPress}
+    >
+      {t("kind.change")}
+    </button>
+  );
+}
 
 /**
  * The mark of a value read but not surely (`DoubtMark`): on the value itself, never a tick's green. Only seen:
@@ -2824,6 +2909,8 @@ function ReviewItem<Key extends string>({
   rowAsk,
   asking: asked,
   tickSays,
+  change,
+  saving,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const name = words.summary(row.values);
@@ -3116,6 +3203,7 @@ function ReviewItem<Key extends string>({
         )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
+      {change && <ChangeTap {...change} disabled={saving} />}
     </li>
   );
 }
@@ -3178,6 +3266,8 @@ function CompactItem<Key extends string>({
   rowAsk,
   asking,
   tickSays,
+  change,
+  saving,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const tickable = canTick(row, rules);
@@ -3315,7 +3405,7 @@ function CompactItem<Key extends string>({
             {warning}
           </Message>
         )}
-        <div className="empty:hidden pb-2">
+        <div className="flex items-center justify-between gap-2 empty:hidden pb-2">
           <Badges
             badges={badgesOf(
               row,
@@ -3328,6 +3418,11 @@ function CompactItem<Key extends string>({
               t,
             )}
           />
+          {change && (
+            <span className="ms-auto">
+              <ChangeTap {...change} disabled={saving} />
+            </span>
+          )}
         </div>
         {note && (
           <div className="pb-1 text-sm" data-scan-note="">

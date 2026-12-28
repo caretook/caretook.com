@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
-import { LINE, TAP } from "./reviewParts";
+import { CHANGE, LINE, TAP } from "./reviewParts";
 
 /**
  * One answer to tap. `under`: what tells it from another of the same name (a contact's kind). `pick`: its record's
@@ -354,11 +354,9 @@ export function StripQuestion({
             </span>
           )}
           {/* An answer is the person's to take back: the word the scanner has beside the kind it found. */}
-          {!above && (
-            <span className="text-primary shrink-0 text-sm font-semibold" data-scan-reopen="">
-              {t("kind.change")}
-            </span>
-          )}
+          <span className={CHANGE} data-scan-reopen="">
+            {t("kind.change")}
+          </span>
         </button>
         {children}
       </div>

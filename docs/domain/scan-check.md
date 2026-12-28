@@ -20,12 +20,15 @@ What one tap says of every sure row (a list's directions) stands right under the
 
 Each has its count, under the title too, where a tap goes to it; an empty one isn't there. A row stays in the section it opened in.
 
+**One short card has the order without titles:** a label's check, and several devices' cards (`cardOrder`: those with nothing to ask first, fixed as the check opens; one that comes later is last, and none moves).
+
 **The one primary is never dead:** while a row waits for a day, or nothing is to add yet, it reads "n to check" and goes to the first question; then it adds, with its count, and "n to check" stands beside it; with nothing to add or ask it is Done. A paper is something to save by itself (`saveNone`): its primary is always Save.
 
 ## A page of rows
 
 `ScanReview`'s `rowQuestions`. A row in doubt asks one question at a time (`rowAsks`), and stays in its place once answered.
 
+- **"Change" stands on every answered line,** here, on a label's check and in a device's card: a tap opens the row at the value answered, and asks a row left out again. Directions said right one by one have it too. A row nobody asked about says nothing.
 - **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
 - **The last answer ticks the row.** Unanswered, it is left out on Save; the foot and the toast say how many.
 - **No way round a question:** "Add as a new one", and the tick of a row the group has or the page says twice, go to a value still in doubt first (`toDoubt`). Words left in "Other" are its answer on Save, which waits where the row still isn't ticked (`takeOthers`).

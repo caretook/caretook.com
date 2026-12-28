@@ -21,3 +21,6 @@ export const saidIn = <Key extends string>(field: ReviewField<Key>, values: Part
     optionsOf(field, values)?.find((option) => option.value === value)?.label ?? field.say?.(value) ?? value
   );
 };
+
+/** "Change" on an answered line: the one word that says an answer can be taken back. */
+export const CHANGE = "text-primary shrink-0 text-sm font-semibold";

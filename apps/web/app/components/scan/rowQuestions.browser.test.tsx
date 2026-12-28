@@ -27,10 +27,14 @@ const open = async (
     day,
     kept,
     has,
+    apart,
   }: {
     day?: ReviewDay<Key>;
     kept?: readonly ReviewRow<Key>[];
-    /** What the group has under this name: a row of it would change its size. */ has?: string;
+    /** What the group has under this name: a row of it would change its size. */
+    has?: string;
+    /** A row's color is asked by itself: its tick doesn't stand for it. */
+    apart?: boolean;
   } = {},
 ) => {
   const save =
@@ -46,7 +50,11 @@ const open = async (
         { key: "size", label: "Size" },
         { key: "color", label: "Color" },
       ]}
-      rules={has ? { ...RULES, isHere: ({ name }) => (name === has ? "other" : false) } : RULES}
+      rules={{
+        ...RULES,
+        ...(has && { isHere: ({ name }) => (name === has ? "other" : false) }),
+        ...(apart && { apart: "color" }),
+      }}
       rowQuestions={{
         of: ({ values, unsure, source }) =>
           (["name", "size"] as const)
@@ -58,6 +66,18 @@ const open = async (
               printed: source,
               answers: [{ value: values[key] ?? "" }, { value: `${values[key]}0` }],
             })),
+        ...(apart && {
+          apart: {
+            ask: "Is the color right?",
+            label: "Color",
+            yes: "Yes",
+            printed: ({ source }) => source,
+            all: (count) => `${count} are right`,
+            right: "Said right",
+            allRight: (count) => `${count} said right`,
+            left: (count) => `${count} without`,
+          },
+        }),
       }}
       words={{
         title: "What the page held",
@@ -214,4 +234,44 @@ test("Add as a new one takes no value still in doubt: its question comes first",
   await press("[data-scan-as=new]");
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)).toContainEqual(["Bravo", "120"]);
+});
+
+/** The "Change" of the row, by its place on the page. */
+const change = (id: number) =>
+  document.querySelector<HTMLElement>(`[data-scan-line="${id}"] [data-scan-reopen]`);
+
+test("an answered row says Change and opens at the value answered; left out, it asks again; one never asked says nothing", async () => {
+  const save = await open([row("Alpha"), row("Bravo", ["name", "size"]), row("Charlie", ["size"])]);
+  await press("[data-scan-ask='1-name'] [data-scan-answer='Bravo']");
+  await press("[data-scan-ask='1-size'] [data-scan-answer='120']");
+  await press("[data-scan-ask='2-size'] [data-scan-leave-out]");
+  await expect.poll(asks).toEqual([]);
+  expect([0, 1, 2].map((id) => !!change(id))).toEqual([false, true, true]);
+  await userEvent.click(page.elementLocator(await found(() => change(1))));
+  await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
+  await userEvent.keyboard("13");
+  await press("[data-scan-done]");
+  await userEvent.click(page.elementLocator(await found(() => change(2))));
+  await expect.poll(asks).toEqual(["2-size"]);
+  await press("[data-scan-ask='2-size'] [data-scan-answer='12']");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "12"],
+      ["Bravo", "13"],
+      ["Charlie", "12"],
+    ]);
+});
+
+test("an update's answered value, and directions said right, can be changed too", async () => {
+  await open([row("Alpha"), row("Bravo", ["size"])], { has: "Bravo", apart: true });
+  await press("[data-scan-ask='1-size'] [data-scan-answer='120']");
+  await userEvent.click(page.elementLocator(await found(() => change(1))));
+  await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
+  await press("[data-scan-done]");
+  await press("[data-scan-ask='0-color'] [data-scan-answer=yes]");
+  const said = await found(() => document.querySelector<HTMLElement>("[data-scan-said-right] button"));
+  await userEvent.click(page.elementLocator(said));
+  await expect.element(page.getByRole("textbox", { name: "Color" })).toHaveFocus();
 });
