@@ -7,6 +7,7 @@ import type { ReviewRow } from "../scan/reviewRows";
 
 import { fitsContact, guessMedicationType } from "@caretook/data/domain";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
 import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
 
@@ -53,13 +54,20 @@ export const acceptChecked = (key: CheckField, value: string): string => {
   return value.slice(0, longest(key) ?? Infinity);
 };
 
+const ROLES = ["prescriber", "pharmacy"] as const;
+
 /**
  * The label's reading as the review's one row. A value longer than its field takes is left out, for one cut
  * short would say something else. `unsure`: the reading's own doubts, each with its value. The
  * label's printed lines stay out of `source`: they hold the patient's name and more, and the check never shows
  * them whole. `from`: the row(s) each value here was read from, shown one value at a time as it is fixed.
+ * `picked`: the prescriber and the pharmacy that closely fit one contact (`contactMatch`) are that contact, by its
+ * own name, with nothing to ask.
  */
-export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
+export function labelRow(
+  scanned: ScannedMedication,
+  providers: readonly PickableProvider[],
+): ScanRow<CheckField> {
   const read: Checked = {
     name: scanned.name || nameAsRead(scanned),
     strength: scanned.strength ?? "",
@@ -77,9 +85,16 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
     // Cut to fit is another value: left out.
     if (value && value === (read[key] ?? "").trim()) values[key] = value;
   }
+  const picked: Partial<Record<CheckField, string>> = {};
+  for (const role of ROLES) {
+    const match = values[role] ? contactMatch(values[role], role, providers) : null;
+    if (!match || !("one" in match)) continue;
+    values[role] = match.one.name;
+    picked[role] = match.one.id;
+  }
   const doubted = (key: CheckField) =>
     !!scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField)) ||
-    // Who prescribed it and which pharmacy filled it are always the person's to say: a tap links them.
+    // Who prescribed it and which pharmacy filled it, where no one contact is close: the person's to say.
     key === "prescriber" ||
     key === "pharmacy" ||
     (key === "name" && !!scanned.nameRead);
@@ -92,9 +107,12 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
     // A name read as no name of its own has no value, and is asked for all the same.
     reading: {
       values,
-      unsure: CHECK_FIELDS.filter((key) => (values[key] || key === "name") && doubted(key)),
+      unsure: CHECK_FIELDS.filter(
+        (key) => !(key in picked) && (values[key] || key === "name") && doubted(key),
+      ),
     },
     source: "",
+    ...(Object.keys(picked).length > 0 && { picked }),
     ...(Object.keys(from).length > 0 && { from }),
   };
 }
@@ -160,7 +178,6 @@ export function checkedMedication(
   };
 }
 
-const ROLES = ["prescriber", "pharmacy"] as const;
 /** The contact a checked label's prescriber or pharmacy is saved with: none while nobody has said yes to it. */
 const linkedAs = (checked: ScannedMedication, role: ProviderRole, providers: readonly PickableProvider[]) =>
   checked.doubt?.includes(SCANNED_KEY[role]!)
@@ -231,7 +248,8 @@ const uniqueAnswers = (key: CheckField, said: readonly string[]) => {
 export type ContactAnswer = { name: string; contact: PickableProvider | null };
 
 /**
- * The group's contacts the name read may be, the ones of exactly that name first, then that name as a new contact
+ * The group's contacts the name read may be, those it closely fits first (`contactMatch`), then those of exactly
+ * that name, then the rest, then that name as a new contact
  * (`adds`) unless a contact has it already.
  */
 export function contactAnswers(
@@ -249,8 +267,10 @@ export function contactAnswers(
       fitsRole(role, one.type) &&
       (exact(one) || fitsContact(read, { name: one.name, pharmacy: role === "pharmacy" })),
   );
-  // Sorted by nothing but the exact name: the group's own order stands among the rest.
-  const ordered = [...fit.filter(exact), ...fit.filter((one) => !exact(one))];
+  const match = contactMatch(read, role, providers);
+  const close = !match ? [] : "one" in match ? [match.one] : match.several;
+  // Within each of these the group's own order stands.
+  const ordered = [...new Set([...close, ...fit.filter(exact), ...fit])];
   const isNew = adds && !fit.some(exact);
   return [
     ...ordered.slice(0, MOST_ANSWERS - (isNew ? 1 : 0)).map((contact) => ({ name: contact.name, contact })),

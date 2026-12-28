@@ -104,17 +104,26 @@ export function LabReportReview({
     leaveOut: said("labs.leaveOut"),
   };
 
-  type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[] };
+  type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[]; ticked?: boolean };
   // The page's days as its rows stand, for the save and for what is here already. Whether it has rows with none
   // is as the page was read: a look (Done) clears a row's doubt, never what the page is. Or one still waits for
-  // its date's answer; an answered date is a date like any other.
+  // its date's answer; an answered date is a date like any other. A line only offered says nothing of the page:
+  // its day counts once it is ticked.
+  // A row's place is the one it has in `found`.
+  const counted = <R extends Row>(rows: readonly R[]) =>
+    rows.filter((row, at) => found[at]?.doubt !== "missed" || (row.ticked && row.values.day));
   const daysOf = (rows: readonly Row[]) => ({
-    days: rows.flatMap(({ values }) => (values.day ? [values.day] : [])),
-    undated: undated > 0 || rows.some(({ values, unsure }) => !values.day && unsure.includes("day")),
+    days: counted(rows).flatMap(({ values }) => (values.day ? [values.day] : [])),
+    undated: undated > 0 || counted(rows).some(({ values, unsure }) => !values.day && unsure.includes("day")),
   });
   // The open entry's own values say nothing of a row that will be another entry's.
-  const isHere = (values: Row["values"], rows: readonly Row[]) =>
-    isLabHere(values, results, onDays, isLabApart(values, daysOf(rows), into?.day));
+  // Nor of one whose own day isn't known: it is asked first, and once said is a date of the page's, ticked or not.
+  const isHere = (values: Row["values"], rows: readonly Row[]) => {
+    if (values.dayApart && !values.day) return false;
+    const page = daysOf(rows);
+    if (values.dayApart && values.day) page.days.push(values.day);
+    return isLabHere(values, results, onDays, isLabApart(values, page, into?.day));
+  };
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
@@ -165,7 +174,7 @@ export function LabReportReview({
   const where = read.every(({ reading }) =>
     isHere(
       reading.values,
-      read.map((row) => row.reading),
+      found.map((row) => row.reading),
     ),
   )
     ? said("labs.leadHere", { count })
@@ -181,7 +190,8 @@ export function LabReportReview({
   const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
-  const answered = (rows: readonly { values: Partial<Record<LabKey, string>> }[]) => {
+  const answered = (all: readonly Row[]) => {
+    const rows = counted(all);
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
     // So once the page's one day is picked for the rows that had none.
@@ -198,7 +208,10 @@ export function LabReportReview({
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
   // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
-  const shown = onEntry ? labDaySaid(found, entryDay) : found;
+  // Where the page's one date was read whole, only its doubt goes: the save puts its rows on the entry whatever
+  // the answer, so asking would be a step for nothing. The day stays as read, one date for sure rows and others.
+  const oneDate = !fresh && days.length === 1 && !asked.size && !undated;
+  const shown = onEntry ? labDaySaid(found, entryDay) : oneDate ? labDaySaid(found) : found;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -215,7 +228,7 @@ export function LabReportReview({
       found={shown}
       pages={listed.pages}
       rules={rules}
-      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
+      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord, said("labs.dayLabel"))}
       // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
       compact={{
         value: "result",
@@ -271,7 +284,6 @@ export function LabReportReview({
       rowQuestions={{
         of: (row) => labQuestions(row, marks, askWords),
         pictures: listed.pictures,
-        sections: true,
       }}
       words={{
         title: said("labs.found"),
@@ -280,6 +292,8 @@ export function LabReportReview({
         reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
+        // A tick with no day could never be saved: the row asks for it first.
+        needs: ({ values }) => (values.dayApart && !values.day ? "day" : null),
         hereMore: (count) => said("labs.here", { count }),
       }}
       day={

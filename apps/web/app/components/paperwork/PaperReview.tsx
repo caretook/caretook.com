@@ -866,7 +866,6 @@ export function PaperReview({
       first={first}
       rowQuestions={{
         of: askedOf,
-        sections: true,
         // One the group has, of which the paper says something else: never folded away as nothing new.
         seen: (row, rows) => {
           const act = isMedicine(row.values) ? actOf(row, rows) : null;
@@ -952,7 +951,6 @@ export function PaperReview({
           ),
         count: (count) => t("paper.count", { count }),
         whole: {
-          tickFrom: 2,
           beside: (key) =>
             key === GIVEN.heading && (
               <Button

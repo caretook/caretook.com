@@ -635,6 +635,49 @@ describe("a list of past results under a table", () => {
   });
 });
 
+describe("a printed result nobody could read", () => {
+  test("stands in the last section, asking nothing; given its value and ticked, it is saved on the report's day", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(
+          ["Collected: 12/03/2026"],
+          HEAD,
+          ["Sodium", "140", "mmol/L", "135 - 145"],
+          ["Potassium", "", "mmol/L", "3.5 - 5.1"],
+        ),
+      ]),
+    );
+    const others = await found(() => document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]'));
+    expect([others.open, others.textContent.includes("Potassium"), primary()]).toEqual([
+      false,
+      true,
+      "Add 1 result",
+    ]);
+    expect(document.querySelector("[data-scan-need-look], [data-scan-ask]")).toBeNull();
+    await userEvent.click(page.elementLocator(await found(() => others.querySelector("summary"))));
+    await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
+    const add = await found(() =>
+      others.querySelector<HTMLElement>("[data-scan-box='result'], [data-scan-add='result']"),
+    );
+    if (add.matches("button")) await userEvent.click(page.elementLocator(add));
+    await userEvent.fill(
+      page.elementLocator(await found(() => others.querySelector<HTMLElement>("[data-scan-box='result']"))),
+      "4.1",
+    );
+    await userEvent.click(page.elementLocator(others).getByRole("button", { name: "Done" }));
+    await userEvent.click(save(2));
+    await expect
+      .poll(async () => (await reports(device))[0]?.results?.map(({ name, value }) => [name, value]))
+      .toEqual([
+        ["Sodium", 140],
+        ["Potassium", 4.1],
+      ]);
+    expect((await reports(device)).map(({ at }) => at.slice(0, 10))).toEqual(["2026-12-03"]);
+  });
+});
+
 describe("a value read but not surely", () => {
   test("is asked over its printed line: as read is an answer that ticks the row, and the count at the foot goes", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });

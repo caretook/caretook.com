@@ -70,6 +70,7 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
 
   const asked = aside.getBoundingClientRect().height;
+  await tap("data-scan-to=others");
   await tap("data-scan-aside-none");
   // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);

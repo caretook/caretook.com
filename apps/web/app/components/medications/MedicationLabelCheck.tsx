@@ -6,14 +6,13 @@ import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { CheckField } from "~/lib/medications/labelCheck";
 import type { RefillCurrent, RefillField } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { RowStrips } from "~/lib/scan/rowStrip";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { providerType } from "@caretook/data/labels/providers";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, PROVIDER_LIMITS } from "@caretook/data/schema";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ScanReview, type ReviewOne } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
@@ -44,7 +43,10 @@ import { getSync } from "~/lib/sync";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
 
-/** What is asked, in this order, where it isn't sure; the two contacts wherever one was read. */
+/**
+ * What is asked, in this order, where it isn't sure; the two contacts where one was read that is no one contact of
+ * the group's. One that is stands answered, with a green check.
+ */
 const ASKED = ["name", "strength", "prescriber", "pharmacy"] as const;
 const SCANNED = {
   name: "name",
@@ -56,8 +58,8 @@ const SCANNED = {
 /**
  * One scanned label's quick check, in place of the form: the shared review (`ScanReview`) with the label as
  * its one row. What isn't sure of its name and strength, and who prescribed it and which pharmacy, are asked, each
- * with the printed row it was read from (`strips`: cut out of a picture) and a few answers; the rest stand on lines
- * to fix with a tap, a "?" on what the reading doubts. Add saves it, with a contact picked as a new one, and Undo.
+ * with the printed row it was read from and a few answers; the rest stand on lines to fix with a tap, a "?" on
+ * what the reading doubts. Add saves it, with a contact picked as a new one, and Undo.
  * The directions are never here, and a line says so: "Directions and schedule" hands the label, as it stands, to the full form
  * (`onMore`), and Add leaves them out. A label of the one current medication of that name and strength is a refill's
  * (`refillUpdate`): the check shows what of its fill would change, Update writes only that, with the edit
@@ -68,7 +70,6 @@ export function MedicationLabelCheck({
   scanned,
   current,
   providers,
-  strips,
   shown,
   onSaved,
   onMore,
@@ -79,8 +80,6 @@ export function MedicationLabelCheck({
   /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
-  /** The rows its values were read from, by the scan's own field, cut out of a picture. Dropped as the app is left. */
-  strips?: RowStrips;
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void;
   onSaved: () => void;
@@ -93,9 +92,19 @@ export function MedicationLabelCheck({
   const words = useWords();
   const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
-  const found = useMemo(() => [labelRow(scanned)], [scanned]);
+  const found = useMemo(() => [labelRow(scanned, providers)], [scanned, providers]);
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">) =>
     checkedMedication(scanned, row);
+  /** The refill the label is, while the person hasn't said to add it as a new one. */
+  const refillOf = (row: ReviewRow<CheckField>) =>
+    row.as === "new"
+      ? null
+      : refillUpdate(
+          checked(row),
+          current,
+          providers,
+          !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
+        );
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {
@@ -105,15 +114,9 @@ export function MedicationLabelCheck({
     quantity: t("form.quantity"),
     pharmacy: t("providers.pharmacy.title"),
   };
-  const [pictures, setPictures] = useState(strips);
-  useEffect(() => {
-    const left = () => document.visibilityState === "hidden" && setPictures(undefined);
-    document.addEventListener("visibilitychange", left);
-    return () => document.removeEventListener("visibilitychange", left);
-  }, []);
   /** What is asked of the label: a refill's Update links no prescriber and adds no contact, so neither is asked. */
   const questions: NonNullable<ReviewOne<CheckField>["questions"]> = (row) => {
-    const refill = refillUpdate(checked(row), current, providers) !== null;
+    const refill = refillOf(row) !== null;
     const contacts = (role: "prescriber" | "pharmacy") =>
       contactAnswers(scanned, role, providers, !refill).map(({ name, contact }) => ({
         value: name,
@@ -128,11 +131,10 @@ export function MedicationLabelCheck({
     const plain = (key: "name" | "strength", all: readonly string[]) =>
       all.map((value) => {
         const from = answerFrom(scanned, key, value);
-        const look = from === "look" || (from !== null && from !== "near" && !!pictures?.[key]);
         return {
           value,
           ...(from === "near" && { under: said("review.nearName") }),
-          ...(look && { under: said("check.otherLook") }),
+          ...(from === "look" && { under: said("check.otherLook") }),
         };
       });
     /** The rows the label's own reading came from, then each other answer's, whole. */
@@ -163,7 +165,6 @@ export function MedicationLabelCheck({
           answers,
           from: said("check.from"),
           ...(!answers.length && { typed: true as const }),
-          ...(pictures?.[SCANNED[key]] && { strip: pictures[SCANNED[key]] }),
           ...(printed && { printed }),
           ...(printedToo.length > 0 && { printedToo }),
           ...(key === "name"
@@ -212,7 +213,7 @@ export function MedicationLabelCheck({
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {
-          const refill = refillUpdate(checked(row), current, providers);
+          const refill = refillOf(row);
           if (!refill) return null;
           const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
           const name = medicationTitle({ name: refill.name, strength });
@@ -308,7 +309,7 @@ export function MedicationLabelCheck({
         // A name two contacts share, or one an Update would have to add: the full form's to pick.
         note: (row) => {
           const label = checked(row);
-          const names = unlinked(label, providers, refillUpdate(label, current, providers) === null);
+          const names = unlinked(label, providers, refillOf(row) === null);
           return names.length ? said("check.noContact", { names: names.join(", ") }) : null;
         },
       }}

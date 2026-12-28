@@ -123,7 +123,7 @@ export {
   weighContacts,
 } from "./contactsTarget";
 export { joinStrips, type ScanStrip } from "./joinStrips";
-export { fitsContact, type LabelContact } from "./labelContacts";
+export { fitsContact, isContactOf, isOneContact, type LabelContact } from "./labelContacts";
 export { type DateWay, daysOf, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";

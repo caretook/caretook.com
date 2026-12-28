@@ -68,7 +68,9 @@ const open = async (
   pictured = false,
   /** The values offered for a number, beside the one read. */
   offers: Partial<Record<Key, readonly string[]>> = {},
+  kept?: readonly ReviewRow<Key>[],
 ) => {
+  const keep = vi.fn<(rows: readonly ReviewRow<Key>[]) => void>();
   const save = vi
     .fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>()
     .mockResolvedValue({ ok: true });
@@ -136,7 +138,8 @@ const open = async (
           summary: ({ kind }) => (kind === "pair" ? "A pair" : "One"),
         }}
         cards={cards}
-        keep={() => {}}
+        kept={kept}
+        keep={keep}
         save={save}
         onSaved={onSaved}
         onCancel={onCancel}
@@ -152,11 +155,19 @@ const open = async (
     another,
     picked,
     removed,
+    keep,
+    unmount: screen.unmount,
     again: (rows: readonly ScanRow<Key>[]) => screen.rerender(view(rows)),
   };
 };
 const button = (name: string | RegExp) => page.getByRole("button", { name });
-const card = (at: number) => document.querySelectorAll<HTMLElement>("[data-scan-card]")[at]!;
+/** A row's card, wherever it stands. */
+const card = (id: number) => document.querySelector<HTMLElement>(`[data-scan-card-of="${id}"]`)!;
+/** The cards as they stand. */
+const order = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-card]")].map((one) =>
+    Number(one.dataset.scanCardOf),
+  );
 const ask = (at: number, key: Key) => card(at).querySelector<HTMLElement>(`[data-scan-ask="${at}-${key}"]`);
 const answered = (at: number, key: Key) =>
   card(at).querySelector<HTMLElement>(`[data-scan-answered="${at}-${key}"]`);
@@ -618,4 +629,40 @@ test("a card's photo opens over the whole screen on a tap, enlarges, and closes 
   await expect.poll(full).toBeNull();
   // The check is as it was: its card and its value.
   expect(card(0).querySelector('[data-scan-value="top"]')?.textContent).toBe("120");
+});
+
+const level = (level?: string, unsure: Key[] = []) => row({ kind: "one", ...(level && { level }) }, unsure);
+const READING = row({});
+
+test("sure cards stand first, and no card moves once seen: answered, read at last, or with another after it", async () => {
+  const first = [level("91", ["level"]), READING, level("98")];
+  const { again, keep, another, unmount } = await open(first);
+  expect(order()).toEqual([2, 0, 1]);
+  await tapAnswer(0, "level", "91");
+  await expect.poll(() => answered(0, "level")).not.toBeNull();
+  const read = [first[0]!, level("97"), first[2]!];
+  await again(read);
+  await expect.poll(() => card(1).dataset.scanCard).toBe("read");
+  expect(order()).toEqual([2, 0, 1]);
+  // Back for one more photo, and opened again: as they stood, the new one last though it is sure.
+  await button("Take another").click();
+  expect(another).toHaveBeenCalledOnce();
+  const kept = keep.mock.lastCall![0];
+  await unmount();
+  const { save } = await open([...read, level("96")], false, {}, kept);
+  expect(order()).toEqual([2, 0, 1, 3]);
+  // Its answer is kept with it.
+  expect(answered(0, "level")?.textContent).toContain("91");
+  await button("Save").click();
+  // What is saved has the photos' order.
+  await expect.poll(() => savedValues(save)?.map((one) => one.level)).toEqual(["91", "97", "98", "96"]);
+});
+
+test("a card's answer says it can be changed, and a tap asks it again; a number nobody asked about says nothing", async () => {
+  await open([row({ kind: "pair", top: "120", low: "80" }, ["top"])]);
+  await tapAnswer(0, "top", "120");
+  const change = await wait(() => answered(0, "top")?.querySelector<HTMLElement>("[data-scan-reopen]"));
+  expect(document.querySelectorAll("[data-scan-reopen]")).toHaveLength(1);
+  await userEvent.click(page.elementLocator(change));
+  await expect.poll(() => ask(0, "top")).not.toBeNull();
 });

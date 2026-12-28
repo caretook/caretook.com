@@ -181,6 +181,8 @@ export function MedicationListReview({
       rowQuestions={{
         of: (row) => listQuestions(row, readers.nearestNames, asks),
         pictures: listed.pictures,
+        // One the group has at another strength, and nothing says which of its own it is: in sight, never put away.
+        seen: (row, rows) => row.here === "other" && !row.doubt && !updateOf(row, rows),
         apart: {
           ask: said("list.askDirections"),
           label: t("form.directions"),
