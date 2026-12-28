@@ -88,7 +88,7 @@ const setup = async () => {
       group_id: group.id,
       recipient_id: recipient.id,
       name: "Cefazolin",
-      strength: "1 g",
+      ingredients: JSON.stringify({ lines: [{ strength: "1 g" }] }),
       schedule: JSON.stringify({ type: "unknown" }),
       status: "discontinued",
       stop_reason: "other",

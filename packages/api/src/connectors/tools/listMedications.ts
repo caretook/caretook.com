@@ -2,6 +2,7 @@ import {
   isError,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   normalizeSchedule,
   providerService,
@@ -68,9 +69,9 @@ export const listMedications = defineTool({
       const schedule = normalizeSchedule(m.schedule);
       return {
         id: m.id,
-        title: medicationTitle(m),
+        title: medicationTitle(m, { full: true }),
         name: m.name,
-        strength: m.strength,
+        strength: medicationStrength(m, { full: true }),
         form: m.form,
         type: m.type ?? null,
         dose: m.dose,

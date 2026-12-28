@@ -75,6 +75,8 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  *   drop (B-2553), which takes this table off too.
  * - "provider": its retired `practice_id` column (a provider's places are
  *   `provider_place` rows) waits for its drop in the same way.
+ * - "medication": its retired `strength` column (now in `ingredients`) waits
+ *   for its drop in the same way.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
@@ -86,6 +88,7 @@ export const REPLICATION_WHOLE_TABLES: readonly string[] = [
   "care_recipient",
   "care_recipient_details",
   "provider",
+  "medication",
 ];
 
 /**

@@ -119,7 +119,7 @@ describe("listedMedicationInput", () => {
     expect(listedMedicationInput(scanned({ type: "supplement" }), false).type).toBe("supplement");
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({
       name: "Warfarin",
-      strength: "5 mg",
+      ingredients: { lines: [{ strength: "5 mg" }] },
       form: "tablet",
       type: null,
       status: "current",

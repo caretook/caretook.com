@@ -73,7 +73,7 @@ const medicationRow = (groupId: string, recipientId: string, overrides: Record<s
   group_id: groupId,
   recipient_id: recipientId,
   name: "Lisinopril",
-  strength: "10 mg",
+  ingredients: JSON.stringify({ lines: [{ strength: "10 mg" }] }),
   form: "tablet",
   dose: "1 tablet",
   directions: null,
@@ -167,6 +167,38 @@ describe("sync.upload: medication", () => {
     expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
       { id, status: "applied" },
     ]);
+  });
+
+  it("saves ingredients, and keeps named ones over a device that hasn't synced them", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const patch = (ingredients: unknown, at: string) => ({
+      op: "PATCH" as const,
+      table: "medication",
+      id,
+      data: { ingredients: JSON.stringify(ingredients), updated_at: at },
+    });
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    await upload(owner.api, [
+      { op: "PUT", table: "medication", id, data: medicationRow(group.id, recipient.id) },
+    ]);
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const named = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] };
+    expect((await upload(owner.api, [patch(named, EDITED_AT)]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+    // A scan on a device that still has the one nameless line.
+    const scanned = { lines: [{ strength: "20 mg" }], plain: true };
+    const late = patch(scanned, "2026-11-18T09:05:00.000000Z");
+    expect((await upload(owner.api, [late]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+
+    // The column it replaced is no longer taken.
+    const old = { op: "PATCH" as const, table: "medication", id, data: { strength: "20 mg" } };
+    expect((await upload(owner.api, [old]))[0]).toMatchObject({
+      status: "rejected",
+      code: "sync:unknownColumn",
+    });
   });
 
   it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
@@ -628,7 +660,7 @@ describe("sync.upload: medication change entries", () => {
         id,
         data: medicationRow(group.id, recipient.id, {
           name: "Ibuprofen",
-          strength: null,
+          ingredients: null,
           form: null,
           dose: "2 tablets",
           reason: null,

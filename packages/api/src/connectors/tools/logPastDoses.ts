@@ -91,7 +91,7 @@ export const logPastDoses = defineTool({
     if (isError(passes)) return passes;
     const members = await loadMembers(ctx);
     if (isError(members)) return members;
-    const medName = new Map(meds.data.map((m) => [m.id, medicationTitle(m)]));
+    const medName = new Map(meds.data.map((m) => [m.id, medicationTitle(m, { full: true })]));
     const passName = new Map(passes.data.map((p) => [p.id, passLabel(p)]));
     const who = new Map(members.map((m) => [m.id, m.name]));
 

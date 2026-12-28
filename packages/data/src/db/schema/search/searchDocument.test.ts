@@ -167,7 +167,7 @@ describe("medicationSearchDocument", () => {
         id: "m1",
         groupId: "g1",
         name: "Metformin",
-        strength: "500 mg",
+        ingredients: { lines: [{ strength: "500 mg" }] },
         reason: "Blood sugar",
         directions: "Take with food",
         documentText: "Ask about the extended-release kind.",
@@ -176,8 +176,18 @@ describe("medicationSearchDocument", () => {
       id: "m1",
       type: "medication",
       groupId: "g1",
-      title: "Metformin\n500 mg",
+      title: "Metformin 500 mg",
       body: "Blood sugar\nTake with food\nAsk about the extended-release kind.",
+    });
+  });
+
+  it("indexes every named ingredient, past those its title lists", () => {
+    const lines = ["zinc", "iron", "iodine", "copper", "calcium"].map((name) => ({ name, strength: "1 mg" }));
+    expect(
+      medicationSearchDocument({ id: "m1", groupId: "g1", name: "Daily Multi", ingredients: { lines } }),
+    ).toMatchObject({
+      title: "Daily Multi (zinc 1 mg, iron 1 mg, iodine 1 mg, copper 1 mg, +1)",
+      body: "zinc 1 mg\niron 1 mg\niodine 1 mg\ncopper 1 mg\ncalcium 1 mg",
     });
   });
 

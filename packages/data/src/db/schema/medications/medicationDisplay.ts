@@ -13,12 +13,14 @@ import type {
   PassTiming,
   ScheduleSlot,
 } from "./medication";
+import type { MedicationIngredients } from "./medicationIngredients";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
+import { strengthAfterName } from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -173,9 +175,29 @@ export const scheduleText = (
   return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
-/** The name with its strength: "Lisinopril 10 mg". */
-export const medicationTitle = ({ name, strength }: { name: string; strength?: string | null }) =>
-  strength?.trim() ? `${name} ${strength.trim()}` : name;
+/** What a title is made from: a device's or a server's medication, or a name with a strength text. */
+export type TitledMedication = {
+  name: string;
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
+};
+
+/**
+ * The name with its strength ("Lisinopril 10 mg"), or with what is in it where
+ * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
+ * From the `ingredients` where there are any to read, else the `strength` text
+ * made from them earlier. `full` lists every ingredient; `bare` leaves them
+ * out, for a place that shows them beside the name.
+ */
+export const medicationTitle = (
+  { name, strength, ingredients }: TitledMedication,
+  { full = false, bare = false }: { full?: boolean; bare?: boolean } = {},
+) => {
+  if (ingredients === undefined) return strength?.trim() ? `${name} ${strength.trim()}` : name;
+  const after = strengthAfterName({ name, ingredients }, { full });
+  if (!after || (bare && after.listed)) return name;
+  return after.listed ? `${name} (${after.text})` : `${name} ${after.text}`;
+};
 
 /** A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". */
 export const medicationSummaryLine = (

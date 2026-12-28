@@ -110,7 +110,7 @@ export const roundWarningTexts = (
 ): string[] => {
   const titleOf = (medicationId: string) => {
     const item = round.medications.find((a) => a.medication.id === medicationId);
-    return item ? medicationTitle(item.medication) : "";
+    return item ? medicationTitle(item.medication, { full: true }) : "";
   };
   return round.warnings(at).map((w) => titledWarning(titleOf(w.medicationId), doseWarningText(w, timeZone)));
 };

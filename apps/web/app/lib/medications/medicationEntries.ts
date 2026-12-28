@@ -50,7 +50,7 @@ export type WithMedication = {
  * medication" once it's deleted; "Medication" when it isn't on the device.
  */
 export const medicationLabel = (
-  medication: (Pick<EntryMedication, "name" | "strength"> & { deletedAt?: string | null }) | null | undefined,
+  medication: { name: string; strength?: string | null; deletedAt?: string | null } | null | undefined,
   words: Words = activeWords(),
 ) =>
   !medication

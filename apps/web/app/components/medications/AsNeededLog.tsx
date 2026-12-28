@@ -11,7 +11,7 @@ import { offerUndoToast, useUndoToast } from "./usePassLog";
 import type { DueDoses } from "@caretook/data/schema";
 import { doseWarnings, doseWarningText, medicationTitle, slotAmount } from "@caretook/data/schema";
 
-type Medication = { id: string; name: string; strength: string | null; dose: string | null };
+type Medication = { id: string; name: string; strength?: string | null; dose: string | null };
 
 /**
  * An as-needed dose given now (Schedule's as-needed rows, the list and a medication's page): a tap

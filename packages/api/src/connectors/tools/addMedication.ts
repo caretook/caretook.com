@@ -8,6 +8,7 @@ import {
   MEDICATION_STOP_REASONS,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   newError,
   newItemPreview,
@@ -123,12 +124,15 @@ export const addMedication = defineTool({
         (m) =>
           m.status === "current" &&
           textKey(m.name) === textKey(args.name) &&
-          textKey(m.strength) === textKey(args.strength),
+          textKey(medicationStrength(m, { full: true })) === textKey(args.strength),
       );
     if (same) {
       const url = medicationUrl(same.id);
       return {
-        text: [`Already on the medication list, nothing added: ${medicationTitle(same)}`, url].join("\n"),
+        text: [
+          `Already on the medication list, nothing added: ${medicationTitle(same, { full: true })}`,
+          url,
+        ].join("\n"),
         structured: { medicationId: same.id, alreadyThere: true, url },
       };
     }
@@ -161,7 +165,7 @@ export const addMedication = defineTool({
     const draft: NewMedicationDraft = {
       kind: "medication",
       name: medication.name,
-      strength: medication.strength,
+      strength: medicationStrength(medication, { full: true }),
       form: medication.form,
       directions: medication.directions,
     };

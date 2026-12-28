@@ -489,7 +489,7 @@ describe("deleted by someone else", () => {
 describe("deleting it here", () => {
   const TITLE = "Metformin 500 mg";
   const MEDICATION_ROW =
-    "SELECT name, strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
+    "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
   const AS_IT_WAS = {
     name: "Metformin",
     strength: "500 mg",

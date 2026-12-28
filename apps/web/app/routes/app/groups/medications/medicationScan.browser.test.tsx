@@ -1209,7 +1209,7 @@ describe("a whole list", () => {
   });
   const lisinoprils = (device: Awaited<ReturnType<typeof open>>) =>
     device.query<{ strength: string; directions: string; schedule: string; dose: string }>(
-      "SELECT strength, directions, schedule, dose FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril' ORDER BY strength",
+      "SELECT json_extract(ingredients, '$.lines[0].strength') AS strength, directions, schedule, dose FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril' ORDER BY strength",
       [],
     );
   /** Rows with their schedule read: the store's own spacing of it says nothing. */
@@ -1816,7 +1816,12 @@ describe("a whole list", () => {
     await expect.poll(() => reviewRows().filter(([ticked]) => ticked === "ticked").length).toBe(1);
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add \d+ / }).query()));
     await expect
-      .poll(() => device.query("SELECT strength FROM medication WHERE name = 'Zorblatine'", []))
+      .poll(() =>
+        device.query(
+          "SELECT json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE name = 'Zorblatine'",
+          [],
+        ),
+      )
       .toEqual([{ strength: "25 mg" }]);
   });
 

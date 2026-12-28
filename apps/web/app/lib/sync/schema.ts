@@ -300,7 +300,7 @@ export const medications = sqliteTable(
     groupId: text("group_id"),
     recipientId: text("recipient_id"),
     name: text("name"),
-    strength: text("strength"),
+    ingredients: text("ingredients"),
     form: text("form"),
     dose: text("dose"),
     directions: text("directions"),

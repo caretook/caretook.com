@@ -214,7 +214,9 @@ describe("the whole flow", () => {
     await expect.poll(foot).toEqual(DONE);
     // By its name alone: no type, and a schedule nobody has said.
     expect(
-      await device.query("SELECT type, strength, schedule FROM medication WHERE name = 'Sertraline'"),
+      await device.query(
+        "SELECT type, json_extract(ingredients, '$.lines[0].strength') AS strength, schedule FROM medication WHERE name = 'Sertraline'",
+      ),
     ).toEqual([{ type: null, strength: null, schedule: JSON.stringify({ type: "unknown" }) }]);
 
     // Done goes to the Timeline (the app has nothing to offer of itself), with the flow finished.

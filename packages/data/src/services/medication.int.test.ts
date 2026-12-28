@@ -1,4 +1,9 @@
-import type { MedicationChangeDetails, MedicationCreateInput, ProviderCreateInput } from "../db";
+import type {
+  MedicationChangeDetails,
+  MedicationCreateInput,
+  MedicationUpdateInput,
+  ProviderCreateInput,
+} from "../db";
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
@@ -800,6 +805,31 @@ describe("medicationService: change entries", () => {
     expect(ids).toEqual(
       [medicationChangeId(id, changedAt), medicationChangeId(id, "2026-11-18T08:00:00.000Z")].sort(),
     );
+  });
+
+  it("sets a strength text on a plain medication, never on one that names its ingredients", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const update = async (id: string, patch: MedicationUpdateInput) =>
+      ok(await medicationService.update(u.caretaker.ctx, id, patch))!.ingredients;
+    const one = (strength: string) => ({ lines: [{ strength }] });
+    const named = { per: "15 mL", lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "zinc" }] };
+
+    const plain = await addMedication();
+    expect(plain.ingredients).toEqual(one("10 mg"));
+    expect(await update(plain.id, { dose: "2 tablets" })).toEqual(one("10 mg"));
+    expect(await update(plain.id, { strength: "20 mg" })).toEqual(one("20 mg"));
+
+    const cold = await addMedication({ name: "Daytime Cold", strength: undefined, ingredients: named });
+    expect(cold.ingredients).toEqual(named);
+    expect(await update(cold.id, { strength: "500 mg" })).toEqual(named);
+    expect(await update(cold.id, { reason: "A cold" })).toEqual(named);
+    expect(await changesOf(cold.id)).toHaveLength(1);
+
+    // A device that knew no named line can't replace them; one that did can. The mark is never stored.
+    expect(await update(cold.id, { ingredients: { lines: [], plain: true } })).toEqual(named);
+    expect(await update(plain.id, { ingredients: { ...one("5 mg"), plain: true } })).toEqual(one("5 mg"));
+    expect(await update(cold.id, { ingredients: one("500 mg") })).toEqual(one("500 mg"));
+    expect(await update(cold.id, { ingredients: null })).toBeNull();
   });
 
   it("can't be created or edited by hand, but a writer can delete one", async () => {

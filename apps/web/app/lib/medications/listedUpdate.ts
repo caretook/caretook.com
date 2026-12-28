@@ -1,8 +1,13 @@
 import type { ListedField } from "@caretook/data/domain";
-import type { MedicationSchedule, MedicationUpdateInput, PassLike } from "@caretook/data/schema";
+import type {
+  MedicationIngredients,
+  MedicationSchedule,
+  MedicationUpdateInput,
+  PassLike,
+} from "@caretook/data/schema";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { scheduleWithPasses } from "@caretook/data/schema";
+import { hasNamedLines, scheduleWithPasses } from "@caretook/data/schema";
 import { isSameName, sameText, strengthKey } from "./scannedMedications";
 
 // A scanned list's row of a medication the group already has: which one it is, and what the page says anew of
@@ -14,6 +19,8 @@ export type ListedCurrent = {
   id: string;
   name: string;
   strength: string | null;
+  /** Named ones keep their own strengths: a page's one strength is then no change. */
+  ingredients?: MedicationIngredients | null;
   directions: string | null;
   schedule: MedicationSchedule;
   dose: string | null;
@@ -46,7 +53,7 @@ export type ListedUpdate = {
 type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">;
 
 /** How a medication is taken, as far as a page may change it. */
-export type Dosing = Pick<ListedCurrent, "strength" | "directions" | "schedule" | "dose">;
+export type Dosing = Pick<ListedCurrent, "strength" | "ingredients" | "directions" | "schedule" | "dose">;
 /** What a page says anew of a medication's dosing, and what taking it writes. */
 export type DosingUpdate = Pick<ListedUpdate, "changes" | "patch" | "before" | "timesStay" | "doseStays">;
 
@@ -103,7 +110,8 @@ export const updateAsSaid = (
 
 /**
  * What a page's strength and directions would change in a medication: the one rule for a list's row and for a
- * paper's. A value the page lacks is never a change. `schedule` is the one its directions give: the dose times
+ * paper's. A value the page lacks is never a change, nor is a strength for a medication that names its ingredients
+ * (one text can't say which it is about). `schedule` is the one its directions give: the dose times
  * follow only new directions that plainly say a different number of doses a day.
  */
 export function dosingUpdate(
@@ -116,7 +124,11 @@ export function dosingUpdate(
   const patch: ListedPatch = {};
   const before: ListedPatch = {};
   const strength = page.strength?.trim();
-  if (strength && strengthKey(strength) !== strengthKey(match.strength)) {
+  if (
+    strength &&
+    !hasNamedLines(match.ingredients) &&
+    strengthKey(strength) !== strengthKey(match.strength)
+  ) {
     changes.push({ field: "strength", from: match.strength, to: strength });
     patch.strength = strength;
     before.strength = match.strength;

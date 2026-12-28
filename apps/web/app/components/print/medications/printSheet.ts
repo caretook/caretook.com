@@ -1,6 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type {
   MedicationContent,
+  TitledMedication,
   MedicationStatus,
   MedicationType,
   ProviderPhone,
@@ -34,8 +35,6 @@ export type PrintRecipient = {
 
 export type PrintMedicationInput = Pick<
   MedicationContent,
-  | "name"
-  | "strength"
   | "form"
   | "dose"
   | "directions"
@@ -48,7 +47,12 @@ export type PrintMedicationInput = Pick<
   | "stopNote"
   | "prescriberId"
   | "pharmacyId"
-> & { id: string; /** Missing reads as not set. */ type?: MedicationType | null; deletedAt?: string | null };
+> &
+  TitledMedication & {
+    id: string;
+    /** Missing reads as not set. */ type?: MedicationType | null;
+    deletedAt?: string | null;
+  };
 
 export type PrintProviderInput = {
   id: string;

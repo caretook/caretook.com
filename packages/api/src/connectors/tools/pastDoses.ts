@@ -6,6 +6,7 @@ import {
   isError,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   newError,
   normalizeSchedule,
@@ -70,7 +71,7 @@ const daysBetween = (a: string, b: string) =>
 /** One slot as the assistant sees it, in the recipient's zone (`todays_doses`' fields). */
 const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null>) => ({
   medicationId: slot.medication.id,
-  medication: medicationTitle(slot.medication),
+  medication: medicationTitle(slot.medication, { full: true }),
   amount: slot.amount,
   time: slot.time,
   at: zonedIso(slot.at, timeZone),
@@ -164,7 +165,8 @@ export const pastDoses = defineTool({
         {
           id: m.id,
           name: m.name,
-          strength: m.strength,
+          strength: medicationStrength(m, { full: true }),
+          ingredients: m.ingredients,
           dose: m.dose,
           schedule,
           status: m.status,
@@ -209,7 +211,7 @@ export const pastDoses = defineTool({
       rounds: d.rounds.map((r) => ({
         // The med time's id; null for a medication's own time.
         passId: r.passId,
-        name: r.name ?? (r.slots[0] ? medicationTitle(r.slots[0].medication) : r.time),
+        name: r.name ?? (r.slots[0] ? medicationTitle(r.slots[0].medication, { full: true }) : r.time),
         time: r.time,
         slots: r.slots.map((s) => toSlot(s, timeZone, who)),
       })),

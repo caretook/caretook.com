@@ -426,9 +426,10 @@ const provider: UploadEntry = {
 // derived from the medication and the device's `updated_at`, so the copy of
 // that entry the device uploads next lands on the same row.
 const MEDICATION_CONTENT: ColumnMap = {
-  ...each("name strength form dose directions reason status started_on stopped_on stop_reason", text),
+  ...each("name form dose directions reason status started_on stopped_on stop_reason", text),
   ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
   schedule: json,
+  ingredients: json,
   refills_left: int,
 };
 

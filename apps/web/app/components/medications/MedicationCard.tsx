@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MedicationType } from "@caretook/data/schema";
+import type { MedicationType, TitledMedication } from "@caretook/data/schema";
 
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
@@ -58,7 +58,7 @@ export function MedicationCard({
   children,
   ...data
 }: {
-  medication: { id: string; name: string; strength: string | null; type?: MedicationType | null };
+  medication: TitledMedication & { id: string; type?: MedicationType | null };
   groupId: string;
   stopped?: boolean;
   removed?: boolean;

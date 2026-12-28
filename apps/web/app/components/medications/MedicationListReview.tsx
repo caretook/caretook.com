@@ -205,7 +205,7 @@ export function MedicationListReview({
         update: (row, rows) => {
           const update = updateOf(row, rows);
           if (!update) return null;
-          const name = medicationTitle({ name: update.name, strength: medicineOf(update.id)?.strength });
+          const name = medicationTitle({ ...medicineOf(update.id), name: update.name });
           return {
             note: said(update.changes.length ? "list.updateNote" : "list.nothingNew", { name }),
             name,

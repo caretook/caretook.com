@@ -2,7 +2,7 @@ import type { DueDose, DueDoses, DueDosesInput, DueMedication, MedicationPass } 
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
-import { dueDoses, normalizeSchedule, scheduleWithPasses } from "../db/schema";
+import { dueDoses, medicationStrength, normalizeSchedule, scheduleWithPasses } from "../db/schema";
 import { dayInZone, dueFeedWindow, isDueFeedMedication } from "../domain";
 import { isError } from "../errors";
 import * as medicationPassService from "./medicationPassService";
@@ -82,7 +82,8 @@ export const loadDueDoses = async (
       {
         id: m.id,
         name: m.name,
-        strength: m.strength,
+        strength: medicationStrength(m),
+        ingredients: m.ingredients,
         dose: m.dose,
         // As stored, as the app and the save read it: a day before its Med time changed keeps its clock slot.
         schedule,

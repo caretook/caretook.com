@@ -1,8 +1,8 @@
 import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
-import type { MedicationContentInput } from "@caretook/data/schema";
+import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthAfterName } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
@@ -76,19 +76,25 @@ export const isSameName = (one: string | null | undefined, other: string | null 
   return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
 };
 
+type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
+
+/**
+ * A medication's strength as a page's can be weighed against it: none where what follows its name is its list of
+ * ingredients, which no page's one strength says.
+ */
+export const ownStrength = ({ name, strength, ingredients }: Strong) =>
+  ingredients && strengthAfterName({ name, ingredients })?.listed ? null : strength;
+
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
  * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
  * another strength.
  */
-export function isMedicationHere(
-  values: Listed,
-  current: readonly { name: string; strength: string | null }[],
-): Here {
+export function isMedicationHere(values: Listed, current: readonly Strong[]): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
   const strength = strengthKey(values.strength);
-  return !strength || named.some((one) => !one.strength || strengthKey(one.strength) === strength)
+  return !strength || named.some((one) => !ownStrength(one) || strengthKey(ownStrength(one)) === strength)
     ? "here"
     : "other";
 }

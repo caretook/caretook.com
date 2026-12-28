@@ -114,7 +114,7 @@ streams:
       # The medication list, soft-deleted ones included (so deletes reach
       # devices, and doses and changes on the timeline can still show the name).
       - >-
-        SELECT id, group_id, recipient_id, name, strength, form, dose, directions, reason, schedule,
+        SELECT id, group_id, recipient_id, name, ingredients, form, dose, directions, reason, schedule,
         status, started_on, stopped_on, stop_reason, stop_note, prescriber_id, pharmacy_id,
         last_filled_on, quantity, refills_left, rx_number,
         deleted_at, created_at, updated_at, created_by, updated_by,

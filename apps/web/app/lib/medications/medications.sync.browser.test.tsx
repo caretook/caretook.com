@@ -37,6 +37,7 @@ import {
   removeDoses,
   removeMedication,
   removeMedicationEntry,
+  restoreMedication,
   toMedicationEntries,
   toMedications,
   updateDose,
@@ -101,6 +102,51 @@ const today = () =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+
+describe("ingredients", () => {
+  const stored = async (db: Db, id: string) =>
+    JSON.parse((await row(db, id)).ingredients ?? "null") as Record<string, unknown> | null;
+  const LINES = [
+    { name: "acetaminophen", strength: "325 mg" },
+    { name: "guaifenesin", strength: "200 mg" },
+  ];
+
+  test("a strength text sets a plain medication's one line, marked for the server; named lines it leaves alone", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    expect((await updateMedication(db, id, { strength: "40 mg" })).ok).toBe(true);
+    expect(await stored(db, id)).toEqual({ lines: [{ strength: "40 mg" }], plain: true });
+    expect(toMedications([await row(db, id)])[0]).toMatchObject({
+      strength: "40 mg",
+      ingredients: { lines: [{ strength: "40 mg" }] },
+    });
+
+    await db.powersync.execute("DELETE FROM ps_crud");
+    // The same again changes nothing, so nothing goes up.
+    expect((await updateMedication(db, id, { strength: "40 mg" })).ok).toBe(true);
+    expect(await queued(db)).toEqual([]);
+
+    expect((await updateMedication(db, id, { ingredients: { lines: LINES } })).ok).toBe(true);
+    const [edit] = await queued(db);
+    expect(Object.keys(edit?.data ?? {}).sort()).toEqual(["ingredients", "updated_at"]);
+    expect(await stored(db, id)).toEqual({ lines: LINES });
+    expect((await updateMedication(db, id, { strength: "10 mg" })).ok).toBe(true);
+    expect(await stored(db, id)).toEqual({ lines: LINES });
+    // Taking the named lines off is meant: no mark.
+    expect((await updateMedication(db, id, { ingredients: null })).ok).toBe(true);
+    expect(await stored(db, id)).toBeNull();
+  });
+
+  test("a delete's Undo brings them back", async () => {
+    const { db } = await device();
+    await updateMedication(db, LISINOPRIL.id, { ingredients: { per: "1 tablet", lines: LINES } });
+    const removed = await removeMedication(db, LISINOPRIL.id);
+    expect((await row(db, LISINOPRIL.id)).ingredients).toBeNull();
+    if (!removed.ok || !removed.kept) throw new Error("not removed");
+    expect((await restoreMedication(db, removed.kept)).ok).toBe(true);
+    expect(await stored(db, LISINOPRIL.id)).toEqual({ per: "1 tablet", lines: LINES });
+  });
+});
 
 describe("reading", () => {
   test("the list: current first, then the rest, each by name, with parsed schedules; search by reason among current ones", async () => {

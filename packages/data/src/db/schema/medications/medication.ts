@@ -22,6 +22,13 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
 import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
 import { INTERVAL_LIMITS, intervalRuleZSchema } from "./intervalRule";
+import type { MedicationIngredients } from "./medicationIngredients";
+import {
+  ingredientsAfter,
+  medicationIngredientsZSchema,
+  medicationStrength,
+  writtenIngredientsZSchema,
+} from "./medicationIngredients";
 
 // A care group's medication list: what the recipient takes, how and when,
 // who prescribed it and which pharmacy fills it. Each belongs to one group.
@@ -102,8 +109,9 @@ export const medicationSchema = pgTable(
     // Redundant while a group has one recipient; ready for several.
     recipientId: uuid("recipient_id").notNull(),
     name: text("name").notNull(),
-    // As written on the label: "10 mg", "250 mg/5 mL".
-    strength: text("strength"),
+    // What is in it and how strong, the one home of its strength (`medicationIngredients.ts`).
+    // The database keeps the text column `strength` it replaced, unread, until its drop.
+    ingredients: jsonb("ingredients").$type<MedicationIngredients>(),
     form: text("form", { enum: MEDICATION_FORMS }),
     // What's given each time: "1 tablet", "2 puffs".
     dose: text("dose"),
@@ -404,10 +412,14 @@ export const slotAmount = (
   slot: { amount?: string | null } | null | undefined,
 ): string | null => slot?.amount?.trim() || medication.dose?.trim() || null;
 
-/** Every content field, as stored. */
+/**
+ * Every content field, as callers may write it. `strength` is input only: a
+ * text set onto the ingredients (`foldStrength`), never stored.
+ */
 const medicationFields = {
   name: z.string().trim().min(1, { error: "Enter a name" }).max(MEDICATION_LIMITS.name),
   strength: optionalText(MEDICATION_LIMITS.strength),
+  ingredients: medicationIngredientsZSchema.optional(),
   form: optionalEnum(MEDICATION_FORMS),
   dose: optionalText(MEDICATION_LIMITS.dose),
   directions: optionalText(MEDICATION_LIMITS.directions),
@@ -464,6 +476,13 @@ const clearStopFields = <T extends StatusFields>(value: T): T =>
       ? { ...value, stopReason: null }
       : value;
 
+/** A strength given as a text becomes the ingredients' one line; given beside `ingredients`, those win. */
+const foldStrength = <T extends { strength: string | null; ingredients?: MedicationIngredients | null }>({
+  strength,
+  ingredients,
+  ...rest
+}: T) => ({ ...rest, ingredients: ingredientsAfter(null, { strength, ingredients }) });
+
 /**
  * A medication's content. Used on create, and on update against the merged
  * row. Which prescriber and pharmacy are allowed (a clinician or practice,
@@ -473,7 +492,7 @@ const clearStopFields = <T extends StatusFields>(value: T): T =>
 export const medicationContentZSchema = z
   .object(medicationFields)
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationContent = z.output<typeof medicationContentZSchema>;
 export type MedicationContentInput = z.input<typeof medicationContentZSchema>;
 
@@ -486,20 +505,21 @@ export const medicationCreateZSchema = z
     ...medicationFields,
   })
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationCreateInput = z.input<typeof medicationCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
 export const medicationUpsertZSchema = z
   .object({ id: z.uuid(), groupId: z.uuid(), recipientId: z.uuid().optional(), ...medicationFields })
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationUpsertInput = z.input<typeof medicationUpsertZSchema>;
 
 /** Update input: any content field. The group and recipient never change. */
 export const medicationUpdateZSchema = z.strictObject({
   name: medicationFields.name.optional(),
-  strength: z.string().nullish(),
+  strength: z.string().trim().max(MEDICATION_LIMITS.strength).nullish(),
+  ingredients: writtenIngredientsZSchema.optional(),
   form: z.enum(MEDICATION_FORMS).nullish(),
   dose: z.string().nullish(),
   directions: z.string().nullish(),
@@ -523,7 +543,7 @@ export type MedicationUpdateInput = z.input<typeof medicationUpdateZSchema>;
 /** A stored medication's content fields, ready to merge a patch over and re-validate. */
 export const medicationContentOf = (medication: MedicationContent): MedicationContent => ({
   name: medication.name,
-  strength: medication.strength,
+  ingredients: medication.ingredients,
   form: medication.form,
   dose: medication.dose,
   directions: medication.directions,
@@ -740,7 +760,13 @@ export type MedicationChangeEntryDetails = z.infer<typeof medicationChangeEntryD
 
 type ChangeSource = Pick<
   MedicationContent,
-  MedicationTrackedField | MedicationFillField | "status" | "stoppedOn" | "stopReason" | "stopNote"
+  | Exclude<MedicationTrackedField, "strength">
+  | MedicationFillField
+  | "ingredients"
+  | "status"
+  | "stoppedOn"
+  | "stopReason"
+  | "stopNote"
 >;
 
 /** A fill's four facts. */
@@ -777,11 +803,17 @@ export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
   );
 };
 
+/** A tracked field as history keeps it: the strength is the whole text the ingredients make. */
+const trackedValue = (source: ChangeSource, field: MedicationTrackedField) =>
+  field === "strength" ? medicationStrength(source, { full: true }) : (source[field] ?? null);
+
 const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSource) =>
-  field === "schedule" ? sameSchedule(a.schedule, b.schedule) : (a[field] ?? null) === (b[field] ?? null);
+  field === "schedule"
+    ? sameSchedule(a.schedule, b.schedule)
+    : trackedValue(a, field) === trackedValue(b, field);
 
 const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField[]): MedicationSummary =>
-  Object.fromEntries(fields.map((field) => [field, source[field] ?? null]));
+  Object.fromEntries(fields.map((field) => [field, trackedValue(source, field)]));
 
 const fillOf = (source: Partial<MedicationFill>): MedicationFill => ({
   lastFilledOn: source.lastFilledOn ?? null,
@@ -863,7 +895,7 @@ export const medicationChange = (
   takesBack = false,
 ): Omit<MedicationChangeDetails, "medicationId"> | null => {
   if (!before) {
-    const set = MEDICATION_TRACKED_FIELDS.filter((field) => after[field] != null);
+    const set = MEDICATION_TRACKED_FIELDS.filter((field) => trackedValue(after, field) != null);
     return { change: "started", after: summaryOf(after, set) };
   }
 

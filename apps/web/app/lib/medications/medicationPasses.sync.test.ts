@@ -107,7 +107,7 @@ const medicationRow: MedicationRow = {
   group_id: "g1",
   recipient_id: "r1",
   name: "Lisinopril",
-  strength: "10 mg",
+  ingredients: '{"lines":[{"strength":"10 mg"}]}',
   form: null,
   dose: "1 tablet",
   directions: null,
