@@ -13,12 +13,14 @@ import type {
   PassTiming,
   ScheduleSlot,
 } from "./medication";
+import type { IngredientLine, MedicationIngredients } from "./medicationIngredients";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
+import { ingredientText, medicationTitle, namedLines, namesEveryIngredient } from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -173,9 +175,47 @@ export const scheduleText = (
   return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
-/** The name with its strength: "Lisinopril 10 mg". */
-export const medicationTitle = ({ name, strength }: { name: string; strength?: string | null }) =>
-  strength?.trim() ? `${name} ${strength.trim()}` : name;
+type WithIngredients = { name: string; ingredients: MedicationIngredients | null };
+
+/**
+ * The ingredient lines worth showing beside the name: none for a plain
+ * medication, nor for one named line that is the medication itself
+ * ("Lisinopril 10 mg", lisinopril 10 mg), which its title already says. Either
+ * shows once its amount is said to be per something ("250 mg", per 5 mL).
+ */
+export const shownIngredients = ({ name, ingredients }: WithIngredients): IngredientLine[] => {
+  if (!ingredients || (!namedLines(ingredients).length && !ingredients.per)) return [];
+  const said =
+    ingredients.lines.length === 1 && !ingredients.per && namesEveryIngredient({ name, ingredients });
+  return said ? [] : ingredients.lines;
+};
+
+/** What the ingredients' amounts are for: "Amounts per 1 tablet". Null when nobody said. */
+export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
+  ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
+
+/** The most ingredients a list row names; past it, it says how many. */
+const NAMED_IN_LIST = 4;
+
+/**
+ * What is in it, short, for a list row: "acetaminophen, guaifenesin", or "20
+ * ingredients". Null for a plain medication, and where its name says them all.
+ */
+export const ingredientSummary = (medication: WithIngredients, words: Words = ENGLISH) => {
+  const named = namedLines(medication.ingredients);
+  if (!named.length || namesEveryIngredient(medication)) return null;
+  return named.length <= NAMED_IN_LIST
+    ? named.map((line) => line.name).join(", ")
+    : say(words)("ingredients.count", { count: named.length });
+};
+
+/** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */
+export const ingredientsText = (medication: WithIngredients, words: Words = ENGLISH) => {
+  const lines = shownIngredients(medication);
+  if (!lines.length) return null;
+  const per = ingredientsPerText(medication.ingredients, words);
+  return [lines.map(ingredientText).join(", "), ...(per ? [per] : [])].join(" · ");
+};
 
 /** A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". */
 export const medicationSummaryLine = (

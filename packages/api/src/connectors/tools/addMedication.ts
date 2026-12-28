@@ -8,12 +8,14 @@ import {
   MEDICATION_STOP_REASONS,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   newError,
   newItemPreview,
   normalizeSchedule,
   scheduleText,
   stoppedText,
+  strengthsTogether,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
@@ -123,12 +125,18 @@ export const addMedication = defineTool({
         (m) =>
           m.status === "current" &&
           textKey(m.name) === textKey(args.name) &&
-          textKey(m.strength) === textKey(args.strength),
+          // As it is shown, or its ingredients' strengths without their names: "325 mg" for a brand.
+          [medicationStrength(m, { full: true }), strengthsTogether(m)].some(
+            (strength) => textKey(strength) === textKey(args.strength),
+          ),
       );
     if (same) {
       const url = medicationUrl(same.id);
       return {
-        text: [`Already on the medication list, nothing added: ${medicationTitle(same)}`, url].join("\n"),
+        text: [
+          `Already on the medication list, nothing added: ${medicationTitle(same, { full: true })}`,
+          url,
+        ].join("\n"),
         structured: { medicationId: same.id, alreadyThere: true, url },
       };
     }
@@ -161,7 +169,7 @@ export const addMedication = defineTool({
     const draft: NewMedicationDraft = {
       kind: "medication",
       name: medication.name,
-      strength: medication.strength,
+      strength: medicationStrength(medication, { full: true }),
       form: medication.form,
       directions: medication.directions,
     };

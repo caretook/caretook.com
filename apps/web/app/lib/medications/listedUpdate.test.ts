@@ -41,6 +41,16 @@ const update = (
   { rows = [one], current = [HERE], schedule = null as MedicationSchedule | null } = {},
 ) => listedUpdate(one, rows, current, PASSES, schedule);
 
+it("offers no strength for a medication that names its ingredients", () => {
+  const lines = [
+    { name: "lisinopril", strength: "10 mg" },
+    { name: "hydrochlorothiazide", strength: "12.5 mg" },
+  ];
+  const current = [{ ...HERE, ingredients: { lines } }];
+  const page = row(0, { name: "Lisinopril", strength: "20 mg", directions: "Take 1 tablet at bedtime" });
+  expect(update(page, { current })?.changes.map((c) => c.field)).toEqual(["directions"]);
+});
+
 it("says new directions, a new strength or both, old and new, and nothing where the page says nothing new", () => {
   expect(update(SAME)).toMatchObject({ id: "med-1", changes: [], patch: {}, before: {}, timesStay: false });
 

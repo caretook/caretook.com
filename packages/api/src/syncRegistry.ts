@@ -426,9 +426,13 @@ const provider: UploadEntry = {
 // derived from the medication and the device's `updated_at`, so the copy of
 // that entry the device uploads next lands on the same row.
 const MEDICATION_CONTENT: ColumnMap = {
-  ...each("name strength form dose directions reason status started_on stopped_on stop_reason", text),
+  ...each("name form dose directions reason status started_on stopped_on stop_reason", text),
   ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
   schedule: json,
+  ingredients: json,
+  // Input only: a change queued by a build from before `ingredients` outlives the app's update,
+  // and dropping its strength would lose what someone typed. The service puts it on the ingredients.
+  strength: text,
   refills_left: int,
 };
 

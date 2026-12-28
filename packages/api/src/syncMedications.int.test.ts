@@ -73,7 +73,7 @@ const medicationRow = (groupId: string, recipientId: string, overrides: Record<s
   group_id: groupId,
   recipient_id: recipientId,
   name: "Lisinopril",
-  strength: "10 mg",
+  ingredients: JSON.stringify({ lines: [{ strength: "10 mg" }] }),
   form: "tablet",
   dose: "1 tablet",
   directions: null,
@@ -167,6 +167,72 @@ describe("sync.upload: medication", () => {
     expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
       { id, status: "applied" },
     ]);
+  });
+
+  it("saves ingredients, and keeps named ones over a device that hasn't synced them", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const patch = (ingredients: unknown, at: string) => ({
+      op: "PATCH" as const,
+      table: "medication",
+      id,
+      data: { ingredients: JSON.stringify(ingredients), updated_at: at },
+    });
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    await upload(owner.api, [
+      { op: "PUT", table: "medication", id, data: medicationRow(group.id, recipient.id) },
+    ]);
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const named = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] };
+    expect((await upload(owner.api, [patch(named, EDITED_AT)]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+    // A scan on a device that still has the one nameless line.
+    const scanned = { lines: [{ strength: "20 mg" }], plain: true };
+    const late = patch(scanned, "2026-11-18T09:05:00.000000Z");
+    expect((await upload(owner.api, [late]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+  });
+
+  it("saves the rest of an offline edit whose strength gives way to someone's named ingredients", async () => {
+    const { owner, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const ingredients = { lines: [{ name: "zinc", strength: "11 mg" }] };
+    const row = medicationRow(group.id, recipient.id, { ingredients: JSON.stringify(ingredients) });
+    await upload(owner.api, [{ op: "PUT", table: "medication", id, data: row }]);
+    const before = await changesOf(id);
+
+    const plain = JSON.stringify({ lines: [{ strength: "20 mg" }], plain: true });
+    const data = { ingredients: plain, reason: "Cold", updated_at: EDITED_AT };
+    const entry = changeRow(group.id, recipient.id, id, EDITED_AT, {
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "10 mg" },
+      after: { strength: "20 mg" },
+    });
+    const save = [{ op: "PATCH" as const, table: "medication", id, data }, entry];
+    const results = await upload(
+      owner.api,
+      save.map((op) => ({ ...op, write: 7 })),
+    );
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({ ingredients, reason: "Cold" });
+    expect(await changesOf(id)).toEqual(before);
+  });
+
+  it("keeps a strength queued by a build from before ingredients, a new medication's and an edit's", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    const { ingredients: _none, ...old } = medicationRow(group.id, recipient.id);
+    const put = { op: "PUT" as const, table: "medication", id, data: { ...old, strength: "10 mg" } };
+    expect((await upload(owner.api, [put]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const edit = (data: Record<string, unknown>) => ({ op: "PATCH" as const, table: "medication", id, data });
+    const later = edit({ strength: "20 mg", updated_at: EDITED_AT });
+    expect((await upload(owner.api, [later]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "20 mg" }] });
   });
 
   it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
@@ -628,7 +694,7 @@ describe("sync.upload: medication change entries", () => {
         id,
         data: medicationRow(group.id, recipient.id, {
           name: "Ibuprofen",
-          strength: null,
+          ingredients: null,
           form: null,
           dose: "2 tablets",
           reason: null,

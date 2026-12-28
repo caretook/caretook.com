@@ -1,4 +1,4 @@
-import type { MedicationContent, MedicationUpdateInput } from "@caretook/data";
+import type { MedicationUpdateInput } from "@caretook/data";
 
 import {
   changeText,
@@ -12,6 +12,8 @@ import {
   medicationContentZSchema,
   medicationPassService,
   medicationService,
+  hasNamedLines,
+  medicationStrength,
   medicationTitle,
   newError,
   normalizeSchedule,
@@ -117,10 +119,10 @@ const FIELDS = [
   "stoppedOn",
   "stopReason",
   "stopNote",
-] as const satisfies readonly (keyof Args & keyof MedicationContent)[];
+] as const satisfies readonly (keyof Args & keyof MedicationUpdateInput)[];
 
 /** How each field the change entry leaves out reads in "Also changed". */
-const OTHER_FIELD_WORDS: Partial<Record<(typeof FIELDS)[number], string>> = {
+const OTHER_FIELD_WORDS = {
   reason: "what it's for",
   type: "type",
   startedOn: "start day",
@@ -129,7 +131,13 @@ const OTHER_FIELD_WORDS: Partial<Record<(typeof FIELDS)[number], string>> = {
   stoppedOn: "stop day",
   stopReason: "stop reason",
   stopNote: "stop note",
-};
+} satisfies Partial<Record<(typeof FIELDS)[number], string>>;
+const OTHER_FIELDS = FIELDS.filter(
+  (field) => field in OTHER_FIELD_WORDS,
+) as (keyof typeof OTHER_FIELD_WORDS)[];
+
+const STRENGTH_KEPT =
+  "The strength was not changed: this medication lists its ingredients, each with its own strength. They change only in the app.";
 
 export const updateMedication = defineTool({
   name: "update_medication",
@@ -177,14 +185,18 @@ export const updateMedication = defineTool({
     const logged = change ? changeText({ medicationId: updated.id, ...change }) : null;
     const tracked = new Set<string>(change && "fields" in change ? (change.fields ?? []) : []);
     const stopFieldsInChange = change?.change === "stopped" || change?.change === "resumed";
-    const others = FIELDS.filter(
+    const others = OTHER_FIELDS.filter(
       (field) =>
-        OTHER_FIELD_WORDS[field] &&
         !tracked.has(field) &&
         !(stopFieldsInChange && field.startsWith("stop")) &&
         (before[field] ?? null) !== (updated[field] ?? null),
-    ).map((field) => OTHER_FIELD_WORDS[field]!);
+    ).map((field) => OTHER_FIELD_WORDS[field]);
     const stopped = stoppedText(updated);
+    // One strength can't say which ingredient it is for, so the save left them as they are.
+    const strengthKept =
+      args.strength !== undefined &&
+      hasNamedLines(updated.ingredients) &&
+      args.strength !== medicationStrength(updated, { full: true });
     const changed = [
       ...(logged ? [logged] : []),
       ...(others.length ? [`${logged ? "Also changed" : "Changed"}: ${others.join(", ")}`] : []),
@@ -194,12 +206,13 @@ export const updateMedication = defineTool({
     const scheduleLine =
       passes && storedSchedule ? scheduleText(storedSchedule, passes.data, updated.dose) : null;
 
-    const title = medicationTitle(updated);
+    const title = medicationTitle(updated, { full: true });
     const url = linkTo(ctx.origin, medicationPath(ctx.groupId, updated.id));
     return {
       text: [
         changed.length ? `Updated medication: ${title}` : `Nothing changed: ${title}`,
         ...changed,
+        ...(strengthKept ? [STRENGTH_KEPT] : []),
         ...(stopped && changed.length ? [stopped] : []),
         ...(scheduleLine ? [`Schedule: ${scheduleLine}`] : []),
         url,
@@ -210,6 +223,7 @@ export const updateMedication = defineTool({
         title,
         status: updated.status,
         changed,
+        ...(strengthKept ? { strengthNotChanged: STRENGTH_KEPT } : {}),
         ...(scheduleLine ? { schedule: scheduleLine } : {}),
         url,
         ...(change ? { via: ctx.clientName } : {}),

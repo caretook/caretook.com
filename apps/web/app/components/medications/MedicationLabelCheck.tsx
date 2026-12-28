@@ -216,7 +216,7 @@ export function MedicationLabelCheck({
           const refill = refillOf(row);
           if (!refill) return null;
           const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
-          const name = medicationTitle({ name: refill.name, strength });
+          const name = medicationTitle({ ...current.find((one) => one.id === refill.id), name: refill.name });
           const say = (field: RefillField, value: string) =>
             field === "lastFilledOn" ? sayDay(value) : value;
           return {
@@ -323,7 +323,9 @@ export function MedicationLabelCheck({
         const action = recordAction({
           groupId,
           quiet: !!shown,
-          label: said("list.addedOne", { name: medicationTitle(input) }),
+          label: said("list.addedOne", {
+            name: medicationTitle({ name: input.name, strength: input.strength }),
+          }),
           toastData: { "data-medications-scanned": "1" },
           undo: () =>
             undoNewMedication(

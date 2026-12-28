@@ -33,6 +33,7 @@ import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadMedication } from "./loadMedication";
 import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
 import { MedicationExtraDoses } from "./MedicationExtraDoses";
+import { MedicationIngredients } from "./MedicationIngredients";
 import { MedicationHeader } from "./MedicationHeader";
 import { MedicationHistory } from "./MedicationHistory";
 import { MedicationPapers } from "./MedicationPapers";
@@ -182,6 +183,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
         </Section>
       ) : (
         <>
+          <MedicationIngredients medication={medication} />
+
           <MedicationDetails
             groupId={groupId}
             medication={medication}

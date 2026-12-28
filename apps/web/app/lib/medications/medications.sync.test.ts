@@ -27,7 +27,7 @@ const row = (overrides: Partial<MedicationRow> = {}): MedicationRow => ({
   group_id: "g1",
   recipient_id: "r1",
   name: "Lisinopril",
-  strength: "10 mg",
+  ingredients: '{"lines":[{"strength":"10 mg"}]}',
   form: "tablet",
   dose: "1 tablet",
   directions: null,
@@ -51,6 +51,17 @@ const row = (overrides: Partial<MedicationRow> = {}): MedicationRow => ({
   created_by: "u1",
   updated_by: "u1",
   ...overrides,
+});
+
+it("makes a medication's strength from its ingredients, and shows it without one it can't read", () => {
+  const read = (ingredients: string | null) => toMedications([row({ ingredients })])[0];
+  expect(read('{"lines": [{"strength": "10 mg"}]}')).toMatchObject({
+    strength: "10 mg",
+    ingredients: { lines: [{ strength: "10 mg" }] },
+  });
+  expect(read('{"lines": [{"name": "zinc", "strength": "11 mg"}]}')?.strength).toBe("zinc 11 mg");
+  for (const bad of [null, "{", '{"lines": 3}'])
+    expect(read(bad)).toMatchObject({ name: "Lisinopril", strength: null, ingredients: null });
 });
 
 const entryRow = (overrides: Partial<EntryRow> = {}): EntryRow => ({
@@ -265,7 +276,7 @@ describe("quickAddRows (the Dose sheet's + New medication)", () => {
       dose: "2 tablets",
       type: "otc",
       status: "current",
-      strength: null,
+      ingredients: null,
       prescriberId: null,
       createdAt: NOW,
       updatedAt: NOW,

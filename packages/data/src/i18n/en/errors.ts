@@ -377,6 +377,7 @@ export const errors = defineNamespace("errors", {
     atMostCharacters: "At most {{max}} characters",
     atMostPhones: "At most {{max}} phone numbers",
     atMostTimes: "At most {{max}} times a day",
+    atMostIngredients: "At most {{max}} ingredients",
     atMostADay: "At most {{max}} in 24 hours",
     tagLength: "Keep a tag to {{max}} characters",
     atMostGroups: "At most {{max}} groups",

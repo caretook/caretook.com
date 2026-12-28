@@ -139,7 +139,7 @@ const rows = async (db: Db) => {
   const all = <T,>(sql: string, params: unknown[] = []) => db.powersync.getAll<T>(sql, params);
   return {
     medications: await all(
-      `SELECT id, name, strength, directions, schedule, status, stopped_on, stop_reason FROM medication
+      `SELECT id, name, json_extract(ingredients, '$.lines[0].strength') AS strength, directions, schedule, status, stopped_on, stop_reason FROM medication
        WHERE deleted_at IS NULL ORDER BY id`,
     ),
     entries: await all(
@@ -167,7 +167,7 @@ const saved = async (db: Db, wanted = plan()) => {
 const medication = async (db: Db, id: string) =>
   (
     await db.powersync.getAll<{ strength: string | null; status: string | null }>(
-      "SELECT strength, status FROM medication WHERE id = ?",
+      "SELECT json_extract(ingredients, '$.lines[0].strength') AS strength, status FROM medication WHERE id = ?",
       [id],
     )
   )[0];
@@ -340,7 +340,10 @@ describe("savePaper", () => {
   test("a medication changed since its row was judged stops the save on that row", async () => {
     const { db } = await device();
     // Another caregiver's edit, as a sync brings it in after the paper was read.
-    await db.powersync.execute("UPDATE medication SET strength = '20 mg' WHERE id = ?", [LISINOPRIL.id]);
+    await db.powersync.execute(
+      "UPDATE medication SET ingredients = json_set(ingredients, '$.lines[0].strength', '20 mg') WHERE id = ?",
+      [LISINOPRIL.id],
+    );
     const [before, queue] = [await rows(db), await queued(db)];
     expect(await savePaper(db, GROUP, plan())).toMatchObject({ ok: false, row: STOP });
     expect(await rows(db)).toEqual(before);
@@ -617,7 +620,10 @@ describe("undoPaper", () => {
     const { db } = await device();
     const result = await saved(db);
     // Another caregiver's edit of the strength this save wrote, synced down since.
-    await db.powersync.execute("UPDATE medication SET strength = '325 mg' WHERE id = ?", [ACETAMINOPHEN.id]);
+    await db.powersync.execute(
+      "UPDATE medication SET ingredients = json_set(ingredients, '$.lines[0].strength', '325 mg') WHERE id = ?",
+      [ACETAMINOPHEN.id],
+    );
 
     const undone = await undoPaper(db, GROUP, result);
     expect(undone).toMatchObject({ ok: true, stays: { medications: ["Acetaminophen"] } });
@@ -647,7 +653,12 @@ describe("undoPaper", () => {
   test("leaves a change that lands while the Undo is on its way", async () => {
     const { db } = await device();
     const result = await saved(db);
-    lands(db, 4, "UPDATE medication SET strength = '325 mg' WHERE id = ?", [ACETAMINOPHEN.id]);
+    lands(
+      db,
+      4,
+      "UPDATE medication SET ingredients = json_set(ingredients, '$.lines[0].strength', '325 mg') WHERE id = ?",
+      [ACETAMINOPHEN.id],
+    );
     expect(await undoPaper(db, GROUP, result)).toMatchObject({
       ok: true,
       stays: { medications: ["Acetaminophen"] },

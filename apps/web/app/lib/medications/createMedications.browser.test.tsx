@@ -186,15 +186,18 @@ describe("addScannedMedications with updates", () => {
       patch: { directions: "Take 1 tablet twice daily" },
       before: { directions: fresh.before.directions },
     };
-    await db.powersync.execute("UPDATE medication SET strength = '40 mg' WHERE id = ?", [LISINOPRIL.id]);
+    await db.powersync.execute(
+      "UPDATE medication SET ingredients = json_set(ingredients, '$.lines[0].strength', '40 mg') WHERE id = ?",
+      [LISINOPRIL.id],
+    );
     expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
       ok: false,
       update: 0,
     });
-    await db.powersync.execute("UPDATE medication SET strength = ?, name = 'Losartan' WHERE id = ?", [
-      fresh.strength,
-      LISINOPRIL.id,
-    ]);
+    await db.powersync.execute(
+      "UPDATE medication SET ingredients = json_set(ingredients, '$.lines[0].strength', ?), name = 'Losartan' WHERE id = ?",
+      [fresh.strength, LISINOPRIL.id],
+    );
     expect(await addScannedMedications(db, GROUP, [], undefined, [directions])).toMatchObject({
       ok: false,
       update: 0,
@@ -284,7 +287,7 @@ describe("removeMedications", () => {
     expect(await timeline(db)).toEqual(timelineBefore);
     // What the delete leaves on the device holds none of the page's words.
     const left = await db.powersync.getAll<{ name: string | null; strength: string | null }>(
-      `SELECT name, strength FROM medication WHERE id IN (${result.medications.map(() => "?").join(", ")})`,
+      `SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE id IN (${result.medications.map(() => "?").join(", ")})`,
       result.medications,
     );
     expect(left.map((one) => one.strength)).toEqual([null, null, null]);

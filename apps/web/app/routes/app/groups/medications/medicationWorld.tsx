@@ -438,7 +438,7 @@ export const pageAction = async (title: string, item: string) => {
 
 /** The device's medication row, for what a screen wrote. */
 export const MEDICATION_SQL =
-  "SELECT name, strength, dose, status, stop_reason, stop_note, stopped_on, refills_left, quantity, prescriber_id, schedule, deleted_at FROM medication WHERE id = ?";
+  "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, dose, status, stop_reason, stop_note, stopped_on, refills_left, quantity, prescriber_id, schedule, deleted_at FROM medication WHERE id = ?";
 /** A medication's change entries on the device, oldest first: their `change`, and before → after. */
 export const CHANGES_SQL =
   "SELECT json_extract(details, '$.change') AS change, details FROM timeline_entry WHERE kind = 'medicationChange' AND deleted_at IS NULL AND json_extract(details, '$.medicationId') = ? ORDER BY occurred_at, created_at";

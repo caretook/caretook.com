@@ -37,6 +37,7 @@ import {
   OPEN_DIALOG,
   OXYBUTYNIN,
   pageAction,
+  plain,
   RECIPIENT,
   world,
 } from "../medications/medicationWorld";
@@ -215,6 +216,48 @@ describe("the page", () => {
       said(LATANOPROST.id, { change: "started" }),
     ]);
     expect(state.providers.map((p) => p[0])).toEqual(["pharmacy"]);
+  });
+});
+
+describe("the ingredients", () => {
+  const within = () =>
+    [...document.querySelectorAll<HTMLElement>("main [data-ingredient]")].map((li) => plain(li));
+  const openWith = async (medication: ReturnType<typeof fx.medication>) => {
+    await open(medicationUrl(medication.id), { fixtures: [world(), medication] });
+    await waitUntil(onPage, "the page");
+  };
+
+  test("a multivitamin's first five, then all twenty in place, under a title that doesn't list them", async () => {
+    const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
+    await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
+    expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
+    expect(within()).toEqual([1, 2, 3, 4, 5].map((n) => `vitamin ${n} 2 mg`));
+    expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
+    await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
+    await expect.poll(() => within().length).toBe(20);
+    expect(document.querySelector("main [data-show-ingredients]")).toBeNull();
+  });
+
+  test("a combination's two, its strength still in the title", async () => {
+    await openWith(
+      fx.medication({
+        name: "Hydrocodone-acetaminophen",
+        ingredients: {
+          lines: [
+            { name: "hydrocodone", strength: "5 mg" },
+            { name: "acetaminophen", strength: "325 mg" },
+          ],
+        },
+      }),
+    );
+    expect(plain(document.querySelector("main h1"))).toBe("Hydrocodone-acetaminophen 5-325 mg");
+    expect(within()).toEqual(["hydrocodone 5 mg", "acetaminophen 325 mg"]);
+  });
+
+  test("no section for a plain medication: its title says it", async () => {
+    await openWith(fx.medication({ name: "Losartan", strength: "25 mg" }));
+    expect(plain(document.querySelector("main h1"))).toBe("Losartan 25 mg");
+    expect(document.querySelector("main [data-ingredient-list]")).toBeNull();
   });
 });
 
@@ -489,7 +532,7 @@ describe("deleted by someone else", () => {
 describe("deleting it here", () => {
   const TITLE = "Metformin 500 mg";
   const MEDICATION_ROW =
-    "SELECT name, strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
+    "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
   const AS_IT_WAS = {
     name: "Metformin",
     strength: "500 mg",

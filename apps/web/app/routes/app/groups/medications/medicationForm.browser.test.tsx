@@ -10,7 +10,15 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { blankPart, clearDay, dayError, dayPart, postedDay, typeDay } from "../../../../../test/dayField";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import {
+  allergy,
+  at,
+  condition,
+  fx,
+  recipientHome,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+} from "../../../../../test/fixtures";
 import {
   CHANGES_SQL,
   CLOCK,
@@ -556,6 +564,104 @@ describe("editing", () => {
     await device.settle();
     expect(await dates()).toEqual({ started_on: null, last_filled_on: null });
     expect(await startedAt(device, LOSARTAN.id)).toBe(LOSARTAN.row.created_at);
+  });
+});
+
+describe("ingredients", () => {
+  const all = (name: string) =>
+    [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
+  const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
+  const line = (name: string, i: number) =>
+    found(() => FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[i]);
+  const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
+  const removeButton = (name: string) =>
+    found(() => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`));
+  const undo = () =>
+    found(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    );
+  const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(
+      (
+        await device.query<{ ingredients: string }>("SELECT ingredients FROM medication WHERE id = ?", [id])
+      )[0]?.ingredients ?? "null",
+    ) as unknown;
+
+  test("the typed strength becomes the first line; a removed one comes back by Undo; an allergy to one warns under the name; the lines are what is saved", async () => {
+    const device = await open(LIST, {
+      fixtures: [world(), allergy({ substance: "Codeine", severity: "severe" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await userEvent.fill(await found(() => field("strength")), "325 mg");
+    await userEvent.click(await addButton());
+    await expect.poll(lines).toEqual([["", "325 mg"]]);
+    expect(field("strength")).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 0));
+    await userEvent.keyboard("acetaminophen");
+    await userEvent.click(await addButton());
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 1));
+    await userEvent.keyboard("codeine");
+    await expect.poll(() => FORM()?.textContent).toContain("Matches an allergy on file: Codeine (severe)");
+
+    await userEvent.click(await removeButton("acetaminophen"));
+    await expect.poll(lines).toEqual([["codeine", ""]]);
+    await userEvent.click(await undo());
+    await expect.poll(lines).toEqual([
+      ["acetaminophen", "325 mg"],
+      ["codeine", ""],
+    ]);
+    await userEvent.click(await removeButton("codeine"));
+    await expect.poll(() => FORM()?.textContent).not.toContain("Matches an allergy");
+    await userEvent.fill(await found(() => field("ingredientsPer")), "15 mL");
+    await userEvent.click(submit());
+    const id = await savedOpens(device, "Nighttime Cold");
+    expect(await stored(device, id)).toEqual({
+      per: "15 mL",
+      lines: [{ name: "acetaminophen", strength: "325 mg" }],
+    });
+  });
+
+  test("a picked combination fills its lines, with the strength typed before it or into the first line after", async () => {
+    await open(LIST);
+    await openAddSheet();
+    const each = [
+      ["hydrocodone", "5 mg"],
+      ["acetaminophen", "325 mg"],
+    ];
+    const pick = async () => {
+      await userEvent.fill(await found(() => field("name")), "vicodin");
+      await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    };
+    await userEvent.fill(await found(() => field("strength")), "5-325 mg");
+    await pick();
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await removeButton("hydrocodone"));
+    await userEvent.click(await removeButton("acetaminophen"));
+    await expect.poll(() => field("strength")?.value).toBe("");
+    await pick();
+    await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
+    await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
+    await userEvent.click(await found(() => field("dose")));
+    await expect.poll(lines).toEqual(each);
+  });
+
+  test("every saved line removed leaves a plain medication with the strength typed", async () => {
+    const COLD = fx.medication({
+      name: "Daytime Cold",
+      ingredients: { per: "15 mL", lines: [{ name: "zinc", strength: "11 mg" }] },
+    });
+    const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
+    await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
+    await userEvent.click(await removeButton("zinc"));
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, COLD.id)).toEqual({ lines: [{ strength: "20 mg" }] });
   });
 });
 

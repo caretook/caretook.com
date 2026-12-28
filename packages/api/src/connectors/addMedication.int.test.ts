@@ -62,7 +62,16 @@ const world = async () => {
     )!;
     return { comfort, rescue };
   };
-  return { group, clinician, pharmacy, connect, medications, timedPasses };
+  const branded = async () =>
+    ok(
+      await medicationService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Examplol",
+        ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }] },
+        schedule: { type: "asNeeded" },
+      }),
+    )!;
+  return { group, clinician, pharmacy, connect, medications, timedPasses, branded };
 };
 
 type Listed = {
@@ -473,6 +482,23 @@ describe("add_medication", () => {
       schedule: { type: "asNeeded" },
     });
     expect(other.structuredContent.alreadyThere).toBeUndefined();
+    expect(await w.medications()).toHaveLength(2);
+  });
+
+  it("knows a brand kept with its ingredient by that ingredient's strength alone", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const { id } = await w.branded();
+    const add = (strength: string) =>
+      callTool(handler, token, "add_medication", {
+        name: "Examplol",
+        type: "otc",
+        strength,
+        schedule: { type: "asNeeded" },
+      });
+    for (const same of ["325 mg", "acetaminophen 325 mg"])
+      expect((await add(same)).structuredContent).toMatchObject({ medicationId: id, alreadyThere: true });
+    expect((await add("500 mg")).structuredContent.alreadyThere).toBeUndefined();
     expect(await w.medications()).toHaveLength(2);
   });
 

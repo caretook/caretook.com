@@ -218,6 +218,20 @@ describe("actionPreview", () => {
   });
 });
 
+test("a dose's card says what is in a brand-named medicine", () => {
+  const lines = [
+    { name: "acetaminophen", strength: "325 mg" },
+    { name: "guaifenesin", strength: "200 mg" },
+  ];
+  const medications = new Map([[MED, { name: "Example Cold", ingredients: { lines } }]]);
+  expect(
+    actionPreview(
+      { type: "logDose", medicationId: MED, status: "given", occurredAt: at },
+      { ...context, medications },
+    ).title,
+  ).toBe("Example Cold (acetaminophen 325 mg, guaifenesin 200 mg)");
+});
+
 describe("whenText", () => {
   test.each([
     ["2026-11-19T16:01:00Z", false, "Now"],

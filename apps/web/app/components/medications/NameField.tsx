@@ -18,7 +18,8 @@ import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
  * then the long list; nothing on focus or for an empty field). Look-alike
  * names (hydroxyzine, hydralazine) are a real risk, so each is listed in
  * full and only a pick fills the field: typing never completes a name, and
- * a pick fills the name alone, never a strength or dose. A name that matches
+ * a pick fills the name, and a combination's ingredient names (`onPick`), never
+ * a strength or dose nobody typed. A name, or an ingredient's, that matches
  * one of the recipient's allergies gets a warning ("Matches an allergy on
  * file: Penicillin (severe)"), which never blocks the save. It posts `name`:
  * the medication form's, and the Dose sheet's quick add.
@@ -28,12 +29,18 @@ export function NameField({
   names,
   read,
   error,
+  ingredientNames,
+  onPick,
 }: {
   defaultValue: string;
   names: readonly MedicationNameRow[];
   /** A scan read this and no listed name is clearly it: the box holds it, the nearest names are picks under it. */
   read?: ScannedMedication["nameRead"];
   error?: string;
+  /** What is in it, for the allergy warning. */
+  ingredientNames?: readonly string[];
+  /** Hears of a suggestion picked, not of typing. */
+  onPick?: (label: string) => void;
 }) {
   const t = useText(medications);
   const said = useText(scan);
@@ -44,7 +51,11 @@ export function NameField({
     [name, names, suggested],
   );
   const warn = useAllergyWarning();
-  const warning = useMemo(() => warn(name) ?? undefined, [warn, name]);
+  const warning = useMemo(() => warn(name, ingredientNames) ?? undefined, [warn, name, ingredientNames]);
+  const pick = (label: string) => {
+    setName(label);
+    onPick?.(label);
+  };
 
   return (
     <>
@@ -57,7 +68,7 @@ export function NameField({
               options={options}
               inputValue={name}
               onInputChange={setName}
-              onSelect={setName}
+              onSelect={pick}
               emptyText={t("form.noSuggestions")}
               opensOn="typing"
               control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}
@@ -73,7 +84,7 @@ export function NameField({
           said={said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}
           label={said("label.picks")}
           names={read.nearest}
-          onPick={setName}
+          onPick={pick}
         />
       )}
     </>

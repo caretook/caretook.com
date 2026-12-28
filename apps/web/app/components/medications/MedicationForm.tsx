@@ -43,11 +43,14 @@ import { ConditionsField } from "./ConditionsField";
 import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
+import { draftNames, draftOf, filledFrom } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { IngredientFields } from "./IngredientFields";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { ScheduleFields } from "./ScheduleFields";
 import { SchedulePills } from "./SchedulePills";
+import { formString } from "~/lib/core/form";
 import { RichText } from "~/lib/i18n/RichText";
 import { pillChoice } from "~/lib/medications/pillTimes";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
@@ -64,6 +67,7 @@ function TextField({
   label,
   name,
   defaultValue,
+  value,
   max,
   issues,
   placeholder,
@@ -71,7 +75,9 @@ function TextField({
 }: {
   label: string;
   name: (typeof FIELD)[keyof typeof FIELD];
-  defaultValue: string | null | undefined;
+  defaultValue?: string | null;
+  /** In place of `defaultValue`: the form holds the text. */
+  value?: string;
   max: number;
   issues: FieldIssue[];
   placeholder?: string;
@@ -84,7 +90,7 @@ function TextField({
           {...control}
           name={name}
           maxLength={max}
-          defaultValue={defaultValue ?? ""}
+          {...(value === undefined ? { defaultValue: defaultValue ?? "" } : { value })}
           placeholder={placeholder}
           autoComplete="off"
           onChange={onChange && ((e) => onChange(e.target.value))}
@@ -222,6 +228,13 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
+  // What is in it: the Strength box's text, or ingredient lines in its place.
+  const [ingredients, setIngredients] = useState(() =>
+    draftOf(medication?.ingredients, opened.strength?.value ?? medication?.strength ?? draft?.strength),
+  );
+  const [hadLines] = useState(ingredients.lines.length > 0);
+  const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
+  const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
   // The setup step's short form shows a schedule as times of day to tap, where those can say it.
   const pills = essentials ? pillChoice(fill.schedule?.value ?? null, passes) : null;
@@ -326,6 +339,12 @@ export function MedicationForm({
       providers,
       turn,
     });
+    // Lines stand where the Strength box was, and a scan's one text is no line's: they stay as they are.
+    if (ingredients.lines.length) next.strength = fill.strength;
+    else if (next.strength?.scan === turn) {
+      const { value } = next.strength;
+      setIngredients((now) => ({ ...now, strength: value }));
+    }
     setFill(next);
     setScans(turn);
     // The scans' latest guess at the type, or none: never over the person's own choice.
@@ -459,6 +478,8 @@ export function MedicationForm({
         defaultValue={fill.name?.value ?? medication?.name ?? draft?.name ?? ""}
         names={names}
         read={fill.nameRead}
+        ingredientNames={ingredientNames}
+        onPick={(label) => setIngredients((now) => filledFrom(now, label))}
         error={issueFor(issues, "name")}
       />
     </ScannedMark>
@@ -506,13 +527,22 @@ export function MedicationForm({
       field="strength"
       onChanged={sawDoubt("strength")}
     >
-      <TextField
-        label={t("form.strength")}
-        name={FIELD.strength}
-        defaultValue={fill.strength?.value ?? medication?.strength ?? draft?.strength}
-        max={MEDICATION_LIMITS.strength}
-        issues={issues}
-        placeholder={t("form.strengthHint")}
+      <IngredientFields
+        draft={ingredients}
+        onChange={setIngredients}
+        hadLines={hadLines}
+        medicationName={nameNow}
+        box={
+          <TextField
+            label={t("form.strength")}
+            name={FIELD.strength}
+            value={ingredients.strength}
+            max={MEDICATION_LIMITS.strength}
+            issues={issues}
+            placeholder={t("form.strengthHint")}
+            onChange={(strength) => setIngredients((now) => ({ ...now, strength }))}
+          />
+        }
       />
     </ScannedMark>
   );
@@ -592,9 +622,9 @@ export function MedicationForm({
     <div className="space-y-1">
       {nameField}
       {typeField}
-      {/* Side by side on phones too. */}
+      {/* Side by side on phones too; ingredient lines take the whole width, over the dose. */}
       <div className="grid grid-cols-2 gap-x-3" data-strength-dose>
-        {strengthField}
+        <div className={ingredients.lines.length ? "col-span-2" : undefined}>{strengthField}</div>
         {doseField}
       </div>
       {scheduleField}

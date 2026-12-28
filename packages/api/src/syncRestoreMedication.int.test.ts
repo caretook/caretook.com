@@ -159,7 +159,7 @@ describe("sync.upload: an Undo of one's own medication delete", () => {
     const undo = patchOp("medication", medication.id, {
       deleted_at: null,
       name: "Lisinopril",
-      strength: "10 mg",
+      ingredients: JSON.stringify({ lines: [{ strength: "10 mg" }] }),
       dose: "1 tablet",
       directions: "With water",
       reason: "Blood pressure",
@@ -180,7 +180,7 @@ describe("sync.upload: an Undo of one's own medication delete", () => {
     expect(await stored()).toMatchObject({
       deletedAt: null,
       name: "Lisinopril",
-      strength: "10 mg",
+      ingredients: { lines: [{ strength: "10 mg" }] },
       dose: "1 tablet",
       directions: "With water",
       reason: "Blood pressure",

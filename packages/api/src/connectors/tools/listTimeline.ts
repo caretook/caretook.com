@@ -296,7 +296,7 @@ export const listTimeline = defineTool({
         includeDeleted: true,
       });
       if (isError(meds)) return meds;
-      for (const m of meds.data) medications.set(m.id, medicationTitle(m));
+      for (const m of meds.data) medications.set(m.id, medicationTitle(m, { full: true }));
       const found = await medicationPassService.list(asMember(ctx), {
         groupId: ctx.groupId,
         includeDeleted: true,

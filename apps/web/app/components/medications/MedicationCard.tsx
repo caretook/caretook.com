@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MedicationType } from "@caretook/data/schema";
+import type { MedicationIngredients, MedicationType, TitledMedication } from "@caretook/data/schema";
 
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
@@ -7,8 +7,9 @@ import { ListRow } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
-import { medicationTitle } from "@caretook/data/schema";
+import { ingredientSummary, medicationTitle } from "@caretook/data/schema";
 import { MedicationTypeIcon } from "./MedicationTypePill";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -25,7 +26,8 @@ const OPENS =
  * list, Schedule, a provider's page, search): its icon (`MedicationIcon`),
  * `label` as a quiet line above the name ("Prescribes"), its name and
  * strength (`title` in its place: search's marked name), `badge` at the
- * name's right edge (a search result's Stopped), `type` coloring the icon,
+ * name's right edge (a search result's Stopped), `ingredients` (the list's)
+ * for what is in it as the first quiet line, in place of beside the name, `type` coloring the icon,
  * with its sub-pill on the icon's bottom right (the list's; B-2502),
  * `actions` (Given, Log, a menu) at the name's right, `children` as the quiet
  * lines under both, the row's width, with `status` (a dose's state pill) at
@@ -47,6 +49,7 @@ export function MedicationCard({
   stopped = false,
   removed = false,
   title,
+  ingredients = null,
   open,
   label,
   badge,
@@ -58,12 +61,14 @@ export function MedicationCard({
   children,
   ...data
 }: {
-  medication: { id: string; name: string; strength: string | null; type?: MedicationType | null };
+  medication: TitledMedication & { id: string; type?: MedicationType | null };
   groupId: string;
   stopped?: boolean;
   removed?: boolean;
   /** In place of the name and strength (search's marked name). */
   title?: ReactNode;
+  /** Says what is in it on a line of its own ("20 ingredients"). Without it, they follow the name. */
+  ingredients?: MedicationIngredients | null;
   open?: (() => void) | null;
   /** A quiet line above the name. */
   label?: ReactNode;
@@ -79,10 +84,12 @@ export function MedicationCard({
 } & DataHooks) {
   const shownType = type === undefined ? (medication.type ?? null) : type;
   const t = useText(medications);
+  const words = useWords();
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
   const opens = !removed && open !== null;
-  const name = title ?? keepUnits(medicationTitle(medication));
+  const within = removed ? null : ingredientSummary({ name: medication.name, ingredients }, words);
+  const name = title ?? keepUnits(medicationTitle(medication, { bare: !!within }));
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (
     <ListRow
@@ -139,6 +146,11 @@ export function MedicationCard({
             </div>
           )}
         </div>
+        {within && (
+          <p className="text-muted text-sm wrap-break-word" data-medication-ingredients="">
+            {within}
+          </p>
+        )}
         {!removed && status ? (
           <div className="flex items-end justify-between gap-2">
             <div className="min-w-0 flex-1">{children}</div>

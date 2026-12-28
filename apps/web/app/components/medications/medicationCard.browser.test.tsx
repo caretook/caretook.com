@@ -90,6 +90,44 @@ describe("the one medication card", () => {
     expect(nameOf(row)?.querySelector("mark")?.textContent).toMatch(/^lisinopril$/i);
   });
 
+  test("given its ingredients, it says them on a line of their own, unless the name does", async () => {
+    const lines = [{ name: "zinc", strength: "11 mg" }, { name: "iron" }];
+    const Cards = () => (
+      <List>
+        <MedicationCard
+          medication={{ ...SHOWN, id: "own", name: "Daily Multi", ingredients: { lines } }}
+          ingredients={{ lines }}
+          groupId={GROUP}
+          data-card="own"
+        />
+        <MedicationCard
+          medication={{ ...SHOWN, id: "beside", name: "Daily Multi", ingredients: { lines } }}
+          groupId={GROUP}
+          data-card="beside"
+        />
+        <MedicationCard
+          medication={{ ...SHOWN, id: "named", name: "Zinc-iron", ingredients: { lines } }}
+          ingredients={{ lines }}
+          groupId={GROUP}
+          data-card="named"
+        />
+      </List>
+    );
+    await renderWithDevice({
+      route: { path: "/app/groups/:groupId/x", module: { default: Cards } },
+      url: `/app/groups/${GROUP}/x`,
+      fixtures: world(),
+    });
+    await waitUntil(() => !!document.querySelector('[data-card="named"]'), "the cards");
+    const said = (id: string) => {
+      const row = document.querySelector<HTMLElement>(`[data-card="${id}"]`)!;
+      return [plain(nameOf(row)), row.querySelector("[data-medication-ingredients]")?.textContent];
+    };
+    expect(said("own")).toEqual(["Daily Multi", "zinc, iron"]);
+    expect(said("beside")).toEqual(["Daily Multi (zinc 11 mg, iron)", undefined]);
+    expect(said("named")).toEqual(["Zinc-iron (zinc 11 mg, iron)", undefined]);
+  });
+
   test("a stopped medication in search is muted and marked", async () => {
     await renderWithDevice({
       route: ROUTES,

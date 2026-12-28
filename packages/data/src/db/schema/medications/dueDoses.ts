@@ -1,3 +1,4 @@
+import type { MedicationIngredients } from "./medicationIngredients";
 import type { DoseDetails, MedicationSchedule, MedicationStatus } from "./medication";
 import type { TimedSlot } from "./medicationPass";
 import type { DoseSlotName, HistoryPass, IntervalSpan, ScheduleChange } from "./scheduleHistory";
@@ -23,7 +24,9 @@ import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 export type DueMedication = {
   id: string;
   name: string;
-  strength: string | null;
+  /** The strength as a text; a server row has none, only the ingredients it is made from (`medicationTitle` reads either). */
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
   dose: string | null;
   schedule: MedicationSchedule;
   status: MedicationStatus;

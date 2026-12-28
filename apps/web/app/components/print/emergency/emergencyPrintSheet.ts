@@ -3,6 +3,7 @@ import type {
   ContactPhone,
   InsurancePlan,
   MedicationContent,
+  TitledMedication,
   ProviderPhone,
   ProviderStatus,
   ProviderType,
@@ -56,8 +57,9 @@ export type EmergencyDetailsInput = {
 
 export type EmergencyMedicationInput = Pick<
   MedicationContent,
-  "name" | "strength" | "dose" | "directions" | "schedule" | "status" | "pharmacyId"
-> & { id: string; deletedAt?: string | null };
+  "dose" | "directions" | "schedule" | "status" | "pharmacyId"
+> &
+  TitledMedication & { id: string; deletedAt?: string | null };
 
 export type EmergencyProviderInput = {
   id: string;

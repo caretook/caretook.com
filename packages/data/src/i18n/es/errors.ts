@@ -401,6 +401,7 @@ export default {
       atMostCharacters: "{{max}} caracteres como máximo",
       atMostPhones: "{{max}} números de teléfono como máximo",
       atMostTimes: "{{max}} veces al día como máximo",
+      atMostIngredients: "{{max}} ingredientes como máximo",
       atMostADay: "{{max}} en 24 horas como máximo",
       tagLength: "Usa {{max}} caracteres como máximo en una etiqueta",
       atMostGroups: "{{max}} grupos como máximo",
