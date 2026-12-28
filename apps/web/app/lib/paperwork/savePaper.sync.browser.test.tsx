@@ -4,10 +4,12 @@ import type { PaperPlan } from "./paperPlan";
 import { medicationUndoAddMetadata, recordTagId, TAG_UNDO_ADD_METADATA } from "@caretook/data/schema";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
-import { TEST_USER } from "../../../test/fixtures";
+import { fx, TEST_USER } from "../../../test/fixtures";
 import {
   ACETAMINOPHEN,
+  ELM,
   GROUP,
+  LARK,
   LISINOPRIL,
   METFORMIN,
   world,
@@ -114,6 +116,9 @@ const plan = (over: Partial<PaperPlan> = {}): PaperPlan => ({
     { row: CEFAZOLIN },
     { id: METFORMIN.id },
   ],
+  contacts: { rows: [], links: [] },
+  about: [],
+  events: [],
   ...over,
 });
 
@@ -155,7 +160,8 @@ const rows = async (db: Db) => {
 const saved = async (db: Db, wanted = plan()) => {
   const result = await savePaper(db, GROUP, wanted);
   if (!result.ok) throw new Error(result.error);
-  return result;
+  if (!result.entry) throw new Error("The paper was not kept");
+  return { ...result, entry: result.entry };
 };
 
 const medication = async (db: Db, id: string) =>
@@ -165,6 +171,118 @@ const medication = async (db: Db, id: string) =>
       [id],
     )
   )[0];
+
+const NEW_CONTACT = "00000000-0000-4000-8000-0000000c0a7c";
+/** Two contacts: Ola Fenn is new, at the clinic the group has; Dr. Lark is the group's own. */
+const people = (more: Partial<PaperPlan> = {}) =>
+  plan({
+    contacts: {
+      rows: [
+        {
+          id: NEW_CONTACT,
+          sourceId: "6",
+          content: { type: "clinician", name: "Ola Fenn, NP", phones: [], email: null, address: null },
+        },
+      ],
+      links: [{ providerId: NEW_CONTACT, placeId: ELM.id }],
+    },
+    about: [LARK.id, NEW_CONTACT],
+    ...more,
+  });
+const VISIT = fx.event({ title: "Skin check", occurredAt: "2027-06-07T15:00:00.000Z" });
+const VISIT_ID = VISIT.id;
+const contactsOf = async (db: Db) => ({
+  providers: await db.powersync.getAll("SELECT id, name FROM provider WHERE deleted_at IS NULL ORDER BY id"),
+  about: await db.powersync.getAll("SELECT id FROM timeline_entry_provider ORDER BY id"),
+});
+
+describe("a paper's contacts", () => {
+  test("a new one is added before the paper, the group's own only linked, all in one transaction", async () => {
+    const { db } = await device();
+    const before = await contactsOf(db);
+    const result = await saved(db, people());
+    const ops = await queued(db);
+    expect(new Set(ops.map((op) => op.tx)).size).toBe(1);
+    const at = (id: string) => ops.findIndex((op) => op.id === id);
+    expect(at(NEW_CONTACT)).toBe(0);
+    for (const link of result.about) expect(at(link)).toBeGreaterThan(at(result.entry));
+    expect(result.about).toHaveLength(2);
+    expect((await contactsOf(db)).providers).toHaveLength(before.providers.length + 1);
+    expect(ops.filter((op) => op.table === "provider")).toHaveLength(1);
+  });
+
+  test("Undo takes back the links and the new contact", async () => {
+    const { db } = await device();
+    const before = await contactsOf(db);
+    expect(await undoPaper(db, GROUP, await saved(db, people()))).toMatchObject({ ok: true, text: null });
+    expect(await contactsOf(db)).toEqual(before);
+  });
+
+  test("one changed since stays at an Undo, and is said", async () => {
+    const { db } = await device();
+    const result = await saved(db, people());
+    await db.powersync.execute("UPDATE provider SET specialty = 'Skin', updated_at = ? WHERE id = ?", [
+      "2099-01-01 00:00:00.000000+00",
+      NEW_CONTACT,
+    ]);
+    const undone = await undoPaper(db, GROUP, result);
+    expect(undone).toMatchObject({ ok: true, stays: { contacts: ["Ola Fenn, NP"] } });
+    expect((await contactsOf(db)).about).toEqual([]);
+  });
+
+  test("one of the group's deleted meanwhile leaves no row at all", async () => {
+    const { db } = await device();
+    const about = [LARK.id, "00000000-0000-4000-8000-0000000c0aff"];
+    expect(await savePaper(db, GROUP, people({ about }))).toMatchObject({ ok: false });
+    expect(await queued(db)).toEqual([]);
+  });
+});
+
+describe("a paper's visit", () => {
+  test("is linked with the paper, and Undo takes the link back and leaves the event", async () => {
+    const { db } = await openDevice({ fixtures: [...world(), VISIT], role: "caretaker" });
+    const links = () => db.powersync.getAll("SELECT entry_id, event_id FROM timeline_entry_event");
+    const result = await saved(db, plan({ events: [VISIT_ID] }));
+    expect(await links()).toEqual([{ entry_id: result.entry, event_id: VISIT_ID }]);
+    expect(new Set((await queued(db)).map((op) => op.tx)).size).toBe(1);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true });
+    expect(await links()).toEqual([]);
+    expect(
+      await db.powersync.getAll("SELECT id FROM timeline_entry WHERE id = ? AND deleted_at IS NULL", [
+        VISIT_ID,
+      ]),
+    ).toHaveLength(1);
+  });
+
+  test("gone meanwhile, nothing is saved", async () => {
+    const { db } = await device();
+    expect(await savePaper(db, GROUP, plan({ events: [VISIT_ID] }))).toMatchObject({ ok: false });
+    expect(await queued(db)).toEqual([]);
+  });
+});
+
+describe("a paper that isn't kept", () => {
+  test("leaves no entry, link or file, saves what is ticked, and Undo takes exactly that back", async () => {
+    const { db } = await device();
+    const before = await rows(db);
+    const papers = () =>
+      db.powersync.getAll("SELECT id FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL");
+    const had = await papers();
+    const file = new File([await drawnJpeg(64, 64)], "page.jpg", { type: "image/jpeg" });
+    const result = await savePaper(db, GROUP, people({ entry: null, links: [], about: [] }), [
+      { id: "page", file },
+    ]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result).toMatchObject({ entry: null, links: [], about: [], events: [], files: [] });
+    expect(result.medications).toHaveLength(2);
+    expect(result.doses).toHaveLength(3);
+    expect(result.contacts.ids).toEqual([NEW_CONTACT]);
+    expect(await papers()).toEqual(had);
+    expect(await waiting(TEST_USER.id)).toEqual([]);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
+    expect(await rows(db)).toEqual(before);
+  });
+});
 
 describe("savePaper", () => {
   test("writes the whole plan as one transaction, each row after the ones it names", async () => {

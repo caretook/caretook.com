@@ -9,6 +9,7 @@ import { common, profile as profileText, profilePages } from "@caretook/data/i18
 import { FileText, Pencil, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField, DisturbingWarning } from "~/components/documents";
+import { DocumentText } from "~/components/documents/DocumentText";
 import { RenameDocument } from "~/components/documents/RenameDocument";
 import { Button, Field, IconButton, Loading, Message, ToggleField } from "~/components/ui";
 import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
@@ -103,6 +104,7 @@ export function DocumentView({
   onMark,
   choices,
   onAudience,
+  readAgain,
   onClose,
 }: {
   document: LocalDocument;
@@ -121,6 +123,8 @@ export function DocumentView({
   choices: readonly FileAudience[];
   /** Change who can see it: resolves null when done, else why not. */
   onAudience: (audience: FileAudience) => Promise<string | null>;
+  /** "Read again", for an entry's file and who may change it. */
+  readAgain?: ReactNode;
   onClose: () => void;
 }) {
   const t = useText(profilePages);
@@ -170,6 +174,8 @@ export function DocumentView({
           />
         </ShownUnlessMarked>
       )}
+      <DocumentText documentId={document.id} />
+      {readAgain}
       {canRemove && isImageMime(document.mime) && (
         // Keyed by the mark, so a mark set or cleared elsewhere starts it afresh.
         <DisturbingMark key={reason ?? ""} reason={reason} online={online} onMark={onMark} />

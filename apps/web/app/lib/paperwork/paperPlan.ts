@@ -1,4 +1,4 @@
-import type { ScannedPaperRow } from "@caretook/data/domain";
+import type { ScannedContact, ScannedPaperRow } from "@caretook/data/domain";
 import type {
   MedicationContentInput,
   MedicationSchedule,
@@ -6,18 +6,24 @@ import type {
   PassLike,
 } from "@caretook/data/schema";
 import type { Dosing } from "../medications/listedUpdate";
+import type { ImportPlan } from "../providers/providerImport";
+import type { ContactHere } from "../providers/scannedContacts";
 import type { PaperAct, PaperDosing, SameMedicine } from "./paperRows";
 
 import { zonedInstant } from "@caretook/data/domain";
 import { MEDICATION_LIMITS, tagKey } from "@caretook/data/schema";
 import { dosingUpdate } from "../medications/listedUpdate";
 import { isSameName, listedMedicationInput, strengthKey } from "../medications/scannedMedications";
+import { planScannedContacts } from "../providers/scannedContacts";
 
-// Everything one save of a paper writes, as plain data: no database, and no id made. A medication the save
-// itself adds is named by the paper's row that adds it. Pure.
+// Everything one save of a paper writes, as plain data: no database. A medication the save itself adds is named by
+// the paper's row that adds it; a contact has its id from here, as a page of contacts' plan gives it. Pure.
 
 /** A ticked row: its place among the paper's rows, its act (`paperActs`) and what it reads as. */
 export type PaperTicked = { key: number; act: PaperAct; draft: ScannedPaperRow };
+
+/** A ticked contact: its place among the paper's rows, what it reads as, and the group's own it is, if it is one. */
+export type PaperContactTicked = { key: number; draft: ScannedContact; here: string | null };
 
 export type PaperContext = {
   /** Whether the person may add medications, doses and links. Who may not saves the paper alone. */
@@ -41,14 +47,31 @@ export type PaperContext = {
   passes: readonly Pick<PassLike, "id" | "timing">[];
   /** Whether two names are one medicine's (`paperActs`' own). */
   same?: SameMedicine;
+  /** The contacts the person ticked, and the group's own. */
+  contacts?: readonly PaperContactTicked[];
+  contactsHere?: readonly ContactHere[];
+  /** The suggested links the person took: a contact it is about and an event it belongs to, by id. */
+  taken?: { about: string | null; event: string | null };
+  /** False: the paper itself isn't kept, only what is ticked is saved. */
+  keep?: boolean;
 };
 
 /** A medication of the group, or one this save adds (by the row that adds it: `PaperPlan.medications`). */
 export type PaperMedicationRef = { id: string } | { row: number };
 
-/** What one save writes, in the order it is written: `medications`, `changes`, `entry`, `doses`, `tag`, `links`. */
+/**
+ * What one save writes, in the order it is written: `contacts`, `medications`, `changes`, `entry`,
+ * `doses`, `tag`, `links`, `about`, `events`. A paper that isn't kept has no `entry`, and so no `links`, `about` or
+ * `events`: those are the paper's own.
+ */
 export type PaperPlan = {
-  entry: { title: string | null; day: string; time: string | null; summary: string | null; timeZone: string };
+  entry: {
+    title: string | null;
+    day: string;
+    time: string | null;
+    summary: string | null;
+    timeZone: string;
+  } | null;
   /** New medications, each with its "started" entry. `tagged`: it takes the plan's `tag`. */
   medications: readonly { row: number; content: MedicationContentInput; tagged: boolean }[];
   /**
@@ -77,7 +100,49 @@ export type PaperPlan = {
   tag: { id: string } | { create: string } | null;
   /** The medications the paper is linked to. */
   links: readonly PaperMedicationRef[];
+  /** The new contacts, and the places made for them (`planScannedContacts`). A row's `sourceId`: the paper's row. */
+  contacts: Pick<ImportPlan, "rows" | "links">;
+  /** The contacts the paper is linked to, the group's own and new ones, by id: whom it is about. */
+  about: readonly string[];
+  /** The events the paper is linked to, by id: the visit it came from. */
+  events: readonly string[];
 };
+
+const NO_CONTACTS: PaperPlan["contacts"] = { rows: [], links: [] };
+
+/** The new contacts among the ticked ones, and every one of them the paper is linked to. */
+function planContacts({
+  contacts = [],
+  contactsHere = [],
+  taken,
+  keep = true,
+}: PaperContext): Pick<PaperPlan, "contacts" | "about" | "events"> {
+  const fresh = contacts.filter(({ here }) => !here);
+  const { rows, links } = planScannedContacts(
+    fresh.map(({ draft }) => draft),
+    contactsHere,
+  );
+  const idOf = new Map(
+    rows.flatMap(({ id, sourceId }) => (sourceId ? [[fresh[Number(sourceId)]!.key, id] as const] : [])),
+  );
+  return {
+    contacts: {
+      rows: rows.map((row) => ({
+        ...row,
+        sourceId: row.sourceId && String(fresh[Number(row.sourceId)]!.key),
+      })),
+      links,
+    },
+    about: keep
+      ? [
+          ...new Set(
+            [taken?.about ?? [], contacts.flatMap(({ key, here }) => here ?? idOf.get(key) ?? [])].flat(),
+          ),
+        ]
+      : [],
+    events: keep && taken?.event ? [taken.event] : [],
+  };
+}
 
 const refKey = (ref: PaperMedicationRef) => ("id" in ref ? `id:${ref.id}` : `row:${ref.row}`);
 export const minuteOf = (iso: string) => Math.floor(new Date(iso).getTime() / 60_000);
@@ -125,9 +190,20 @@ type Hospital = { row: number; name: string; from: PaperTicked[] };
  * paper saved twice doubles nothing.
  */
 export function planPaper(ticked: readonly PaperTicked[], context: PaperContext): PaperPlan {
-  const { timeZone, same = isSameName } = context;
-  const entry = { ...context.paper, timeZone };
-  if (!context.canWrite) return { entry, medications: [], changes: [], doses: [], tag: null, links: [] };
+  const { timeZone, same = isSameName, keep = true } = context;
+  const entry = keep ? { ...context.paper, timeZone } : null;
+  if (!context.canWrite)
+    return {
+      entry,
+      medications: [],
+      changes: [],
+      doses: [],
+      tag: null,
+      links: [],
+      contacts: NO_CONTACTS,
+      about: [],
+      events: [],
+    };
 
   const medications: { row: number; content: MedicationContentInput; tagged: boolean }[] = [];
   const changes: PaperPlan["changes"][number][] = [];
@@ -249,5 +325,13 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
   const known = context.tags.find((one) => keys.has(tagKey(one.name)));
   const tag = !tagged ? null : known ? { id: known.id } : { create: hospitalTag.name };
 
-  return { entry, medications, changes, doses, tag, links: [...links.values()] };
+  return {
+    entry,
+    medications,
+    changes,
+    doses,
+    tag,
+    links: keep ? [...links.values()] : [],
+    ...planContacts(context),
+  };
 }

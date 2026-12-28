@@ -38,6 +38,7 @@ const toEntry = ({
   addedAt,
   refused,
   confirmed,
+  uploaded,
 }: WaitingFile): WaitingEntry => ({
   id,
   groupId,
@@ -46,7 +47,7 @@ const toEntry = ({
   mime,
   addedAt,
   ...(refused ? { refused } : {}),
-  ...(confirmed ? { confirmed: true as const } : {}),
+  ...(confirmed || uploaded ? { confirmed: true as const } : {}),
 });
 
 const refresh = async () => {

@@ -33,6 +33,7 @@ import {
   recipientAllergyModel,
   recipientConditionModel,
   recipientDocumentModel,
+  recipientDocumentTextModel,
   recordTagModel,
   reminderOverrideModel,
   symptomTypeModel,
@@ -180,6 +181,11 @@ export const EXPORT_SPEC = {
         todoId: "todoSchema",
       },
       rows: { state: { type: "eq", value: "ready" } },
+    }),
+    // The text read from those files; `kind` and `audience` are the file's.
+    recipientDocumentTextSchema: table(recipientDocumentTextModel, {
+      omit: ["kind", "audience"],
+      parents: { id: "recipientDocumentSchema" },
     }),
   },
   never: {

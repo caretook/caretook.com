@@ -883,6 +883,33 @@ export const recipientDocuments = sqliteTable(
 );
 
 /**
+ * The text read from a file, under the file's own id: only for the files this
+ * member sees, and read through a live file (`documentText.sync.ts`). Comes
+ * down only: the documents service writes it.
+ */
+export const recipientDocumentTexts = sqliteTable(
+  "recipient_document_text",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    // The file's own, held equal by the server.
+    kind: text("kind"),
+    audience: text("audience"),
+    text: text("text"),
+    // Both null for a picture.
+    pages: integer("pages"),
+    pagesRead: integer("pages_read"),
+    // 1 when the text stops at DOCUMENT_TEXT_MAX.
+    cut: integer("cut"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("recipient_document_text_group").on(t.groupId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -952,6 +979,7 @@ export const drizzleSchema = {
   groupRoles,
   appointmentSeriesRoles,
   recipientDocuments,
+  recipientDocumentTexts,
   timelineEntryEvents,
   timelineEntryMedications,
   providerPlaces,

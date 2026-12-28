@@ -1,14 +1,18 @@
+import type { ContactField } from "@caretook/data/domain";
 import type { ListQuestionWords } from "../medications/listQuestions";
+import type { ContactQuestionWords } from "../providers/contactQuestions";
 import type { RowAsk } from "../scan/rowAsks";
 import type { ReviewRow } from "../scan/reviewRows";
-import type { CheckField, CheckValues } from "./paperCheck";
+import type { CheckField, CheckValues } from "./paperKinds";
 
 import { LIST_ASKED, listQuestions } from "../medications/listQuestions";
+import { contactQuestions } from "../providers/contactQuestions";
 import { printedFor } from "../scan/rowAsks";
 import { MOMENTS } from "./paperCheck";
+import { isMedicine, partOf } from "./paperKinds";
 
 // What a paper's row asks: its medicine's values as a scanned list asks them, which of the group's it means, and
-// when its doses were given. Pure.
+// when its doses were given; a contact's as a page of contacts asks them. Pure.
 
 type Moment = (typeof MOMENTS)[number];
 
@@ -19,6 +23,8 @@ export type PaperQuestionWords = ListQuestionWords & {
   whenLabel: (key: Moment) => string;
   /** Moments as they are kept, in words. */
   moments: (value: string) => string;
+  /** A contact's own questions, as a page of contacts asks them. */
+  contact: (values: CheckValues) => ContactQuestionWords;
 };
 
 /**
@@ -30,7 +36,12 @@ export function paperQuestions(
   nearestNames: (text: string) => readonly string[],
   words: PaperQuestionWords,
 ): RowAsk<CheckField>[] {
-  const given = values.part === "given";
+  if (!isMedicine(values))
+    return contactQuestions(
+      { values, unsure: unsure as readonly ContactField[], source },
+      words.contact(values),
+    );
+  const given = partOf(values) === "given";
   const listed = LIST_ASKED.filter((key) => unsure.includes(key) && (!given || key === "name"));
   const own = listQuestions({ values, unsure: listed, source }, nearestNames, words);
   const named = own.filter(({ key }) => key === "name");

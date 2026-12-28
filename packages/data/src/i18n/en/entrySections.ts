@@ -106,6 +106,8 @@ export const entrySections = defineNamespace("entrySections", {
     camera: "Take a photo",
     photos: "Choose photos",
     pdfBetter: "A PDF reads better.",
+    // Over the three ways to choose, once a file is there.
+    another: "Add a file",
     chosen: "Chosen files",
     removed: "Removed: {{name}}",
   },

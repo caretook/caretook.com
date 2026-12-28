@@ -112,6 +112,7 @@ export {
   type TurnState,
   turnStep,
 } from "./turn";
+export { type FileKind, fileKind } from "./fileKind";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export {
   bareContactName,

@@ -19,6 +19,7 @@ const TOP_LEVEL: string[] = [];
  * (the connector's upload, and what didn't save), and the wait for an online save to sync back.
  */
 const SYNC_PLUMBING = [
+  "careSynced.ts",
   "client.test.ts",
   "client.ts",
   "copyHold.browser.test.tsx",

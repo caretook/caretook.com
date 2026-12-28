@@ -667,6 +667,7 @@ const SCHEMA_EXPORTS = [
   "recipientConditionUpdateZSchema",
   "recipientConditionUpsertZSchema",
   "recipientDocumentSchema",
+  "recipientDocumentTextSchema",
   "recordTagId",
   "recordTagLinkZSchema",
   "recordTagSchema",

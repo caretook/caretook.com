@@ -16,6 +16,13 @@ const WORDS = {
   when: (key: string, alone: boolean) => (alone ? "when?" : `when ${key}?`),
   whenLabel: (key: string) => key,
   moments: (value: string) => `at ${value}`,
+  contact: () => ({
+    ask: (key: string) => `${key}?`,
+    job: { ask: (title: string) => title, yes: "yes" },
+    label: (key: string) => key,
+    kinds: [],
+    leaveOut: "leave it out",
+  }),
 };
 const asks = (values: CheckValues, unsure: CheckField[]) =>
   paperQuestions({ values, unsure, source: "Heparin 5,000 units SC" }, () => [], WORDS);
@@ -25,6 +32,11 @@ describe("a paper's questions", () => {
     const home = asks({ part: "home", nameRead: "Zorbline" }, ["strength", "which", "name"]);
     expect(home.map(({ key }) => key)).toEqual(["name", "which", "strength"]);
     expect(home[1]).toMatchObject({ only: true, answers: [{ value: "a" }] });
+  });
+
+  it("ask a contact as a page of contacts does", () => {
+    const [phone] = asks({ part: "contact", name: "Mira Lark", phone: "555-010-0000" }, ["phone"]);
+    expect(phone).toMatchObject({ key: "phone", ask: "phone?" });
   });
 
   it("offer a day and time read whole but in doubt", () => {

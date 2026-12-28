@@ -6,6 +6,7 @@ import type { PaperSaid } from "./paperParts";
 import type { ScanText } from "./scanText";
 import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
+import { medicineKey } from "./drugMatch";
 import { markTold } from "./plainOrder";
 import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
@@ -13,6 +14,7 @@ import { mayBeDayFirst } from "./labRules";
 import { askNearTimes, medicationListTarget } from "./medicationListTarget";
 import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
 import { paperDates, paperStay } from "./paperMoment";
+import { joinListRows } from "./paperJoin";
 import { paperParts } from "./paperParts";
 import { pageRows } from "./pageRows";
 import { mixesPapers } from "./paperWhose";
@@ -60,11 +62,18 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       ...part.text.lines.map((line) => line.text.trim()),
     ]),
   );
+  const keyOf = (name: string) => medicineKey(name, lists.genericOf);
+  const read = joinListRows(
+    [...home, ...restOf(parts, [...home, ...given], lists), ...given],
+    medicationListTarget(lists).readRows(text),
+    parts,
+    (one, other) => keyOf(one) === keyOf(other),
+  );
   // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
   const rows = gated(
-    [...[...home, ...restOf(parts, [...home, ...given], lists)].map(notTurned), ...given].filter(
-      ({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult),
-    ),
+    read
+      .map((row) => (row.reading.values.part === "given" ? row : notTurned(row)))
+      .filter(({ doubt, source }) => !doubt || !source.split("\n").every(isLabResult)),
     parts,
     lists,
     {

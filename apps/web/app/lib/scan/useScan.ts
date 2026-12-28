@@ -233,8 +233,8 @@ export function useScan<Kind extends string>({
   const [hasFile, setHasFile] = useState(false);
   const live = useRef(liveReading<string>(followed?.target.knowsWord));
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
-  /** The PDF a still was read from, when one was picked. */
-  const pdf = useRef<File | null>(null);
+  /** The file a still was read from, when one was picked. */
+  const source = useRef<File | null>(null);
   /** The photo a still was read from, for whoever reads the picture itself. */
   const shot = useRef<Blob | null>(null);
   /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
@@ -269,7 +269,7 @@ export function useScan<Kind extends string>({
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
-    pdf.current = null;
+    source.current = null;
     shot.current = null;
     pictures.current = [];
     held.current = null;
@@ -596,7 +596,7 @@ export function useScan<Kind extends string>({
         still: { text, photo },
         ...(pictures.current.length > 0 && { pictures: pictures.current }),
         ...(pages && { pages }),
-        ...(pdf.current && { file: pdf.current }),
+        ...(source.current && { file: source.current }),
       };
       if (!onAnother) return hand(found);
       // Where one scan follows another it is kept at once and the camera runs on for the next (B-4041: "We should
@@ -681,8 +681,10 @@ export function useScan<Kind extends string>({
       setPhase("file");
       return setFileNote(read);
     }
-    // A picked PDF goes with what it gave, for Jot's "Keep the PDF" (B-3723): never a picture.
-    pdf.current = picked instanceof File && !read.photo ? picked : null;
+    // A picked file goes with what it gave, for Jot to keep: never a picture just taken, nor one
+    // the person says is a label.
+    const keeps = !read.photo || (!live && !taken && kind?.is !== "label");
+    source.current = picked instanceof File && keeps ? picked : null;
     shot.current = read.photo ? picked : null;
     pictures.current = read.picture ? [read.picture] : [];
     park(read.text, read.photo);
@@ -718,7 +720,7 @@ export function useScan<Kind extends string>({
           readings,
           still: { text, photo },
           ...(pictures.current.length > 0 && { pictures: pictures.current }),
-          ...(pdf.current && { file: pdf.current }),
+          ...(source.current && { file: source.current }),
         },
         again ? { seen: text, record: {} } : undefined,
       );

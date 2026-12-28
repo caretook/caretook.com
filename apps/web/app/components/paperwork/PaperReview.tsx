@@ -4,11 +4,13 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationReaders } from "~/components/medications/useMedicationReaders";
 import type { CheckField, CheckValues, PaperChecked, PaperHead } from "~/lib/paperwork/paperCheck";
+import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { PaperAct } from "~/lib/paperwork/paperRows";
+import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperGone, PickedPaper } from "./PaperFiles";
 
-import { clockText, isWholeMoment, momentsTyped } from "@caretook/data/domain";
+import { clockText, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
@@ -21,7 +23,8 @@ import {
 } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
-import { ScanReview, useCanScan } from "~/components/scan";
+import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
+import { KeepDocument } from "~/components/scan/KeepDocument";
 import { ChangeLines } from "~/components/scan/ReviewUpdates";
 import { Badge, Button, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
@@ -39,11 +42,13 @@ import {
   actsOf,
   carriedOver,
   checkRows,
+  contactRowsOf,
   homeAct,
   HOSPITAL_TAGS,
   inPhotos,
   momentsOf,
   paperChecked,
+  paperContacts,
   paperGiven,
   paperMedications,
   paperTags,
@@ -55,13 +60,19 @@ import {
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
+import { aboutFor } from "~/lib/paperwork/paperSuggest";
 import { readPaper } from "~/lib/paperwork/readPaper";
+import { hasField, headingOf, isMedicine, PAPER_KINDS, partOf } from "~/lib/paperwork/paperKinds";
+import { useContactFields } from "~/lib/providers/contactFields";
+import { contactDraft } from "~/lib/providers/contactReader";
+import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { PaperFiles } from "./PaperFiles";
+import { PaperLinks } from "./PaperLinks";
 
 /** A check left unsaved, as its caller holds it for the next look. */
 export type PaperKept = {
@@ -71,10 +82,8 @@ export type PaperKept = {
   checked: PaperChecked;
 };
 
-/** The headings, by their keys: the greatest stands first (`ReviewGroups`). */
-const HOME = "2home";
-const GIVEN = "1given";
-const isGiven = ({ part }: CheckValues) => part === "given";
+const { given: GIVEN, contact: CONTACT } = PAPER_KINDS;
+const isGiven = (values: CheckValues) => partOf(values) === "given";
 /** Whether what is short of these moments is their day alone: every one has its time. */
 const isDayless = (values: CheckValues) => {
   const short = momentsOf(values).filter((moment) => !isWholeMoment(moment));
@@ -90,12 +99,20 @@ const headRead = ({ read }: PaperChecked, today: string) => {
   };
 };
 
+/** All a paper's rows as its check opens with them: its medicines, then the contacts it names. */
+const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]) =>
+  inPhotos<CheckField>(
+    [...checkRows(checked.read?.rows ?? [], checked.medications, same), ...contactRowsOf(checked)],
+    checked.pictures,
+  );
+
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the medicines it lists for home and those it
- * says were given in the hospital, each kind under its heading (`ScanReview`), and under them the paper itself (its
- * title, day, summary and files). A new medicine opens ticked where it read clearly; one that would stop or change
+ * says were given in the hospital, then the contacts it names, each kind under its heading (`ScanReview`), and under
+ * them the paper itself (its title, day, summary and files). A contact the group has is linked to the paper by its tick
+ * and never added again. A new medicine opens ticked where it read clearly; one that would stop or change
  * a medicine of the group's opens unticked, as a row to look at, and says what its tick does. A dose the paper
  * prints no whole time for isn't logged, and its row says so. With no row ticked, the paper alone is saved. One Save
  * writes all of it (`savePaper`) and one Undo takes it back. What was read in doubt is asked over its printed line
@@ -114,6 +131,7 @@ export function PaperReview({
   day,
   onto,
   keep,
+  mayLeave = false,
   onFiles,
   onSaving,
   onSaved,
@@ -132,21 +150,31 @@ export function PaperReview({
   day?: string;
   /**
    * The paper's page it is read on, and the title and summary typed there: they stand over what the paper says,
-   * and Save writes on that paper where it is stored already.
+   * and Save writes on that paper where it is stored already. `at`: when it is, for a stored paper read again: that
+   * day stands too, and its time while the day is left.
    */
-  onto?: { id: string; title: string; summary: string };
+  onto?: {
+    id: string;
+    title: string;
+    summary: string;
+    at?: { occurredAt: string; allDay: boolean; timeZone: string };
+  };
   /** Left unsaved: all of it as it stands, for the caller to hold. */
   keep?: (kept: PaperKept) => void;
+  /** The paper came from a file put into Jot: "Keep this document" may be switched off, and only what is ticked saved. */
+  mayLeave?: boolean;
   /** A file was added or taken out in the check. */
   onFiles?: (files: readonly PickedPaper[]) => void;
   /** Save was pressed (true), or it was refused or failed (false). */
   onSaving?: (now: boolean) => void;
-  onSaved: (entryId: string) => void;
+  /** Null where the paper itself wasn't kept. */
+  onSaved: (entryId: string | null) => void;
   onCancel: (worked?: boolean) => void;
 } & Pick<ComponentProps<typeof ScanReview<CheckField>>, "step" | "onSkip" | "readAs">) {
   const t = useText(scan);
   const same = readers.sameMedicine;
   const med = useText(medicationWords);
+  const contact = useContactFields();
   const words = useWords();
   const saidOf = useDosingChanges(passes);
   const newTimes = useNewTimes(passes);
@@ -164,19 +192,27 @@ export function PaperReview({
     version: 0,
   }));
   const { checked } = now;
-  const { medications } = checked;
+  const { medications, contacts } = checked;
   const read = headRead(checked, today);
+  /** The day and time a stored paper has. */
+  const stood = onto?.at && {
+    day: dayKeyIn(onto.at.occurredAt, onto.at.allDay ? onto.at.timeZone : timeZone),
+    time: onto.at.allDay ? null : timeInZone(new Date(onto.at.occurredAt), timeZone),
+  };
   const [head, setHead] = useState<PaperHead>(
     () =>
       keptHead ?? {
         title: onto?.title || read.title,
-        day: read.day ?? (day && day < today ? day : today),
+        day: stood?.day ?? read.day ?? (day && day < today ? day : today),
         summary: onto?.summary ?? "",
         tagged: true,
+        about: null,
+        event: null,
+        keep: true,
       },
   );
   /** What the person set of the paper itself: a page read after it fills only the rest. */
-  const mine = useRef({ title: !!keptHead || !!onto?.title, day: !!keptHead });
+  const mine = useRef({ title: !!keptHead || !!onto?.title, day: !!keptHead || !!onto?.at });
   const [touched, setTouched] = useState(!!keptHead);
   /** The day the field opened with, or a later reading gave: the field shows it from then on. */
   const [dayGiven, setDayGiven] = useState(head.day);
@@ -189,17 +225,22 @@ export function PaperReview({
   };
 
   // Kept between draws: each row is looked for in every photo.
-  const found = useMemo(
-    () =>
-      canWrite ? inPhotos(checkRows(checked.read?.rows ?? [], medications, same), checked.pictures) : [],
-    [canWrite, checked, medications, same],
-  );
+  const found = useMemo(() => (canWrite ? rowsRead(checked, same) : []), [canWrite, checked, same]);
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
   /** The rows of files taken out in this check, as the person left them. */
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
+  /** Whom the paper is about, of those it names that the group has. */
+  const suggested = useMemo(
+    () =>
+      aboutFor(
+        checked.named.map(({ reading }) => reading),
+        contacts,
+      ),
+    [checked, contacts],
+  );
   const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
   /** A day, with its year where that isn't this one: a December paper is often read in January. */
   const dayWord = (day: string) =>
@@ -226,20 +267,34 @@ export function PaperReview({
   };
   const formWord = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const draftOf = ({ values, unsure }: Pick<ReviewRow<CheckField>, "values" | "unsure">) => {
-    const draft = readers.paperTarget.toDraft({ values, unsure: unsure.filter((key) => key !== "which") });
+    const draft = readers.paperTarget.toDraft({
+      values,
+      // Of a medicine's row, none is a contact's.
+      unsure: unsure.filter((key) => key !== "which") as PaperField[],
+    });
     return { ...draft, medication: { ...draft.medication, schedule: oneStart(draft.medication.schedule) } };
   };
 
   const rules: ReviewRules<CheckField> = {
     name: "name",
     apart: "directions",
-    isHere: (values) => (homeAct(values, medications, same)?.act === "here" ? "here" : false),
-    same: (values) => (isGiven(values) ? "" : sameMedication(values)),
+    isHere: (values) =>
+      isMedicine(values)
+        ? homeAct(values, medications, same)?.act === "here"
+          ? "here"
+          : false
+        : isContactHere(values, contacts),
+    // Two kinds of row are never one entry, whatever they are called.
+    same: (values) => {
+      const own = !isMedicine(values) ? sameContact(values) : isGiven(values) ? "" : sameMedication(values);
+      return own && `${partOf(values)} ${own}`;
+    },
     // Which medication of several is meant is answered, never looked away.
-    holds: (key, values) => key === "which" && waitsForPick(values, medications, same),
+    holds: (key, values) => key === "which" && isMedicine(values) && waitsForPick(values, medications, same),
     // An edit may make the row one that stops or changes a medicine of the group's: that is the person's to
     // tick, and the review takes the tick off (`ReviewWords.acts`).
     edited: (values, key) => {
+      if (!isMedicine(values)) return { values, unsure: [] };
       if (waitsForPick(values, medications, same)) return { values, unsure: ["which"] };
       // Corrected directions whose dose times are only near ask, as the first reading's do.
       const near = key === "directions" && !!draftOf({ values, unsure: [] }).medication.scheduleNear;
@@ -320,7 +375,8 @@ export function PaperReview({
     });
     return {
       added: chosen.filter((row, i) => {
-        const { act } = acts[i]!;
+        const { act, values } = acts[i]!;
+        if (!isMedicine(values)) return !contactHere(values, contacts);
         if (act?.act !== "given") return act?.act === "add" || act?.act === "addStopped";
         // Doses the group's medication has already are logged once.
         return (
@@ -335,6 +391,17 @@ export function PaperReview({
           act?.act === "stop" || (act?.act === "change" && changeOf(act, values).changes.length > 0),
       ).length,
     };
+  };
+  /** What a paper says otherwise of a medicine the group has. */
+  const differsFrom = (id: string, values: CheckValues) => {
+    const was = medications.find((one) => one.id === id);
+    return (["strength", "directions"] as const).flatMap((key) => {
+      const [paper, yours] = [values[key], was?.[key]];
+      const keyOf = key === "strength" ? strengthKey : directionsKey;
+      return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
+        ? [t("paper.stopOther", { paper: paper!, was: yours! })]
+        : [];
+    });
   };
   /** What ticking a home row does, where it is more than adding it. */
   const homeNote = (act: PaperAct, { values, unsure, here }: ReviewRow<CheckField>): ReactNode => {
@@ -376,15 +443,14 @@ export function PaperReview({
     if (act.act === "pick") return t("paper.pick");
     if (act.act === "here") {
       // Linked and never changed: what the paper says otherwise is said all the same, and that yours stays.
-      const was = medications.find((one) => one.id === act.id);
-      const differs = (["strength", "directions"] as const).flatMap((key) => {
-        const [paper, yours] = [values[key], was?.[key]];
-        const keyOf = key === "strength" ? strengthKey : directionsKey;
-        return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
-          ? [t("paper.stopOther", { paper: paper!, was: yours! })]
-          : [];
-      });
-      const does = t(differs.length || values.said === "change" ? "paper.hereStays" : "paper.hereLine");
+      const differs = differsFrom(act.id, values);
+      const does = t(
+        !head.keep
+          ? "paper.hereNothing"
+          : differs.length || values.said === "change"
+            ? "paper.hereStays"
+            : "paper.hereLine",
+      );
       // The review itself marks a row nothing tells from yours.
       if (!differs.length) return here ? does : ofOurs(does);
       return (
@@ -398,6 +464,8 @@ export function PaperReview({
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
   const note = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]): ReactNode => {
+    if (!isMedicine(row.values))
+      return contactHere(row.values, contacts) ? t(head.keep ? "paper.hereLine" : "paper.hereNothing") : null;
     const act = actOf(row, rows);
     if (!act) return null;
     if (!isGiven(row.values)) return homeNote(act, row);
@@ -455,10 +523,7 @@ export function PaperReview({
         );
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
-        const fresh = reviewRows(
-          inPhotos(checkRows(again.read?.rows ?? [], again.medications, same), again.pictures),
-          rules,
-        );
+        const fresh = reviewRows(rowsRead(again, same), rules);
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
         gone.current = [...rowsNow.current, ...gone.current].filter(
@@ -485,51 +550,27 @@ export function PaperReview({
     })();
   };
 
-  const saved = useRef<string | null>(null);
+  const saved = useRef<{ entry: string | null } | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
-  const about = (
-    <div ref={aboutRef} className="space-y-3 pb-3">
-      <Field label={t("paper.name")} kind="input">
-        {(control) => (
-          <input
-            {...control}
-            name="paper-title"
-            value={head.title}
-            maxLength={TIMELINE_LIMITS.title}
-            onChange={(e) => say({ title: e.target.value })}
-          />
-        )}
-      </Field>
-      <InlineCalendars>
-        <DayField
-          // A day another page gave shows in the field.
-          key={dayGiven}
-          label={t("paper.day")}
-          name="paper-day"
-          defaultValue={head.day}
-          required
-          help={!read.day && head.day === today ? t("paper.dayToday") : undefined}
-          onChange={(day) => {
-            noDay.current = !day;
-            if (day) say({ day });
-          }}
-        />
-      </InlineCalendars>
-      <Field label={t("paper.summary")} kind="textarea">
-        {(control) => (
-          <textarea
-            {...control}
-            name="paper-summary"
-            rows={3}
-            value={head.summary}
-            maxLength={PAPERWORK_LIMITS.summary}
-            onChange={(e) => say({ summary: e.target.value })}
-          />
-        )}
-      </Field>
+  /** First of all: the file itself and whether it is kept, then whom the paper is about and its visit. */
+  const first = (
+    <div className="space-y-3 pb-2">
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
-        <h3 className="text-sm font-medium">{t("paper.files")}</h3>
-        <PaperFiles files={picked} onChange={change} undoHere={fileGone} />
+        <PaperFiles
+          files={picked}
+          onChange={change}
+          undoHere={fileGone}
+          beside={
+            mayLeave &&
+            !onto && (
+              <KeepDocument
+                keep={head.keep}
+                help={head.keep ? undefined : t("paper.notKept")}
+                onChange={(keep) => say({ keep })}
+              />
+            )
+          }
+        />
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
@@ -540,9 +581,72 @@ export function PaperReview({
             .join(" ")}
         </p>
       </section>
+      {canWrite && head.keep && (
+        <PaperLinks
+          entryId={onto?.id}
+          // Today alone is the day of a paper that says none: no visit is told by it.
+          day={read.day || stood || head.day !== today ? head.day : null}
+          suggested={suggested}
+          contacts={contacts}
+          about={head.about}
+          event={head.event}
+          onChange={say}
+        />
+      )}
+    </div>
+  );
+  const about = (
+    <div ref={aboutRef} className="space-y-3 pb-3">
+      {head.keep && (
+        <Field label={t("paper.name")} kind="input">
+          {(control) => (
+            <input
+              {...control}
+              name="paper-title"
+              value={head.title}
+              maxLength={TIMELINE_LIMITS.title}
+              onChange={(e) => say({ title: e.target.value })}
+            />
+          )}
+        </Field>
+      )}
+      <InlineCalendars>
+        <DayField
+          // A day another page gave shows in the field.
+          key={dayGiven}
+          label={t("paper.day")}
+          name="paper-day"
+          defaultValue={head.day}
+          required
+          help={!read.day && !stood && head.day === today ? t("paper.dayToday") : undefined}
+          onChange={(day) => {
+            noDay.current = !day;
+            if (day) say({ day });
+          }}
+        />
+      </InlineCalendars>
+      {head.keep && (
+        <Field label={t("paper.summary")} kind="textarea">
+          {(control) => (
+            <textarea
+              {...control}
+              name="paper-summary"
+              rows={3}
+              value={head.summary}
+              maxLength={PAPERWORK_LIMITS.summary}
+              onChange={(e) => say({ summary: e.target.value })}
+            />
+          )}
+        </Field>
+      )}
     </div>
   );
 
+  /** What was saved, where the paper itself wasn't. */
+  const doesOnly = (added: number, updated: number) =>
+    [added && t("paper.onlyAdded", { count: added }), updated && t("paper.onlyUpdated", { count: updated })]
+      .filter(Boolean)
+      .join(", ");
   const write: Save = async (rows, left, all) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
@@ -553,30 +657,48 @@ export function PaperReview({
     const fresh = await paperMedications(db, groupId);
     // A dose logged since, here or on another phone, is not logged again.
     const logged = await paperGiven(db, groupId);
+    const contactsNow = await paperContacts(db, groupId);
+    const idIn = (all: readonly ContactHere[], { values }: ReviewRow<CheckField>) =>
+      contactHere(values, all)?.id;
     // The names' own list may have come since, too: what it turned is said once before it is written.
     const showed = actsOf(all, medications, saidBy);
     const does = actsOf(all, fresh, same);
-    const other = rows.findIndex(({ id }) => {
-      const at = all.findIndex((row) => row.id === id);
+    const other = rows.findIndex((row) => {
+      if (!isMedicine(row.values)) return idIn(contacts, row) !== idIn(contactsNow, row);
+      const at = all.findIndex(({ id }) => id === row.id);
       // One of several of the group's, and nobody has said which: never left out unsaid.
       return does[at]?.act === "pick" || JSON.stringify(showed[at]) !== JSON.stringify(does[at]);
     });
     if (other >= 0) {
       setSaidBy(() => same);
-      setNow((was) => ({ ...was, checked: { ...was.checked, medications: fresh, given: logged } }));
+      setNow((was) => ({
+        ...was,
+        checked: { ...was.checked, medications: fresh, given: logged, contacts: contactsNow },
+      }));
       return { failed: t("review.updateChanged"), row: other };
     }
-    const ticked = tickedOf(rows, all, medications, same).map(({ key, act, row }) => ({
+    const ticked = tickedOf(
+      rows.filter(({ values }) => isMedicine(values)),
+      all,
+      medications,
+      same,
+    ).map(({ key, act, row }) => ({
       key,
       act: actAsSaid(act, row),
       // A medicine for home has the directions the person said are right; a given one's say how it was given.
       draft: draftOf(isGiven(row.values) ? row : { ...row, values: { ...listedAsSaid(row) } }),
     }));
     const { added, updated } = tally(rows, all, logged);
+    if (!head.keep && !added && !updated) return { failed: t("paper.nothingTicked") };
     const title = head.title.trim();
     const plan = planPaper(ticked, {
       canWrite,
-      paper: { title: title || null, day: head.day, time: null, summary: head.summary.trim() || null },
+      paper: {
+        title: title || null,
+        day: head.day,
+        time: stood?.day === head.day ? stood.time : null,
+        summary: head.summary.trim() || null,
+      },
       timeZone,
       given: logged,
       passes,
@@ -585,25 +707,43 @@ export function PaperReview({
       hospitalTag: head.tagged ? { name: t("paper.tag"), names: Object.values(HOSPITAL_TAGS) } : null,
       lastDoseNote: t("paper.lastDose"),
       same,
+      contacts: rows
+        .filter(({ values }) => !isMedicine(values))
+        .map((row) => ({
+          key: all.findIndex(({ id }) => id === row.id),
+          draft: contactDraft({ values: row.values, unsure: [] }),
+          here: idIn(contactsNow, row) ?? null,
+        })),
+      contactsHere: contactsNow,
+      taken: { about: head.about, event: head.event },
+      keep: head.keep,
     });
-    const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
+    const result = await savePaper(
+      db,
+      groupId,
+      plan,
+      files.current.filter((one) => !one.stored),
+      { onto: onto?.id },
+    );
     if (!result.ok) {
       const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
       return { failed: result.error, ...(at >= 0 && { row: at }) };
     }
-    saved.current = result.entry;
-    const label = updated
-      ? added
-        ? t("paper.savedAddedUpdated", { added, updated })
-        : t("paper.savedUpdated", { count: updated })
-      : added
-        ? t("paper.savedAdded", { count: added })
-        : t("paper.saved");
+    saved.current = { entry: result.entry };
+    const label = !head.keep
+      ? doesOnly(added, updated)
+      : updated
+        ? added
+          ? t("paper.savedAddedUpdated", { added, updated })
+          : t("paper.savedUpdated", { count: updated })
+        : added
+          ? t("paper.savedAdded", { count: added })
+          : t("paper.saved");
     const action = recordAction({
       groupId,
       quiet: !!shown,
       label: left ? `${label} · ${t("labs.notAdded", { count: left })}` : label,
-      toastData: { "data-paper-saved": result.entry },
+      toastData: { "data-paper-saved": result.entry ?? "" },
       undo: async () => {
         const undone = await undoPaper(db, groupId, result);
         if (undone.ok && undone.text) toast({ message: undone.text });
@@ -614,6 +754,71 @@ export function PaperReview({
     return { ok: true };
   };
 
+  const medicineFields: ReviewField<CheckField>[] = [
+    { key: "name", label: med("form.name"), maxLength: MEDICATION_LIMITS.name },
+    {
+      key: "which",
+      label: t("paper.which"),
+      options: whichOf,
+      shows: (values) => isMedicine(values) && !!pickOf(values, medications, same),
+    },
+    {
+      key: "strength",
+      label: med("form.strength"),
+      maxLength: MEDICATION_LIMITS.strength,
+    },
+    {
+      key: "form",
+      label: med("form.form"),
+      options: MEDICATION_FORMS.map((value) => ({ value, label: formWord(value) })),
+    },
+    {
+      key: "directions",
+      label: med("form.directions"),
+      long: true,
+      maxLength: MEDICATION_LIMITS.directions,
+    },
+    {
+      key: "reason",
+      label: med("form.reason"),
+      maxLength: MEDICATION_LIMITS.reason,
+    },
+    {
+      key: "amount",
+      label: t("paper.amount"),
+      maxLength: MEDICATION_LIMITS.doseAmount,
+    },
+    { key: "route", label: t("paper.route"), maxLength: 80 },
+    { key: "every", label: t("paper.every"), maxLength: 80 },
+    {
+      key: "first",
+      label: t("paper.first"),
+      input: "moment",
+      say: momentWord,
+      shows: (values) => !values.times,
+    },
+    {
+      key: "last",
+      label: t("paper.last"),
+      input: "moment",
+      say: momentWord,
+      shows: (values) => !values.times,
+    },
+    {
+      key: "times",
+      label: t("paper.times"),
+      long: true,
+      say: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
+      shows: (values) => !!values.times,
+    },
+  ];
+  const contactFields = contact.fields.filter(({ key }) => key !== "name") as ReviewField<CheckField>[];
+  /** Every kind's fields in one order: a row shows those its kind has. */
+  const fields = [...medicineFields, ...contactFields].map((field) => ({
+    ...field,
+    shows: (values: CheckValues) => hasField(values, field.key) && (field.shows?.(values) ?? true),
+  }));
   const askedOf = (row: ReviewRow<CheckField>) =>
     paperQuestions(row, readers.nearestNames, {
       ask: (key) => t(`list.asks.${key}`),
@@ -629,6 +834,7 @@ export function PaperReview({
       when: (key, alone) => t(alone ? "paper.asks.once" : `paper.asks.${key}`),
       whenLabel: (key) => t(`paper.${key}`),
       moments: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      contact: contact.questionWords,
     });
 
   return (
@@ -642,11 +848,20 @@ export function PaperReview({
       pages={checked.pages}
       rules={rules}
       about={about}
+      first={first}
       rowQuestions={{
         of: askedOf,
+        sections: true,
+        // One the group has, of which the paper says something else: never folded away as nothing new.
+        seen: (row, rows) => {
+          const act = isMedicine(row.values) ? actOf(row, rows) : null;
+          return act?.act === "here" && differsFrom(act.id, row.values).length > 0;
+        },
         pictures: checked.pictures,
-        whole: (row, rows) => ["add", "addStopped", "given"].includes(actOf(row, rows)?.act ?? ""),
+        whole: (row, rows) =>
+          !isMedicine(row.values) || ["add", "addStopped", "given"].includes(actOf(row, rows)?.act ?? ""),
         shows: (row, rows) => {
+          if (!isMedicine(row.values)) return null;
           const act = actOf(row, rows)?.act;
           const printed = printedFor(row.source, row.values.name ?? row.values.nameRead);
           // The gravest thing a tick does here: the words that say it are in sight.
@@ -677,98 +892,53 @@ export function PaperReview({
       onRows={(rows) => {
         rowsNow.current = rows;
       }}
-      fields={[
-        { key: "name", label: med("form.name"), maxLength: MEDICATION_LIMITS.name },
-        {
-          key: "which",
-          label: t("paper.which"),
-          options: whichOf,
-          shows: (values) => !!pickOf(values, medications, same),
-        },
-        {
-          key: "strength",
-          label: med("form.strength"),
-          maxLength: MEDICATION_LIMITS.strength,
-          shows: (values) => !isGiven(values),
-        },
-        {
-          key: "form",
-          label: med("form.form"),
-          options: MEDICATION_FORMS.map((value) => ({ value, label: formWord(value) })),
-          shows: (values) => !isGiven(values),
-        },
-        {
-          key: "directions",
-          label: med("form.directions"),
-          long: true,
-          maxLength: MEDICATION_LIMITS.directions,
-          shows: (values) => !isGiven(values),
-        },
-        {
-          key: "reason",
-          label: med("form.reason"),
-          maxLength: MEDICATION_LIMITS.reason,
-          shows: (values) => !isGiven(values),
-        },
-        {
-          key: "amount",
-          label: t("paper.amount"),
-          maxLength: MEDICATION_LIMITS.doseAmount,
-          shows: isGiven,
-        },
-        { key: "route", label: t("paper.route"), maxLength: 80, shows: isGiven },
-        { key: "every", label: t("paper.every"), maxLength: 80, shows: isGiven },
-        {
-          key: "first",
-          label: t("paper.first"),
-          input: "moment",
-          say: momentWord,
-          shows: (values) => isGiven(values) && !values.times,
-        },
-        {
-          key: "last",
-          label: t("paper.last"),
-          input: "moment",
-          say: momentWord,
-          shows: (values) => isGiven(values) && !values.times,
-        },
-        {
-          key: "times",
-          label: t("paper.times"),
-          long: true,
-          say: (value) => value.split(/\s+/).map(momentWord).join("; "),
-          typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
-          shows: (values) => isGiven(values) && !!values.times,
-        },
-      ]}
+      fields={fields}
       accept={(key, value) =>
-        key === "name" || key === "strength" || key === "form" || key === "directions" || key === "reason"
-          ? acceptListed(key, value)
-          : key === "amount"
-            ? value.slice(0, MEDICATION_LIMITS.doseAmount)
-            : key === "times"
-              ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
-                momentsTyped(value, checked.read?.stay, isDayFirst())
-              : value
+        // A name is as long as either kind's may be; the contact's other fields are its own.
+        key !== "name" && PAPER_KINDS.contact.fields.has(key)
+          ? acceptContact(key as ContactField, value)
+          : key === "name" || key === "strength" || key === "form" || key === "directions" || key === "reason"
+            ? acceptListed(key, value)
+            : key === "amount"
+              ? value.slice(0, MEDICATION_LIMITS.doseAmount)
+              : key === "times"
+                ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
+                  momentsTyped(value, checked.read?.stay, isDayFirst())
+                : value
       }
       compact={{
         value: "strength",
         beside: (values) => (isGiven(values) ? (values.amount ?? "") : ""),
         under: (values) =>
-          isGiven(values)
-            ? [given(values), values.route].filter(Boolean).join(" · ")
-            : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
+          !isMedicine(values)
+            ? [
+                values.kind && contact.kindWords(values.kind),
+                values.specialty,
+                values.phone,
+                values.phone2,
+                values.email,
+                values.address,
+                values.placeName,
+              ]
                 .filter(Boolean)
-                .join(" · "),
+                .join(" · ")
+            : isGiven(values)
+              ? [given(values), values.route].filter(Boolean).join(" · ")
+              : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
+                  .filter(Boolean)
+                  .join(" · "),
       }}
       groups={{
-        of: (values) => (isGiven(values) ? GIVEN : HOME),
-        title: (key) => t(key === GIVEN ? "paper.given" : "paper.home"),
+        of: headingOf,
+        title: (key) =>
+          t(
+            key === GIVEN.heading ? "paper.given" : key === CONTACT.heading ? "paper.contacts" : "paper.home",
+          ),
         count: (count) => t("paper.count", { count }),
         whole: {
           tickFrom: 2,
           beside: (key) =>
-            key === GIVEN && (
+            key === GIVEN.heading && (
               <Button
                 size="xs"
                 pressed={head.tagged}
@@ -783,9 +953,15 @@ export function PaperReview({
       }}
       words={{
         title: t("paper.title"),
+        hereMore: (count) => t("list.hereMore", { count }),
         lead: t(found.length ? "paper.lead" : "paper.leadNone"),
         add: (_count, _updates, chosen = [], rows = []) => {
           const { added, updated } = tally(chosen, rows);
+          if (!head.keep) {
+            if (added && updated) return t("list.addUpdate", { added, updated });
+            if (updated) return t("list.updateOnly", { count: updated });
+            return added ? t("paper.onlyAdd", { count: added }) : t("paper.save");
+          }
           if (!updated) return added ? t("paper.saveAdd", { count: added }) : t("paper.save");
           return added
             ? t("paper.saveAddUpdate", { added, updated })
@@ -793,10 +969,12 @@ export function PaperReview({
         },
         summary: (values) => {
           const { name } = values;
+          if (!isMedicine(values)) return name ?? "";
           const strength = isGiven(values) ? values.amount : values.strength;
           return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");
         },
         under: (key, values) => {
+          if (!isMedicine(values)) return null;
           if (key === "name")
             return values.nameRead && values.name && values.name !== values.nameRead
               ? t("list.printed", { text: values.nameRead })
@@ -823,7 +1001,8 @@ export function PaperReview({
           return act === "add" ? t("list.noTimes") : null;
         },
         // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.
-        warn: (values) => (isGiven(values) || values.said === "stop" ? null : allergyTo(values.name)),
+        warn: (values) =>
+          partOf(values) !== "home" || values.said === "stop" ? null : allergyTo(values.name),
         picks: ({ values: { nameRead } }) =>
           nameRead
             ? {
@@ -871,7 +1050,7 @@ export function PaperReview({
           if (!done) onSaving?.(false);
         }
       }}
-      onSaved={() => saved.current && onSaved(saved.current)}
+      onSaved={() => saved.current && onSaved(saved.current.entry)}
       onCancel={onCancel}
     />
   );

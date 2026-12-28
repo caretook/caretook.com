@@ -10,14 +10,17 @@ import { profilePages } from "@caretook/data/i18n";
 import { isWriterRole } from "@caretook/data/permissions";
 import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
+import { ReadAgain } from "~/components/documents/ReadAgain";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
 import { liveOwnerQuery, ownerFilesQuery, toDocuments, useOwnerFiles } from "~/lib/documents/documents.sync";
 import { openedFromEntry } from "~/lib/documents/entryFileLink";
+import { handReading } from "~/lib/documents/readingHandover";
 import { removeDocument } from "~/lib/documents/removeDocument";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -151,6 +154,11 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
   const document = useOwnerFiles(owner, loaderData.rows).find((d) => d.id === documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
   const rename = useDocumentRename(loaderData.userId);
+  const papers = useFlag("paperwork");
+  const labs = useFlag("labScan");
+  const kind = "entryId" in owner ? (ownerRows[0] as EntryPageRow | undefined)?.kind : null;
+  // Medicines, contacts and results are a writer's to add: for anyone else the text alone is read.
+  const checks = group.canWrite && (kind === "paperwork" || (kind === "labResults" && labs));
 
   return (
     <Sheet
@@ -170,6 +178,26 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}
           choices={group.role ? audienceChoices(document.kind, group.role) : []}
           onAudience={(audience) => changeAudience(document, audience, loaderData.userId)}
+          readAgain={
+            papers &&
+            canRemove &&
+            "entryId" in owner && (
+              <ReadAgain
+                document={document}
+                online={online}
+                forUser={loaderData.userId}
+                onRead={
+                  checks
+                    ? (file) => {
+                        // Its entry's page checks what was read.
+                        handReading(owner.entryId, document.id, file);
+                        close();
+                      }
+                    : undefined
+                }
+              />
+            )
+          }
           onClose={close}
         />
       ) : removedHere ? null : (
