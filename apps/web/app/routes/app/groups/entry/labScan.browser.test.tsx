@@ -2,7 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 import type * as LabHistory from "~/lib/timeline/labHistory.sync";
 import type { Device } from "../../../../../test/device";
 
-import { common, scan } from "@caretook/data/i18n";
+import { common } from "@caretook/data/i18n";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { photographed } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -229,29 +229,6 @@ describe("Scan report, on the website", () => {
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review to close");
     await device.settle();
     expect(await reports(device)).toEqual([]);
-  });
-
-  test("a page that only speaks of urine asks each test that may be either which it is, and saves the answers", async () => {
-    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
-    await userEvent.click(scanButton());
-    await paste(
-      "Collected: 03/04/2026\nSpecimen: Urine\nTest\tResult\tUnits\tReference Range\nCreatinine\t88\tmg/dL\t20 - 300\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t80\tng/mL\t15 - 150",
-    );
-    const asked = () => document.querySelectorAll("[data-scan-ask$='-name']").length;
-    await expect.poll(asked).toBe(2);
-    for (const [left, answer] of [
-      [1, "urine"],
-      [0, "blood"],
-    ] as const) {
-      const ask = await found(() => document.querySelector<HTMLElement>("[data-scan-ask$='-name']"));
-      const name = scan.text.labs[answer];
-      await userEvent.click(page.elementLocator(ask).getByRole("button", { name, exact: true }));
-      await expect.poll(asked).toBe(left);
-    }
-    await userEvent.click(save(3));
-    await expect
-      .poll(async () => (await reports(device))[0]?.results?.map(({ name }) => name))
-      .toEqual(["Creatinine, Urine", "Sodium", "Ferritin"]);
   });
 
   test("a page that names two days of taking: each day is asked once for its rows, none saved before, and each is saved on its own", async () => {

@@ -6,11 +6,10 @@ import { foldLabName, labUnitsOf } from "./labTestLookup";
 const every = LAB_TESTS.map((test) => ({
   test,
   names: [test.name, ...(test.es ? [test.es] : []), ...test.others],
-  bare: [...(test.bare ?? []), ...(test.bareEs ?? [])],
 }));
 
 describe("the list of lab tests", () => {
-  it("gives a name to one test only, however it is spaced; a urine test's bare names aside", () => {
+  it("gives a name to one test only, however it is spaced", () => {
     const whose = new Map<string, string>();
     const twice = every.flatMap(({ test, names }) =>
       names.filter((name) => {
@@ -23,23 +22,14 @@ describe("the list of lab tests", () => {
     expect(twice).toEqual([]);
   });
 
-  it("gives a bare name to one urine test only, and never one that is the test's own already", () => {
-    const bare = every.flatMap(({ bare }) => bare.map(foldLabName));
-    expect(bare.length).toBe(new Set(bare).size);
-    const own = every.filter(({ names, bare }) =>
-      bare.some((name) => names.map(foldLabName).includes(foldLabName(name))),
-    );
-    expect(own.map(({ test }) => test.name)).toEqual([]);
-  });
-
   it("holds only what a result can: names and units within the saved limits, none blank or given twice", () => {
-    const unfit = every.filter(({ test, names, bare }) => {
+    const unfit = every.filter(({ test, names }) => {
       const units = [
         ...(test.unit === null || test.unit === "words" ? [] : [test.unit]),
         ...(test.units ?? []),
       ];
       return (
-        [...names, ...bare].some((name) => name !== name.trim() || name.length > LAB_VALUE_LIMITS.name) ||
+        names.some((name) => name !== name.trim() || name.length > LAB_VALUE_LIMITS.name) ||
         units.some((unit) => !unit || unit !== unit.trim() || unit.length > LAB_VALUE_LIMITS.unit) ||
         (test.unit === null && units.length > 0) ||
         // `labUnitsOf` drops a unit said twice: with all it can hold, it holds every one.

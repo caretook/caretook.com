@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  isListedLabName,
-  labTestOf,
-  labUnitsOf,
-  nearLabName,
-  searchLabTests,
-  urineLabName,
-} from "./labTestLookup";
+import { isListedLabName, labTestOf, labUnitsOf, nearLabName, searchLabTests } from "./labTestLookup";
 
-const nameOf = (name: string, options?: { urine: boolean }) => labTestOf(name, options)?.name;
+const nameOf = (name: string) => labTestOf(name)?.name;
 
 describe("the test a name is", () => {
   it("knows it by any of its names, whatever the case, accents and marks", () => {
@@ -25,17 +18,6 @@ describe("the test a name is", () => {
     expect(nameOf("CD4 Count")).toBe("CD4 Count");
     expect(nameOf("CD4 %")).toBe("CD4 %");
     expect(nameOf("CD4%")).toBe(nameOf("CD4 %"));
-  });
-
-  it("takes a bare name for the urine test only under urine, and names it in the name's language", () => {
-    expect(nameOf("Glucose")).toBe("Glucose");
-    expect(nameOf("Glucose", { urine: true })).toBe("Glucose, Urine");
-    expect(nameOf("Sodium, Serum", { urine: true })).toBe("Sodium");
-    expect([urineLabName("GLUCOSE"), urineLabName("Glucosa"), urineLabName("Color")]).toEqual([
-      "Glucose, Urine",
-      "Glucosa en Orina",
-      undefined,
-    ]);
   });
 });
 

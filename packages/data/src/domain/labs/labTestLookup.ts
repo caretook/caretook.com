@@ -35,8 +35,6 @@ type Index = {
   closed: ReadonlyMap<string, Listed>;
   /** The names again, by how many words each has. */
   byWords: ReadonlyMap<number, readonly Listed[]>;
-  /** What a urine panel prints for each of its tests, and the name that test is saved under. */
-  urine: ReadonlyMap<string, { test: LabTest; name: string }>;
 };
 
 let built: Index | undefined;
@@ -44,7 +42,6 @@ let built: Index | undefined;
 const index = (): Index => {
   if (built) return built;
   const names = new Map<string, Listed>();
-  const urine = new Map<string, { test: LabTest; name: string }>();
   for (const test of LAB_TESTS) {
     for (const name of namesOf(test)) {
       const folded = foldLabName(name);
@@ -52,8 +49,6 @@ const index = (): Index => {
       listed.spellings.push(name);
       names.set(folded, listed);
     }
-    for (const bare of test.bareEs ?? []) urine.set(foldLabName(bare), { test, name: test.es ?? test.name });
-    for (const bare of test.bare ?? []) urine.set(foldLabName(bare), { test, name: test.name });
   }
   const closed = new Map(
     [...names].reverse().map(([folded, listed]) => [folded.replaceAll(" ", ""), listed]),
@@ -61,21 +56,11 @@ const index = (): Index => {
   const byWords = new Map<number, Listed[]>();
   for (const listed of names.values())
     byWords.set(listed.words.length, [...(byWords.get(listed.words.length) ?? []), listed]);
-  return (built = { names, closed, byWords, urine });
+  return (built = { names, closed, byWords });
 };
 
-/** The test a name is, by any of its names. With `urine`, a bare name ("Glucose") is the urine test's first. */
-export const labTestOf = (name: string, { urine = false } = {}): LabTest | undefined => {
-  const folded = foldLabName(name);
-  return (urine ? index().urine.get(folded)?.test : undefined) ?? index().names.get(folded)?.test;
-};
-
-/**
- * The name of the urine test a urine panel's bare name stands for ("Glucose, Urine" for "Glucose", its Spanish name
- * for the Spanish one); undefined for a name that is no such one.
- */
-export const urineLabName = (printed: string): string | undefined =>
-  index().urine.get(foldLabName(printed))?.name;
+/** The test a name is, by any of its names. */
+export const labTestOf = (name: string): LabTest | undefined => index().names.get(foldLabName(name))?.test;
 
 /**
  * Whether a printed name is wholly one listed test's. One listed only with a "/" or ":" in it counts only where
@@ -156,31 +141,6 @@ export const isLabUnit = (text: string): boolean => {
   units ??= new Set(LAB_TESTS.flatMap((test) => [test.unit ?? "", ...(test.units ?? [])]).map(foldUnit));
   const folded = foldUnit(text);
   return folded !== "words" && ((!!folded && units.has(folded)) || UNIT_SHAPE.test(text.trim()));
-};
-
-/** A result in a dipstick's words, where blood's test gives a number. */
-const DIPSTICK = /^(?:neg|trace|traza|small|moderate|large|\d ?\+|\++$)/i;
-
-/**
- * Whose a row is that prints a name both blood's and urine's have, where the row itself tells: its unit is one only
- * that test is given in ("x10E3/uL" for white cells, a count a field for urine's), its normal range starts above zero for what
- * urine should have none of (glucose 70 to 99), or its result is in a dipstick's words ("Negative" for glucose).
- */
-export const plainSpecimen = (
-  printed: string,
-  { unit, low, result }: { unit?: string; low?: string; result?: string },
-): "urine" | "blood" | undefined => {
-  const urine = index().urine.get(foldLabName(printed))?.test;
-  if (!urine) return undefined;
-  const blood = labTestOf(printed);
-  const theirs = (test?: LabTest) =>
-    [test?.unit ?? "", ...(test?.units ?? [])].filter((one) => one && one !== "words").map(foldUnit);
-  const [inUrine, inBlood] = [urine, blood].map((test) => theirs(test).includes(foldUnit(unit ?? "")));
-  const words = urine.unit === "words";
-  if ((theirs(urine).length > 0 && inBlood && !inUrine) || (words && Number(low) > 0)) return "blood";
-  // Any other unit may be a third fluid's ("mg/dL" for a protein), and a name blood hasn't got a stool's.
-  const seen = inUrine && /^\/[hl]pf$/i.test(foldUnit(unit ?? ""));
-  return blood && (seen || (words && DIPSTICK.test((result ?? "").trim()))) ? "urine" : undefined;
 };
 
 /** How well a typed text finds a name, best first: typed in full, the name starts with it, a later word does. */

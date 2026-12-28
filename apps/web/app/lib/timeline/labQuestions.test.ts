@@ -12,7 +12,6 @@ const words = {
   label: (key: string) => key,
   flag: (flag: string) => flag.toUpperCase(),
   noFlag: "No flag",
-  specimen: { ask: "whose?", urine: "Urine", blood: "Blood" },
   leaveOut: "may go",
 };
 const asks = (
@@ -59,38 +58,16 @@ describe("a scanned result's questions", () => {
       asks(values, ["unit"])[0]?.answers.map(({ value }) => value);
     expect(units({ name: "Potassium", result: "4.1" })).toEqual(["mmol/L", "mEq/L"]);
     expect(units({ name: "WBC", result: "12" })?.[0]).toBe("x10E3/uL");
-    expect(units({ name: "WBC", result: "12", specimen: "urine" })?.[0]).toBe("/hpf");
-    // Under urine, but blood's by its range: blood's units.
-    const glucose = { name: "Glucose", result: "92", specimen: "urine", low: "70", high: "99" };
-    expect(units(glucose)).toEqual(units({ name: "Glucose", result: "92" }));
     expect(asks({ name: "Zorbium", result: "4.1" }, ["unit"])[0]).toMatchObject({ answers: [], typed: true });
     expect(units({ name: "Potassium", result: "4.1", unit: "mmol" })).toEqual(["mmol"]);
   });
 
-  it("offers a misread name the listed one it can only be, then itself, the urine test's under urine", () => {
-    const names = (name: string, specimen?: string) =>
-      asks({ name, result: "4.1", ...(specimen && { specimen }) }, ["name"])[0]?.answers.map(
-        ({ value }) => value,
-      );
+  it("offers a misread name the listed one it can only be, then itself", () => {
+    const names = (name: string) =>
+      asks({ name, result: "4.1" }, ["name"])[0]?.answers.map(({ value }) => value);
     expect(names("Potasium")).toEqual(["Potassium", "Potasium"]);
     expect(names("Hemo globin A1c")).toEqual(["Hemoglobin A1c", "Hemo globin A1c"]);
-    expect(names("Glucase", "urine")).toEqual(["Glucose, Urine", "Glucase"]);
-    expect(names("Glucase", "either")).toEqual(["Glucose, Urine", "Glucose", "Glucase"]);
     expect(names("Zorbium")).toEqual(["Zorbium"]);
-  });
-
-  it("asks a test that may be urine's or blood's which it is, once, by its two names", () => {
-    const [got, ...more] = asks({ name: "Creatinine", result: "88", specimen: "either" }, ["name"]);
-    expect(more).toEqual([]);
-    expect(got).toMatchObject({
-      ask: "whose?",
-      answers: [
-        { value: "Creatinine, Urine", label: "Urine" },
-        { value: "Creatinine", label: "Blood" },
-      ],
-    });
-    // A test only one of the two has asks what it did.
-    expect(asks({ name: "Ferritin", result: "88", specimen: "either" }, ["name"])[0]?.ask).toBe("name?");
   });
 
   it("shows only the lines that hold the value of an entry of many", () => {

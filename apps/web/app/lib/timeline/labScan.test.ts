@@ -434,66 +434,6 @@ describe("planLabSave, a page with several dates", () => {
 });
 
 describe("checkLabRows", () => {
-  it("names a urine panel's bare test as urine's, so that blood's and urine's both save, and nothing else", () => {
-    const row = (name: string, specimen?: "urine") => ({
-      reading: { values: { name, result: "7", ...(specimen && { specimen }) }, unsure: [] },
-      source: `${name} 7`,
-    });
-    const rows = checkLabRows(
-      [row("Glucose"), row("Glucose", "urine"), row("Glucosa", "urine"), row("Color", "urine")],
-      marks,
-    );
-    const names = rows.map(({ reading }) => reading.values.name);
-    expect(names).toEqual(["Glucose", "Glucose, Urine", "Glucosa en Orina", "Color"]);
-    expect(rows[1]?.source).toBe("Glucose 7");
-    expect(
-      plan(
-        rows.slice(0, 2).map(({ reading }) => reading.values),
-        { isNew: true, results: [] },
-      ),
-    ).toMatchObject({
-      mine: [{ name: "Glucose" }, { name: "Glucose, Urine" }],
-    });
-  });
-
-  it("leaves a row under urine that is plainly blood's its own name, by its unit or its range", () => {
-    const row = (name: string, values: Record<string, string>) => ({
-      reading: { values: { name, result: "7", specimen: "urine", ...values }, unsure: [] },
-      source: "",
-    });
-    const rows = [
-      row("WBC", { unit: "x10E3/uL" }),
-      row("WBC", { unit: "/hpf" }),
-      row("Glucose", { unit: "mg/dL", low: "70", high: "99" }),
-      row("Glucose", { unit: "mg/dL", low: "0", high: "15" }),
-    ];
-    expect(checkLabRows(rows, marks).map(({ reading }) => reading.values.name)).toEqual([
-      ...["WBC", "WBC, Urine", "Glucose", "Glucose, Urine"],
-    ]);
-  });
-
-  it("asks about a bare name that may be urine's or blood's, unless the row itself tells", () => {
-    const row = (name: string, values: Record<string, string>) => ({
-      reading: { values: { name, result: "7", specimen: "either", ...values }, unsure: [] },
-      source: "",
-    });
-    const rows = [
-      row("Creatinine", { unit: "mg/dL" }),
-      row("WBC", { unit: "x10E3/uL" }),
-      row("Ferritin", { unit: "ng/mL" }),
-      // Not listed as a blood test by this name, yet blood panels print it.
-      row("Protein", { unit: "mg/dL" }),
-    ];
-    expect(
-      checkLabRows(rows, marks).map(({ reading, doubt }) => [reading.values.name, reading.unsure, doubt]),
-    ).toEqual([
-      ["Creatinine", ["name"], "unsure"],
-      ["WBC", [], undefined],
-      ["Ferritin", [], undefined],
-      ["Protein", ["name"], "unsure"],
-    ]);
-  });
-
   it("makes a row whose number can't be told unsure, and leaves it as printed", () => {
     const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
     const checked = checkLabRows([row(SODIUM), row({ ...SODIUM, result: "1,200" }), row(CRP)], marks);

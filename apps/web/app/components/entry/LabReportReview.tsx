@@ -101,7 +101,6 @@ export function LabReportReview({
     label: (key) => t(`labResults.${key === "name" ? "test" : key}`),
     flag: flagWord,
     noFlag: t("labResults.noFlag"),
-    specimen: { ask: said("labs.askSpecimen"), urine: said("labs.urine"), blood: said("labs.blood") },
     leaveOut: said("labs.leaveOut"),
   };
 
