@@ -167,9 +167,8 @@ export const scan = defineNamespace("scan", {
   // The form after a label's scan, once: no field is called confirmed.
   filled: {
     line: "Filled from your scan: compare with the label.",
-    // How many fields the scan wasn't sure of, each with its own mark.
-    check_one: "{{count}} field to check",
-    check_other: "{{count}} fields to check",
+    // Before the names of the fields the scan wasn't sure of, each a button to its field.
+    check: "Check:",
     heard_one: "Filled {{count}} field from your scan: compare with the label.",
     heard_other: "Filled {{count}} fields from your scan: compare with the label.",
     // Under directions a scan filled, always: the "?" beside it opens why.
@@ -314,8 +313,10 @@ export const scan = defineNamespace("scan", {
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
-    more: "Open the form",
-    // Over that button: the values read that the check doesn't ask about.
+    more: "Directions and schedule",
+    // Over that button, where the label printed directions: they are not in the check, and adding leaves them out.
+    noDirections: "Directions aren't added from here. Check them on the form.",
+    // Over that button too: the values read that the check doesn't ask about.
     onForm_one: "{{count}} more to check in the form",
     onForm_other: "{{count}} more to check in the form",
     ask: {

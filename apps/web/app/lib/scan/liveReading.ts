@@ -350,8 +350,8 @@ export function liveReading<Key extends string>(
     goOn: () => {
       if (!turnOf) return;
       turned = turnAgain(turnOf, turned);
+      // The view last counted stays that: a bottle nobody moved is no second look at it, and makes nothing sure.
       looks = [];
-      lastLook = "";
     },
   };
 }

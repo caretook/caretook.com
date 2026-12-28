@@ -763,7 +763,7 @@ function Screen<Kind extends string>({
                 can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
             {/* Android's camera has no light of ours yet: no button that does nothing. */}
-            {running && lit && <ScanLight />}
+            {lit && <ScanLight shown={running} />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

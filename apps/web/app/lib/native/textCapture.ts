@@ -334,10 +334,6 @@ export async function readPictureLines(data: string, fast = false): Promise<Seen
   }
 }
 
-/** `readPictureLines` of a picture as it is, its rows placed in its own pixels as it stands upright. */
-export const linesInPicture = async (picture: Blob): Promise<ScanLine[] | null> =>
-  (await readPictureLines(await base64Of(picture).catch(() => "")))?.lines ?? null;
-
 /**
  * A photo's text, read on the phone; nothing is kept. `again`: given the first reading's lines, it may answer
  * with the page's lines read another way (its small print in bands, `pageStrips.ts`), which then stand.

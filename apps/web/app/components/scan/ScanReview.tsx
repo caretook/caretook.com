@@ -116,8 +116,16 @@ export type ReviewOne<Key extends string> = {
   doubt: string;
   /** Over the printed row a value in hand was read from: what it was read off ("Read from the label:"). */
   from?: string;
-  /** `line`: over its button, what waits there, by how many values are in doubt and not asked about. */
-  more?: { label: string; line?: (count: number) => string; onPress: (row: ReviewRow<Key>) => void };
+  /**
+   * `line`: over its button, what waits there, by how many values are in doubt and not asked about. `also`: what
+   * was read that the check doesn't have, and leaves out of what it adds.
+   */
+  more?: {
+    label: string;
+    line?: (count: number) => string;
+    also?: string;
+    onPress: (row: ReviewRow<Key>) => void;
+  };
   /**
    * What is asked of its values in doubt, in order, each over the values with the row it was read from and a few
    * answers. `needed`: nothing is saved while it is open. A value in doubt with no question here
@@ -2448,6 +2456,11 @@ export function ScanReview<Key extends string>({
           {one?.more?.line && elsewhere > 0 && (
             <p className="text-muted pb-2 text-sm" data-scan-elsewhere={String(elsewhere)}>
               {one.more.line(elsewhere)}
+            </p>
+          )}
+          {one?.more?.also && (
+            <p className="text-muted pb-2 text-sm" data-scan-left-out="">
+              {one.more.also}
             </p>
           )}
           {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}

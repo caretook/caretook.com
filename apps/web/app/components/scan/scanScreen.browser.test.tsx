@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
-import { lightChoice } from "../../lib/scan/scanLight";
+import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -617,6 +617,23 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
     expect(capture.light).toBe(false);
     expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("a choice the phone's storage refuses still holds, over the older one stored, and is logged", () => {
+    chooseLight(true);
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      chooseLight(false);
+      expect([lightChoice(), said.mock.calls.length]).toEqual([false, 1]);
+    } finally {
+      full.mockRestore();
+      said.mockRestore();
+      // Stored again, nothing is left in memory for the tests after it.
+      chooseLight(false);
+    }
   });
 
   test("Android, with no light of ours, shows no button for it", async () => {

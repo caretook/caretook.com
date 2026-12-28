@@ -152,9 +152,8 @@ export default {
     // The form after a label's scan, once: no field is called confirmed.
     filled: {
       line: "Rellenado con tu escaneo: compáralo con la etiqueta.",
-      check_one: "{{count}} campo por revisar",
-      check_many: "{{count}} campos por revisar",
-      check_other: "{{count}} campos por revisar",
+      // Before the names of the fields the scan wasn't sure of, each a button to its field.
+      check: "Revisa:",
       heard_one: "Se rellenó {{count}} campo con tu escaneo: compáralo con la etiqueta.",
       heard_many: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
       heard_other: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
@@ -294,7 +293,8 @@ export default {
       here: "{{name}} ya está en tus medicamentos. Si lo agregas, habrá dos.",
       hereOther: "{{name}} ya está en tus medicamentos con otra concentración. Si lo agregas, habrá dos.",
       add: "Agregar medicamento",
-      more: "Abrir el formulario",
+      more: "Indicaciones y horario",
+      noDirections: "Las indicaciones no se agregan desde aquí. Revísalas en el formulario.",
       onForm_one: "{{count}} más por revisar en el formulario",
       onForm_many: "{{count}} más por revisar en el formulario",
       onForm_other: "{{count}} más por revisar en el formulario",

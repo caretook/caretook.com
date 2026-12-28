@@ -634,6 +634,19 @@ describe("a label read over one turn", () => {
     expect(live.final().doubt).not.toContain("strength");
   });
 
+  it("takes a bottle nobody moved for no second look as the person goes on scanning", () => {
+    const { live, show } = scan();
+    // Held still until the turn is over: one look, so its name and strength are asked about.
+    expect(show(FRONT, 100).phase).toBe("decided");
+    expect(live.final().doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    live.goOn();
+    show(FRONT, 4);
+    expect(live.final().doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    // Turned a little, it is one.
+    show([...FRONT, "QTY: 30"], 1);
+    expect(live.final().doubt).not.toContain("name");
+  });
+
   it("asks once for what it lacks, then decides, and nothing after that changes it", () => {
     const { live, show } = scan();
     show(FRONT, 2);

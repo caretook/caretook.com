@@ -454,7 +454,14 @@ export function useScan<Kind extends string>({
       wordsFrom.current = inView ? (wordsFrom.current ?? at) : null;
       if (wordsFrom.current !== null && at - wordsFrom.current >= UNPLACED_MS) setUnplaced(true);
     }
-    const turning = live.current.turn();
+    let turning = live.current.turn();
+    const isOver = () => turning?.phase === "decided" && (page || kind?.byHand || !isPage());
+    // Read as the last one is, with nothing yet that tells them apart: most likely it is the last one, its number
+    // turned away. It never stops here to be handed over twice: it reads on until the number shows, or Done.
+    if (last.current && isOver()) {
+      live.current.goOn();
+      turning = live.current.turn();
+    }
     const step = turning
       ? turnCue(turning, next, followed.target.turn?.vital ?? [], turnSaid.current)
       : unseen
@@ -468,7 +475,7 @@ export function useScan<Kind extends string>({
       setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
     }
     // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
-    const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
+    const over = isOver();
     if (over && sorts && !kind) setKind({ is: "label", byHand: false });
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and

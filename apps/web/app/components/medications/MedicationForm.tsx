@@ -354,9 +354,30 @@ export function MedicationForm({
         : markOf(fill[key]);
   const inDoubt = (key: LookKey) => lookMark(key) === "doubt" && !seen.includes(lookKey(key));
   const sawDoubt = (key: LookKey) => () => setSeen((all) => [...all, lookKey(key)]);
-  /** The scanned fields in doubt and not yet changed: the line that counts them, each tab's dot and each mark. */
+  /** The scanned fields in doubt and not yet changed: the line that names them, each tab's dot and each mark. */
   const toLook = LOOK_FIELDS.filter(({ key }) => inDoubt(key));
   const looks = (tab: (typeof LOOK_FIELDS)[number]["tab"]) => toLook.some((field) => field.tab === tab);
+  const lookLabel: Record<LookKey, string> = {
+    name: t("form.name"),
+    strength: t("form.strength"),
+    prescriber: t("providers.prescriber.title"),
+    pharmacy: t("providers.pharmacy.title"),
+    schedule: t(essentials ? "pills.title" : "schedule.title"),
+    form: t("form.form"),
+    directions: t("form.directions"),
+    refillsLeft: t("form.refillsLeft"),
+    rxNumber: t("form.rxNumber"),
+    lastFilledOn: t("form.lastFilled"),
+    quantity: t("form.quantity"),
+  };
+  /** A tap on a field's name in the line: its tab opens, and the field takes the focus. */
+  const lookAt = (key: LookKey) => {
+    const box = formRef.current?.querySelector(`[data-scanned-field="${key}"]`);
+    revealField(
+      formRef.current,
+      box?.querySelector('input:not([type="hidden"]), select, textarea, button') ?? undefined,
+    )?.scrollIntoView({ block: "center" });
+  };
   /** How many fields the scans filled, for the one line that says so. */
   const filledCount = Object.entries(fill).filter(([key, field]) => {
     if (key === "nameRead" || !field || !("value" in field)) return false;
@@ -793,14 +814,22 @@ export function MedicationForm({
           <span aria-hidden="true">{scanWords("filled.line")}</span>
         </Notice>
       )}
-      {/* How many the scan wasn't sure of: each has its own mark, and so has the tab it is on. */}
+      {/* What the scan wasn't sure of, by name: a tap goes to the field, on whichever tab it is. */}
       {scans > 0 && toLook.length > 0 && (
-        <p
-          className="mt-2 flex items-center gap-2 text-sm"
-          data-scan-look={toLook.map(({ key }) => key).join(" ")}
-        >
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm" data-scan-look="">
           <DoubtMark compact quiet />
-          <span>{scanWords("filled.check", { count: toLook.length })}</span>
+          <span>{scanWords("filled.check")}</span>
+          {toLook.map(({ key }) => (
+            <Button
+              key={key}
+              size="sm"
+              className="min-h-11"
+              data-scan-look-field={key}
+              onClick={() => lookAt(key)}
+            >
+              {lookLabel[key]}
+            </Button>
+          ))}
         </p>
       )}
       <fetcher.Form

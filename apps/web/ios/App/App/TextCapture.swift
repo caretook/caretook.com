@@ -509,6 +509,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // otherwise end the scan under the photo).
             self.gate.drop()
             await self.letGo(host.scanner)
+            // Stopped or left while the camera was let go: nothing takes it again.
+            guard mine == self.turn else {
+                host.dropFrame()
+                return call.resolve(["failed": "failed", "times": times, "before": before])
+            }
             self.dim()
             // The app may lie on its side: the photo and the picture shown stand as the screen does.
             let angle: CGFloat

@@ -58,7 +58,7 @@ const SCANNED = {
  * its one row. What isn't sure of its name and strength, and who prescribed it and which pharmacy, are asked, each
  * with the printed row it was read from (`strips`: cut out of a picture) and a few answers; the rest stand on lines
  * to fix with a tap, a "?" on what the reading doubts. Add saves it, with a contact picked as a new one, and Undo.
- * The directions are never here: "Directions and schedule" hands the label, as it stands, to the full form
+ * The directions are never here, and a line says so: "Directions and schedule" hands the label, as it stands, to the full form
  * (`onMore`), and Add leaves them out. A label of the one current medication of that name and strength is a refill's
  * (`refillUpdate`): the check shows what of its fill would change, Update writes only that, with the edit
  * page's Undo, and "Add as a new one" still adds a second. Who may write is who may add. Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
@@ -207,6 +207,7 @@ export function MedicationLabelCheck({
         more: {
           label: said("check.more"),
           line: (count) => said("check.onForm", { count }),
+          ...(scanned.directions && { also: said("check.noDirections") }),
           onPress: (row) => onMore(checked(row)),
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
