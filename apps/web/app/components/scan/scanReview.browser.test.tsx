@@ -1027,6 +1027,24 @@ describe("a row that would update an entry the group has", () => {
     expect(said.query()).toBeNull();
   });
 
+  test("that word goes once the row is opened again and closed with Done, as it does by its tick", async () => {
+    await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
+    const done = async () =>
+      userEvent.click(
+        page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+      );
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
+    await page.getByRole("textbox", { name: "Name" }).fill("Kilo");
+    await done();
+    const said = page.getByText(scanText.text.review.updateChanged);
+    await expect.element(said).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Kilo" }));
+    await done();
+    await expect.element(page.getByRole("checkbox", { name: "Add Kilo, large" })).toBeChecked();
+    expect(said.query()).toBeNull();
+  });
+
   test("Save with that box still open adds nothing: the row shows as the other entry's update first", async () => {
     const save = await takenThenRenamed();
     await userEvent.click(page.elementLocator(await found(saveButton)));

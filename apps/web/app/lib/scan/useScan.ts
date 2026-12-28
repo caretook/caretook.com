@@ -915,7 +915,8 @@ export function useScan<Kind extends string>({
       kind?.is === "device" ||
       (sorts && !kind) ||
       !view.current ||
-      scanWords(view.current).length < FEW_WORDS ||
+      // A screen's own numbers ("128") are no words: beside its maker's name they made a view look like a label's.
+      scanWords(view.current).filter((word) => !/\p{N}/u.test(word)).length < FEW_WORDS ||
       saysDevice(view.current),
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,

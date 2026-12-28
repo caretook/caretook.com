@@ -1055,12 +1055,13 @@ describe("a whole page", () => {
     await expect.poll(() => capture.photosOwn).toEqual([true]);
   });
 
-  test("digits alone ask for it where only a label can be scanned too", async () => {
+  test("digits, and a word or two beside them, ask for it where only a label can be scanned too", async () => {
     capture.photo = await still();
     await open("ios");
     await expect.poll(() => capture.running).toBe(true);
-    capture.show({ lines: [{ text: "128" }, { text: "82" }] });
-    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
+    // Four words by their count, and no two that a device alone prints: the numbers count for none.
+    capture.show({ lines: [{ text: "128" }, { text: "102" }, { text: "OMRON" }, { text: "START" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(4);
     await inFoot("Take a photo").click();
     await expect.poll(() => capture.photosOwn).toEqual([true]);
   });
