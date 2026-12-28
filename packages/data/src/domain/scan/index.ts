@@ -102,6 +102,16 @@ export {
   settledReading,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export {
+  NOT_TURNED,
+  type TurnLook,
+  type TurnReading,
+  turnAgain,
+  turnReading,
+  type TurnSpec,
+  type TurnState,
+  turnStep,
+} from "./turn";
 export { type FileKind, fileKind } from "./fileKind";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export {
@@ -119,6 +129,7 @@ export {
   weighContacts,
 } from "./contactsTarget";
 export { joinStrips, type ScanStrip } from "./joinStrips";
+export { fitsContact, type LabelContact } from "./labelContacts";
 export { type DateWay, daysOf, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";

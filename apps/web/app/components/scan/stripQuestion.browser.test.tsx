@@ -64,6 +64,7 @@ const open = async ({
             label: "Size",
             strip,
             printed: "SIZE 10 OR 16",
+            printedToo: ["SIZE 16"],
             from: "Off the box:",
             answers: [{ value: "10" }, { value: "16" }],
             none: "Leave it empty if there is none.",
@@ -104,14 +105,18 @@ describe("a value in doubt, asked", () => {
     // A value that is asked stands nowhere else.
     expect(at('[data-scan-value="size"]')).toBeNull();
     expect(at("[data-scan-asks] [aria-pressed=true]")).toBeNull();
-    // With no picture: the printed words, and what they were read off.
-    expect(at('[data-scan-ask="size"] [data-scan-strip="words"]')?.textContent).toBe(
-      "Off the box:SIZE 10 OR 16",
-    );
+    // With no picture: the printed words, what they were read off, and another look's words apart from them.
+    expect(
+      [...document.querySelectorAll('[data-scan-ask="size"] [data-scan-strip="words"] p')].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(["Off the box:", "SIZE 10 OR 16", "SIZE 16"]);
     await press('[data-scan-ask="size"] [data-scan-answer="16"]');
     await expect.poll(() => [ask("size"), toCheck()]).toEqual([null, "1"]);
     const line = await found(() => at('[data-scan-answered="size"] button'));
     expect(line.textContent).toContain("16");
+    // It says that a tap takes the answer back.
+    expect(line.querySelector("[data-scan-reopen]")).not.toBeNull();
     expect(document.activeElement).toBe(line);
     await userEvent.click(line);
     // Opened again it is no more to check, and its value stands until another is tapped.

@@ -50,6 +50,8 @@ export const scan = defineNamespace("scan", {
       photo: "Got it. Show the next one.",
     },
   },
+  light: "Light",
+  lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
   file: "Photo or PDF",
@@ -169,6 +171,11 @@ export const scan = defineNamespace("scan", {
     check: "Check:",
     heard_one: "Filled {{count}} field from your scan: compare with the label.",
     heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+    // Under directions a scan filled, always: the "?" beside it opens why.
+    directions: "This is probably wrong",
+    directionsWhy: "Why directions are probably wrong",
+    directionsAbout:
+      "Scanned directions are often incomplete. A label wraps around the bottle, so the camera rarely sees all the directions at once and we fill in the gaps by guessing. Check them against the bottle before creating your schedule.",
   },
   notice: {
     title: "Your phone reads the page.",
@@ -306,11 +313,28 @@ export const scan = defineNamespace("scan", {
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
-    more: "More details",
+    more: "Directions and schedule",
+    // Over that button, where the label printed directions: they are not in the check, and adding leaves them out.
+    noDirections: "Directions aren't added from here. Check them on the form.",
+    // Over that button too: the values read that the check doesn't ask about.
+    onForm_one: "{{count}} more to check in the form",
+    onForm_other: "{{count}} more to check in the form",
+    ask: {
+      name: "What is the medicine?",
+      strength: "What is the strength?",
+      prescriber: "Who prescribed it?",
+      pharmacy: "Which pharmacy?",
+    },
+    inContacts: "{{kind}} · in Contacts",
+    newContact: "New contact",
+    none: "Leave it empty if you don't know.",
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
-    from: "From the label:",
-    noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
+    // Over the words as the camera read them, which may be wrong: never as if the label itself said so.
+    from: "Read from the label:",
+    // Under an answer no printed row shown gives: another look at the label did.
+    otherLook: "Read in another look",
+    noContact: "Not linked to a contact: {{names}}. You can pick one on the form.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",
     changedSince: "This medicine changed since the scan. Scan the label again.",

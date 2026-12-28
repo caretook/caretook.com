@@ -12,6 +12,7 @@ import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
+import { nativePlatform } from "~/lib/native/platform";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
@@ -23,6 +24,8 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
+import { LIGHT_AT_OPEN, lightChoice } from "~/lib/scan/scanLight";
+import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
@@ -216,8 +219,10 @@ function Screen<Kind extends string>({
   const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
+  const lit = nativePlatform() === "ios";
   const scan = useScan({
     readers,
+    light: () => lit && (lightChoice() ?? LIGHT_AT_OPEN),
     ready: !noticeDue && !pasting,
     takesWords,
     canCapture,
@@ -253,6 +258,8 @@ function Screen<Kind extends string>({
   const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
+  /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
+  const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
   const take = (one: Blob, how: { live?: boolean; taken?: boolean } = {}) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
@@ -336,6 +343,7 @@ function Screen<Kind extends string>({
           label={shown.words.label(key)}
           value={valueOf(reading, key, shown.words as FieldWords)}
           doubt={reading.doubt?.includes(key)}
+          plain={lesser.includes(key)}
           settling={settling}
           unsure={unsureShows && reading.values[unsureShows]}
         />
@@ -451,12 +459,13 @@ function Screen<Kind extends string>({
     scan.startOver();
   };
   // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
-  // a field is read; else by the message that names it, or over what a photo gave.
+  // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by
+  // the message that names it, or over what a photo gave.
   const emptying = running && has && !busy && !shooting && (
     <Button
       variant="ghost"
       // No taller a line for it: a short phone's ten fields need the room.
-      className="text-primary -my-2.5 ml-auto min-h-10"
+      className={scan.resting ? "bg-base-100" : "text-primary -my-2.5 ml-auto min-h-10"}
       data-scan-start-over=""
       onClick={() => {
         fromTheStart();
@@ -467,14 +476,15 @@ function Screen<Kind extends string>({
       {t("startOver")}
     </Button>
   );
-  const counted = emptying ? (
-    <div className="flex items-center gap-2">
-      {status}
-      {emptying}
-    </div>
-  ) : (
-    status
-  );
+  const counted =
+    emptying && !scan.resting ? (
+      <div className="flex items-center gap-2">
+        {status}
+        {emptying}
+      </div>
+    ) : (
+      status
+    );
   const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
     <Button className="min-h-11" onClick={fromTheStart}>
       {live ? t("startOver") : t("camera")}
@@ -749,23 +759,29 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
-            {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
+            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
+                can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
+            {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
+            {/* Android's camera has no light of ours yet: no button that does nothing. */}
+            {lit && <ScanLight shown={running} />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
                 {scan.resting && (
-                  <Button
-                    variant="ghost"
-                    className="bg-base-100"
-                    data-scan-on=""
-                    onClick={() => {
-                      scan.readOn();
-                      foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
-                    }}
-                  >
-                    {t("page.keep")}
-                  </Button>
+                  <div className="flex items-center justify-center gap-3 px-4">
+                    {emptying}
+                    <Button
+                      variant="ghost"
+                      className="bg-base-100"
+                      data-scan-on=""
+                      onClick={() => {
+                        scan.readOn();
+                        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+                      }}
+                    >
+                      {t("page.keep")}
+                    </Button>
+                  </div>
                 )}
                 {/* Never a dead end: what it takes for the last one is read on the person's word. */}
                 {scan.next && !scan.resting && (
@@ -954,28 +970,34 @@ function ScanFieldRow({
   value,
   unsure,
   doubt,
+  plain,
   settling,
 }: {
   label: string;
   value?: string;
   unsure?: string;
   doubt?: boolean;
+  /** Its doubt is no question here: the value stands with no mark at all. */
+  plain?: boolean;
   /** The camera still reads: a value in doubt may yet settle, and is shown quietly, with no "?". */
   settling?: boolean;
 }) {
   const t = useText(scanText);
   const ticked = value !== undefined;
-  const asked = ticked && !!doubt && !settling;
+  const bare = ticked && !!doubt && !!plain && !settling;
+  const asked = ticked && !!doubt && !settling && !plain;
   const reading = ticked && !!doubt && !!settling;
   const Icon = ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
-      data-scan-field={asked ? "doubt" : reading ? "reading" : ticked ? "read" : "waiting"}
+      data-scan-field={asked ? "doubt" : bare ? "plain" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
       {asked ? (
         // The one mark of doubt, in the tick's place: the words after the label say it to a screen reader.
         <DoubtMark compact quiet className="mt-0.5" />
+      ) : bare ? (
+        <span aria-hidden="true" className="size-4 shrink-0" />
       ) : (
         <Icon
           aria-hidden="true"

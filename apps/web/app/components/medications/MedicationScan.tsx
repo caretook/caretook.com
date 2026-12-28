@@ -52,7 +52,7 @@ export default function MedicationScan({
   const said = useText(scan);
   const shared = useText(common);
   const { id: groupId } = useGroup();
-  const readers = useMedicationReaders(passes);
+  const readers = useMedicationReaders(passes, providers);
   // Each kind is read only where its feature is on.
   const labelScan = useFlag("labelScan");
   const listScan = useFlag("listScan");
@@ -154,8 +154,7 @@ export default function MedicationScan({
       <MedicationLabelCheck
         {...check}
         providers={providers}
-        readers={readers}
-        passes={passes}
+        strips={found.strips}
         readAs={readAs(found, "medicationLabel")}
         kept={keptOf(found, "medicationLabel")}
         held={holds(found, "medicationLabel")}

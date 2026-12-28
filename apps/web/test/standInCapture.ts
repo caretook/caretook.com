@@ -36,6 +36,9 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** The phone's own light, and whether it comes on when asked. */
+  light: false,
+  lights: true,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
@@ -61,6 +64,8 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      light: false,
+      lights: true,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
       photos: 0,
@@ -81,6 +86,12 @@ export const capture = {
   /** Puts a label, a barcode or both in front of the camera. */
   show: (label?: Shown, ...barcodes: ScanBarcode[]) =>
     capture.running && tell("text", textOf(label, ...barcodes)),
+  /**
+   * A label held and turned a little: one row by its edge goes and comes back, call after call, so each is another
+   * look at it (a scan counts its looks, and one held still is one). `at` is the call's number.
+   */
+  turn: (label: Shown, at: number, ...barcodes: ScanBarcode[]) =>
+    capture.show(at % 2 ? { lines: label.lines.slice(0, -1) } : label, ...barcodes),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
     capture.running = capture.held = false;
@@ -129,16 +140,28 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
 
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
-  start: ({ window }: { window: ScanBox }) => {
+  start: ({ window, light }: { window: ScanBox; light?: boolean }) => {
     capture.starts++;
     capture.windows.push(window);
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
+    // As the phone: a moment after the camera runs, and said.
+    if (light)
+      setTimeout(() => {
+        if (capture.running && capture.lights) tell("light", { on: (capture.light = true) });
+      }, 20);
     return Promise.resolve({ ok: true });
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
-  stop: () => Promise.resolve(void (capture.running = false)),
-  hold: () => Promise.resolve(void (capture.held = true)),
+  stop: () => {
+    capture.light = false;
+    return Promise.resolve(void (capture.running = false));
+  },
+  light: ({ on }: { on: boolean }) =>
+    Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) }),
+  hold: () => {
+    return Promise.resolve(void (capture.held = true));
+  },
   resume: () => {
     capture.held = false;
     // As the phone: with no camera there is nothing to run on, and it says so.

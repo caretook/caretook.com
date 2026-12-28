@@ -5,6 +5,7 @@ import type {
 } from "../../db/schema/medications/medication";
 import { addsRelease, releasesIn } from "./drugMatch";
 import type { SchedulePass } from "./directionsSchedule";
+import type { LabelContact } from "./labelContacts";
 import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
 import type { ScanBarcode, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
@@ -12,6 +13,7 @@ import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
 import { guessMedicationType } from "./guessMedicationType";
+import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST, scanTokens } from "./scanText";
 
@@ -58,6 +60,12 @@ export type ScannedMedication = {
    * `name` whether it is listed or only read. A value no row plainly gives (a barcode's) has none.
    */
   from?: Partial<Record<ScannedField, readonly string[]>>;
+  /** By field: what other looks at the label read there, most seen first, for the person to pick from. */
+  others?: Partial<Record<ScannedField, readonly string[]>>;
+  /** The printed row(s) each of those names and strengths was read from, for the check to show with it. */
+  othersFrom?: Partial<Record<ScannedField, Readonly<Record<string, readonly string[]>>>>;
+  /** The contact the person picked for the name beside it: its id, or "" for a new one of that name. */
+  picked?: { prescriber?: string; pharmacy?: string };
 };
 
 /** What only a package prints: its facts box. */
@@ -216,6 +224,7 @@ export function medicationTarget({
   now,
   fillFirst = FILL_FIRST,
   languages,
+  turn,
 }: LabelLists & {
   /**
    * The languages whose words the label is read by: the person's setting's (`scanLanguagesFor`). With none, every
@@ -229,6 +238,11 @@ export function medicationTarget({
   now: () => Date;
   /** What is read fills its field whatever is in doubt (`FILL_FIRST`); `false` is the careful way. */
   fillFirst?: boolean;
+  /**
+   * A live scan counts its looks over one turn and decides once (`turnStep`). The directions are then read for the
+   * draft alone, shown nowhere in the scan. `contacts`: the group's own, which a prescriber or pharmacy may be.
+   */
+  turn?: { contacts: readonly LabelContact[] };
 }): ScanTarget<ScannedField, ScannedMedication> {
   // Today where the phone is: a fill date can't be later.
   const today = () => {
@@ -237,8 +251,47 @@ export function medicationTarget({
   };
   const rules = labelRules(languages);
   const { knowsLabelWord, labelLines, printedDay, readLabel } = rules;
+  const fields = fieldsFor(rules, matchName, today);
+  const rowsOf = (text: ScanText, values: Reading<ScannedField>["values"]) =>
+    labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst);
+  /** A value read by the label's rules, only when it is one of the group's: they take a warning's words for a name. */
+  const known = (value: string | undefined, pharmacy: boolean) =>
+    value !== undefined &&
+    !!turn?.contacts.some((one) => one.pharmacy === pharmacy && fitsContact(value, one, languages))
+      ? value
+      : undefined;
   return {
-    fields: fieldsFor(rules, matchName, today),
+    fields: turn
+      ? fields.map((field) => (field.key === "directions" ? { ...field, quiet: true as const } : field))
+      : fields,
+    ...(turn && {
+      turn: {
+        vital: ["name", "strength"],
+        links: ["prescriberName", "pharmacyName"],
+        filled: ["form", "quantity", "refillsLeft", "rxNumber", "lastFilledOn"],
+        safe: [],
+        signs: ["rxNumber", "refillsLeft", "lastFilledOn", "prescriberName"],
+        more: addsRelease,
+        look(text, reading) {
+          const { nameRead: _, ...from } = rowsOf(text, reading.values);
+          const values = { ...reading.values };
+          for (const [key, found, pharmacy] of [
+            ["prescriberName", findPrescriber(text.lines, turn.contacts, languages), false],
+            ["pharmacyName", findPharmacy(text.lines, turn.contacts, languages), true],
+          ] as const) {
+            const value = found?.value ?? known(values[key], pharmacy);
+            if (value === undefined) delete values[key];
+            else values[key] = value;
+            if (found) from[key] = [...found.from];
+          }
+          const products = text.barcodes.flatMap((code) => lookUpBarcode(code) ?? []);
+          const coded = (["name", "strength", "form"] as const).filter((key) =>
+            products.some((product) => product.name === values.name && product[key] === values[key]),
+          );
+          return { reading: { ...reading, values }, from, ...(coded.length && { coded }) };
+        },
+      },
+    }),
     rows: "one",
     knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
@@ -352,15 +405,20 @@ export function medicationTarget({
           }),
       };
     },
-    toDraft({ values, found, doubt }, text) {
+    toDraft({ values, found, doubt }, text, turned) {
       const { name, nameRead, directions } = values;
-      const { nameRead: readFrom, ...rows } = text
-        ? labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
-        : {};
+      const { nameRead: readFrom, ...rows } = text ? rowsOf(text, values) : {};
       const from: Partial<Record<ScannedField, readonly string[]>> = {
         ...rows,
         ...(!name && readFrom && { name: readFrom }),
+        ...turned?.from,
       };
+      const others = Object.fromEntries(
+        Object.entries(turned?.others ?? {}).map(([key, said]) => [
+          key,
+          key === "prescriberName" || key === "pharmacyName" ? said.map((one) => nameCase(one)!) : said,
+        ]),
+      );
       // What a phone's model found is held to less than a row's own reading: no row is claimed for it.
       for (const key of found ?? []) delete from[key];
       // Not from what a model found: a part left out ("for 5 days") would change it.
@@ -390,6 +448,8 @@ export function medicationTarget({
         pharmacyName: nameCase(values.pharmacyName),
         ...(doubts.length > 0 && { doubt: doubts }),
         ...(Object.keys(from).length > 0 && { from }),
+        ...(Object.keys(others).length > 0 && { others }),
+        ...(Object.keys(turned?.othersFrom ?? {}).length > 0 && { othersFrom: turned!.othersFrom }),
         ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
     },

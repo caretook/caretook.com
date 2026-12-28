@@ -9,6 +9,8 @@ import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { capture, onPhone } from "../../../../../test/standInCapture";
+import { scanClock } from "../../../../../test/scanClock";
+import { turnLabel } from "../../../../../test/turnLabel";
 import * as layout from "./layout/route";
 import * as medications from "./medications/route";
 
@@ -86,6 +88,7 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
 });
 
 test("a scan fills setup's form, what the short form leaves out included, and the next form is empty", async () => {
+  scanClock();
   const device = await setup();
   expect(field("refillsLeft")).toBeNull();
   // The button names what to scan, over a rule; the phone scans, so nothing offers the app.
@@ -97,8 +100,7 @@ test("a scan fills setup's form, what the short form leaves out included, and th
 
   await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
   await expect.poll(() => capture.running).toBe(true);
-  capture.show(SCAN_LABELS[0]);
-  await expect.poll(() => document.querySelectorAll('[data-scan-field="read"]').length).toBe(9);
+  await turnLabel(8, SCAN_LABELS[0]!);
   await userEvent.click(page.getByRole("button", { name: "Done" }));
   await expect.poll(() => field("name")?.value).toBe("Lisinopril");
   expect(field("dose")?.value).toBe("1 tablet");
@@ -117,20 +119,20 @@ test("a scan fills setup's form, what the short form leaves out included, and th
 });
 
 test("a scanned schedule the times of day can't say is shown as its words, then as what the person makes of it", async () => {
+  scanClock();
   await setup();
   await userEvent.click(getByCss("[data-medication-form] [data-more-fields]"));
   await userEvent.fill(await found(() => field("dose")), "1 tablet");
   await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
   await expect.poll(() => capture.running).toBe(true);
   const label = SCAN_LABELS[0]!;
-  capture.show({
+  await turnLabel(8, {
     ...label,
     lines: label.lines.map((line) => ({
       ...line,
       text: line.text.replace(/(ONCE|EVERY) .*$/, "EVERY 8 HOURS"),
     })),
   });
-  await expect.poll(() => document.querySelectorAll('[data-scan-field="read"]').length).toBe(9);
   await userEvent.click(page.getByRole("button", { name: "Done" }));
   await expect.poll(() => field("name")?.value).toBe("Lisinopril");
   const words = () => document.querySelector("[data-schedule-in-details]")?.textContent;

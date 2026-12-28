@@ -77,7 +77,7 @@ describe("text capture", () => {
     ] as const) {
       vi.stubGlobal("document", { documentElement: { lang: setting } });
       await begin().started;
-      expect(plugin.start).toHaveBeenLastCalledWith({ window: WINDOW, fast: false, languages });
+      expect(plugin.start).toHaveBeenLastCalledWith({ window: WINDOW, fast: false, languages, light: false });
       await capture.stopCapture();
     }
   });
