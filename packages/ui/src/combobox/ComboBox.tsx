@@ -162,6 +162,7 @@ export function ComboBox({
   const words = useKitText();
   const open = useRef(false);
   const input = useRef<TextField>(null);
+  const [dialog, setDialog] = useState<Element>();
   // Focused by the combo box itself (as it appears, or on `reopenOn`): it opens the list,
   // once the focus's own scroll is past (`OpenAfterScroll`), so focus alone doesn't meanwhile.
   const [placing, setPlacing] = useState(focusOnMount ? { opens: opensOn === "focus" } : null);
@@ -196,6 +197,7 @@ export function ComboBox({
     placeholder,
     ref: input,
     autoComplete: "off",
+    onFocus: () => setDialog(input.current?.closest("dialog") ?? undefined),
     onBlur: () => {
       setQuiet(false);
       onClose?.("blur");
@@ -267,6 +269,8 @@ export function ComboBox({
       <Reopen on={woken} input={input} listed={listed} />
       <CloseWhen quiet={quiet} />
       <AriaPopover
+        // In a native modal dialog all outside it is under it and inert: the list opens inside, as a `Menu` does.
+        UNSTABLE_portalContainer={dialog}
         placement="bottom start"
         // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
         maxHeight={listMaxHeight}

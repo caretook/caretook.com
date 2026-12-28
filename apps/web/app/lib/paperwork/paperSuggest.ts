@@ -27,9 +27,10 @@ export const aboutFor = <Contact extends ContactHere>(
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
 /**
- * The event a paper of `day` belongs to: one that day, else the nearest in the seven days before it. Of several as
+ * The visit a paper of `day` belongs to. An event has no kind of its own, so one counts as a care visit by a contact
+ * linked to it: a walking group has none, and is the person's to pick. It is one that day, else the nearest in the seven days before it. Of several as
  * near, one with the paper's own contact (`aboutId`) comes first, and so does one with them among the days before.
- * Null with no day read, or none so near.
+ * Null with no day read, or no visit so near.
  */
 export const visitFor = <Event extends SuggestedEvent>(
   day: string | null,
@@ -38,6 +39,7 @@ export const visitFor = <Event extends SuggestedEvent>(
 ): Event | null => {
   if (!day) return null;
   const near = events
+    .filter(({ providerIds }) => providerIds.length > 0)
     .map((event) => ({
       event,
       away: daysBetween(event.day, day),
