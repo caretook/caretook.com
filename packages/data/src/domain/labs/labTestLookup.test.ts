@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  isListedLabName,
+  labTestOf,
+  labUnitsOf,
+  nearLabName,
+  searchLabTests,
+  urineLabName,
+} from "./labTestLookup";
+
+const nameOf = (name: string, options?: { urine: boolean }) => labTestOf(name, options)?.name;
+
+describe("the test a name is", () => {
+  it("knows it by any of its names, whatever the case, accents and marks", () => {
+    expect(["SGPT", "a1c", "Potasio", "t4,FREE"].map((name) => nameOf(name))).toEqual([
+      "ALT",
+      "Hemoglobin A1c",
+      "Potassium",
+      "Free T4",
+    ]);
+    expect(nameOf("Zorbium")).toBeUndefined();
+  });
+
+  it("keeps the percent sign, which tells a share from a count", () => {
+    expect(nameOf("CD4")).not.toBe(nameOf("CD4 %"));
+    expect(nameOf("CD4%")).toBe(nameOf("CD4 %"));
+  });
+
+  it("takes a bare name for the urine test only under urine, and names it in the name's language", () => {
+    expect(nameOf("Glucose")).toBe("Glucose");
+    expect(nameOf("Glucose", { urine: true })).toBe("Glucose, Urine");
+    expect(nameOf("Sodium, Serum", { urine: true })).toBe("Sodium");
+    expect([urineLabName("GLUCOSE"), urineLabName("Glucosa"), urineLabName("Color")]).toEqual([
+      "Glucose, Urine",
+      "Glucosa en Orina",
+      undefined,
+    ]);
+  });
+});
+
+describe("the listed name a misread one can only be", () => {
+  it("finds one with its spaces elsewhere, or a letter off in a long word", () => {
+    expect(nearLabName("Hemo globin A1c")).toBe("Hemoglobin A1c");
+    expect(nearLabName("Hemoglobln A1c")).toBe("Hemoglobin A1c");
+    expect(nearLabName("Potasium")).toBe("Potassium");
+    expect(nearLabName("LDL Cholesteral")).toBe("LDL Cholesterol");
+  });
+
+  it("finds none for a listed name, a digit off, a short word or a name it can't know", () => {
+    expect(["Potassium", "Vitamin B1", "Vitamin B3", "ASP", "Zorbium", ""].map(nearLabName)).toEqual(
+      Array(6).fill(undefined),
+    );
+  });
+});
+
+it("takes a name listed with a slash as whole only where the slash is printed", () => {
+  expect(["BUN/Creatinine Ratio", "White Blood Cells", "Cholesterol HDL"].every(isListedLabName)).toBe(true);
+  expect(["BUN Creatinine Ratio", "Sodium Glucose"].some(isListedLabName)).toBe(false);
+});
+
+it("offers a test's usual unit first, at most three, and none where there is none by its nature", () => {
+  expect(labUnitsOf(labTestOf("Potassium"))).toEqual(["mmol/L", "mEq/L"]);
+  expect(labUnitsOf(labTestOf("WBC"))).toHaveLength(3);
+  expect(labUnitsOf(labTestOf("INR"))).toEqual([]);
+  expect(labUnitsOf(labTestOf("Color"))).toEqual([]);
+  expect(labUnitsOf(undefined)).toEqual([]);
+});
+
+describe("the tests a typed text finds", () => {
+  it("puts a name typed in full first, then one that starts so, then a later word", () => {
+    expect(searchLabTests("k")[0]).toMatchObject({ test: { name: "Potassium" }, name: "K", rank: 0 });
+    const ranks = searchLabTests("glu").map(({ rank }) => rank);
+    expect(ranks).toEqual([...ranks].sort());
+    expect(searchLabTests("glu")[0]?.test.name).toBe("Glucose");
+  });
+
+  it("needs every typed word to start a word of one name, in any order", () => {
+    expect(searchLabTests("chol hdl").map(({ test }) => test.name)).toContain("HDL Cholesterol");
+    expect(searchLabTests("sodium potassium")).toEqual([]);
+    expect(searchLabTests("olesterol")).toEqual([]);
+    expect(searchLabTests("  ")).toEqual([]);
+  });
+});
