@@ -101,6 +101,7 @@ import { lineDoubt, lineFailed, lineLead, QuickEntryLine, toCheck, useLineWords 
 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
+const NO_CONTACTS: ProviderRow[] = [];
 
 /** What was read of a paper's files, as its line holds it: a paper, with these rows or none. */
 const paperFound = (
@@ -199,7 +200,11 @@ function Lines({
   const query = passesQuery(group.id, { includeDeleted: true });
   const passRows = useLiveQuery<PassRow>(query.sql, query.params, NOT_YET);
   const passes = useMemo(() => toPasses(passRows), [passRows]);
-  const readers = useMedicationReaders(passes);
+  // A label's prescriber and pharmacy may be the group's own contacts.
+  const contactsQuery = providersQuery(group.id);
+  const contactRows = useLiveQuery<ProviderRow>(contactsQuery.sql, contactsQuery.params, NO_CONTACTS);
+  const groupContacts = useMemo(() => toProviders(contactRows), [contactRows]);
+  const readers = useMedicationReaders(passes, groupContacts);
   // A label is read here only where the label scan is on.
   const labelScan = useFlag("labelScan");
   const labScan = useFlag("labScan");
@@ -1018,8 +1023,6 @@ function Lines({
           scanned={checking.scanned}
           current={checking.current}
           providers={checking.providers}
-          readers={readers}
-          passes={passes}
           onMore={(checked) => void more(checking.id, checked)}
         />
       )}

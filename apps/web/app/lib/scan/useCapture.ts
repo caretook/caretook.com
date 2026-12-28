@@ -21,11 +21,13 @@ const boxOf = (element: Element): ScanBox => {
  * The phone takes the camera away when the app is left (locked, a call, another app): `onEnded("left")` is told
  * once, whichever way the page learns of it, and while still `on` the camera starts again by itself as the app
  * comes back. `onBack`: it is back, for a caller that turned the camera off when it ended otherwise.
+ * `light`: whether the phone's light is wanted, asked at each start.
  */
 export function useCapture({
   on,
   again = 0,
   fast,
+  light,
   onText,
   onEnded,
   onBack,
@@ -34,6 +36,7 @@ export function useCapture({
   /** Rises to start the camera again: one that failed to start is still `on`, so nothing else would ask twice. */
   again?: number;
   fast?: boolean;
+  light?: () => boolean;
   onText: (text: ScanText) => void;
   onEnded?: (why: CaptureFailure) => void;
   onBack?: () => void;
@@ -42,6 +45,7 @@ export function useCapture({
   const [state, setState] = useState<Exclude<CaptureState, "off">>("starting");
   const [reader, setReader] = useState<CaptureReader>();
   const text = useEffectEvent(onText);
+  const lit = useEffectEvent(() => light?.() ?? false);
   /** The app is left: no camera starts until it is back. The ref is for what comes between renders. */
   const left = useRef(false);
   const [away, setAway] = useState(false);
@@ -87,6 +91,7 @@ export function useCapture({
       void startCapture({
         window,
         fast,
+        light: lit(),
         onText: (seen) => live && text(seen),
         onEnded: (why) => live && ended(why),
       }).then((started) => {

@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
+import type { RowStrips } from "./rowStrip";
 import type {
   ScanKind,
   ScanLine,
@@ -73,4 +74,9 @@ export type ScanFound<Kind extends string = ScanKind> = {
    * never one just taken. In memory only, for Jot to keep with what is saved of it.
    */
   file?: File;
+  /**
+   * The rows a live scan's values were read from, by field, cut out of a still (`cutRows`). In memory only, for the
+   * check that opens next: a line that waits in Jot keeps none.
+   */
+  strips?: RowStrips;
 };

@@ -18,6 +18,8 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
+/** The contacts tell a bottle's names apart, and no bottle is read here. */
+const NO_CONTACTS: readonly never[] = [];
 
 /**
  * The files chosen for a new paper, read on the device, and the paper's check over the page (`PaperReview`),
@@ -52,7 +54,7 @@ export default function EntryPaperCheck({
   const query = passesQuery(groupId, { includeDeleted: true });
   const passRows = useLiveQuery<PassRow>(query.sql, query.params, NOT_YET);
   const passes = useMemo(() => toPasses(passRows), [passRows]);
-  const readers = useMedicationReaders(passes);
+  const readers = useMedicationReaders(passes, NO_CONTACTS);
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
   const noticeId = useId();

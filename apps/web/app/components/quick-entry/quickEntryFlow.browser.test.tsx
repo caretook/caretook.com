@@ -13,6 +13,7 @@ import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { capture, onPhone } from "../../../test/standInCapture";
+import { fieldsRead, scanCue } from "../../../test/turnLabel";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
@@ -100,10 +101,12 @@ const inScan = (name: string) =>
   page
     .elementLocator(document.querySelector("[data-scan-screen]")!)
     .getByRole("button", { name, exact: true });
-const read = () => document.querySelectorAll('[data-scan-field="read"]').length;
-/** Holds a bottle before the camera until it is read. */
-const show = (label: (typeof SCAN_LABELS)[number]) =>
-  expect.poll(() => (capture.show(label), read())).toBeGreaterThan(5);
+/** Turns a bottle before the camera until its name and strength are sure: a guess would be asked in its check. */
+const show = async (label: (typeof SCAN_LABELS)[number]) => {
+  let at = 0;
+  await expect.poll(() => (capture.turn(label, at++), ["enough", "ready"].includes(scanCue()))).toBe(true);
+  expect(fieldsRead()).toBeGreaterThan(5);
+};
 /** A photo of these lines, taken on the scan's screen. */
 const takePhoto = async (rows: readonly { text: string }[]) => {
   capture.still = { lines: [...rows], barcodes: [], pages: 1, pagesRead: 1 };

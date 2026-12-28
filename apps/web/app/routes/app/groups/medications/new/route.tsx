@@ -21,9 +21,8 @@ import { textOf } from "~/lib/i18n/text";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
-import { takeBackBeside } from "~/lib/medications/takeBackBeside.sync";
-import { undoStaysText } from "~/lib/medications/undoStays";
+import { createMedication, recipientQuery } from "~/lib/medications/medications.sync";
+import { undoNewMedication } from "~/lib/medications/undoNewMedication.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationForm } from "~/components/medications";
@@ -132,19 +131,10 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
           groupId,
           quiet: true,
           label: textOf(scan)("list.added", { count: 1 }),
-          undo: async () => {
-            const undone = await removeMedications(getSync(), groupId, {
-              medications: [id],
-              entries: entry ? [entry] : [],
-              ...(beside && { links: { [id]: beside.links } }),
-            });
-            const stays =
-              undone.ok && beside
-                ? undoStaysText(await takeBackBeside(getSync(), groupId, id, beside.made))
-                : null;
-            if (stays) toast({ message: stays });
-            return undone;
-          },
+          undo: () =>
+            undoNewMedication(getSync(), groupId, { id, entry, beside }, (stays) =>
+              toast({ message: stays }),
+            ),
         });
         markAdded(jotLine, action);
         close();

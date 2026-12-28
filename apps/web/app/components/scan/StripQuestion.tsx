@@ -28,7 +28,9 @@ export type StripAsk = {
   /** The row it was read from: as a picture, and in words, which stand where there is no picture. */
   strip?: Blob;
   printed?: string;
-  /** Over those words: what they were read off ("From the label:"). */
+  /** Those words as other looks read them, each apart from the one before, where another answer comes from one. */
+  printedToo?: readonly string[];
+  /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
   /** One of a page's rows: the words stand quoted, or as `piece` shows them in the photo. */
   quoted?: true;
@@ -36,6 +38,8 @@ export type StripAsk = {
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
   maxLength?: number;
+  /** What the reader made of it, where that is no answer to tap: "Other" opens with it, to mend or to keep. */
+  read?: string;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
   /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
@@ -195,6 +199,7 @@ export function StripQuestion({
   value,
   unit,
   under,
+  heads,
   open,
   first,
   disabled,
@@ -215,6 +220,8 @@ export function StripQuestion({
   /** After a number: its unit. */
   unit?: string;
   under?: string | null;
+  /** It is the record's name: answered, it heads the record, with no label. */
+  heads?: boolean;
   open: boolean;
   /** Save waits for this answer: said under the question. */
   first?: boolean;
@@ -244,7 +251,7 @@ export function StripQuestion({
   const row = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
-  const resting = asked.typed ? "" : null;
+  const resting = asked.typed ? (asked.read ?? "") : null;
   const [other, setOther] = useState<string | null>(resting);
   const typing = other !== null;
   /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
@@ -273,7 +280,7 @@ export function StripQuestion({
   const quoted = !!asked.quoted;
   // The row stays in view over the keys while the person types what it says.
   useEffect(() => {
-    if (!typing) return;
+    if (!typing || (!above && !quoted && !tapped.current)) return;
     const show = () => {
       const own = box.current;
       if (quoted && document.activeElement !== own) return;
@@ -285,7 +292,11 @@ export function StripQuestion({
       own.scrollIntoView({ block: "start" });
     };
     const own = box.current;
-    if (tapped.current || (!above && !quoted)) own?.focus({ preventScroll: true });
+    if (tapped.current) {
+      own?.focus({ preventScroll: true });
+      // What was read is in it: typing replaces it.
+      own?.select();
+    }
     tapped.current = false;
     if (above || quoted) own?.addEventListener("focus", show);
     show();
@@ -334,12 +345,18 @@ export function StripQuestion({
               {unit && value && <span className="text-muted text-sm">{unit}</span>}
             </>
           ) : (
-            <span className={`${LINE} min-w-0 grow items-start`}>
-              <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
-              <span className="min-w-0 wrap-anywhere">
+            <span className={heads ? "min-w-0 grow" : `${LINE} min-w-0 grow items-start`}>
+              {!heads && <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>}
+              <span className={`min-w-0 wrap-anywhere ${heads ? "font-medium" : ""}`}>
                 {value || <span className="text-muted">{t("review.none")}</span>}
-                {under && <span className="text-muted block text-sm">{under}</span>}
+                {under && <span className="text-muted block text-sm font-normal">{under}</span>}
               </span>
+            </span>
+          )}
+          {/* An answer is the person's to take back: the word the scanner has beside the kind it found. */}
+          {!above && (
+            <span className="text-primary shrink-0 text-sm font-semibold" data-scan-reopen="">
+              {t("kind.change")}
             </span>
           )}
         </button>
@@ -398,17 +415,22 @@ export function StripQuestion({
         <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
           {address ? (
             <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
-              <img
-                src={address}
-                alt={asked.printed ?? ""}
-                className="max-h-40 min-h-14 w-full object-contain"
-              />
+              <img src={address} alt={asked.printed ?? ""} className="max-h-40 w-full object-contain" />
               <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
             </figure>
           ) : (
             <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
               <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
               <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
+              {asked.printedToo?.map((words) => (
+                <p
+                  key={words}
+                  className="border-base-300 mt-2 border-t pt-2 font-medium wrap-anywhere whitespace-pre-line"
+                  data-scan-printed-too=""
+                >
+                  {words}
+                </p>
+              ))}
             </div>
           )}
         </div>
@@ -494,7 +516,7 @@ export function StripQuestion({
                 data-scan-other=""
                 onClick={() => {
                   tapped.current = true;
-                  type("");
+                  type(asked.read ?? "");
                 }}
               >
                 {t("review.other")}

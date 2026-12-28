@@ -2,7 +2,7 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationStatus, MedicationUpdateInput } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 
-import { suggestProvider } from "./scanFill";
+import { scannedProvider } from "./scanFill";
 import { isSameName, sameText, strengthKey } from "./scannedMedications";
 
 // A scanned refill bottle of a medication the group already has: which one it is, and what of its fill the
@@ -85,9 +85,11 @@ export function refillUpdate(
     patch[field] = to;
     before[field] = match[field];
   }
-  const pharmacy = providers.find(
-    (one) => one.id === suggestProvider(providers, "pharmacy", scanned.pharmacyName).id,
-  );
+  // One nobody has said yes to yet changes nothing.
+  const pharmacyId = scanned.doubt?.includes("pharmacyName")
+    ? null
+    : scannedProvider(providers, "pharmacy", scanned).id;
+  const pharmacy = providers.find((one) => one.id === pharmacyId);
   if (pharmacy && pharmacy.id !== match.pharmacyId) {
     changes.push({
       field: "pharmacy",

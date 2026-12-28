@@ -114,14 +114,22 @@ export type ReviewOne<Key extends string> = {
   here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
   /** Under an open box whose value is in doubt: what to compare it with. */
   doubt: string;
-  /** Over the printed row a value in hand was read from: what it was read off ("From the label:"). */
+  /** Over the printed row a value in hand was read from: what it was read off ("Read from the label:"). */
   from?: string;
-  /** `line`: over its button, what waits there. */
-  more?: { label: string; line?: string; onPress: (row: ReviewRow<Key>) => void };
+  /**
+   * `line`: over its button, what waits there, by how many values are in doubt and not asked about. `also`: what
+   * was read that the check doesn't have, and leaves out of what it adds.
+   */
+  more?: {
+    label: string;
+    line?: (count: number) => string;
+    also?: string;
+    onPress: (row: ReviewRow<Key>) => void;
+  };
   /**
    * What is asked of its values in doubt, in order, each over the values with the row it was read from and a few
-   * answers. `needed`: nothing is saved while it is open. A value in doubt with no question here keeps its "?" on
-   * its line and holds nothing. Asked of the values that opened in doubt, for as long as the check is open.
+   * answers. `needed`: nothing is saved while it is open. A value in doubt with no question here
+   * stands plainly on its line, counted over the way to the form (`more`), and holds nothing. Asked of the values that opened in doubt, for as long as the check is open.
    */
   questions?: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
   /**
@@ -1163,9 +1171,13 @@ export function ScanReview<Key extends string>({
   const neededAsk = (row: ReviewRow<Key> | undefined) => openAsks(row).find(({ needed }) => needed)?.key;
   const questions = asksOf(rows[0]);
   const askKeys = questions.map(({ key }) => key);
-  /** The fields shown as lines: a value with a question stands there alone. */
+  /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
   const toCheck = cards ? cardAsks(rows).length : openAsks(rows[0]).length;
+  /** Its values in doubt that nothing here asks about: they are the form's to check. */
+  const elsewhere = (rows[0]?.unsure ?? []).filter(
+    (key) => !askKeys.includes(key) && rows[0]?.values[key],
+  ).length;
   /** An answered question opened again, and the one Save waits for. */
   const [reopened, setReopened] = useState<Key | null>(null);
   const [waitsFor, setWaitsFor] = useState<Key | null>(null);
@@ -1588,6 +1600,41 @@ export function ScanReview<Key extends string>({
     }),
   });
   /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
+  /** One record's value that is asked about: its question, or once answered its line. Null: it is asked nothing. */
+  const question = (key: Key) => {
+    const [row] = rows;
+    const asked = questions.find((one) => one.key === key);
+    if (!row || !asked) return null;
+    const field = fields.find((one) => one.key === key);
+    const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
+    const under =
+      words.under?.(key, row.values, { asUpdate: false, doubt: row.doubt }) ??
+      (value && asked.answers.find((one) => one.value === value && one.pick === row.picked?.[key])?.under);
+    return (
+      <StripQuestion
+        key={key}
+        name={key}
+        asked={asked}
+        value={value}
+        under={under}
+        heads={key === rules.name}
+        open={row.unsure.includes(key) || reopened === key}
+        first={waitsFor === key}
+        disabled={saving}
+        onAnswer={(answer) => answerTo(key, answer)}
+        onOpen={() => {
+          flushSync(close);
+          setReopened(key);
+        }}
+      >
+        {key === rules.name && (
+          <Message tone="warning" data-scan-warning="">
+            {words.warn?.(row.values)}
+          </Message>
+        )}
+      </StripQuestion>
+    );
+  };
   const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
     const error =
       refused?.row === row.id ? refused.message : nudged === row.id ? t("review.pickDay") : undefined;
@@ -1683,7 +1730,8 @@ export function ScanReview<Key extends string>({
         key={row.id}
         row={ticksWithDay(row) ? { ...row, ticked: true } : row}
         line={sectioned && !look && !tag && !rowAsk}
-        fields={lined}
+        fields={fields}
+        question={one?.questions && question}
         rules={rules}
         words={words}
         compact={compact!}
@@ -2224,7 +2272,10 @@ export function ScanReview<Key extends string>({
           >
             <span className={cards?.aside || toCheck ? "grow" : undefined}>{words.title}</span>
             {toCheck > 0 && (
-              <span className="text-muted text-sm font-normal" data-scan-to-check={String(toCheck)}>
+              <span
+                className="text-muted shrink-0 text-sm font-normal whitespace-nowrap"
+                data-scan-to-check={String(toCheck)}
+              >
                 {t("review.toCheck", { count: toCheck })}
               </span>
             )}
@@ -2395,46 +2446,23 @@ export function ScanReview<Key extends string>({
               )}
             </>
           )}
-          {rows[0] && questions.length > 0 && (
-            <div ref={asksRoot} className="space-y-3 pt-1" data-scan-asks="">
-              {questions.map((asked) => {
-                const { key } = asked;
-                const [row] = rows as [ReviewRow<Key>];
-                const field = fields.find((one) => one.key === key);
-                const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
-                const under =
-                  words.under?.(key, row.values, { asUpdate: false, doubt: row.doubt }) ??
-                  (value &&
-                    asked.answers.find((one) => one.value === value && one.pick === row.picked?.[key])
-                      ?.under);
-                return (
-                  <StripQuestion
-                    key={key}
-                    name={key}
-                    asked={asked}
-                    value={value}
-                    under={under}
-                    open={row.unsure.includes(key) || reopened === key}
-                    first={waitsFor === key}
-                    disabled={saving}
-                    onAnswer={(answer) => answerTo(key, answer)}
-                    onOpen={() => {
-                      flushSync(close);
-                      setReopened(key);
-                    }}
-                  >
-                    {key === rules.name && (
-                      <Message tone="warning" data-scan-warning="">
-                        {words.warn?.(row.values)}
-                      </Message>
-                    )}
-                  </StripQuestion>
-                );
-              })}
-            </div>
+          {/* A row open to fix is all boxes: its questions stand over it meanwhile. */}
+          <div ref={asksRoot} data-scan-asks={questions.length ? "" : undefined}>
+            {open && questions.length > 0 && (
+              <div className="space-y-3 pt-1">{questions.map(({ key }) => question(key))}</div>
+            )}
+            {one && <ul>{rows.map((row) => item(row))}</ul>}
+          </div>
+          {one?.more?.line && elsewhere > 0 && (
+            <p className="text-muted pb-2 text-sm" data-scan-elsewhere={String(elsewhere)}>
+              {one.more.line(elsewhere)}
+            </p>
           )}
-          {one && <ul>{rows.map((row) => item(row))}</ul>}
-          {one?.more?.line && <p className="text-muted pb-2 text-sm">{one.more.line}</p>}
+          {one?.more?.also && (
+            <p className="text-muted pb-2 text-sm" data-scan-left-out="">
+              {one.more.also}
+            </p>
+          )}
           {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}
           {(one?.more || update) && (
             <p className="flex flex-wrap gap-2 pb-2">
@@ -2832,6 +2860,8 @@ type ItemProps<Key extends string> = {
   /** The short form's: what it shows. */
   compact: ReviewCompact<Key>;
   one?: ReviewOne<Key>;
+  /** One record's that asks about its values: what stands in a value's place, null for its plain line. */
+  question?: (key: Key) => ReactNode;
   /** One record's: a name picked under its own, which is on no list. */
   onPick: (name: string) => void;
   /** A list's row: what it would change in the entry the group has, where its kind says. */
@@ -2943,6 +2973,7 @@ function ReviewItem<Key extends string>({
   onOpen,
   onPick,
   onTick,
+  question,
   update: listed,
   onAs,
   note,
@@ -2977,7 +3008,8 @@ function ReviewItem<Key extends string>({
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
+  // Where it asks, what it asks about is what is in doubt: the rest is counted once, over the way to the form.
+  const doubted = (field: ReviewField<Key>) => !question && row.unsure.includes(field.key);
   // One record's name on no list, or not read: the nearest names stand under it.
   const picks = one ? words.picks?.(row) : null;
   const update = one?.update?.(row) ?? null;
@@ -2988,15 +3020,17 @@ function ReviewItem<Key extends string>({
       : !!row.values[field.key] && doubted(field);
   // Its values in two sections, sorted once as it opens: what was read clearly, then what to check. An answered
   // value stays where it is: nothing moves under the thumb.
-  // Where its values are asked about over it (`ReviewOne.questions`), its lines are in one part.
+  // Where its values are asked about in their places (`ReviewOne.questions`), its lines are in one part.
   const [asks] = useState(
     () => new Set<Key>(one && !one.questions ? shown.filter(asking).map((field) => field.key) : []),
   );
   const [unfolded, setUnfolded] = useState(false);
   const check = shown.filter((field) => asks.has(field.key));
   // What an update would change is said once, over the record: its own line goes with the lesser ones.
+  // One asked about is never folded away.
   const lesser = (field: ReviewField<Key>) =>
-    !!field.folded || !!update?.changes.some((change) => change.key === field.key);
+    !question?.(field.key) &&
+    (!!field.folded || !!update?.changes.some((change) => change.key === field.key));
   const tucked = shown.filter((field) => lesser(field) && !asks.has(field.key));
   const first = shown.filter((field) => !lesser(field) && !asks.has(field.key));
   const read = tucked.filter((field) => row.values[field.key]);
@@ -3004,6 +3038,13 @@ function ReviewItem<Key extends string>({
   const headed = right > 0 && check.length > 0;
   /** One field's line. */
   const line = (field: ReviewField<Key>) => {
+    const asked = question?.(field.key);
+    if (asked)
+      return (
+        <div key={field.key} className="py-1.5" data-scan-row-field={field.key}>
+          {asked}
+        </div>
+      );
     const value = row.values[field.key];
     const under = value
       ? words.under?.(field.key, row.values, { asUpdate: standing, doubt: row.doubt })
@@ -3058,7 +3099,8 @@ function ReviewItem<Key extends string>({
           </Message>
         )}
         {under && (
-          <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
+          // Under a name that heads its record it stands right below it, not in the values' column.
+          <p className={`${question && heads ? "" : LINE} text-muted pb-1 text-sm`} data-scan-under="">
             <span className="col-start-2">{under}</span>
           </p>
         )}
@@ -3066,6 +3108,22 @@ function ReviewItem<Key extends string>({
       </div>
     );
   };
+  /** What the group already has of it: under the name that heads the record, or over its values. */
+  const known = update ? (
+    <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
+      <p>{update.note}</p>
+      <ChangeLines changes={update.changes} unsure={row.unsure} />
+    </div>
+  ) : (
+    one &&
+    row.here && (
+      <p className="text-sm" data-scan-here-line={row.here}>
+        {one.here(row.values, row.here)}
+      </p>
+    )
+  );
+  /** Where it asks about its values, its name heads it, with what the group has right under. */
+  const heading = question ? first.filter((field) => field.key === rules.name) : [];
   return (
     <li
       className="flex items-start gap-2 py-3"
@@ -3115,19 +3173,7 @@ function ReviewItem<Key extends string>({
             {standing && rowAsk && <div className="pt-1">{rowAsk}</div>}
           </div>
         )}
-        {update ? (
-          <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
-            <p>{update.note}</p>
-            <ChangeLines changes={update.changes} unsure={row.unsure} />
-          </div>
-        ) : (
-          one &&
-          row.here && (
-            <p className="text-sm" data-scan-here-line={row.here}>
-              {one.here(row.values, row.here)}
-            </p>
-          )
-        )}
+        {!question && known}
         {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
         <div>
           {one ? (
@@ -3137,7 +3183,9 @@ function ReviewItem<Key extends string>({
                   {t("review.looksRight", { n: right })}
                 </h3>
               )}
-              {first.map(line)}
+              {heading.map(line)}
+              {question && known && <div className="pb-2">{known}</div>}
+              {first.filter((field) => !heading.includes(field)).map(line)}
               {read.length > 0 && (
                 <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
                   <summary className="text-muted flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">

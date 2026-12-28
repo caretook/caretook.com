@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -134,6 +135,7 @@ const show = () => {
 const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
 beforeEach(() => {
   capture.reset();
+  localStorage.removeItem("caretook:scan-light");
   forgetNotice();
   onTestFinished(forgetNotice);
 });
@@ -582,6 +584,98 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
   });
 
+  test("the light comes on once the camera runs, with one hint; turned off it stays off, and the scan's stop and Start over leave it as it was", async () => {
+    await open("ios", NEEDS);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "true");
+    const hint = () => document.querySelector("[data-scan-light-hint]");
+    await expect.poll(hint).not.toBeNull();
+    // Read enough, the scan rests: the light burns on, and can still be turned off.
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.light).toBe(true);
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(false);
+    expect(hint()).toBeNull();
+    await button("Start over").click();
+    await expect.poll(() => capture.held).toBe(false);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    // The phone is locked and comes back: a new start of the camera, and the person's word still holds.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.running]).toEqual([2, true]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(true);
+    expect([capture.starts, hint(), lightChoice()]).toEqual([2, null, true]);
+  });
+
+  test("the person's own choice of the light is kept for the next opening: off, it opens dark with no hint", async () => {
+    localStorage.setItem("caretook:scan-light", "off");
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.light).toBe(false);
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("a choice the phone's storage refuses still holds, over the older one stored, and is logged", () => {
+    chooseLight(true);
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      chooseLight(false);
+      expect([lightChoice(), said.mock.calls.length]).toEqual([false, 1]);
+    } finally {
+      full.mockRestore();
+      said.mockRestore();
+      // Stored again, nothing is left in memory for the tests after it.
+      chooseLight(false);
+    }
+  });
+
+  test("Android, with no light of ours, shows no button for it", async () => {
+    await open("android", NEEDS);
+    await button("Start scanning").click();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect([capture.light, button("Light").elements().length]).toEqual([false, 0]);
+  });
+
+  test("a light that doesn't come on leaves the scan as it is, with no hint", async () => {
+    capture.lights = false;
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("Start over stands beside Keep scanning once the scan has stopped, and lets the camera run on from nothing", async () => {
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(later).toBe("enough");
+    await expect.poll(() => capture.held).toBe(true);
+    // One of them, whichever place it stands in.
+    expect(button("Start over").elements()).toHaveLength(1);
+    expect(button("Start over").element().parentElement).toBe(
+      button("Keep scanning").element().parentElement,
+    );
+
+    await button("Start over").click();
+    await expect.poll(() => capture.held).toBe(false);
+    // The thing the picture was held over may be gone: nothing of it is read again unless the camera says it.
+    await expect.poll(ticked).toEqual([]);
+    expect(button("Start over").query()).toBeNull();
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+  });
+
   // The band stands in the camera's picture: a cue that made it taller or shorter would jump under the eye.
   test("keeps the band's height on a narrow phone, in Spanish too", async () => {
     await page.viewport(360, 740);
@@ -896,6 +990,22 @@ describe("a whole page", () => {
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
     expect(capture.photos).toBe(2);
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a photo that fails and leaves no camera: the screen says the camera stopped, and Start over brings it back", async () => {
+    const { take } = await ready();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
+    capture.photoFails = true;
+    await take().click();
+    await expect
+      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
+      .toContain(scanText.text.display.noPhoto);
+    capture.end("failed");
+    await expect.poll(alert).toContain("The camera stopped.");
+    await button("Start over").click();
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(alert).toBeUndefined();
   });
 
   // The scanner's own still can hang over a lit screen and take the scan with it: never asked where one may be in
