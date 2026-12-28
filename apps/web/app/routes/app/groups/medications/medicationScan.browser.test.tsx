@@ -554,6 +554,21 @@ describe("Scan label", () => {
     ).toBe(false);
   });
 
+  test("a scan that has read nothing by its limit says so, with nothing to be done with, and Keep scanning reads on", async () => {
+    onTestFinished(clearFlagOverrides);
+    // Where the scan tells labels from lists it stops for none until one is known.
+    setFlagOverride("listScan", false);
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    let at = 0;
+    const plain = { lines: [{ text: "KEEP OUT OF REACH" }, { text: "OF CHILDREN AT ALL TIMES" }] };
+    await expect.poll(() => (capture.turn(plain, at++), scanCue())).toBe("none");
+    expect(document.querySelector("[data-scan-start-over]")).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Keep scanning" }));
+    await turnLabel(8, label("A"));
+  });
+
   test("a label that says no refills are left shows the nought, and saves it", async () => {
     const device = await open();
     const before = await saved(device, "Lisinopril");

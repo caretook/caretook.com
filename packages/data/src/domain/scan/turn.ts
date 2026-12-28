@@ -52,7 +52,7 @@ export type TurnState<Key extends string = string> = {
   counts: Partial<Record<Key, readonly TurnValue[]>>;
   /** The first value of each vital field to be sure: another that overtakes it may be another record's. */
   first: Partial<Record<Key, string>>;
-  /** When the first words that said something of it were in view: the limit counts from there. */
+  /** When the first words were in view, whatever they said: the limit counts from there. */
   begun: number | null;
   /** How many looks there were, and since when, and since which of them, the values that end it are the same. */
   looks: number;
@@ -291,7 +291,7 @@ export function turnStep<Key extends string>(
       state.first = { ...state.first, ...first };
       sums.first = { ...sums.first, ...first };
     }
-  if (words && Object.keys(sums.counts).length) state.begun ??= at;
+  if (words) state.begun ??= at;
 
   const ends = [...spec.vital, ...(state.panel ? [] : spec.links)].map((key) => ranked(spec, sums, key)[0]);
   const said = ends.every((value) => value) ? ends.map((value) => idOf(value!.words)).join("\n") : null;

@@ -812,7 +812,13 @@ function Screen<Kind extends string>({
                   // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
                   // way, or one that didn't come, is said before anything the scan says.
                   cue={
-                    (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) || null
+                    shooting || again || scan.kind === "page"
+                      ? null
+                      : note.kind === "read"
+                        ? (note.cue ?? null)
+                        : scan.resting
+                          ? "none"
+                          : null
                   }
                   lacks={(note.kind === "read" && note.lacks) || []}
                   label={(key) => shown?.words.label(key) ?? ""}
@@ -1057,10 +1063,17 @@ const CUES = {
     icon: null,
     weight: "font-semibold",
   },
+  // Its time is up and nothing was read.
+  none: {
+    words: "readNothing",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
   // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "none", "far"] as const;
 /** The cues that say to tap Done. */
 const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
@@ -1078,7 +1091,7 @@ function ScanBand({
   label,
 }: {
   how: string;
-  cue: ScanCue | null;
+  cue: ScanCue | "none" | null;
   lacks: readonly string[];
   label: (key: string) => string;
 }) {

@@ -17,6 +17,7 @@ export default {
     lacking: "Gíralo para leer: {{fields}}",
     lackingOrDone: "Gíralo para leer: {{fields}}. O toca Listo.",
     ready: "Leímos todo lo que pudimos. Toca Listo.",
+  readNothing: "Leímos todo lo que pudimos.",
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     notReadYet: "sin leer todavía",

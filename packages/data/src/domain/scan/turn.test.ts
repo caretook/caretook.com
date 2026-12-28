@@ -67,10 +67,9 @@ describe("a bottle's turn", () => {
     expect(doubted.now().phase).toBe("turning");
   });
 
-  it("ends at the limit from the first words that say something, with what is there, moved or not", () => {
+  it("ends at the limit from the first words of any kind, with what is there, moved or not", () => {
     const turn = scan();
-    expect(turn.hold(9000).phase).toBe("turning");
-    turn.see(look({ name: NAME.name }), look({ name: NAME.name }));
+    turn.see(look({}), look({ name: NAME.name }));
     expect(turn.hold(TURN_LIMIT_MS - 400).phase).toBe("turning");
     expect(turn.hold(200)).toMatchObject({ phase: "decided", why: "limit" });
     // Every value there, but the bottle never moved: nothing new was seen to hold still against.

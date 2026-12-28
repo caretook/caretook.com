@@ -18,6 +18,8 @@ export const scan = defineNamespace("scan", {
   lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
   // Its time is up, or it was turned round: what is empty or has a "?" may never come, so nothing is wrong.
   ready: "We read all we can. Tap Done.",
+  // The same with nothing read: there is nothing to be done with, and Keep scanning stands over it.
+  readNothing: "We read all we can.",
   // The picture shows no words: held too close, a phone's camera can't focus.
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
