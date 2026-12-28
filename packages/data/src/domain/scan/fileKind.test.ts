@@ -25,11 +25,7 @@ const kindOf = (lines: readonly ScanLine[]) => {
   const text = { lines, barcodes: [] };
   return fileKind({
     labs: weighLabs(labTarget.readRows(text)),
-    medicines: weighList(list.readRows(text), {
-      lines,
-      genericOf: (name) => genericOfDrug(name, NAMES),
-      label: () => ({}),
-    }),
+    medicines: weighList(list.readRows(text), (name) => genericOfDrug(name, NAMES)),
     paper: weighPaper(text),
   });
 };

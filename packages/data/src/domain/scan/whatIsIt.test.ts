@@ -24,20 +24,14 @@ const lists = {
 };
 const label = medicationTarget({ ...lists, lookUpBarcode: () => null });
 const list = medicationListTarget(lists);
-const listed = (text: ScanText) =>
-  weighList(list.readRows(text), {
-    lines: text.lines,
-    genericOf: lists.genericOf,
-    label: () => label.read(text).values,
-  });
 const contacts = contactsTarget();
 const READERS: readonly ScanReader[] = [
   {
     kind: "medicationLabel",
     target: label,
-    weigh: (text) => weighLabel(label.read(text), listed(text), text),
+    weigh: (text) => weighLabel(label.read(text), weighList(list.readRows(text), lists.genericOf), text),
   },
-  { kind: "medicationList", target: list, weigh: listed },
+  { kind: "medicationList", target: list, weigh: (text) => weighList(list.readRows(text), lists.genericOf) },
   { kind: "contacts", target: contacts, weigh: (text) => weighContacts(contacts.readRows(text)) },
   { kind: "labResults", target: labTarget, weigh: (text) => weighLabs(labTarget.readRows(text)) },
 ];

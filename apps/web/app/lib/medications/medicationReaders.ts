@@ -104,12 +104,6 @@ export function medicationReaders({
   const listLists = { ...lists, genericOf, passes, now, ...(ask && { ask: true as const }) };
   const listTarget = medicationListTarget(listLists);
   const papers = paperTarget(listLists);
-  const listed = (text: ScanText) =>
-    weighList(listTarget.readRows(text), {
-      lines: text.lines,
-      genericOf,
-      label: () => labelTarget.read(text).values,
-    });
   type Name = string | null | undefined;
   const oneKey = (one: Name, other: Name) =>
     !!one?.trim() && !!other?.trim() && medicineKey(one, genericOf) === medicineKey(other, genericOf);
@@ -120,13 +114,14 @@ export function medicationReaders({
     label: {
       kind: "medicationLabel",
       target: labelTarget,
-      weigh: (text) => weighLabel(labelTarget.read(text), listed(text), text),
+      weigh: (text) =>
+        weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text), genericOf), text),
       words: labelWords,
     },
     list: {
       kind: "medicationList",
       target: listTarget,
-      weigh: listed,
+      weigh: (text) => weighList(listTarget.readRows(text), genericOf),
     },
     listTarget,
     nearestNames: lists.nearestNames,

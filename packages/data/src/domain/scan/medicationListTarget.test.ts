@@ -1519,14 +1519,14 @@ describe("a line that gave no row and looks like a medicine", () => {
   });
 
   it("proves nothing of what the text is: a page is no more a medication list for it", () => {
+    const genericOf = (name: string) => genericOfDrug(name, NAMES);
     const proven = { reading: { values: { name: "Lisinopril", strength: "10 mg" }, unsure: [] }, source: "" };
     const missed = {
       reading: { values: { name: "Metformin", strength: "500 mg" }, unsure: [] },
       source: "",
       doubt: "missed" as const,
     };
-    const page = { lines: [], genericOf: (name: string) => genericOfDrug(name, NAMES), label: () => ({}) };
-    expect(weighList([proven, missed], page)).toBe(0);
-    expect(weighList([proven, { ...missed, doubt: undefined }], page)).toBe(2);
+    expect(weighList([proven, missed], genericOf)).toBe(0);
+    expect(weighList([proven, { ...missed, doubt: undefined }], genericOf)).toBe(2);
   });
 });

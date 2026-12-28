@@ -884,13 +884,7 @@ describe("what a page is", () => {
     "lab page %s is a lab report before all else",
     (_, one) => {
       const text = { lines: level(one.lines), barcodes: [] };
-      expect(
-        weighList(list.readRows(text), {
-          lines: text.lines,
-          genericOf: (name) => genericOfDrug(name, names),
-          label: () => ({}),
-        }),
-      ).toBe(0);
+      expect(weighList(list.readRows(text), (name) => genericOfDrug(name, names))).toBe(0);
       expect(weighLabs(rowsOf(one.lines))).toBeGreaterThan(weighContacts(contacts.readRows(text)));
     },
   );
