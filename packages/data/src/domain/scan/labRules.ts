@@ -1600,8 +1600,10 @@ function tailOf(
   const proof = !!range || flagged || !!values.rangeText;
   // A unit a medicine has is no lab's, and words nothing takes with nothing that shows a lab value: the line
   // is something else.
-  if (printed && unit.every((word) => notLabWord(word, gas))) return null;
-  if (over && (!proof || unit.some((word) => notLabWord(word, gas)))) return null;
+  // An H in a box is a lab's own mark: such a line is kept, for a look.
+  const boxed = all.some((word, k) => word !== "H" && LONE_H.test(word) && isMark(all, k));
+  if (!boxed && printed && unit.every((word) => notLabWord(word, gas))) return null;
+  if (!boxed && over && (!proof || unit.some((word) => notLabWord(word, gas)))) return null;
   return {
     ...values,
     over: over || clash,
@@ -2210,7 +2212,11 @@ function blockRow(
     doubt = true;
   }
   // A body's measure or an activity's is no lab value: a vitals card, a fitness summary.
-  if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) return null;
+  // An H beside the unit is a lab's flag, whatever the unit: kept, for a look.
+  if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) {
+    if (!besideUnit) return null;
+    doubt = true;
+  }
   const flagOf = values.flag ?? read.flag;
   const proof = (ranged || flagged || labelled) && !over;
   return {

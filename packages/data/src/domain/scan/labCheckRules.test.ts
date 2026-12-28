@@ -102,7 +102,7 @@ describe("a lone H beside a value", () => {
           unit === "mL / H" &&
           {
             "after the range": letter && "140 |  |  | asks",
-            "a line with no header": "unread",
+            "a line with no header": letter.length > 1 ? "140 |  | high | asks" : "unread",
             "a stacked block": `140 ${printed} |  |  | asks`,
           }[place];
         const asks = unit !== "mg/dL" || (place === "the result's cell" && letter.length > 1);
@@ -201,6 +201,14 @@ describe("a lone H beside a value", () => {
       ["Reference Range: 70-99 H", "Result: 112 mg/dL"],
     ])
       expect(block(...lines), lines.join()).toBe("Glucose | 112 | mg/dL | 70-99 | high | ticked");
+  });
+
+  it("never loses its row for a unit that alone says a medicine's: the row is kept, for a look", () => {
+    const line = read("Glucose 140 [H] mmol / L 70-99", "Sodium 140 mmol/L 135-145")[0];
+    expect(line).toMatch(/^Glucose \| 140 \| .* \| 70-99 \| high \| unsure/);
+    expect(read("Protein", "Result: 140", "Units: g (H)", "Reference Range: 70-99")).toEqual([
+      "Protein | 140 | g | 70-99 | high | unsure",
+    ]);
   });
 
   it("beside two results of one row may be either's: for a look", () => {
