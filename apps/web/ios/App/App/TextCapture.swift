@@ -576,6 +576,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard mine == self.turn, host.scanner != nil else {
                 return call.resolve(["failed": "failed", "times": times, "before": before])
             }
+            // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
+            host.holdFrame()
             // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
             // otherwise end the scan under the photo).
             self.gate.drop()
@@ -635,7 +637,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 }
             } else {
                 host.removeStand()
+                host.dropFrame()
             }
+            host.letFrameGo()
             times["back"] = passed()
             TrySteps.say("own camera photo=\(data != nil) back runs=\(self.scanner?.isScanning ?? false)")
             guard let data, let photo = UIImage(data: data), let jpeg = photo.jpegData(compressionQuality: 0.9)
