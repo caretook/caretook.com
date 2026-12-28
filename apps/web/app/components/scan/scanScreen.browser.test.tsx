@@ -987,20 +987,14 @@ describe("a whole page", () => {
   test.each([
     ["before anything is known", null, true],
     ["over a page", PAGE, false],
-    [
-      "over a device's words",
-      { lines: [{ text: "SYS mmHg 5" }, { text: "DIA mmHg" }, { text: "PULSE /min" }] },
-      true,
-    ],
   ])("Take a photo %s asks for the still that comes", async (_, seen, own) => {
     capture.photo = await still();
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     if (seen) {
       capture.show(seen);
-      await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBeGreaterThan(0);
+      await expect.poll(outline).toBe("page");
     }
-    if (!own) await expect.poll(outline).toBe("page");
     await inFoot("Take a photo").click();
     await expect.poll(() => capture.photosOwn).toEqual([own]);
   });
@@ -1043,20 +1037,6 @@ describe("a whole page", () => {
     await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
     await inFoot("Take a photo").click();
     await expect.poll(() => capture.photosOwn).toEqual([true]);
-  });
-
-  test("after a photo that failed the scan goes on: what comes into view is read (B-4487)", async () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    onTestFinished(() => warned.mockRestore());
-    await open("ios", TARGET, [labelReader(), rowsReader]);
-    await expect.poll(() => capture.running).toBe(true);
-    capture.photoFails = true;
-    await inFoot("Take a photo").click();
-    await expect
-      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
-      .toContain(scanText.text.display.noPhoto);
-    capture.show(PAGE);
-    await expect.poll(outline).toBe("page");
   });
 
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {

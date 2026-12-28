@@ -80,6 +80,12 @@ it("where nothing scans, a PDF with no text of its own is said to be pictures, a
   expect(phone).not.toHaveBeenCalled();
 });
 
+it("where nothing scans, a photo is said to be no PDF, and no reader is asked", async () => {
+  expect(await stillFrom(new Blob(["made up"], { type: "image/jpeg" }), false)).toEqual({ kind: "notPdf" });
+  expect(own).not.toHaveBeenCalled();
+  expect(picture).not.toHaveBeenCalled();
+});
+
 it("a reader that never answers doesn't hold the scan: the phone's reader takes the file", async () => {
   vi.useFakeTimers();
   try {
