@@ -579,6 +579,16 @@ describe("medicationChange", () => {
     });
   });
 
+  it("records a change of what the amount is in, which changes how strong it is", () => {
+    const liquid = (per: string) => parsed({ ingredients: { per, lines: [{ strength: "250 mg" }] } });
+    expect(medicationChange(liquid("5 mL"), liquid("1 mL"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "250 mg/5 mL" },
+      after: { strength: "250 mg/1 mL" },
+    });
+  });
+
   it("records a field that was cleared or first set, and each tracked field", () => {
     expect(medicationChange(parsed(), parsed({ form: null }))).toEqual({
       change: "changed",

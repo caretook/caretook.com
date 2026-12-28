@@ -1,5 +1,6 @@
 import type {
   MedicationContentInput,
+  MedicationIngredients,
   MedicationSchedule,
   MedicationUpdateInput,
 } from "@caretook/data/schema";
@@ -9,7 +10,8 @@ import type { SyncDb } from "../sync";
 import type { AddedMedications, LocalMedication, SyncTx } from "./medications.sync";
 
 import { scan } from "@caretook/data/i18n";
-import { medicationTitle, sameSchedule } from "@caretook/data/schema";
+import { ingredientsAfter, medicationTitle, sameSchedule } from "@caretook/data/schema";
+import { sameValue } from "../app-shell/editUndo";
 import { recordAction } from "../app-shell/recentActions";
 import { refuse } from "../core/api";
 import { textOf } from "../i18n/text";
@@ -68,28 +70,39 @@ class ChangedSince extends Error {
   }
 }
 
+/** An update as saved, for its Undo: `wrote` and `before.ingredients` where it wrote a strength. */
+type WrittenUpdate = Pick<ScannedUpdate, "id" | "patch"> & {
+  before: MedicationUpdateInput;
+  wrote?: MedicationIngredients | null;
+};
+
+/** Whether a medication is still as the update left it: its ingredients whole, one named since is someone's. */
+const asWritten = (now: LocalMedication, { patch, wrote }: WrittenUpdate) =>
+  holds(now, patch) && (wrote === undefined || sameValue(now.ingredients, wrote));
+
 /**
  * Undo of the updates, in one local transaction: each medication that still holds what the save wrote gets
  * its values before back. One someone changed since, or that is gone, is left as it is: `left` says so. Each
  * is weighed again inside the transaction, so a change that lands after the check is never written over.
  * `refused`: the first write refused for a reason of its own (a viewer's), to be said as it is.
  */
-const takeBackUpdates = async (db: SyncDb, updates: readonly ScannedUpdate[]) => {
-  const writes: { checked: LocalMedication; patch: ScannedPatch; write: (tx: SyncTx) => Promise<void> }[] =
+const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) => {
+  const writes: { checked: LocalMedication; update: WrittenUpdate; write: (tx: SyncTx) => Promise<void> }[] =
     [];
   let left = false;
   let refused: Refusal | undefined;
-  for (const { id, patch, before } of updates) {
-    const checked = await liveMedication(db, id);
-    const planned = checked && holds(checked, patch) ? await planMedicationUpdate(db, id, before) : null;
-    if (checked && planned?.ok && planned.write) writes.push({ checked, patch, write: planned.write });
+  for (const update of updates) {
+    const checked = await liveMedication(db, update.id);
+    const planned =
+      checked && asWritten(checked, update) ? await planMedicationUpdate(db, update.id, update.before) : null;
+    if (checked && planned?.ok && planned.write) writes.push({ checked, update, write: planned.write });
     else if (planned && !planned.ok) refused ??= planned;
     else left = true;
   }
   if (writes.length)
     await db.drizzle.transaction(async (tx) => {
-      for (const { checked, patch, write } of writes) {
-        if (await stands(tx, checked, (now) => holds(now, patch))) await write(tx);
+      for (const { checked, update, write } of writes) {
+        if (await stands(tx, checked, (now) => asWritten(now, update))) await write(tx);
         else left = true;
       }
     });
@@ -155,6 +168,12 @@ export async function addScannedMedications(
   }
 
   const { medications, entries } = added;
+  // A strength goes back as the ingredients it was made from: its text alone would lose what the amounts are for.
+  const written = updates.map(({ id, patch, before }, update): WrittenUpdate => {
+    if (patch.strength === undefined) return { id, patch, before };
+    const { ingredients } = checked[update]!;
+    return { id, patch, before: { ...before, ingredients }, wrote: ingredientsAfter(ingredients, patch) };
+  });
   const title = (one?: { name: string; strength?: string | null }) =>
     medicationTitle({ name: one?.name ?? "", strength: one?.strength ?? null });
   const [firstAdded] = inputs;
@@ -177,7 +196,7 @@ export async function addScannedMedications(
       ...(updates.length > 0 && { "data-medications-updated": String(updates.length) }),
     },
     undo: async (): Promise<ActionResult> => {
-      const { left, refused } = await takeBackUpdates(db, updates);
+      const { left, refused } = await takeBackUpdates(db, written);
       const removed = medications.length
         ? await removeMedications(db, groupId, { medications, entries })
         : ({ ok: true } as const);

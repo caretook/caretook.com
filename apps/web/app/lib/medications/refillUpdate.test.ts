@@ -167,6 +167,19 @@ it("a combination takes its label's refill in whichever order its ingredients we
   expect(refillUpdate(label, [kept], CONTACTS)?.patch.refillsLeft).toBe(5);
 });
 
+it("a liquid takes its label's refill with or without what the amount is in, and no other strength's", () => {
+  const ingredients = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+  const kept = { ...HERE, strength: "250 mg/5 mL", ingredients };
+  const refills = (strength: string) =>
+    refillUpdate({ ...LABEL, strength, refillsLeft: 5 }, [kept], CONTACTS)?.patch.refillsLeft;
+  expect(["250 mg/5 mL", "250mg", "125 mg/5 mL", "250 mg/1 mL"].map(refills)).toEqual([
+    5,
+    5,
+    undefined,
+    undefined,
+  ]);
+});
+
 it("a brand kept with its ingredient's strength takes no other strength's refill", () => {
   const ingredients = { lines: [{ name: "acetaminophen", strength: "325 mg" }] };
   const kept = { ...HERE, name: "Example Relief", strength: "acetaminophen 325 mg", ingredients };

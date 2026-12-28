@@ -8,7 +8,7 @@ import type {
 import type { ReviewRow } from "../scan/reviewRows";
 
 import { hasNamedLines, scheduleWithPasses } from "@caretook/data/schema";
-import { isSameName, sameText, strengthKey } from "./scannedMedications";
+import { isOtherStrength, isSameName, sameText, strengthKey } from "./scannedMedications";
 
 // A scanned list's row of a medication the group already has: which one it is, and what the page says anew of
 // its strength, directions and (with new directions) dose times. Nothing else is ever written: not the name,
@@ -127,7 +127,7 @@ export function dosingUpdate(
   if (
     strength &&
     !hasNamedLines(match.ingredients) &&
-    strengthKey(strength) !== strengthKey(match.strength)
+    (!strengthKey(match.strength) || isOtherStrength(strength, match))
   ) {
     changes.push({ field: "strength", from: match.strength, to: strength });
     patch.strength = strength;
