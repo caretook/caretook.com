@@ -2,6 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ReviewDay, ReviewOne, ReviewSaved } from "./ScanReview";
 
+import { scan as scanText } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -1007,6 +1008,23 @@ describe("a row that would update an entry the group has", () => {
     await expect.element(juliet()).not.toBeChecked();
     expect(update()?.textContent ?? "").toContain("small → large");
     await expect.element(page.getByRole("button", { name: "Add as a new one" })).toBeInTheDocument();
+  });
+
+  test("a row taken as a new one, then renamed to something the group lacks, says its tick is off, until it is ticked again", async () => {
+    await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
+    await page.getByRole("textbox", { name: "Name" }).fill("Kilo");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    const kilo = page.getByRole("checkbox", { name: "Add Kilo, large" });
+    await expect.element(kilo).not.toBeChecked();
+    const said = page.getByText(scanText.text.review.updateChanged);
+    await expect.element(said).toBeVisible();
+    await userEvent.click(kilo);
+    await expect.element(kilo).toBeChecked();
+    expect(said.query()).toBeNull();
   });
 
   test("Save with that box still open adds nothing: the row shows as the other entry's update first", async () => {
