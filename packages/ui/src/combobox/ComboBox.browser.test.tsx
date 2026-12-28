@@ -3,7 +3,7 @@ import type { ComboBoxOption } from "./index";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../test/render";
 import { found, waitUntil } from "../../test/found";
 import { Button, Sheet } from "../index";
@@ -350,6 +350,19 @@ test.each([
   },
 );
 
+/** A finger's tap by Chrome DevTools: a scripted click scrolls to its target first, and a scroll closes the list. */
+const tap = async (el: Element) => {
+  const devtools = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+  // DevTools takes points of the whole page; the test is in a frame of it.
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame ? frame.width / window.innerWidth : 1;
+  const box = el.getBoundingClientRect();
+  const x = (frame?.left ?? 0) + (box.left + box.width / 2) * scale;
+  const y = (frame?.top ?? 0) + (box.top + box.height / 2) * scale;
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+};
+
 /** The field in a native modal dialog as wide and tall as the screen, which makes all outside it inert. */
 function InDialog({ children }: { children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -358,7 +371,7 @@ function InDialog({ children }: { children: ReactNode }) {
     <dialog
       ref={dialog}
       aria-label="Check"
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none p-4"
+      style={{ width: "100vw", height: "100vh", maxWidth: "none", maxHeight: "none", margin: 0 }}
     >
       {/* The dialog opens with the focus here, not in the field. */}
       <Button>Close</Button>
@@ -376,9 +389,13 @@ test("in a native modal dialog its list is over the dialog: picked by a tap, and
   );
   const field = page.getByRole("combobox", { name: "Person" });
   await userEvent.click(field);
-  // Forced: a plain click scrolls to the option first, and a scroll closes the list.
-  await expect.element(page.getByRole("option", { name: "Ivo Marsh" })).toBeVisible();
-  await userEvent.click(page.getByRole("option", { name: "Ivo Marsh" }), { force: true });
+  const ivo = await found(() => page.getByRole("option", { name: "Ivo Marsh" }).query());
+  await waitUntil(() => {
+    const box = ivo.getBoundingClientRect();
+    return ivo.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  }, "the option over the dialog");
+  await tap(ivo);
+  await expect.poll(() => onSelect.mock.calls.length).toBe(1);
   expect(onSelect).toHaveBeenLastCalledWith("ivo");
   await userEvent.click(field);
   await expect.element(page.getByRole("option", { name: "Rosa Delgado" })).toBeVisible();
