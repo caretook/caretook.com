@@ -310,11 +310,16 @@ describe("the messages put together from words", () => {
 
   it("names the kind Jot couldn't read", () => {
     for (const kind of Object.values(schema.KIND_LABELS)) {
+      // Said in its own words: "a lab results" is none.
+      if (kindOf(kind) === "labResults") continue;
       const message = `Couldn't read a ${kind.toLowerCase()} in this, so it's a note.`;
       expect(written).toContain("Couldn't read a ${} in this, so it's a note.");
       const spanishKind = esLabels.text.quickEntryKind[kindOf(kind)].toLowerCase();
       expect(inSpanish(message)).toBe(`No se pudo leer esto como ${spanishKind}, así que es una nota.`);
     }
+    expect(said("labs: sodium").map(inSpanish)).toEqual([
+      "No se pudieron leer resultados de laboratorio en esto, así que es una nota.",
+    ]);
     expect(inSpanish("Couldn't read a todo in this, so it's a note.")).toBe(
       "No se pudo leer esto como tarea, así que es una nota.",
     );

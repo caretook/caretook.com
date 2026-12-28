@@ -1408,3 +1408,36 @@ describe("a test's history under its name", () => {
     ]);
   });
 });
+
+describe("a name against the listed tests", () => {
+  const HEADER = [at(40, 1, "Test"), at(400, 1, "Result"), at(520, 1, "Units"), at(640, 1, "Range")];
+  /** The first row under a lab's header, its name in these cells, and whether that name is in doubt. */
+  const named = (...cells: [number, string][]) => {
+    const [row] = readAsIs({
+      lines: level([
+        ...HEADER,
+        ...cells.map(([left, text]) => at(left, 3, text)),
+        ...[at(400, 3, "4.1"), at(520, 3, "mg/dL"), at(640, 3, "3.5 - 5.1")],
+      ]),
+      barcodes: [],
+    });
+    return [row?.reading.values.name, !!row?.reading.unsure.includes("name")];
+  };
+
+  it("takes a listed name in two cells whole, and one of its parts for no second test", () => {
+    expect(named([40, "Alkaline"], [150, "Phosphatase"])).toEqual(["Alkaline Phosphatase", false]);
+    expect(named([40, "Hemo"], [150, "globin"])).toEqual(["Hemoglobin", false]);
+  });
+
+  it("asks about two tests side by side, a ratio's two with no slash printed among them", () => {
+    expect(named([40, "Sodium Glucose"])).toEqual(["Sodium Glucose", true]);
+    expect(named([40, "BUN"], [150, "Creatinine"])).toEqual(["BUN Creatinine", true]);
+    expect(named([40, "PT"], [150, "INR"])).toEqual(["PT INR", true]);
+  });
+
+  it("asks about a name that is a listed one misread", () => {
+    for (const name of ["Hemo globin A1c", "Hemoglobln A1c", "LDL Cholesteral"])
+      expect(named([40, name])).toEqual([name, true]);
+    expect(named([40, "Hemoglobin A1c"])).toEqual(["Hemoglobin A1c", false]);
+  });
+});

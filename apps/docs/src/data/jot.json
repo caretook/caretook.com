@@ -197,6 +197,26 @@
       ]
     },
     {
+      "id": "labResults",
+      "title": "Lab results",
+      "examples": [
+        {
+          "line": "labs: sodium 131, potassium 4.1",
+          "says": "One entry with each result, today unless you say when",
+          "reads": [
+            "labResults"
+          ]
+        },
+        {
+          "line": "labs: a1c 7.1 %, vitamin D 28 low yesterday",
+          "says": "With a unit, and high or low, where you type them",
+          "reads": [
+            "labResults"
+          ]
+        }
+      ]
+    },
+    {
       "id": "medication",
       "title": "New medications",
       "examples": [
@@ -359,6 +379,14 @@
             "todo",
             "to-do",
             "to do"
+          ]
+        },
+        {
+          "id": "prefix-labResults",
+          "title": "Starts lab results",
+          "words": [
+            "labs:",
+            "lab:"
           ]
         }
       ]

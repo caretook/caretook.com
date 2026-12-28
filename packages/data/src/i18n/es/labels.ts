@@ -185,6 +185,7 @@ export default {
       note: "Nota",
       event: "Evento",
       todo: "Tarea",
+      labResults: "Resultados de laboratorio",
       medication: "Medicamento nuevo",
       provider: "Contacto nuevo",
     },

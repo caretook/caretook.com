@@ -441,7 +441,14 @@ describe("editTarget", () => {
     expect(todoDraftFrom(target.state)).toEqual({ kind: "todo", assigneeId: null, ...fields });
   });
 
-  test("notes and events are saved and opened on their page", () => {
+  test("notes, events and lab results are saved and opened on their page", () => {
+    const labs: AssistantAction = {
+      type: "addLabResults",
+      results: [{ name: "Sodium", value: 131 }],
+      occurredAt: at,
+      providerIds: [],
+    };
+    expect(editTarget(labs, GROUP)).toBe("saveAndOpen");
     expect(editTarget({ type: "addNote", text: "Hi", occurredAt: at, providerIds: [] }, GROUP)).toBe(
       "saveAndOpen",
     );
@@ -456,7 +463,8 @@ test("drafts are read only from quick entry's history state", () => {
 });
 
 describe("openAfterSave", () => {
-  test("a lone note or event opens its page; anything else stays", () => {
+  test("a lone note, event or lab results opens its page; anything else stays", () => {
+    expect(openAfterSave([{ type: "addLabResults", ids: ["l1"] }])).toBe("l1");
     expect(openAfterSave([{ type: "addNote", ids: ["n1"] }])).toBe("n1");
     expect(openAfterSave([{ type: "addEvent", ids: ["e1"] }])).toBe("e1");
     expect(

@@ -3,6 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
+import { isListedLabName, nearLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
@@ -1122,33 +1123,20 @@ type TableRead = {
   past?: true;
 };
 
-/** A test's name in one word, as a reader may split it ("Hemo globin"): only these are joined again. */
+/** A test's name in one word: two of them side by side are two tests ("Sodium Glucose"). */
 const KNOWN_TEST =
   /^(?:hemoglobin|hematocrit|platelets?|neutrophils|lymphocytes|monocytes|eosinophils|basophils|sodium|potassium|chloride|bicarbonate|creatinine|glucose|calcium|magnesium|phosphorus|phosphate|albumin|globulin|bilirubin|cholesterol|triglycerides|ferritin|transferrin|fibrinogen|troponin|thyroxine|testosterone|cortisol|hemoglobina|hematocrito|plaquetas|neutrofilos|linfocitos|monocitos|eosinofilos|basofilos|sodio|potasio|cloro|creatinina|glucosa|calcio|magnesio|fosforo|albumina|globulina|bilirrubina|colesterol|trigliceridos|ferritina)$/;
+
+/**
+ * Whether a name is no known test's but can only be a listed one misread: a letter off ("Potasium"), or its spaces
+ * elsewhere ("Hemo globin A1c").
+ */
+const nearKnown = (name: string) => !isWhollyTest(name) && nearLabName(name) !== undefined;
 
 /**
  * A lab test that has no unit by its nature, by its name: a ratio, an index, pH. Its name shows a lab's table
  * where no unit can.
  */
-const KNOWN_NAMES = KNOWN_TEST.source.slice("^(?:".length, -")$".length).split("|");
-/** One letter off: a letter changed, lost or added. */
-const oneOff = (a: string, b: string) => {
-  if (a === b || Math.abs(a.length - b.length) > 1) return false;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  let i = 0;
-  while (i < short.length && short[i] === long[i]) i++;
-  return short.length === long.length
-    ? short.slice(i + 1) === long.slice(i + 1)
-    : short.slice(i) === long.slice(i + 1);
-};
-/** A one-word name one letter off a known test's and no known test itself ("Potasium"): a letter read wrong. */
-const nearKnown = (name: string) => {
-  const word = foldHead(name);
-  return (
-    /^[a-z]{5,}$/.test(word) && !KNOWN_TEST.test(word) && KNOWN_NAMES.some((known) => oneOff(word, known))
-  );
-};
-
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
 /** A ratio to creatinine has a unit of its own (mg/g), unitless by no nature; urea's (BUN's) to it has none. */
@@ -1286,9 +1274,10 @@ function tableRow(
     }
   }
   const said = (kind: Column) => placed.get(kind) ?? under_(kind);
-  // A name the reader gave in pieces: joined when that is a test's own name, else as read and for a look.
+  // A name the reader gave in pieces: joined when that is a listed test's own name, else as read and for a look.
   const pieces = [...cells].flatMap(([column, texts]) => (column.kind === "name" ? texts : []));
-  const joined = pieces.length > 1 && KNOWN_TEST.test(foldHead(pieces.join(""))) ? pieces.join("") : null;
+  const joined =
+    pieces.length > 1 ? ([pieces.join(" "), pieces.join("")].find(isListedLabName) ?? null) : null;
   const split = pieces.length > 1 && !joined;
   const name = joined ?? said("name");
   const range = rangeOf(said("range") || (under ?? ""));
@@ -1781,12 +1770,13 @@ const NOT_BACK =
 const OF_TWO = /[/(,]|\b(?:ratio|index|corrected|indice|razon|relacion|cociente|corregid[oa])\b/i;
 /**
  * Whether a name may be two tests': two tests' words side by side ("Sodium Glucose"), in cells of their own or
- * more than a space apart ("LDL | Ferritin"), or a test's beside words for a result still to come.
+ * more than a space apart ("LDL | Ferritin"), or a test's beside words for a result still to come. A name that is
+ * wholly one listed test's is one ("LDL Cholesterol").
  */
 const isTwoNames = (name: string, row: PageRow | undefined) => {
   const said = fold(name);
   if (NOT_BACK.test(said) && isKnownTest(said.replace(NOT_BACK, " "))) return true;
-  if (OF_TWO.test(said)) return false;
+  if (OF_TWO.test(said) || isListedLabName(name)) return false;
   const words = foldHead(name).split(" ");
   if (
     words.some(

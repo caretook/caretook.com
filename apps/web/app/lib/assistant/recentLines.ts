@@ -50,16 +50,16 @@ type ParsedPart = { text: string; readings: readonly { kind: string }[] };
 
 /**
  * What to remember of a saved line, given its parts as read (the reading
- * shown for each first). Nothing for a note or an event; a vital's keys only
+ * shown for each first). Nothing for a note, an event or lab results (health values); a vital's keys only
  * ("bp hr ", with a trailing space, which both leaves the cursor ready for the
  * numbers and marks the line as reduced already); anything else as typed. A mixed line keeps its other parts and
- * the vitals' keys, and loses its notes and events. Pure.
+ * the vitals' keys, and loses its notes, events and lab results. Pure.
  */
 export const recentLineFor = (line: string, parsed: readonly ParsedPart[]): string => {
   const kinds = parsed.map((p) => p.readings[0]?.kind);
   // A new medication or provider is added once: like a note, it isn't offered again.
   const dropped = (k: string | undefined) =>
-    k === "note" || k === "event" || k === "medication" || k === "provider";
+    k === "note" || k === "event" || k === "labResults" || k === "medication" || k === "provider";
   if (!kinds.some((k) => k === "vital" || dropped(k))) return normalizeLine(line);
   const pieces = parsed.flatMap((part, i) => {
     const kind = kinds[i];

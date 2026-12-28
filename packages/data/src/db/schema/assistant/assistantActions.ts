@@ -161,30 +161,12 @@ export const addTodoActionZSchema = z
     message: REPEAT_NEEDS_DAY_ISSUE.message,
   });
 
-/** Every action. */
-export const assistantActionZSchema = z.discriminatedUnion("type", [
-  logVitalActionZSchema,
-  logSymptomActionZSchema,
-  logNutritionActionZSchema,
-  logDoseActionZSchema,
-  addNoteActionZSchema,
-  addEventActionZSchema,
-  givePassActionZSchema,
-  addTodoActionZSchema,
-]);
-export type AssistantAction = z.output<typeof assistantActionZSchema>;
-export type AssistantActionInput = z.input<typeof assistantActionZSchema>;
-export type AssistantActionType = AssistantAction["type"];
-export type ActionOf<T extends AssistantActionType> = Extract<AssistantAction, { type: T }>;
-
 /**
  * Lab results that have come back: the report's values (the entry's details),
  * a text or both, with an optional title. Written like a note: the text is
  * their live document, which mentions each provider (with none it's empty, and
  * the providers are only linked). All day, they start at
- * the start of their day in the recipient's zone. Carried out only on the
- * server (`assistantActionService.run`), so they aren't one of quick entry's
- * actions (`assistantActionZSchema`).
+ * the start of their day in the recipient's zone.
  */
 export const addLabResultsActionZSchema = z
   .strictObject({
@@ -199,6 +181,23 @@ export const addLabResultsActionZSchema = z
   .refine((a) => !!a.text || !!a.results, { path: ["text"], message: "Give results, a text or both" });
 export type AddLabResultsAction = z.output<typeof addLabResultsActionZSchema>;
 
+/** Every action. */
+export const assistantActionZSchema = z.discriminatedUnion("type", [
+  logVitalActionZSchema,
+  logSymptomActionZSchema,
+  logNutritionActionZSchema,
+  logDoseActionZSchema,
+  addNoteActionZSchema,
+  addEventActionZSchema,
+  givePassActionZSchema,
+  addTodoActionZSchema,
+  addLabResultsActionZSchema,
+]);
+export type AssistantAction = z.output<typeof assistantActionZSchema>;
+export type AssistantActionInput = z.input<typeof assistantActionZSchema>;
+export type AssistantActionType = AssistantAction["type"];
+export type ActionOf<T extends AssistantActionType> = Extract<AssistantAction, { type: T }>;
+
 /**
  * What a note's, event's or lab results' live document starts with: its text,
  * and the providers mentioned in it (`mentions`: all of the action's). With no
@@ -207,7 +206,7 @@ export type AddLabResultsAction = z.output<typeof addLabResultsActionZSchema>;
  * results, all of them.
  */
 export const actionDocument = (
-  action: ActionOf<"addNote" | "addEvent"> | AddLabResultsAction,
+  action: ActionOf<"addNote" | "addEvent" | "addLabResults">,
   mentions: readonly NoteMention[],
 ): { text: string | null; mentions: NoteMention[] } => {
   const text = action.text?.trim();
@@ -229,6 +228,7 @@ export const ACTION_KINDS = {
   addEvent: "event",
   givePass: "dose",
   addTodo: "todo",
+  addLabResults: "labResults",
 } as const satisfies Record<AssistantActionType, string>;
 export type ActionKind = (typeof ACTION_KINDS)[AssistantActionType];
 

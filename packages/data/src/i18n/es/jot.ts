@@ -109,6 +109,7 @@ export default {
         note: "Guardar como nota",
         event: "Guardar como evento",
         todo: "Guardar como tarea",
+        labResults: "Guardar como resultados de laboratorio",
         medication: "Guardar como medicamento nuevo",
         provider: "Guardar como contacto nuevo",
       },

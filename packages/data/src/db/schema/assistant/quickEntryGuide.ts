@@ -100,6 +100,21 @@ const KIND_SECTIONS: Record<QuickEntryKind, Omit<GuideSection, "id">> = {
       },
     ],
   },
+  labResults: {
+    title: "Lab results",
+    examples: [
+      {
+        line: "labs: sodium 131, potassium 4.1",
+        says: "One entry with each result, today unless you say when",
+        reads: ["labResults"],
+      },
+      {
+        line: "labs: a1c 7.1 %, vitamin D 28 low yesterday",
+        says: "With a unit, and high or low, where you type them",
+        reads: ["labResults"],
+      },
+    ],
+  },
   medication: {
     title: "New medications",
     examples: [
@@ -195,6 +210,7 @@ const PREFIX_TITLES: Record<ActionKind, string> = {
   note: "Starts a note",
   event: "Starts an event",
   todo: "Starts a to-do",
+  labResults: "Starts lab results",
 };
 
 const MEASURE_TITLES: Record<Measure, string> = {
@@ -309,8 +325,9 @@ const PAGE_TITLES: Record<QuickEntryPage, string> = {
   words: "Go to the words",
 };
 
-/** A letter is a prefix only with its colon ("n:"); a kind word needs none. */
-const prefixText = (prefix: string) => (prefix.length === 1 ? `${prefix}:` : prefix);
+/** A letter is a prefix only with its colon ("n:"), and so is "labs:"; another kind word needs none. */
+const prefixText = (prefix: string) =>
+  prefix.length === 1 || PREFIXES[prefix] === "labResults" ? `${prefix}:` : prefix;
 
 const measures = Object.keys(UNIT_OPTIONS) as Measure[];
 

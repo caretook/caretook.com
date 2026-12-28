@@ -137,6 +137,9 @@ describe("recentLineFor", () => {
   it("keeps a vital line's keys only, in order", () => {
     expect(reduced("bp 130/85 hr 72")).toBe("bp hr ");
   });
+  it("leaves nothing of lab results", () => {
+    expect(reduced("labs: sodium 131, potassium 4.1")).toBe("");
+  });
   it("keeps any other line as typed", () => {
     expect(reduced("pain 4 left knee")).toBe("pain 4 left knee");
   });

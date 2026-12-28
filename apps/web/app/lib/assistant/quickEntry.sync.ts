@@ -22,7 +22,14 @@ import {
 } from "@caretook/data/schema";
 import { refuse } from "../core/api";
 import { loadDueDoses, passHasCurrentMedications, toDueDosesInput } from "../medications/dueDoses.sync";
-import { claimDoseIds, doseRows, medicationQuery, toMedication } from "../medications/medications.sync";
+import {
+  claimDoseIds,
+  doseRows,
+  medicationQuery,
+  type RecipientRow,
+  recipientQuery,
+  toMedication,
+} from "../medications/medications.sync";
 import { providerQuery, toProvider } from "../providers/providers.sync";
 import { linkTimes } from "../providers/entryProviders";
 import {
@@ -95,7 +102,7 @@ type EntryRows = {
   entry: EntryInsert;
   /** More entries the action writes with it (a pass's other doses). */
   more?: EntryInsert[];
-  /** A note's or event's live document: its text, with the providers it mentions (`actionDocument`). */
+  /** A note's, event's or lab results' live document: its text, with the providers it mentions (`actionDocument`). */
   document?: { text: string | null; mentions: NoteMention[] };
   providerIds?: string[];
   /** A symptom's content: its name is resolved over the catalog in the write (`addSymptomTypeIn`). */
@@ -109,8 +116,15 @@ const refuseAt = (error: string, index: number | null, issues?: FieldIssue[]): R
   index,
 });
 
-/** The content an action writes, before the role and group checks (a pass's doses are planned apart). */
-const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }>, timeZone: string) => {
+/**
+ * The content an action writes, before the role and group checks (a pass's doses are planned apart). Lab results are
+ * dated in the recipient's zone (`theirZone`), as the server dates them: an all-day one starts their day.
+ */
+const contentOf = (
+  action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }>,
+  timeZone: string,
+  theirZone: string,
+) => {
   switch (action.type) {
     case "logVital":
       return {
@@ -168,6 +182,15 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
         ...(action.endsAt && { endsAt: action.endsAt }),
         ...(action.place && { place: action.place }),
       };
+    case "addLabResults":
+      return {
+        kind: "labResults",
+        title: action.title ?? null,
+        occurredAt: action.occurredAt,
+        timeZone: theirZone,
+        details: action.results ? { results: action.results } : null,
+        ...(action.allDay && { allDay: true }),
+      };
   }
 };
 
@@ -178,7 +201,7 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
  * first refusal with the index of the action refused (null when the whole
  * batch is: a viewer, a group with no recipient). Nothing is written unless
  * every action passes. Entries are dated in the device's zone, as the forms
- * date them; an event carries its own. `typedTimes`: the indexes of med times
+ * date them; an event carries its own, and lab results take the recipient's. `typedTimes`: the indexes of med times
  * dated by a typed time, refused with nothing to give as their cards warn.
  */
 export const runActions = async (
@@ -198,6 +221,8 @@ export const runActions = async (
   if (!group.recipient) return refuseAt("This care group has no care recipient yet", null);
   if (!actions.length) return { ok: true, ids: [], byAction: [] };
 
+  const [recipient] = await readRows<RecipientRow>(db, recipientQuery(groupId));
+  const theirZone = recipient?.time_zone || timeZone;
   const now = nowTimestamp();
   const audit = { createdAt: now, updatedAt: now, createdBy: db.userId, updatedBy: db.userId };
   const planned: Rows[] = [];
@@ -227,7 +252,7 @@ export const runActions = async (
       planned.push({ todo: todo.row, ...(link && { link }) });
       continue;
     }
-    const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone));
+    const content = timelineEntryContentZSchema.safeParse(contentOf(action, timeZone, theirZone));
     if (!content.success) {
       const { issues } = invalid(content.error) as { issues: FieldIssue[] };
       return refuseAt("This card can't be saved as it is.", index, issues);
@@ -255,8 +280,11 @@ export const runActions = async (
       if (slot?.id && !taken) slotId = slot.id;
       plannedDoses.push({ occurredAt: data.occurredAt, details });
     }
-    const providerIds =
-      action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
+    const documented =
+      action.type === "addNote" || action.type === "addEvent" || action.type === "addLabResults"
+        ? action
+        : null;
+    const providerIds = [...new Set(documented?.providerIds)];
     const mentions: NoteMention[] = [];
     for (const providerId of providerIds) {
       const [row] = await readRows<ProviderRow>(db, providerQuery(providerId));
@@ -279,10 +307,8 @@ export const runActions = async (
         deletedAt: null,
         ...audit,
       },
-      // A note's or event's text is its live document, written with it.
-      ...((action.type === "addNote" || action.type === "addEvent") && {
-        document: actionDocument(action, mentions),
-      }),
+      // A note's, event's or lab results' text is its live document, written with it (empty with none).
+      ...(documented && { document: actionDocument(documented, mentions) }),
       // An Easy helper's note keeps its mentions in the text, unlinked.
       providerIds: writer ? providerIds : [],
       ...(data.kind === "symptom" && isSymptomDetails(data.details) && { symptom: data }),

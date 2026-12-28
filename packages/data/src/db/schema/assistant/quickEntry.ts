@@ -51,8 +51,10 @@ import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
+import { readLabLine } from "../../../domain/labs/labLine";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
+import { type LabResult, labResultsDetailsZSchema } from "../timeline/labValues";
 import { TIMELINE_LIMITS } from "../timeline/timelineEntry";
 import { isPersonType, sharesContactDetails } from "../providers/provider";
 import { similarSymptoms } from "../timeline/symptomCatalog";
@@ -75,7 +77,7 @@ import { quickEntryKind } from "../../../i18n/en/labels/assistant";
 // each with its readings ranked best first. Pure and client-safe; nothing is
 // saved here. English only.
 //
-// Rules, in order, per part: a kind prefix (`n:` `e:` `s:` `v:` `f:` `d:`, or a
+// Rules, in order, per part: a kind prefix (`n:` `e:` `s:` `v:` `f:` `d:` `labs:`, or a
 // kind word: "note", "add event") forces a kind; otherwise vitals (a keyword and a number, or a bare `n/n`), doses
 // (give/gave/skip/refuse and a medication), a food or drink ("ate half lunch",
 // "drank 8 oz water"), symptoms (a phrase and 0–10 or
@@ -206,7 +208,7 @@ export type QuickEntryResult = { parts: QuickEntryPart[] };
 
 export const KIND_LABELS: Record<QuickEntryKind, string> = quickEntryKind;
 
-/** Kind prefixes: `v: …` is always a vital, `f: …` a food or drink, `t: …` a todo. */
+/** Kind prefixes: `v: …` is always a vital, `f: …` a food or drink, `t: …` a todo, `labs: …` lab results. */
 export const PREFIXES: Record<string, ActionKind> = {
   n: "note",
   e: "event",
@@ -221,16 +223,18 @@ export const PREFIXES: Record<string, ActionKind> = {
   todo: "todo",
   "to-do": "todo",
   "to do": "todo",
+  labs: "labResults",
+  lab: "labResults",
 };
 
 /**
- * A kind cue at the start of a line: a letter prefix (`n:`, `t:`), or a kind
+ * A kind cue at the start of a line: a letter prefix (`n:`, `t:`), `labs:` or `lab:` (with its colon: "labs tomorrow" is none), or a kind
  * word with or without its colon (`todo`, `to-do`, `to do`, `task`, `note`,
  * `event`), after an `add` or not ("add todo call the pharmacy", "add an event
  * dentist friday"). An `add` without a kind word isn't one ("add salt to diet").
  */
 const KIND_CUE =
-  /^\s*(?:(?:add\s+(?:an?\s+)?)?(task|todo|to-do|to\s+do|note|event)(?=\s|:|$)\s*:?|([nesvfdt])\s*:)\s*/i;
+  /^\s*(?:(?:add\s+(?:an?\s+)?)?(task|todo|to-do|to\s+do|note|event)(?=\s|:|$)\s*:?|([nesvfdt]|labs?)\s*:)\s*/i;
 
 /** The kind a line's cue asks for, and the cue's length (its words leave the text). */
 const kindCue = (text: string): { kind: ActionKind; length: number } | null => {
@@ -1465,6 +1469,8 @@ type PartState = {
   pageProvider?: NameMatch<QuickEntryProvider>;
   /** The repeat the line says ("every monday"), as RRULE text: its todo repeats. Its words aren't free. */
   repeatRule?: string;
+  /** What a `labs:` part says, when it reads whole. */
+  labs?: LabResult[] | null;
 };
 
 const roleIdx = (s: PartState, ...roles: VocabularyRole[]) =>
@@ -4904,6 +4910,53 @@ const newItemReading = (draft: NewItemDraft, confidence: number): QuickEntryRead
   newItem: draft,
 });
 
+/** Words that may lead the time a lab line ends on: "… drawn friday", "… from yesterday". */
+const LAB_TIME_LEADS = new Set(["from", "on", "drawn", "taken", "collected", "done", "this", "at"]);
+/**
+ * A `labs:` part's results, and the time it ends on. The time is only what stands after the last result, never one
+ * of the numbers: "labs: sodium 131, hgb 12 yesterday 8am". A part that can't be read whole has no results, and
+ * only a time that is no bare number.
+ */
+const readLabs = (body: string): { labs: LabResult[] | null; spec: TimeSpec | null } => {
+  const read = (text: string) => {
+    const results = readLabLine(text);
+    return results && (labResultsDetailsZSchema.safeParse({ results }).data?.results ?? null);
+  };
+  const labs = read(body);
+  if (labs) return { labs, spec: null };
+  const words = [...body.matchAll(/\S+/g)];
+  let last: TimeSpec | null = null;
+  for (let k = words.length - 1; k > 0; k--) {
+    const said = words.slice(k).map(([word]) => readWord(word));
+    const time = findTime(said);
+    if (!time || !said.every((w, i) => time.used.has(i) || LAB_TIME_LEADS.has(w))) continue;
+    const before = read(body.slice(0, words[k]!.index));
+    if (before) return { labs: before, spec: time.spec };
+    if (!/^\d+$/.test(said[0]!)) last = time.spec;
+  }
+  return { labs: null, spec: last };
+};
+
+/** Lab results: a `labs:` part's alone, all day today unless it says when. Nothing where any of it can't be read. */
+const labReadings = (s: PartState): QuickEntryReading[] => {
+  if (!s.labs) return [];
+  const when = eventTime(s, "past") ?? allDayToday(s);
+  return [
+    reading(
+      "labResults",
+      {
+        type: "addLabResults",
+        results: s.labs,
+        occurredAt: when.at.toISOString(),
+        allDay: when.allDay,
+        providerIds: [],
+      },
+      1,
+      futureWarning(when.at, s.context),
+    ),
+  ];
+};
+
 const DETECTORS: Record<
   Exclude<ActionKind, "note">,
   (s: PartState, forced: boolean) => QuickEntryReading[]
@@ -4914,6 +4967,7 @@ const DETECTORS: Record<
   symptom: symptomReadings,
   event: eventReadings,
   todo: todoReadings,
+  labResults: labReadings,
 };
 
 /** A proper fraction with a dose-like denominator: "3/8", "1/6", not "4/3" or "3/7". */
@@ -5154,6 +5208,7 @@ const parsePart = (
   const body = text.slice(cue?.length ?? 0).trim();
   const tokens = tokenize(body, context.medications);
   // A fraction that is a dose's amount is hidden from the date finder; a line forced to another kind keeps it.
+  const labs = forced === "labResults" ? readLabs(body) : null;
   const readsAmounts = forced === null || forced === "dose";
   // So is a measurement's value or a member's "sat", unless the line was asked to be something with a day.
   const readsValues = forced !== "event" && forced !== "todo";
@@ -5202,8 +5257,9 @@ const parsePart = (
       ...(onPage ? { pageProvider: { item: onPage, score: 1, used: [] } } : {}),
     };
   };
-  const time = partTime(timeWords);
-  const plain = stateOf(time?.spec ?? null, wordsLeft(time));
+  // A lab's numbers are never a time: a `labs:` part has only the one it ends on.
+  const time = labs ? null : partTime(timeWords);
+  const plain = { ...stateOf(labs?.spec ?? time?.spec ?? null, wordsLeft(time)), labs: labs?.labs };
 
   // "bins out every monday 7am": the repeat's words are out of the time
   // phrase and the title; its first day is the due day, at the time said.
@@ -5257,7 +5313,10 @@ const parsePart = (
       forced === "todo" || ahead ? noteReading(s, confidence, { now: true }) : noteReading(s, confidence);
     if (!readings.length)
       fallback.warnings.push({
-        message: `Couldn't read a ${KIND_LABELS[forced].toLowerCase()} in this, so it's a note.`,
+        message:
+          forced === "labResults"
+            ? "Couldn't read lab results in this, so it's a note."
+            : `Couldn't read a ${KIND_LABELS[forced].toLowerCase()} in this, so it's a note.`,
         blocking: false,
       });
     readings.push(fallback);
@@ -5306,7 +5365,7 @@ const parsePart = (
 /**
  * A line's parts: split on commas, semicolons, new lines, sentence ends and
  * "and" (not a comma inside a number, "1,000"). A line that starts with `n:` or `e:` (or
- * "note", "add event") is one note or event, whatever it says. A todo keeps its "and" ("todo: pick
+ * "note", "add event") is one note or event, whatever it says, and one that starts with `labs:` one report. A todo keeps its "and" ("todo: pick
  * up milk and bread") up to the next comma, semicolon or line, and a repeat
  * its weekdays ("every mon, wed and fri"), and an amount of time its "and"
  * ("an hour and a half ago").
@@ -5512,8 +5571,8 @@ type Chunk = { chunk: string; candidates: Candidate[] };
 type Sentence = Chunk & { at: number };
 const sentence = (chunk: string, at: number): Sentence => ({ chunk, candidates: candidates(chunk), at });
 
-/** Cues that keep the rest of their hard chunk whole. */
-const WHOLE_CUES = new Set(["note", "event"]);
+/** Cues that keep the rest of their hard chunk whole (lab results, the rest of the line: `chunksOf`). */
+const WHOLE_CUES: ReadonlySet<ActionKind | undefined> = new Set(["note", "event", "labResults"] as const);
 /**
  * A hard chunk's sentences. A `n:` or `e:` cue, opening a sentence or after
  * a comma or "and" in one, keeps the rest of the hard chunk whole.
@@ -5527,10 +5586,10 @@ const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean)
     const text = chunk.charAt(start + piece.text.length) === "?" ? `${piece.text}?` : piece.text;
     if (!text) continue;
     const cue = kindCue(text)?.kind;
-    if (cue === "note" || cue === "event") return [...sentences, sentence(chunk.slice(start).trim(), start)];
+    if (WHOLE_CUES.has(cue)) return [...sentences, sentence(chunk.slice(start).trim(), start)];
     const said = sentence(text, start);
     // A cue after a comma or "and" keeps the rest of the hard chunk too.
-    const cued = said.candidates.findIndex((c) => WHOLE_CUES.has(kindCue(c.text)?.kind ?? ""));
+    const cued = said.candidates.findIndex((c) => WHOLE_CUES.has(kindCue(c.text)?.kind));
     if (cued >= 0) {
       const rest = chunk.slice(start).trimEnd();
       const from = said.candidates[cued]!.start;
@@ -5547,7 +5606,7 @@ const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean)
 
 /**
  * A line's hard chunks (cut at semicolons and new lines), masked, each with
- * its sentences; `namesMedication` says whether words open with a known
+ * its sentences, a `labs:` part and all after it a chunk of its own; `namesMedication` says whether words open with a known
  * medication's name.
  */
 const chunksOf = (
@@ -5558,13 +5617,19 @@ const chunksOf = (
   const line = text.trim();
   if (!line) return [];
   const cue = kindCue(line)?.kind;
-  if (cue === "note" || cue === "event" || keepsNewItemLine(line))
+  if (WHOLE_CUES.has(cue) || keepsNewItemLine(line))
     return [
       {
         chunk: line,
         sentences: [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }], at: 0 }],
       },
     ];
+  const labs = spansOf(line).find((span) => span.cue === "labResults");
+  if (labs) {
+    // Its own to the line's end, as when it opens the line: no mark in it splits it.
+    const before = line.slice(0, labs.from).replace(/(?:[\s,;&+]|\b(?:and|then)\s)+$/i, "");
+    return [before, line.slice(labs.from)].flatMap((part) => chunksOf(part, namesMedication, medications));
+  }
   return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskSpan), 0, /[;\n]/g).map(
     ({ text }) => {
       const chunk = maskAmounts(text, medications);
@@ -8373,8 +8438,8 @@ const CUE_OPENING = /(?:[,.;!?\n]|\band\b|\bthen\b|[&+])\s*/gi;
 type Span = { from: number; to: number; cue?: ActionKind };
 
 /**
- * A line cut where kind cues begin. A note or event goes on to its hard chunk's end, a todo to its
- * comma, and any other cue's part ("d: …") to the next soft cut.
+ * A line cut where kind cues begin. A note or event goes on to its hard chunk's end, lab results to the line's,
+ * a todo to its comma, and any other cue's part ("d: …") to the next soft cut.
  */
 const spansOf = (text: string): Span[] => {
   const spans: Span[] = [];
@@ -8383,7 +8448,8 @@ const spansOf = (text: string): Span[] => {
   for (let at: number | null = 0; at !== null && at < text.length;) {
     const cue = kindCue(text.slice(at))?.kind;
     if (cue) {
-      const ends = cue === "note" || cue === "event" ? /[;\n]/g : cue === "todo" ? /[,;\n]/g : opening;
+      const ends =
+        cue === "labResults" ? /$/g : WHOLE_CUES.has(cue) ? /[;\n]/g : cue === "todo" ? /[,;\n]/g : opening;
       ends.lastIndex = at + kindCue(text.slice(at))!.length;
       const to = ends.exec(text)?.index ?? text.length;
       if (at > plain) spans.push({ from: plain, to: at });
@@ -8398,6 +8464,12 @@ const spansOf = (text: string): Span[] => {
   return spans;
 };
 
+/** Where what's typed after a line's `labs:` or `lab:` starts, null in a line with none. */
+export const labPartStart = (text: string): number | null => {
+  const from = spansOf(text).find((span) => span.cue === "labResults")?.from;
+  return from === undefined ? null : from + kindCue(text.slice(from))!.length;
+};
+
 /**
  * The line with its self-corrections settled ("pain 3 no sorry 4": pain 4), or null when one
  * can't be placed. A line opening with a note or event cue, or adding a medication or provider,
@@ -8407,14 +8479,14 @@ const spansOf = (text: string): Span[] => {
  */
 const settledLine = (text: string, context: QuickEntryContext) => {
   const cue = kindCue(text)?.kind;
-  if (cue === "note" || cue === "event" || keepsNewItemLine(text.trim())) return text;
+  if (WHOLE_CUES.has(cue) || keepsNewItemLine(text.trim())) return text;
   const isMedication = namesMedicationWord(context);
   const said: string[] = [];
   const settled: string[] = [];
   for (const { from, to, cue: kind } of spansOf(text)) {
     const words = text.slice(from, to);
     const plain = !kind || (from === 0 && kind !== "todo");
-    const ownWords = kind === "note" || kind === "event" || kind === "todo";
+    const ownWords = WHOLE_CUES.has(kind) || kind === "todo";
     const own = ownWords ? words : settleCorrections(words, isMedication, namesSymptomWord);
     if (own === null || (!plain && own !== words)) return null;
     // "pain 3, d: metformin 10 mg, sorry 5": a correction reaching into the part before is a guess.

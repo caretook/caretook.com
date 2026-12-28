@@ -11,6 +11,7 @@ import { ENGLISH, listWords, type Words } from "../../../i18n/words";
 import { doseText, medicationTitle } from "../medications/medicationDisplay";
 import { dueText, todoRepeatLine } from "../../../domain/todos/todoDisplay";
 import { isKnownReading } from "../timeline/vitals";
+import { labResultLine } from "../timeline/labValueText";
 import { formatReading } from "../timeline/vitalText";
 import { nutritionLine, nutritionTitle } from "../timeline/nutritionText";
 
@@ -115,7 +116,7 @@ export const actionPreview = (
     action.occurredAt,
     {
       ...context,
-      allDay: action.type === "addEvent" && !!action.allDay,
+      allDay: (action.type === "addEvent" || action.type === "addLabResults") && !!action.allDay,
     },
     words,
   );
@@ -172,5 +173,15 @@ export const actionPreview = (
         detail: joined(action.text, action.place, withText(action.providerIds, context, words)),
         when,
       };
+    case "addLabResults": {
+      // Each result as its entry's page shows it: "Sodium 131 mmol/L, Low · Potassium 4.1".
+      const results = joined(...(action.results ?? []).map((result) => labResultLine(result, words)));
+      const [title, ...rest] = [action.title?.trim(), results, action.text].filter(Boolean);
+      return {
+        title: title ?? "",
+        detail: joined(...rest, withText(action.providerIds, context, words)),
+        when,
+      };
+    }
   }
 };
