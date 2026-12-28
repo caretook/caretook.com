@@ -47,7 +47,6 @@ export function MedicationListItem({
   return (
     <MedicationCard
       medication={medication}
-      ingredients={medication.ingredients}
       groupId={medication.groupId}
       stopped={!!stopped}
       data-medication-id={medication.id}

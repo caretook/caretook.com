@@ -182,12 +182,15 @@ describe("medicationSearchDocument", () => {
   });
 
   it("indexes every named ingredient, past those its title lists", () => {
-    const lines = ["zinc", "iron", "iodine", "copper", "calcium"].map((name) => ({ name, strength: "1 mg" }));
+    const lines = ["zinc", "iron", "iodine", "copper", "calcium", "folate"].map((name) => ({
+      name,
+      strength: "1 mg",
+    }));
     expect(
       medicationSearchDocument({ id: "m1", groupId: "g1", name: "Daily Multi", ingredients: { lines } }),
     ).toMatchObject({
-      title: "Daily Multi (zinc 1 mg, iron 1 mg, iodine 1 mg, copper 1 mg, +1)",
-      body: "zinc 1 mg\niron 1 mg\niodine 1 mg\ncopper 1 mg\ncalcium 1 mg",
+      title: "Daily Multi (zinc 1 mg, iron 1 mg, iodine 1 mg, copper 1 mg, +2)",
+      body: "zinc 1 mg\niron 1 mg\niodine 1 mg\ncopper 1 mg\ncalcium 1 mg\nfolate 1 mg",
     });
   });
 

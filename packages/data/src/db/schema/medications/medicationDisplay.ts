@@ -20,7 +20,13 @@ import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses"
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
-import { ingredientText, medicationTitle, namedLines, namesEveryIngredient } from "./medicationIngredients";
+import {
+  firstIngredients,
+  ingredientText,
+  medicationTitle,
+  namedLines,
+  namesEveryIngredient,
+} from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -194,17 +200,14 @@ export const shownIngredients = ({ name, ingredients }: WithIngredients): Ingred
 export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
   ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
 
-/** The most ingredients a list row names; past it, it says how many. */
-const NAMED_IN_LIST = 4;
-
 /**
- * What is in it, short, for a list row: "acetaminophen, guaifenesin", or "20
+ * What is in it, short, for a card: "acetaminophen, guaifenesin", or "20
  * ingredients". Null for a plain medication, and where its name says them all.
  */
 export const ingredientSummary = (medication: WithIngredients, words: Words = ENGLISH) => {
   const named = namedLines(medication.ingredients);
   if (!named.length || namesEveryIngredient(medication)) return null;
-  return named.length <= NAMED_IN_LIST
+  return firstIngredients(named).length === named.length
     ? named.map((line) => line.name).join(", ")
     : say(words)("ingredients.count", { count: named.length });
 };

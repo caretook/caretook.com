@@ -710,7 +710,8 @@ describe("a medication's ingredients beside its name", () => {
     expect(ingredientSummary(many(1))).toBe("vitamin 0");
     expect(ingredientSummary(many(3))).toBe("vitamin 0, vitamin 1, vitamin 2");
     expect(ingredientSummary(many(4))).toBe("vitamin 0, vitamin 1, vitamin 2, vitamin 3");
-    expect(ingredientSummary(many(5))).toBe("5 ingredients");
+    expect(ingredientSummary(many(5))).toBe("vitamin 0, vitamin 1, vitamin 2, vitamin 3, vitamin 4");
+    expect(ingredientSummary(many(6))).toBe("6 ingredients");
     expect(ingredientSummary(many(20))).toBe("20 ingredients");
     expect(ingredientSummary(of("Zinc-iron", "zinc", "iron"))).toBeNull();
     const plain = { name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] } };

@@ -264,7 +264,11 @@ describe("addScannedMedications with updates", () => {
 
   test("the Undo of a strength brings back what its amounts are for", async () => {
     const { db } = await device();
-    const ingredients = { per: "5 mL", lines: [{ strength: "10 mg" }] };
+    // The text made from it is longer than a typed strength may be.
+    const ingredients = {
+      per: "5 mL of the made-up syrup",
+      lines: [{ strength: `10 mg ${"x".repeat(50)}` }],
+    };
     await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
       JSON.stringify(ingredients),
       LISINOPRIL.id,

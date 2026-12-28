@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MedicationIngredients, MedicationType, TitledMedication } from "@caretook/data/schema";
+import type { MedicationType, TitledMedication } from "@caretook/data/schema";
 
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
@@ -25,9 +25,9 @@ const OPENS =
  * One medication as a row of a `List`, the same everywhere it's shown (the
  * list, Schedule, a provider's page, search): its icon (`MedicationIcon`),
  * `label` as a quiet line above the name ("Prescribes"), its name and
- * strength (`title` in its place: search's marked name), `badge` at the
- * name's right edge (a search result's Stopped), `ingredients` (the list's)
- * for what is in it as the first quiet line, in place of beside the name, `type` coloring the icon,
+ * strength (search marks its matches in them: `mark`), `badge` at the
+ * name's right edge (a search result's Stopped), what is in it as the first
+ * quiet line where the name doesn't say, `type` coloring the icon,
  * with its sub-pill on the icon's bottom right (the list's; B-2502),
  * `actions` (Given, Log, a menu) at the name's right, `children` as the quiet
  * lines under both, the row's width, with `status` (a dose's state pill) at
@@ -48,8 +48,7 @@ export function MedicationCard({
   groupId,
   stopped = false,
   removed = false,
-  title,
-  ingredients = null,
+  mark = keepUnits,
   open,
   label,
   badge,
@@ -65,10 +64,8 @@ export function MedicationCard({
   groupId: string;
   stopped?: boolean;
   removed?: boolean;
-  /** In place of the name and strength (search's marked name). */
-  title?: ReactNode;
-  /** Says what is in it on a line of its own ("20 ingredients"). Without it, they follow the name. */
-  ingredients?: MedicationIngredients | null;
+  /** Draws the name and the ingredients line from their text (search marks its matches). */
+  mark?: (text: string) => ReactNode;
   open?: (() => void) | null;
   /** A quiet line above the name. */
   label?: ReactNode;
@@ -88,8 +85,10 @@ export function MedicationCard({
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
   const opens = !removed && open !== null;
-  const within = removed ? null : ingredientSummary({ name: medication.name, ingredients }, words);
-  const name = title ?? keepUnits(medicationTitle(medication, { bare: !!within }));
+  const within = removed
+    ? null
+    : ingredientSummary({ name: medication.name, ingredients: medication.ingredients ?? null }, words);
+  const name = mark(medicationTitle(medication, { bare: !!within }));
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (
     <ListRow
@@ -148,7 +147,7 @@ export function MedicationCard({
         </div>
         {within && (
           <p className="text-muted text-sm wrap-break-word" data-medication-ingredients="">
-            {within}
+            {mark(within)}
           </p>
         )}
         {!removed && status ? (

@@ -54,7 +54,7 @@ export function MedicationResultItem({
       medication={medication}
       groupId={medication.groupId}
       stopped={stopped}
-      title={marked(title)}
+      mark={marked}
       open={onOpen}
       badge={
         stopped && (
