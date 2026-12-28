@@ -5,7 +5,6 @@ import { fieldsToAsk, keepRead } from "./provenance";
 const target = medicationTarget({
   matchName: (text) => (/^(lisinopril|zestril)$/i.test(text) ? text : null),
   nearestNames: () => [],
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });

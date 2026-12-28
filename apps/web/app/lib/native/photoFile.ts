@@ -3,7 +3,7 @@
 // web view reads HEIC itself. A failure is logged by its kind, never with the photo.
 
 import { fromBase64Url, toBase64Url } from "@caretook/data/domain";
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { nativePlatform } from "./platform";
 
 type PhotoFilePlugin = {

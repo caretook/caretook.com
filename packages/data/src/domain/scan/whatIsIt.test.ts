@@ -22,7 +22,7 @@ const lists = {
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 };
-const label = medicationTarget({ ...lists, lookUpBarcode: () => null });
+const label = medicationTarget({ ...lists });
 const list = medicationListTarget(lists);
 const contacts = contactsTarget();
 const READERS: readonly ScanReader[] = [

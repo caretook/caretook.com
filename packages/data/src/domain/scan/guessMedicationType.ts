@@ -15,8 +15,6 @@ export type TypeEvidence = {
   prescriberName?: string | null;
   /** A list's own heading over the row. */
   heading?: string | null;
-  /** What the product's barcode says it is. */
-  productType?: MedicationType | null;
   /** The medication's name. */
   name?: string | null;
 };
@@ -142,7 +140,7 @@ const starts = (name: string, list: readonly string[]) =>
  * The type, by the first of these that says one: the words read; a prescription
  * number, or a pharmacy's label with a prescriber (over "over the counter" too, but for a
  * package's own facts: a dispensed label says it of other medicines); the list's heading over the
- * row; the product's barcode; a name that is only ever one type. Else null.
+ * row; a name that is only ever one type. Else null.
  */
 export function guessMedicationType(read: TypeEvidence): MedicationType | null {
   const words = read.words ?? [];
@@ -153,7 +151,6 @@ export function guessMedicationType(read: TypeEvidence): MedicationType | null {
   if (dispensed) return "prescription";
   const fromHeading = read.heading ? said([read.heading], true) : null;
   if (fromHeading) return fromHeading;
-  if (read.productType) return read.productType;
   const name = fold(read.name ?? "");
   if (!name) return null;
   if (starts(name, SUPPLEMENT_NAMES)) return "supplement";

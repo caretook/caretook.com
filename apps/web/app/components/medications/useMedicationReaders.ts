@@ -14,15 +14,13 @@ import { useWords } from "~/lib/i18n/useWords";
 import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
 import { fitsRole } from "~/lib/medications/medicationProviders";
 import { medicationReaders } from "~/lib/medications/medicationReaders";
-import { canCapture } from "~/lib/native/textCapture";
-import { loadBarcodes } from "~/lib/scan/barcode";
 
 /** The readers of a medicine's label and of a medication list, as every scan of medicines has them. */
 export type MedicationReaders = ReturnType<typeof medicationReaders>;
 
 /**
  * The two readers of medicines with their words, for a scan's screen and the list's review: the long list of
- * medicine names and the barcodes load as it mounts, and the readers follow them. `passes`: the group's med
+ * medicine names loads as it mounts, and the readers follow them. `passes`: the group's med
  * times, for a proposed schedule. `providers`: its contacts, which a label's prescriber or pharmacy may be.
  */
 export function useMedicationReaders(
@@ -36,10 +34,6 @@ export function useMedicationReaders(
   const language = useLanguage();
   useEffect(() => {
     void loadDrugNames();
-    // Only the apps carry the barcodes' table, and only a camera reads one.
-    void canCapture().then((yes) => {
-      if (yes) void loadBarcodes();
-    });
   }, []);
   const ask = useFlag("listAsk");
   const contacts = useMemo(

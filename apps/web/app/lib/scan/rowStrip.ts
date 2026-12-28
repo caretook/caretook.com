@@ -3,7 +3,7 @@ import type { ScanPicture } from "./scanFound";
 
 import { lettersApart, scanTokens } from "@caretook/data/domain";
 import { fitWithin, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 import { drawn } from "./displayPicture";
 import { lettersOf } from "./rowAsks";
 

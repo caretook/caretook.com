@@ -28,7 +28,6 @@ import {
   weighList,
   weighPaper,
 } from "@caretook/data/domain";
-import { lookUpBarcode } from "../scan/barcode";
 import { isSameName } from "./scannedMedications";
 
 /** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
@@ -95,7 +94,6 @@ export function medicationReaders({
   const now = () => new Date();
   const labelTarget = medicationTarget({
     ...lists,
-    lookUpBarcode,
     passes,
     now,
     languages,

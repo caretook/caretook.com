@@ -29,8 +29,6 @@ export type TurnLook<Key extends string = string> = {
   reading: Reading<Key>;
   /** The printed row(s) each value was read from. */
   from?: Partial<Record<Key, readonly string[]>>;
-  /** The fields a barcode names. */
-  coded?: readonly Key[];
   /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
   panel?: true;
   /** The ingredients that panel shows. */
@@ -43,7 +41,6 @@ export type TurnValue = {
   spelled: Readonly<Record<string, number>>;
   looks: number;
   clean: number;
-  coded?: true;
   /** From a look that read it with no doubt, where one did. */
   from?: readonly string[];
   fromClean?: true;
@@ -117,7 +114,7 @@ const holds = (long: TurnValue, short: TurnValue) =>
   long.words.length > short.words.length && partOf(idOf(short.words), idOf(long.words));
 
 /**
- * A field's values, the leading one first: one that stood sure as the person went on scanning, a barcode's, then
+ * A field's values, the leading one first: one that stood sure as the person went on scanning, then
  * the one most looks gave, the first come of two alike. A name (the first vital field) read longer, even once, leads
  * the shorter one it holds, however often that was read: the short is the long one cut (the user, 2026-12-28).
  */
@@ -125,11 +122,10 @@ const ranked = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, 
   const stood = state.past?.stood[key];
   const leads = (value: TurnValue) => Number(stood !== undefined && idOf(value.words) === stood);
   const values = [...(state.counts[key] ?? [])].sort(
-    (a, b) =>
-      leads(b) - leads(a) || Number(!!b.coded) - Number(!!a.coded) || b.looks - a.looks || b.clean - a.clean,
+    (a, b) => leads(b) - leads(a) || b.looks - a.looks || b.clean - a.clean,
   );
   let [leader] = values;
-  if (key !== spec.vital[0] || !leader || leader.coded) return values;
+  if (key !== spec.vital[0] || !leader) return values;
   // Of two that say more, the one more looks gave, and on to one that says more again.
   for (let longer: TurnValue | undefined = leader; longer;) {
     leader = longer;
@@ -150,7 +146,6 @@ const both = (was: TurnValue, now: TurnValue): TurnValue => {
     looks: was.looks + now.looks,
     clean: was.clean + now.clean,
     beside: [...new Set([...was.beside, ...now.beside])],
-    ...((was.coded ?? now.coded) && { coded: true as const }),
     ...(clearer.from && { from: clearer.from }),
     ...(clearer.fromClean && { fromClean: true as const }),
   };
@@ -208,10 +203,6 @@ const spelling = ({ spelled }: TurnValue) => Object.entries(spelled).sort(([, a]
 const wins = (values: readonly TurnValue[], vital: boolean, name: boolean) => {
   const [leader, ...others] = values;
   if (!leader) return false;
-  if (leader.coded)
-    return !others.some(
-      (rival) => rival.coded || (rival.clean >= TURN_LOOKS && !partOf(idOf(rival.words), idOf(leader.words))),
-    );
   const isForm = (one: TurnValue) => name && holds(leader, one);
   const same = [leader, ...others.filter(isForm)];
   const looks = same.reduce((sum, one) => sum + one.looks, 0);
@@ -233,12 +224,12 @@ const mixed = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) =
 
 /**
  * Whether the name that leads came after another one: a bottle was shown for a look, then a second for many. What
- * is counted since is as likely the second one's, so none of it is sure. A barcode's name is its own proof.
+ * is counted since is as likely the second one's, so none of it is sure.
  */
 const overtook = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
   const [name] = spec.vital;
   const leader = name && ranked(spec, state, name)[0];
-  if (!leader || leader.coded) return false;
+  if (!leader) return false;
   const values = state.counts[name]!;
   return values.slice(0, values.indexOf(leader)).some((one) => !alike(one, leader));
 };
@@ -260,14 +251,14 @@ function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, 
   if (overtook(spec, state)) return false;
   // Never read in one look with the name that leads: it may be another bottle's.
   const named = name && name !== key ? ranked(spec, state, name)[0] : undefined;
-  return !!leader.coded || !named || leader.beside.some((one) => partOf(one, idOf(named.words)));
+  return !named || leader.beside.some((one) => partOf(one, idOf(named.words)));
 }
 
 /** The counts with one look more. */
 function counted<Key extends string>(
   spec: TurnSpec<Key>,
   state: TurnState<Key>,
-  { reading, from, coded }: TurnLook<Key>,
+  { reading, from }: TurnLook<Key>,
 ): TurnState<Key>["counts"] {
   const counts = { ...state.counts };
   const said = spec.vital[0] && reading.values[spec.vital[0]];
@@ -288,7 +279,6 @@ function counted<Key extends string>(
       spelled: { ...was.spelled, [value]: (was.spelled[value] ?? 0) + 1 },
       looks: was.looks + 1,
       clean: was.clean + (clean ? 1 : 0),
-      ...(coded?.includes(key) && { coded: true as const }),
       ...(rows?.length &&
         (!was.from || (clean && !was.fromClean)) && {
           from: rows,

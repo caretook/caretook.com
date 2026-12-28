@@ -6,7 +6,7 @@ import { recordAction } from "../app-shell/recentActions";
 import { removeEntries } from "../assistant/quickEntry.sync";
 import { localTimeZone } from "../core/format";
 import { textOf } from "../i18n/text";
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { createEntries } from "./timeline.sync";
 
 /**

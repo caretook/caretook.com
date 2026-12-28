@@ -306,7 +306,8 @@ describe("one scan after another, where the frame offers Jot", () => {
         drug: nth % 2 ? "LISINOPRIL 10 MG TABLET" : "METFORMIN 500 MG TABLET",
         rx: `61044${10 + nth}`,
       });
-      await turnLabel(8, next);
+      // With a prescriber too, each ends by itself, before its limit.
+      await turnLabel(9, { lines: [...next.lines, { text: "DR. MIRA LARK" }] });
       expect(fieldSays("Rx number")).toContain(`61044${10 + nth}`);
       await userEvent.click(inScan("Done, scan another"));
       await expect.poll(() => waiting().length).toBe(nth);
@@ -1023,29 +1024,6 @@ describe("Scan label", () => {
     // The reader has answered: a few frames go by.
     for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
     expect(scheduleIs()).toBe("asNeeded");
-  });
-
-  test("a box's barcode fills the name, strength, form and type", async () => {
-    await open();
-    const table = new Blob(["# made up\n55555444\tExampril ER\t25 mg\ttablet\totc\n"]);
-    const real = window.fetch.bind(window);
-    vi.spyOn(window, "fetch").mockImplementation((input, init) =>
-      input === "/barcodes.bin"
-        ? Promise.resolve(new Response(table.stream().pipeThrough(new CompressionStream("gzip"))))
-        : real(input, init),
-    );
-    onTestFinished(() => void vi.restoreAllMocks());
-    await userEvent.click(scanButton());
-    await expect.poll(() => capture.running).toBe(true);
-    // The table may still be on its way: what's in view is said again, as the camera does.
-    await expect
-      .poll(() => (capture.show(undefined, { kind: "ean13", value: "0355555444015" }), fieldsRead()))
-      .toBe(3);
-    await done();
-    expect(field("name")?.value).toBe("Exampril ER");
-    expect(field("strength")?.value).toBe("25 mg");
-    expect(field("form")?.value).toBe("tablet");
-    expect(FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value).toBe("otc");
   });
 
   test("a second label takes the first one's place, but not a correction", async () => {

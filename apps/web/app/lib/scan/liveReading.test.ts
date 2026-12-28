@@ -11,7 +11,6 @@ const target = medicationTarget({
   fillFirst: false,
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -249,7 +248,6 @@ describe("filling first, a row at the edge of view", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -288,7 +286,6 @@ describe("a package that says it is sold over the counter", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -314,7 +311,6 @@ describe("what a view reads whole, over a longer look at less of it", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -393,7 +389,6 @@ describe("a second bottle in view while the first is read", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -484,7 +479,6 @@ describe("a value the views by themselves bear out", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -524,27 +518,7 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...times(8, front), ...times(20, back("LISINOPRIL"))).doubt ?? []).toEqual([]);
   });
 
-  it("asks about no strength of a barcode's own, or of a name that only grew", () => {
-    const product = { name: "Sample Brand Lisinopril", strength: "10 mg" };
-    const boxed = medicationTarget({
-      matchName: (text) => matchDrug(text, NAMES),
-      nearestNames: () => [],
-      lookUpBarcode: () => product as never,
-      passes: [],
-      now: () => new Date("2026-12-23T18:00:00Z"),
-    });
-    const reading = liveReading(boxed.knowsWord);
-    const lines = [NAME, TAKE, DAILY].map(([text, row]) => ({
-      id: text,
-      text,
-      box: { x: 10, y: 30 * row, width: 10 * text.length, height: 20 },
-    }));
-    for (let i = 0; i < 10; i++) {
-      reading.see({ lines, barcodes: [{ kind: "upca", value: "300000000001" }] as never }, i * READ_EVERY_MS);
-      reading.read(boxed, (i + 1) * READ_EVERY_MS);
-    }
-    expect(reading.final().values.name).toBe(product.name);
-    expect(reading.final().doubt ?? []).not.toContain("strength");
+  it("asks about no strength of a name that only grew", () => {
     const grown = read(
       ...times(8, [NAME, TAKE, DAILY]),
       ...times(3, [["LISINOPRIL ER", 0] as [string, number], TAKE, DAILY]),
@@ -597,7 +571,6 @@ describe("a label read over one turn", () => {
   const turning = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
     turn: { contacts: [] },

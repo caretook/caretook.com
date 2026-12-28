@@ -15,7 +15,7 @@ import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } 
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 import { readBands } from "./pageStrips";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";

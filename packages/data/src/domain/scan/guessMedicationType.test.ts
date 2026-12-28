@@ -68,13 +68,11 @@ describe("a medication's guessed type", () => {
       words: ["Dietary supplement"],
       rxNumber: "0000000",
       heading: "Over the counter",
-      productType: "otc",
       name: "Metformin",
     } as const;
     expect(guessMedicationType(all)).toBe("supplement");
     expect(guessMedicationType({ ...all, words: [] })).toBe("prescription");
     expect(guessMedicationType({ ...all, words: [], rxNumber: null })).toBe("otc");
-    expect(guessMedicationType({ productType: "supplement", name: "Metformin" })).toBe("supplement");
     expect(guessMedicationType({ name: "Metformin" })).toBe("prescription");
   });
 

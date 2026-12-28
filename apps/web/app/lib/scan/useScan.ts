@@ -19,7 +19,7 @@ import {
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";

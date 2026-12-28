@@ -1,4 +1,4 @@
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 
 /**
  * The phone's light is on as the scanner opens (the user, 2026-12-27: "I think we should turn it on and

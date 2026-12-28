@@ -24,7 +24,6 @@ const NAMES = drugNames(["Lisinopril"]);
 const target = medicationTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -373,7 +372,6 @@ describe("a recording's one turn", () => {
   const turning = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
     turn: { contacts: [] },
