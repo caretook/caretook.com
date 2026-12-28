@@ -7,7 +7,7 @@ import { setLight, watchLight } from "~/lib/native/textCapture";
 import { chooseLight, LIGHT_HINT_MS, lightChoice } from "~/lib/scan/scanLight";
 
 /**
- * TRY ONLY: the phone's own light. It comes on by itself once the camera runs (`LIGHT_AT_OPEN`), and the phone says
+ * The phone's own light. It comes on by itself once the camera runs (`LIGHT_AT_OPEN`), and the phone says
  * when it did, or when it went out. Until the person has made their own choice, a line beside the button says when
  * to turn it off, for a few seconds or until the button is used. Their choice is kept (`chooseLight`).
  */

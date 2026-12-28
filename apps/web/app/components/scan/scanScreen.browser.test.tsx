@@ -619,6 +619,15 @@ describe("the cue to turn it on", () => {
     expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
   });
 
+  test("Android, with no light of ours, shows no button for it", async () => {
+    await open("android", NEEDS);
+    await button("Start scanning").click();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect([capture.light, button("Light").elements().length]).toEqual([false, 0]);
+  });
+
   test("a light that doesn't come on leaves the scan as it is, with no hint", async () => {
     capture.lights = false;
     await open("ios", NEEDS);

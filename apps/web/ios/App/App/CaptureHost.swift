@@ -83,20 +83,18 @@ class CaptureHostController: UIViewController {
     /// changes cameras twice, each with its own view of the thing, dark as it starts (the user, 2026-12-27: "it
     /// jumps around and is confusing"). iOS hands over the scanner's picture only as a view, which can't be looked
     /// into; where it is empty or none comes, the dark behind it covers the changes all the same. In memory only.
-    /// It always goes by itself (`PictureHold`). Whether iOS handed a picture over.
-    @discardableResult func holdFrame() -> Bool {
+    /// It always goes by itself (`PictureHold`).
+    func holdFrame() {
         dropFrame()
-        guard let scanner else { return false }
+        guard let scanner else { return }
         let held = UIView(frame: scanner.view.frame)
         held.backgroundColor = .black
         held.clipsToBounds = true
         held.isUserInteractionEnabled = false
-        let picture = scanner.view.snapshotView(afterScreenUpdates: false)
-        if let picture { held.addSubview(picture) }
+        if let picture = scanner.view.snapshotView(afterScreenUpdates: false) { held.addSubview(picture) }
         view.insertSubview(held, belowSubview: web.view)
         frame = held
         hold.begin()
-        return picture != nil
     }
 
     /// The scanner is back: the held picture fades once a live one moves under it, and `ready` says so too.
@@ -114,7 +112,6 @@ class CaptureHostController: UIViewController {
         lift: { [weak self] slowly in
             guard let held = self?.frame else { return }
             self?.frame = nil
-            TrySteps.say("held picture gone \(slowly ? "slowly" : "at once")")
             guard slowly else { return held.removeFromSuperview() }
             UIView.animate(withDuration: 0.2) { held.alpha = 0 } completion: { _ in held.removeFromSuperview() }
         }

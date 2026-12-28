@@ -25,7 +25,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "step", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise)
     ]
 
@@ -62,16 +61,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// TRY ONLY, dropped before this lands: the page's own steps, by name.
-    @objc func step(_ call: CAPPluginCall) {
-        let name = call.getString("name") ?? "?"
-        Task { @MainActor in
-            TrySteps.say("page \(name)")
-            call.resolve()
-        }
-    }
-
-    // MARK: The light (TRY ONLY)
+    // MARK: The light
 
     /// The camera whose light is on. Every way the scanner loses its camera puts it out (`dim`).
     @MainActor private var lit: AVCaptureDevice?
@@ -86,36 +76,28 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let on = call.getBool("on") == true
         Task { @MainActor in
             guard on else {
-                self.lightOut("tapped")
+                self.lightOut()
                 return call.resolve(["on": false])
             }
             guard let scanner = self.scanner, scanner.isScanning, !self.shooting else {
-                TrySteps.say("light refused: no scan runs")
                 return call.resolve(["on": false])
             }
             self.wantsLight = true
-            let went = await self.shine(scanner)
-            call.resolve(["on": went])
-            guard went else { return }
-            try? await Task.sleep(for: .seconds(2))
-            TrySteps.say("light 2 s on: \(self.eye()) runs=\(self.scanner?.isScanning ?? false)")
+            call.resolve(["on": await self.shine(scanner)])
         }
     }
 
     /// The light of the camera this scanner has, on. False when it has none, or it was put out meanwhile.
     @MainActor private func shine(_ scanner: DataScannerViewController) async -> Bool {
-        let (camera, by) = Self.camera(of: scanner)
-        guard let camera, camera.hasTorch, camera.isTorchAvailable else {
-            TrySteps.say("light refused: none by=\(by)")
-            lightOut("refused")
+        guard let camera = Self.camera(of: scanner), camera.hasTorch, camera.isTorchAvailable else {
+            lightOut()
             return false
         }
         // Before it is waited for: a stop that comes meanwhile puts it out after it.
         lit = camera
         let went = await Self.within(.seconds(2), else: false) { await Self.torch(camera, on: true) }
-        TrySteps.say("light on ok=\(went) by=\(by) runs=\(scanner.isScanning)")
         guard lit === camera else { return false }
-        if !went { lightOut("failed") }
+        if !went { lightOut() }
         return went
     }
 
@@ -129,44 +111,28 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             try? await Task.sleep(for: .milliseconds(400))
             for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
             guard wantsLight, lit == nil, !shooting, self.scanner === scanner else { return }
-            TrySteps.say("light by itself: heard=\(said != heard) runs=\(scanner.isScanning)")
-            guard scanner.isScanning else { return lightOut("no scan runs") }
+            guard scanner.isScanning else { return lightOut() }
             guard await shine(scanner) else { return }
             notifyListeners("light", data: ["on": true])
             try? await Task.sleep(for: .seconds(1))
             guard let camera = lit, !camera.isTorchActive, self.scanner === scanner else { return }
-            TrySteps.say("light dropped: once more")
             _ = await shine(scanner)
         }
     }
 
     /// The light out while the scan is without a camera; the person still wants it.
-    @MainActor private func dim(_ why: String) {
+    @MainActor private func dim() {
         guard let camera = lit else { return }
         lit = nil
-        TrySteps.say("light off \(why)")
         Task { _ = await Self.torch(camera, on: false) }
     }
 
     /// The light out for good: tapped off, not to be had, or the scan is over.
-    @MainActor private func lightOut(_ why: String) {
+    @MainActor private func lightOut() {
         let was = wantsLight || lit != nil
         wantsLight = false
-        dim(why)
+        dim()
         if was { notifyListeners("light", data: ["on": false]) }
-    }
-
-    /// TRY ONLY: how the camera sees. How many things the scanner last had in view: some, and silent, is a picture
-    /// that stands still; none is an empty view, or a dark one. Whether its session runs. For the dark: its
-    /// sensitivity beside its most, how long it looks, how far short of enough light it falls (in stops), and
-    /// whether the light burns. Never a word.
-    @MainActor private func eye() -> String {
-        guard let camera = lit ?? scanner.flatMap({ Self.camera(of: $0).0 }) else { return "eye=none" }
-        let session = scanner.flatMap { Self.session(in: $0.view.layer) }
-        let runs = session.map { $0.isInterrupted ? "interrupted" : $0.isRunning ? "yes" : "no" } ?? "?"
-        return "things=\(current.count) session=\(runs) " + String(
-            format: "iso=%.0f/%.0f exp=%.0fms short=%.1f lit=%@", camera.iso, camera.activeFormat.maxISO,
-            camera.exposureDuration.seconds * 1000, camera.exposureTargetOffset, camera.isTorchActive ? "yes" : "no")
     }
 
     /// Off the main thread, in turn: the camera may keep whoever asks waiting.
@@ -191,33 +157,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         return nil
     }
 
-    /// TRY ONLY: a camera session's own word of an error or an interruption, by its number, for the log.
-    @MainActor private lazy var hearsSessions: Void = {
-        let center = NotificationCenter.default
-        center.addObserver(forName: .AVCaptureSessionRuntimeError, object: nil, queue: .main) { note in
-            let code = (note.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.code ?? 0
-            MainActor.assumeIsolated { TrySteps.say("session error \(code)") }
-        }
-        center.addObserver(forName: .AVCaptureSessionWasInterrupted, object: nil, queue: .main) { note in
-            let why = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? 0
-            MainActor.assumeIsolated { TrySteps.say("session interrupted \(why)") }
-        }
-        center.addObserver(forName: .AVCaptureSessionInterruptionEnded, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { TrySteps.say("session interruption over") }
-        }
-    }()
-
     /// The camera the scanner itself has. Any other camera's light stops the scanner's picture, developers say
     /// (developer.apple.com/forums/thread/717017), so it is asked of the scanner's own session where that is found.
-    @MainActor private static func camera(of scanner: DataScannerViewController) -> (AVCaptureDevice?, String) {
+    @MainActor private static func camera(of scanner: DataScannerViewController) -> AVCaptureDevice? {
         let inputs = session(in: scanner.view.layer)?.inputs ?? []
         if let own = inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first(where: { $0.hasTorch }) {
-            return (own, "session")
+            return own
         }
         if #available(iOS 17, *), let preferred = AVCaptureDevice.userPreferredCamera, preferred.position == .back {
-            return (preferred, "preferred")
+            return preferred
         }
-        return (AVCaptureDevice.default(for: .video), "default")
+        return AVCaptureDevice.default(for: .video)
     }
 
     // MARK: The live scanner
@@ -231,15 +181,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let light = call.getBool("light") == true
         Task { @MainActor in
             let fail: @MainActor (String) -> Void = { why in
-                TrySteps.say("start failed \(why)")
                 call.resolve(["failed": why])
             }
             self.turn += 1
             let mine = self.turn
             self.holding = false
-            _ = self.hearsSessions
-            TrySteps.say("start")
-            self.lightOut("start")
+            self.lightOut()
             self.forget()
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return fail("unsupported")
@@ -275,7 +222,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     return fail(Self.kind(of: error))
                 }
             }
-            TrySteps.say("started runs=\(scanner.isScanning)")
             self.mind(for: Self.firstSilence)
             self.watch(scanner)
             self.wantsLight = light
@@ -336,11 +282,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The scan said to stop: nothing more is sent. The scanner itself runs on, so going on is no new start of the
-    /// camera, with its seconds of silence and its light out; the page dims the picture. Not proven on a phone.
+    /// camera, with its seconds of silence and its light out; the page dims the picture.
     @objc func hold(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.holding = true
-            TrySteps.say("hold")
             self.gate.drop()
             call.resolve()
         }
@@ -350,7 +295,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func resume(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.holding = false
-            TrySteps.say("resume runs=\(self.scanner?.isScanning ?? false) \(self.eye())")
             // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
             guard self.way != nil else { return call.resolve() }
             // A scanner already gone can't start: that is told as a failure too, not left unsaid.
@@ -367,7 +311,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // It stopped by itself: it starts as a scan does. One that won't start again reads nothing: the page is
             // told, as Android's is, and never waits on a picture that stands still (B-3672).
             self.forget()
-            self.dim("the scanner had stopped")
+            self.dim()
             do {
                 try scanner.startScanning()
                 self.mind(for: Self.silence)
@@ -390,20 +334,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         scanner.stopScanning()
         guard let session else { return }
         let kept = Kept(session: session)
-        let went = await Self.within(.seconds(1), else: nil as Bool?) { await kept.stop() }
-        TrySteps.say("let go by hand=\(went.map { $0 ? "yes" : "no" } ?? "stuck")")
+        _ = await Self.within(.seconds(1), else: false) { await kept.stop(); return true }
     }
 
     /// A scanner's session, stopped off the main thread: it may keep whoever asks waiting.
     private struct Kept: @unchecked Sendable {
         let session: AVCaptureSession
-        /// Whether it still ran, and had to be stopped.
-        func stop() async -> Bool {
+        func stop() async {
             await withCheckedContinuation { said in
                 TextCapture.lightQueue.async {
-                    let ran = session.isRunning
-                    if ran { session.stopRunning() }
-                    said.resume(returning: ran)
+                    if session.isRunning { session.stopRunning() }
+                    said.resume()
                 }
             }
         }
@@ -422,7 +363,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         in host: CaptureHostController, _ way: (quality: DataScannerViewController.QualityLevel, languages: [String])
     ) async {
         let mine = turn
-        dim("a fresh scanner")
+        dim()
         let last = host.scanner
         await letGo(last)
         // A photo asked for meanwhile puts up a fresh scanner of its own.
@@ -431,7 +372,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         forget()
         let scanner = newScanner(way.quality, way.languages)
         host.show(scanner)
-        defer { TrySteps.say("fresh runs=\(scanner.isScanning)") }
         if (try? scanner.startScanning()) == nil {
             // A view only just added may not be ready: once more, a moment later, as at the start.
             try? await Task.sleep(for: .milliseconds(300))
@@ -460,13 +400,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var quietSince = ContinuousClock.now
     @MainActor private var quietFor = TextCapture.firstSilence
     @MainActor private var mayFresh = true
-    @MainActor private var quietSaid = false
 
     @MainActor private func mind(for silence: Duration, mayFresh: Bool = true) {
         quietSince = .now
         quietFor = silence
         self.mayFresh = mayFresh
-        quietSaid = false
     }
 
     @MainActor private func watch(_ scanner: DataScannerViewController) {
@@ -489,7 +427,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 deadSince = isDead(scanner) ? (deadSince ?? .now) : nil
                 if let since = deadSince,
                     ContinuousClock.now - since >= (mayFresh ? Self.stillSilence : Self.firstSilence) {
-                    TrySteps.say("dead: \(mayFresh ? "a fresh one" : "the page is told") \(eye())")
                     if mayFresh, let host, host.scanner === scanner, let way {
                         return await runFresh(in: host, way)
                     }
@@ -497,12 +434,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     return ended("failed")
                 }
                 let quiet = ContinuousClock.now - quietSince
-                if quiet >= Self.silence, !quietSaid {
-                    quietSaid = true
-                    TrySteps.say("quiet 3 s \(eye())")
-                }
                 guard mayFresh, quiet >= quietFor, let host, host.scanner === scanner, let way else { continue }
-                TrySteps.say("silent: a fresh one things=\(current.count)")
                 return await runFresh(in: host, way)
             }
         }
@@ -511,8 +443,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.turn += 1
-            TrySteps.say("stop")
-            self.lightOut("stop")
+            self.lightOut()
             self.way = nil
             self.forget()
             self.host?.removeScanner()
@@ -545,13 +476,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 let gone = (clock.now - began).components
                 return Int(gone.seconds) * 1000 + Int(gone.attoseconds / 1_000_000_000_000_000)
             }
-            TrySteps.say("still asked own=\(ownFirst)")
             guard let host = self.host, host.scanner != nil, let way = self.way else {
-                TrySteps.say("still refused: no scan")
                 return call.resolve(["failed": "none"])
             }
             guard !self.shooting else {
-                TrySteps.say("still refused: one is on its way")
                 return call.resolve(["failed": "failed"])
             }
             self.shooting = true
@@ -562,7 +490,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let before = StillTaker.look()
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
-            TrySteps.say("still came=\(quick != nil) runs=\(self.scanner?.isScanning ?? false)")
             if let quick, let jpeg = quick.jpegData(compressionQuality: 0.9) {
                 return call.resolve([
                     "data": jpeg.base64EncodedString(),
@@ -577,13 +504,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return call.resolve(["failed": "failed", "times": times, "before": before])
             }
             // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
-            let held = host.holdFrame()
-            TrySteps.say("picture held: \(held ? "the scanner's" : "none came, dark")")
+            host.holdFrame()
             // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
             // otherwise end the scan under the photo).
             self.gate.drop()
             await self.letGo(host.scanner)
-            self.dim("our own camera")
+            self.dim()
             // The app may lie on its side: the photo and the picture shown stand as the screen does.
             let angle: CGFloat
             switch host.view.window?.windowScene?.interfaceOrientation {
@@ -599,7 +525,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // Every wait on the camera has its limit here, outside the camera's own queue: a camera that
             // blocks there can't hold this call.
             let ready = await Self.within(.seconds(3), else: false) { await taker.start() }
-            TrySteps.say("own camera ready=\(ready)")
             times["started"] = passed()
             var data: Data?
             var camera: [String: Any] = [:]
@@ -646,7 +571,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return !self.wantsLight || self.lit?.isTorchActive == true
             }
             times["back"] = passed()
-            TrySteps.say("own camera photo=\(data != nil) back runs=\(self.scanner?.isScanning ?? false)")
             guard let data, let photo = UIImage(data: data), let jpeg = photo.jpegData(compressionQuality: 0.9)
             else {
                 return call.resolve([
@@ -676,7 +600,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         return await withCheckedContinuation { (said: CheckedContinuation<UIImage?, Never>) in
             Task { @MainActor in
                 let photo = try? await scanner.capturePhoto()
-                TrySteps.say("capture answered photo=\(photo != nil)")
                 if once.first() { said.resume(returning: photo) }
             }
             Task { @MainActor in
@@ -727,8 +650,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// The scan ended by itself: the app left, or the camera went away.
     @MainActor private func ended(_ why: String) {
         turn += 1
-        TrySteps.say("ended \(why)")
-        lightOut("ended")
+        lightOut()
         forget()
         notifyListeners("ended", data: ["why": why])
     }
@@ -744,7 +666,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         current = items
         said += 1
         mind(for: items.isEmpty ? Self.firstSilence : Self.stillSilence, mayFresh: mayFresh || !items.isEmpty)
-        TrySteps.sees(items.count)
         if !holding { gate.changed() }
     }
 
@@ -1141,41 +1062,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// TRY ONLY, dropped before this lands: what the scanner did and when, for a jam nobody can see from outside. Names
-/// of steps, times and counts, never a word that was read; only in "Caretook try", in its own Documents.
-@MainActor enum TrySteps {
-    private static let file: FileHandle? = {
-        guard Bundle.main.bundleIdentifier?.hasSuffix(".scantry") == true,
-            let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        else { return nil }
-        let path = folder.appendingPathComponent("scan-steps.log")
-        // Three sittings' worth: each start of the app begins one, for a jam is often left by closing the app.
-        let older = [2, 1].map { folder.appendingPathComponent("scan-steps-\($0).log") }
-        try? FileManager.default.removeItem(at: older[0])
-        try? FileManager.default.moveItem(at: older[1], to: older[0])
-        try? FileManager.default.moveItem(at: path, to: older[1])
-        try? Data().write(to: path)
-        return try? FileHandle(forWritingTo: path)
-    }()
-    private static let clock = ContinuousClock()
-    private static let began = clock.now
-    private static var seen = began
-
-    static func say(_ step: String) {
-        guard let file else { return }
-        let gone = (clock.now - began).components
-        let line = String(format: "%8.2f ", Double(gone.seconds) + Double(gone.attoseconds) / 1e18) + step + "\n"
-        try? file.write(contentsOf: Data(line.utf8))
-    }
-
-    /// That the scanner still says something, at most once a second.
-    static func sees(_ count: Int) {
-        guard file != nil, clock.now - seen >= .seconds(1) else { return }
-        seen = clock.now
-        say("sees \(count)")
-    }
-}
-
 extension TextCapture: DataScannerViewControllerDelegate {
     func dataScanner(_ scanner: DataScannerViewController, didAdd _: [RecognizedItem], allItems: [RecognizedItem]) {
         changed(allItems)
@@ -1355,7 +1241,7 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
     }
 
     /// The same of the phone's back camera while another has it (the text scanner): it tells the truth only if
-    /// the scanner uses that same camera, which is not known; the try's log is read with that in mind.
+    /// the scanner uses that same camera, which is not known.
     static func look() -> [String: Any] {
         backCamera().map(state(of:)) ?? [:]
     }

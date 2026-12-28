@@ -1,5 +1,5 @@
 /**
- * TRY ONLY: the phone's light is on as the scanner opens (the user, 2026-12-27: "I think we should turn it on and
+ * The phone's light is on as the scanner opens (the user, 2026-12-27: "I think we should turn it on and
  * suggest turning it off for glossy displays or labels"), until the person turns it on or off: then their choice
  * is kept on this device, the next openings too ("keep the user setting if the user changes it"). The camera for
  * devices alone (`DisplayCamera`) asks for none.

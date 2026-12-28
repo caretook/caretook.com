@@ -12,7 +12,8 @@ import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings, scanStep, takeStill } from "~/lib/native/textCapture";
+import { nativePlatform } from "~/lib/native/platform";
+import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ScanHold, ScanWay } from "~/lib/scan/scanRow";
@@ -218,9 +219,10 @@ function Screen<Kind extends string>({
   const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
+  const lit = nativePlatform() === "ios";
   const scan = useScan({
     readers,
-    light: () => lightChoice() ?? LIGHT_AT_OPEN,
+    light: () => lit && (lightChoice() ?? LIGHT_AT_OPEN),
     ready: !noticeDue && !pasting,
     takesWords,
     canCapture,
@@ -300,10 +302,8 @@ function Screen<Kind extends string>({
   }, [running]);
   if (shooting && !running) setShooting(false);
   const shoot = async () => {
-    void scanStep("photo pressed");
     if (inShoot.current) return;
     if (!running || noStill.current) {
-      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     setShooting(true);
@@ -326,7 +326,6 @@ function Screen<Kind extends string>({
     // and at the next taps, where the tap itself opens it.
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
-      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     take(still.picture, { live: true, taken: true });
@@ -763,7 +762,8 @@ function Screen<Kind extends string>({
             {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
                 can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
-            {running && <ScanLight />}
+            {/* Android's camera has no light of ours yet: no button that does nothing. */}
+            {running && lit && <ScanLight />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

@@ -86,33 +86,12 @@ type TextCapturePlugin = {
   }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
-  step(options: { name: ScanStep }): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
   addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
 };
-
-/** TRY ONLY, dropped before this lands: the scan's own steps, for the try's log. A name from here, never what was read. */
-export type ScanStep =
-  | "photo pressed"
-  | "phone's camera asked"
-  | "decided"
-  | "handed over"
-  | "waits: the last one"
-  | "opened"
-  | "next one"
-  | "start over"
-  | "keep scanning";
-export async function scanStep(name: ScanStep): Promise<void> {
-  if (!isNativeApp()) return;
-  try {
-    await (await loadCapture()).TextCapture.step({ name });
-  } catch {
-    // An app with no such call.
-  }
-}
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
 let plugin: Promise<{ TextCapture: TextCapturePlugin }> | undefined;
@@ -121,7 +100,7 @@ const loadCapture = () =>
     TextCapture: registerPlugin<TextCapturePlugin>("TextCapture"),
   })));
 
-/** TRY ONLY: the phone's own light beside the running scan, on or off. Answers whether it is on. */
+/** The phone's own light beside the running scan, on or off. Answers whether it is on. */
 export async function setLight(on: boolean): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
@@ -132,7 +111,8 @@ export async function setLight(on: boolean): Promise<boolean> {
     return false;
   }
 }
-/** TRY ONLY: told when the light goes on by itself (`startCapture`'s `light`), or out. Gives back its end. */
+
+/** Told when the light goes on by itself (`startCapture`'s `light`), or out. Gives back its end. */
 export function watchLight(told: (on: boolean) => void): () => void {
   let over = false;
   let handle: Handle | undefined;

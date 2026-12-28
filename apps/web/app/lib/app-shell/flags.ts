@@ -152,8 +152,6 @@ export function isFlagOn(name: FlagName): boolean {
 }
 
 function isOn<R extends Record<string, FlagSpec>>(registry: R, name: keyof R & string): boolean {
-  // This try only: staging's database ends before migrations 0132 and 0133, so a paper can't be saved there.
-  if (name === "paperwork") return false;
   const appEnv: string | undefined = import.meta.env.APP_ENV;
   return flagOn(registry, name, appEnv, flagsTestable(appEnv) ? readOverrides() : {});
 }
