@@ -179,6 +179,20 @@ describe("a bottle's turn", () => {
     });
   });
 
+  it("offers a pharmacy's label on a package its contacts, whichever side was seen first", () => {
+    const facts = { reading: { ...look(NAME).reading, absent: ["rxNumber" as const] } };
+    const label = look({ ...NAME, rxNumber: "9988776", pharmacyName: "Maple Example Pharmacy" });
+    for (const sides of [
+      [facts, label],
+      [label, facts],
+    ]) {
+      const turn = scan();
+      turn.see(...sides);
+      expect(turn.read().reading.values.pharmacyName).toBe("Maple Example Pharmacy");
+      expect(turn.read().reading.absent).toBeUndefined();
+    }
+  });
+
   it("takes spellings of one shop a letter apart for one, as most looks spell it, and keeps its row", () => {
     const turn = scan();
     turn.see(

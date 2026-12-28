@@ -77,6 +77,15 @@ const MOST_VIEWS = 6;
 /** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
 const KEPT_AFTER = 2;
 
+/** One view read by itself, its rows as a live reading takes them: level, and those the edge cut marked as cut. */
+export const viewAlone = <Key extends string>(
+  target: LiveTarget<Key> & { knowsWord?: KnowsWord },
+  { lines, barcodes }: ScanText,
+): Reading<Key> => {
+  const placed = level(lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  return target.read({ lines: cutEnds(placed, target.knowsWord), barcodes });
+};
+
 /**
  * A new scan. `knowsWord`: the target's, to tell where rows start from where the edge of view cut them.
  * `fillFirst`: what is read fills at once and stays (`FILL_FIRST`); `false` is the careful way, a field ticked

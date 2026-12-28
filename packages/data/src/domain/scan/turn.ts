@@ -312,6 +312,10 @@ export function turnStep<Key extends string>(
     package: was.package || (!was.past && !!look?.reading.absent?.length),
     ...(look && { counts: counted(spec, was, look) }),
   };
+  // A pharmacy's label on a package, whichever side was seen first: a sign of it read with no mark says so.
+  const signed = whole(spec, state).counts;
+  if (state.package && spec.signs.some((key) => signed[key]?.some((value) => value.clean)))
+    state.package = false;
   const sums = { ...whole(spec, state) };
   for (const key of spec.vital)
     if (sums.first[key] === undefined && isSure(spec, sums, key)) {

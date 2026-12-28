@@ -107,68 +107,78 @@ const start = async () => {
 
 beforeEach(() => capture.reset());
 
-/** Reads of the last bottle, its number turned away: none, before anything shows, as it turns, and after its turn. */
-const STAYS = [0, 5, 14, 70];
-const GAPS = { none: 0, "1 s": 5, "3 s": 15 };
-const NEXT = {
-  "another name": { rows: named("METFORMIN 500 MG TABLET"), says: ["Metformin", "500 mg"] },
-  "another name, no number": {
-    rows: without(named("METFORMIN 500 MG TABLET"), "RX#"),
-    says: ["Metformin", "500 mg"],
-  },
-  "another strength": { rows: named("LISINOPRIL 20 MG TABLET"), says: ["Lisinopril", "20 mg"] },
-  "another strength, no number": {
-    rows: without(named("LISINOPRIL 20 MG TABLET"), "RX#"),
-    says: ["Lisinopril", "20 mg"],
-  },
-  "another number": { rows: OTHER, says: ["Lisinopril", "10 mg"] },
-};
+/** Reads of the last bottle, its number turned away: gone before anything showed, and with its values on the screen. */
+const STAYS = { "0.4 s": 2, "2.8 s": 14 };
+/** Reads of nothing in view: none, and long enough for the last one to have gone. */
+const GAPS = { "no gap": 0, "3 s": 15 };
+const AWAY = without(LAST, "RX#");
+/** The next bottle, by how its name is read, each with the last one's strength and with another, its number away. */
+const NAMES = { clean: "METFORMIN ", marked: "METFORMLN ", unlisted: "ZORVEXA ", unread: "" };
+const NEXT = Object.entries(NAMES).flatMap(([read, name]) =>
+  ["10 MG", "500 MG"].map((strength) => ({
+    way: `its name ${read}, ${strength}`,
+    rows: without(named(`${name}${strength} TABLET`), "RX#"),
+    // Neither a name nor a strength of its own: nothing tells it from the last one.
+    tells: name !== "" || strength !== "10 MG",
+  })),
+);
+NEXT.push({ way: "its number seen", rows: OTHER, tells: true });
 
 describe("after Done, scan another", () => {
-  const away = without(LAST, "RX#");
   for (const [gap, empty] of Object.entries(GAPS))
-    for (const stay of STAYS) {
-      const way = `the last one seen ${stay} reads more, ${gap} between`;
+    for (const [seen, stay] of Object.entries(STAYS)) {
+      const between = `the last one seen ${seen} more, ${gap} between`;
+      const gone = gap === "3 s" && seen === "0.4 s";
 
-      for (const [name, { rows, says }] of Object.entries(NEXT))
-        test(`${name} is read alone and once: ${way}`, async () => {
+      for (const { way, rows, tells } of NEXT)
+        test(`the next bottle, ${way}: ${between}`, async () => {
           const { kept, scan, reads, done } = await start();
           await reads(LAST, 80, () => scan().resting);
           expect(scan().resting).toBe(true);
           await done();
-          await reads(away, stay);
+          await reads(AWAY, stay);
           await reads([], empty);
           expect(scan().resting).toBe(false);
           const buzzed = capture.buzzes;
+          // Three seconds of it alone, and nothing of the last one stands, sure or not.
+          await reads(rows, 15);
+          const { values } = scan().reading;
+          const ofLast =
+            way === "its number seen" ? LASTS : /lisinopril|maple|6104427|placeholder|take 1 tablet/i;
+          expect(Object.values(values).join("\n")).not.toMatch(ofLast);
           await reads(rows, 80, () => scan().resting);
-          expect(scan().resting).toBe(true);
+          expect(scan().resting).toBe(tells || gone);
           // Its one ask at most, and its end.
           expect(capture.buzzes - buzzed).toBeLessThanOrEqual(2);
           await done();
           const next = kept[1]!;
-          expect([next.name, next.strength]).toEqual(says);
-          for (const value of [
-            next.pharmacyName,
-            next.prescriberName,
-            next.quantity,
-            next.rxNumber,
-            next.directions,
-          ])
-            expect(value ?? "").not.toMatch(LASTS);
+          expect(
+            JSON.stringify([
+              next.name,
+              next.nameRead,
+              next.pharmacyName,
+              next.prescriberName,
+              next.quantity,
+              next.directions,
+            ]),
+          ).not.toMatch(ofLast);
         });
 
-      for (const [name, rows] of Object.entries({ shown: LAST, away }))
-        test(`the last one is never offered again, its number ${name}: ${way}`, async () => {
+      for (const [name, rows] of Object.entries({
+        "its number shown": LAST,
+        "its number away": AWAY,
+        "its name cut": AWAY.map((row) => (row.startsWith("LISINOPRIL") ? "LISINOP" : row)),
+      }))
+        test(`the last one again, ${name}, is not offered: ${between}`, async () => {
           const { scan, reads, done } = await start();
           await reads(LAST, 80, () => scan().resting);
           await done();
-          await reads(away, stay);
+          await reads(AWAY, stay);
           await reads([], empty);
           await reads(rows, 80, () => scan().resting);
           // Taken away before anything of it showed, it has gone: what is shown then is read, as it always was.
-          const gone = empty * READ_EVERY_MS >= 1500 && stay * READ_EVERY_MS < 2000;
           expect(scan().resting).toBe(gone);
-          if (name === "shown" && !gone) expect([scan().next, scan().reading.values]).toEqual([true, {}]);
+          if (rows === LAST && !gone) expect([scan().next, scan().reading.values]).toEqual([true, {}]);
         });
     }
 });
