@@ -1,7 +1,7 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { ComboBoxOption } from "./index";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../test/render";
@@ -349,3 +349,39 @@ test.each([
     expect(sent).not.toHaveBeenCalled();
   },
 );
+
+/** The field in a native modal dialog as wide and tall as the screen, which makes all outside it inert. */
+function InDialog({ children }: { children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Check"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none p-4"
+    >
+      {/* The dialog opens with the focus here, not in the field. */}
+      <Button>Close</Button>
+      {children}
+    </dialog>
+  );
+}
+
+test("in a native modal dialog its list is over the dialog: picked by a tap, and by the keyboard", async () => {
+  const onSelect = vi.fn();
+  await renderInRouter(
+    <InDialog>
+      <Person onSelect={onSelect} />
+    </InDialog>,
+  );
+  const field = page.getByRole("combobox", { name: "Person" });
+  await userEvent.click(field);
+  // Forced: a plain click scrolls to the option first, and a scroll closes the list.
+  await expect.element(page.getByRole("option", { name: "Ivo Marsh" })).toBeVisible();
+  await userEvent.click(page.getByRole("option", { name: "Ivo Marsh" }), { force: true });
+  expect(onSelect).toHaveBeenLastCalledWith("ivo");
+  await userEvent.click(field);
+  await expect.element(page.getByRole("option", { name: "Rosa Delgado" })).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(onSelect).toHaveBeenLastCalledWith("rosa");
+});

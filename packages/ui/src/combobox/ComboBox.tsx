@@ -3,7 +3,7 @@ import type { FieldControl } from "../fieldIds";
 
 import type { ComponentProps, KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
-import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   ComboBox as AriaComboBox,
   ComboBoxStateContext,
@@ -162,7 +162,9 @@ export function ComboBox({
   const words = useKitText();
   const open = useRef(false);
   const input = useRef<TextField>(null);
+  // Known before the field can be focused: a list that is open can't move to another container.
   const [dialog, setDialog] = useState<Element>();
+  useLayoutEffect(() => setDialog(input.current?.closest("dialog") ?? undefined), []);
   // Focused by the combo box itself (as it appears, or on `reopenOn`): it opens the list,
   // once the focus's own scroll is past (`OpenAfterScroll`), so focus alone doesn't meanwhile.
   const [placing, setPlacing] = useState(focusOnMount ? { opens: opensOn === "focus" } : null);
@@ -197,7 +199,6 @@ export function ComboBox({
     placeholder,
     ref: input,
     autoComplete: "off",
-    onFocus: () => setDialog(input.current?.closest("dialog") ?? undefined),
     onBlur: () => {
       setQuiet(false);
       onClose?.("blur");
@@ -270,6 +271,7 @@ export function ComboBox({
       <CloseWhen quiet={quiet} />
       <AriaPopover
         // In a native modal dialog all outside it is under it and inert: the list opens inside, as a `Menu` does.
+        // One smaller than the screen that scrolls would cut it: give such a dialog room.
         UNSTABLE_portalContainer={dialog}
         placement="bottom start"
         // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
