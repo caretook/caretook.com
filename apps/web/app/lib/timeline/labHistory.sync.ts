@@ -2,6 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
+import type { OwnLabTest } from "./labTestPicks";
 import type { LocalQuery } from "./timeline.sync";
 
 import { labResultZSchema, labTestKey } from "@caretook/data/schema";
@@ -58,6 +59,14 @@ export const labHistoryOf = (rows: readonly LabHistoryRow[], test: string): Date
   const key = labTestKey(test);
   return datedLabResults(rows).filter(({ result }) => labTestKey(result.name) === key);
 };
+
+const NO_ROWS: LabHistoryRow[] = [];
+/** The tests of the group's results, newest first, live: what a lab's name is suggested from (`labTestPicks`). */
+export function useOwnLabTests(groupId: string): OwnLabTest[] {
+  const query = labHistoryQuery(groupId);
+  const rows = useLiveQuery<LabHistoryRow>(query.sql, query.params, NO_ROWS);
+  return useMemo(() => datedLabResults(rows).map(({ result }) => result), [rows]);
+}
 
 /** A loader's first read, so the page renders complete before the live query takes over. */
 export const loadLabHistoryRows = (db: SyncDb, groupId: string) =>

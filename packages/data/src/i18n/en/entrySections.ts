@@ -138,6 +138,7 @@ export const entrySections = defineNamespace("entrySections", {
     flag: "Flag",
     noFlag: "None",
     newTest: "New test",
+    noSuggestions: "No suggestions: keep typing to use your own words",
     remove: "Remove",
     addTest: "Add a test",
     addAnother: "Add another test",

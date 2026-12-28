@@ -134,6 +134,7 @@ export default {
       flag: "Marca",
       noFlag: "Ninguna",
       newTest: "Prueba nueva",
+      noSuggestions: "Sin sugerencias: sigue escribiendo para usar tus propias palabras",
       remove: "Quitar",
       addTest: "Agregar una prueba",
       addAnother: "Agregar otra prueba",

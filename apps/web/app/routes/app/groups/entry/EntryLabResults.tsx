@@ -114,6 +114,7 @@ export function EntryLabResults({
       {editing && (
         <Suspense fallback={null}>
           <LabResultsSheet
+            groupId={groupId}
             results={results}
             onSave={live.commitResults}
             saveError={live.saveError}
