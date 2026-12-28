@@ -931,6 +931,36 @@ describe("a whole page", () => {
     await expect.poll(() => capture.photosOwn).toEqual([true]);
   });
 
+  // A label never stops being one by itself: a cuff held up after it, its words lost to glare, still gets that still.
+  test("digits alone ask for it after the person said it is a label", async () => {
+    capture.photo = await still();
+    let ahead = 0;
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + ahead);
+    onTestFinished(() => clock.mockRestore());
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "Some other words standing here" }] });
+    const label = () => document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="label"]');
+    await expect.poll(() => ((ahead += 1000), label())).not.toBeNull();
+    label()!.click();
+    await expect.poll(named).toBe("label");
+    capture.show({ lines: [{ text: "128" }, { text: "82" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([true]);
+  });
+
+  test("digits alone ask for it where only a label can be scanned too", async () => {
+    capture.photo = await still();
+    await open("ios");
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "128" }, { text: "82" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([true]);
+  });
+
   test("after a photo that failed the scan goes on: what comes into view is read (B-4487)", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     onTestFinished(() => warned.mockRestore());

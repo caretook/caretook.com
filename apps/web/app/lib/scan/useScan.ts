@@ -745,10 +745,15 @@ export function useScan<Kind extends string>({
     seesDevice: sorts && kind?.is === "device" && !kind.byHand,
     /**
      * What is in view may be a device's lit screen: it is taken for one, its words say so (also where this phone
-     * reads none), or nothing has placed it yet. Asked at the tap, for the words of that moment.
+     * reads none), next to no words show (glare, digits alone), whatever was in view before, or a scan that tells
+     * kinds apart hasn't placed it yet. Asked at the tap, for the words of that moment.
      */
     maybeDevice: () =>
-      kind?.is === "device" || (sorts && !kind) || (!!view.current && saysDevice(view.current)),
+      kind?.is === "device" ||
+      (sorts && !kind) ||
+      !view.current ||
+      scanWords(view.current).length < FEW_WORDS ||
+      saysDevice(view.current),
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
     /** The person says which it is: the one tap that mends a wrong guess. */
