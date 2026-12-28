@@ -215,6 +215,8 @@ test.each([
     result("Glucose", DAY),
     result("Calcium", DAY),
     ...(two ? [result("Sodium", ENTRY_DAY, true)] : []),
+    // Listed as a past result: it opens unticked, and the person ticks it.
+    { ...result("Potassium", DAY), doubt: "past" as const, byField: undefined },
   ];
   await render(
     <LabReportReview
@@ -230,6 +232,8 @@ test.each([
       onCancel={vi.fn()}
     />,
   );
+  await press("[data-scan-to=others]");
+  await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
   await press(`[data-scan-answer='${DAY}']`);
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press("[data-scan-answer=other]");

@@ -140,6 +140,7 @@ export default {
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",
       privacy: "No se envía ni se guarda nada hasta que guardes.",
       picturePdf: "Este PDF es una imagen. Mejor pega el texto.",
+      notPdf: "Ese archivo no es un PDF. Elige un PDF o pega el texto.",
       tooLong: "Es demasiado largo para leerlo de una vez. Pégalo por partes.",
       noReader: "No se pudo abrir el PDF ahora. Revisa tu conexión e inténtalo de nuevo, o pega el texto.",
       hint: "Revisa que hayas copiado todo.",
@@ -553,6 +554,7 @@ export default {
       denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
       restricted: "Este teléfono no permite usar la cámara.",
       stopped: "La cámara se detuvo. Tomar foto abre la cámara de tu teléfono.",
+      stoppedKept: "La cámara se detuvo.",
       // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
       check: "Revisar",
       open: "Revisar las fotos tomadas",
