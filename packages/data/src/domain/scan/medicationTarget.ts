@@ -12,6 +12,7 @@ import type { Reading, ScanField, ScanTarget } from "./target";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
+import { panelParts } from "./factsPanel";
 import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
@@ -288,6 +289,7 @@ export function medicationTarget({
             else values[key] = value;
             if (found) from[key] = [...found.from];
           }
+          const parts = panelParts(text.lines, { matchName, nearName });
           const products = text.barcodes.flatMap((code) => lookUpBarcode(code) ?? []);
           const coded = (["name", "strength", "form"] as const).filter((key) =>
             products.some((product) => product.name === values.name && product[key] === values[key]),
@@ -297,6 +299,7 @@ export function medicationTarget({
             from,
             ...(coded.length && { coded }),
             ...(text.lines.some((line) => FACTS_PANEL.test(line.text)) && { panel: true as const }),
+            ...(parts.length && { parts }),
           };
         },
       },

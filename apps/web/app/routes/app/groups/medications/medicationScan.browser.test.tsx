@@ -569,6 +569,31 @@ describe("Scan label", () => {
     await turnLabel(8, label("A"));
   });
 
+  test("a box with several active ingredients is saved as one medicine, their names and strengths joined", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const rows = [
+      "EXAMPLE HEAD RELIEF",
+      "Drug Facts",
+      "Active ingredients (in each tablet)",
+      "Aspirin 500 mg",
+      "Caffeine 65 mg",
+      "Uses",
+      "relieves made-up symptoms",
+    ];
+    let at = 0;
+    const box = { lines: rows.map((text) => ({ text })) };
+    await expect.poll(() => (capture.turn(box, at++), scanCue())).toBe("enough");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await found(() => document.querySelector("[data-scan-more]"));
+    expect(value("name")?.textContent).toBe("Aspirin-caffeine");
+    await userEvent.click(inCheck("Add medication"));
+    await expect.poll(async () => (await saved(device, "Aspirin-caffeine")).length).toBe(1);
+    const [row] = await saved(device, "Aspirin-caffeine");
+    expect(row).toMatchObject({ strength: "500 mg-65 mg", type: "otc" });
+  });
+
   test("a label that says no refills are left shows the nought, and saves it", async () => {
     const device = await open();
     const before = await saved(device, "Lisinopril");

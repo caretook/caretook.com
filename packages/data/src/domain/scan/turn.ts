@@ -1,5 +1,6 @@
 import type { Reading } from "./target";
 
+import { type CountedPart, joinedParts } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
@@ -20,6 +21,9 @@ export type TurnSpec<Key extends string = string> = {
   signs: readonly Key[];
 };
 
+/** One row of a facts panel: an ingredient and how much of it. */
+export type TurnPart = { name: string; amount: string; kind: "drug" | "supplement" };
+
 /** One changed view, read by itself. */
 export type TurnLook<Key extends string = string> = {
   reading: Reading<Key>;
@@ -29,6 +33,8 @@ export type TurnLook<Key extends string = string> = {
   coded?: readonly Key[];
   /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
   panel?: true;
+  /** The ingredients that panel shows. */
+  parts?: readonly TurnPart[];
 };
 
 /** One value of a field: in how many looks it was read, and in how many with no doubt. */
@@ -58,6 +64,8 @@ export type TurnState<Key extends string = string> = {
   looks: number;
   same: { said: string; at: number; looks: number } | null;
   panel: boolean;
+  /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
+  parts: Readonly<Record<string, CountedPart>>;
   /**
    * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
    * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
@@ -77,6 +85,7 @@ export const NOT_TURNED: TurnState<never> = {
   looks: 0,
   same: null,
   panel: false,
+  parts: {},
 };
 
 /** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
@@ -147,8 +156,35 @@ const both = (was: TurnValue, now: TurnValue): TurnValue => {
   };
 };
 
+/** A facts panel says itself what is in the box: its words are the one name and strength, over all else read. */
+const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
+  const joined = joinedParts(state.parts);
+  const [name, strength] = spec.vital;
+  if (!joined || !name || !strength) return state;
+  const beside = [idOf(scanTokens(joined.name))];
+  const said = (value: string | null, doubt: boolean): TurnValue[] => {
+    // One look makes nothing sure.
+    const looks = doubt ? 1 : joined.looks;
+    return value === null
+      ? []
+      : [{ words: scanTokens(value), spelled: { [value]: looks }, looks, clean: looks, beside }];
+  };
+  return {
+    ...state,
+    counts: {
+      ...state.counts,
+      [name]: said(joined.name, joined.doubt.name),
+      [strength]: said(joined.strength, joined.doubt.strength),
+    },
+    first: { ...state.first, [name]: undefined, [strength]: undefined },
+  };
+};
+
 /** The state with every turn's looks in its counts. */
-const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
+const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> =>
+  withParts(spec, everyTurn(spec, state));
+
+const everyTurn = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
   const { past } = state;
   if (!past) return state;
   const counts = { ...past.counts };
@@ -265,6 +301,16 @@ function counted<Key extends string>(
   return counts;
 }
 
+/** The ingredients with one look more. */
+const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
+  const parts = { ...was };
+  for (const { name, amount, kind } of seen) {
+    const { looks, amounts }: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
+    parts[name] = { kind, looks: looks + 1, amounts: { ...amounts, [amount]: (amounts[amount] ?? 0) + 1 } };
+  }
+  return parts;
+};
+
 /**
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
  * however long). `words`: how many are in view.
@@ -282,10 +328,13 @@ export function turnStep<Key extends string>(
   const state: TurnState<Key> = {
     ...was,
     panel: was.panel || !!look?.panel,
+    ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
   const sums = { ...whole(spec, state) };
-  for (const key of spec.vital)
+  const joined = joinedParts(state.parts);
+  // A joined name grows with each ingredient: none of its forms is the first.
+  for (const key of joined ? [] : spec.vital)
     if (sums.first[key] === undefined && isSure(spec, sums, key)) {
       const first = { [key]: idOf(ranked(spec, sums, key)[0]!.words) } as Partial<Record<Key, string>>;
       state.first = { ...state.first, ...first };
@@ -299,6 +348,8 @@ export function turnStep<Key extends string>(
   else if (state.same?.said !== said) state.same = { said, at, looks: state.looks };
   const held =
     state.same &&
+    // A panel just come into view says it better in a look more.
+    (joined || !Object.keys(state.parts).length) &&
     at - state.same.at >= TURN_HOLD_MS &&
     state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
     spec.vital.every((key) => isSure(spec, sums, key));
@@ -317,7 +368,12 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
   const stood: Partial<Record<Key, string>> = {};
   for (const key of spec.vital)
     if (isSure(spec, sums, key)) stood[key] = idOf(ranked(spec, sums, key)[0]!.words);
-  return { ...NOT_TURNED, panel: was.panel, past: { counts: sums.counts, first: sums.first, stood } };
+  return {
+    ...NOT_TURNED,
+    panel: was.panel,
+    parts: was.parts,
+    past: { counts: sums.counts, first: sums.first, stood },
+  };
 }
 
 /** What a turn says so far. */
