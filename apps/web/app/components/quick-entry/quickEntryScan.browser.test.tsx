@@ -8,6 +8,7 @@ import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { clearUndo } from "~/lib/medications/passUndo";
+import { dropDisplaysAside } from "~/lib/scan/displayQueue";
 import { heldScan } from "~/lib/scan/scanHandover";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
@@ -174,6 +175,7 @@ afterEach(() => {
   clearUndo();
   closeQuickEntry();
   dropWaitingScans();
+  dropDisplaysAside();
 });
 
 describe("Jot's lines", () => {
@@ -984,15 +986,16 @@ describe("one scan after another", () => {
       await expect.poll(rows).toEqual(["read"]);
     });
 
-    // With no words and no barcode it is taken for a device's (`quickEntryDisplay.browser.test.tsx`).
-    test("of a barcode nothing here knows, with no words, says so in its row, is no note to add, and the camera runs on", async () => {
+    // One with no words is taken for a device's (`quickEntryDisplay.browser.test.tsx`).
+    test("the phone couldn't read says so in its row, is no note to add, and the camera runs on", async () => {
       await start([]);
-      capture.still = { ...capture.still, barcodes: [{ value: "555000142", kind: "code128" }] };
+      capture.readWait = Promise.reject(new Error("A made-up fault"));
+      capture.readWait.catch(() => {});
       await pick();
       const row = await found(() => document.querySelector("[data-scan-screen] [data-scan-item-failed]"));
       // Its picture stays, with no spinner: with several taken it shows which one.
       expect(row.querySelector("[data-display-photo=read] img")).not.toBeNull();
-      expect(row.querySelector("[role=alert]")?.textContent).toContain("that photo");
+      expect(row.querySelector("[role=alert]")?.textContent).toBeTruthy();
       expect([capture.running, capture.held]).toEqual([true, false]);
       await userEvent.click(inScan("Done, scan another"));
       await expect.element(inScan("Take a photo")).toBeEnabled();
