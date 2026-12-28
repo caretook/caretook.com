@@ -99,6 +99,20 @@ export const namesEveryIngredient = ({ name, ingredients }: Named) => {
   return lines.length > 0 && lines.every((line) => foldedWords(line.name).every((word) => words.has(word)));
 };
 
+/**
+ * The lines in the order the name says them, however they were typed: strengths
+ * joined after "Hydrocodone-acetaminophen" are read by position ("5-325 mg").
+ * As they are where one has no name to place it by.
+ */
+const inNameOrder = (name: string, lines: readonly IngredientLine[]) => {
+  if (!lines.every((line) => line.name)) return lines;
+  const words = foldedWords(name);
+  // By its last word in the name: "vitamin D" after "vitamin C".
+  const place = (line: IngredientLine) =>
+    Math.max(...foldedWords(line.name ?? "").map((word) => words.indexOf(word)));
+  return [...lines].sort((a, b) => place(a) - place(b));
+};
+
 /** One line in words: "hydrocodone 5 mg", or whichever half it has. */
 export const ingredientText = ({ name, strength }: IngredientLine) =>
   [name, strength].filter(Boolean).join(" ");
@@ -168,7 +182,10 @@ export const strengthAfterName = (
   if (!hasNamedLines(ingredients)) return { text: strengths.join(", "), listed: false };
   if (namesEveryIngredient({ name, ingredients })) {
     if (!strengths.length) return null;
-    if (strengths.length === lines.length) return { text: joinedStrengths(strengths), listed: false };
+    if (strengths.length === lines.length) {
+      const ordered = inNameOrder(name, lines).flatMap(({ strength }) => strength ?? []);
+      return { text: joinedStrengths(ordered), listed: false };
+    }
   }
   const shown = full ? lines : lines.slice(0, SHOWN_AFTER_NAME);
   const rest = lines.length - shown.length;

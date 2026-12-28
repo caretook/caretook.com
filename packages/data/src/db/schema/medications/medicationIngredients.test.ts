@@ -82,6 +82,12 @@ describe("medicationStrength", () => {
     expect(strength("Calcium with vitamin D", mixed)[0]).toBe("600 mg / 20 mcg");
   });
 
+  it("joins strengths in the name's order, however the lines were typed", () => {
+    expect(strength(COMBO_NAME, of(...[...COMBO.lines].reverse()))[1]).toBe(`${COMBO_NAME} 5-325 mg`);
+    const vitamins = of({ name: "vitamin D", strength: "20 mg" }, { name: "vitamin C", strength: "90 mg" });
+    expect(strength("Vitamin C with vitamin D", vitamins)[0]).toBe("90-20 mg");
+  });
+
   it("lists the ingredients a name doesn't say, four then how many more, or all", () => {
     expect(strength("Daytime Cold", COLD)).toEqual([
       "acetaminophen 325 mg, dextromethorphan 10 mg, phenylephrine 5 mg",

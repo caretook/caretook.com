@@ -15,6 +15,7 @@ import {
   normalizeSchedule,
   scheduleText,
   stoppedText,
+  strengthsTogether,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
@@ -124,7 +125,10 @@ export const addMedication = defineTool({
         (m) =>
           m.status === "current" &&
           textKey(m.name) === textKey(args.name) &&
-          textKey(medicationStrength(m, { full: true })) === textKey(args.strength),
+          // As it is shown, or its ingredients' strengths without their names: "325 mg" for a brand.
+          [medicationStrength(m, { full: true }), strengthsTogether(m.ingredients)].some(
+            (strength) => textKey(strength) === textKey(args.strength),
+          ),
       );
     if (same) {
       const url = medicationUrl(same.id);
