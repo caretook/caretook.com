@@ -68,6 +68,11 @@ export type ScannedMedication = {
   picked?: { prescriber?: string; pharmacy?: string };
 };
 
+/**
+ * The heading of a facts panel. Only a product sold with no prescription has one, so a turn looks for no prescriber
+ * or pharmacy with it in view, and for both on every other box and bottle (the user, 2026-12-28).
+ */
+const FACTS_PANEL = /\b(?:drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. */
 const PACKAGE = /\bdrug\s+facts\b|\bactive\s+ingredients?\b/i;
 const isPackage = ({ lines }: Pick<ScanText, "lines">) => lines.some((line) => PACKAGE.test(line.text));
@@ -271,7 +276,6 @@ export function medicationTarget({
         filled: ["form", "quantity", "refillsLeft", "rxNumber", "lastFilledOn"],
         safe: [],
         signs: ["rxNumber", "refillsLeft", "lastFilledOn", "prescriberName"],
-        more: addsRelease,
         look(text, reading) {
           const { nameRead: _, ...from } = rowsOf(text, reading.values);
           const values = { ...reading.values };
@@ -288,7 +292,12 @@ export function medicationTarget({
           const coded = (["name", "strength", "form"] as const).filter((key) =>
             products.some((product) => product.name === values.name && product[key] === values[key]),
           );
-          return { reading: { ...reading, values }, from, ...(coded.length && { coded }) };
+          return {
+            reading: { ...reading, values },
+            from,
+            ...(coded.length && { coded }),
+            ...(text.lines.some((line) => FACTS_PANEL.test(line.text)) && { panel: true as const }),
+          };
         },
       },
     }),

@@ -647,13 +647,15 @@ describe("a label read over one turn", () => {
     expect(live.final().doubt).not.toContain("name");
   });
 
-  it("asks once for what it lacks, then decides, and nothing after that changes it", () => {
+  it("decides once what matters is read and holds still, and nothing after that changes it", () => {
     const { live, show } = scan();
     show(FRONT, 2);
     show([...FRONT, ...BACK], 2);
-    expect(show(BACK, 12)).toMatchObject({ phase: "asking", asks: ["prescriberName"] });
-    show([...BACK, DOCTOR], 1);
-    expect(show([DOCTOR, "QTY: 30", "REFILLS: 5"], 1)).toMatchObject({ phase: "decided", why: "asked" });
+    // No prescriber yet, so it goes on.
+    expect(show(BACK, 8).phase).toBe("turning");
+    show([...BACK, DOCTOR], 3);
+    expect(show([DOCTOR, "QTY: 30", "REFILLS: 5"], 2).phase).toBe("turning");
+    expect(show([DOCTOR, "QTY: 30"], 1)).toMatchObject({ phase: "decided", why: "held" });
     const [said, text] = [live.final(), live.text()];
     expect(said.values).toMatchObject({
       name: "Lisinopril",
@@ -679,13 +681,6 @@ describe("a label read over one turn", () => {
     });
   });
 
-  it("hands over directions from a turn over in one reading", () => {
-    const { live, show } = scan();
-    show([...FRONT, ...BACK, DOCTOR], 0);
-    expect(show([...FRONT, ...BACK, DOCTOR, "KEEP DRY"], 1).phase).toBe("decided");
-    expect(live.final().values.directions).toBe("TAKE 1 TABLET BY MOUTH DAILY");
-  });
-
   it("offers what other looks read, and lends a second bottle's name to the first with a mark only", () => {
     const { live, show } = scan();
     show(FRONT, 2);
@@ -705,6 +700,7 @@ describe("a label read over one turn", () => {
   it("runs no clock on a thing nobody knows for a label yet", () => {
     const { show } = scan();
     expect(show(FRONT, 30, false).phase).toBe("turning");
-    expect(show(FRONT, 11).phase).not.toBe("turning");
+    expect(show(FRONT, 30).phase).toBe("turning");
+    expect(show(FRONT, 1)).toMatchObject({ phase: "decided", why: "limit" });
   });
 });

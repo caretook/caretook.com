@@ -314,35 +314,14 @@ describe("one scan after another, where the frame offers Jot", () => {
     }
   });
 
-  test("a view emptied between two bottles lets the next one in, though the camera says so once", async () => {
-    await keepFirst();
-    capture.show();
-    // Gone: the way on for a bottle taken for the last one is no longer offered.
-    await found(() => document.querySelector("[data-scan-it]"));
-    await waitUntil(() => !document.querySelector("[data-scan-it]"), "the last bottle to count as gone");
-    // The same medicine and strength, its number turned away: nothing on it says it is another bottle.
-    capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
-    await expect.poll(fieldsRead).toBeGreaterThan(3);
-  });
-
-  test("the next bottle of the same medicine and strength is read after a moment, its number not in view yet", async () => {
+  test("the next bottle of the same medicine and strength is read at once, its number not in view yet", async () => {
     await keepFirst();
     capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
     await expect.poll(fieldsRead).toBeGreaterThan(3);
-    expect(document.querySelector("[data-scan-it]")).toBeNull();
     await expect
       .poll(() => (capture.show(bottle({ rx: "6104555" })), fieldSays("Rx number")))
       .toContain("6104555");
     expect(fieldSays("Name")).toContain("Lisinopril");
-  });
-
-  test("the last bottle read again after that moment is wiped once its number says so, and the screen says it is kept", async () => {
-    await keepFirst();
-    capture.show(bottle({ without: ["Rx#"] }));
-    await expect.poll(fieldsRead).toBeGreaterThan(3);
-    capture.show(label("A"));
-    await expect.poll(fieldsRead).toBe(0);
-    await found(() => document.querySelector("[data-scan-it]"));
   });
 
   test("the light burns on as a scan is handed over for the next, and its button still says so", async () => {
@@ -352,41 +331,6 @@ describe("one scan after another, where the frame offers Jot", () => {
     await expect.element(light).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(light);
     await expect.poll(() => capture.light).toBe(false);
-  });
-
-  test("the last bottle's number alone in view is still the last bottle, however long: it is not read again", async () => {
-    await keepFirst();
-    // Two short rows: a lone row would look cut by the edge of view, and its number is then not taken.
-    capture.show({ lines: [{ text: "Rx# 6104427" }, { text: "QTY: 30" }] });
-    // Longer than an emptied view takes to count.
-    await clock.passes(2200);
-    capture.show(label("A"));
-    for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
-    expect(fieldsRead()).toBe(0);
-    expect(document.querySelector("[data-scan-it]")).not.toBeNull();
-  });
-
-  test("the last bottle, still in view a moment, lends the next one nothing", async () => {
-    await keepFirst();
-    // Its number turned away, it is nobody's yet; then the next bottle, with no gap between.
-    capture.show(bottle({ without: ["Rx#"] }));
-    // Nothing shows while it is nobody's: a few reads go by.
-    await clock.passes(700);
-    const next = {
-      lines: [
-        { text: "MAPLE EXAMPLE PHARMACY" },
-        { text: "Rx# 6104555" },
-        { text: "METFORMIN 500 MG TABLET" },
-        { text: "QTY: 60" },
-      ],
-    };
-    await expect.poll(() => (capture.show(next), fieldSays("Name"))).toContain("Metformin");
-    await expect.poll(() => fieldSays("Rx number")).toContain("6104555");
-    // Nothing of the last one's: its directions and its strength were never this bottle's.
-    expect(fieldSays("Directions")).not.toContain("TAKE");
-    expect(fieldSays("Strength")).toContain("500 mg");
-    // Only its best guess so far, while it turns: nothing is ticked.
-    expect(document.querySelectorAll('[data-scan-field="read"]')).toHaveLength(0);
   });
 });
 
@@ -590,25 +534,14 @@ describe("Scan label", () => {
     await expect.element(inCheck("Add medication")).toBeEnabled();
   });
 
-  test("a scan asks once, by name, for what it hasn't seen, then rests with Done its one primary", async () => {
+  test("a scan that finds no prescriber stops at its limit and says it read all it can, with Done its one primary", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
-    const said = new Set<string>();
     let at = 0;
-    await expect
-      .poll(() => {
-        capture.turn(label("A"), at++);
-        if (scanCue() === "missing")
-          said.add(document.querySelector("[data-scan-band] [aria-live]")?.textContent ?? "");
-        return scanCue();
-      })
-      .toBe("enough");
     // Label A names no prescriber.
-    expect([...said]).toEqual([expect.stringContaining("Prescriber")]);
-    // A buzz with the ask, and one with the end.
-    expect(capture.buzzes).toBe(2);
-    expect(capture.held).toBe(true);
+    await expect.poll(() => (capture.turn(label("A"), at++), scanCue())).toBe("ready");
+    expect([capture.buzzes, capture.held]).toEqual([1, true]);
     const primary = [...document.querySelectorAll<HTMLElement>("[data-scan-screen] .btn-primary")].filter(
       (one) => one.checkVisibility({ visibilityProperty: true }),
     );
@@ -797,10 +730,10 @@ describe("Scan label", () => {
         .replace("10 MG TABLET", "10 MG")
         .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
     }));
-    // With no listed name, no row is known to be the medicine's: a strength with no form after it is filled, in
-    // doubt (with one it is the medicine's, B-3721).
+    // With no listed name, no row is known to be the medicine's: each look doubts a strength with no form after it,
+    // and enough that say the same make it sure.
     await scan(7, { lines });
-    expect(field("strength")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("doubt");
+    expect(field("strength")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("scanned");
     expect(field("name")?.value).toBe("HYDRXCHLXRXTHIAZIDE");
     expect(marked()).toContain("name");
     const offered = () => FORM()?.querySelector("[data-name-read]");
@@ -1066,9 +999,8 @@ describe("Scan label", () => {
     await expect.poll(() => capture.running).toBe(true);
     // The table may still be on its way: what's in view is said again, as the camera does.
     await expect
-      .poll(() => (capture.show(undefined, { kind: "ean13", value: "0355555444015" }), scanCue()))
-      .toBe("enough");
-    expect(fieldsRead()).toBe(3);
+      .poll(() => (capture.show(undefined, { kind: "ean13", value: "0355555444015" }), fieldsRead()))
+      .toBe(3);
     await done();
     expect(field("name")?.value).toBe("Exampril ER");
     expect(field("strength")?.value).toBe("25 mg");

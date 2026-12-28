@@ -1,8 +1,7 @@
 import type { TurnLook, TurnSpec, TurnState } from "./turn";
 
 import { describe, expect, it } from "vitest";
-import { addsRelease } from "./drugMatch";
-import { NOT_TURNED, turnAgain, turnReading, turnStep } from "./turn";
+import { NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
 
 type Key = "name" | "strength" | "prescriberName" | "pharmacyName" | "rxNumber" | "quantity";
 const SPEC: TurnSpec<Key> = {
@@ -11,7 +10,6 @@ const SPEC: TurnSpec<Key> = {
   filled: ["rxNumber", "quantity"],
   safe: ["quantity"],
   signs: ["rxNumber", "prescriberName"],
-  more: addsRelease,
 };
 type Values = Partial<Record<Key, string>>;
 /** A look that reads these values, `doubt` those it isn't sure of. */
@@ -45,25 +43,41 @@ const NAME = { name: "Lisinopril", strength: "10 mg" };
 const LINKS = { prescriberName: "Dr. A. Placeholder", pharmacyName: "Maple Example Pharmacy" };
 
 describe("a bottle's turn", () => {
-  it("ends at once when name and strength were seen twice and both links guessed, and changes no more", () => {
+  it("ends once the four values stay the same for a second over new looks, and changes no more", () => {
     const turn = scan();
-    turn.see(look({ ...NAME, ...LINKS }));
+    turn.see(look(NAME), look({ ...NAME, ...LINKS }));
+    turn.see(...Array.from({ length: 4 }, () => look(NAME)));
     expect(turn.now().phase).toBe("turning");
-    expect(turn.see(look(NAME))).toMatchObject({ phase: "decided", why: "all" });
+    expect(turn.see(look(NAME))).toMatchObject({ phase: "decided", why: "held" });
     const said = turn.read();
     expect(said.reading).toEqual({ values: { ...NAME, ...LINKS }, unsure: [], doubt: Object.keys(LINKS) });
     turn.see(look({ name: "Atenolol", strength: "50 mg" }), look({ name: "Atenolol" }));
     expect(turn.read()).toEqual(said);
   });
 
-  it("ends when nothing new came for two seconds, whatever rows a misreading makes", () => {
+  it("counts the second anew from a value that changes, and never ends early on a doubted name or strength", () => {
     const turn = scan();
-    turn.see(look({ ...NAME, pharmacyName: LINKS.pharmacyName }), look(NAME));
-    // New looks all along, none with a new guess: the prescriber isn't asked for, with no sign of a pharmacy label.
-    for (let i = 0; i < 8; i++) turn.see(look({ quantity: `${i}1` }));
+    turn.see(...Array.from({ length: 4 }, () => look({ ...NAME, ...LINKS })));
+    turn.see(...Array.from({ length: 5 }, () => look({ name: "Lisinopril HCTZ" })));
     expect(turn.now().phase).toBe("turning");
-    turn.see(look({}), look({}));
-    expect(turn.now()).toMatchObject({ phase: "decided", why: "quiet" });
+    expect(turn.see(look({}))).toMatchObject({ phase: "decided", why: "held" });
+    const doubted = scan();
+    doubted.see(look({ ...NAME, ...LINKS }, ["strength"]), look({ name: NAME.name }));
+    doubted.see(...Array.from({ length: 20 }, () => look({ name: NAME.name })));
+    expect(doubted.now().phase).toBe("turning");
+  });
+
+  it("ends at the limit from the first words that say something, with what is there, moved or not", () => {
+    const turn = scan();
+    expect(turn.hold(9000).phase).toBe("turning");
+    turn.see(look({ name: NAME.name }), look({ name: NAME.name }));
+    expect(turn.hold(TURN_LIMIT_MS - 400).phase).toBe("turning");
+    expect(turn.hold(200)).toMatchObject({ phase: "decided", why: "limit" });
+    // Every value there, but the bottle never moved: nothing new was seen to hold still against.
+    const still = scan();
+    still.see(look({ ...NAME, ...LINKS }), look({ ...NAME, ...LINKS }));
+    expect(still.hold(TURN_LIMIT_MS - 400).phase).toBe("turning");
+    expect(still.hold(200)).toMatchObject({ phase: "decided", why: "limit" });
   });
 
   it("counts a look held for ten ticks once", () => {
@@ -74,14 +88,6 @@ describe("a bottle's turn", () => {
     expect(turn.read().reading.doubt).toContain("name");
   });
 
-  it("runs no quiet clock before the first guess, nor with few words in view", () => {
-    const turn = scan();
-    expect(turn.hold(5000).phase).toBe("turning");
-    turn.see(look(NAME), look(NAME));
-    expect(turn.hold(5000, 2).phase).toBe("turning");
-    expect(turn.hold(2000).phase).toBe("decided");
-  });
-
   it("is sure of a value twice its rival's, and asks with both offered when it isn't", () => {
     const sure = scan();
     sure.see(look(NAME), look({ ...NAME, name: "Losartan" }), look(NAME));
@@ -89,10 +95,12 @@ describe("a bottle's turn", () => {
     const asked = scan();
     asked.see(look(NAME), look({ name: "Losartan" }), look(NAME), look({ name: "Losartan" }));
     expect(asked.read()).toMatchObject({ reading: { doubt: ["name"] }, others: { name: ["Losartan"] } });
-    // Two looks that both doubted it make nothing sure.
+    // Two looks that both doubted it make nothing sure, and a third that says the same does.
     const doubted = scan();
     doubted.see(look(NAME, ["strength"]), look(NAME, ["strength"]));
     expect(doubted.read().reading.doubt).toEqual(["strength"]);
+    doubted.see(look(NAME, ["strength"]));
+    expect(doubted.read().reading.doubt).toBeUndefined();
   });
 
   it("keeps the printed row of each other strength, so what is offered can be shown", () => {
@@ -107,38 +115,25 @@ describe("a bottle's turn", () => {
     });
   });
 
-  it("asks about a name that another look read with a release more", () => {
-    const turn = scan();
-    turn.see(look(NAME), look(NAME), look(NAME), look(NAME), look({ name: "Lisinopril ER" }));
-    expect(turn.read()).toMatchObject({ reading: { doubt: ["name"] }, others: { name: ["Lisinopril ER"] } });
-  });
-
-  it("asks once, for what is missing alone, and decides after it whatever is empty", () => {
-    const turn = scan();
-    turn.see(look({ ...NAME, rxNumber: "7735102" }), look({ ...NAME, pharmacyName: LINKS.pharmacyName }));
-    const asking = turn.hold(2000);
-    expect(asking).toMatchObject({ phase: "asking", asks: { fields: ["prescriberName"] } });
-    expect(turn.hold(200).phase).toBe("asking");
-    expect(turn.now().counts).toEqual(asking.counts);
-    expect(turn.hold(1800)).toMatchObject({ phase: "decided", why: "asked" });
-    expect(turn.read().reading.values.prescriberName).toBeUndefined();
-  });
-
-  it("ends the ask as soon as it brought what was missing, and after eight seconds with the bottle put down", () => {
-    const start = () => {
-      const turn = scan();
-      turn.see(look({ ...NAME, ...LINKS }, ["name"]), look({ ...NAME, ...LINKS }, ["name"]));
-      expect(turn.now()).toMatchObject({ phase: "asking", asks: { fields: ["name"] } });
-      return turn;
-    };
-    const brought = start();
-    expect(brought.see(look(NAME)).phase).toBe("asking");
-    expect(brought.see(look(NAME))).toMatchObject({ phase: "decided", why: "asked" });
-    expect(brought.read().reading.doubt).toEqual(Object.keys(LINKS));
-    const down = start();
-    expect(down.hold(7800, 0).phase).toBe("asking");
-    expect(down.hold(200, 0).phase).toBe("decided");
-  });
+  // The user, 2026-12-28, of a real bottle: "it gets it right and then decides on just" the first word.
+  it.each([
+    ["Pantoprazole", "Pantoprazole Sod DR"],
+    ["Losartan", "Losartan Hydrochlorothiazide"],
+    ["Metoprolol", "Metoprolol ER"],
+  ])(
+    "shows %s as %s once one look read it so, whichever came first, and counts both for it",
+    (short, long) => {
+      for (const said of [
+        [short, short, short, short, long],
+        [long, short, short, short, short, short],
+      ]) {
+        const turn = scan();
+        turn.see(...said.map((name) => look({ ...NAME, name })));
+        expect(turn.read()).toMatchObject({ reading: { values: { name: long } }, others: { name: [short] } });
+        expect(turn.read().reading.doubt).toBeUndefined();
+      }
+    },
+  );
 
   it("never makes a second bottle's name or strength the first one's with no mark", () => {
     const second = look({ name: "Atenolol", strength: "50 mg", quantity: "90", rxNumber: "88" });
@@ -161,22 +156,21 @@ describe("a bottle's turn", () => {
     expect(doubt).toEqual(expect.arrayContaining(["strength", "quantity"]));
   });
 
-  it("decides a box with a barcode without asking, and gives a package no prescriber or pharmacy", () => {
-    const box = scan();
-    expect(box.see(look(NAME, [], { coded: ["name", "strength"] }))).toMatchObject({
-      phase: "decided",
-      why: "all",
-    });
-    expect(box.read().reading.doubt).toBeUndefined();
+  it("waits for no prescriber or pharmacy, and says none, once a facts panel was seen", () => {
     const facts = scan();
-    const front = look({ ...NAME, pharmacyName: "Maple Example Pharmacy" });
-    facts.see(front, { reading: { ...front.reading, absent: ["rxNumber"] } });
-    expect(facts.now()).toMatchObject({ phase: "decided", why: "all" });
+    const front = look({ ...NAME, pharmacyName: LINKS.pharmacyName });
+    facts.see(front, { ...look(NAME), panel: true });
+    facts.see(...Array.from({ length: 5 }, () => look({})));
+    expect(facts.now()).toMatchObject({ phase: "decided", why: "held" });
     expect(facts.read().reading).toEqual({
       values: NAME,
       unsure: [],
       absent: ["rxNumber", "prescriberName"],
     });
+    // A box with no such panel may be a prescription's: both are tried for to the end.
+    const box = scan();
+    box.see(...Array.from({ length: 20 }, () => look(NAME)));
+    expect(box.now().phase).toBe("turning");
   });
 
   it("takes spellings of one shop a letter apart for one, as most looks spell it, and keeps its row", () => {
@@ -226,7 +220,7 @@ describe("another turn after one that is over", () => {
     const turn = over();
     turn.goOn();
     turn.see(look({ prescriberName: LINKS.prescriberName }), look({ prescriberName: LINKS.prescriberName }));
-    turn.hold(2400);
+    turn.hold(TURN_LIMIT_MS);
     expect(turn.now().phase).toBe("decided");
     expect(turn.read().reading.values).toEqual({ ...NAME, ...LINKS, rxNumber: "6104427" });
     expect(turn.read().reading.doubt).not.toContain("name");
@@ -242,31 +236,24 @@ describe("another turn after one that is over", () => {
     expect(turn.read().reading.doubt).not.toContain("strength");
   });
 
-  it("asks for a name that was sure once another is read, shows the first, and holds nothing beside it sure", () => {
+  it("keeps what was sure whatever is read for it since, but a name read longer takes its place", () => {
     const turn = over();
     turn.goOn();
-    const other = look({ name: "Atenolol", strength: NAME.strength });
-    turn.see(other);
-    const { reading, others } = turn.read();
-    expect(reading.values).toMatchObject(NAME);
-    expect(reading.doubt).toEqual(expect.arrayContaining(["name", "strength"]));
-    expect(others.name).toEqual(["Atenolol"]);
-    // However often the second bottle is seen, the first stays the one shown; going on again forgets no doubt.
-    turn.see(...Array.from({ length: 9 }, () => other));
-    turn.goOn();
-    turn.see(look(NAME), look(NAME));
-    expect(turn.read().reading.values.name).toBe(NAME.name);
-    expect(turn.read().reading.doubt).toContain("name");
+    turn.see(...Array.from({ length: 9 }, () => look({ name: "Atenolol", strength: "50 mg" })));
+    expect(turn.read().reading.values).toMatchObject(NAME);
+    expect(turn.read().reading.doubt).not.toEqual(expect.arrayContaining(["name"]));
+    expect(turn.read().reading.doubt).not.toEqual(expect.arrayContaining(["strength"]));
+    const longer = over();
+    longer.goOn();
+    longer.see(look({ name: "Lisinopril HCTZ" }));
+    expect(longer.read().reading.values.name).toBe("Lisinopril HCTZ");
+    expect(longer.read().reading.doubt).not.toContain("name");
   });
 
-  it("asks for a strength that was sure once another is read, and not for a name read in part or in doubt", () => {
+  it("has the whole limit again", () => {
     const turn = over();
     turn.goOn();
-    turn.see(look({ name: "Atenolol" }, ["name"]));
-    expect(turn.read().reading.doubt).not.toContain("name");
-    turn.see(look({ name: NAME.name, strength: "20 mg" }));
-    expect(turn.read().reading.doubt).toContain("strength");
-    expect(turn.read().reading.doubt).not.toContain("name");
-    expect(turn.read().reading.values.strength).toBe("10 mg");
+    expect(turn.hold(TURN_LIMIT_MS).phase).toBe("turning");
+    expect(turn.hold(200)).toMatchObject({ phase: "decided", why: "limit" });
   });
 });

@@ -12,11 +12,11 @@ export default {
     read_other: "{{count}} campos leídos",
     readingFile: "Leyendo el archivo…",
     sorting: "Llenando el formulario…",
-    turnMore: "Gíralo un poco más",
+    turnMore: "Gíralo despacio hacia los detalles",
     enough: "Ya hay suficiente. Toca Listo.",
     lacking: "Gíralo para leer: {{fields}}",
     lackingOrDone: "Gíralo para leer: {{fields}}. O toca Listo.",
-    ready: "No hay nada más. Toca Listo.",
+    ready: "Leímos todo lo que pudimos. Toca Listo.",
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     notReadYet: "sin leer todavía",
@@ -27,8 +27,6 @@ export default {
     still: { hold: "No te muevas…" },
     another: {
       done: "Listo, otro más",
-      next: "Leído. Muestra el siguiente.",
-      scanIt: "Escanear este",
       taken: "Leído. Toca Listo para revisarlo.",
       how: "Una etiqueta: plana es mejor. Una lista o informe: toma una foto.",
       more_one: "y {{count}} más",
@@ -59,7 +57,7 @@ export default {
       label: "Etiqueta",
       page: "Lista o informe",
       // The one line over the small outline, whatever is shown; and the line once a page is seen.
-      show: "Aléjalo hasta que quepa en el recuadro",
+      show: "Llena el recuadro con la etiqueta, primero el nombre y la dosis",
       flat: "Llena el recuadro y toma la foto",
       // Under the picture as it opens: what the camera is for. No kind is asked.
       forWhat: "Una etiqueta, una lista o un informe.",
@@ -72,7 +70,7 @@ export default {
       // The line while an example drawing shows in the outline, naming what is drawn.
       example: {
         device: "Un aparato: llena el recuadro con su pantalla",
-        bottle: "Un frasco o etiqueta: que quepa en el recuadro",
+        bottle: "Una etiqueta: llena el recuadro con ella",
         list: "Una lista o informe: llena la imagen",
       },
       point: "Apunta la cámara a uno de estos",
@@ -90,7 +88,7 @@ export default {
         },
         label: {
           name: "Etiqueta de medicamento",
-          how: "No hace falta que puedas leerla: la cámara sí puede. Aleja el frasco y gíralo despacio.",
+          how: "No hace falta que puedas leerla: la cámara sí puede. Llena el recuadro con la etiqueta. Empieza por el nombre y la dosis, y gira despacio.",
         },
         list: {
           name: "Lista",
@@ -325,7 +323,7 @@ export default {
       button: "Escanear",
       title: "Escanear una etiqueta o una lista",
       sheet: "Agregar desde una lista o una etiqueta",
-      how: "Aléjala para que quepa en el recuadro. No hace falta leerla.",
+      how: "Llena el recuadro con la etiqueta, primero el nombre y la dosis. No hace falta leerla.",
       // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
       howStill: "Toma una foto de una lista de medicamentos, o elige una que tengas.",
       nothing: "No se encontraron medicamentos en esto.",

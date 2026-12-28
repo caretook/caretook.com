@@ -745,7 +745,7 @@ describe("Jot's lines", () => {
 describe("one scan after another", () => {
   const OTHER = SCAN_LABELS.find((one) => one.id === "B")!;
 
-  test("Done, scan another keeps the bottle as a line and starts clean: the same bottle isn't read again, the next one is", async () => {
+  test("Done, scan another keeps the bottle as a line and starts clean: the next one has nothing of it", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -765,27 +765,6 @@ describe("one scan after another", () => {
     expect(capture.running).toBe(true);
     expect(capture.starts).toBe(starts);
     expect(fieldsRead()).toBe(0);
-    // The same bottle, still in view or seen again: nothing of it is read.
-    capture.show(LABEL);
-    capture.show({ lines: LABEL.lines.slice(2) });
-    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(fieldsRead()).toBe(0);
-    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("kept.");
-    // Another side of it, with words not seen before, still says its own prescription number.
-    await expect
-      .poll(() => {
-        capture.show({
-          lines: [
-            { text: "Rx# 6104427" },
-            { text: "KEEP OUT OF REACH OF CHILDREN" },
-            { text: "STORE AT ROOM TEMPERATURE" },
-          ],
-        });
-        return (
-          document.querySelector("[data-scan-band]")?.textContent.includes("kept.") && fieldsRead() === 0
-        );
-      })
-      .toBe(true);
     // The next bottle reads, with nothing of the last one in it.
     await expect.poll(() => (capture.show(OTHER), fieldsRead())).toBeGreaterThan(5);
     expect(fieldSays("Name")).toContain("Metformin");
@@ -833,15 +812,6 @@ describe("one scan after another", () => {
     expect(fieldSays("Rx number")).toContain("6104555");
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
-  });
-
-  test("a bottle it takes for the last one is never a dead end: Scan this one reads it", async () => {
-    await keepFirst();
-    capture.show(LABEL);
-    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
-    expect(fieldsRead()).toBe(0);
-    await userEvent.click(inScan("Scan this one"));
-    await turnLabel(8, LABEL);
   });
 
   // The iPhone starts a scan that reads on as a new one, and says at once that nothing is in view yet.

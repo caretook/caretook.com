@@ -10,14 +10,14 @@ export const scan = defineNamespace("scan", {
   readingFile: "Reading the file…",
   sorting: "Filling in the form…",
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
-  turnMore: "Turn it a little more",
+  turnMore: "Turn it slowly toward the details",
   enough: "Enough read. Tap Done.",
   // What it still looks for, by the fields' own names: "Turn it to read: Refills left and Rx number".
   lacking: "Turn it to read: {{fields}}",
   // The same with nothing new for a few seconds: many labels lack them, so Done is fine too.
   lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
-  // It was turned round, and what is empty never came: many labels lack it, so nothing is wrong.
-  ready: "Nothing more found. Tap Done.",
+  // Its time is up, or it was turned round: what is empty or has a "?" may never come, so nothing is wrong.
+  ready: "We read all we can. Tap Done.",
   // The picture shows no words: held too close, a phone's camera can't focus.
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
@@ -32,8 +32,6 @@ export const scan = defineNamespace("scan", {
   still: { hold: "Hold still…" },
   another: {
     done: "Done, scan another",
-    next: "Kept. Show the next one.",
-    scanIt: "Scan this one",
     taken: "Read. Tap Done to check it.",
     how: "A label: flat is best. A list or report: take a photo.",
     more_one: "and {{count}} more",
@@ -65,7 +63,7 @@ export const scan = defineNamespace("scan", {
     label: "Label",
     page: "List or report",
     // The one line over the small outline, whatever is shown; and the line once a page is seen.
-    show: "Hold it back to fit the box",
+    show: "Fill the box with the label, name and dose first",
     flat: "Fill the box, then take a photo",
     // Under the picture as it opens: what the camera is for. No kind is asked.
     forWhat: "A label, a list or a report.",
@@ -77,7 +75,7 @@ export const scan = defineNamespace("scan", {
     // The line while an example drawing shows in the outline, naming what is drawn.
     example: {
       device: "A device: fill the box with its screen",
-      bottle: "A bottle or label: fit it inside the box",
+      bottle: "A label: fill the box with it",
       list: "A list or report: fill the picture",
     },
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
@@ -99,7 +97,7 @@ export const scan = defineNamespace("scan", {
       },
       label: {
         name: "Medicine label",
-        how: "You don't have to be able to read it: the camera can. Hold the bottle back and turn it slowly.",
+        how: "You don't have to be able to read it: the camera can. Fill the box with the label. Start at the name and dose, then turn it slowly.",
       },
       list: {
         name: "List",
@@ -352,7 +350,7 @@ export const scan = defineNamespace("scan", {
     title: "Scan a label or a list",
     sheet: "Add from a list or a label",
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
-    how: "Hold it back to fit the box. You don't need to read it.",
+    how: "Fill the box with the label, name and dose first. You don't need to read it.",
     // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
     howStill: "Take a photo of a medication list, or pick one you have.",
     nothing: "No medications found in this.",
