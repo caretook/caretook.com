@@ -117,10 +117,13 @@ export function LabReportReview({
     undated: undated > 0 || counted(rows).some(({ values, unsure }) => !values.day && unsure.includes("day")),
   });
   // The open entry's own values say nothing of a row that will be another entry's.
-  // Nor of one whose own day isn't known: it is asked first.
-  const isHere = (values: Row["values"], rows: readonly Row[]) =>
-    !(values.dayApart && !values.day) &&
-    isLabHere(values, results, onDays, isLabApart(values, daysOf(rows), into?.day));
+  // Nor of one whose own day isn't known: it is asked first, and once said is a date of the page's, ticked or not.
+  const isHere = (values: Row["values"], rows: readonly Row[]) => {
+    if (values.dayApart && !values.day) return false;
+    const page = daysOf(rows);
+    if (values.dayApart && values.day) page.days.push(values.day);
+    return isLabHere(values, results, onDays, isLabApart(values, page, into?.day));
+  };
 
   const rules: ReviewRules<LabKey> = {
     name: "name",

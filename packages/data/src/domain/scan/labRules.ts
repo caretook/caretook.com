@@ -5073,28 +5073,41 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const missedDay = (at: number): Pick<ScanRow<LabKey>["reading"], "values" | "unsure"> => {
     const beside = (step: 1 | -1) => {
       for (let k = at; rows[k] && pageOf(k) === pageOf(at) && !otherDays(k).length; k += step) {
-        const here = kept.filter((row) => row.at <= k && k <= row.last && row.doubt !== "past");
+        const here = kept.filter(
+          (row) => row.at <= k && k <= row.last && row.doubt !== "past" && row.doubt !== "missed",
+        );
         if (here.length) return here;
       }
       return [];
     };
     const over = beside(-1);
-    const says = (over.length ? over : beside(1)).map(({ at: from, last, reading: { values, unsure } }) => ({
-      // A row with a date in its own lines has it for itself alone.
-      own: !!values.dayApart || rows.slice(from, last + 1).some((_, k) => otherDays(from + k).length > 0),
-      values: {
-        ...(values.day && { day: values.day }),
-        ...(values.dayAsked && { dayAsked: values.dayAsked }),
-        ...(values.dayOffer && { dayOffer: values.dayOffer }),
-      },
-      unsure: unsure.filter((key) => key === "day"),
-    }));
+    const says = (over.length ? over : beside(1)).map(
+      ({ at: from, last, table: one, reading: { values, unsure } }) => ({
+        // A row with a date in its own lines has it for itself alone, and one under several dates' heads its column's.
+        own:
+          !!values.dayApart ||
+          (one?.heads.size ?? 0) > 1 ||
+          rows.slice(from, last + 1).some((_, k) => otherDays(from + k).length > 0),
+        values: {
+          ...(values.day && { day: values.day }),
+          ...(values.dayAsked && { dayAsked: values.dayAsked }),
+          ...(values.dayOffer && { dayOffer: values.dayOffer }),
+        },
+        unsure: unsure.filter((key) => key === "day"),
+      }),
+    );
     const [first] = says;
     // A line of several dates' columns gave a row a date.
     if (first && !first.own && new Set(says.map((one) => JSON.stringify(one))).size === 1)
       return { values: first.values, unsure: first.unsure };
     return { values: { dayApart: `${rows[at]!.text.trim()}\n${pageOf(at)}` }, unsure: ["day"] };
   };
+  for (const row of kept)
+    if (row.doubt === "missed" && row.reading.unsure.includes("day")) {
+      const { day: _, dayAsked: __, dayOffer: ___, dayApart: ____, ...values } = row.reading.values;
+      const own = missedDay(row.at);
+      row.reading = { ...row.reading, values: { ...values, ...own.values }, unsure: own.unsure };
+    }
   return [...kept, ...missedLabRows(rows, kept, understood, missedDay)]
     .sort((a, b) => a.at - b.at)
     .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);

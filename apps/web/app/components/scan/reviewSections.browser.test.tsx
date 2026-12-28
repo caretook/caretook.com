@@ -455,6 +455,20 @@ test("an unread line of another day than the entry's is offered, though the entr
   await openLabs(readLabReport({ lines, barcodes: [] }), ["Potassium"]);
   expect(document.querySelector("[data-scan-part=others]")?.textContent).toContain("Potassium");
   expect(document.querySelector("[data-scan-here]")).toBeNull();
+  // Its day said, it is still another day's, and Done ticks it.
+  await press("[data-scan-to=others]");
+  const tick = page.getByRole("checkbox", { name: /Potassium/ });
+  await userEvent.click(tick);
+  for (const [key, value] of [
+    ["day", "2026-06-15"],
+    ["result", "4.1"],
+  ] as const)
+    await userEvent.fill(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>(`[data-scan-box=${key}]`))),
+      value,
+    );
+  await press("[data-scan-done]");
+  await expect.element(tick).toBeChecked();
 });
 
 test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {

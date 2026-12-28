@@ -4408,6 +4408,23 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
     const dated = (day: string) => `Test\t${day}\tUnits\tReference Range`;
     expect(asked(dated("12/01/2026"), SODIUM, UNREAD)).toEqual([["2026-12-01", false]]);
     expect(asked(dated("12/01/2026"), SODIUM, dated("06/15/2026"), UNREAD)).toEqual([[undefined, true]]);
+    // Under two dates' columns the lost value may be either's, whichever the row over it has.
+    const grid = "Test\t12/01/2026\t06/15/2026\tUnits\tReference Range";
+    expect(asked(grid, "Sodium\t140\t\tmmol/L\t135-145", "Potassium\t\t\tmmol/L\t3.5-5.1")).toEqual([
+      [undefined, true],
+    ]);
+    // What a value means is no row to take a day from, and is asked its own as well.
+    const levels = readAsIs({
+      lines: [
+        ...typed(...FIRST),
+        ...typed(HEAD, "Desirable\t<200\tmg/dL", "High\t>240\tmg/dL", "Cholesterol\t\tmg/dL\t<200").map(
+          (line) => ({ ...line, page: 1 }),
+        ),
+      ],
+      barcodes: [],
+    }).filter(({ doubt }) => doubt === "missed");
+    expect(levels.length).toBeGreaterThan(1);
+    expect(levels.every(({ reading: { values } }) => !values.day && !!values.dayApart)).toBe(true);
     // A PDF gives no cell where nothing is printed.
     const page = (n: number, ...lines: string[]) =>
       sheet(n, ...lines.map((line) => line.replace(/\t/g, "|"))).filter(({ text }) => text);
