@@ -210,6 +210,10 @@ export const labEdited = (
   return { values: now, unsure: [...(isTwoWays(key, now, marks) ? [key] : []), ...other] };
 };
 
+/** Whether a row is a urine test's: under a urine heading, and not plainly blood's. `name`: read again as that. */
+export const isUrines = (values: ScanRow<LabKey>["reading"]["values"], name = values.name): boolean =>
+  values.specimen === "urine" && !isPlainlyBlood(name ?? "", values);
+
 /**
  * A row under a urine heading by its urine test's own name, where the page prints it bare ("Glucose" as "Glucose,
  * Urine"): saved as printed it would mix with the blood test's values. The person sees it before the save, over the
@@ -217,8 +221,7 @@ export const labEdited = (
  */
 const urineNamed = (row: ScanRow<LabKey>): ScanRow<LabKey> => {
   const { values } = row.reading;
-  const isUrines = values.specimen === "urine" && !!values.name && !isPlainlyBlood(values.name, values);
-  const name = isUrines ? urineLabName(values.name!) : undefined;
+  const name = isUrines(values) ? urineLabName(values.name ?? "") : undefined;
   return name ? { ...row, reading: { ...row.reading, values: { ...values, name } } } : row;
 };
 

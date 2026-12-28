@@ -1,6 +1,6 @@
 import type { OwnLabTest } from "../timeline/labTestPicks";
 
-import { labNameStarts } from "@caretook/data/domain";
+import { labNameStarts, readLabLine } from "@caretook/data/domain";
 import { HONORIFICS, labPartStart } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 import { labTestPicks } from "../timeline/labTestPicks";
@@ -49,7 +49,10 @@ export function completeLabTest(
   for (const start of labNameStarts(text.slice(part))) {
     const [before, typed] = [text.slice(0, part + start), text.slice(part + start)];
     if (core(typed).length < COMPLETION_MIN_LENGTH) continue;
-    const picks = labTestPicks(typed, own, "en", limit).filter(({ name }) => fold(name) !== fold(typed));
+    // Only one the parser would read back whole: a group's own spelling can hold a comma it can't.
+    const picks = labTestPicks(typed, own, "en")
+      .filter(({ name }) => fold(name) !== fold(typed) && readLabLine(`${name} 1`)?.[0]?.name === name)
+      .slice(0, limit);
     if (picks.length)
       return picks.map(({ name }) => ({ id: name, name, kind: "lab", text: `${before}${name} ` }));
   }

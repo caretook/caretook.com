@@ -1469,12 +1469,49 @@ describe("the rows under a urine heading", () => {
     ).toEqual(["Glucose", "Glucose*", "Protein*", "WBC*", "Triglycerides"]);
   });
 
-  it.each(["Zorb9+Extra", "Quib-5", "Renal", "Diabetes", "Hemoglobin A1c"])(
-    "end at %s, whose rows are blood's",
-    (heading) => {
-      expect(read(["Urinalysis, Complete", HEAD, URINE, heading, BLOOD])).toEqual(["Glucose*", "Glucose"]);
-    },
-  );
+  it.each([
+    ...[
+      "Physical",
+      "Physical Exam",
+      "Physical Examination",
+      "Chemical",
+      "Chemical Exam",
+      "Chemical Examination",
+    ],
+    ...[
+      "Gross",
+      "Gross Examination",
+      "Macroscopic",
+      "Macroscopic Examination",
+      "Microscopic",
+      "Microscopic Exam",
+    ],
+    ...["Physical and Chemical Examination", "Sediment", "Dipstick", "Urine Chemistry", "Urine Microscopy"],
+    ...["Examen Físico", "Examen Químico", "Examen Microscópico", "Examen Macroscópico", "Sedimento"],
+    ...["Sedimento Urinario", "Tira Reactiva", "Comments:", "Results", "Specific Gravity", "Bacteria"],
+    ...["Random", "Clean Catch", "Midstream", "First Morning", "Al Azar"],
+  ])("go on past %s", (heading) => {
+    expect(read(["Urinalysis, Complete", HEAD, URINE, heading, BLOOD])).toEqual(["Glucose*", "Glucose*"]);
+  });
+
+  it.each([
+    ...["Chemistry", "Chemistry Panel", "Metabolic Panel", "Comprehensive Metabolic Panel", "Lipid Panel"],
+    ...[
+      "CBC",
+      "Hematology",
+      "Thyroid",
+      "Liver Function",
+      "Renal",
+      "Diabetes",
+      "Hemoglobin A1c",
+      "Electrolytes",
+    ],
+    ...["Vitamins", "Hormones", "Coagulation", "Immunology", "Zorb9+Extra", "Quib-5", "Zorbium Studies"],
+    ...["Química", "Química Sanguínea", "Perfil Lipídico", "Hemograma", "Biometría Hemática", "Tiroides"],
+    ...["Electrolitos", "Función Hepática", "Vitaminas", "Coagulación", "Estudios Zorbianos"],
+  ])("end at %s, whose rows are blood's", (heading) => {
+    expect(read(["Urinalysis, Complete", HEAD, URINE, heading, BLOOD])).toEqual(["Glucose*", "Glucose"]);
+  });
 
   it("are the page's own: the next page starts on none", () => {
     expect(read(["Urinalysis", HEAD, URINE], [HEAD, BLOOD])).toEqual(["Glucose*", "Glucose"]);

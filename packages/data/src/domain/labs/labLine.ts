@@ -24,11 +24,16 @@ const FLAG = /^\(?(high|low|h|l)\)?$/i;
 const LINK = /^\s*(?:[:=]|(?:is|was|of)(?=\s))\s*/i;
 /** A word said after a listed name that belongs to it: "vitamin D level 28", "ANA titer 1:80". */
 const SORT_WORD = /^\s+(?:level|count|titer|test)(?=[\s:=]|$)/i;
-/** What opens a piece that isn't its test's name: whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
+/** What opens a piece that isn't its test's name: a small word, whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
 const NOT_A_NAME =
-  /^(?:(?:my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
-/** What parts two results; a comma inside a number parts nothing. */
-const PARTS = /\s*(?:(?<!\d),|,(?!\d)|[;\n]|\s(?:and|&)\s)\s*/y;
+  /^(?:(?:and|then|also|plus|with|or|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
+/** A word that joins two results. */
+const JOIN = "(?:and|&|then|also|plus)";
+/** What parts two results: a mark, a joining word, or a mark and such words after it; a comma inside a number parts nothing. */
+const PARTS = new RegExp(
+  String.raw`\s*(?:(?:(?<!\d),|,(?!\d)|[;\n])(?:\s*${JOIN}(?=\s))*|(?:\s${JOIN}(?=\s))+)\s*`,
+  "iy",
+);
 const atPart = (text: string, at: number) => {
   PARTS.lastIndex = at;
   return PARTS.exec(text)?.[0].length ?? 0;
@@ -55,7 +60,8 @@ const nameEnd = (text: string, from: number): number | null => {
   const piece = text.slice(from, endOf(text, from));
   if (NOT_A_NAME.test(piece)) return null;
   const number = /\s(?=[<>≤≥]?=?\s?[-−]?\.?\d)/.exec(piece.replace(/[:=]/g, " "));
-  return number && /\p{L}/u.test(piece.slice(0, number.index)) ? from + number.index : null;
+  const name = piece.slice(0, number?.index ?? 0).replace(/\s+(?:is|was|of)$/i, "");
+  return /\p{L}/u.test(name) ? from + name.length : null;
 };
 
 /** What stands after a test's name: its value, then its unit and flag, if any, in either order. Null if more does. */

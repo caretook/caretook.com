@@ -59,6 +59,9 @@ describe("a scanned result's questions", () => {
     expect(units({ name: "Potassium", result: "4.1" })).toEqual(["mmol/L", "mEq/L"]);
     expect(units({ name: "WBC", result: "12" })?.[0]).toBe("x10E3/uL");
     expect(units({ name: "WBC", result: "12", specimen: "urine" })?.[0]).toBe("/hpf");
+    // Under urine, but blood's by its range: blood's units.
+    const glucose = { name: "Glucose", result: "92", specimen: "urine", low: "70", high: "99" };
+    expect(units(glucose)).toEqual(units({ name: "Glucose", result: "92" }));
     expect(asks({ name: "Zorbium", result: "4.1" }, ["unit"])[0]).toMatchObject({ answers: [], typed: true });
     expect(units({ name: "Potassium", result: "4.1", unit: "mmol" })).toEqual(["mmol"]);
   });

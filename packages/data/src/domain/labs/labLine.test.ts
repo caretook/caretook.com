@@ -27,6 +27,30 @@ describe("a typed line of lab results", () => {
     ]);
   });
 
+  it.each(
+    [", ", "; ", "\n", " ", ","].flatMap((mark) =>
+      ["and", "&", "then", "also", "plus", "And", "and also"].map((word) => `${mark}${word} `),
+    ),
+  )("parts two results at %j", (join) => {
+    const names = (line: string) => readLabLine(line)?.map(({ name, value }) => [name, value]);
+    expect(names(`sodium 131${join}calcium 9.2`)).toEqual([
+      ["sodium", 131],
+      ["calcium", 9.2],
+    ]);
+    expect(names(`sodium 131${join}zorbium 7`)?.[1]).toEqual(["zorbium", 7]);
+  });
+
+  it.each(["and", "then", "also", "plus", "with", "or"])(
+    "reads nothing where a name would open with %s",
+    (word) => {
+      expect(readLabLine(`${word} zorbium 7`)).toBeNull();
+    },
+  );
+
+  it("leaves a linking word out of an unlisted name too", () => {
+    expect(readLabLine("zorbium count was 8")).toEqual([{ name: "zorbium count", value: 8 }]);
+  });
+
   it("keeps a unit and a flag, in either order, and a result that is no number as words", () => {
     expect(readLabLine("sodium 131 mmol/L L, potassium 5.9 high mEq/L, hematocrit 41%")).toEqual([
       { name: "sodium", value: 131, unit: "mmol/L", flag: "low" },

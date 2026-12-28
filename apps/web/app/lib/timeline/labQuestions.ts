@@ -7,7 +7,7 @@ import type { NumberMarks } from "./labResultsForm";
 import { labTestOf, labUnitsOf, nearLabName, urineLabName } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS } from "@caretook/data/schema";
 import { printedFor } from "../scan/rowAsks";
-import { numberPicks, numberReadings, unreadNumbers } from "./labScan";
+import { isUrines, numberPicks, numberReadings, unreadNumbers } from "./labScan";
 
 /** A result's values that can be asked about, in the order they are. Its day is asked over the rows. */
 export const LAB_ASKED = ["name", "result", "unit", "low", "high", "rangeText", "flag"] as const;
@@ -30,14 +30,14 @@ const LIMITS: Partial<Record<LabAsked, number>> = {
 };
 
 /** The listed name a misread one can only be; under a urine heading a bare one's is the urine test's. */
-const nearNameOf = ({ name, specimen }: ReviewRow<LabKey>["values"]) => {
-  const near = nearLabName(name ?? "");
-  return (specimen === "urine" && near ? urineLabName(near) : undefined) ?? near;
+const nearNameOf = (values: ReviewRow<LabKey>["values"]) => {
+  const near = nearLabName(values.name ?? "");
+  return (near && isUrines(values, near) ? urineLabName(near) : undefined) ?? near;
 };
 
 /** The units a row's test is given in, to pick from where none was read; none for a test the list doesn't hold. */
-const unitsFor = ({ name, specimen }: ReviewRow<LabKey>["values"]) =>
-  labUnitsOf(labTestOf(name ?? "", { urine: specimen === "urine" }));
+const unitsFor = (values: ReviewRow<LabKey>["values"]) =>
+  labUnitsOf(labTestOf(values.name ?? "", { urine: isUrines(values) }));
 
 /**
  * What a scanned result asks: each value in doubt, over its printed line. A value that can be kept as it was read

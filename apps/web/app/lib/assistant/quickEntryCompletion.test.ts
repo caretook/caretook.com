@@ -107,6 +107,12 @@ describe("completeLabTest", () => {
     expect(texts("labs: sodium 131, vitamin d, 25")[0]).toBe("labs: sodium 131, Vitamin D, 25-Hydroxy ");
   });
 
+  it("offers no spelling of the group's that the line couldn't read back", () => {
+    expect(texts("labs: zorb", [{ name: "Zorbium, quick" }, { name: "Zorbium level" }])).toEqual([
+      "labs: Zorbium level ",
+    ]);
+  });
+
   it("offers nothing once the value is typed, or for a name typed in full", () => {
     expect(texts("labs: sodium 131")).toEqual([]);
     expect(texts("labs: potassium ")).toEqual([]);

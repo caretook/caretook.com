@@ -5089,8 +5089,9 @@ const BLOOD_SECTION =
 /** One that opens a section of its own, of whatever kind. "Test", "Result" and "Comments" open none. */
 const ANY_SECTION =
   /\b(?:panel|profile|perfil|chemistry|quimica|electrolytes|electrolitos|function|funcion|immunology|inmunologia|endocrinology|endocrinologia|microbiology|microbiologia|toxicology|toxicologia|markers|marcadores)\b/;
-/** The parts of a urinalysis: they end none. */
-const URINE_PART = /\b(?:microscop\w*|macroscop\w*|sediment\w*|dipstick|tira reactiva)\b/;
+/** The parts of a urinalysis: they end none, nor does a word on how it was given ("Clean Catch"). "Physical" and "Chemical" only alone or as an exam: "Chemistry" is blood's. */
+const URINE_PART =
+  /\b(?:microscop\w*|macroscop\w*|sediment\w*|dipstick|tira reactiva)\b|^(?:examen )?(?:physical|chemical|gross|fisico|quimico)(?: (?:and|y) (?:physical|chemical|gross|fisico|quimico))?(?: (?:exam|examination|analysis))?$|^(?:random|spot|first morning|clean catch|midstream|voided|catheter(?:ized)?|chorro medio|al azar|primera manana)(?: (?:clean catch|midstream|void|specimen|sample|collection|muestra))?$/;
 /** The listed tests of a urinalysis that no other name of theirs says are urine's. */
 const URINE_ONLY = /^(?:bacterias?|yeast|levaduras?|clarity|appearance|mucus|casts?|crystals?)$/;
 /** Whether words alone are the name of a test a urine panel has: a row whose result isn't there, no heading. */
