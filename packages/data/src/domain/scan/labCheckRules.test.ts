@@ -72,6 +72,8 @@ describe("a lone H beside a value", () => {
     expect(unitOf("mmol per L")).toEqual(["mmol per L", undefined]);
     // A unit begun in the result's cell: the letter may be its end, so the row is for a look.
     expect(read(UNITS, "Protein | 140 mg/24 | H | 135-145")[0]).toMatch(/\| {2}\| unsure/);
+    // Nor one after the range, where the unit's column holds a unit begun.
+    expect(read(UNITS, "Protein | 140 | mg/24 | 135-145 H")[0]).toMatch(/\| {2}\| unsure/);
   });
 
   // Every place a letter may stand, with every unit it may stand after: what one place reads, all do.
@@ -187,28 +189,30 @@ describe("a lone H beside a value", () => {
     expect(rows(["mg/24 H", "mg/(24 H)", "mL / H"]).join()).not.toContain("high");
   });
 
-  it("in a block is the flag wherever the value stands, unless the block has the unit it may end", () => {
-    const block = (...lines: string[]) => read("Glucose", ...lines)[0];
-    for (const lines of [
+  it("under a block's label for its unit or its range is read as before, and asks", () => {
+    const blocks = [
       ["Units: H", "Result: 1000 mg/24", "Reference Range: 800-2000"],
-      ["Result: 1000", "Units: H", "Reference Range: 800-2000 mg/24"],
-    ])
-      expect(block(...lines), lines.join()).toBe("Glucose | 1000 | mg/24 | 800-2000 |  | unsure");
-    for (const lines of [
-      ["Reference Range: 70-99 mg/dL H", "Result: 112"],
       ["Units: mg/dL H", "Result: 112", "Reference Range: 70-99"],
-      ["Units: H", "Result: 112", "Reference Range: 70-99 mg/dL"],
-      ["Reference Range: 70-99 H", "Result: 112 mg/dL"],
-    ])
-      expect(block(...lines), lines.join()).toBe("Glucose | 112 | mg/dL | 70-99 | high | ticked");
+      ["Reference Range: 70-99 mg/dL H", "Result: 112"],
+      ["Result: 112", "Units: H mg/dL", "Reference Range: 70-99"],
+      ["Result: 112", "Units: (H]", "Reference Range: 70-99 mg/dL"],
+      ["Result: 112", "Reference Range: 70-99 mg/dL H"],
+      ["Result: 140 mg/24", "Units: H", "Reference Range: 50-150"],
+    ];
+    expect(blocks.map((lines) => read("Glucose", ...lines).join())).toEqual([
+      "Glucose | 1000 | mg/24 | 800-2000 |  | unsure",
+      "Glucose | 112 | mg/dL H | 70-99 |  | unsure unit",
+      "Glucose | 112 | mg/dL H | 70-99 |  | unsure unit",
+      "Glucose | 112 | H mg/dL | 70-99 |  | unsure unit",
+      "Glucose | 112 | (H] | 70-99 |  | unsure unit",
+      "Glucose | 112 | mg/dL H | 70-99 |  | unsure unit",
+      "Glucose | 140 | mg/24 | 50-150 |  | unsure",
+    ]);
   });
 
-  it("never loses its row for a unit that alone says a medicine's: the row is kept, for a look", () => {
+  it("in a box never loses its line for a unit that alone says a medicine's: the line is kept, for a look", () => {
     const line = read("Glucose 140 [H] mmol / L 70-99", "Sodium 140 mmol/L 135-145")[0];
     expect(line).toMatch(/^Glucose \| 140 \| .* \| 70-99 \| high \| unsure/);
-    expect(read("Protein", "Result: 140", "Units: g (H)", "Reference Range: 70-99")).toEqual([
-      "Protein | 140 | g | 70-99 | high | unsure",
-    ]);
   });
 
   it("beside two results of one row may be either's: for a look", () => {

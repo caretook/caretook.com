@@ -1376,9 +1376,9 @@ function tableRow(
           Math.min(row.places[i]!.right, outOf.right) - Math.max(row.places[i]!.left, outOf.left) > 0 &&
           row.places[i]!.left >= outOf.left - (outOf.right - outOf.left) / 4,
       );
-    // So is a letter alone beside the unit or the range, but not one that may end the unit begun beside the value.
+    // So is a letter alone beside the unit or the range, but not one that may end a unit the row has begun.
     const mine = dated.length < 2 && !one.past;
-    const open = OPEN_UNIT.test(result.unit ?? "");
+    const open = [result.unit, said("unit"), range.unit].some((begun) => OPEN_UNIT.test(begun ?? ""));
     const lone = mine && !open && current.length + dated.length < 2 ? beside[0] : undefined;
     const printedFlag = flagged && mine ? labFlagOf(flagged, spanish) : result.flag;
     const flag = flagged && mine ? printedFlag : (printedFlag ?? lone ?? (out ? "abnormal" : "none"));
@@ -1973,26 +1973,8 @@ function blockRow(
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
-  /** Whether the flag is an H that stood in a unit's place: sure only once the block's own unit is known. */
-  let besideUnit = false;
-  /** The unit in what is printed for one; an H alone there is the flag, unless it may end the unit already begun. */
-  const takeUnit = (text: string) => {
-    if (OPEN_UNIT.test(values.unit ?? result?.unit ?? "")) return text;
-    const { unit, flag } = partFlag(text, spanish);
-    if (flag) {
-      flagged = true;
-      const read = values.flag ?? result?.flag;
-      if (read && read !== flag) doubt = true;
-      if (!read && flag !== "none") {
-        values.flag = flag;
-        besideUnit = true;
-      }
-    }
-    return unit;
-  };
   const takeRange = (text: string) => {
     const range = rangeOf(text);
-    if (range.unit) range.unit = takeUnit(range.unit);
     if (range.low === undefined && !range.rangeText) return;
     ranged = true;
     Object.assign(values, range.low !== undefined ? { low: range.low, high: range.high } : {}, {
@@ -2118,7 +2100,7 @@ function blockRow(
       labelled = true;
       if (!takeValue(under(), true)) return null;
     } else if (kind === "unit") {
-      const said = takeUnit(under());
+      const said = under();
       if (said && !values.unit) values.unit = said;
     } else if (kind === "other" && !result) {
       // A label the page repeats, over a value: the value, for a look.
@@ -2206,17 +2188,8 @@ function blockRow(
   const read = result;
   if (!read) return null;
   const unit = read.unit ?? values.unit;
-  if (besideUnit && OPEN_UNIT.test(unit ?? "")) {
-    // The H may end the unit the block has ("Units: H" over "1000 mg/24"): no flag, for a look.
-    delete values.flag;
-    doubt = true;
-  }
   // A body's measure or an activity's is no lab value: a vitals card, a fitness summary.
-  // An H beside the unit is a lab's flag, whatever the unit: kept, for a look.
-  if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) {
-    if (!besideUnit) return null;
-    doubt = true;
-  }
+  if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) return null;
   const flagOf = values.flag ?? read.flag;
   const proof = (ranged || flagged || labelled) && !over;
   return {
