@@ -253,6 +253,64 @@ export function replayBand<Key extends string>(
   };
 }
 
+/** A recording's one turn (`turnStep`): keys, times and verdicts; the reading only for whoever scores it here. */
+export type TurnResult = {
+  /** The first read at which the turn itself was over: it decided there, or asked. */
+  turnedAt: number | null;
+  /** The read at which the scan decided, and why; null where the recording ran out before. */
+  decided: { at: number; why: "all" | "quiet" | "asked" } | null;
+  /** What it asked for, where it asked. */
+  asked: string[] | null;
+  /** The reading at the decision, or at the recording's end. */
+  reading: Reading;
+  fields: Record<string, { verdict: ReplayVerdict; unsure: boolean }>;
+  /** The recording's last read. */
+  endedAt: number;
+};
+
+/**
+ * Runs a recording through a target's one turn, as a live scan does, to its decision. Times are from the
+ * recording's first frame, as everywhere here.
+ */
+export function replayTurn<Key extends string>(
+  recording: ScanRecording,
+  target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields" | "turn">,
+  label?: Pick<FixtureLabel, "fields">,
+): TurnResult {
+  const live = liveReading<Key>(target.knowsWord);
+  let turnedAt: number | null = null;
+  let decided: TurnResult["decided"] = null;
+  let asked: string[] | null = null;
+  for (const { at, frame } of momentsOf(recording)) {
+    if (frame) {
+      live.see(frame.text, at);
+      continue;
+    }
+    live.read(target, at);
+    const turn = live.turn();
+    if (!turn || turn.phase === "turning") continue;
+    turnedAt ??= at;
+    if (turn.phase === "asking") asked ??= [...turn.asks];
+    if (turn.phase !== "decided") continue;
+    decided = { at, why: turn.why! };
+    break;
+  }
+  const reading = live.final() as Reading;
+  return {
+    turnedAt,
+    decided,
+    asked,
+    reading,
+    fields: Object.fromEntries(
+      verdictsOf(recording, target.fields, reading, label).map(([key, verdict]) => [
+        key,
+        { verdict, unsure: !!reading.doubt?.includes(key) },
+      ]),
+    ),
+    endedAt: recording.reads.at(-1) ?? 0,
+  };
+}
+
 /** One recording's result, by its file name. `values`: what was read, only for a report that may show it. */
 export type Replayed = {
   name: string;

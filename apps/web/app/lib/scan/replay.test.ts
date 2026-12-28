@@ -14,6 +14,7 @@ import {
   replay,
   replayBand,
   replayReport,
+  replayTurn,
   savedRun,
   withMarks,
 } from "./replay";
@@ -364,6 +365,47 @@ describe("a value read off the edge of view", () => {
       rightMarked: 0,
       wrongMarked: 1,
       wrongUnmarked: 0,
+    });
+  });
+});
+
+describe("a recording's one turn", () => {
+  const turning = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+    turn: { contacts: [] },
+  });
+  /** Each view held for so many reads. */
+  const recorded = (...views: [ScanText, number][]) => {
+    const keeper = recorder({ day: "2026-12-23", fields: FIELDS });
+    let clock = 5000;
+    for (const [view, reads] of views) {
+      keeper.see(view, clock);
+      for (let i = 0; i < reads; i++) keeper.readAt((clock += READ_EVERY_MS));
+    }
+    return keeper.finish({ values: {}, unsure: [] }, []);
+  };
+
+  it("says when the turn was over, what it asked for, and when and why it decided", () => {
+    const all = LABEL.lines.length;
+    // Two looks at the front, and the back with no prescriber on it: asked for, and never found.
+    const told = replayTurn(recorded([rows(0, 7), 1], [rows(0, 8), 1], [rows(7, all), 40]), turning, LABEL);
+    expect(told.asked).toEqual(["prescriberName"]);
+    expect(told.decided?.why).toBe("asked");
+    expect(told.decided!.at).toBeGreaterThan(told.turnedAt!);
+    expect(told.decided!.at).toBeLessThan(told.endedAt);
+    expect(told.fields.name).toEqual({ verdict: "right", unsure: false });
+    expect(told.fields.pharmacyName).toEqual({ verdict: "right", unsure: true });
+    expect(told.fields.directions).toBeUndefined();
+  });
+
+  it("says a recording ran out before it decided", () => {
+    expect(replayTurn(recorded([rows(0, 7), 3]), turning, LABEL)).toMatchObject({
+      decided: null,
+      asked: null,
     });
   });
 });

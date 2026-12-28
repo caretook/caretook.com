@@ -1,4 +1,5 @@
 import type {
+  LabelContact,
   ListedField,
   PaperField,
   PaperRead,
@@ -54,6 +55,7 @@ export function medicationReaders({
   labelWords,
   ask,
   languages,
+  contacts,
 }: {
   languages?: readonly ScanLanguage[];
   names: Parameters<typeof matchDrug>[1];
@@ -61,6 +63,8 @@ export function medicationReaders({
   labelWords: FieldWords;
   /** The one question a list (the `listAsk` flag). */
   ask?: boolean;
+  /** The group's own, for a label's prescriber and pharmacy: with them a live label is read over one turn. */
+  contacts?: readonly LabelContact[];
 }): {
   label: OneReader<"medicationLabel">;
   list: ManyReader<"medicationList">;
@@ -89,7 +93,14 @@ export function medicationReaders({
   };
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
-  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
+  const labelTarget = medicationTarget({
+    ...lists,
+    lookUpBarcode,
+    passes,
+    now,
+    languages,
+    ...(contacts && { turn: { contacts } }),
+  });
   const listLists = { ...lists, genericOf, passes, now, ...(ask && { ask: true as const }) };
   const listTarget = medicationListTarget(listLists);
   const papers = paperTarget(listLists);

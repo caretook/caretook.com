@@ -133,7 +133,11 @@ export function startNamed(groupId: string, userId: string, found: ScanFound<Sca
  * What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in
  * it). `document`: its file is one to keep, a photo too.
  */
-export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: { document?: boolean } = {}) =>
+export const keepScan = (
+  id: number,
+  { strips: _, ...found }: ScanFound<ScanKind>,
+  { document }: { document?: boolean } = {},
+) =>
   change(id, ({ given, ...one }) => {
     const paper = given && "paper" in given ? given.paper : undefined;
     // Only a file that was picked, in Jot's box or on the scan's screen: never a picture just taken.

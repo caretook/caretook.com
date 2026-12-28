@@ -491,13 +491,22 @@ describe("wave 129 review", () => {
     expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
   });
 
-  test("a long story of sentences parses in near-linear time", () => {
-    const line = "She ate well. ".repeat(300);
+  test("a long story of sentences parses in near-linear time", { timeout: 60_000 }, () => {
     const empty = { medications: [], providers: [], members: [] };
-    const started = performance.now();
-    const parts = parse(line, empty);
-    expect(performance.now() - started).toBeLessThan(1000);
-    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+    const story = (sentences: number) => {
+      const line = "She ate well. ".repeat(sentences);
+      const started = performance.now();
+      const parts = parse(line, empty);
+      const took = performance.now() - started;
+      expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+      return took;
+    };
+    // Its growth, not its seconds, which are the machine's: four times the sentences take about 4 times as long,
+    // and would take 16 if each sentence read the story again. The best run of each, so a busy moment doesn't count.
+    const short = Math.min(...Array.from({ length: 10 }, () => story(75)));
+    let long = Infinity;
+    for (let run = 0; run < 3 && long >= short * 10; run++) long = Math.min(long, story(300));
+    expect(long / short).toBeLessThan(10);
   });
 
   describe("a full stop after a dose's unit", () => {

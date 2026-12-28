@@ -1,0 +1,35 @@
+# Scanning a bottle in one turn
+
+A medicine's live label, in the medication scan and in Jot: turned partway once, decided once, then a check that asks only what isn't sure. Reading itself: [scan](scan.md). Lists, papers, cards, labs and devices have no turn.
+
+## The turn
+
+- **Pure, with no clock or camera:** `turnStep` and `turnReading` (`packages/data/src/domain/scan/turn.ts`). A target opts in with `turn` (`TurnSpec`): the vital fields (name, strength), the links (prescriber, pharmacy), and the rest, `filled`.
+- **A look is one changed view, read alone** (`readAlone`); a bottle held still is one look, however long. Per field it counts the looks that gave each value, and how many gave it unmarked. **Never decide by one read of everything gathered:** on real recordings that was worse.
+- **It ends** when each field that matters has a guess, or none has changed for `TURN_QUIET_MS`. What is missing is asked for once, one field by name, for `TURN_ASK_MS` at most. Decided, nothing seen changes it. Done works at any moment.
+- **Sure** is only for a name or strength: two unmarked looks, and every rival at most half as many. A second bottle's looks never make the first's sure. The lesser fields are never sure (`safe: []`): on the recordings each had a wrong value that looked sure. The scan and its check show them plainly, with no tick and no "?", and count them once ("5 more to check in the form"); the form marks each with a "?" and names them ("Check:"), each a button to its field.
+- While it turns nothing is ticked (`useScan`).
+- **The prescriber and pharmacy** come from `labelContacts.ts`: the label's own word for them, the large chains, the group's contacts, each a letter or two off. It only offers; a tap links.
+- **Keep scanning takes nothing away; Start over clears everything** (the user, 2026-12-27). `turnAgain` runs another turn on its own time and adds its looks to those before: it fills what is empty and may make sure what wasn't. A name or strength that was sure keeps its tick and its place; read once as another since, it is asked about, and a second name leaves nothing beside the first sure (two bottles never mix). Done right after hands over what was there.
+- **After "Done, scan another"** each view is judged by itself (`viewAlone`) against the last bottle: its own number wipes it; another number, or another name or strength read clean, for `OTHER_MS`, or another name that is marked or unlisted, for `OTHER_NAME_MS`, starts clean. The same strength says nothing. Until one is told, nothing is decided, and the reading holds only what the last moments showed (two readings, `BESIDE_MS` apart), for Done: so no value of the last bottle can stand over the next. Never `goOn`, nor a case by case mend, there: `nextLabel.browser.test.tsx` has the ways.
+- **After Keep scanning a bottle stays a bottle:** the kind is theirs, as if picked, until Start over, Change or the next scan.
+- `replayTurn` (`lib/scan/replay.ts`) plays a recording through it; `replay` is the older way. The numbers were set on a small set of recordings: don't tune them there again.
+
+## The question
+
+- `StripQuestion` (`components/scan/`), through `ScanReview`'s `questions`, is **the one way a scan asks about a value in doubt**, for any kind: the printed row, up to three answers, Other. No answer is chosen beforehand.
+- **Every answer says where it comes from.** A name or strength another look read has its own printed row under the first (`othersFrom`, `answerFrom`); with no row to show it says "Read in another look", and a name off the list says "Similar name". The caption is "Read from the label:", never the label's own word. An answered line says "Change".
+- **The printed row shows as words.** `StripQuestion` can show it cut out of a picture (`rowStrip.ts`: only that row, as the picture reads it, since a label names the patient), and nothing gives it one now. **Never ask the running scanner for a still of a bottle or a device** (`capturePhoto`): 2 of 12 hung on an iPhone, and the scanner started after one read nothing, though it was a fresh one.
+- It is held in memory until the check closes or the app is left; Jot's kept lines show the words.
+
+## The iPhone's camera, for every live scan
+
+- **A rest doesn't stop the scanner:** `hold` only stops what is sent, and the page dims the picture; `resume` sends what is in view. Starting it again cost seconds of silence, and put its light out.
+- **The light** (`ScanLight`, `scanLight.ts`) is on once the camera runs, never before, until the person turns it off; their choice is kept on the device (the user, 2026-12-27). It is asked of the scanner's own camera: another's stops the picture. It comes back with every fresh scanner. `DisplayCamera` has none, nor has Android.
+- **A scanner can die without a word,** so one is watched (`watch`): silent for 4 s with things in view, 8 s with none, or with no camera running, it is replaced once; words must come before the next time. Still no camera: the page says it stopped. Never while a photo is taken or the scan rests.
+- **A photo by our own camera changes cameras twice;** the scanner's last picture lies still over it (`holdFrame`) and always goes by itself (`PictureHold`, whose check, `scripts/scan-check/checkPictureHold.swift`, is run by hand).
+
+## The check and the form
+
+- `MedicationLabelCheck` asks the name, the strength, the prescriber and the pharmacy. An open name or strength holds Save; an open contact is left unlinked. An answer carries the contact's id (`picked`), which stands over a match by name; a new one is saved, and undone, with the medicine.
+- **Directions are never in the scan or the check,** and Add from the check saves none, with the schedule unknown: nobody saw them. Where the label printed any, a line says they aren't added from here; "Directions and schedule" opens the form with them filled, always marked "This is probably wrong" with why (`DirectionsNote`).

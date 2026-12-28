@@ -1,3 +1,5 @@
+import type { ScannedField } from "@caretook/data/domain";
+
 import { drugNames, matchDrug, medicationTarget, nearestDrugs } from "@caretook/data/domain";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
@@ -587,5 +589,122 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...times(8, right), ...times(2, misread), ...times(9, misread)).doubt).toContain(
       "pharmacyName",
     );
+  });
+});
+
+describe("a label read over one turn", () => {
+  const names = drugNames(["Lisinopril", "Metformin"]);
+  const turning = medicationTarget({
+    matchName: (text) => matchDrug(text, names),
+    nearestNames: (text) => nearestDrugs(text, names),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+    turn: { contacts: [] },
+  });
+  const FRONT = ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"];
+  const BACK = ["RX# 9988776", "REFILLS: 5", "QTY: 30", "MAPLE EXAMPLE PHARMACY"];
+  const DOCTOR = "PRESCRIBER: A. PLACEHOLDER";
+  const SECOND = ["METFORMIN 500 MG TABLET", "TAKE 2 TABLETS TWICE DAILY", "BRASS EXAMPLE PHARMACY"];
+  /** A scan shown one view after another, each held for so many readings. */
+  const scan = () => {
+    const live = liveReading<ScannedField>(turning.knowsWord);
+    let at = 0;
+    return {
+      live,
+      show: (rows: string[], readings: number, known?: boolean) => {
+        const lines = rows.map((text, i) => ({
+          id: `${at}-${i}`,
+          text,
+          box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+        }));
+        live.see({ lines, barcodes: [] }, at);
+        for (let i = 0; i < readings; i++) live.read(turning, (at += READ_EVERY_MS), known);
+        return live.turn()!;
+      },
+    };
+  };
+
+  it("counts a view held still once, and a changed one again", () => {
+    const { live, show } = scan();
+    show(FRONT, 8);
+    expect(live.final().doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    show([...FRONT, "QTY: 30"], 1);
+    expect(live.final().doubt).not.toContain("name");
+    expect(live.final().doubt).not.toContain("strength");
+  });
+
+  it("takes a bottle nobody moved for no second look as the person goes on scanning", () => {
+    const { live, show } = scan();
+    // Held still until the turn is over: one look, so its name and strength are asked about.
+    expect(show(FRONT, 100).phase).toBe("decided");
+    expect(live.final().doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    live.goOn();
+    show(FRONT, 4);
+    expect(live.final().doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    // Turned a little, it is one.
+    show([...FRONT, "QTY: 30"], 1);
+    expect(live.final().doubt).not.toContain("name");
+  });
+
+  it("asks once for what it lacks, then decides, and nothing after that changes it", () => {
+    const { live, show } = scan();
+    show(FRONT, 2);
+    show([...FRONT, ...BACK], 2);
+    expect(show(BACK, 12)).toMatchObject({ phase: "asking", asks: ["prescriberName"] });
+    show([...BACK, DOCTOR], 1);
+    expect(show([DOCTOR, "QTY: 30", "REFILLS: 5"], 1)).toMatchObject({ phase: "decided", why: "asked" });
+    const [said, text] = [live.final(), live.text()];
+    expect(said.values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+      prescriberName: "A. PLACEHOLDER",
+      pharmacyName: "MAPLE EXAMPLE PHARMACY",
+    });
+    show(SECOND, 10);
+    expect(live.final()).toEqual(said);
+    expect(live.text()).toEqual(text);
+  });
+
+  it("hands over the directions, shown nowhere in the scan, and each value's printed row", () => {
+    const { live, show } = scan();
+    show(FRONT, 2);
+    show([...FRONT, ...BACK, DOCTOR], 2);
+    expect(turning.fields.find(({ key }) => key === "directions")?.quiet).toBe(true);
+    const draft = turning.toDraft(live.final(), live.text(), live.turn()!);
+    expect(draft).toMatchObject({
+      directions: "TAKE 1 TABLET BY MOUTH DAILY",
+      prescriberName: "A. Placeholder",
+      from: { prescriberName: [DOCTOR], pharmacyName: ["MAPLE EXAMPLE PHARMACY"] },
+    });
+  });
+
+  it("hands over directions from a turn over in one reading", () => {
+    const { live, show } = scan();
+    show([...FRONT, ...BACK, DOCTOR], 0);
+    expect(show([...FRONT, ...BACK, DOCTOR, "KEEP DRY"], 1).phase).toBe("decided");
+    expect(live.final().values.directions).toBe("TAKE 1 TABLET BY MOUTH DAILY");
+  });
+
+  it("offers what other looks read, and lends a second bottle's name to the first with a mark only", () => {
+    const { live, show } = scan();
+    show(FRONT, 2);
+    show([...FRONT, "QTY: 30"], 2);
+    show(SECOND, 1);
+    show(SECOND.slice(0, 2), 1);
+    const draft = turning.toDraft(live.final(), live.text(), live.turn()!);
+    expect(draft.doubt).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(draft).toMatchObject({
+      name: "Lisinopril",
+      others: { name: ["Metformin"], strength: ["500 mg"] },
+    });
+    // Each with the row it was read from.
+    expect(draft.othersFrom?.strength?.["500 mg"]?.join(" ")).toContain("500 MG");
+  });
+
+  it("runs no clock on a thing nobody knows for a label yet", () => {
+    const { show } = scan();
+    expect(show(FRONT, 30, false).phase).toBe("turning");
+    expect(show(FRONT, 11).phase).not.toBe("turning");
   });
 });

@@ -51,17 +51,20 @@ export function DoubtMark({
  * beside a proposed group's heading. A scanned field's mark says only where the value came from, never that it is
  * right: on a form partly typed, or on another tab, it tells a scanned value from a typed one; the "?" is what
  * asks for a look. Without `mark`, just the
- * field. `onChanged`: the person changed it.
+ * field. `note`: what stands under a field in doubt in place of the "?" and its words. `onChanged`: the person
+ * changed it.
  */
 export function ScannedMark({
   mark,
   field,
+  note,
   onChanged,
   children,
 }: {
   mark?: "scanned" | "doubt" | "proposed" | null;
   /** Which of the form's fields this is, for what leads the eye to it (the form's "Check:" line). */
   field?: string;
+  note?: ReactNode;
   onChanged?: () => void;
   children: ReactNode;
 }) {
@@ -89,7 +92,7 @@ export function ScannedMark({
           {t("mark.scanned")}
         </Badge>
       )}
-      {!changed && mark === "doubt" && <DoubtMark className="mt-1" />}
+      {!changed && mark === "doubt" && (note ?? <DoubtMark className="mt-1" />)}
     </div>
   );
 }
