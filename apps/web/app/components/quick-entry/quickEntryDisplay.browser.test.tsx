@@ -312,11 +312,13 @@ test("a fault in telling a device's photo keeps its words, and the next photo is
 
 const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]');
 
-test("where nothing reads a device the opening screen names each and says to type; how to mend it only where it can be (B-3725)", async () => {
+test("where nothing reads a device the opening screen names none and says to type, whether or not the phone ever could (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
   await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
-  expect(deviceTile()?.textContent).toMatch(/cuff.*oximeter.*thermometer.*scale/);
+  expect(deviceTile()?.textContent).not.toMatch(/cuff|oximeter|thermometer|scale/i);
+  // It never starts with an empty list.
+  expect(deviceTile()?.querySelectorAll("p")[1]?.textContent).toMatch(/^\p{L}/u);
   expect(deviceTile()?.dataset.notOnPhone).toBeUndefined();
   expect(document.querySelectorAll("[data-scan-guide-kind]").length).toBeGreaterThan(1);
   // It only tells: the camera runs on for whatever comes.

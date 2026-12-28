@@ -76,7 +76,7 @@ export default {
       },
       point: "Apunta la cámara a uno de estos",
       guide: {
-        typed: "{{list}}. Toma una foto y escribe los números que muestra.",
+        typed: "Toma una foto y escribe los números que muestra.",
         device: {
           name: "Aparato",
           how: "{{list}}. Toma una foto. Cuesta leerlo si la pantalla no se ve nítida o no llena el recuadro.",

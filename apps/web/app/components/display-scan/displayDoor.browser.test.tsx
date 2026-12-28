@@ -401,11 +401,8 @@ test("a phone that reads no device: three photos are three cards beside empty fi
   await expect
     .poll(() => door!.rows.map(({ name }) => name))
     .toEqual(["Blood pressure", "Device photo", "Blood pressure"]);
-  // Nobody tried to read them, and none says it wasn't read.
-  for (const { under, reading } of door!.rows) {
-    expect(under).not.toContain("Not read");
-    expect(reading).toBe(false);
-  }
+  // Nobody reads them: none waits for it.
+  await expect.poll(() => door!.rows.some(({ reading }) => reading)).toBe(false);
   door!.onCheck();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
   expect(

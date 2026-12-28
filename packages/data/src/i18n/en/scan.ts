@@ -84,7 +84,7 @@ export const scan = defineNamespace("scan", {
     point: "Point the camera at one of these",
     guide: {
       // A device where nothing reads its screen; a line on how to mend that follows, where it can be (`common.phone`).
-      typed: "{{list}}. Take a photo and type the numbers from it.",
+      typed: "Take a photo and type the numbers from it.",
       // Only a device with its own words on it is known by the moving camera, so the photo is asked for here too.
       device: {
         name: "Device",
