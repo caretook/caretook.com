@@ -335,7 +335,10 @@ export function turnStep<Key extends string>(
   if (words) state.begun ??= at;
 
   const ends = [...spec.vital, ...(state.panel ? [] : spec.links)].map((key) => ranked(spec, sums, key)[0]);
-  const said = ends.every((value) => value) ? ends.map((value) => idOf(value!.words)).join("\n") : null;
+  // An ingredient seen for the first time is something new too, before a second look counts it.
+  const said = ends.every((value) => value)
+    ? [...ends.map((value) => idOf(value!.words)), ...Object.keys(state.parts)].join("\n")
+    : null;
   if (said === null) state.same = null;
   else if (state.same?.said !== said) state.same = { said, at, looks: state.looks };
   const held =

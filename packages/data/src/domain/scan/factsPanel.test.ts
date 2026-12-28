@@ -100,6 +100,16 @@ describe("a box's turn", () => {
     });
   });
 
+  it("doesn't end as another ingredient comes into view", () => {
+    const [one, two] = [part("Aspirin", "500 mg", "drug"), part("Doxylamine", "7 mg", "drug")];
+    const first = Array.from({ length: 6 }, () => [one]);
+    expect(turned(...first).state.phase).toBe("turning");
+    expect(turned(...first, [one, two]).state.phase).toBe("turning");
+    const { state, reading } = turned(...first, ...Array.from({ length: 9 }, () => [one, two]));
+    expect(state).toMatchObject({ phase: "decided", why: "held" });
+    expect(reading.values.name).toBe("Aspirin-doxylamine");
+  });
+
   it("keeps what a liquid's amount is in, though most looks missed it", () => {
     const [bare, whole] = [part("Examplol", "160 mg", "drug"), part("Examplol", "160 mg/5 mL", "drug")];
     const { reading } = turned([bare], [bare], [bare], [whole], [whole]);
