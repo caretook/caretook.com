@@ -347,7 +347,7 @@ function Lines({
   };
   /** A file that gave no words is a paper all the same, where it can be kept: only one of a wrong kind is refused. */
   const canKeep = (file: File, { kind }: StillRefusal) =>
-    kind !== "refused" || (canScan !== true && file.type.startsWith("image/"));
+    (kind !== "refused" && kind !== "notPdf") || (canScan !== true && file.type.startsWith("image/"));
   /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
   const here = useRef(false);
   useEffect(() => {

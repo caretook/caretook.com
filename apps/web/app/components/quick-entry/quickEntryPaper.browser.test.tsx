@@ -251,6 +251,13 @@ describe("a file is a document", () => {
     expect(await filesHeld()).toBe(1);
   });
 
+  test("a file that is neither a PDF nor a photo is refused on the website, whatever its name says", async () => {
+    await open();
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    give(input, [new File(["Rest and drink water."], "visit.pdf", { type: "application/pdf" })]);
+    await expect.poll(lines).toEqual(["refused"]);
+  });
+
   test("on a phone a chosen photo with no words is a paper too, and what one says is stored with it", async () => {
     onPhone();
     const { papers } = await open();
