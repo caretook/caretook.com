@@ -13,7 +13,7 @@ import type {
   PassTiming,
   ScheduleSlot,
 } from "./medication";
-import type { IngredientLine, MedicationIngredients } from "./medicationIngredients";
+import type { IngredientLine, MedicationIngredients, TitledMedication } from "./medicationIngredients";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
@@ -210,6 +210,13 @@ export const ingredientSummary = (medication: WithIngredients, words: Words = EN
   return firstIngredients(named).length === named.length
     ? named.map((line) => line.name).join(", ")
     : say(words)("ingredients.count", { count: named.length });
+};
+
+/** What a card says of a medication: its name, with its strength unless the line under it (`within`) says what is in it. */
+export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
+  const { name, ingredients = null } = medication;
+  const within = ingredientSummary({ name, ingredients }, words);
+  return { name: medicationTitle(medication, { bare: !!within }), within };
 };
 
 /** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */

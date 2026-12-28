@@ -543,6 +543,7 @@ const SCHEMA_EXPORTS = [
   "measureFromDisplay",
   "measureToDisplay",
   "measureUnitLabel",
+  "medicationCardText",
   "medicationChange",
   "medicationChangeDetailsZSchema",
   "medicationChangeEntryDetailsZSchema",

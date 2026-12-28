@@ -9,7 +9,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
-import { ingredientSummary, medicationTitle } from "@caretook/data/schema";
+import { medicationCardText } from "@caretook/data/schema";
 import { MedicationTypeIcon } from "./MedicationTypePill";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -85,10 +85,9 @@ export function MedicationCard({
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
   const opens = !removed && open !== null;
-  const within = removed
-    ? null
-    : ingredientSummary({ name: medication.name, ingredients: medication.ingredients ?? null }, words);
-  const name = mark(medicationTitle(medication, { bare: !!within }));
+  const said = medicationCardText(medication, words);
+  const within = removed ? null : said.within;
+  const name = mark(said.name);
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (
     <ListRow

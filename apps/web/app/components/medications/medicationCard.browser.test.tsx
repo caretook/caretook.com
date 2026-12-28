@@ -120,6 +120,26 @@ describe("the one medication card", () => {
     expect(said("named")).toEqual(["Zinc-iron (zinc 11 mg, iron)", undefined]);
   });
 
+  test("a search for what only its notes show says so, though a strength the card leaves out has it too", async () => {
+    const brand = fx.medication({
+      name: "Daily Multi",
+      ingredients: { lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] },
+    });
+    const notes = fx.document({
+      ownerId: brand.id,
+      subject: "medication",
+      text: "Ask about the 11 on the box.",
+    });
+    await renderWithDevice({
+      route: ROUTES,
+      url: searchUrl("multi 11"),
+      fixtures: [...fixtures(), brand, notes],
+      search: true,
+    });
+    await waitUntil(() => !!card("", brand.id), "the result");
+    expect(card("", brand.id)!.querySelector("[data-snippet]")?.textContent).toContain("on the box");
+  });
+
   test("a stopped medication in search is muted and marked", async () => {
     await renderWithDevice({
       route: ROUTES,
