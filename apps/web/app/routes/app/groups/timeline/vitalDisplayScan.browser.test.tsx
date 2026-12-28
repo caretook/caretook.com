@@ -46,7 +46,8 @@ const button = (name: string | RegExp) => page.getByRole("button", { name });
 const done = () => page.getByRole("button", { name: "Done", exact: true });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-scan-card]")];
 const title = () => document.querySelector("[data-scan-review] h2")?.textContent ?? "";
-const strip = () => [...document.querySelectorAll<HTMLElement>("[data-display-photo]")];
+/** The rows of what was taken, the oldest first. */
+const strip = () => [...document.querySelectorAll<HTMLElement>("[data-display-taken] li")].reverse();
 const open = async (kinds: readonly DisplayKind[], url = "new/vital", fixtures: Fixture[] = []) => {
   phone.kinds = kinds;
   onPhone();
@@ -106,12 +107,12 @@ test("three devices are three quick photos, checked together while one still rea
   await snap();
   await expect.element(page.getByText("Got it")).toBeVisible();
   expect(capture.buzzes).toBe(1);
-  expect(strip()[0]?.dataset.displayPhoto).toBe("reading");
+  expect(strip()[0]?.querySelector("[data-display-photo=reading]")).not.toBeNull();
   await snap();
   await snap();
   expect(phone.reads[0]?.options.known).toBeUndefined();
   phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
-  await expect.poll(() => strip()[0]?.textContent).toBe("121/79");
+  await expect.poll(() => strip()[0]?.textContent).toContain("121/79");
   phone.reads[2]!.answer(cuff({ systolic: 118, diastolic: 77 }));
 
   await done().click();
@@ -204,10 +205,12 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   await snap();
   phone.reads[0]!.answer({ kind: null, answers: [] });
   phone.reads[1]!.answer(oximeter({ spo2: 97, heartRate: 71 }));
-  // A photo that needs a look says so in the strip.
-  await expect.poll(() => strip()[0]?.querySelector("[data-display-doubt]")).not.toBeNull();
-  // The strip opens the check too.
-  await page.elementLocator(document.querySelector<HTMLElement>("[data-display-strip]")!).click();
+  // A photo that needs a look says so in its row.
+  await expect.poll(() => strip()[0]?.querySelector("[data-scan-item-doubt]")).not.toBeNull();
+  // A row opens the check too.
+  await page
+    .elementLocator(document.querySelector<HTMLElement>("[data-display-taken] [data-scan-item-open]")!)
+    .click();
   await expect.poll(() => cards().map((card) => card.dataset.scanCard)).toEqual(["read", "ask"]);
   await expect.element(button("Save")).toBeDisabled();
   await button("Blood pressure").click();
@@ -246,4 +249,22 @@ test("today's add menu scans first: straight into the camera, no reading chosen,
   // The timeline is there as it was, no sheet over it.
   await expect.element(button("Add to Today")).toBeVisible();
   expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
+test("a taken photo's x and Start over each leave its Undo in its row, and what is brought back is checked", async () => {
+  await open([]);
+  await button("Scan a reading").click();
+  await expect.element(button("Take a photo")).toBeEnabled();
+  await snap();
+  await snap();
+  // Nobody tried to read them: no mark of a fault.
+  expect(document.querySelector("[data-scan-item-doubt]")).toBeNull();
+  await button("Start over").click();
+  // Nothing is in hand: the camera's own row is back, with no way to a check of nothing.
+  await expect.element(button("Take a photo")).toBeEnabled();
+  expect(done().query()).toBeNull();
+  expect(button("Start over").query()).toBeNull();
+  await button("Undo").first().click();
+  await done().click();
+  await expect.poll(() => cards().length).toBe(1);
 });

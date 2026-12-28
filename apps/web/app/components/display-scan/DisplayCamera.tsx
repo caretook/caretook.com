@@ -271,7 +271,8 @@ export function DisplayCamera({
               ref={own}
               type="file"
               accept="image/*"
-              capture="environment"
+              // A browser offers the photos the person has too.
+              capture={native ? "environment" : undefined}
               hidden
               data-display-own=""
               onChange={(e) => {
@@ -284,14 +285,16 @@ export function DisplayCamera({
               }}
             />
             <ScanFoot
-              ways={row.ways}
+              ways={native ? row.ways : row.ways.map((way) => (way === "photo" ? "pick" : way))}
               working={row.working}
+              says={t("display.taking")}
               waits={state === "starting" && !row.inHand}
               onWay={{
                 cancel,
                 done: onDone,
                 another: () => setHold(null),
                 photo: () => void take(),
+                pick: () => void take(),
               }}
             />
           </div>

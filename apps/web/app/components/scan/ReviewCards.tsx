@@ -387,6 +387,9 @@ export function CardItem<Key extends string>({
           )}
           {(state === "ask" || (state === "read" && changing)) && (
             <fieldset disabled={disabled} className="min-w-0 py-1">
+              <p aria-hidden="true" className="pb-1.5 font-semibold" data-scan-card-which="">
+                {cards.ask.label}
+              </p>
               <ChipGroup
                 wrap
                 label={cards.ask.label}

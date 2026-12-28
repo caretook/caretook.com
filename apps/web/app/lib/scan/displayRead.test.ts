@@ -8,6 +8,7 @@ const phone = vi.hoisted(() => ({
   kinds: [] as (string | null)[],
   lists: [] as (string | null)[],
   here: true,
+  app: true,
   why: "phone",
   off: [] as string[],
   holds: true,
@@ -29,6 +30,7 @@ vi.mock("~/lib/native/displayPhoto", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("~/lib/native/platform", () => ({ isNativeApp: () => phone.app }));
 vi.mock("./displayPicture", () => ({
   uprightJpeg: (picture: Blob) =>
     picture.size === 0 ? Promise.reject(new Error("no picture")) : Promise.resolve("JPEG"),
@@ -49,7 +51,16 @@ const asks = (what: string) => phone.log.filter((one) => one === what).length;
 let display: typeof DisplayRead;
 beforeEach(async () => {
   vi.resetModules();
-  Object.assign(phone, { log: [], kinds: [], lists: [], here: true, why: "phone", off: [], holds: true });
+  Object.assign(phone, {
+    log: [],
+    kinds: [],
+    lists: [],
+    here: true,
+    app: true,
+    why: "phone",
+    off: [],
+    holds: true,
+  });
   display = await import("./displayRead");
 });
 afterEach(() => vi.clearAllMocks());
@@ -246,16 +257,18 @@ describe("which devices this phone reads, and why none", () => {
   });
 
   const NONE = ["cuffScan", "oximeterScan", "thermometerScan", "scaleScan"];
-  it.each(["phone", "none"])(
-    "says a phone that never will (%s) so, with every switch off too",
-    async (why) => {
-      phone.here = false;
-      phone.why = why;
-      expect(await missing()).toBe("unsupported");
-      phone.off = NONE;
-      expect(display.useDisplayMissing()).toBe("unsupported");
-    },
-  );
+  it.each([
+    ["phone", true, "unsupported"],
+    ["none", true, "unsupported"],
+    ["none", false, "website"],
+  ])("says what never will (%s, in the app: %s) so, with every switch off too", async (why, app, said) => {
+    phone.app = app;
+    phone.here = false;
+    phone.why = why;
+    expect(await missing()).toBe(said);
+    phone.off = NONE;
+    expect(display.useDisplayMissing()).toBe(said);
+  });
 
   it.each(["system", "off", "notReady"])(
     "says how to mend a phone that could (%s) only where that would read something",

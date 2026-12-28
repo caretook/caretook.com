@@ -244,7 +244,8 @@ test("a number in doubt is asked with the values read for it: a tap answers and 
     false,
     { top: ["128", "126"] },
   );
-  await expect.poll(toCheck).toBe("2");
+  // What may be left out isn't counted: it holds no Save.
+  await expect.poll(toCheck).toBe("1");
   // Each question names its own card's number, and the sure ones stand as lines.
   expect([!!ask(0, "top"), !!ask(1, "beat"), !!ask(1, "top")]).toEqual([true, true, false]);
   expect(box(0, "top")).toBeNull();
@@ -488,7 +489,7 @@ test("a choice among a few is asked with no Other, counted, and Save goes to it;
     row({ kind: "weighed", unit: "a" }),
     row({ kind: "trio", top: "120", low: "80" }),
   ]);
-  expect(toCheck()).toBe("2");
+  expect(toCheck()).toBe("1");
   expect(ask(0, "unit")?.querySelector("[data-scan-other]")).toBeNull();
   await button("Save").click();
   await expect.poll(() => ask(0, "unit")?.contains(document.activeElement)).toBe(true);

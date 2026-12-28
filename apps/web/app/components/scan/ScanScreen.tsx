@@ -9,6 +9,7 @@ import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, Image, Rows3
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
+import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
@@ -466,19 +467,14 @@ function Screen<Kind extends string>({
   // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by
   // the message that names it, or over what a photo gave.
   const emptying = running && has && !busy && !shooting && (
-    <Button
-      variant="ghost"
-      // No taller a line for it: a short phone's ten fields need the room.
-      className={scan.resting ? "bg-base-100" : "text-primary -my-2.5 ml-auto min-h-10"}
-      data-scan-start-over=""
-      onClick={() => {
+    <StartOver
+      beside={scan.resting}
+      onPress={() => {
         fromTheStart();
         // It goes with what it emptied: the focus goes where Keep scanning puts it.
         foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
       }}
-    >
-      {t("startOver")}
-    </Button>
+    />
   );
   const counted =
     emptying && !scan.resting ? (
@@ -698,7 +694,6 @@ function Screen<Kind extends string>({
                     ref={devicePhoto}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     hidden
                     data-scan-device-photo=""
                     onChange={(e) => {
@@ -1214,7 +1209,12 @@ export function ScanStatus({
       : given === "pasted"
         ? ` ${t("paste.hint")}`
         : "";
-  if (note.kind === "unreadable") return <Message tone="error">{t("unreadable")}</Message>;
+  if (note.kind === "unreadable")
+    return (
+      <Message tone="error">
+        {t(given === "photo" || given === "shot" ? "unreadablePhoto" : "unreadable")}
+      </Message>
+    );
   if (note.kind === "noWords" && given === "shot") return <Message tone="error">{t("noWordsPhoto")}</Message>;
   if (note.kind === "noWords")
     return (
