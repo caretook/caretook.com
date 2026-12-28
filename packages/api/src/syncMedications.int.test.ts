@@ -192,13 +192,21 @@ describe("sync.upload: medication", () => {
     const late = patch(scanned, "2026-11-18T09:05:00.000000Z");
     expect((await upload(owner.api, [late]))[0]).toMatchObject({ status: "applied" });
     expect(await stored()).toEqual(named);
+  });
 
-    // The column it replaced is no longer taken.
-    const old = { op: "PATCH" as const, table: "medication", id, data: { strength: "20 mg" } };
-    expect((await upload(owner.api, [old]))[0]).toMatchObject({
-      status: "rejected",
-      code: "sync:unknownColumn",
-    });
+  it("keeps a strength queued by a build from before ingredients, a new medication's and an edit's", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    const { ingredients: _none, ...old } = medicationRow(group.id, recipient.id);
+    const put = { op: "PUT" as const, table: "medication", id, data: { ...old, strength: "10 mg" } };
+    expect((await upload(owner.api, [put]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const edit = (data: Record<string, unknown>) => ({ op: "PATCH" as const, table: "medication", id, data });
+    const later = edit({ strength: "20 mg", updated_at: EDITED_AT });
+    expect((await upload(owner.api, [later]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "20 mg" }] });
   });
 
   it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {

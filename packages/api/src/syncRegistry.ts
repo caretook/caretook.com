@@ -430,6 +430,9 @@ const MEDICATION_CONTENT: ColumnMap = {
   ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
   schedule: json,
   ingredients: json,
+  // Input only: a change queued by a build from before `ingredients` outlives the app's update,
+  // and dropping its strength would lose what someone typed. The service puts it on the ingredients.
+  strength: text,
   refills_left: int,
 };
 
