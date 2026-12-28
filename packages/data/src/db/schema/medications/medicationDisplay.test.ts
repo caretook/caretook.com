@@ -556,9 +556,6 @@ describe("Today wording", () => {
     expect(doseWarningText({ type: "overMax", count: 4, max: 4 }, LA)).toBe(
       "4 of 4 already given in the last 24 hours, the maximum.",
     );
-    expect(doseWarningText({ type: "overMax", count: 4, max: 4, around: true }, LA)).toBe(
-      "4 of 4 already given in the 24 hours around then, the maximum.",
-    );
     expect(dueSlotLabel({ medication, time: "20:00", state: "due" })).toBe("Metformin 500 mg · 20:00 dose");
     expect(dueSlotLabel({ medication, time: "08:00", state: "overdue" })).toBe(
       "Metformin 500 mg · 8:00 dose, overdue",

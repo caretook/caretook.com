@@ -99,6 +99,8 @@ const tokenColor = (className: string) => {
 };
 /** What a pull uncovers above the page: the root's own background. */
 const rootColor = () => getComputedStyle(document.documentElement).backgroundColor;
+/** The browser's own bounce at the page's edge: `none` where the pull listens. */
+const bounce = () => getComputedStyle(document.documentElement).overscrollBehaviorY;
 
 describe("pull to refresh in the installed app", () => {
   // B-1154: the whole frame follows the pull, the header and the tab bar with
@@ -300,22 +302,18 @@ describe("pull to refresh in the installed app", () => {
   test("the native app pulls to refresh too, and its web view's own bounce is off", async () => {
     displayMode(false);
     vi.stubEnv("BUILD_TARGET", "native");
-    document.documentElement.dataset.nativeApp = "";
-    restores.push(() => {
-      vi.unstubAllEnvs();
-      delete document.documentElement.dataset.nativeApp;
-    });
+    restores.push(() => vi.unstubAllEnvs());
     const reload = stubReload();
     const added = vi.spyOn(window, "addEventListener");
     restores.push(() => added.mockRestore());
     await show();
     await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
-    expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe("none");
+    expect(bounce()).toBe("none");
     drag(pullTarget(), 300);
     await expect.poll(() => reload.mock.calls.length).toBe(1);
   });
 
-  test("a home-screen app only Safari's own word tells of pulls to refresh too", async () => {
+  test("a home-screen app only Safari's own word tells of pulls to refresh too, and the page's own bounce is off", async () => {
     displayMode(false);
     Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
     restores.push(() => Reflect.deleteProperty(navigator, "standalone"));
@@ -324,6 +322,7 @@ describe("pull to refresh in the installed app", () => {
     restores.push(() => added.mockRestore());
     await show();
     await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
+    expect(bounce()).toBe("none");
     drag(pullTarget(), 300);
     await expect.poll(() => reload.mock.calls.length).toBe(1);
   });
