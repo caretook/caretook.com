@@ -126,6 +126,9 @@ export async function clientAction({
         ...(Object.fromEntries(
           Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
         ) as typeof input),
+        // Its strength is its ingredients', whichever the form posted: two saves under one Undo go back to the first's.
+        strength: undefined,
+        ingredients: saved.ingredients,
         conditionIds: [...new Set(conditionIds.filter(Boolean))].sort(),
       },
       // An ordinary edit, with its change entry (an old medication's missing type may come back),

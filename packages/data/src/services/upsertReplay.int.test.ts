@@ -75,12 +75,12 @@ const CASES: Case[] = [
   {
     name: "medicationService",
     ...loose(medicationService),
-    field: "strength",
-    input: (w, id, strength) => ({
+    field: "directions",
+    input: (w, id, directions) => ({
       ...group(w),
       id,
       name: "Lisinopril",
-      strength,
+      directions,
       schedule: { type: "scheduled", times: ["08:00"] },
     }),
   },

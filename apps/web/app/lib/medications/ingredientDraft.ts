@@ -25,12 +25,12 @@ const newLine = (line: Partial<Omit<DraftLine, "key">> = {}): DraftLine => ({
   ...line,
 });
 
-/** A saved medication's: its lines when one is named, else one Strength text. */
+/** A saved medication's: its lines when one is named or their amounts are for something, else one Strength text. */
 export const draftOf = (
   ingredients: MedicationIngredients | null | undefined,
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
 ): IngredientDraft =>
-  ingredients && hasNamedLines(ingredients)
+  ingredients && (hasNamedLines(ingredients) || ingredients.per)
     ? { strength: "", lines: ingredients.lines.map(newLine), per: ingredients.per ?? "" }
     : { strength: strength ?? "", lines: [], per: "" };
 
@@ -87,13 +87,16 @@ const IN_LABEL_ORDER = new Set(MEDICATION_NAMES.map(bareName));
 
 /**
  * "5-325 mg" in the first of a combination's lines as each line's own, by
- * position: only for a name in the label's order, with as many amounts as
- * lines and no other strength typed. Else unchanged.
+ * position: only for a name in the label's order, with its ingredients on the
+ * lines in that same order, as many amounts as lines, and no other strength
+ * typed. Else unchanged.
  */
 export const spreadStrength = (draft: IngredientDraft, medicationName: string): IngredientDraft => {
   const [first, ...rest] = draft.lines;
   if (!first || !rest.length || rest.some((line) => line.strength.trim())) return draft;
   if (!IN_LABEL_ORDER.has(bareName(medicationName))) return draft;
+  const inOrder = ingredientsFromName(medicationName);
+  if (draft.lines.some((line, i) => foldSearchText(line.name.trim()) !== inOrder[i])) return draft;
   const strengths = splitStrength(first.strength, draft.lines.length);
   if (!strengths) return draft;
   return { ...draft, lines: draft.lines.map((line, i) => ({ ...line, strength: strengths[i]! })) };

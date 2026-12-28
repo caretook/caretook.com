@@ -54,6 +54,8 @@ describe("spreadStrength", () => {
       [typed("5-325-40 mg"), HYDROCODONE],
       [typed("5 mg"), HYDROCODONE],
       [lined(["hydrocodone", "5-325 mg"], ["acetaminophen", "325 mg"]), HYDROCODONE],
+      // Its lines in another order than the name's.
+      [lined(["acetaminophen", "5-325 mg"], ["hydrocodone", ""]), HYDROCODONE],
     ] as const)
       expect(spreadStrength(draft, name)).toBe(draft);
   });

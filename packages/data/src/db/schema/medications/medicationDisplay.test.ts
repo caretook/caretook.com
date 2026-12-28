@@ -14,7 +14,6 @@ import {
   formatDate,
   listText,
   medicationSummaryLine,
-  medicationTitle,
   scheduleChangeParts,
   scheduleText,
   scheduleZoneNote,
@@ -30,6 +29,7 @@ import {
   clockAt,
 } from "./medicationDisplay";
 import { ingredientsText, ingredientSummary, shownIngredients } from "./medicationDisplay";
+import { medicationTitle } from "./medicationIngredients";
 import { REMOVED_PASS } from "./medicationPass";
 import {
   medicationChange,
@@ -725,6 +725,8 @@ describe("a medication's ingredients beside its name", () => {
     expect(shownIngredients(of("Zinc", "zinc"))).toEqual([]);
     expect(shownIngredients({ name: "Zinc", ingredients: { lines: [{ strength: "11 mg" }] } })).toEqual([]);
     expect(ingredientsText(of("Zinc", "zinc"))).toBeNull();
+    const nameless = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+    expect(ingredientsText({ name: "Zinc", ingredients: nameless })).toBe("250 mg · Amounts per 5 mL");
     const per = { ...of("Zinc", "zinc").ingredients, per: "1 tablet" };
     expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("zinc 1 mg · Amounts per 1 tablet");
   });

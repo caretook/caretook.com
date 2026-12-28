@@ -139,6 +139,16 @@ const joinedStrengths = (strengths: readonly string[]) => {
     : strengths.join(" / ");
 };
 
+/**
+ * The strengths on its lines as a label prints them together ("325 mg",
+ * "5-325 mg"), whatever the lines are called: what a page's one strength can be
+ * weighed against. Null with none.
+ */
+export const strengthsTogether = (ingredients: Ingredients) => {
+  const strengths = (ingredients?.lines ?? []).flatMap(({ strength }) => (strength ? [strength] : []));
+  return strengths.length ? joinedStrengths(strengths) : null;
+};
+
 /** How many ingredients a name is followed by on a screen; the rest are a number. */
 const SHOWN_AFTER_NAME = 4;
 
@@ -168,6 +178,30 @@ export const strengthAfterName = (
 /** A medication's strength as one text ("10 mg", "5-325 mg", "acetaminophen 325 mg, guaifenesin 200 mg"). The only place one is made. */
 export const medicationStrength = (medication: Named, options?: { full?: boolean }) =>
   strengthAfterName(medication, options)?.text ?? null;
+
+/** What a title is made from: a device's or a server's medication, or a name with a strength text. */
+export type TitledMedication = {
+  name: string;
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
+};
+
+/**
+ * The name with its strength ("Lisinopril 10 mg"), or with what is in it where
+ * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
+ * From the `ingredients` where there are any to read, else the `strength` text
+ * made from them earlier. `full` lists every ingredient; `bare` leaves them
+ * out, for a place that shows them beside the name.
+ */
+export const medicationTitle = (
+  { name, strength, ingredients }: TitledMedication,
+  { full = false, bare = false }: { full?: boolean; bare?: boolean } = {},
+) => {
+  if (ingredients === undefined) return strength?.trim() ? `${name} ${strength.trim()}` : name;
+  const after = strengthAfterName({ name, ingredients }, { full });
+  if (!after || (bare && after.listed)) return name;
+  return after.listed ? `${name} (${after.text})` : `${name} ${after.text}`;
+};
 
 /**
  * The ingredients with a strength given as one text (a label, Jot, a

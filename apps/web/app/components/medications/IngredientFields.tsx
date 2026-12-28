@@ -33,7 +33,7 @@ export function IngredientFields({
   onChange: (change: (draft: IngredientDraft) => IngredientDraft) => void;
   /** The Strength field, shown while there are no lines. */
   box: ReactNode;
-  /** The medication was saved with named lines: with all of them removed, the form still says so to the save. */
+  /** The medication was saved with lines: with all of them removed, the form still says so to the save. */
   hadLines: boolean;
   /** The name as it stands in the form now. */
   medicationName: () => string;

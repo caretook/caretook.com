@@ -14,7 +14,7 @@ import { useFetcher } from "react-router";
 import { labelWords, medications, scan as scanText, setup as setupText } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
-import { hasNamedLines, MEDICATION_FORMS, MEDICATION_LIMITS, scheduleText } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, scheduleText } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
 import { OrTypeOne } from "~/components/install";
 import { DoubtMark, ScanButton, ScannedMark } from "~/components/scan";
@@ -232,6 +232,7 @@ export function MedicationForm({
   const [ingredients, setIngredients] = useState(() =>
     draftOf(medication?.ingredients, opened.strength?.value ?? medication?.strength ?? draft?.strength),
   );
+  const [hadLines] = useState(ingredients.lines.length > 0);
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
   const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
@@ -529,7 +530,7 @@ export function MedicationForm({
       <IngredientFields
         draft={ingredients}
         onChange={setIngredients}
-        hadLines={hasNamedLines(medication?.ingredients)}
+        hadLines={hadLines}
         medicationName={nameNow}
         box={
           <TextField

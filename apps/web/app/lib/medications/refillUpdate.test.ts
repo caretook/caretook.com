@@ -153,3 +153,11 @@ it("a shop entered twice is no other shop: the medicine keeps its own, unless th
     pharmacyId: "oak",
   });
 });
+
+it("a brand kept with its ingredient's strength takes no other strength's refill", () => {
+  const ingredients = { lines: [{ name: "acetaminophen", strength: "325 mg" }] };
+  const kept = { ...HERE, name: "Example Relief", strength: "acetaminophen 325 mg", ingredients };
+  const label = { ...LABEL, name: "Example Relief", refillsLeft: 5 };
+  expect(refillUpdate({ ...label, strength: "500 mg" }, [kept], CONTACTS)).toBeNull();
+  expect(refillUpdate({ ...label, strength: "325 mg" }, [kept], CONTACTS)?.patch.refillsLeft).toBe(5);
+});

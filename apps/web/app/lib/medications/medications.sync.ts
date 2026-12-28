@@ -950,8 +950,10 @@ export const planMedicationUpdate = async (
   // overwrite a co-member's newer one on the server.
   const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule", "ingredients"]);
   // Marked for the server where this device knew no named ingredient, so it never erases ones not synced here.
-  if ("ingredients" in changed)
-    changed.ingredients = JSON.stringify(markPlain(before.ingredients, after.ingredients));
+  if ("ingredients" in changed) {
+    const written = markPlain(before.ingredients, after.ingredients);
+    changed.ingredients = written && JSON.stringify(written);
+  }
   if (!Object.keys(changed).length && !added.any) return { ok: true, id, write: null };
 
   const recipient = await recipientOf(db, existing.groupId);

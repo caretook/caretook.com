@@ -20,7 +20,7 @@ import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses"
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
-import { ingredientText, namedLines, namesEveryIngredient, strengthAfterName } from "./medicationIngredients";
+import { ingredientText, medicationTitle, namedLines, namesEveryIngredient } from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -175,39 +175,16 @@ export const scheduleText = (
   return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
-/** What a title is made from: a device's or a server's medication, or a name with a strength text. */
-export type TitledMedication = {
-  name: string;
-  strength?: string | null;
-  ingredients?: MedicationIngredients | null;
-};
-
-/**
- * The name with its strength ("Lisinopril 10 mg"), or with what is in it where
- * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
- * From the `ingredients` where there are any to read, else the `strength` text
- * made from them earlier. `full` lists every ingredient; `bare` leaves them
- * out, for a place that shows them beside the name.
- */
-export const medicationTitle = (
-  { name, strength, ingredients }: TitledMedication,
-  { full = false, bare = false }: { full?: boolean; bare?: boolean } = {},
-) => {
-  if (ingredients === undefined) return strength?.trim() ? `${name} ${strength.trim()}` : name;
-  const after = strengthAfterName({ name, ingredients }, { full });
-  if (!after || (bare && after.listed)) return name;
-  return after.listed ? `${name} (${after.text})` : `${name} ${after.text}`;
-};
-
 type WithIngredients = { name: string; ingredients: MedicationIngredients | null };
 
 /**
  * The ingredient lines worth showing beside the name: none for a plain
  * medication, nor for one named line that is the medication itself
- * ("Lisinopril 10 mg", lisinopril 10 mg), which its title already says.
+ * ("Lisinopril 10 mg", lisinopril 10 mg), which its title already says. Either
+ * shows once its amount is said to be per something ("250 mg", per 5 mL).
  */
 export const shownIngredients = ({ name, ingredients }: WithIngredients): IngredientLine[] => {
-  if (!ingredients || !namedLines(ingredients).length) return [];
+  if (!ingredients || (!namedLines(ingredients).length && !ingredients.per)) return [];
   const said =
     ingredients.lines.length === 1 && !ingredients.per && namesEveryIngredient({ name, ingredients });
   return said ? [] : ingredients.lines;

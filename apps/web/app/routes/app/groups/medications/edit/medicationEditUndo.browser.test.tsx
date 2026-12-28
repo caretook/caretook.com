@@ -130,6 +130,27 @@ describe("a medication's edit Undo of its ingredients", () => {
   });
 });
 
+describe("a medication's edit Undo of two saves, a strength then an ingredient", () => {
+  test("goes back to the strength before the first", async () => {
+    const device = await openMedication();
+    const original = await medication(device);
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
+
+    await userEvent.click(page.getByRole("link", { name: /^Lisinopril 20 mg/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
+    await userEvent.click(await found(() => menuItem("Edit")));
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]")));
+    await userEvent.fill(await found(() => field("ingredientName")), "lisinopril");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await userEvent.click(undo(savedAs("Lisinopril")));
+    await expect.poll(() => medication(device)).toEqual(original);
+  });
+});
+
 describe("a medication's edit Undo of what it's for", () => {
   const HBP = condition({ name: "High blood pressure", sinceYear: 2012 });
   const GLAUCOMA = condition({ name: "Glaucoma", sinceYear: 2019 });

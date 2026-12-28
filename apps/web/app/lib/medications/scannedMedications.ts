@@ -2,7 +2,7 @@ import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/dom
 import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthAfterName } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthsTogether } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
@@ -79,11 +79,11 @@ export const isSameName = (one: string | null | undefined, other: string | null 
 type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
 
 /**
- * A medication's strength as a page's can be weighed against it: none where what follows its name is its list of
- * ingredients, which no page's one strength says.
+ * A medication's strength as a page's can be weighed against it: its ingredients' own, together as a label prints
+ * them ("325 mg", "5-325 mg"). None only where none of them has one: another strength is never taken for no strength.
  */
-export const ownStrength = ({ name, strength, ingredients }: Strong) =>
-  ingredients && strengthAfterName({ name, ingredients })?.listed ? null : strength;
+export const ownStrength = ({ strength, ingredients }: Pick<Strong, "strength" | "ingredients">) =>
+  ingredients ? strengthsTogether(ingredients) : strength;
 
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and

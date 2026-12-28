@@ -1,7 +1,6 @@
 import type { IngredientLine, MedicationIngredients } from "./medicationIngredients";
 
 import { describe, expect, it } from "vitest";
-import { medicationTitle } from "./medicationDisplay";
 import {
   INGREDIENT_LIMITS,
   ingredientsAfter,
@@ -10,6 +9,7 @@ import {
   markPlain,
   medicationIngredientsZSchema,
   medicationStrength,
+  medicationTitle,
   namesEveryIngredient,
   parseIngredients,
   splitStrength,

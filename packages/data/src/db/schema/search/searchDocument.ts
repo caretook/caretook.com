@@ -1,7 +1,6 @@
 import type { MedicationType } from "../medications/medication";
 import type { MedicationIngredients } from "../medications/medicationIngredients";
-import { medicationTitle } from "../medications/medicationDisplay";
-import { ingredientSearchText } from "../medications/medicationIngredients";
+import { ingredientSearchText, medicationTitle } from "../medications/medicationIngredients";
 import { medicationTypeLabel } from "../../../domain/medications/medicationTypeDisplay";
 import { VITALS } from "../timeline/vitals";
 
