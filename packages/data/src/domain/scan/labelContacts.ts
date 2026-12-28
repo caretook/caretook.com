@@ -206,6 +206,20 @@ const personWords = (name: string, { W }: Rules) =>
     (word) => !W.doctorTitle.includes(word),
   );
 
+/** A shop's own words: with no word any pharmacy has. */
+const shopOwn = (name: string, { noOnes, W }: Rules) =>
+  wordsIn(name).filter((word) => !noOnes.test(word) && !W.shopWords.includes(word));
+
+/** Whether two first names may be one person's: the same, or one's letter the other's. One not said is no objection. */
+const firstsAgree = (a: string | undefined, b: string | undefined) =>
+  !a || !b || a === b || ((a.length === 1 || b.length === 1) && a[0] === b[0]);
+
+/** Where a contact's surname stands among the words read, or -1. */
+const surnameAt = (said: readonly string[], name: readonly string[]) => {
+  const surname = name.at(-1);
+  return surname && surname.length >= 2 ? said.findIndex((word) => reads(word, surname)) : -1;
+};
+
 /**
  * Whether a name read on a label may be this contact: a person by surname, and the first name or its letter where
  * both say one; a shop by its own words.
@@ -217,20 +231,50 @@ export function fitsContact(
 ): boolean {
   const rules = rulesFor(languages);
   if (contact.pharmacy) {
-    const own = (text: string) =>
-      wordsIn(text).filter((word) => !rules.noOnes.test(word) && !rules.W.shopWords.includes(word));
-    const [said, name] = [own(value), own(contact.name)];
+    const [said, name] = [shopOwn(value, rules), shopOwn(contact.name, rules)];
     if (!said.length || !name.length) return false;
     // A chain's shop by its street too: "Wegmans on Main" is Wegmans.
     return holds(name, said) || holds(said, name);
   }
   const [said, name] = [personWords(value, rules), personWords(contact.name, rules)];
-  const surname = name.at(-1);
-  if (!surname || surname.length < 2) return false;
-  const at = said.findIndex((word) => reads(word, surname));
+  const at = surnameAt(said, name);
   if (at < 0) return false;
   const [first] = said.filter((_, i) => i !== at);
   return !first || name.length < 2 || first[0] === name[0]![0];
+}
+
+/**
+ * Whether a name read on a label is this contact, closely enough to link it unasked: as `fitsContact`, but two
+ * whole first names must be the same ("Andrea" is not "Andrew"), an initial the other's first letter.
+ */
+export function isContactOf(
+  value: string,
+  contact: LabelContact,
+  languages?: readonly ScanLanguage[],
+): boolean {
+  if (!fitsContact(value, contact, languages)) return false;
+  if (contact.pharmacy) return true;
+  const rules = rulesFor(languages);
+  const [said, name] = [personWords(value, rules), personWords(contact.name, rules)];
+  const at = surnameAt(said, name);
+  const [first] = said.filter((_, i) => i !== at);
+  return name.length < 2 || firstsAgree(first, name[0]);
+}
+
+/**
+ * Whether two contacts are one person or one shop entered twice: a person by the same surname and first names that
+ * agree, a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and "CVS Elm").
+ */
+export function isOneContact(a: LabelContact, b: LabelContact, languages?: readonly ScanLanguage[]): boolean {
+  const rules = rulesFor(languages);
+  if (a.pharmacy !== b.pharmacy) return false;
+  if (a.pharmacy) {
+    const [one, other] = [shopOwn(a.name, rules), shopOwn(b.name, rules)];
+    return one.length > 0 && one.join(" ") === other.join(" ");
+  }
+  const [one, other] = [personWords(a.name, rules), personWords(b.name, rules)];
+  if (!one.length || one.at(-1) !== other.at(-1)) return false;
+  return one.length < 2 || other.length < 2 || firstsAgree(one[0], other[0]);
 }
 
 /** Who prescribed it, from one look. */

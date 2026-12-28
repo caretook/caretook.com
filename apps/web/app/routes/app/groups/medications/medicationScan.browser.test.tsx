@@ -676,21 +676,26 @@ describe("Scan label", () => {
     const strip = (key: string) =>
       at(`[data-scan-ask="${key}"] [data-scan-strip]`)?.getAttribute("data-scan-strip");
 
-    test("are asked with the row they were read from, and a tap links one, adds the other, with one Undo", async () => {
+    test("one in Contacts stands linked with no tap; the other is asked under what was read; one Undo takes both back", async () => {
       const device = await open();
       await turned();
       // The running scanner is asked for no still: one that never comes can leave the scan after it dead.
       await expect.poll(() => [capture.photos, capture.held]).toEqual([0, true]);
       await checked();
-      expect([strip("prescriber"), strip("pharmacy")]).toEqual(["words", "words"]);
-      expect(at("[data-scan-to-check]")?.textContent).toBe("2 to check");
-      const answers = [...document.querySelectorAll('[data-scan-ask="prescriber"] [data-scan-answer]')];
-      expect(answers.map((one) => one.textContent)).toEqual([
-        expect.stringMatching(/^Dr\. Mira Lark.* in Contacts$/),
-      ]);
-      await press('[data-scan-ask="prescriber"] [data-scan-answer]');
+      expect([strip("prescriber"), strip("pharmacy")]).toEqual([undefined, "words"]);
+      expect(at("[data-scan-to-check]")?.textContent).toBe("1 to check");
+      expect(at('[data-scan-answered="prescriber"] [data-scan-matched]')).not.toBeNull();
+      expect(at('[data-scan-answered="prescriber"]')?.textContent).toMatch(/Dr\. Mira Lark.* in Contacts/);
+      const lines = () =>
+        [...document.querySelectorAll<HTMLElement>("[data-scan-row-field]")]
+          .map((one) => one.dataset.scanRowField!)
+          .filter((key) => ["prescriber", "refillsLeft", "pharmacy"].includes(key));
+      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
       await press('[data-scan-ask="pharmacy"] [data-scan-answer=""]');
       await expect.poll(() => at("[data-scan-to-check]")).toBeNull();
+      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
+      // Said by the person, not found by the app.
+      expect(at('[data-scan-answered="pharmacy"] [data-scan-matched]')).toBeNull();
       await userEvent.click(inCheck("Add medication"));
       await waitUntil(() => !at("[data-scan-more]"), "the check closed");
       const row = async () =>
@@ -708,6 +713,36 @@ describe("Scan label", () => {
       await expect.poll(row).toBeUndefined();
       await expect.poll(() => named("Maple Example Pharmacy")).toEqual([]);
       expect(await named("Dr. Mira Lark")).toHaveLength(1);
+    });
+
+    test("a contact found by the app is changed as any answer, and the one said is saved", async () => {
+      const device = await open();
+      await turned();
+      await checked();
+      await press('[data-scan-answered="prescriber"] button');
+      await press('[data-scan-ask="prescriber"] [data-scan-other]');
+      await userEvent.fill(
+        await found(() => at('[data-scan-ask="prescriber"] [data-scan-other-box]')),
+        "Dr. Noa Placeholder",
+      );
+      await press('[data-scan-ask="prescriber"] [data-scan-use]');
+      await expect
+        .poll(() => at('[data-scan-answered="prescriber"]')?.textContent)
+        .toContain("Dr. Noa Placeholder");
+      expect(at("[data-scan-matched]")).toBeNull();
+      await userEvent.click(inCheck("Add medication"));
+      await waitUntil(() => !at("[data-scan-more]"), "the check closed");
+      const [row] = await device.query<{ name: string }>(
+        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.strength = '20 mg' AND m.deleted_at IS NULL",
+        [],
+      );
+      expect(row?.name).toBe("Dr. Noa Placeholder");
+      await userEvent.click(page.getByRole("button", { name: "Undo" }));
+      await expect
+        .poll(async () =>
+          (await saved(device, "Lisinopril")).some((one) => one.strength === "20 mg" && !one.deleted_at),
+        )
+        .toBe(false);
     });
 
     test("a name on no list is asked with its row too", async () => {

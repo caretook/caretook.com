@@ -631,7 +631,11 @@ export function ScanReview<Key extends string>({
       ? weighAgain(cards ? [...kept].sort((a, b) => a.id - b.id) : kept, rules)
       : reviewRows(found, rules);
     if (cards) return settle(rows.map(cardAsked));
-    return settle(one?.questions ? rows.map((row) => ({ ...row, asked: row.asked ?? row.unsure })) : rows);
+    return settle(
+      one?.questions
+        ? rows.map((row) => ({ ...row, asked: row.asked ?? [...row.unsure, ...(row.matched ?? [])] }))
+        : rows,
+    );
   });
   const [rows, setRows] = useState(opened);
   /**
@@ -1172,6 +1176,8 @@ export function ScanReview<Key extends string>({
   const neededAsk = (row: ReviewRow<Key> | undefined) => openAsks(row).find(({ needed }) => needed)?.key;
   const questions = asksOf(rows[0]);
   const askKeys = questions.map(({ key }) => key);
+  /** The questions open as the check opened: under its lines, where they stay once answered. */
+  const [asksLast] = useState(() => openAsks(opened[0]).map(({ key }) => key));
   /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
   const toCheck = cards ? cardAsks(rows).length : openAsks(rows[0]).length;
@@ -1191,7 +1197,11 @@ export function ScanReview<Key extends string>({
       editRow(now, now[0]!.id, key, value, rules, accept).map((row) => {
         const { [key]: _was, ...others } = row.picked ?? {};
         const picked = others as NonNullable<typeof row.picked>;
-        return { ...row, picked: pick === undefined ? picked : { ...picked, [key]: pick } };
+        return {
+          ...row,
+          picked: pick === undefined ? picked : { ...picked, [key]: pick },
+          ...(row.matched && { matched: row.matched.filter((each) => each !== key) }),
+        };
       }),
     );
   };
@@ -1661,6 +1671,7 @@ export function ScanReview<Key extends string>({
         asked={asked}
         value={value}
         under={under}
+        matched={row.matched?.includes(key)}
         heads={key === rules.name}
         open={row.unsure.includes(key) || reopened === key}
         first={waitsFor === key}
@@ -1785,6 +1796,7 @@ export function ScanReview<Key extends string>({
         line={!look && !tag && !rowAsk}
         fields={fields}
         question={one?.questions && question}
+        asksLast={asksLast}
         rules={rules}
         words={words}
         compact={compact!}
@@ -2771,6 +2783,8 @@ type ItemProps<Key extends string> = {
   one?: ReviewOne<Key>;
   /** One record's that asks about its values: what stands in a value's place, null for its plain line. */
   question?: (key: Key) => ReactNode;
+  /** Its questions that stand under its lines (`question`). */
+  asksLast?: readonly Key[];
   /** One record's: a name picked under its own, which is on no list. */
   onPick: (name: string) => void;
   /** A list's row: what it would change in the entry the group has, where its kind says. */
@@ -2903,6 +2917,7 @@ function ReviewItem<Key extends string>({
   onPick,
   onTick,
   question,
+  asksLast = [],
   update: listed,
   onAs,
   note,
@@ -3055,6 +3070,7 @@ function ReviewItem<Key extends string>({
   );
   /** Where it asks about its values, its name heads it, with what the group has right under. */
   const heading = question ? first.filter((field) => field.key === rules.name) : [];
+  const lines = first.filter((field) => !heading.includes(field));
   return (
     <li
       className="flex items-start gap-2 py-3"
@@ -3116,7 +3132,7 @@ function ReviewItem<Key extends string>({
               )}
               {heading.map(line)}
               {question && known && <div className="pb-2">{known}</div>}
-              {first.filter((field) => !heading.includes(field)).map(line)}
+              {lines.filter((field) => !asksLast.includes(field.key)).map(line)}
               {read.length > 0 && (
                 <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
                   <summary className="text-muted flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
@@ -3134,6 +3150,7 @@ function ReviewItem<Key extends string>({
               {check.map(line)}
               {/* Nothing of the lesser ones was read: there is no fold, and each is offered on its line. */}
               {read.length === 0 && tucked.map(line)}
+              {lines.filter((field) => asksLast.includes(field.key)).map(line)}
             </>
           ) : standing || same ? null : (
             // A row that stands as an update, or says nothing new, says it all in its lines above: its values

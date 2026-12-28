@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { findPharmacy, findPrescriber, fitsContact, type LabelContact } from "./labelContacts";
+import {
+  findPharmacy,
+  findPrescriber,
+  fitsContact,
+  isContactOf,
+  isOneContact,
+  type LabelContact,
+} from "./labelContacts";
 
 const rows = (...texts: string[]) => texts.map((text) => ({ text }));
 const person = (name: string): LabelContact => ({ name, pharmacy: false });
@@ -106,4 +113,33 @@ it("fits a contact by surname and first letter, a shop by its own words", () => 
   expect(fitsContact("Wegmans", shop("Wegmans on Main"))).toBe(true);
   expect(fitsContact("MAPLE EXAMPLE PHARMACY", shop("Maple Example"))).toBe(true);
   expect(fitsContact("CVS", shop("Maple Example"))).toBe(false);
+});
+
+it("links a contact unasked only where both whole first names are the same", () => {
+  const jane = person("Jane Example");
+  expect(
+    ["DR J EXAMPLE", "EXAMPLE, JANE", "Dr. Jane Example, MD", "Example"].map((said) =>
+      isContactOf(said, jane),
+    ),
+  ).toEqual([true, true, true, true]);
+  expect(isContactOf("Jane Example", person("J. Example"))).toBe(true);
+  expect(isContactOf("José Example", person("Jose Example"))).toBe(true);
+  // A look the question still offers.
+  for (const [said, name] of [
+    ["Jane Example", "John Example"],
+    ["Andrea Example", "Andrew Example"],
+  ] as const)
+    expect([fitsContact(said, person(name)), isContactOf(said, person(name))]).toEqual([true, false]);
+  expect(isContactOf("K Example", jane)).toBe(false);
+  expect(isContactOf("CVS", shop("CVS Pharmacy"))).toBe(true);
+});
+
+it("tells a contact entered twice from two of a surname, or two shops of a chain", () => {
+  const same = (a: LabelContact, b: LabelContact) => isOneContact(a, b);
+  expect(same(person("Dr. Jane Example"), person("J Example, MD"))).toBe(true);
+  expect(same(person("Jane Example"), person("John Example"))).toBe(false);
+  expect(same(person("Jane Example"), person("Jane Exemple"))).toBe(false);
+  expect(same(shop("CVS"), shop("CVS Pharmacy"))).toBe(true);
+  expect(same(shop("CVS Main"), shop("CVS Elm"))).toBe(false);
+  expect(same(shop("Pharmacy"), shop("The Pharmacy"))).toBe(false);
 });

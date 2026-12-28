@@ -44,7 +44,10 @@ import { getSync } from "~/lib/sync";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
 
-/** What is asked, in this order, where it isn't sure; the two contacts wherever one was read. */
+/**
+ * What is asked, in this order, where it isn't sure; the two contacts where one was read that is no one contact of
+ * the group's. One that is stands answered, with a green check.
+ */
 const ASKED = ["name", "strength", "prescriber", "pharmacy"] as const;
 const SCANNED = {
   name: "name",
@@ -93,9 +96,16 @@ export function MedicationLabelCheck({
   const words = useWords();
   const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
-  const found = useMemo(() => [labelRow(scanned)], [scanned]);
+  const found = useMemo(() => [labelRow(scanned, providers)], [scanned, providers]);
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">) =>
     checkedMedication(scanned, row);
+  const refillOf = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked" | "matched">) =>
+    refillUpdate(
+      checked(row),
+      current,
+      providers,
+      !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
+    );
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {
@@ -113,7 +123,7 @@ export function MedicationLabelCheck({
   }, []);
   /** What is asked of the label: a refill's Update links no prescriber and adds no contact, so neither is asked. */
   const questions: NonNullable<ReviewOne<CheckField>["questions"]> = (row) => {
-    const refill = refillUpdate(checked(row), current, providers) !== null;
+    const refill = refillOf(row) !== null;
     const contacts = (role: "prescriber" | "pharmacy") =>
       contactAnswers(scanned, role, providers, !refill).map(({ name, contact }) => ({
         value: name,
@@ -212,7 +222,7 @@ export function MedicationLabelCheck({
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {
-          const refill = refillUpdate(checked(row), current, providers);
+          const refill = refillOf(row);
           if (!refill) return null;
           const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
           const name = medicationTitle({ name: refill.name, strength });
@@ -308,7 +318,7 @@ export function MedicationLabelCheck({
         // A name two contacts share, or one an Update would have to add: the full form's to pick.
         note: (row) => {
           const label = checked(row);
-          const names = unlinked(label, providers, refillUpdate(label, current, providers) === null);
+          const names = unlinked(label, providers, refillOf(row) === null);
           return names.length ? said("check.noContact", { names: names.join(", ") }) : null;
         },
       }}

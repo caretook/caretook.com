@@ -142,3 +142,14 @@ it("a pharmacy still asked about changes nothing; the one picked is the one writ
     refillUpdate({ ...label, picked: { pharmacy: "oak-2" } }, [HERE], [...CONTACTS, twin])?.patch.pharmacyId,
   ).toBe("oak-2");
 });
+
+it("a shop entered twice is no other shop: the medicine keeps its own, unless the person picked this one", () => {
+  const all = [...CONTACTS, pharmacy("elm-2", "Elm Street")];
+  const label = { ...LABEL, pharmacyName: "Elm Street", picked: { pharmacy: "elm-2" } };
+  expect(refillUpdate(label, [HERE], all)).toMatchObject({ changes: [], patch: {} });
+  expect(refillUpdate(label, [HERE], all, true)?.patch).toEqual({ pharmacyId: "elm-2" });
+  // Another shop is a change, answered or not.
+  expect(refillUpdate({ ...label, picked: { pharmacy: "oak" } }, [HERE], all)?.patch).toEqual({
+    pharmacyId: "oak",
+  });
+});

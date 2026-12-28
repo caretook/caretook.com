@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import type { RowPiece } from "./useRowStrips";
 
 import { scan as scanText } from "@caretook/data/i18n";
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -199,6 +200,7 @@ export function StripQuestion({
   value,
   unit,
   under,
+  matched,
   heads,
   open,
   first,
@@ -220,6 +222,8 @@ export function StripQuestion({
   /** After a number: its unit. */
   unit?: string;
   under?: string | null;
+  /** The app found the value among the group's own: answered with no tap, it says so with a green check. */
+  matched?: boolean;
   /** It is the record's name: answered, it heads the record, with no label. */
   heads?: boolean;
   open: boolean;
@@ -348,6 +352,13 @@ export function StripQuestion({
             <span className={heads ? "min-w-0 grow" : `${LINE} min-w-0 grow items-start`}>
               {!heads && <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>}
               <span className={`min-w-0 wrap-anywhere ${heads ? "font-medium" : ""}`}>
+                {matched && (
+                  <Check
+                    aria-hidden="true"
+                    className="text-success me-1 inline size-4 align-[-0.125em]"
+                    data-scan-matched=""
+                  />
+                )}
                 {value || <span className="text-muted">{t("review.none")}</span>}
                 {under && <span className="text-muted block text-sm font-normal">{under}</span>}
               </span>
