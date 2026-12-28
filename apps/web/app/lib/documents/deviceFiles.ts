@@ -69,8 +69,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   begun?: { at: number; wrappedKey: string };
   /** How many times the store answered its upload 403 (a link that may have expired); it waits until a bound. */
   storeForbidden?: number;
-  /** The server has the file, but its `text` isn't sent yet: the next drain sends that alone. */
-  uploaded?: true;
+  /** When the server was found to have the file, its `text` not sent yet (an ISO time): the next drain sends that alone. */
+  uploaded?: string;
   /**
    * When the server confirmed its upload (an ISO time): it stays, never begun
    * again, until its row is on the device (or a day has passed), so it shows
@@ -377,7 +377,7 @@ export const wait = async (
     ...(await toStored(db, entry)),
     addedAt,
     ...(begun && { begun }),
-    ...(uploaded && { uploaded }),
+    ...(uploaded && { uploaded: new Date().toISOString() }),
   };
   return putWaiting(stored, since);
 };
@@ -468,7 +468,8 @@ export const markStoreForbidden = (userId: string, id: string, times: number) =>
   changeWaiting(userId, id, { storeForbidden: times });
 
 /** The server has the waiting file, its text still to send (`WaitingFile["uploaded"]`). */
-export const markUploaded = (userId: string, id: string) => changeWaiting(userId, id, { uploaded: true });
+export const markUploaded = (userId: string, id: string) =>
+  changeWaiting(userId, id, { uploaded: new Date().toISOString() });
 
 /** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
 export const markConfirmed = (userId: string, id: string) =>

@@ -182,6 +182,41 @@ describe("the text read from a file", () => {
     }
   });
 
+  test("a text that waited never replaces a newer reading of its file", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    // Read again on another device meanwhile.
+    const newer = { ...READ, text: "Drink plenty of water, and rest." };
+    (store.texts ??= new Map()).set(id, newer);
+    server.failText = 0;
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts.get(id)).toEqual(newer);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("one the server still fails after a day is let go, and its sealed file with it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, server, ready } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 25 * 60 * 60 * 1000);
+    try {
+      await drainOutbox(device.db, device.user.id);
+    } finally {
+      // Files added in one moment have no order: later tests need the clock to run.
+      clock.mockRestore();
+    }
+    expect(await waitingIds()).toEqual([]);
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
   test("a refused text is let go, its file kept", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { device, store, server, ready } = await start();

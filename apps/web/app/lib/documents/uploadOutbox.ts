@@ -40,7 +40,9 @@ import { isNetworkError } from "../sync/networkError";
 // (`settleArrived`), a drain does too as a fallback, and never begins a
 // confirmed entry again. One with a text (what was read from the file) sends it between
 // `confirm` and that mark; while it can't, the entry is `uploaded`, never settled, and
-// the next drain sends the text alone. A refused text is let go, its file kept. An entry keeps its id however long it waits (the server
+// the next drain sends the text alone. It is the file's first text only (`first`): a newer reading
+// stored meanwhile stands. A refused text is let go, its file kept; so is one the server
+// still fails a day on. An entry keeps its id however long it waits (the server
 // holds an unfinished one anew on a repeat `begin`), so a note can place it before
 // it uploads. One answered `exists` asks `confirm`, so one whose
 // mark failed after its confirm is known to be uploaded; else it's refused. A file on
@@ -70,6 +72,9 @@ export const STORE_FORBIDDEN_TRIES = 3;
 /** How long a confirmed entry waits for its row before it goes anyway. */
 const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
 
+/** Whether it is over a day since `at` (an ISO time). */
+const overADay = (at: string) => Date.now() - Date.parse(at) > CONFIRMED_KEEP_MS;
+
 /** What a drain runs on: whose files, their open database, and `closing`, aborted as that database closes. */
 type Drain = { db: SyncDb; userId: string; closing: AbortSignal };
 
@@ -82,7 +87,7 @@ const settleOnDevice = async ({ db, userId, closing }: Drain, id: string) => {
 
 /** Settle the confirmed entry `id` once its row is on the device, or `confirmed` is over a day ago. */
 const settleIfArrived = async (drain: Drain, id: string, confirmed: string) => {
-  if (Date.now() - Date.parse(confirmed) > CONFIRMED_KEEP_MS) await settle(drain.userId, id);
+  if (overADay(confirmed)) await settle(drain.userId, id);
   else await settleOnDevice(drain, id);
 };
 
@@ -143,12 +148,16 @@ const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
       if (!entry.uploaded) await markUploaded(userId, id);
       const opened = await open(await waitingFileKey(entry), entry.text, TEXT_AAD(id));
       const text = JSON.parse(new TextDecoder().decode(opened)) as FileText;
-      await rpc.documents.setText({ id, ...text }, { context: { forUser: userId } });
+      await rpc.documents.setText({ id, ...text, first: true }, { context: { forUser: userId } });
     } catch (error) {
       if (closing.aborted) return "stop";
       const code = refusalCode(error);
-      if (!code) return waits(id, error);
-      console.warn(`Outbox: the text of document ${id} was refused (${code})`);
+      if (!code) {
+        const outcome = waits(id, error);
+        // Only a fault of the server's own ends the wait: with no connection it was never really tried.
+        if (outcome !== "next" || !entry.uploaded || !overADay(entry.uploaded)) return outcome;
+      }
+      console.warn(`Outbox: the text of document ${id} is let go (${code ?? "it failed for a day"})`);
     }
   await uploaded(drain, id);
   return "next";

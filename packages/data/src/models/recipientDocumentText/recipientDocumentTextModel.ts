@@ -38,12 +38,17 @@ export const readWhere = (authUser: AuthUser | null): SQL | undefined => {
 export const { get, getById, list } = baseModel.getFunctions({ schemaName, dbToModel, readWhere });
 
 /**
- * Write or replace the text of the live, ready file `id` as `actorId`: null
- * when there is no such file. Its kind, audience and group are read from the
+ * Write or replace the text of the live, ready file `id` as `actorId`
+ * (`first`: write it only where there is none): null when there is no such file. Its kind, audience and group are read from the
  * file, held until `tx` ends. Internal: no permission scope; only
  * documentService calls it, after its own check.
  */
-export const setFor = async (actorId: string, id: string, values: FileText, tx: Tx) => {
+export const setFor = async (
+  actorId: string,
+  id: string,
+  values: FileText,
+  { tx, first }: { tx: Tx; first?: boolean },
+) => {
   const res = await dbMayFail(
     async () => {
       const [of] = await tx
@@ -52,9 +57,12 @@ export const setFor = async (actorId: string, id: string, values: FileText, tx: 
         .where(and(eq(file.id, id), eq(file.state, "ready"), isNull(file.deletedAt)))
         .for("share");
       if (!of) return [];
-      return tx
-        .insert(t)
-        .values({ id, ...of, ...values, createdBy: actorId, updatedBy: actorId })
+      const insert = tx.insert(t).values({ id, ...of, ...values, createdBy: actorId, updatedBy: actorId });
+      if (first) {
+        await insert.onConflictDoNothing({ target: t.id });
+        return [{ id }];
+      }
+      return insert
         .onConflictDoUpdate({
           target: t.id,
           set: { ...values, updatedBy: actorId, updatedAt: sql`now()` },

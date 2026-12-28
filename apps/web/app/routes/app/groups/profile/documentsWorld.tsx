@@ -378,8 +378,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     "documents.setText": (input: unknown) => {
       const found = find(input);
       if (!found || found.state !== "ready") return refusal("documentService:notFound");
-      const { id, ...text } = input as { id: string } & FileText;
-      (store.texts ??= new Map()).set(id, text);
+      const { id, first, ...text } = input as { id: string; first?: boolean } & FileText;
+      store.texts ??= new Map();
+      if (!first || !store.texts.has(id)) store.texts.set(id, text);
       return { id };
     },
     "documents.remove": async (input: unknown) => {

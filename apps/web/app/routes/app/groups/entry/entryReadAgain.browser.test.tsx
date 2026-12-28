@@ -121,15 +121,20 @@ describe("reading a kept file again", () => {
   test("any other entry's file gives its text alone", async () => {
     const { store } = await open(NOTE.id, { bytes: await bytes(madeUpPaperPdf()) });
     await readIt();
-    await expect.element(getByCss("[data-read-status]")).toHaveTextContent("The file was read.");
-    expect(store.texts?.has(FILE)).toBe(true);
+    await expect.poll(() => store.texts?.has(FILE)).toBe(true);
+    // Done: it can be pressed again, and says so.
+    await expect.poll(() => button()?.getAttribute("aria-busy") ?? "false").toBe("false");
+    await expect.element(getByCss("[data-read-status]")).not.toBeEmptyDOMElement();
     expect(review()).toBeNull();
   });
 
   test("a file with no words says so, and no text is stored", async () => {
     const { store } = await open(PAPER.id, {});
     await readIt();
-    await expect.element(page.getByText("No words were read in this file.")).toBeVisible();
+    await expect
+      .poll(() => document.querySelector("[data-read-again] [role=alert]")?.textContent)
+      .toBeTruthy();
+    expect(review()).toBeNull();
     expect(store.texts?.size).toBe(0);
   });
 

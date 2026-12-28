@@ -79,7 +79,7 @@ export const documents = {
     .input(documentUpdateZSchema)
     .handler(async ({ context, input }) => unwrap(await documentService.update(context, input))),
 
-  /** Store the text the device read from a document, or replace it: whoever may rename it. */
+  /** Store the text the device read from a document, or replace it (never, where it is the `first`): whoever may rename it. */
   setText: authedProcedure
     .input(documentTextZSchema)
     .handler(async ({ context, input }) => unwrap(await documentService.setText(context, input))),

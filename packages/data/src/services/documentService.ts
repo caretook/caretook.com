@@ -583,7 +583,10 @@ const changeRefusal = async (ctx: ServiceContext, file: RecipientDocument, role:
   return isWriterRole(role) ? null : newError({ code: "documentService:notAllowed" });
 };
 
-export const documentTextZSchema = z.object({ id: z.uuid() }).and(fileTextZSchema);
+/** `first`: the text that came with the file, stored only where it has none, so one sent late never replaces a newer reading. */
+export const documentTextZSchema = z
+  .object({ id: z.uuid(), first: z.boolean().optional() })
+  .and(fileTextZSchema);
 export type DocumentTextInput = z.input<typeof documentTextZSchema>;
 
 /**
@@ -595,7 +598,7 @@ export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
   withTransaction(async (tx) => {
     const parsed = documentTextZSchema.safeParse(input);
     if (!parsed.success) return invalid("documentService:invalid", parsed.error);
-    const { id, ...values } = parsed.data;
+    const { id, first, ...values } = parsed.data;
     const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
     if (isError(file)) return file;
     if (!file || file.state !== "ready") return notFound();
@@ -603,7 +606,7 @@ export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
     if (isError(role)) return role;
     const refused = await changeRefusal(ctx, file, role, tx);
     if (refused) return refused;
-    const stored = await recipientDocumentTextModel.setFor(actorId(ctx), id, values, tx);
+    const stored = await recipientDocumentTextModel.setFor(actorId(ctx), id, values, { tx, first });
     return stored ?? notFound();
   }, ctx);
 

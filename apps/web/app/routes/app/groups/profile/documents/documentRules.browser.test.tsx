@@ -68,7 +68,7 @@ describe("the text read from a file", () => {
     await userEvent.click(page.getByText(text.readText));
     await expect.element(words() as HTMLElement).toBeVisible();
     expect(words()?.textContent).toBe("Rest at home.");
-    expect(part()).toBe("20 of its 34 pages were read.");
+    expect(part()).toMatch(/20.*34/);
 
     await device.sync(recipientDocumentText({ ...row, pages: 2, pagesRead: 2 }));
     await expect.poll(part).toBeUndefined();

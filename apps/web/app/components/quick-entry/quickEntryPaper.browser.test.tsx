@@ -1,6 +1,7 @@
 import type { DeviceOptions } from "../../../test/device";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { PAPERS } from "@caretook/data/scan-papers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -73,6 +74,17 @@ const pickPlain = async () =>
       type: "application/pdf",
     }),
   ]);
+/** Drops a photo on Jot's box, which takes files once it knows what this phone reads. */
+const drop = async (name: string) => {
+  const button = await found(() =>
+    document.querySelector("[role=dialog] [data-scan-button=scan], dialog [data-scan-button=scan]"),
+  );
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([await drawnJpeg(320, 200)], name, { type: "image/jpeg" }));
+  button
+    .closest("[data-quick-entry]")!
+    .dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+};
 const LABEL = SCAN_LABELS.find((one) => one.id === "A")!;
 const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
 const lines = () => all().map((one) => one.dataset.quickLine);
@@ -243,17 +255,6 @@ describe("a file is a document", () => {
     onPhone();
     const { papers } = await open();
     capture.still = { lines: [], barcodes: [], pages: 1, pagesRead: 1 };
-    // The box takes files once it knows what this phone reads.
-    const box = (
-      await found(() =>
-        document.querySelector("[role=dialog] [data-scan-button=scan], dialog [data-scan-button=scan]"),
-      )
-    ).closest("[data-quick-entry]")!;
-    const drop = async (name: string) => {
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(new File([await drawnJpeg(320, 200)], name, { type: "image/jpeg" }));
-      box.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
-    };
     await drop("blank.jpg");
     await expect.poll(lines).toEqual(["paperwork"]);
     await openLine();
@@ -276,6 +277,26 @@ describe("a file is a document", () => {
     expect((await waiting(TEST_USER.id)).map((one) => !!one.text)).toEqual([false, true]);
     expect(await papers()).toHaveLength(2);
   });
+});
+
+test("a chosen photo of a lab report is Lab results, its switch on at first, and is kept with its text", async () => {
+  onPhone();
+  setFlagOverride("labScan", true);
+  const { device } = await open();
+  const report = LAB_PAGES.find((one) => one.id === "L01TablePdf")!;
+  capture.still = { lines: [...report.lines], barcodes: [], pages: 1, pagesRead: 1 };
+  await drop("report.jpg");
+  await expect.poll(lines).toEqual(["labResults"]);
+  await openLine();
+  const keep = await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]"));
+  expect(keep.checked).toBe(true);
+  await save();
+  const kept = await waiting(TEST_USER.id);
+  expect(kept.map((one) => [one.mime, !!one.text])).toEqual([["image/jpeg", true]]);
+  const [entry] = await device.query<{ id: string }>(
+    "SELECT id FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL ORDER BY created_at DESC",
+  );
+  expect(kept[0]?.target).toMatchObject({ entryId: entry?.id });
 });
 
 describe("files picked together", () => {

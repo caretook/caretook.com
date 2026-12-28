@@ -101,6 +101,17 @@ describe("documents.setText", () => {
     expect(await stored(id)).toEqual({ text: "Second reading", kind: "entry", audience: "everyone" });
   });
 
+  it("stores a first text sent late only where there is none: a newer reading stands", async () => {
+    const w = await world();
+    const { id } = await w.add("owner");
+    const by = w.api("owner").documents;
+    await by.setText({ id, ...read("Came with the file"), first: true });
+    expect(await w.seen("viewer", id)).toBe("Came with the file");
+    await by.setText({ id, ...read("Read again") });
+    expect(await by.setText({ id, ...read("Came with the file"), first: true })).toEqual({ id });
+    expect(await w.seen("viewer", id)).toBe("Read again");
+  });
+
   it("refuses a viewer, an outsider, and a helper on another's entry", async () => {
     const w = await world();
     const { id } = await w.add();

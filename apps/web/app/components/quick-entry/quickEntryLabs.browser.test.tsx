@@ -294,6 +294,25 @@ describe("the document a line was read from", () => {
     await expect.poll(filesHeld).toBe(0);
   });
 
+  test("read as a note, it is on at first too, and the file goes with the note, its text beside it", async () => {
+    setFlagOverride("paperwork", true);
+    const { entries } = await open();
+    const before = (await entries("note")).length;
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await check();
+    await userEvent.click(await inStep(/^Read as/));
+    await pickKind("Note");
+    await expect.poll(lines).toEqual(["note"]);
+    await check();
+    await expect.poll(() => !!document.querySelector("[data-quick-note]")).toBe(true);
+    expect((await found(keepPdf)).checked).toBe(true);
+    await userEvent.click(await inStep("Add note"));
+    // The one line there was: Jot closes on it.
+    await expect.poll(async () => (await entries("note")).length).toBe(before + 1);
+    await expect.poll(async () => (await waiting(TEST_USER.id)).map((one) => !!one.text)).toEqual([true]);
+  });
+
   test("where files are no documents, its PDF is kept only once switched on", async () => {
     setFlagOverride("paperwork", false);
     await open();
