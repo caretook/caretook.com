@@ -104,14 +104,19 @@ export function LabReportReview({
     leaveOut: said("labs.leaveOut"),
   };
 
-  type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[] };
+  type Row = { values: Partial<Record<LabKey, string>>; unsure: readonly LabKey[]; ticked?: boolean };
   // The page's days as its rows stand, for the save and for what is here already. Whether it has rows with none
   // is as the page was read: a look (Done) clears a row's doubt, never what the page is. Or one still waits for
-  // its date's answer; an answered date is a date like any other.
-  const daysOf = (rows: readonly Row[]) => ({
-    days: rows.flatMap(({ values }) => (values.day ? [values.day] : [])),
-    undated: undated > 0 || rows.some(({ values, unsure }) => !values.day && unsure.includes("day")),
-  });
+  // its date's answer; an answered date is a date like any other. A line only offered says nothing of the page:
+  // its day counts once it is ticked.
+  const daysOf = (rows: readonly Row[]) => {
+    // A row's place is the one it has in `found`.
+    const said = rows.filter((row, at) => found[at]?.doubt !== "missed" || (row.ticked && row.values.day));
+    return {
+      days: said.flatMap(({ values }) => (values.day ? [values.day] : [])),
+      undated: undated > 0 || said.some(({ values, unsure }) => !values.day && unsure.includes("day")),
+    };
+  };
   // The open entry's own values say nothing of a row that will be another entry's.
   const isHere = (values: Row["values"], rows: readonly Row[]) =>
     isLabHere(values, results, onDays, isLabApart(values, daysOf(rows), into?.day));
@@ -165,7 +170,7 @@ export function LabReportReview({
   const where = read.every(({ reading }) =>
     isHere(
       reading.values,
-      read.map((row) => row.reading),
+      found.map((row) => row.reading),
     ),
   )
     ? said("labs.leadHere", { count })

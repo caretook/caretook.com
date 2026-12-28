@@ -4384,6 +4384,38 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
     expect(missed(SODIUM, "Medications", "Potassium 20 daily")).toEqual([]);
   });
 
+  it("has the day it stands under, never another report's on the page, and none it can't tell", () => {
+    const days = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map(({ reading: { values, unsure } }) => [
+        values.name,
+        values.day,
+        unsure.includes("day"),
+      ]);
+    const [UNREAD, CHLORIDE] = ["Potassium\t\tmmol/L\t3.5-5.1", "Chloride\t101\tmmol/L\t98-107"];
+    const FIRST = ["Collected: 12/01/2026", HEAD, SODIUM];
+    // Two days of taking: each is asked once for its rows, the unread one with them.
+    expect(days(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD, CHLORIDE)).toEqual([
+      ["Sodium", "2026-12-01", true],
+      ["Potassium", "2026-06-15", true],
+      ["Chloride", "2026-06-15", true],
+    ]);
+    // Nothing read under the second: its day is nobody's question, so the line has none, in doubt.
+    expect(days(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD).at(-1)).toEqual([
+      "Potassium",
+      undefined,
+      true,
+    ]);
+    // A PDF gives no cell where nothing is printed.
+    const page = (n: number, ...lines: string[]) =>
+      sheet(n, ...lines.map((line) => line.replace(/\t/g, "|"))).filter(({ text }) => text);
+    const second = (...lines: string[]) =>
+      readAsIs({ lines: level([...page(0, ...FIRST), ...page(1, ...lines)]), barcodes: [] })
+        .filter(({ doubt }) => doubt === "missed")
+        .map(({ reading }) => [reading.values.day, reading.unsure]);
+    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([["2026-06-15", []]]);
+    expect(second(HEAD, UNREAD)).toEqual([[undefined, ["day"]]]);
+  });
+
   it("alone makes no report", () => {
     expect(readAsIs({ lines: typed("Potassium ~~ 3.5-5.1"), barcodes: [] })).toEqual([]);
   });

@@ -763,10 +763,11 @@ export function ScanReview<Key extends string>({
       (!ask && !!words.hereMore && !!opened[id]?.here ? group.here : group.ids).push(id);
       all.set(key, group);
     });
-    // Past results alone ask nothing: their day stands on them.
-    return [...all.values()].filter(
-      ({ asked, ids }) =>
-        asked || (!!groups.confirm && ids.some((id) => !["past", "missed"].includes(found[id]?.doubt ?? ""))),
+    // Past results alone ask nothing: their day stands on them. Nor do lines only offered: they take the answer.
+    return [...all.values()].filter(({ asked, ids }) =>
+      asked
+        ? ids.some((id) => found[id]?.doubt !== "missed")
+        : !!groups.confirm && ids.some((id) => !["past", "missed"].includes(found[id]?.doubt ?? "")),
     );
   });
   /** The days asked about once over the page (`ReviewGroups.confirm`), and those over their own rows. */
@@ -894,6 +895,7 @@ export function ScanReview<Key extends string>({
     rows.some(
       (row) =>
         under(group).includes(row.id) &&
+        (!isMissed(row) || row.ticked) &&
         (group.asked
           ? asksLook(row, rules) && headed(row)
           : !!by && row.unsure.includes(by) && (row.ticked || asksLook(row, rules))),
@@ -2218,7 +2220,8 @@ export function ScanReview<Key extends string>({
     by &&
     groups &&
     headings.map((group) => {
-      const own = byId(group.ids);
+      // A line only offered takes the answer too, and stands with the others of its kind.
+      const own = byId(group.ids).filter((row) => !isMissed(row));
       const [first] = own;
       const here = own.filter((row) => !checks.includes(row.id));
       if (!first) return null;

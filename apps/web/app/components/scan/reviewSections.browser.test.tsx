@@ -312,6 +312,43 @@ test("a stored entry and one date on the page, doubted on some rows: no day is a
   await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ mineAdded: 2, added: 2, others: [] });
 });
 
+test("an unread line under a date that reads two ways stands with the other lines alone, and takes the answer", async () => {
+  const two = (name: string, more: Partial<ScanRow<LabKey>> = {}): ScanRow<LabKey> => ({
+    reading: { values: { name, result: "4.1", dayAsked: "03/04/2026\n0" }, unsure: ["day"] },
+    source: `${name} 4.1`,
+    doubt: "unsure",
+    byField: true,
+    ...more,
+  });
+  const save = await openLabs([two("Sodium"), two("Potassium", { doubt: "missed", byField: undefined })], []);
+  const rowsIn = (part: string) =>
+    document.querySelectorAll(`[data-scan-part=${part}] [data-scan-row]`).length;
+  await expect.poll(() => [rowsIn("to-check"), rowsIn("others")]).toEqual([1, 1]);
+  await press("[data-scan-pick-group='2026-03-04']");
+  await expect.poll(primary).toBe("Add 1 result");
+  await press("[data-scan-to=others]");
+  await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
+  await expect.poll(primary).toBe("Add 2 results");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ added: 2, day: "2026-03-04", others: [] });
+});
+
+test("an unread line of no known day changes nothing of where a stored entry's one-date page goes", async () => {
+  const unread: ScanRow<LabKey> = {
+    reading: { values: { name: "Potassium" }, unsure: ["day"] },
+    source: "Potassium ~~",
+    doubt: "missed",
+  };
+  const save = await openLabs(
+    [result("Calcium", DAY, true), result("Albumin", DAY, true), unread],
+    ["Albumin"],
+  );
+  // One date, so its Albumin is the one the entry holds.
+  await expect.poll(primary).toBe("Add 1 result");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ mineAdded: 1, others: [] });
+});
+
 test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {
   const save = await openLabs(
     [result("Glucose", DAY), result("Calcium", DAY)],
@@ -369,7 +406,7 @@ test("a row with a day of its own is asked apart, by its name, and the page's an
 });
 
 test("a page that names no day asks it first among what is to check, and the count goes to it", async () => {
-  await open(
+  const save = await open(
     CLEAR.map((name) => row(name, ["day"], { day: null })),
     { label: "Day", value: null, settles: "day" },
   );
@@ -383,6 +420,13 @@ test("a page that names no day asks it first among what is to check, and the cou
   await typeDay("scan-day", DAY);
   await expect.poll(primary).toBe("Add 5 things");
   expect(links()).toEqual([["ticked", 5]]);
+  // Half a day is no day: the field says so, and nothing is saved.
+  await blankPart("scan-day", "year");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => document.querySelector("[data-scan-day]")?.textContent)
+    .toMatch(/finish|complete|full/i);
+  expect(save).not.toHaveBeenCalled();
   // Emptied again, it is asked again.
   for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
   await expect.poll(primary).toBe("1 to check");

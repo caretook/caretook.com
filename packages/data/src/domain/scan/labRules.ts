@@ -5065,7 +5065,33 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   ]);
   for (const { at, last: end } of found) for (let k = at; k <= end; k++) understood.add(k);
   tables.forEach((one, k) => one && understood.add(k));
-  return [...kept, ...missedLabRows(rows, kept, understood)]
+  const named = new Set(dates.flatMap(({ rank, row }) => (rank === 0 ? [pageOf(row)] : [])));
+  /**
+   * The day of a line nobody could read, and whether it is in doubt: by the date it stands under, as a row's is
+   * (`dayAt`). Where its page names no such date (one in a table's columns, or one asked about), what its rows
+   * say of theirs, if they say one thing. Else it has none, and is in doubt by it: never saved on a guess. So is
+   * a day in doubt that no row beside it has, for then nobody is asked about it.
+   */
+  const missedDay = (at: number): Pick<ScanRow<LabKey>["reading"], "values" | "unsure"> => {
+    const beside = kept.filter((row) => pageOf(row.at) === pageOf(at) && row.doubt !== "past");
+    const { day, mixed } = dayAt(at);
+    if (day && (!mixed || beside.some(({ reading }) => reading.values.day === day)))
+      return { values: { day }, unsure: mixed ? ["day"] : [] };
+    const says = beside.map(({ reading: { values, unsure } }) => ({
+      values: {
+        ...(values.day && { day: values.day }),
+        ...(values.dayAsked && { dayAsked: values.dayAsked }),
+        ...(values.dayOffer && { dayOffer: values.dayOffer }),
+      },
+      unsure: unsure.filter((key) => key === "day"),
+    }));
+    const [first] = says;
+    const same = new Set(says.map((one) => JSON.stringify(one))).size === 1;
+    return first && same && !(first.values.day && named.has(pageOf(at)))
+      ? first
+      : { values: {}, unsure: ["day"] };
+  };
+  return [...kept, ...missedLabRows(rows, kept, understood, missedDay)]
     .sort((a, b) => a.at - b.at)
     .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
 }
@@ -5117,22 +5143,8 @@ function missedLabRows(
   rows: readonly PageRow[],
   read: readonly PlacedRow[],
   understood: ReadonlySet<number>,
+  dayOf: (at: number) => Pick<ScanRow<LabKey>["reading"], "values" | "unsure">,
 ): PlacedRow[] {
-  /** A page's day, with what is asked of it, where its results have one alone. */
-  const dayOn = (page: number) => {
-    const days = read
-      .filter((row) => pageOn(rows[row.at]) === page && row.doubt !== "past")
-      .map(({ reading: { values, unsure } }) => ({
-        values: {
-          ...(values.day && { day: values.day }),
-          ...(values.dayAsked && { dayAsked: values.dayAsked }),
-          ...(values.dayOffer && { dayOffer: values.dayOffer }),
-        },
-        unsure: unsure.filter((key) => key === "day"),
-      }));
-    const same = new Set(days.map((one) => JSON.stringify(one))).size === 1;
-    return same ? days[0]! : { values: {}, unsure: [] };
-  };
   const has = new Set(
     read.map((row) => `${pageOn(rows[row.at])} ${foldHead(row.reading.values.name ?? "")}`),
   );
@@ -5199,7 +5211,7 @@ function missedLabRows(
       if (unit < 0 || !RANGE_IN_LINE.test(words.filter((_, i) => i !== unit && i !== unit - 1).join(" ")))
         return [];
     }
-    const { values, unsure } = dayOn(page);
+    const { values, unsure } = dayOf(at);
     return [
       {
         at,
