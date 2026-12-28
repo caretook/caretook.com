@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../test/device";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
-import { recordTag, tag } from "../../../test/fixtures";
+import { fx, recordTag, tag } from "../../../test/fixtures";
 import { waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { List } from "~/components/ui";
@@ -90,24 +90,17 @@ describe("the one medication card", () => {
     expect(nameOf(row)?.querySelector("mark")?.textContent).toMatch(/^lisinopril$/i);
   });
 
-  test("given its ingredients, it says them on a line of their own, unless the name does", async () => {
+  test("what is in it is a line of its own, unless the name says it", async () => {
     const lines = [{ name: "zinc", strength: "11 mg" }, { name: "iron" }];
     const Cards = () => (
       <List>
         <MedicationCard
           medication={{ ...SHOWN, id: "own", name: "Daily Multi", ingredients: { lines } }}
-          ingredients={{ lines }}
           groupId={GROUP}
           data-card="own"
         />
         <MedicationCard
-          medication={{ ...SHOWN, id: "beside", name: "Daily Multi", ingredients: { lines } }}
-          groupId={GROUP}
-          data-card="beside"
-        />
-        <MedicationCard
           medication={{ ...SHOWN, id: "named", name: "Zinc-iron", ingredients: { lines } }}
-          ingredients={{ lines }}
           groupId={GROUP}
           data-card="named"
         />
@@ -124,8 +117,28 @@ describe("the one medication card", () => {
       return [plain(nameOf(row)), row.querySelector("[data-medication-ingredients]")?.textContent];
     };
     expect(said("own")).toEqual(["Daily Multi", "zinc, iron"]);
-    expect(said("beside")).toEqual(["Daily Multi (zinc 11 mg, iron)", undefined]);
     expect(said("named")).toEqual(["Zinc-iron (zinc 11 mg, iron)", undefined]);
+  });
+
+  test("a search for what only its notes show says so, though a strength the card leaves out has it too", async () => {
+    const brand = fx.medication({
+      name: "Daily Multi",
+      ingredients: { lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] },
+    });
+    const notes = fx.document({
+      ownerId: brand.id,
+      subject: "medication",
+      text: "Ask about the 11 on the box.",
+    });
+    await renderWithDevice({
+      route: ROUTES,
+      url: searchUrl("multi 11"),
+      fixtures: [...fixtures(), brand, notes],
+      search: true,
+    });
+    await expect
+      .poll(() => card("", brand.id)?.querySelector("[data-snippet]")?.textContent)
+      .toContain("on the box");
   });
 
   test("a stopped medication in search is muted and marked", async () => {

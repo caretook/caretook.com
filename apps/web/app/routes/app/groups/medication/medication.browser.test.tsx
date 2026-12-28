@@ -227,11 +227,11 @@ describe("the ingredients", () => {
     await waitUntil(onPage, "the page");
   };
 
-  test("a multivitamin's first five, then all twenty in place, under a title that doesn't list them", async () => {
+  test("a multivitamin's first four, then all twenty in place, under a title that doesn't list them", async () => {
     const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
     await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
     expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
-    expect(within()).toEqual([1, 2, 3, 4, 5].map((n) => `vitamin ${n} 2 mg`));
+    expect(within()).toEqual([1, 2, 3, 4].map((n) => `vitamin ${n} 2 mg`));
     expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
     await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
     await expect.poll(() => within().length).toBe(20);

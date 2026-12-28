@@ -172,7 +172,13 @@ export async function addScannedMedications(
   const written = updates.map(({ id, patch, before }, update): WrittenUpdate => {
     if (patch.strength === undefined) return { id, patch, before };
     const { ingredients } = checked[update]!;
-    return { id, patch, before: { ...before, ingredients }, wrote: ingredientsAfter(ingredients, patch) };
+    // Not the text too: made from them, it may be longer than a typed strength may be, and be refused.
+    return {
+      id,
+      patch,
+      before: { ...before, strength: undefined, ingredients },
+      wrote: ingredientsAfter(ingredients, patch),
+    };
   });
   const title = (one?: { name: string; strength?: string | null }) =>
     medicationTitle({ name: one?.name ?? "", strength: one?.strength ?? null });

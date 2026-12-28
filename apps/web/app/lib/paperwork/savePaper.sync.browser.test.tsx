@@ -623,7 +623,9 @@ describe("undoPaper", () => {
 
   test("a strength it changed comes back with what its amounts are for", async () => {
     const { db } = await device();
-    const ingredients = { per: "5 mL", lines: [{ strength: "500 mg" }] };
+    // The text made from it is longer than a typed strength may be.
+    const long = `500 mg ${"x".repeat(50)}`;
+    const ingredients = { per: "5 mL of the made-up syrup", lines: [{ strength: long }] };
     await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
       JSON.stringify(ingredients),
       ACETAMINOPHEN.id,
@@ -633,7 +635,9 @@ describe("undoPaper", () => {
       db,
       plan({
         changes: changes.map((one) =>
-          one.id === ACETAMINOPHEN.id ? { ...one, judged: { ...one.judged, strength: "500 mg/5 mL" } } : one,
+          one.id === ACETAMINOPHEN.id
+            ? { ...one, judged: { ...one.judged, strength: `${long}/${ingredients.per}` } }
+            : one,
         ),
       }),
     );

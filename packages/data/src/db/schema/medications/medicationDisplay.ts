@@ -13,14 +13,20 @@ import type {
   PassTiming,
   ScheduleSlot,
 } from "./medication";
-import type { IngredientLine, MedicationIngredients } from "./medicationIngredients";
+import type { IngredientLine, MedicationIngredients, TitledMedication } from "./medicationIngredients";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
-import { ingredientText, medicationTitle, namedLines, namesEveryIngredient } from "./medicationIngredients";
+import {
+  firstIngredients,
+  ingredientText,
+  medicationTitle,
+  namedLines,
+  namesEveryIngredient,
+} from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -194,19 +200,23 @@ export const shownIngredients = ({ name, ingredients }: WithIngredients): Ingred
 export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
   ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
 
-/** The most ingredients a list row names; past it, it says how many. */
-const NAMED_IN_LIST = 4;
-
 /**
- * What is in it, short, for a list row: "acetaminophen, guaifenesin", or "20
+ * What is in it, short, for a card: "acetaminophen, guaifenesin", or "20
  * ingredients". Null for a plain medication, and where its name says them all.
  */
 export const ingredientSummary = (medication: WithIngredients, words: Words = ENGLISH) => {
   const named = namedLines(medication.ingredients);
   if (!named.length || namesEveryIngredient(medication)) return null;
-  return named.length <= NAMED_IN_LIST
+  return firstIngredients(named).length === named.length
     ? named.map((line) => line.name).join(", ")
     : say(words)("ingredients.count", { count: named.length });
+};
+
+/** What a card says of a medication: its name, with its strength unless the line under it (`within`) says what is in it. */
+export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
+  const { name, ingredients = null } = medication;
+  const within = ingredientSummary({ name, ingredients }, words);
+  return { name: medicationTitle(medication, { bare: !!within }), within };
 };
 
 /** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */

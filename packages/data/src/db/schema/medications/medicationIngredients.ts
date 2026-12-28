@@ -191,8 +191,12 @@ export const strengthsTogether = (medication: Named, { basis = false }: { basis?
     : null;
 };
 
-/** How many ingredients a name is followed by on a screen; the rest are a number. */
-const SHOWN_AFTER_NAME = 4;
+/** How many ingredients show before the rest are a number or wait behind Show all: one number, everywhere. */
+const INGREDIENTS_SHOWN = 4;
+
+/** The first lines to show: all of them when only one would be left out. */
+export const firstIngredients = <Line>(lines: readonly Line[]): readonly Line[] =>
+  lines.length <= INGREDIENTS_SHOWN + 1 ? lines : lines.slice(0, INGREDIENTS_SHOWN);
 
 /**
  * What says how strong a medication is, after its name: its strength, or the
@@ -213,7 +217,7 @@ export const strengthAfterName = (
     if (!together) return null;
     if (lines.every(({ strength }) => strength)) return { text: together, listed: false };
   }
-  const shown = full ? lines : lines.slice(0, SHOWN_AFTER_NAME);
+  const shown = full ? lines : firstIngredients(lines);
   const rest = lines.length - shown.length;
   const said = ({ name, strength }: IngredientLine) =>
     ingredientText({ name, strength: strength && withBasis(strength, basis ? ingredients?.per : undefined) });
@@ -235,7 +239,8 @@ export type TitledMedication = {
  * The name with its strength ("Lisinopril 10 mg"), or with what is in it where
  * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
  * From the `ingredients` where there are any to read, else the `strength` text
- * made from them earlier. `full` lists every ingredient; `bare` leaves them
+ * made from them earlier. A name that already says more ingredients than
+ * show is left alone. `full` lists every ingredient; `bare` leaves them
  * and what the amounts are for out, for a place that shows them beside the name.
  */
 export const medicationTitle = (
@@ -243,6 +248,10 @@ export const medicationTitle = (
   { full = false, bare = false }: { full?: boolean; bare?: boolean } = {},
 ) => {
   if (ingredients === undefined) return strength?.trim() ? `${name} ${strength.trim()}` : name;
+  // A name that is itself a long list of what is in it: neither the list again, nor ten strengths in a row.
+  const lines = ingredients?.lines ?? [];
+  if (!full && firstIngredients(lines).length < lines.length && namesEveryIngredient({ name, ingredients }))
+    return name;
   const after = strengthAfterName({ name, ingredients }, { full, basis: !bare });
   if (!after || (bare && after.listed)) return name;
   return after.listed ? `${name} (${after.text})` : `${name} ${after.text}`;

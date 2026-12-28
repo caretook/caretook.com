@@ -8,7 +8,7 @@ import type { ParsedSearch } from "@caretook/data/domain";
 import { highlightRanges, notesSnippet } from "@caretook/data/domain";
 import { labelWords } from "@caretook/data/i18n";
 import { medicationStatus } from "@caretook/data/labels/medications";
-import { medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
+import { medicationCardText, medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useWords } from "~/lib/i18n/useWords";
 import { QuickTags } from "~/components/tags";
@@ -44,7 +44,9 @@ export function MedicationResultItem({
   const stopped = medication.status !== "current";
   const title = medicationTitle(medication);
   const summary = medicationSummaryLine(medication, passes, words);
-  const snippet = notesSnippet([title, summary], notes, search);
+  const said = medicationCardText(medication, words);
+  // By what the card shows: a match in a strength only its page shows still gets its line from the notes.
+  const snippet = notesSnippet([said.name, said.within ?? "", summary], notes, search);
   /** Marked from the plain text (a typed space matches), drawn with units kept (the same length). */
   const marked = (text: string) => (
     <Highlight text={keepUnits(text)} ranges={highlightRanges(text, search)} />
@@ -54,7 +56,7 @@ export function MedicationResultItem({
       medication={medication}
       groupId={medication.groupId}
       stopped={stopped}
-      title={marked(title)}
+      mark={marked}
       open={onOpen}
       badge={
         stopped && (

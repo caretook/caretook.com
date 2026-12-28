@@ -113,6 +113,19 @@ describe("medicationStrength", () => {
     );
   });
 
+  it("leaves a name that is itself a long list of its ingredients alone, but in full", () => {
+    const names = ["Calcium", "Copper", "Folate", "Iodine", "Iron", "Zinc"];
+    const listed = (count: number, strengths: number) => ({
+      name: names.slice(0, count).join(", "),
+      ingredients: of(
+        ...names.slice(0, count).map((name, i) => ({ name, ...(i < strengths && { strength: "2 mg" }) })),
+      ),
+    });
+    for (const strengths of [6, 3]) expect(medicationTitle(listed(6, strengths))).toBe(listed(6, 0).name);
+    expect(medicationTitle(listed(6, 6), { full: true })).toMatch(/2-2-2-2-2-2 mg$/);
+    expect(medicationTitle(listed(3, 3))).toBe("Calcium, Copper, Folate 2-2-2 mg");
+  });
+
   it("lists the ingredients a name doesn't say, four then how many more, or all", () => {
     expect(strength("Daytime Cold", COLD)).toEqual([
       "acetaminophen 325 mg, dextromethorphan 10 mg, phenylephrine 5 mg",
