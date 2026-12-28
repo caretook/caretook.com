@@ -7,6 +7,7 @@ import { BAND_LINE, ScanDialog } from "~/components/scan/ScanDialog";
 import { ScanFoot } from "~/components/scan/ScanFoot";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { isNativeApp } from "~/lib/native/platform";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
@@ -41,8 +42,9 @@ const CORNERS = [
  * the outline in turn, once: a device with its screen filling it. Which device it is, the reader tells: nothing here asks. `missed`: the last
  * photo wasn't read, said in the band, with one line on what reads better.
  *
- * Where the live camera stopped or gave no photo, Take a photo opens the phone's own camera and the photo is
- * handed on whole. Where the phone refuses the app its camera there is no photo to take, and it says so with the
+ * Where the live camera stopped, gave no photo or gives none on this phone (Android), Take a photo opens the
+ * phone's own camera and the photo is handed on whole. Where no camera can run at all (the web) there is no
+ * picture and no fault is said: the same button adds a photo. Where the phone refuses the app its camera there is no photo to take, and it says so with the
  * way to the phone's settings. Nothing here is kept: the photo lives in memory with whoever is handed it.
  */
 export function DisplayCamera({
@@ -94,8 +96,9 @@ export function DisplayCamera({
   const [again, setAgain] = useState(0);
   /** Rises as a camera goes: a still asked of it that never comes is waited for no longer. */
   const camera = useRef(0);
+  const native = isNativeApp();
   const { windowRef, state } = useCapture({
-    on: true,
+    on: native,
     again,
     fast: true,
     onText: () => {},
@@ -120,7 +123,9 @@ export function DisplayCamera({
     onCancel();
   };
   const running = state === "running";
-  const stopped = typeof state === "object";
+  /** No live camera here, now or later: nothing stopped, and the photo comes another way. */
+  const none = !native || (typeof state === "object" && state.failed === "unsupported");
+  const stopped = !none && typeof state === "object";
   /** The phone keeps the camera from the app: its own camera screen would open on nothing. */
   const refused = stopped && (state.failed === "cameraDenied" || state.failed === "cameraRestricted");
 
@@ -130,10 +135,12 @@ export function DisplayCamera({
   );
   if (row.hold !== hold) setHold(row.hold);
 
+  /** This phone's running camera gives no still at all: each tap opens the phone's own. */
+  const noStill = useRef(false);
   const take = async () => {
     const view = windowRef.current?.getBoundingClientRect();
     const at = outline.current?.getBoundingClientRect();
-    if (!running || noPhoto || !view || !at) return own.current?.click();
+    if (!running || noStill.current || noPhoto || !view || !at) return own.current?.click();
     setTaking(true);
     setTaken(true);
     const tapped = performance.now();
@@ -144,9 +151,12 @@ export function DisplayCamera({
       // The camera went before it gave one (the phone locked): no fault of the next camera's.
       if ((!still || still === "again") && mine !== camera.current) return;
       // A still that failed: the live view stays and says to try again. No still on this phone at all: its own
-      // camera from the next tap on.
+      // camera, now and at the next taps.
       if (still === "again") return setFailed(true);
-      if (!still) return setNoPhoto(true);
+      if (!still) {
+        noStill.current = true;
+        return own.current?.click();
+      }
       setFailed(false);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
       const cut = await cutToOutline(still.picture, view, box);
@@ -165,43 +175,52 @@ export function DisplayCamera({
   };
 
   return (
-    <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="display" onCancel={cancel}>
+    <ScanDialog
+      titleId={titleId}
+      behind={!none}
+      modal={none}
+      ownFocus
+      data-scan-screen="display"
+      onCancel={cancel}
+    >
       <div className="flex h-full flex-col landscape:flex-row">
-        <div
-          ref={windowRef}
-          className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
-        >
-          <div className="relative min-h-0 grow overflow-hidden">
-            {running && (
-              <div
-                ref={outline}
-                aria-hidden="true"
-                data-display-outline=""
-                // The picture outside the outline is dimmed, so white corners show on a pale device too; inside is clear.
-                className="@container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
-                style={{ width: `${FAR.width * 100}%`, aspectRatio: `1 / ${FAR.tall}` }}
+        {!none && (
+          <div
+            ref={windowRef}
+            className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+          >
+            <div className="relative min-h-0 grow overflow-hidden">
+              {running && (
+                <div
+                  ref={outline}
+                  aria-hidden="true"
+                  data-display-outline=""
+                  // The picture outside the outline is dimmed, so white corners show on a pale device too; inside is clear.
+                  className="@container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
+                  style={{ width: `${FAR.width * 100}%`, aspectRatio: `1 / ${FAR.tall}` }}
+                >
+                  {CORNERS.map((corner) => (
+                    <span
+                      key={corner}
+                      className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+                    />
+                  ))}
+                  {examples && !taken && <ScanExamples kinds={examples} />}
+                </div>
+              )}
+            </div>
+            {!stopped && (
+              <p
+                role="status"
+                data-scan-band=""
+                className={`bg-neutral/80 text-neutral-content flex w-full items-center gap-2 px-4 py-2 font-semibold ${BAND_LINE}`}
               >
-                {CORNERS.map((corner) => (
-                  <span
-                    key={corner}
-                    className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
-                  />
-                ))}
-                {examples && !taken && <ScanExamples kinds={examples} />}
-              </div>
+                {got > 0 && <Check aria-hidden="true" className="size-5 shrink-0" />}
+                {got ? t("display.got") : missed ? t("display.notRead") : t("display.far")}
+              </p>
             )}
           </div>
-          {!stopped && (
-            <p
-              role="status"
-              data-scan-band=""
-              className={`bg-neutral/80 text-neutral-content flex w-full items-center gap-2 px-4 py-2 font-semibold ${BAND_LINE}`}
-            >
-              {got > 0 && <Check aria-hidden="true" className="size-5 shrink-0" />}
-              {got ? t("display.got") : missed ? t("display.notRead") : t("display.far")}
-            </p>
-          )}
-        </div>
+        )}
         <div className="bg-base-100 flex min-h-0 grow flex-col">
           <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-2">
             {/* What reads better, in plain words, first under the picture: only after a photo that wasn't read. */}
@@ -209,6 +228,7 @@ export function DisplayCamera({
             <h2 id={titleId} className="text-lg font-semibold">
               {t("display.title")}
             </h2>
+            {none && <p>{t("display.add")}</p>}
             {/* The way on to the check waits for a photo on its way: leaving stops the camera, and it would be lost. */}
             {strip && <div inert={taking}>{strip}</div>}
             {stopped && (

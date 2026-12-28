@@ -80,9 +80,9 @@ const DRAWN: Record<GuideKind, ReactNode> = {
  * small drawing, its name and one line of how. Gone once something is seen. It only tells: no tile is a button,
  * for nothing is chosen before the camera sees it.
  *
- * `lacks`: a kind this phone can't scan, with why (B-3725): it stands last, under what the camera does take, its
- * drawing faint, and in place of how to scan it the one shared line every such feature says (`common.phone`),
- * with the way that does work here. Whoever wonders why a device is not read finds it down the list.
+ * A device is photographed on every phone. Where this one reads none its line names none, and says to type the
+ * numbers from the photo; `lacks`: with why (B-3725), in the one shared line every such feature says
+ * (`common.phone`).
  */
 export function ScanStartGuide({
   kinds,
@@ -92,29 +92,29 @@ export function ScanStartGuide({
   kinds: readonly GuideKind[];
   /** Which devices' screens this phone reads: named on the device's line. */
   devices?: readonly DisplayKind[];
-  lacks?: { kind: GuideKind; why: NotOnPhoneWhy };
+  lacks?: { why: NotOnPhoneWhy };
 }) {
   const t = useText(scanText);
   const phone = useText(common);
   const why = lacks ? phone(`phone.${lacks.why}`) : "";
+  const typed = `${why && `${t("display.reads")}: ${why}${why.endsWith(".") ? "" : "."} `}${t("kind.guide.typed")}`;
   const named = DEVICES.filter((one) => devices.includes(one))
     .map((one) => t(`kind.guide.devices.${one}`))
     .join(", ");
   const list = named.charAt(0).toLocaleUpperCase() + named.slice(1);
-  const shown = lacks ? [...kinds.filter((kind) => kind !== lacks.kind), lacks.kind] : kinds;
   return (
     <ul className="space-y-3 max-[40rem]:space-y-2" data-scan-guide="">
-      {shown.map((kind) => (
+      {kinds.map((kind) => (
         <li
           key={kind}
           className="flex items-start gap-3"
           data-scan-guide-kind={kind}
-          data-not-on-phone={kind === lacks?.kind ? lacks.why : undefined}
+          data-not-on-phone={kind === "device" ? lacks?.why : undefined}
         >
           <svg
             aria-hidden="true"
             viewBox="-110 -110 220 220"
-            className={`bg-base-200 rounded-field size-13 shrink-0 p-1 ${kind === lacks?.kind ? "opacity-50" : ""}`}
+            className="bg-base-200 rounded-field size-13 shrink-0 p-1"
             fill="none"
             stroke="currentColor"
             strokeWidth="6"
@@ -126,9 +126,7 @@ export function ScanStartGuide({
           <div className="min-w-0">
             <p className="text-lg leading-6 font-bold">{t(`kind.guide.${kind}.name`)}</p>
             <p className="leading-snug">
-              {kind === lacks?.kind
-                ? `${why}${why.endsWith(".") ? "" : "."} ${t("kind.guide.typed")}`
-                : t(`kind.guide.${kind}.how`, { list })}
+              {kind === "device" && !list ? typed : t(`kind.guide.${kind}.how`, { list })}
             </p>
           </div>
         </li>

@@ -66,7 +66,7 @@ import {
   type StillRefusal,
 } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
-import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
+import { useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
   canKeepPdf,
@@ -160,12 +160,11 @@ type Props = {
  */
 export default function QuickEntryLines(props: Props) {
   const group = useGroup();
-  // The devices whose screens this phone reads: none, and the scanner knows no device.
-  const displayKinds = useDisplayKinds();
+  // The devices whose screens this phone reads. With none a device's photo is taken all the same, to type from.
+  const reads = useDisplayReads();
   const camera = props.lines.find((one) => !one.given && !one.found && !one.refused);
   return (
     <DisplayScan
-      kinds={displayKinds}
       save={(readings) => addScannedVitals(getSync(), group.id, readings)}
       aside={displaysKey(group.id, group.userId)}
       // Rows of Jot's list, they wait as its other rows do while Jot is closed.
@@ -173,7 +172,7 @@ export default function QuickEntryLines(props: Props) {
       // From a row in Jot's list no camera is up: "Take another" opens the scanner (B-3991).
       onAnother={() => void (camera ?? startScan(group.id, group.userId))}
     >
-      {(_open, door) => <Lines {...props} door={door} displayKinds={displayKinds} />}
+      {(_open, door) => <Lines {...props} door={door} reads={reads} />}
     </DisplayScan>
   );
 }
@@ -183,8 +182,8 @@ function Lines({
   onBack,
   onClose,
   door,
-  displayKinds,
-}: Props & { door: DisplayDoor; displayKinds: readonly DisplayKind[] }) {
+  reads,
+}: Props & { door: DisplayDoor; reads: readonly DisplayKind[] }) {
   const t = useText(scan);
   const c = useText(common);
   const group = useGroup();
@@ -222,15 +221,15 @@ function Lines({
   );
   // Why this phone reads no device, where saying so helps: said in the opening screen, where a device would be.
   const displayMissing = useDisplayMissing();
-  // The scanner's opening screen: each kind it reads here. A list that takes one more.
+  // The scanner's opening screen: each kind it takes here. A list that takes one more.
   const guide = useMemo<GuideKind[]>(
     () => [
-      ...(displayKinds.length ? (["device"] as const) : []),
+      "device",
       ...(labelScan ? (["label"] as const) : []),
       "list",
       ...(labScan ? (["labs"] as const) : []),
     ],
-    [displayKinds.length, labelScan, labScan],
+    [labelScan, labScan],
   );
   const ways: ReadAs[] = [
     "note",
@@ -398,8 +397,8 @@ function Lines({
     const picked = papers && shot !== "taken" ? pickedFile(given) : undefined;
     const unread = () => keepScan(id, paperFound(null, []), { document: true });
     if (!("text" in still)) return picked && canKeep(picked, still) ? unread() : refuseScan(id, still);
-    // A photo nothing here places is a device's, where this phone reads those: its row goes on as that photo's.
-    if (shot && "file" in given && displayKinds.length > 0 && isDevice(still)) {
+    // A photo nothing here places is a device's, on every phone: its row goes on as that photo's.
+    if (shot && "file" in given && isDevice(still)) {
       // The x took it away meanwhile: its row stands with its Undo, which has it read again.
       if (scansNow().some((one) => one.id === id && one.removed)) return void reading.current.delete(id);
       turned.add(id);
@@ -851,9 +850,9 @@ function Lines({
             loading: t("medication.loading"),
           }}
           loading={loading}
-          device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
+          device={{ ...door, kinds: reads }}
           guide={guide}
-          guideLacks={displayMissing ? { kind: "device", why: displayMissing } : undefined}
+          guideLacks={displayMissing ? { why: displayMissing } : undefined}
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>

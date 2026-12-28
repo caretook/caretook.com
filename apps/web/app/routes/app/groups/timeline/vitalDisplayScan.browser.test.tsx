@@ -12,7 +12,7 @@ import { openTimeline, TIMELINE_URL as T } from "./timelineWorld";
 // answers the test gives: photos are taken one after another, checked together beside their numbers, and each is
 // saved as its own vital entry by the one Save. Every number is made up.
 
-/** What stands in for the phone and its model: the kinds it can scan, and each read as the test answers it. */
+/** What stands in for the phone and its model: the kinds it reads, and each read as the test answers it. */
 const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
   /** Why this phone can't, where it can't. */
@@ -22,7 +22,7 @@ const phone = vi.hoisted(() => ({
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  useDisplayKinds: () => phone.kinds,
+  useDisplayReads: () => phone.kinds,
   useDisplayMissing: () => phone.missing,
   readDisplay: (_picture: Blob, options: ReadOptions = {}) =>
     new Promise<DisplayRead>((answer) => phone.reads.push({ options, answer })),
@@ -75,11 +75,10 @@ beforeEach(() => {
 
 const missingLine = () => document.querySelector("[data-not-on-phone]");
 
-test("a phone that can't scan a device's screen has no scan button on the vitals form, and says why where it would be", async () => {
+test("a phone that can't read a device's screen has the scan button on the vitals form all the same, beside why", async () => {
   phone.missing = "update";
   await open([]);
-  await expect.element(button("Add vitals")).toBeVisible();
-  expect(button("Scan a reading").elements()).toHaveLength(0);
+  await expect.element(button("Scan a reading")).toBeVisible();
   expect(missingLine()?.getAttribute("data-not-on-phone")).toBe("update");
 });
 
@@ -247,11 +246,4 @@ test("today's add menu scans first: straight into the camera, no reading chosen,
   // The timeline is there as it was, no sheet over it.
   await expect.element(button("Add to Today")).toBeVisible();
   expect(page.getByRole("dialog").elements()).toHaveLength(0);
-});
-
-test("a phone that can't read devices has no scan in the add menu", async () => {
-  await open([], "");
-  await button("Add to Today").click();
-  await expect.poll(() => document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(3);
-  expect(page.getByRole("menuitem", { name: "Scan a reading" }).elements()).toHaveLength(0);
 });

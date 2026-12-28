@@ -5,6 +5,8 @@ import type { ScannedReading } from "./DisplayScan";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { getByCss } from "../../../test/locators";
+import { capture } from "../../../test/standInCapture";
 import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { DisplayScan } from "./DisplayScan";
@@ -13,9 +15,18 @@ import { DisplayScan } from "./DisplayScan";
 // them as rows of its own list: no second camera opens, the check goes back to the place with the photos kept, and one Save takes all.
 // The reader is a stand-in whose answers the test gives. Every number is made up.
 
-const phone = vi.hoisted(() => ({ reads: [] as ((said: DisplayRead) => void)[] }));
+const phone = vi.hoisted(() => ({
+  reads: [] as ((said: DisplayRead) => void)[],
+  /** The kinds it reads, and why it reads none, where it says. */
+  kinds: [] as readonly DisplayKind[],
+  missing: null as "unsupported" | null,
+}));
+vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
+  useDisplayReads: () => phone.kinds,
+  useDisplayMissing: () => phone.missing,
   readDisplay: () => new Promise<DisplayRead>((answer) => phone.reads.push(answer)),
 }));
 
@@ -34,7 +45,6 @@ const host = async (aside?: string) => {
   const saved: (readonly ScannedReading[])[] = [];
   const screen = await render(
     <DisplayScan
-      kinds={KINDS}
       {...(aside && { aside })}
       onAnother={another}
       save={(readings) => {
@@ -88,6 +98,9 @@ const tapStrip = () =>
 
 beforeEach(() => {
   phone.reads = [];
+  phone.kinds = KINDS;
+  phone.missing = null;
+  capture.reset();
   another.mockClear();
   dropDisplaysAside();
 });
@@ -331,7 +344,7 @@ test("the check as a walk's step: it says which, Skip goes on with the photos ke
   let door: Parameters<Parameters<typeof DisplayScan>[0]["children"]>[1] | undefined;
   const saved: (readonly ScannedReading[])[] = [];
   await render(
-    <DisplayScan kinds={KINDS} save={(readings) => (saved.push(readings), Promise.resolve({ ok: true }))}>
+    <DisplayScan save={(readings) => (saved.push(readings), Promise.resolve({ ok: true }))}>
       {(_open, its) => {
         door = its;
         return (
@@ -360,4 +373,88 @@ test("the check as a walk's step: it says which, Skip goes on with the photos ke
   await button(/^Save/).click();
   await expect.poll(() => next.mock.calls.length).toBe(2);
   expect(saved).toHaveLength(1);
+});
+
+const card = (id: number) => document.querySelector<HTMLElement>(`[data-scan-card-of="${id}"]`)!;
+const boxes = (id: number) => card(id).querySelectorAll<HTMLInputElement>("[data-scan-other-box]");
+const type = (id: number, key: string, value: string) =>
+  userEvent.fill(getByCss(`[data-scan-ask="${id}-${key}"] [data-scan-other-box]`), value);
+
+test("a phone that reads no device: three photos are three cards beside empty fields, typed and saved each at its own time", async () => {
+  phone.kinds = [];
+  phone.missing = "unsupported";
+  const saved: (readonly ScannedReading[])[] = [];
+  let door: Parameters<Parameters<typeof DisplayScan>[0]["children"]>[1] | undefined;
+  await render(
+    <DisplayScan save={(readings) => (saved.push(readings), Promise.resolve({ ok: true }))}>
+      {(_open, its) => {
+        door = its;
+        return null;
+      }}
+    </DisplayScan>,
+  );
+  await expect.poll(() => door).toBeDefined();
+  // The words round the first one's screen named it; nothing named the others.
+  door!.onPhoto(photo(), "cuff", 1_000);
+  door!.onPhoto(photo(), null, 2_000);
+  door!.onPhoto(photo(), "cuff", 3_000);
+  await expect
+    .poll(() => door!.rows.map(({ name }) => name))
+    .toEqual(["Blood pressure", "Photo", "Blood pressure"]);
+  // Nobody tried to read them, and none says it wasn't read.
+  for (const { under, reading } of door!.rows) {
+    expect(under).not.toContain("Not read");
+    expect(reading).toBe(false);
+  }
+  door!.onCheck();
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
+  expect(
+    [...document.querySelectorAll("[data-not-on-phone]")].map((one) => one.getAttribute("data-not-on-phone")),
+  ).toEqual(["unsupported"]);
+  expect([boxes(0).length, boxes(2).length]).toEqual([3, 3]);
+  expect([...boxes(0)].map(({ value }) => value)).toEqual(["", "", ""]);
+  // The photo opens over the whole screen, to read the numbers from.
+  await page.elementLocator(card(0).querySelector<HTMLElement>("[data-scan-card-enlarge]")!).click();
+  await expect.poll(() => document.querySelector("[data-scan-photo-full]")).not.toBeNull();
+  await page.elementLocator(document.querySelector<HTMLElement>("[data-scan-photo-close]")!).click();
+
+  const which = [...card(1).querySelectorAll("fieldset button")].map((one) => one.textContent);
+  expect(which).toEqual(["Blood pressure", "Oxygen (SpO₂)", "Temperature", "Weight"]);
+  await button("Temperature").click();
+  await expect.poll(() => boxes(1).length).toBe(1);
+  await type(0, "systolic", "121");
+  await type(0, "diastolic", "79");
+  await type(1, "temperature", "98.4");
+  await type(2, "systolic", "118");
+  await type(2, "diastolic", "76");
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]?.map(({ at }) => at)).toEqual([1_000, 2_000, 3_000]);
+  expect(saved[0]?.map(({ readings }) => readings[0]?.type)).toEqual([
+    "bloodPressure",
+    "temperature",
+    "bloodPressure",
+  ]);
+  expect(phone.reads).toHaveLength(0);
+});
+
+test("a card's kind changed: the old kind's numbers go, and a kind the phone doesn't read is typed with nothing asked of it", async () => {
+  phone.kinds = ["cuff"];
+  const saved = await host();
+  await button("host photo").click();
+  await expect.poll(() => phone.reads.length).toBe(1);
+  phone.reads[0]?.(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  await button("host done").click();
+  await expect.element(button("Change: Blood pressure")).toBeVisible();
+  await button("Change: Blood pressure").click();
+  await button("Weight").click();
+  await expect.element(button("Change: Weight")).toBeVisible();
+  expect(phone.reads).toHaveLength(1);
+  expect(card(0).textContent).not.toMatch(/121|79|66/);
+  expect(boxes(0)).toHaveLength(1);
+  await type(0, "weight", "151.5");
+  await button("lb").click();
+  await button(/^Save/).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]?.[0]?.readings).toMatchObject([{ type: "weight" }]);
 });

@@ -91,7 +91,7 @@ export function checkRow(one: QueuedDisplay): ScanRow<CheckKey> {
   });
   if (one.state === "reading") return row({ kind: READING });
   if (one.state === "missed")
-    // Read as a device and no number came: every one of its numbers is typed, beside the photo.
+    // A device with no number read, tried or not: every one of its numbers is typed, beside the photo.
     return one.kind ? row({ kind: one.kind }, [...DISPLAY_FIELDS[one.kind]]) : row({ kind: ASK });
   const { values, look, unit } = one.named;
   const said: CheckValues = { kind: one.kind, ...(unit && { unit }) };

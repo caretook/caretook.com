@@ -83,19 +83,39 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
 });
 
-test("a live camera that gives no photo says so, and the next tap opens the phone's own camera", async () => {
-  onPhone();
+test("a live camera that gives no still at all (Android): every tap opens the phone's own camera, and no fault is said", async () => {
+  onPhone("android");
   capture.photo = null;
   const onPhoto = vi.fn();
   await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
   await expect.element(button("Take a photo")).toBeEnabled();
+  const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
+  const opened = vi.spyOn(own, "click").mockImplementation(() => {});
   await button("Take a photo").click();
-  await expect.element(page.getByText("Couldn't take the photo. Try again.")).toBeVisible();
+  await expect.poll(() => opened.mock.calls.length).toBe(1);
+  await expect.element(button("Take a photo")).toBeEnabled();
+  expect(page.getByText("Couldn't take the photo. Try again.").query()).toBeNull();
+  await button("Take a photo").click();
+  expect(opened).toHaveBeenCalledTimes(2);
+  // The camera is asked for a still once: it has none to give.
+  expect(capture.photos).toBe(1);
+  expect(onPhoto).not.toHaveBeenCalled();
+});
+
+test("where no camera runs (the website) no fault is said, and the same button adds a photo", async () => {
+  const onPhoto = vi.fn<(picture: Blob) => void>();
+  await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
+  await expect.element(button("Take a photo")).toBeEnabled();
+  expect(page.getByRole("alert").query()).toBeNull();
+  expect(button("Use the camera").query()).toBeNull();
+  expect(outline()).toBeNull();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
   await button("Take a photo").click();
   expect(opened).toHaveBeenCalledTimes(1);
-  expect(onPhoto).not.toHaveBeenCalled();
+  const file = new File([new Uint8Array([1])], "photo.jpg", { type: "image/jpeg" });
+  await page.elementLocator(own).upload(file);
+  await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
 });
 
 test("the phone locked and unlocked, twice: the camera starts again by itself, and a photo it cut short is no fault", async () => {

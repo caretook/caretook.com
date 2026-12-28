@@ -1,4 +1,4 @@
-import type { ScanListTarget, ScanTarget } from "@caretook/data/domain";
+import type { DisplayKind, ScanListTarget, ScanTarget } from "@caretook/data/domain";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 
 import { scan as scanText } from "@caretook/data/i18n";
@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
 import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
+import { found } from "../../../test/found";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -1232,9 +1233,14 @@ describe("a whole page", () => {
 
 // The seam to the reader of devices' screens (prd-scan-displays'), which reads the picture itself.
 describe("where devices are read too", () => {
-  const openWith = async (guide?: readonly ("device" | "label" | "list" | "labs")[]) => {
+  const openWith = async (
+    guide?: readonly ("device" | "label" | "list" | "labs")[],
+    { kinds = ["cuff", "scale"], camera = true }: { kinds?: readonly DisplayKind[]; camera?: boolean } = {},
+  ) => {
     onPhone("ios");
+    capture.can = camera;
     const taken: Blob[] = [];
+    const seen: (DisplayKind | null | undefined)[] = [];
     const onCheck = vi.fn();
     const onDone = vi.fn();
     const Place = () => {
@@ -1252,8 +1258,12 @@ describe("where devices are read too", () => {
               nothing: "Nothing here.",
             }}
             device={{
-              kinds: ["cuff", "scale"],
-              onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
+              kinds,
+              onPhoto: (picture, named) => {
+                seen.push(named);
+                taken.push(picture);
+                setCount(taken.length);
+              },
               count,
               onCheck,
             }}
@@ -1265,8 +1275,8 @@ describe("where devices are read too", () => {
       );
     };
     await render(<Place />);
-    await expect.poll(() => capture.running).toBe(true);
-    return { taken, onCheck, onDone };
+    if (camera) await expect.poll(() => capture.running).toBe(true);
+    return { taken, seen, onCheck, onDone };
   };
 
   test("it opens with each kind it reads, its drawing and how to scan it; none is a button; gone once something is seen (B-4045)", async () => {
@@ -1474,6 +1484,47 @@ describe("where devices are read too", () => {
     pick(await photo());
     await expect.poll(() => taken.length).toBe(1);
     expect(ticked()).toEqual([]);
+  });
+
+  test("a phone that reads no device draws none in the outline, still offers it, and hands a cuff's photo on by its words", async () => {
+    const { taken, seen } = await openWith(undefined, { kinds: [] });
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll("[data-scan-outline] [data-scan-example]")].map((drawn) =>
+          drawn.getAttribute("data-scan-example"),
+        ),
+      )
+      .toEqual(["bottle"]);
+    capture.show(LABEL);
+    await expect
+      .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+      .toBe("label");
+    await button("Change").click();
+    await expect.poll(() => document.querySelector('input[name="scan-kind"][value="device"]')).not.toBeNull();
+    const cuff = { lines: [{ text: "SYSTOLIC mmHg" }, { text: "DIASTOLIC mmHg" }, { text: "PULSE /min" }] };
+    capture.still = { ...textOf(cuff), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    expect(seen).toEqual(["cuff"]);
+  });
+
+  test("where no camera runs, a photo of a device is added as one, unread, and Done opens its check; a PDF is still read", async () => {
+    const { taken, seen, onCheck } = await openWith(undefined, { camera: false });
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-device-photo]"));
+    const opened = vi.spyOn(input, "click").mockImplementation(() => {});
+    expect(button("Done").query()).toBeNull();
+    await button("Photo of a device").click();
+    expect(opened).toHaveBeenCalledOnce();
+    await page.elementLocator(input).upload(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    expect(seen).toEqual([null]);
+    expect(capture.read).toEqual([]);
+    // A made-up PDF of nothing: the readers got it, and say so.
+    pick(pdf());
+    await expect.poll(alert).toBeTruthy();
+    expect(taken).toHaveLength(1);
+    await button("Done").click();
+    expect(onCheck).toHaveBeenCalledOnce();
   });
 });
 

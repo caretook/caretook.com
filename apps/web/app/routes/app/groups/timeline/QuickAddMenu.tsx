@@ -16,7 +16,6 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
-import { useDisplayKinds } from "~/lib/scan/displayRead";
 import { getSync } from "~/lib/sync";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { SHEET_LINK_STATE } from "./sheet";
@@ -31,7 +30,7 @@ import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
  * and the filters, and carries `SHEET_LINK_STATE`). Today's adds start at
  * now; another day's at 12:00 that day (`dayStartAt`, passed as `?at=`).
  *
- * On `today`'s menu, on a phone that can read a device's screen, "Scan a reading" stands first: it opens the
+ * On `today`'s menu, on every phone and the web, "Scan a reading" stands first: it opens the
  * camera at once, with no reading chosen and no sheet between (`DisplayScan`), and Cancel or Save comes back to
  * the timeline where it was. Only today's: a photo is a reading of now.
  */
@@ -49,7 +48,6 @@ export function QuickAddMenu({
   const navigate = useNavigate();
   const t = useText(timelineForms);
   const scanWords = useText(scanText);
-  const displayKinds = useDisplayKinds();
   const paperworkOn = useFlag("paperwork");
   const words = useWords();
   const { search } = useLocation();
@@ -126,11 +124,9 @@ export function QuickAddMenu({
     </Menu>
   );
   if (!today) return menu();
-  // Today's menu always stands in the scan, with or without a kind to read: the phone says what it reads a
-  // moment after the page opens, and a menu drawn anew then would close under the finger that opened it.
   return (
-    <DisplayScan kinds={displayKinds} save={(readings) => addScannedVitals(getSync(), groupId, readings)}>
-      {(open) => menu(displayKinds.length ? open : undefined)}
+    <DisplayScan save={(readings) => addScannedVitals(getSync(), groupId, readings)}>
+      {(open) => menu(open)}
     </DisplayScan>
   );
 }

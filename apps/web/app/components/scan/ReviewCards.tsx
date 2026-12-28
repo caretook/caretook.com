@@ -12,6 +12,7 @@ import { KEYBOARD_SHRINK } from "~/lib/app-shell/keyboard";
 import { useText } from "~/lib/i18n/useText";
 import { standingValues } from "~/lib/scan/reviewRows";
 import { PhotoFull } from "./PhotoFull";
+import { ChangeTap } from "./reviewParts";
 import { NUMBER, StripQuestion } from "./StripQuestion";
 
 /**
@@ -41,8 +42,12 @@ export type ReviewCards<Key extends string> = {
   refuse: (key: Key, value: string, values: Partial<Record<Key, string>>) => string | null;
   /** Whether a row's values make something to save. */
   ready: (values: Partial<Record<Key, string>>) => boolean;
-  /** For a row with no kind: the kinds to pick from, and what picking one does. */
+  /**
+   * For a row with no kind: the kinds to pick from, and what picking one does. `change`: a row that has its kind
+   * can be asked again, by "Change" beside its name; picked another, what stood in it goes.
+   */
   ask: {
+    change?: true;
     label: string;
     choices: readonly { id: string; label: string }[];
     onPick: (row: number, id: string) => void;
@@ -148,7 +153,6 @@ export function CardItem<Key extends string>({
   /** What a phone's keys cover of the page: room to scroll the box in use clear of them. */
   const covered = seen && seen < window.innerHeight * KEYBOARD_SHRINK ? window.innerHeight - seen : 0;
   const { id } = row;
-  useEffect(() => () => onGone(id), [onGone, id]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   /** The values a number is judged beside: one still asked about is nobody's yet, so nothing is refused by it. */
@@ -171,6 +175,27 @@ export function CardItem<Key extends string>({
   };
   /** A box's message held back while it is typed in: said on leaving the box. */
   const held = useRef<Partial<Record<Key, string>>>({});
+  const name = state === "read" ? words.summary(row.values) : "";
+  /** The kinds to pick from stand in place of its numbers: asked for by "Change". */
+  const [changing, setChanging] = useState(false);
+  const change = useRef<HTMLButtonElement>(null);
+  // Another kind now: what its boxes held was the old one's, with what they held back from Save.
+  const [named, setNamed] = useState(name);
+  if (named !== name) {
+    setNamed(name);
+    setTyping({});
+    setRefused({});
+    setReopened(null);
+    setDrafts({});
+    setJudged([]);
+  }
+  useEffect(
+    () => () => {
+      held.current = {};
+      onGone(id);
+    },
+    [onGone, id, name],
+  );
   const type = (field: ReviewField<Key>, value: string) => {
     const { key } = field;
     const grew = value.length > (typing[key] ?? row.values[key] ?? "").length;
@@ -248,6 +273,8 @@ export function CardItem<Key extends string>({
   };
   useImperativeHandle(ref, () => ({
     settle: () => {
+      // Save may go to a question: they are back in place of the kinds.
+      setChanging(false);
       let no: Key | null = null;
       const values = { ...standing };
       for (const { key } of questions) {
@@ -273,7 +300,6 @@ export function CardItem<Key extends string>({
     if (no) return setRefused((before) => ({ ...before, [key]: no }));
     setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
   };
-  const name = state === "read" ? words.summary(row.values) : "";
   const item = useRef<HTMLLIElement>(null);
   /** The value's box, open, focused and selected within the tap itself: a phone raises its pad only then. */
   const edit = (key: Key, value: string) => {
@@ -299,16 +325,25 @@ export function CardItem<Key extends string>({
       }}
     >
       <div className="flex items-center gap-2">
-        <h3 className="min-w-0 grow">
+        <h3 className="min-w-0">
           {name && <span className="me-2 font-semibold">{name}</span>}
           <span className="text-muted text-sm">{cards.when(row)}</span>
         </h3>
+        {state === "read" && cards.ask.change && (
+          <ChangeTap
+            ref={change}
+            says={name}
+            open={changing}
+            disabled={disabled}
+            onPress={() => setChanging((now) => !now)}
+          />
+        )}
         <Button
           variant="ghost"
           size="sm"
           // The list's own x: one way to take a scan away, wherever it shows.
           icon={X}
-          className="size-11"
+          className="ms-auto size-11"
           label={cards.remove.label(row)}
           disabled={disabled}
           data-scan-card-remove=""
@@ -350,7 +385,7 @@ export function CardItem<Key extends string>({
               {cards.reading}
             </p>
           )}
-          {state === "ask" && (
+          {(state === "ask" || (state === "read" && changing)) && (
             <fieldset disabled={disabled} className="min-w-0 py-1">
               <ChipGroup
                 wrap
@@ -358,12 +393,19 @@ export function CardItem<Key extends string>({
                 actions={cards.ask.choices.map(({ id, label }) => ({
                   id,
                   label,
-                  onPress: () => cards.ask.onPick(row.id, id),
+                  onPress: () => {
+                    cards.ask.onPick(row.id, id);
+                    if (state === "ask") return;
+                    // The kinds go with the pick: the focus goes to the way to change it again.
+                    setChanging(false);
+                    change.current?.focus();
+                  },
                 }))}
               />
             </fieldset>
           )}
           {state === "read" &&
+            !changing &&
             placed.map((field) => {
               const { key } = field;
               const value = row.values[key] ?? "";

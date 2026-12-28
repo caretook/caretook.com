@@ -137,13 +137,15 @@ const watchModel = (watcher: () => void) => {
   return () => void watchers.delete(watcher);
 };
 
-/** Each kind's own switch. */
+/** Each kind's own switch: whether this phone reads it for the person, where it can. */
 const SWITCHES = {
   cuff: "cuffScan",
   oximeter: "oximeterScan",
   thermometer: "thermometerScan",
   scale: "scaleScan",
 } as const satisfies Record<DisplayKind, FlagName>;
+/** The kinds of device a person can scan, on every phone and the web: a kind no phone reads is typed from its photo. */
+export const DEVICE_KINDS: readonly DisplayKind[] = Object.keys(SWITCHES) as DisplayKind[];
 const NO_KINDS: readonly DisplayKind[] = [];
 /** One list per set of kinds, so a screen that reads it is not drawn again for nothing. */
 const lists = new Map<string, readonly DisplayKind[]>();
@@ -156,7 +158,7 @@ function useSwitched(): DisplayKind[] {
     thermometer: useFlag(SWITCHES.thermometer),
     scale: useFlag(SWITCHES.scale),
   };
-  return (Object.keys(SWITCHES) as DisplayKind[]).filter((kind) => on[kind]);
+  return DEVICE_KINDS.filter((kind) => on[kind]);
 }
 const useModel = () =>
   useSyncExternalStore(
@@ -166,11 +168,11 @@ const useModel = () =>
   );
 
 /**
- * The kinds of device whose screen this phone can scan: those whose switch is on, and only with the phone's own
- * model here. None until the phone has answered, and on every other phone and the web, where a reading is typed
- * as ever.
+ * The kinds of device whose numbers this phone reads for the person: those whose switch is on, and only with the
+ * phone's own model here. None until the phone has answered, and on every other phone and the web: there the same
+ * photos are taken and checked, and the person types the numbers (`DEVICE_KINDS`).
  */
-export function useDisplayKinds(): readonly DisplayKind[] {
+export function useDisplayReads(): readonly DisplayKind[] {
   const kinds = useSwitched();
   const model = useModel();
   if (!model?.model) return NO_KINDS;
@@ -180,21 +182,19 @@ export function useDisplayKinds(): readonly DisplayKind[] {
   return list;
 }
 
-/** Can this phone scan any device's screen? */
-export const useCanScanDisplay = (): boolean => useDisplayKinds().length > 0;
-
 /**
- * Why this iPhone can't scan a device's screen, where saying so helps a person: `update` (a newer iOS has the
- * model), `unsupported` (this phone never will), `off` (it can, and Apple Intelligence is switched off) or `notReady`
- * (it can, and the phone is still fetching the model). Nothing where it can, where no kind is switched on, on
- * Android and the web, and in an app built without the model. It is asked of the phone each time the app
- * opens and kept nowhere.
+ * Why this phone reads no device's screen, where saying so helps a person: `unsupported` (it never will: Android,
+ * the web, an older iPhone), said whatever is switched on; and only where a kind is switched on, since otherwise
+ * mending it would read nothing, `update` (a newer iOS has the model), `off` (Apple Intelligence is switched off)
+ * or `notReady` (the phone is still fetching the model). Nothing where the model is here, in an app built without
+ * its kit, and until the phone has answered. It is asked of the phone each time the app opens and kept nowhere.
  */
 export type DisplayMissing = "update" | "unsupported" | "off" | "notReady";
 export function useDisplayMissing(): DisplayMissing | null {
   const switched = useSwitched().length > 0;
   const model = useModel();
-  if (!switched || !model || model.model) return null;
-  if (model.why === "off" || model.why === "notReady") return model.why;
-  return model.why === "system" ? "update" : model.why === "phone" ? "unsupported" : null;
+  if (!model || model.model || model.why === "build") return null;
+  if (model.why === "phone" || model.why === "none") return "unsupported";
+  if (!switched) return null;
+  return model.why === "system" ? "update" : model.why;
 }

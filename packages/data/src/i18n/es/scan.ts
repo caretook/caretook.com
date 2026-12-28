@@ -76,7 +76,7 @@ export default {
       },
       point: "Apunta la cámara a uno de estos",
       guide: {
-        typed: "Puedes escribir la lectura.",
+        typed: "Toma una foto y escribe los números que muestra.",
         device: {
           name: "Aparato",
           how: "{{list}}. Toma una foto. Cuesta leerlo si la pantalla no se ve nítida o no llena el recuadro.",
@@ -136,6 +136,7 @@ export default {
       starts: "La lectura empieza sola.",
       choose: "Elegir un archivo",
       choosePdf: "Elegir un PDF",
+      devicePhoto: "Foto de un aparato",
       here: "Pega aquí",
       read: "Leerlo",
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",
@@ -558,6 +559,8 @@ export default {
     // A device's screen, aimed by an outline over the camera.
     display: {
       title: "Escanear una lectura",
+      reads: "Lectura de la pantalla",
+      add: "Agrega una foto de la pantalla del aparato. Tú escribes los números que muestra.",
       // The camera that stays open for one device after another.
       far: "Llena el recuadro con la pantalla del aparato",
       got: "Listo",
@@ -581,6 +584,9 @@ export default {
       oneRead: "1 tomada · leída",
       manyReading: "{{count}} tomadas · leyendo {{reading}}",
       manyRead: "{{count}} tomadas · todas leídas",
+      taken_one: "{{count}} tomada",
+      taken_many: "{{count}} tomadas",
+      taken_other: "{{count}} tomadas",
       // The check: a card a photo.
       readings_one: "{{count}} lectura",
       readings_many: "{{count}} lecturas",
