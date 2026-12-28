@@ -36,6 +36,15 @@ describe("a facts panel", () => {
     expect(said(...DRUG.slice(3))).toEqual([]);
   });
 
+  it("says what a liquid's amount is in, printed with it or once over them all", () => {
+    const liquid = (heading: string, row: string) =>
+      said(at("Active ingredient", 10, 10), at(heading, 10, 13), at(row, 10, 16));
+    expect(liquid("(in each 5 mL)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("(in each teaspoon 5 mL)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("Purpose", "Examplol 160 mg / 5 ml")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("(in each tablet)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg"]);
+  });
+
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
     const table = [
       at("Supplement Facts", 10, 10),
@@ -91,6 +100,12 @@ describe("a box's turn", () => {
     });
   });
 
+  it("keeps what a liquid's amount is in, though most looks missed it", () => {
+    const [bare, whole] = [part("Examplol", "160 mg", "drug"), part("Examplol", "160 mg/5 mL", "drug")];
+    const { reading } = turned([bare], [bare], [bare], [whole], [whole]);
+    expect(reading.values).toEqual({ name: "Examplol", strength: "160 mg/5 mL" });
+  });
+
   it("asks about a supplement's amounts, and gives none where one of them isn't known", () => {
     const [zinc, iron] = [part("Zinc", "11 mg"), part("Iron", "18 mg")];
     const { state, reading } = turned(...Array.from({ length: 9 }, () => [zinc, iron]));
@@ -120,6 +135,5 @@ describe("a box's turn", () => {
     expect(joined.name.length).toBeLessThanOrEqual(MEDICATION_LIMITS.name);
     expect(joined.name).toMatch(/xampline [A-Z]\d+$/);
     expect(joined.strength).toBeNull();
-    expect(MEDICATION_LIMITS.strength).toBe(60);
   });
 });

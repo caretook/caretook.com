@@ -1,3 +1,4 @@
+import type { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
 import type { LabelLists } from "./medicationRules";
 import type { ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
@@ -42,6 +43,13 @@ const SUPPLEMENTS = new Map([
 /** A percent is of the daily value, never how much. */
 const UNITS = [...STRENGTH_UNITS.split("|").filter((unit) => unit !== "%"), "cfu"].join("|");
 const AMOUNT = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s*(${UNITS})(?![\\p{L}\\p{N}])`, "iu");
+
+/** A liquid's amount is in so much of it, said after the amount ("160 mg/5 mL") or once over them all ("in each 5 mL"). */
+const VOLUME = String.raw`(\d+(?:\.\d+)?)?\s*ml(?![\p{L}\p{N}])`;
+const PER_VOLUME = new RegExp(String.raw`^\s*(?:/|per\b)\s*${VOLUME}`, "iu");
+const IN_EACH = new RegExp(String.raw`in\s+each\b\D{0,20}?${VOLUME}`, "iu");
+const perVolume = (said: RegExpExecArray | null | undefined) =>
+  said ? `/${said[1] ? `${said[1]} ` : ""}mL` : "";
 
 type Placed = ScanLine & { box: NonNullable<ScanLine["box"]> };
 const middle = ({ box }: Placed) => box.y + box.height / 2;
@@ -98,6 +106,13 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
   const end = column.findIndex((line) => stops.test(line.text));
   const rows = (end < 0 ? column : column.slice(0, end)).filter((line) => !skips.test(line.text));
 
+  // On the start's own row, or the one or two right under it.
+  const each = drug
+    ? [start, ...column.filter((line) => middle(line) - middle(start) < 3 * height)]
+        .map((line) => IN_EACH.exec(line.text))
+        .find(Boolean)
+    : null;
+
   const parts = new Map<string, TurnPart>();
   for (const row of rows) {
     const amount = AMOUNT.exec(row.text);
@@ -121,8 +136,10 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     const found = name ?? (near[0] ? ingredientIn(near[0].text, names, !drug) : null);
     // An amount of something no list knows: the panel holds more than is named.
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
-    if (found && !parts.has(found))
-      parts.set(found, { name: found, amount: `${amount[1]} ${amount[2]!.toLowerCase()}`, kind });
+    if (found && !parts.has(found)) {
+      const volume = perVolume(PER_VOLUME.exec(row.text.slice(amount.index + amount[0].length)) ?? each);
+      parts.set(found, { name: found, amount: `${amount[1]} ${amount[2]!.toLowerCase()}${volume}`, kind });
+    }
   }
   return [...parts.values()];
 }
@@ -130,9 +147,9 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
 /** Views that must name an ingredient, and that must give it one amount. */
 const NAMED_IN = 2;
 const AMOUNT_IN = 2;
-/** The most a medicine's name and strength hold (`MEDICATION_LIMITS`). */
-const NAME_MAX = 200;
-const STRENGTH_MAX = 60;
+/** The most a medicine's name and strength hold: typed as the schema's, so a change there fails here. */
+const NAME_MAX: (typeof MEDICATION_LIMITS)["name"] = 200;
+const STRENGTH_MAX: (typeof MEDICATION_LIMITS)["strength"] = 60;
 
 /** An ingredient as a turn counted it. */
 export type CountedPart = {
@@ -167,7 +184,16 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
     if ([...names, next].join(", ").length <= NAME_MAX) names.push(next);
   }
   const amounts = parts.map(([, one]) => {
-    const [most] = Object.entries(one.amounts).sort(([, a], [, b]) => b - a);
+    // Looks that missed what the amount is in still saw the amount.
+    const whole = Object.keys(one.amounts).filter(
+      (amount) => amount.includes("/") && one.amounts[amount]! >= AMOUNT_IN,
+    );
+    const [most] = Object.entries(one.amounts)
+      .map(([amount, looks]): [string, number] => [
+        amount,
+        looks + (whole.includes(amount) ? (one.amounts[amount.split("/")[0]!] ?? 0) : 0),
+      ])
+      .sort(([, a], [, b]) => b - a);
     return most && most[1] >= AMOUNT_IN && most[1] * 2 > one.looks ? most[0] : null;
   });
   const strength = amounts.every((one) => one !== null) ? amounts.join("-") : null;

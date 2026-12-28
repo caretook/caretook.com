@@ -1120,7 +1120,6 @@
     "app/lib/providers/scannedContacts.test.ts": 0,
     "app/lib/providers/specialties.test.ts": 0.1,
     "app/lib/providers/urls.test.ts": 0,
-    "app/lib/scan/barcode.test.ts": 0,
     "app/lib/scan/displayRead.test.ts": 0.6,
     "app/lib/scan/liveReading.test.ts": 0.4,
     "app/lib/scan/pageStrips.test.ts": 0,

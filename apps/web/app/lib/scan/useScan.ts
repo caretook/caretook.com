@@ -77,10 +77,10 @@ const turnCue = (
   { phase, why }: LiveTurn<string>,
   { values }: Words,
   was: ScanCue | null,
-): { cued: null; shows: ScanCue | null; stops: boolean; lacks: string[] } => {
+): { cued: null; shows: ScanCue | null; stops: boolean; lacks?: undefined } => {
   const shows: ScanCue | null =
     phase === "decided" ? (why === "held" ? "enough" : "ready") : Object.keys(values).length ? "turn" : null;
-  return { cued: null, shows, stops: phase === "decided" && shows !== was, lacks: [] };
+  return { cued: null, shows, stops: phase === "decided" && shows !== was };
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -357,7 +357,8 @@ export function useScan<Kind extends string>({
       else turnSaid.current = step.shows;
       if (step.stops) void buzz();
       setCue(step.shows);
-      setLacks((was) => (was.join() === step.lacks.join() ? was : step.lacks));
+      const { lacks: missing = [] } = step;
+      setLacks((was) => (was.join() === missing.join() ? was : missing));
     }
     // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
     const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
