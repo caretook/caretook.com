@@ -47,6 +47,19 @@ describe("a typed line of lab results", () => {
     },
   );
 
+  it("never takes a mark before the value into the name, nor loses what it says", () => {
+    expect(readLabLine("eGFR > 60, zorbium < 5")).toEqual([
+      { name: "eGFR", text: "> 60" },
+      { name: "zorbium", text: "< 5" },
+    ]);
+    for (const mark of [" - ", " -> ", " = ", " – ", " : "])
+      expect(readLabLine(`sodium${mark}131, zorbium${mark}7`)).toEqual([
+        { name: "sodium", value: 131 },
+        { name: "zorbium", value: 7 },
+      ]);
+    expect(readLabLine("base excess -2")).toEqual([{ name: "base excess", value: -2 }]);
+  });
+
   it("leaves a linking word out of an unlisted name too", () => {
     expect(readLabLine("zorbium count was 8")).toEqual([{ name: "zorbium count", value: 8 }]);
   });
@@ -79,6 +92,8 @@ describe("a typed line of lab results", () => {
     ["a day before the name", "yesterday sodium 131"],
     ["a date before the name", "11/18 sodium 131"],
     ["whose it is before the name", "my sodium was 131"],
+    ["an earlier value told beside it", "a1c 7.1, up from 6.8"],
+    ["a vital in it", "sodium 131, weight 150"],
     ["nothing", "  "],
   ])("reads nothing of a line with %s", (_, line) => {
     expect(readLabLine(line)).toBeNull();

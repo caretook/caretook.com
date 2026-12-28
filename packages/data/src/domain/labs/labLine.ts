@@ -21,14 +21,21 @@ const SAID_WORDS =
   /^(?:(?:not |none |un)detected|none seen|none|non[- ]?reactive|non[- ]?immune|no growth|negative|positive|neg|pos|detected|reactive|immune|equivocal|indeterminate|inconclusive|borderline|normal|abnormal|trace|small|moderate|large|rare|few|occasional|many|clear|cloudy|hazy|turbid|(?:dark |light |pale )?(?:yellow|straw|amber|orange|red|brown)|colorless|(?:a|b|ab|o) ?(?:positive|negative|pos|neg|[+-]))(?![\p{L}\p{N}])/iu;
 const FLAG = /^\(?(high|low|h|l)\)?$/i;
 /** Words between a test and its value that say nothing: "sodium was 131", "sodium: 131". */
-const LINK = /^\s*(?:[:=]|(?:is|was|of)(?=\s))\s*/i;
+const LINK = /^\s*(?:[:=→]|[-–]+>|[-–—](?=\s)|(?:is|was|of)(?=\s))\s*/i;
 /** A word said after a listed name that belongs to it: "vitamin D level 28", "ANA titer 1:80". */
 const SORT_WORD = /^\s+(?:level|count|titer|test)(?=[\s:=]|$)/i;
 /** What opens a piece that isn't its test's name: a small word, whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
 const NOT_A_NAME =
-  /^(?:(?:and|then|also|plus|with|or|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
+  /^(?:(?:and|then|also|plus|with|or|up|down|now|was|is|than|about|before|after|prior|previous(?:ly)?|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
 /** A word that joins two results. */
 const JOIN = "(?:and|&|then|also|plus)";
+/** What ends an unlisted name that is none: "up from 6.8". */
+const NO_END = /\s(?:from|to|at|in|by|for|than|about|with|and|or)$/i;
+/** What a lab line may say beside its results that is no lab's: a vital, a rating, a number of something. */
+const NO_LAB =
+  /^(?:weight|wt|height|bp|blood pressure|pulse|hr|heart rate|temp|temperature|pain|age|room|page|phone|number|order(?: number)?|cost)$/i;
+/** A name ends on a letter, a number, a bracket or its own point or plus: a mark apart is its value's ("eGFR > 60"). */
+const WHOLE_NAME = /(?:[\p{L}\p{N}%)]|(?<=\S)[.+])$/u;
 /** What parts two results: a mark, a joining word, or a mark and such words after it; a comma inside a number parts nothing. */
 const PARTS = new RegExp(
   String.raw`\s*(?:(?:(?<!\d),|,(?!\d)|[;\n])(?:\s*${JOIN}(?=\s))*|(?:\s${JOIN}(?=\s))+)\s*`,
@@ -54,14 +61,17 @@ const nameEnd = (text: string, from: number): number | null => {
   for (const word of words.reverse()) {
     const end = from + word.index + word[0].length;
     const name = text.slice(from, end);
-    if (!/[;\n]/.test(name) && labTestOf(name))
+    if (!/[;\n]/.test(name) && WHOLE_NAME.test(name) && labTestOf(name))
       return end + (SORT_WORD.exec(text.slice(end))?.[0].length ?? 0);
   }
   const piece = text.slice(from, endOf(text, from));
   if (NOT_A_NAME.test(piece)) return null;
   const number = /\s(?=[<>≤≥]?=?\s?[-−]?\.?\d)/.exec(piece.replace(/[:=]/g, " "));
   const name = piece.slice(0, number?.index ?? 0).replace(/\s+(?:is|was|of)$/i, "");
-  return /\p{L}/u.test(name) ? from + name.length : null;
+  const whole = name.replace(/\s+[^\p{L}\p{N}%)]*$/u, "");
+  if (!/\p{L}/u.test(whole) || !WHOLE_NAME.test(whole) || NO_END.test(whole) || NO_LAB.test(whole))
+    return null;
+  return from + whole.length;
 };
 
 /** What stands after a test's name: its value, then its unit and flag, if any, in either order. Null if more does. */
