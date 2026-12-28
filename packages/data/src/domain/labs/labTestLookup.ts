@@ -158,20 +158,29 @@ export const isLabUnit = (text: string): boolean => {
   return folded !== "words" && ((!!folded && units.has(folded)) || UNIT_SHAPE.test(text.trim()));
 };
 
+/** A result in a dipstick's words, where blood's test gives a number. */
+const DIPSTICK = /^(?:neg|trace|traza|small|moderate|large|\d ?\+|\++$)/i;
+
 /**
- * Whether a row that prints a name both blood's and urine's have is plainly blood's: its unit is one only the blood
- * test is given in ("x10E3/uL" for white cells, never "/hpf"), or its normal range starts above zero for what urine
- * should have none of (glucose 70 to 99).
+ * Whose a row is that prints a name both blood's and urine's have, where the row itself tells: its unit is one only
+ * that test is given in ("x10E3/uL" for white cells, a count a field for urine's), its normal range starts above zero for what
+ * urine should have none of (glucose 70 to 99), or its result is in a dipstick's words ("Negative" for glucose).
  */
-export const isPlainlyBlood = (printed: string, { unit, low }: { unit?: string; low?: string }): boolean => {
+export const plainSpecimen = (
+  printed: string,
+  { unit, low, result }: { unit?: string; low?: string; result?: string },
+): "urine" | "blood" | undefined => {
   const urine = index().urine.get(foldLabName(printed))?.test;
+  if (!urine) return undefined;
   const blood = labTestOf(printed);
-  if (!urine) return false;
   const theirs = (test?: LabTest) =>
     [test?.unit ?? "", ...(test?.units ?? [])].filter((one) => one && one !== "words").map(foldUnit);
-  const mine = foldUnit(unit ?? "");
-  const byUnit = theirs(urine).length > 0 && theirs(blood).includes(mine) && !theirs(urine).includes(mine);
-  return byUnit || (urine.unit === "words" && Number(low) > 0);
+  const [inUrine, inBlood] = [urine, blood].map((test) => theirs(test).includes(foldUnit(unit ?? "")));
+  const words = urine.unit === "words";
+  if ((theirs(urine).length > 0 && inBlood && !inUrine) || (words && Number(low) > 0)) return "blood";
+  // Any other unit may be a third fluid's ("mg/dL" for a protein), and a name blood hasn't got a stool's.
+  const seen = inUrine && /^\/[hl]pf$/i.test(foldUnit(unit ?? ""));
+  return blood && (seen || (words && DIPSTICK.test((result ?? "").trim()))) ? "urine" : undefined;
 };
 
 /** How well a typed text finds a name, best first: typed in full, the name starts with it, a later word does. */

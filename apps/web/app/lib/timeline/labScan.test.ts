@@ -472,6 +472,25 @@ describe("checkLabRows", () => {
     ]);
   });
 
+  it("asks about a bare name that may be urine's or blood's, unless the row itself tells", () => {
+    const row = (name: string, values: Record<string, string>) => ({
+      reading: { values: { name, result: "7", specimen: "either", ...values }, unsure: [] },
+      source: "",
+    });
+    const rows = [
+      row("Creatinine", { unit: "mg/dL" }),
+      row("WBC", { unit: "x10E3/uL" }),
+      row("Ferritin", { unit: "ng/mL" }),
+    ];
+    expect(
+      checkLabRows(rows, marks).map(({ reading, doubt }) => [reading.values.name, reading.unsure, doubt]),
+    ).toEqual([
+      ["Creatinine", ["name"], "unsure"],
+      ["WBC", [], undefined],
+      ["Ferritin", [], undefined],
+    ]);
+  });
+
   it("makes a row whose number can't be told unsure, and leaves it as printed", () => {
     const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
     const checked = checkLabRows([row(SODIUM), row({ ...SODIUM, result: "1,200" }), row(CRP)], marks);

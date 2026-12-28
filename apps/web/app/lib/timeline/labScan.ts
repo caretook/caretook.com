@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { daysOf, isPlainlyBlood, labTarget, urineLabName, weighLabs } from "@caretook/data/domain";
+import { daysOf, labTarget, labTestOf, plainSpecimen, urineLabName, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -210,12 +210,19 @@ export const labEdited = (
   return { values: now, unsure: [...(isTwoWays(key, now, marks) ? [key] : []), ...other] };
 };
 
-/** Whether a row is a urine test's: under a urine heading, and not plainly blood's. `name`: read again as that. */
+/** Whether a row is surely a urine test's, and does not itself tell it is blood's. `name`: read again as that. */
 export const isUrines = (values: ScanRow<LabKey>["reading"]["values"], name = values.name): boolean =>
-  values.specimen === "urine" && !isPlainlyBlood(name ?? "", values);
+  values.specimen === "urine" && plainSpecimen(name ?? "", values) !== "blood";
+
+/** Whether a row may be the urine test or the blood test of its bare name, and nothing on its page tells which. */
+export const isEithers = (values: ScanRow<LabKey>["reading"]["values"], name = values.name): boolean =>
+  values.specimen === "either" &&
+  !!urineLabName(name ?? "") &&
+  !!labTestOf(name ?? "") &&
+  !plainSpecimen(name ?? "", values);
 
 /**
- * A row under a urine heading by its urine test's own name, where the page prints it bare ("Glucose" as "Glucose,
+ * A row that is surely urine's by its urine test's own name, where the page prints it bare ("Glucose" as "Glucose,
  * Urine"): saved as printed it would mix with the blood test's values. The person sees it before the save, over the
  * line as printed.
  */
@@ -226,15 +233,19 @@ const urineNamed = (row: ScanRow<LabKey>): ScanRow<LabKey> => {
 };
 
 /**
- * The scanned rows as the review takes them: a urine test under its own name (`urineNamed`), and one whose number
- * the by-hand form would refuse ("1,200", where the comma may part thousands) unsure in that value, shown as
- * printed for the person to retype.
+ * The scanned rows as the review takes them: a urine test under its own name (`urineNamed`), one that may be urine's
+ * or blood's unsure in its name (`isEithers`), and one whose number the by-hand form would refuse ("1,200", where the
+ * comma may part thousands) unsure in that value, shown as printed for the person to retype.
  */
 export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): ScanRow<LabKey>[] =>
   (rows as readonly ScanRow<LabKey>[]).map(urineNamed).map((row) => {
-    const refused = unreadNumbers(row.reading.values, marks);
-    if (!refused.length) return row;
-    const unsure = [...new Set([...row.reading.unsure, ...refused])];
+    const { values } = row.reading;
+    const asked: LabKey[] = [
+      ...(isEithers(values) ? (["name"] as const) : []),
+      ...unreadNumbers(values, marks),
+    ];
+    if (!asked.length) return row;
+    const unsure = [...new Set([...row.reading.unsure, ...asked])];
     // A row with no other doubt has this one alone: retyped, it is as read.
     return {
       ...row,

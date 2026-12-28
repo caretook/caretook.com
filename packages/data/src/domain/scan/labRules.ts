@@ -3,7 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
-import { isListedLabName, isPlainlyBlood, labTestOf, nearLabName, urineLabName } from "../labs/labTestLookup";
+import { isListedLabName, labTestOf, nearLabName, plainSpecimen, urineLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
@@ -39,8 +39,9 @@ import { escaped } from "./scanText";
  * day, one tap, and quotes the words. "none" where the page prints several such dates or one nobody can read:
  * nothing is offered, another page's day neither. No field of a result.
  *
- * `specimen`: "urine" on a row whose nearest heading over it on its page says urine, else absent: a bare name
- * there ("Glucose") is the urine test's. The name stays as printed. No field of a result.
+ * `specimen`: on a page that says urine anywhere, "urine" on a row that is surely a urine test's, "either" on one
+ * whose name both have and that may be either's, absent on one that is blood's: a bare name ("Glucose") is then the urine test's, or
+ * asked about. The name stays as printed. No field of a result.
  */
 export type LabKey =
   | "name"
@@ -5017,12 +5018,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
     }
   }
-  // A row under a heading that says urine is a urine test's, whatever its name leaves out.
+  // Whose a row is, urine's or blood's, whatever its name leaves out.
   {
-    const urine = underUrine(rows, (k) => found.find((one) => one.at <= k && k <= one.last)?.reading.values);
-    for (const row of found)
-      if (urine.has(row.at))
-        row.reading = { ...row.reading, values: { ...row.reading.values, specimen: "urine" } };
+    const whose = specimensOf(rows, (k) => found.find((one) => one.at <= k && k <= one.last)?.reading.values);
+    for (const row of found) {
+      const specimen = whose.get(row.at);
+      const { name = "" } = row.reading.values;
+      if (specimen === "urine" || (specimen && urineLabName(nearLabName(name) ?? name)))
+        row.reading = { ...row.reading, values: { ...row.reading.values, specimen } };
+    }
   }
   // A date left out of a row's line as an earlier result's is this reader's say: the table's rows are for a look.
   for (const row of found)
@@ -5081,20 +5085,22 @@ const OTHER_SECTION =
 /** A heading that results stand under again. */
 const RESULTS_SECTION =
   /\b(?:results?|resultados?|labs?|laboratory|laboratorio|panel|profile|perfil|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|cbc|cmp|bmp)\b/;
-/** A heading that says its results are urine's. */
-const URINE_SECTION = /\b(?:urine|urinary|urinalysis|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
+/** Words that say urine. */
+const URINE_SECTION = /\b(?:u a|urine|urinary|urinalysis|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
 /**
- * What a heading that begins the urine's rows is wholly made of. A line that says more only speaks of urine ("No urine
- * received", "Urinary tract infection"), and the rows after it may be blood's.
+ * What a heading that surely begins the urine's rows is wholly made of. A line that says more may only speak of urine
+ * ("No urine received"): the rows after it are asked about.
  */
 const URINE_HEADING =
-  /^(?:(?:urine|urinary|urinalysis|u a|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego|complete|routine|random|spot|timed|first|morning|clean|catch|midstream|void(?:ed)?|catheter(?:ized)?|automated|auto|manual|general|final|preliminary|results?|panel|profile|stud(?:y|ies)|tests?|testing|screen|drug|toxicology|chemistry|chemistries|electrolytes|labs?|laboratory|specimen|sample|collection|dip|stick|dipstick|physical|chemical|gross|exam|examination|analysis|microscop\w*|macroscop\w*|micro|sediment\w*|reflex\w*|rfx|culture|if|indicated|with|without|w|wo|o|to|and|or|hours?|hrs?|h|complet[oa]|rutina|examen|analisis|pruebas?|perfil|estudios?|quimic[oa]|fisico|electrolitos|cultivo|resultados?|parcial|muestra|al|azar|horas|de|del|la|en|con|y|\d+)(?: |$))+$/;
+  /^(?:(?:urine|urinary|urinalysis|u a|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego|complete|routine|random|spot|timed|first|morning|clean|catch|midstream|void(?:ed)?|catheter(?:ized)?|automated|auto|manual|general|final|preliminary|poct?|office|only|continued|results?|panel|profile|stud(?:y|ies)|tests?|testing|screen|drug|toxicology|chemistry|chemistries|electrolytes|labs?|laboratory|specimen|sample|collection|dip|stick|dipstick|physical|chemical|gross|exam|examination|analysis|microscop\w*|macroscop\w*|micro|sediment\w*|reflex\w*|rfx|culture|if|indicated|with|without|w|wo|o|to|and|or|hours?|hrs?|h|complet[oa]|rutina|examen|analisis|pruebas?|perfil|estudios?|quimic[oa]|fisico|electrolitos|cultivo|resultados?|parcial|muestra|al|azar|horas|de|del|la|en|con|y|\d+)(?: |$))+$/;
 /** One that says they are blood's: beside urine in one heading ("Blood and urine tests"), it says neither. */
 const BLOOD_SECTION =
   /\b(?:blood|serum|plasma|sangre|suero|sanguine[oa]|lipids?|lipidos|lipidico|metabolic|metabolico|cbc|(?:cmp|bmp|chem)\d*|hematology|hematologia|hemograma?|biometria|differential|diferencial|thyroid|tiroides|tiroideo|coagulation|coagulacion|liver|hepatic[oa]?|iron|vitamins?|vitaminas?|hormones?|hormonas?|cardiac|serology|serologia)\b/;
 /** One that opens a section of its own, of whatever kind. "Test", "Result" and "Comments" open none. */
 const ANY_SECTION =
   /\b(?:panel|profile|perfil|chemistry|quimica|electrolytes|electrolitos|function|funcion|immunology|inmunologia|endocrinology|endocrinologia|microbiology|microbiologia|toxicology|toxicologia|markers|marcadores)\b/;
+/** A hospital's heading over blood's chemistry, where nothing before it on the page says urine. */
+const CHEMISTRY = /^(?:general |routine )?(?:chemistry|chemistries|quimica|electrolytes|electrolitos)\b/;
 /** The parts of a urinalysis: they end none, nor does a word on how it was given ("Clean Catch"). "Physical" and "Chemical" only alone or as an exam: "Chemistry" is blood's. */
 const URINE_PART =
   /\b(?:microscop\w*|macroscop\w*|sediment\w*|dipstick|tira reactiva)\b|^(?:examen )?(?:physical|chemical|gross|fisico|quimico)(?: (?:and|y) (?:physical|chemical|gross|fisico|quimico))?(?: (?:exam|examination|analysis))?$|^(?:random|spot|first morning|clean catch|midstream|voided|catheter(?:ized)?|chorro medio|al azar|primera manana)(?: (?:clean catch|midstream|void|specimen|sample|collection|muestra))?$/;
@@ -5103,9 +5109,16 @@ const URINE_ONLY = /^(?:bacterias?|yeast|levaduras?|clarity|appearance|mucus|cas
 /** Listed tests no urine panel has: a row of one shows that the urine's rows are over, its heading unread or misread. */
 const BLOOD_ONLY =
   /^(?:tsh|(?:free |reverse )?t[34]\b.*|iron\b.*|tibc|uibc|ferritin|transferrin|vitamin .*|folate\b.*|triglycerides|.*cholesterol\b.*|hematocrit|mc(?:v|h|hc)|rdw\b.*|mpv|platelets|hemoglobin a1c|pt|inr|ptt|d dimer|fibrinogen|ast|alt|ggt|alkaline phosphatase|psa\b.*|(?:hs )?crp|esr|(?:nt pro)?bnp|troponin .*)$/;
-const isBloodRow = ({ name = "", unit, low }: Partial<Record<LabKey, string>>) => {
-  const test = labTestOf(name);
-  return isPlainlyBlood(name, { unit, low }) || (!!test && BLOOD_ONLY.test(foldHead(test.name)));
+const isBloodRow = (values: Partial<Record<LabKey, string>>) => {
+  const { name = "" } = values;
+  // "Ascorbic Acid" is a dipstick's too.
+  const test = /\bascorbic|\bascorbico/.test(foldHead(name)) ? undefined : labTestOf(name);
+  return (
+    plainSpecimen(name, values) === "blood" ||
+    (!!test && BLOOD_ONLY.test(foldHead(test.name))) ||
+    // A panel's heading read as a row's name ("Iron and TIBC"); "Red Blood Cells" are urine's too.
+    BLOOD_SECTION.test(foldHead(name).replace(/\b(?:blood|vitamin c)\b/g, ""))
+  );
 };
 /** Whether words alone are the name of a test a urine panel has: a row whose result isn't there, no heading. */
 const isUrineTest = (words: string) => {
@@ -5120,14 +5133,12 @@ const isUrineTest = (words: string) => {
 const COLUMN_WORDS =
   /^(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|standard|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+$/;
 /**
- * Whether a line of its own looks like a heading, whatever it names: a few words that open with a capital and say
- * nothing after a colon. One of a urinalysis's own parts or tests, or of columns, is none.
+ * Whether words of their own look like a heading, whatever it names: a few that open with a capital and say nothing
+ * after a colon. One of a urinalysis's own parts or tests, or of columns, is none.
  */
-const looksHeading = (row: PageRow) => {
-  const text = row.text.trim();
+const looksHeading = (text: string) => {
   const said = foldHead(text);
   return (
-    row.cells.length === 1 &&
     /^[^\p{Ll}]*\p{Lu}/u.test(text) &&
     said.split(" ").length <= 6 &&
     !/:\s*\S|[.;]$/.test(text) &&
@@ -5144,49 +5155,69 @@ const REMARK =
   /^(?:comments?|notes?|footnotes?|comentarios?|notas?|observaciones|interpretation|interpretacion)\b/;
 
 /**
- * The lines under a heading that says urine, up to the next heading of another section or the page's end. A heading
- * is a line no row was read from (`readAt`); a row plainly blood's ends them too. Any that looks one ends the urine's, whatever it names (a lab's own
- * short code for a panel too, letters and digits run together), unless it says urine or a part of a urinalysis; only
- * one that is plainly a heading, with no result of its own still to come, may begin it. A blood test named as
- * urine's is the fault to fear: a urine test that keeps its bare name is a small loss.
+ * Whose each read line is on a page that says urine anywhere, but blood's; a page that never does is left out. It is
+ * sure only of what is plain: urine's under a urine heading and its own parts, blood's under a heading that names
+ * blood's tests, or whose the row itself tells. All else is "either", to be asked: a line that only speaks of urine,
+ * a heading nobody knows, rows with none over them. A question too many is a small loss; a urine value under a blood
+ * test's name, or the reverse, is the fault to fear.
  */
-function underUrine(
+function specimensOf(
   rows: readonly PageRow[],
   readAt: (at: number) => Partial<Record<LabKey, string>> | undefined,
-): ReadonlySet<number> {
-  const urine = new Set<number>();
-  let [on, page] = [false, NaN];
+): ReadonlyMap<number, "urine" | "either"> {
+  const whose = new Map<number, "urine" | "either">();
+  const saysUrine = (row: PageRow) => URINE_SECTION.test(foldHead(row.text));
+  const pages = new Set(rows.filter(saysUrine).map(pageOn));
+  let [page, named] = [NaN, false];
+  let now: "urine" | "blood" | "either" = "either";
   rows.forEach((row, at) => {
-    if (pageOn(row) !== page) [on, page] = [false, pageOn(row)];
-    const text = row.text.trim();
-    const said = foldHead(text);
+    if (pageOn(row) !== page) [page, named, now] = [pageOn(row), false, "either"];
+    if (!pages.has(page)) return;
+    const speaks = saysUrine(row);
+    named ||= speaks;
     const values = readAt(at);
     if (values) {
-      if (isBloodRow(values)) on = false;
-      if (on) urine.add(at);
-    } else if (!explains(row) && !STARRED.test(text) && !REMARK.test(said) && said.split(" ").length <= 8) {
-      const blood = BLOOD_SECTION.test(said);
-      const head = row.cells[0]?.text.trim() ?? "";
+      const urines = plainSpecimen(values.name ?? "", values) === "urine";
+      const bloods = isBloodRow(values);
+      if (urines) whose.set(at, "urine");
+      else if (!bloods && now !== "blood") whose.set(at, now);
+      // A row that is the other's shows a heading unread or misread.
+      if (now === "urine" ? bloods : urines || speaks) now = "either";
+      return;
+    }
+    const text = row.text.trim();
+    const said = foldHead(text);
+    const head = row.cells[0]?.text.trim() ?? "";
+    const part = URINE_PART.test(said);
+    const remark = explains(row) || STARRED.test(text) || REMARK.test(said) || said.split(" ").length > 8;
+    const blood = BLOOD_SECTION.test(said);
+    if (speaks) {
       const begins =
-        URINE_SECTION.test(foldHead(head)) &&
+        !remark &&
+        !blood &&
         URINE_HEADING.test(foldHead(head)) &&
         !isListedLabName(head) &&
-        !blood &&
         !/:\s*\S/.test(head) &&
         !/^\p{Ll}/u.test(head) &&
         !row.cells.some((cell) => NO_RESULT.test(cell.text.trim())) &&
         !NOT_BACK.test(fold(text));
-      if (begins) on = true;
-      else if (
-        blood ||
-        looksHeading(row) ||
-        OTHER_SECTION.test(said) ||
-        (ANY_SECTION.test(said) && !URINE_PART.test(said))
-      )
-        on = false;
-    }
+      if (begins) now = "urine";
+      else if (now !== "urine" || blood || !(part || isUrineTest(head))) now = "either";
+    } else if (part) {
+      if (now === "blood") now = "either";
+    } else if (!remark) {
+      const section = OTHER_SECTION.test(said) || ANY_SECTION.test(said);
+      // "Blood" and "Vitamin C" are a dipstick's rows too.
+      const bloods =
+        BLOOD_SECTION.test(foldHead(head)) &&
+        looksHeading(head) &&
+        !isListedLabName(head) &&
+        !/^(?:occult |sangre\b|blood\b)/.test(said);
+      if (bloods || (!named && CHEMISTRY.test(said) && looksHeading(head))) now = "blood";
+      else if (named && (blood || section || (row.cells.length === 1 && looksHeading(text)))) now = "either";
+    } else if (blood && now === "urine") now = "either";
   });
-  return urine;
+  return whose;
 }
 
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */

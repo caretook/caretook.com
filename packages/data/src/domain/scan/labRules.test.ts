@@ -1443,8 +1443,8 @@ describe("a name against the listed tests", () => {
   });
 });
 
-describe("the rows under a urine heading", () => {
-  /** Each row's name, a star after urine's. */
+describe("whose the rows of a page that says urine are", () => {
+  /** Each row's name, a star after urine's and a question mark after one that is asked about. */
   const read = (...pages: string[][]) =>
     readAsIs({
       lines: level(
@@ -1455,100 +1455,198 @@ describe("the rows under a urine heading", () => {
         ),
       ),
       barcodes: [],
-    }).map(({ reading: { values } }) => `${values.name}${values.specimen === "urine" ? "*" : ""}`);
+    }).map(
+      ({ reading: { values } }) =>
+        `${values.name}${{ urine: "*", either: "?" }[values.specimen ?? ""] ?? ""}`,
+    );
   const HEAD = "Test | Result | Units | Range";
-  const PROTEIN = "Protein | 12 | mg/dL | 0 - 20";
   const [BLOOD, URINE] = ["Glucose | 92 | mg/dL | 70 - 99", "Glucose | 15 | mg/dL | 0 - 15"];
+  /** A test both have, whose row tells nothing by itself. */
+  const EITHER = "Creatinine | 88 | mg/dL | 20 - 300";
 
-  it("are urine's, past a header, a comment and a urinalysis's own parts, up to another section", () => {
+  it("goes by the nearest heading, past a header, a comment and a urinalysis's own parts", () => {
     expect(
       read([
-        ...["Metabolic Panel", HEAD, BLOOD, "Urinalysis, Complete", HEAD, URINE],
-        ...["Comments:", "Protein | 12 | mg/dL | 0 - 20", "Microscopic", "WBC | 2 | /hpf | 0 - 5"],
-        ...["Lipid Panel", HEAD, "Triglycerides | 120 | mg/dL | 0 - 150"],
+        ...["Metabolic Panel", HEAD, EITHER, "Urinalysis, Complete", HEAD, URINE],
+        ...["Comments:", EITHER, "Microscopic", "WBC | 2 | /hpf | 0 - 5"],
+        ...["Lipid Panel", HEAD, "Triglycerides | 120 | mg/dL | 0 - 150", EITHER],
       ]),
-    ).toEqual(["Glucose", "Glucose*", "Protein*", "WBC*", "Triglycerides"]);
+    ).toEqual(["Creatinine", "Glucose*", "Creatinine*", "WBC*", "Triglycerides", "Creatinine"]);
   });
 
-  it.each([
-    ...[
-      "Physical",
-      "Physical Exam",
-      "Physical Examination",
-      "Chemical",
-      "Chemical Exam",
-      "Chemical Examination",
+  // Every heading once: as the first of its page, and after a urinalysis. "*" urine's, "?" asked, "" blood's.
+  it.each<[string, string, string[]]>([
+    [
+      ...(["*", "*"] as const),
+      [
+        ...[
+          "Urinalysis",
+          "URINALYSIS, COMPLETE",
+          "Urinalysis:",
+          "UA",
+          "U/A",
+          "Urine Studies",
+          "Routine Urinalysis",
+        ],
+        ...[
+          "Urinalysis with Reflex to Culture",
+          "Urine, Random",
+          "24 Hour Urine",
+          "Urine Electrolytes",
+          "Orina",
+        ],
+        ...[
+          "Urinalysis - Final result",
+          "Urinalysis w/ Microscopic",
+          "Urinalysis 11/18/2026",
+          "Análisis de orina",
+        ],
+        ...["POC Urinalysis", "POCT Urinalysis Dipstick", "Urinalysis, Dipstick Only", "Urinalysis, Office"],
+        ...[
+          "Urinalysis Macroscopic (POC)",
+          "Urinalysis (continued)",
+          "Urine Chemistry",
+          "Examen general de orina",
+        ],
+      ],
     ],
-    ...[
-      "Gross",
-      "Gross Examination",
-      "Macroscopic",
-      "Macroscopic Examination",
-      "Microscopic",
-      "Microscopic Exam",
+    [
+      ...(["?", "?"] as const),
+      [
+        ...[
+          "No urine received",
+          "Urine sample not received",
+          "Urinary tract infection",
+          "Urine results reviewed",
+        ],
+        ...[
+          "Patient has urinary symptoms",
+          "Kidney stones in urine",
+          "Specimen: Urine",
+          "Source: Urine",
+          "urinalysis",
+        ],
+        ...["Microalbumin/Creatinine Ratio, Random Urine", "Kidney Profile, Urine"],
+        ...["Blood and Urine Tests", "Blood in Urine", "Urinalysis Collected: 11/18/2026"],
+      ],
     ],
-    ...["Physical and Chemical Examination", "Sediment", "Dipstick", "Urine Chemistry", "Urine Microscopy"],
-    ...["Examen Físico", "Examen Químico", "Examen Microscópico", "Examen Macroscópico", "Sedimento"],
-    ...["Sedimento Urinario", "Tira Reactiva", "Comments:", "Results", "Specific Gravity", "Bacteria"],
-    ...["Random", "Clean Catch", "Midstream", "First Morning", "Al Azar"],
-  ])("go on past %s", (heading) => {
-    expect(read(["Urinalysis, Complete", HEAD, URINE, heading, PROTEIN])).toEqual(["Glucose*", "Protein*"]);
-  });
-
-  it.each([
-    ...["Chemistry", "Chemistry Panel", "Metabolic Panel", "Comprehensive Metabolic Panel", "Lipid Panel"],
-    ...[
-      "CBC",
-      "Hematology",
-      "Thyroid",
-      "Liver Function",
-      "Renal",
-      "Diabetes",
-      "Hemoglobin A1c",
-      "Electrolytes",
+    [
+      ...(["?", "*"] as const),
+      [
+        ...[
+          "Physical Exam",
+          "Physical Examination",
+          "Chemical",
+          "Chemical Examination",
+          "Gross Exam",
+          "Dipstick",
+        ],
+        ...[
+          "Macroscopic",
+          "Microscopic Exam",
+          "Physical and Chemical Examination",
+          "Sediment",
+          "Clean Catch",
+        ],
+        ...[
+          "Examen Físico",
+          "Examen Químico",
+          "Examen Microscópico",
+          "Sedimento",
+          "Tira Reactiva",
+          "Al Azar",
+        ],
+        ...["Random", "Midstream", "First Morning", "Comments:", "Results", "Specific Gravity", "Bacteria"],
+        ...[
+          "Albumin/Creatinine Ratio, Urine",
+          "Ascorbic Acid | Negative",
+          "Ketones | Negative",
+          "Reference Range",
+        ],
+      ],
     ],
-    ...["Vitamins", "Hormones", "Coagulation", "Immunology", "Zorb9+Extra", "Quib-5", "Zorbium Studies"],
-    ...["Química", "Química Sanguínea", "Perfil Lipídico", "Hemograma", "Biometría Hemática", "Tiroides"],
-    ...["Electrolitos", "Función Hepática", "Vitaminas", "Coagulación", "Estudios Zorbianos"],
-  ])("end at %s, whose rows are blood's", (heading) => {
-    expect(read(["Urinalysis, Complete", HEAD, URINE, heading, PROTEIN])).toEqual(["Glucose*", "Protein"]);
-  });
-
-  it.each([
-    ...["Urinalysis with Reflex to Culture", "Urine, Random", "UA", "24 Hour Urine", "Urine Electrolytes"],
-    ...["Urinalysis - Final result", "Urinalysis w/ Microscopic", "Análisis de orina", "Orina"],
-  ])("begin at %s", (heading) => {
-    expect(read([heading, HEAD, PROTEIN])).toEqual(["Protein*"]);
-  });
-
-  it.each([
-    ...[
-      "No urine received",
-      "Urine sample not received",
-      "Urinary tract infection",
-      "Urine results reviewed",
+    [
+      ...(["", ""] as const),
+      [
+        ...[
+          "Metabolic Panel",
+          "Comprehensive Metabolic Panel",
+          "LIPID PANEL",
+          "CBC With Differential",
+          "Hematology",
+        ],
+        ...[
+          "Thyroid",
+          "Liver Function",
+          "Vitamins",
+          "Hormones",
+          "Coagulation",
+          "Química Sanguínea",
+          "Tiroides",
+        ],
+        ...[
+          "Perfil Lipídico",
+          "Hemograma",
+          "Biometría Hemática",
+          "Función Hepática",
+          "Vitaminas",
+          "Coagulación",
+        ],
+      ],
     ],
-    ...["Patient has urinary symptoms", "Kidney stones in urine", "Protein, Urine", "Urine Culture"],
-  ])("don't begin at %s, which only speaks of urine", (line) => {
-    expect(read([HEAD, URINE, line, PROTEIN])).toEqual(["Glucose", "Protein"]);
+    [
+      ...(["", "?"] as const),
+      [
+        "Chemistry",
+        "Chemistry Panel",
+        "Electrolytes",
+        "Química",
+        "Electrolitos",
+        "Iron and TIBC | 92 | ug/dL | 50 - 170",
+      ],
+    ],
+    [
+      ...(["?", "?"] as const),
+      [
+        ...["Renal", "Diabetes", "Hemoglobin A1c", "Immunology", "Zorb9+Extra", "Quib-5", "Zorbium Studies"],
+        ...["Estudios Zorbianos", "Cerebrospinal Fluid", "Specimen: Blood", "Iron", "Blood Tests"],
+        ...["TSH | 2.1 | uIU/mL | 0.4 - 4.0", "Ferritin | 80 | ng/mL | 15 - 150", BLOOD],
+      ],
+    ],
+  ])("is %j first on a page and %j after urine's", (first, after, headings) => {
+    const last = (rows: string[]) => read(rows).at(-1);
+    const got = headings.map((heading) => [
+      heading,
+      last([heading, HEAD, EITHER, "Urine Culture | Pending"]),
+      last(["Urinalysis, Complete", HEAD, URINE, heading, EITHER]),
+    ]);
+    expect(got).toEqual(headings.map((heading) => [heading, `Creatinine${first}`, `Creatinine${after}`]));
   });
 
-  it("end at a row that is plainly blood's, whatever stood over it", () => {
-    for (const row of [BLOOD, "TSH | 2.1 | uIU/mL | 0.4 - 4.0", "Ferritin | 80 | ng/mL | 15 - 150"])
-      expect(read(["Urinalysis", HEAD, URINE, row, PROTEIN])).toEqual([
-        "Glucose*",
-        row.split(" | ")[0],
-        "Protein",
-      ]);
+  it("goes by what the row itself tells, whatever stands over it", () => {
+    const cells = [
+      "WBC | 5 | /hpf | 0 - 5",
+      "Glucose | Negative | | Negative",
+      "WBC | 7.1 | x10E3/uL | 3.4 - 10.8",
+    ];
+    const told = ["WBC*", "Glucose*", "WBC"];
+    for (const over of ["Metabolic Panel", "No urine received", "Urinalysis"])
+      for (const [i, row] of cells.entries())
+        expect(read(["Urine Culture | Pending", over, HEAD, row])).toEqual([told[i]]);
+    // A stool's blood is no urine's.
+    expect(read(["No urine received", HEAD, "Occult Blood | Negative"])[0]).not.toBe("Occult Blood*");
   });
 
-  it("are the page's own: the next page starts on none", () => {
-    expect(read(["Urinalysis", HEAD, URINE], [HEAD, BLOOD])).toEqual(["Glucose*", "Glucose"]);
+  it("keeps a dipstick's rows urine's past ascorbic acid", () => {
+    const rows = ["Glucose | Negative", "Ascorbic Acid | Negative", "Microscopic", "WBC | 5 | /hpf", EITHER];
+    expect(read(["Urinalysis, Complete", HEAD, ...rows])).toEqual([
+      ...["Glucose*", "Ascorbic Acid*", "WBC*", "Creatinine*"],
+    ]);
   });
 
-  it("are told in Spanish, and never by a urine test still to come or a heading of both", () => {
-    expect(read(["Examen general de orina", HEAD, "Glucosa | 15 | mg/dL | 0 - 15"])).toEqual(["Glucosa*"]);
-    expect(read([HEAD, "Urine culture | Pending", BLOOD])).toEqual(["Glucose"]);
-    expect(read(["Blood and Urine Tests", HEAD, BLOOD])).toEqual(["Glucose"]);
+  it("says nothing on a page that never says urine, and each page is its own", () => {
+    expect(read(["Urinalysis", HEAD, URINE], [HEAD, EITHER, "WBC | 5 | /hpf | 0 - 5"])).toEqual([
+      ...["Glucose*", "Creatinine", "WBC"],
+    ]);
   });
 });

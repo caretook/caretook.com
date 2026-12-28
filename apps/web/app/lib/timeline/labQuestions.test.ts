@@ -12,6 +12,7 @@ const words = {
   label: (key: string) => key,
   flag: (flag: string) => flag.toUpperCase(),
   noFlag: "No flag",
+  specimen: { ask: "whose?", urine: "Urine", blood: "Blood" },
   leaveOut: "may go",
 };
 const asks = (
@@ -74,7 +75,22 @@ describe("a scanned result's questions", () => {
     expect(names("Potasium")).toEqual(["Potassium", "Potasium"]);
     expect(names("Hemo globin A1c")).toEqual(["Hemoglobin A1c", "Hemo globin A1c"]);
     expect(names("Glucase", "urine")).toEqual(["Glucose, Urine", "Glucase"]);
+    expect(names("Glucase", "either")).toEqual(["Glucose, Urine", "Glucose", "Glucase"]);
     expect(names("Zorbium")).toEqual(["Zorbium"]);
+  });
+
+  it("asks a test that may be urine's or blood's which it is, once, by its two names", () => {
+    const [got, ...more] = asks({ name: "Creatinine", result: "88", specimen: "either" }, ["name"]);
+    expect(more).toEqual([]);
+    expect(got).toMatchObject({
+      ask: "whose?",
+      answers: [
+        { value: "Creatinine, Urine", label: "Urine" },
+        { value: "Creatinine", label: "Blood" },
+      ],
+    });
+    // A test only one of the two has asks what it did.
+    expect(asks({ name: "Ferritin", result: "88", specimen: "either" }, ["name"])[0]?.ask).toBe("name?");
   });
 
   it("shows only the lines that hold the value of an entry of many", () => {

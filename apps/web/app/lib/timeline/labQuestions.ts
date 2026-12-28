@@ -7,7 +7,7 @@ import type { NumberMarks } from "./labResultsForm";
 import { labTestOf, labUnitsOf, nearLabName, urineLabName } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS } from "@caretook/data/schema";
 import { printedFor } from "../scan/rowAsks";
-import { isUrines, numberPicks, numberReadings, unreadNumbers } from "./labScan";
+import { isEithers, isUrines, numberPicks, numberReadings, unreadNumbers } from "./labScan";
 
 /** A result's values that can be asked about, in the order they are. Its day is asked over the rows. */
 export const LAB_ASKED = ["name", "result", "unit", "low", "high", "rangeText", "flag"] as const;
@@ -18,6 +18,8 @@ export type LabQuestionWords = {
   label: (key: LabAsked) => string;
   flag: (flag: LabFlag) => string;
   noFlag: string;
+  /** Of a test both urine and blood have. */
+  specimen: Record<"ask" | "urine" | "blood", string>;
   /** Under the box of a value a result may do without. */
   leaveOut: string;
 };
@@ -29,10 +31,11 @@ const LIMITS: Partial<Record<LabAsked, number>> = {
   rangeText: LAB_VALUE_LIMITS.rangeText,
 };
 
-/** The listed name a misread one can only be; under a urine heading a bare one's is the urine test's. */
-const nearNameOf = (values: ReviewRow<LabKey>["values"]) => {
+/** The listed names a misread one can only be: the urine test's for urine's, and both where it may be either's. */
+const nearNamesOf = (values: ReviewRow<LabKey>["values"]) => {
   const near = nearLabName(values.name ?? "");
-  return (near && isUrines(values, near) ? urineLabName(near) : undefined) ?? near;
+  const urines = near && (isUrines(values, near) || isEithers(values, near)) ? urineLabName(near) : undefined;
+  return [...(urines ? [urines] : []), ...(near && !(urines && isUrines(values, near)) ? [near] : [])];
 };
 
 /** The units a row's test is given in, to pick from where none was read; none for a test the list doesn't hold. */
@@ -43,7 +46,7 @@ const unitsFor = (values: ReviewRow<LabKey>["values"]) =>
  * What a scanned result asks: each value in doubt, over its printed line. A value that can be kept as it was read
  * is offered so. A number that may be two (a mark that is a decimal's or parts thousands) offers both and never
  * itself; one the entry's own form would refuse offers the number it can only be, and with none it is typed. A name
- * read a letter off a listed test's offers that one first, and a unit nobody read its test's usual ones.
+ * read a letter off a listed test's offers that one first, one both urine and blood have asks which, and a unit nobody read its test's usual ones.
  */
 export function labQuestions(
   { values, unsure, source }: Pick<ReviewRow<LabKey>, "values" | "unsure" | "source">,
@@ -71,10 +74,19 @@ export function labQuestions(
         ],
       };
     }
+    if (key === "name" && value && isEithers(values))
+      return {
+        ...asked,
+        ask: words.specimen.ask,
+        answers: [
+          { value: urineLabName(value)!, label: words.specimen.urine },
+          { value, label: words.specimen.blood },
+        ],
+        maxLength: LIMITS.name,
+      };
     const picks = numberPicks(key, values, marks);
     const likely = value && refused.includes(key) ? numberReadings(value, marks)[0] : undefined;
-    const near = key === "name" ? nearNameOf(values) : undefined;
-    const offered = key === "unit" && !value ? unitsFor(values) : near ? [near] : [];
+    const offered = key === "name" ? nearNamesOf(values) : key === "unit" && !value ? unitsFor(values) : [];
     const answers = picks.length
       ? picks.map(({ label, values: sets }) => ({ value: sets[key] ?? label, label, values: sets }))
       : likely
