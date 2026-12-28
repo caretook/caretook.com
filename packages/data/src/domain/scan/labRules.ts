@@ -455,11 +455,11 @@ const EMPTY = /^(?:[-–—.]*|n\/?a|none|ninguno)$/i;
 const FLAGS: readonly (readonly ["high" | "low" | "abnormal" | "none", RegExp])[] = [
   [
     "high",
-    /^(?:h|hh|hi|high|h h|ch|c h|critical high|high critical|panic high|high panic|above|above range|above high(?: normal)?|alto|alta|elevado|elevada|↑|↑↑)$/,
+    /^(?:h|hh|hi|high|h h|ch|c h|critical high|high critical|panic high|high panic|above|above range|above high normal|alto|alta|elevado|elevada|↑|↑↑)$/,
   ],
   [
     "low",
-    /^(?:l|ll|lo|low|l l|cl|c l|critical low|low critical|panic low|low panic|below|below range|below low(?: normal)?|bajo|baja|↓|↓↓)$/,
+    /^(?:l|ll|lo|low|l l|cl|c l|critical low|low critical|panic low|low panic|below|below range|below low normal|bajo|baja|↓|↓↓)$/,
   ],
   [
     "abnormal",
@@ -586,35 +586,11 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> 
 
 /** A mark a report prints straight after a value: capital letters or stars only, so that no word is taken for one. */
 const MARK =
-  /^[([]?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)[)\]]?$/;
+  /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
 
 /** A flag's whole word after a value, in any case: never a unit. */
 const FLAG_WORD =
   /^(?:high|low|abnormal|normal|alto|alta|bajo|baja|anormal|elevado|elevada|critical|critico)$/i;
-
-/** An H or an L alone beside a value, in a box or a bracket or in none: a flag, never a unit (no litre). */
-const LONE_FLAG = /^[([]?[HL][)\]]?$/;
-/** Whether the word at `k` is the litre of a unit printed with spaces round its stroke ("mmol / L"). */
-const litre = (words: readonly string[], k: number) => words[k] === "L" && !!words[k - 1]?.endsWith("/");
-/**
- * What is printed where a unit stands, parted from an H or an L alone there ("L mmol/L", "H"): the unit, and the
- * flag the letter says. `clash` for two letters that say two things.
- */
-function partFlag(
-  printed: string,
-  spanish: boolean,
-): { unit: string; flag?: ReturnType<typeof labFlagOf>; clash?: true } {
-  const words = printed.trim().split(/\s+/);
-  const isFlag = (word: string, k: number) => LONE_FLAG.test(word) && !litre(words, k);
-  const flags = new Set(words.filter(isFlag).map((word) => labFlagOf(word, spanish)));
-  if (!flags.size) return { unit: printed };
-  const [flag] = flags;
-  return {
-    unit: words.filter((word, k) => !isFlag(word, k)).join(" "),
-    flag,
-    ...(flags.size > 1 && { clash: true as const }),
-  };
-}
 
 /** The most words a unit is. */
 const UNIT_WORDS = 3;
@@ -710,15 +686,10 @@ function resultOf(text: string, spanish: boolean): ResultRead {
   const unit: string[] = [];
   const phrase = flagPhrase(words, spanish);
   if (phrase && phrase.flag !== "none") read.flag = phrase.flag;
-  for (const [k, word] of (phrase ? phrase.rest : words).entries()) {
-    const all = phrase ? phrase.rest : words;
-    const flag =
-      !read.flag && !phrase && !litre(all, k) && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
+  for (const word of phrase ? phrase.rest : words) {
+    const flag = !read.flag && !phrase && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
     if (flag && flag !== "none") read.flag = flag;
-    else if (LONE_FLAG.test(word) && !litre(all, k)) {
-      // The flag said again, or another one: for a look, and no unit either way.
-      if (labFlagOf(word, spanish) !== read.flag) read.over = true;
-    } else unit.push(word);
+    else unit.push(word);
   }
   if (unit.length > UNIT_WORDS || unit.some((word) => new RegExp(`^${NUMBER}$`).test(word))) read.over = true;
   else if (unit.length) read.unit = unit.join(" ");
@@ -1149,11 +1120,9 @@ const nearKnown = (name: string) => {
 
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
-/** A ratio to creatinine has a unit of its own (mg/g), unitless by no nature; urea's (BUN's) to it has none. */
+/** A ratio to creatinine has a unit of its own (mg/g): unitless by no nature. */
 const isUnitless = (name: string | undefined) =>
-  !!name &&
-  UNITLESS_TEST.test(foldHead(name)) &&
-  (!/\bcreat/.test(foldHead(name)) || /\b(?:bun|urea)\b/.test(foldHead(name)));
+  !!name && UNITLESS_TEST.test(foldHead(name)) && !/\bcreat/.test(foldHead(name));
 
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
@@ -1197,8 +1166,6 @@ function tableRow(
   const cells = new Map<PageColumn<Column>, string[]>();
   const apart: string[] = [];
   const earlier: string[] = [];
-  /** Flags of a lone letter printed where a unit stands. */
-  const beside: NonNullable<ReturnType<typeof labFlagOf>>[] = [];
   /** Dates alone in a cell under an earlier result's heading: the day that result was taken, printed beside it. */
   const earlierDays: string[] = [];
   let unsure = !!row.unsure || !!unnamed;
@@ -1229,14 +1196,7 @@ function tableRow(
     if (!at?.column.kind && /^[A-Z]{2,4}\d{1,2}$/.test(cell.text.trim()) && !NO_SITE.test(cell.text.trim()))
       apart.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
-    // An H or an L alone where a unit stands is the value's flag, and the unit is what is left.
-    const parted = at.column.kind === "unit" ? partFlag(cell.text.trim(), spanish) : null;
-    if (parted?.flag) {
-      beside.push(parted.flag);
-      if (parted.clash) unsure = true;
-    }
-    const own = parted?.unit ?? cell.text.trim();
-    if (own || !parted) cells.set(at.column, [...(cells.get(at.column) ?? []), own]);
+    cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
     if (at.across && at.column.kind !== "name") unsure = true;
   });
@@ -1269,8 +1229,9 @@ function tableRow(
         const free = one.kinds.filter((kind) => !placed.get(kind));
         if (free.length === 1) {
           placed.set(free[0]!, one.text);
-          // A result's word out of its place may be the result itself where the row stands shifted: for a look.
-          if (isResultWords(one.text)) unsure = true;
+          // A lone letter under a unit's heading may be a litre or a flag, and a result's word out of its
+          // place may be the result itself where the row stands shifted: for a look.
+          if (/^[HL]$/.test(one.text) || isResultWords(one.text)) unsure = true;
         } else {
           // Nowhere of its own to go: as its heading says, for a look.
           placed.set(one.kind, [placed.get(one.kind), one.text].filter(Boolean).join(" "));
@@ -1286,13 +1247,6 @@ function tableRow(
   const split = pieces.length > 1 && !joined;
   const name = joined ?? said("name");
   const range = rangeOf(said("range") || (under ?? ""));
-  if (range.unit) {
-    // So is one after the range, where some portals print the unit.
-    const { unit, flag, clash } = partFlag(range.unit, spanish);
-    range.unit = unit || undefined;
-    if (flag) beside.push(flag);
-    if (clash) unsure = true;
-  }
   const flagged = said("flag");
   const dated = [...days].flatMap(([column, day]) => {
     const printed = (cells.get(column) ?? []).join(" ").trim();
@@ -1371,13 +1325,10 @@ function tableRow(
           Math.min(row.places[i]!.right, outOf.right) - Math.max(row.places[i]!.left, outOf.left) > 0 &&
           row.places[i]!.left >= outOf.left - (outOf.right - outOf.left) / 4,
       );
-    // So is a letter alone beside the unit or the range.
-    const mine = dated.length < 2 && !one.past;
-    const lone = mine && current.length + dated.length < 2 ? beside[0] : undefined;
-    const printedFlag = flagged && mine ? labFlagOf(flagged, spanish) : result.flag;
-    const flag = flagged && mine ? printedFlag : (printedFlag ?? lone ?? (out ? "abnormal" : "none"));
-    // One that says another flag than the row's, or that could be any date's, is for a look.
-    const clash = !one.past && beside.some((said) => said !== flag);
+    const flag =
+      flagged && dated.length < 2 && !one.past
+        ? labFlagOf(flagged, spanish)
+        : (result.flag ?? (out ? "abnormal" : "none"));
     // A site's code printed after the unit is where the test was run, no part of the unit.
     const sited = partSite(said("unit"));
     if (sited.site) apart.push(said("unit"));
@@ -1421,7 +1372,6 @@ function tableRow(
           !flag ||
           !!result.over ||
           !!result.mended ||
-          clash ||
           long ||
           (!shown && !days.size),
         // A date column whose day can't be told gives its value no day: in doubt by it (`push`).
@@ -1540,7 +1490,7 @@ function tailOf(
     }
   }
   const unit: string[] = [];
-  let [flagged, clash] = [false, false];
+  let flagged = false;
   const before = rest.split(" ").filter(Boolean);
   // A unit said again beside the range is the same unit, said once.
   // The same unit in other capitals ("mg/dl" beside "mg/dL") is the same unit.
@@ -1552,20 +1502,16 @@ function tailOf(
     flagged = true;
     if (phrase.flag !== "none") values.flag = phrase.flag;
   }
-  const all = phrase ? phrase.rest : [...before, ...afterWords];
-  for (const [k, word] of all.entries()) {
+  for (const word of phrase ? phrase.rest : [...before, ...afterWords]) {
     // A flag's mark, or its word in brackets in any case: "(high)".
     const marked =
       MARK.test(word) ||
       FLAG_WORD.test(word) ||
       (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
-    const flag = !values.flag && !flagged && marked && !litre(all, k) ? labFlagOf(word, spanish) : undefined;
+    const flag = !values.flag && !flagged && marked ? labFlagOf(word, spanish) : undefined;
     if (flag) {
       flagged = true;
       if (flag !== "none") values.flag = flag;
-    } else if (LONE_FLAG.test(word) && !litre(all, k)) {
-      // The flag said again, or another one: for a look, and no unit either way.
-      clash ||= labFlagOf(word, spanish) !== values.flag;
     } else unit.push(word);
   }
   // After a value in words and its flag, a result's word is the range ("Trace Abnormal Negative"): no unit.
@@ -1588,13 +1534,7 @@ function tailOf(
   // is something else.
   if (printed && unit.every((word) => notLabWord(word, gas))) return null;
   if (over && (!proof || unit.some((word) => notLabWord(word, gas)))) return null;
-  return {
-    ...values,
-    over: over || clash,
-    proof,
-    mended: !!number?.mended,
-    ...(site && { site: `${printed} ${site}` }),
-  };
+  return { ...values, over, proof, mended: !!number?.mended, ...(site && { site: `${printed} ${site}` }) };
 }
 
 /** A test's name as it ends before its value: no colon, no dots leading across to it. */
@@ -1622,14 +1562,6 @@ const explains = (row: PageRow) =>
     FOOTNOTE_WORDS.test(`${row.text.trim()} `)) ||
   !!legendOf([row]) ||
   saysOrder(row.text);
-/** A footnote's line by its star: it names nothing. */
-const STARRED = /^\s*\*/;
-/**
- * Whether words alone right over a row are its panel's heading: the row's own name whole, with or without more
- * words round it ("Zinc Serum" over "Zinc"). No start of that name, for the name is in it.
- */
-const headsOwn = (heading: string, name: string) =>
-  !!foldHead(name) && ` ${foldHead(heading)} `.includes(` ${foldHead(name)} `);
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A range that is a bound to be over: what is measured there is an amount, never "None". */
@@ -1958,20 +1890,8 @@ function blockRow(
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
-  /** The unit in what is printed for one; an H or an L alone there is the flag. */
-  const takeUnit = (text: string) => {
-    const { unit, flag, clash } = partFlag(text, spanish);
-    if (flag) {
-      flagged = true;
-      const read = values.flag ?? result?.flag;
-      if (clash || (read && read !== flag)) doubt = true;
-      if (!read && flag !== "none") values.flag = flag;
-    }
-    return unit;
-  };
   const takeRange = (text: string) => {
     const range = rangeOf(text);
-    if (range.unit) range.unit = takeUnit(range.unit);
     if (range.low === undefined && !range.rangeText) return;
     ranged = true;
     Object.assign(values, range.low !== undefined ? { low: range.low, high: range.high } : {}, {
@@ -2097,7 +2017,7 @@ function blockRow(
       labelled = true;
       if (!takeValue(under(), true)) return null;
     } else if (kind === "unit") {
-      const said = takeUnit(under());
+      const said = under();
       if (said && !values.unit) values.unit = said;
     } else if (kind === "other" && !result) {
       // A label the page repeats, over a value: the value, for a look.
@@ -2684,15 +2604,9 @@ const FAR_FLAGGED = 5;
  * a lab flags such a value. Flagged, five times: a flag says it is out of range, not that it is that far out.
  * And a flag that says the other side than the value stands on.
  */
-const farOut = ({ result, low, high, rangeText, flag }: Values) => {
+const farOut = ({ result, low, high, flag }: Values) => {
   const [value, from, to] = [plain(result), plain(low), plain(high)];
   if (Number.isNaN(value)) return false;
-  // A range of one bound: High on a value under "<100", or Low on one over ">40", is said of another value.
-  const bound = /^([<>≤≥])\s?=?\s?(\S+)$/.exec(rangeText?.trim() ?? "");
-  if (bound) {
-    const [end, under] = [plain(bound[2]), /[<≤]/.test(bound[1]!)];
-    if ((under && flag === "high" && value < end) || (!under && flag === "low" && value > end)) return true;
-  }
   if ((flag === "low" && value > to) || (flag === "high" && value < from)) return true;
   const times = flag ? FAR_FLAGGED : 2;
   return (to > 0 && value > to * times) || (from > 0 && value < from / times);
@@ -4061,7 +3975,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         ? ["unit" as const]
         : []),
       // A number with no unit read is never sure, unless its test has none by its nature (a ratio, pH): the
-      // unit may stand on the page where nobody looked (a "%" the reader never saw).
+      // unit may stand on the page where nobody looked.
       ...(!values.unit &&
       !more.past &&
       new RegExp(`^${COMPARED}$`).test((values.result ?? "").trim()) &&
@@ -4383,19 +4297,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     }
     if (table) {
       const from = table;
-      /**
-       * Words alone that hold the name of the row right under them, its heading, or that say the name of the row over
-       * them again, a small table's title: no end of the name over them.
-       */
-      const heading =
-        (row.cells.length === 1 &&
-          last?.at === at - 1 &&
-          foldHead(row.text) === foldHead(last.row.cells[0]?.text ?? "")) ||
-        (row.cells.length === 1 &&
-          pageOf(at + 1) === pageOf(at) &&
-          (rows[at + 1]?.cells.length ?? 0) > 1 &&
-          !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)/.test(row.text) &&
-          headsOwn(row.text, rows[at + 1]!.cells[0]!.text));
       // On a later page than the header's, the columns are another page's: a row is read by them only where
       // each of its cells is what its column holds; any other is read by its own shape.
       const fit = pageOf(at) === tablePage || fits(row, from);
@@ -4486,7 +4387,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           at > 0 && wrapped !== at - 1 && !tables[at - 1] && !headed.has(at - 1) ? rows[at - 1]! : null;
         if (over && mayStart(over, row, from) && !tableRow(over, from).length)
           for (const under of found.slice(before)) {
-            if (headsOwn(over.text, under.reading.values.name ?? "")) continue;
             under.source = `${over.text}\n${under.source}`;
             doubtName(under);
           }
@@ -4502,7 +4402,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       } else if (
         last?.count &&
         last.at === at - 1 &&
-        !heading &&
         goesOn(row, last.row, table, printedPlaces ? next : undefined)
       ) {
         // A line that is the name's end only by standing close under it may as well start the next row's
@@ -4517,7 +4416,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           doubtName(above);
         }
         last = null;
-      } else if (last?.count && last.at === at - 1 && !heading && mayGoOn(row, last.row, table)) {
+      } else if (last?.count && last.at === at - 1 && mayGoOn(row, last.row, table)) {
         // Words under a name that start anew may still be its end ("Hepatitis B Surface" over "Antibody").
         for (const above of found.slice(-last.count)) {
           above.source += `\n${row.text}`;
@@ -4947,16 +4846,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         /\p{L}{2}/u.test(text) &&
         // A footnote, a legend's line and a line that says the order of the dates explain; they name nothing.
         !explains(one) &&
-        !STARRED.test(text) &&
-        // The row's own name over it heads its panel.
-        !(over && headsOwn(text, name)) &&
-        // The row's own name again under it is a small table's title: the name is whole.
-        !(!over && foldHead(text) === foldHead(name)) &&
-        // Nor does it end the name over it where it heads the row under it.
-        !(
-          !over &&
-          found.some((below) => below.at === k + 1 && headsOwn(text, below.reading.values.name ?? ""))
-        ) &&
         // No number of its own (a name's "B12" is none) and no label with its value after a colon.
         !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)|:\s*\S/.test(text) &&
         // A line with a date in it says a day: no part of any name.
@@ -5084,7 +4973,7 @@ const RESULTS_SECTION =
   /\b(?:results?|resultados?|labs?|laboratory|laboratorio|panel|profile|perfil|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|cbc|cmp|bmp)\b/;
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1 || !onePage(row, above) || explains(row) || STARRED.test(row.text)) return false;
+  if (row.cells.length !== 1 || !onePage(row, above) || explains(row)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;
@@ -5104,7 +4993,7 @@ function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
 
 /** Whether words alone over a table's row may be the start of its name: in the name's column, no heading by their look. */
 function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1 || !onePage(under, row) || explains(row) || STARRED.test(row.text)) return false;
+  if (row.cells.length !== 1 || !onePage(under, row) || explains(row)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = row.place.bottom - row.place.top || 1;
@@ -5181,7 +5070,7 @@ function daysUnder(row: PageRow, { columns }: Table) {
  * over "Filtration Rate)").
  */
 function goesOn(row: PageRow, above: PageRow, { columns }: Table, below?: PageRow) {
-  if (row.cells.length !== 1 || !onePage(row, above) || STARRED.test(row.text)) return false;
+  if (row.cells.length !== 1 || !onePage(row, above)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;

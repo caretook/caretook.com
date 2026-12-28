@@ -465,10 +465,10 @@ describe("a cell is what is in it, whatever heading it stands under", () => {
     expect(
       read(pasted(DAY, "Test | Flag | Result | Units | Reference Range", "Nitrite | Positive | Negative"))[0],
     ).toMatch(/asked$/);
-    // A lone letter under the unit's heading is the flag, no litre (B-4468).
+    // A lone letter under the unit's heading may be a litre or a flag: read as the flag, for a look.
     expect(
       read(pasted(DAY, "Test | Result | Units | Reference Range", "INR | 0.8 | L | 0.9 - 1.2"))[0],
-    ).toMatch(/^INR \| 0\.8 \| {2}\| 0\.9\.\.1\.2 \| low \| ticked$/);
+    ).toMatch(/^INR \| 0\.8 \| {2}\| 0\.9\.\.1\.2 \| low \| asked$/);
   });
 
   it("a site's code after the unit is where the test was run, no part of the unit", () => {
