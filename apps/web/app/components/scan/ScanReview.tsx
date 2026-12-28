@@ -1445,7 +1445,10 @@ export function ScanReview<Key extends string>({
     const fell = latest.current.find(
       (row) => row.as === "new" && row.ticked && !weighed.find((each) => each.id === row.id)?.ticked,
     );
-    if (fell) setRefused({ message: t("review.updateChanged"), row: fell.id });
+    // Else the person has looked at this row again: what it was told to look for is said no more.
+    setRefused((was) =>
+      fell ? { message: t("review.updateChanged"), row: fell.id } : was?.row === held.id ? null : was,
+    );
     const at = order.doubted.indexOf(held.id);
     const next =
       at < 0
