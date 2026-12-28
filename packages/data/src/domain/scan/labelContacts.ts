@@ -216,20 +216,32 @@ const firstsAgree = (a: string | undefined, b: string | undefined) =>
   !a || !b || a === b || ((a.length === 1 || b.length === 1) && a[0] === b[0]);
 
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
-/** A name's words but for the letters and the numbers after it ("PA", "FNP-C", "M D", "NPI 123"), two always left. */
-const unlettered = (words: readonly string[]): string[] => {
-  const after = (count: number) => words.length - count >= 2 && CREDENTIAL.has(words.slice(-count).join(""));
+/**
+ * A name's words but for the letters and the numbers after it ("PA", "FNP-C", "M D", "NPI 123"), two always left;
+ * `named`: a word of them that is a name here.
+ */
+const unlettered = (words: readonly string[], named?: string): string[] => {
+  const after = (count: number) => {
+    const letters = words.slice(-count).join("");
+    return words.length - count >= 2 && letters !== named && CREDENTIAL.has(letters);
+  };
   const count = after(2)
     ? 2
     : after(1) || (words.length > 2 && /\d|^(?:npi|dea)$/.test(words.at(-1)!))
       ? 1
       : 0;
-  return count ? unlettered(words.slice(0, -count)) : [...words];
+  return count ? unlettered(words.slice(0, -count), named) : [...words];
 };
 /** A person's words with the last name last ("Example, Jane A" turned round), and the "Jr" or "III" after them. */
 const personOf = (name: string, rules: Rules) => {
   const words = personWords(name, rules);
-  const own = (from: readonly string[]) => unlettered(from.filter((word) => !SUFFIXES.has(word)));
+  // "Do" is a name, "DO" a degree, as on a contact's card.
+  const named = /(?<!\p{L})Do(?!\p{L})/u.test(name) ? "do" : undefined;
+  const own = (from: readonly string[]) =>
+    unlettered(
+      from.filter((word) => !SUFFIXES.has(word)),
+      named,
+    );
   const [all, before] = [own(words), own(personWords(name.split(",")[0]!, rules))];
   return {
     // What stands before a comma is the last name alone, or the whole name with its letters after it.

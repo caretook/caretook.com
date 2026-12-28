@@ -161,6 +161,10 @@ it.each([
   ["JANE SMITH NPI 123", "Jane Smith", true],
   ["SMITH, JANE PA", "Jane Smith", true],
   ["JAMES SMITH, PA", "Dr. James", false],
+  ["John Alan Do", "John Alan", false],
+  ["Anh T Do", "Anh T Do", true],
+  ["Anh T Do, MD", "Anh T Do", true],
+  ["JOHN SMITH DO", "John Smith", true],
   ["James Martin Smith", "Dr. Martin", false],
   ["James Martin Smith", "James Martin", false],
   ["James A Smith", "A. James", false],
@@ -177,6 +181,7 @@ it("tells a contact entered twice from two of a surname, or two shops of a chain
   expect(same(person("John Alan Example"), person("John Example"))).toBe(true);
   expect(same(person("John Example"), person("Example, John"))).toBe(true);
   expect(same(person("John Example"), person("John Example Jr"))).toBe(false);
+  expect(same(person("John Alan Do"), person("John Alan"))).toBe(false);
   expect(same(person("Dr. Jane Example"), person("J Example, MD"))).toBe(true);
   expect(same(person("Jane Example"), person("John Example"))).toBe(false);
   expect(same(person("Jane Example"), person("Jane Exemple"))).toBe(false);
