@@ -412,8 +412,12 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => ticked().length).toBe(2);
     // Another thing in view, which says one of the two: the other one's value goes with Start over.
     capture.show(NUMBER_ONLY);
+    const boxes = () => document.querySelectorAll("[data-scan-line]").length;
+    await expect.poll(boxes).toBe(NUMBER_ONLY.lines.length);
     await button("Start over").click();
     await expect.poll(() => ticked().length).toBe(1);
+    // Held still the camera says nothing more, and the boxes stand over its lines all the same.
+    expect(boxes()).toBe(NUMBER_ONLY.lines.length);
     expect(capture.starts).toBe(1);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);

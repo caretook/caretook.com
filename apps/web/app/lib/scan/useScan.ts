@@ -784,7 +784,10 @@ export function useScan<Kind extends string>({
       const seen = phase === "live" && state === "running" && !atRest.current ? view.current : null;
       forget();
       view.current = seen;
-      if (seen) see(seen);
+      if (seen) {
+        see(seen);
+        setLines(seen.lines);
+      }
       setKind(null);
       setStopped(null);
       setPhase(followed ? "live" : "file");
