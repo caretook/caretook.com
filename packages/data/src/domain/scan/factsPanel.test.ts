@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
-import { joinedParts, panelParts } from "./factsPanel";
+import { joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
 import { NOT_TURNED, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
 
 const LISTED = drugNames(["Aspirin", "Doxylamine", "Examplol", "Riboflavin", "Etodolac (Lodine)"]);
@@ -53,6 +53,8 @@ describe("a facts panel", () => {
     expect(amount("Examplol ,500 mg")).toEqual([]);
     expect(amount("Examplol....65 mg")).toEqual(["Examplol: 65 mg"]);
     expect(amount("Examplol.65 mg")).toEqual(["Examplol: 65 mg"]);
+    expect(amount("Examplol . . . .65 mg")).toEqual(["Examplol: 65 mg"]);
+    expect(amount("Examplol….65 mg")).toEqual(["Examplol: 65 mg"]);
   });
 
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
@@ -96,6 +98,50 @@ const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement
   name,
   amount,
   kind,
+});
+
+describe("what a medicine keeps of a panel", () => {
+  const counted = (kind: TurnPart["kind"], all: Record<string, Record<string, number>>) =>
+    Object.fromEntries(Object.entries(all).map(([name, amounts]) => [name, { kind, looks: 3, amounts }]));
+
+  it("is a line for each ingredient, with its amount only where two looks agree, for the serving printed", () => {
+    const zinc = { "11 mg": 3 };
+    expect(
+      panelIngredients(counted("supplement", { Zinc: zinc, Iron: { "18 mg": 1, "8 mg": 1 } }), {
+        "2 capsules": 2,
+        "7 capsules": 1,
+      }),
+    ).toEqual({ per: "2 capsules", lines: [{ name: "Iron" }, { name: "Zinc", strength: "11 mg" }] });
+    expect(
+      panelIngredients(counted("drug", { Doxylamine: { "7 mg": 3 }, Aspirin: { "500 mg": 3 } }), {}),
+    ).toEqual({
+      lines: [
+        { name: "aspirin", strength: "500 mg" },
+        { name: "doxylamine", strength: "7 mg" },
+      ],
+    });
+    // No panel lists what there is none of.
+    expect(
+      panelIngredients(counted("supplement", { Zinc: zinc, Iron: { "0 mg": 3 } }), {})?.lines[0],
+    ).toEqual({
+      name: "Iron",
+    });
+    // One alone is the medicine itself, unless its amount is for a serving.
+    expect(panelIngredients(counted("supplement", { Zinc: zinc }), {})).toBeNull();
+    expect(panelIngredients(counted("supplement", { Zinc: zinc }), { "2 capsules": 2 })).toEqual({
+      per: "2 capsules",
+      lines: [{ name: "Zinc", strength: "11 mg" }],
+    });
+  });
+
+  it("reads the serving as printed, on its row or beside it", () => {
+    expect(servingIn([at("Serving Size: 1 Tablespoon (15 mL)", 10, 10)])).toBe("1 Tablespoon (15 mL)");
+    expect(servingIn([at("Serving size 2 gummies Servings per container 30", 10, 10)])).toBe("2 gummies");
+    expect(servingIn([at("Serving Size", 10, 10), at("2 capsules", 50, 10), at("9 mg", 50, 14)])).toBe(
+      "2 capsules",
+    );
+    expect(servingIn([at("Serving Size", 10, 10), at("Servings per container 30", 10, 12)])).toBeNull();
+  });
 });
 
 describe("a box's turn", () => {

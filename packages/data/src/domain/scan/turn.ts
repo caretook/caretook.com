@@ -1,6 +1,7 @@
+import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
-import { type CountedPart, joinedParts } from "./factsPanel";
+import { type CountedPart, joinedParts, panelIngredients } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
@@ -33,6 +34,8 @@ export type TurnLook<Key extends string = string> = {
   panel?: TurnPart["kind"];
   /** The ingredients that panel shows. */
   parts?: readonly TurnPart[];
+  /** What that panel's amounts are for, as printed. */
+  serving?: string;
 };
 
 /** One value of a field: in how many looks it was read, and in how many with no doubt. */
@@ -63,6 +66,8 @@ export type TurnState<Key extends string = string> = {
   panel: TurnPart["kind"] | null;
   /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
   parts: Readonly<Record<string, CountedPart>>;
+  /** By what the amounts are said to be for: how many looks read it, over every turn. */
+  servings: Readonly<Record<string, number>>;
   /**
    * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
    * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
@@ -83,6 +88,7 @@ export const NOT_TURNED: TurnState<never> = {
   same: null,
   panel: null,
   parts: {},
+  servings: {},
 };
 
 /** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
@@ -321,6 +327,9 @@ export function turnStep<Key extends string>(
     ...was,
     panel: was.panel ?? look?.panel ?? null,
     ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
+    ...(look?.serving && {
+      servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
+    }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
   const sums = { ...whole(spec, state) };
@@ -367,6 +376,7 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
     ...NOT_TURNED,
     panel: was.panel,
     parts: was.parts,
+    servings: was.servings,
     past: { counts: sums.counts, first: sums.first, stood },
   };
 }
@@ -381,6 +391,8 @@ export type TurnReading<Key extends string = string> = {
   from: Partial<Record<Key, readonly string[]>>;
   /** By vital field, by other value: the printed row(s) that one was read from, where a look gave them. */
   othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
+  /** What a facts panel says is in it, a line for each. */
+  ingredients?: MedicationIngredients;
 };
 
 export function turnReading<Key extends string>(
@@ -404,11 +416,13 @@ export function turnReading<Key extends string>(
       othersFrom[key] = Object.fromEntries(rows) as Record<string, readonly string[]>;
     if (!isSure(spec, state, key)) doubt.push(key);
   }
+  const ingredients = panelIngredients(state.parts, state.servings);
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: { values, unsure: [], ...(doubt.length && { doubt }), ...(absent.length && { absent }) },
     others,
     from,
     othersFrom,
+    ...(ingredients && { ingredients }),
   };
 }

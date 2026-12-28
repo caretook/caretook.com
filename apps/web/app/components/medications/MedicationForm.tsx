@@ -230,8 +230,13 @@ export function MedicationForm({
   const touched = useRef({ type: false, schedule: false });
   // What is in it: the Strength box's text, or ingredient lines in its place.
   const [ingredients, setIngredients] = useState(() =>
-    draftOf(medication?.ingredients, opened.strength?.value ?? medication?.strength ?? draft?.strength),
+    draftOf(
+      medication?.ingredients ?? (wasHanded ? handed?.ingredients : null),
+      opened.strength?.value ?? medication?.strength ?? draft?.strength,
+    ),
   );
+  /** The lines a scan put here, while nobody has changed them: the next scan's take their place. */
+  const scannedLines = useRef(wasHanded && handed?.ingredients ? ingredients : null);
   const [hadLines] = useState(ingredients.lines.length > 0);
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
   const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
@@ -339,8 +344,16 @@ export function MedicationForm({
       providers,
       turn,
     });
-    // Lines stand where the Strength box was, and a scan's one text is no line's: they stay as they are.
-    if (ingredients.lines.length) next.strength = fill.strength;
+    // Lines stand where the Strength box was, and a scan's one text is no line's: they stay as they are, unless
+    // they are a scan's own.
+    const free = ingredients.lines.length
+      ? ingredients === scannedLines.current
+      : next.strength?.scan === turn || !ingredients.strength.trim();
+    if (free && (read.ingredients || ingredients.lines.length)) {
+      const filled = draftOf(read.ingredients, next.strength?.scan === turn ? next.strength.value : "");
+      scannedLines.current = read.ingredients ? filled : null;
+      setIngredients(filled);
+    } else if (ingredients.lines.length) next.strength = fill.strength;
     else if (next.strength?.scan === turn) {
       const { value } = next.strength;
       setIngredients((now) => ({ ...now, strength: value }));

@@ -133,6 +133,55 @@ describe("the answers to a name or a strength in doubt", () => {
   });
 });
 
+describe("a box's ingredients", () => {
+  const lines = [
+    { name: "aspirin", strength: "500 mg" },
+    { name: "caffeine", strength: "65 mg" },
+  ];
+  const box: ScannedMedication = {
+    ...scanned,
+    name: "Aspirin-caffeine",
+    strength: "500 mg-65 mg",
+    ingredients: { lines },
+  };
+  const { values } = labelRow(box, []).reading;
+  const kept = (changed: Record<string, string | undefined>) =>
+    checkedInput(checkedMedication(box, { values: { ...values, ...changed }, unsure: [] }), []).input;
+
+  test("are saved a line each, whatever the name is made, and known again by their strengths together", () => {
+    expect(values.strength).toBe("500-65 mg");
+    expect(kept({}).ingredients).toEqual({ lines });
+    expect(kept({ name: "Example Head Relief" })).toMatchObject({
+      name: "Example Head Relief",
+      ingredients: { lines },
+    });
+  });
+
+  test("give way to a strength the person gives; one taken away leaves their names", () => {
+    expect(kept({ strength: "250 mg" })).toMatchObject({ strength: "250 mg" });
+    expect(kept({ strength: "250 mg" }).ingredients).toBeUndefined();
+    expect(kept({ strength: undefined }).ingredients).toEqual({
+      lines: [{ name: "aspirin" }, { name: "caffeine" }],
+    });
+  });
+
+  test("with an amount missing give no strength as a whole, and are kept as they are", () => {
+    const part = { ...box, strength: null, ingredients: { lines: [lines[0]!, { name: "caffeine" }] } };
+    const row = labelRow(part, []).reading;
+    expect(row.values.strength).toBeUndefined();
+    expect(checkedMedication(part, row).ingredients).toEqual(part.ingredients);
+  });
+
+  test("of a supplement ask for no strength as a whole, and one typed still stands alone", () => {
+    const mixed: ScannedMedication = { ...box, doubt: ["strength"] };
+    const row = labelRow(mixed, []).reading;
+    expect([row.values.strength, row.unsure.includes("strength")]).toEqual([undefined, false]);
+    expect(checkedMedication(mixed, row).ingredients).toEqual({ lines });
+    const typed = { values: { ...row.values, strength: "1 tablet" }, unsure: [] };
+    expect(checkedMedication(mixed, typed).ingredients).toBeUndefined();
+  });
+});
+
 describe("the printed row beside a value in hand", () => {
   test("a label with no word on its type is saved with none, as the form would start it; a said type stands", () => {
     expect(checkedInput(scanned, []).input.type).toBeNull();

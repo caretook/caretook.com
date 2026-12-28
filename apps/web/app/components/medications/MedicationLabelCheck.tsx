@@ -11,7 +11,14 @@ import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { providerType } from "@caretook/data/labels/providers";
-import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, PROVIDER_LIMITS } from "@caretook/data/schema";
+import {
+  ingredientsText,
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  medicationTitle,
+  namedLines,
+  PROVIDER_LIMITS,
+} from "@caretook/data/schema";
 import { useMemo } from "react";
 import { ScanReview, type ReviewOne } from "~/components/scan";
 import { toast } from "~/components/ui";
@@ -301,11 +308,20 @@ export function MedicationLabelCheck({
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         under: (key, values) => {
           // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
-          const type = key === "name" ? checked({ values, unsure: [] }).type : null;
-          if (type) return t("form.typeRead", { type: labelWords({ medicationType }, type, words) });
-          return null;
+          // A box's ingredients too, as they would be saved.
+          if (key !== "name") return null;
+          const { name, type, ingredients = null } = checked({ values, unsure: [] });
+          const said = [
+            ingredientsText({ name, ingredients }, words),
+            type && t("form.typeRead", { type: labelWords({ medicationType }, type, words) }),
+          ];
+          return said.filter(Boolean).join(" · ") || null;
         },
-        warn: ({ name }) => allergyTo(name),
+        warn: (values) =>
+          allergyTo(
+            values.name,
+            namedLines(checked({ values, unsure: [] }).ingredients).map((line) => line.name),
+          ),
         // A name two contacts share, or one an Update would have to add: the full form's to pick.
         note: (row) => {
           const label = checked(row);
