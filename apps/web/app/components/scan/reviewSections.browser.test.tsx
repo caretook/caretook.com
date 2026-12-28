@@ -3,15 +3,17 @@ import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ComponentProps } from "react";
 import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
+import { readLabReport } from "@caretook/data/domain";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { blankPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
-// The check in its three sections (`ReviewRowQuestions.sections`), with made-up rows that have a day.
+// The check in its three sections, with made-up rows that have a day.
 
 type Key = "name" | "size" | "day";
 type Row = ScanRow<Key>;
@@ -27,7 +29,8 @@ const row = (name: string, unsure: Key[] = [], more: Partial<Row> & { day?: stri
 };
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
 
-const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
+/** `has`: what the group has under this name, which a row of it would change. */
+const open = async (rows: readonly Row[], day?: ReviewDay<Key>, has?: string) => {
   const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
   save.mockResolvedValue({ ok: true });
   await render(
@@ -37,7 +40,7 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
         { key: "name", label: "Name" },
         { key: "size", label: "Size" },
       ]}
-      rules={RULES}
+      rules={has ? { ...RULES, isHere: ({ name }) => (name === has ? "other" : false) } : RULES}
       rowQuestions={{
         of: ({ values, unsure, source }) =>
           (["name", "size"] as const)
@@ -49,7 +52,6 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
               printed: source,
               answers: [{ value: values[key] ?? "" }],
             })),
-        sections: true,
       }}
       groups={{
         of: ({ day }) => day ?? "",
@@ -68,6 +70,13 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
         title: "What the page held",
         add: (count) => `Add ${count} things`,
         summary: ({ name }) => name ?? "",
+        ...(has && {
+          updates: "New for what you have",
+          update: ({ values: { name, size = "" } }) =>
+            name === has
+              ? { note: `${has} is here`, changes: [{ key: "size", label: "Size", text: size, heard: size }] }
+              : null,
+        }),
       }}
       day={day}
       save={save}
@@ -116,6 +125,36 @@ test("what was read clearly stands first and open, then what is asked, then the 
   await userEvent.click(page.getByRole("checkbox", { name: "Add India" }));
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual([...CLEAR, "India"]);
+});
+
+test("a row that would change what the group has is to check, after those that ask, until it is ticked or unticked", async () => {
+  await open(
+    [row("Zulu"), row("Hotel", ["size"]), row("Alpha"), row("India", [], { doubt: "missed" })],
+    undefined,
+    "Zulu",
+  );
+  const all = [
+    ["ticked", 1],
+    ["to-check", 2],
+    ["others", 1],
+  ];
+  expect(links()).toEqual(all);
+  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-part='to-check']"));
+  const stand = () =>
+    [...part.querySelectorAll<HTMLElement>("[data-scan-check], [data-scan-line]")].map(
+      (one) => one.dataset.scanCheck ?? one.dataset.scanLine,
+    );
+  expect(stand()).toEqual(["1", "0"]);
+  // Answered, a row stays in its place.
+  await press("[data-scan-ask='1-size'] [data-scan-answer]");
+  await expect.poll(() => links()[1]).toEqual(["to-check", 1]);
+  expect(stand()).toEqual(["1", "0"]);
+  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
+  await expect.poll(links).toEqual([all[0], all[2]]);
+  // Unticked by hand it is the person's answer, and no look again.
+  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
+  await expect.poll(() => ticks()[2]).toBe("unticked");
+  expect(links()).toEqual([all[0], all[2]]);
 });
 
 test("one day in doubt is asked once: a tap says it for every row, one with a question of its own too", async () => {
@@ -206,7 +245,6 @@ const ENTRY_DAY = "2026-03-05";
 test.each([
   ["a new entry, one date", false, false],
   ["a new entry, two dates", false, true],
-  ["a stored entry, one date", true, false],
   // It holds Glucose on its own day: the page's, of another day, is no such row while two dates stand.
   ["a stored entry, two dates", true, true],
 ])("after Another day left empty no lab row is saved or dropped: %s", async (_, stored, two) => {
@@ -247,6 +285,244 @@ test.each([
   await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(rows.length);
 });
 
+/** A lab check on an entry of `ENTRY_DAY`: a stored one that holds `has`, else a new one; `onDays`: the group's. */
+const openLabs = async (
+  found: ScanRow<LabKey>[],
+  has: string[],
+  onDays: Parameters<typeof labsOnDays>[0] = [],
+) => {
+  const save = vi.fn<ComponentProps<typeof LabReportReview>["save"]>().mockResolvedValue({ ok: true });
+  await render(
+    <LabReportReview
+      listed={{ found, onDays: labsOnDays(onDays) }}
+      into={{ isNew: !has.length, results: has.map((name) => ({ name, value: 80 })), day: ENTRY_DAY }}
+      today={ENTRY_DAY}
+      save={save}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  return save;
+};
+
+test("a stored entry and one date on the page, doubted on some rows: no day is asked and all go on the entry", async () => {
+  const save = await openLabs([result("Calcium", DAY, true), result("Glucose", DAY)], ["Albumin"]);
+  await expect.poll(primary).toBe("Add 2 results");
+  expect(asks()).toEqual([]);
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+});
+
+test("an unread line under a date that reads two ways stands with the other lines alone, and takes the answer", async () => {
+  const two = (name: string, more: Partial<ScanRow<LabKey>> = {}): ScanRow<LabKey> => ({
+    reading: { values: { name, result: "4.1", dayAsked: "03/04/2026\n0" }, unsure: ["day"] },
+    source: `${name} 4.1`,
+    doubt: "unsure",
+    byField: true,
+    ...more,
+  });
+  const save = await openLabs([two("Sodium"), two("Potassium", { doubt: "missed", byField: undefined })], []);
+  const rowsIn = (part: string) =>
+    document.querySelectorAll(`[data-scan-part=${part}] [data-scan-row]`).length;
+  await expect.poll(() => [rowsIn("to-check"), rowsIn("others")]).toEqual([1, 1]);
+  await press("[data-scan-pick-group='2026-03-04']");
+  await expect.poll(primary).toBe("Add 1 result");
+  await press("[data-scan-to=others]");
+  await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
+  await expect.poll(primary).toBe("Add 2 results");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ added: 2, day: "2026-03-04", others: [] });
+});
+
+test("an unread line of no known day changes nothing of where a stored entry's one-date page goes", async () => {
+  const unread: ScanRow<LabKey> = {
+    reading: { values: { name: "Potassium" }, unsure: ["day"] },
+    source: "Potassium ~~",
+    doubt: "missed",
+  };
+  const save = await openLabs(
+    [result("Calcium", DAY, true), result("Albumin", DAY, true), unread],
+    ["Albumin"],
+  );
+  // One date, so its Albumin is the one the entry holds.
+  await expect.poll(primary).toBe("Add 1 result");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0]).toMatchObject({ mineAdded: 1, others: [] });
+});
+
+test("an unread line alone under a second date says that date, and is saved on it, never on the stored entry", async () => {
+  const unread: ScanRow<LabKey> = {
+    reading: { values: { name: "Potassium", result: "4.1", day: "2026-06-15" }, unsure: ["day"] },
+    source: "Potassium ~~",
+    doubt: "missed",
+  };
+  const save = await openLabs([result("Calcium", ENTRY_DAY, true), unread], ["Albumin"]);
+  await press("[data-scan-to=others]");
+  expect(document.querySelector("[data-scan-part=others]")?.textContent).toMatch(/Jun\w* 15/);
+  await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
+  await expect.poll(primary).toBe("Add 2 results");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => save.mock.calls[0]?.[0])
+    .toMatchObject({ mineAdded: 1, others: [{ day: "2026-06-15", results: [{ name: "Potassium" }] }] });
+});
+
+const HEAD = "Test\tResult\tUnits\tReference Range";
+const [ONE, UNREAD, BESIDE] = [
+  "Sodium\t140\tmmol/L\t135-145",
+  "Potassium\t\tmmol/L\t3.5-5.1",
+  "Chloride\t101\tmmol/L\t98-107",
+];
+const [FIRST, SECOND] = ["Collected: 12/01/2026", "Collected: 06/15/2026"];
+// A birth's date with a day over 12 leaves the page's own order of day and month unknown.
+const FOREIGN = "DOB: 25/12/1950";
+test.each([
+  ["alone under a second date", [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD], null],
+  [
+    "under a second date with a row beside it",
+    [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD, BESIDE],
+    "2026-06-15",
+  ],
+  [
+    "alone under a second date that reads two ways",
+    [FOREIGN, "Collected: 03/04/2026", HEAD, ONE, "Collected: 05/06/2026", HEAD, UNREAD],
+    null,
+  ],
+  ["with another date over it", [FIRST, HEAD, ONE, "Reported: 12/02/2026", UNREAD], null],
+])(
+  "an unread line %s is saved on the day of the row beside it, or on the one it asks itself",
+  async (_, lines, day) => {
+    for (const stored of [false, true]) {
+      const read = readLabReport({ lines: lines.map((text) => ({ text })), barcodes: [] });
+      const save = await openLabs(read, stored ? ["Albumin"] : []);
+      // The days the page asks are right as printed.
+      const open = document.querySelectorAll<HTMLElement>("[data-scan-ask^=day-]");
+      for (const name of [...open].map((one) => one.dataset.scanAsk!))
+        await press(`[data-scan-ask="${name}"] [data-scan-answer="${name.slice(4)}"]`);
+      await press("[data-scan-to=others]");
+      const tick = page.getByRole("checkbox", { name: /Potassium/ });
+      await userEvent.click(tick);
+      const fill = async (key: string, value: string) =>
+        userEvent.fill(
+          page.elementLocator(
+            await found(() => document.querySelector<HTMLElement>(`[data-scan-box=${key}]`)),
+          ),
+          value,
+        );
+      // With no day of its own a tick asks for it, there in the row.
+      if (day) await press("[data-scan-add=result]");
+      else await fill("day", "2026-06-15");
+      await fill("result", "4.1");
+      await press("[data-scan-done]");
+      await expect.element(tick).toBeChecked();
+      await press("[data-scan-save]");
+      await expect.poll(() => save.mock.calls.length).toBe(1);
+      const plan = save.mock.calls[0]![0];
+      const on = (name: string) =>
+        plan.mine.some((one) => one.name === name)
+          ? (plan.day ?? ENTRY_DAY)
+          : plan.others.find(({ results }) => results.some((one) => one.name === name))?.day;
+      expect(on("Potassium")).toBe("2026-06-15");
+      expect(on("Sodium")).not.toBe("2026-06-15");
+      await cleanup();
+    }
+  },
+);
+
+test("an unread line on a page with no date goes where the page's rows go: the day picked once, or the stored entry", async () => {
+  for (const stored of [false, true]) {
+    const read = readLabReport({ lines: [HEAD, ONE, UNREAD].map((text) => ({ text })), barcodes: [] });
+    const save = await openLabs(read, stored ? ["Albumin"] : []);
+    if (!stored) await typeDay("scan-day", "2026-06-15");
+    await press("[data-scan-to=others]");
+    await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
+    await press("[data-scan-add=result]");
+    await userEvent.fill(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-box=result]"))),
+      "4.1",
+    );
+    await press("[data-scan-done]");
+    await press("[data-scan-save]");
+    await expect
+      .poll(() => save.mock.calls[0]?.[0])
+      .toMatchObject({ added: 2, others: [], ...(!stored && { day: "2026-06-15" }) });
+    await cleanup();
+  }
+});
+
+test("an unread line of another day than the entry's is offered, though the entry holds its test", async () => {
+  const lines = [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD].map((text) => ({ text }));
+  await openLabs(readLabReport({ lines, barcodes: [] }), ["Potassium"]);
+  expect(document.querySelector("[data-scan-part=others]")?.textContent).toContain("Potassium");
+  expect(document.querySelector("[data-scan-here]")).toBeNull();
+  // Its day said, it is still another day's, and Done ticks it.
+  await press("[data-scan-to=others]");
+  const tick = page.getByRole("checkbox", { name: /Potassium/ });
+  await userEvent.click(tick);
+  for (const [key, value] of [
+    ["day", "2026-06-15"],
+    ["result", "4.1"],
+  ] as const)
+    await userEvent.fill(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>(`[data-scan-box=${key}]`))),
+      value,
+    );
+  await press("[data-scan-done]");
+  await expect.element(tick).toBeChecked();
+});
+
+test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {
+  const save = await openLabs(
+    [result("Glucose", DAY), result("Calcium", DAY)],
+    [],
+    [{ name: "Glucose", day: DAY }],
+  );
+  const back = () => document.querySelector("[data-scan-came-back]")?.textContent ?? "";
+  const folded = () => document.querySelector("[data-scan-here]")?.textContent ?? "";
+  await expect.poll(folded).toContain("Glucose");
+  expect(primary()).toBe("1 to check");
+  await press("[data-scan-answer=other]");
+  // No day said yet: it stays where it was.
+  await expect.poll(folded).toContain("Glucose");
+  expect(back()).toBe("");
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(back).toContain("Glucose");
+  expect(folded()).toBe("");
+  expect(primary()).toBe("Add 2 results");
+  // Opened to be edited, it stays there, in sight.
+  await userEvent.click(page.getByRole("button", { name: /Glucose/ }).first());
+  await expect
+    .poll(() => document.querySelector("[data-scan-came-back] [data-scan-box]")?.checkVisibility())
+    .toBe(true);
+  await press("[data-scan-done]");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press(`[data-scan-answer='${DAY}']`);
+  await expect.poll(folded).toContain("Glucose");
+  expect(back()).toBe("");
+  expect(primary()).toBe("Add 1 result");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(1);
+});
+
+test("while an opened Another day is blank Add waits, though the entry holds its row by the days as they stand", async () => {
+  const other = "2026-02-01";
+  const save = await openLabs([result("Glucose", DAY), result("Calcium", other)], ["Glucose"]);
+  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer='${DAY}']`);
+  await press(`[data-scan-ask='day-${other}'] [data-scan-answer=other]`);
+  // The page now has one date, so its Glucose is the one the entry holds.
+  await typeDay(`scan-day-${other}`, DAY);
+  await expect.poll(primary).toBe("Add 1 result");
+  await press(`[data-scan-answered='day-${DAY}'] button`);
+  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer=other]`);
+  await expect.poll(primary).toBe("1 to check");
+  await press("[data-scan-save]");
+  expect(save).not.toHaveBeenCalled();
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await expect.poll(primary).toBe("Add 2 results");
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(2);
+});
+
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {
   await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["day"], { day: "2026-02-01" })]);
   expect(asks()).toEqual([`day-${DAY}`, "day-2026-02-01"]);
@@ -258,7 +534,7 @@ test("a row with a day of its own is asked apart, by its name, and the page's an
 });
 
 test("a page that names no day asks it first among what is to check, and the count goes to it", async () => {
-  await open(
+  const save = await open(
     CLEAR.map((name) => row(name, ["day"], { day: null })),
     { label: "Day", value: null, settles: "day" },
   );
@@ -272,6 +548,13 @@ test("a page that names no day asks it first among what is to check, and the cou
   await typeDay("scan-day", DAY);
   await expect.poll(primary).toBe("Add 5 things");
   expect(links()).toEqual([["ticked", 5]]);
+  // Half a day is no day: the field says so, and nothing is saved.
+  await blankPart("scan-day", "year");
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => document.querySelector("[data-scan-day]")?.textContent)
+    .toMatch(/finish|complete|full/i);
+  expect(save).not.toHaveBeenCalled();
   // Emptied again, it is asked again.
   for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
   await expect.poll(primary).toBe("1 to check");

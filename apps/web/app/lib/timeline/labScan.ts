@@ -36,6 +36,7 @@ export const labScanKey = (name: string) => labTestKey(name).normalize("NFD").re
 export const labReviewFields = (
   label: (field: "test" | "result" | "unit" | "low" | "high" | "rangeText" | "flag") => string,
   flagWord: (flag: LabFlag) => string,
+  dayLabel: string,
 ): ReviewField<LabKey>[] => [
   { key: "name", label: label("test"), maxLength: LAB_VALUE_LIMITS.name },
   { key: "result", label: label("result"), maxLength: LAB_VALUE_LIMITS.text },
@@ -48,6 +49,8 @@ export const labReviewFields = (
     label: label("flag"),
     options: LAB_FLAGS.map((value) => ({ value, label: flagWord(value) })),
   },
+  // Only where nothing said for the page is this row's day: it is asked in the row itself.
+  { key: "day", label: dayLabel, input: "date", shows: ({ dayApart }) => !!dayApart },
 ];
 
 const isFlag = (flag: string | undefined): flag is LabFlag =>

@@ -4,24 +4,19 @@ import type { ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { drawn } from "~/lib/scan/displayPicture";
-import { cutRows } from "~/lib/scan/rowStrip";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
-// The question a review asks of a value in doubt, with a made-up record of three fields, and the row it cuts out
-// of a picture. Everything here is made up.
+// The question a review asks of a value in doubt, with a made-up record of three fields.
 
 type Key = "name" | "size" | "maker";
 
 const open = async ({
   unsure = ["size", "maker"],
-  strip,
   kept,
   name = "Alpha",
 }: {
   unsure?: Key[];
-  strip?: Blob;
   kept?: readonly ReviewRow<Key>[];
   name?: string;
 } = {}) => {
@@ -62,7 +57,6 @@ const open = async ({
             key: "size",
             ask: "What size?",
             label: "Size",
-            strip,
             printed: "SIZE 10 OR 16",
             printedToo: ["SIZE 16"],
             from: "Off the box:",
@@ -105,7 +99,7 @@ describe("a value in doubt, asked", () => {
     // A value that is asked stands nowhere else.
     expect(at('[data-scan-value="size"]')).toBeNull();
     expect(at("[data-scan-asks] [aria-pressed=true]")).toBeNull();
-    // With no picture: the printed words, what they were read off, and another look's words apart from them.
+    // The printed words, what they were read off, and another look's words apart from them.
     expect(
       [...document.querySelectorAll('[data-scan-ask="size"] [data-scan-strip="words"] p')].map(
         (one) => one.textContent,
@@ -190,73 +184,5 @@ describe("a value in doubt, asked", () => {
     await open({ kept });
     expect(at('[data-scan-answered="maker"]')?.textContent).toContain("Example Lane");
     expect([!!ask("size"), toCheck()]).toEqual([true, "1"]);
-  });
-});
-
-describe("the row cut out of the picture", () => {
-  const BOX = { x: 900, y: 700, width: 800, height: 60 };
-  /** A picture of three bars, one over the other, that lean by `tilt` round the middle one's middle. */
-  const picture = (tilt: number) =>
-    drawn({ width: 2600, height: 1500 }, (context) => {
-      context.fillStyle = "white";
-      context.fillRect(0, 0, 2600, 1500);
-      context.translate(BOX.x + BOX.width / 2, BOX.y + BOX.height / 2);
-      context.rotate(tilt);
-      for (const [colour, down] of [
-        ["red", -100],
-        ["blue", 0],
-        ["lime", 100],
-      ] as const) {
-        context.fillStyle = colour;
-        context.fillRect(-BOX.width / 2, down - BOX.height / 2, BOX.width, BOX.height);
-      }
-    });
-  const coloursIn = async (strip: Blob) => {
-    const image = await createImageBitmap(strip);
-    const canvas = document.createElement("canvas");
-    [canvas.width, canvas.height] = [image.width, image.height];
-    const context = canvas.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, image.width, image.height);
-    const count = { red: 0, blue: 0, lime: 0 };
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b] = [data[i]! > 150, data[i + 1]! > 150, data[i + 2]! > 150];
-      if (r && !g && !b) count.red++;
-      if (!r && !g && b) count.blue++;
-      if (!r && g && !b) count.lime++;
-    }
-    return { ...count, all: image.width * image.height };
-  };
-
-  test.each([0, 0.3])("is that row and a little room, and no other, leaning by %s", async (tilt) => {
-    const cut = await cutRows(picture(tilt), { size: ["SIZE 10"], maker: ["NOT IN VIEW"] }, () =>
-      Promise.resolve([{ text: "SIZE 10", box: BOX, tilt }]),
-    );
-    expect(Object.keys(cut)).toEqual(["size"]);
-    const { red, blue, lime, all } = await coloursIn(cut.size!);
-    expect([red, lime]).toEqual([0, 0]);
-    expect(blue / all).toBeGreaterThan(0.6);
-  });
-
-  test("a picture that can't be read gives none, and nothing is thrown", async () => {
-    const said = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    expect(await cutRows(picture(0), { size: ["SIZE 10"] }, () => Promise.resolve(null))).toEqual({});
-    expect(
-      await cutRows(new Blob(["no"]), { size: ["SIZE 10"] }, () =>
-        Promise.resolve([{ text: "SIZE 10", box: BOX }]),
-      ),
-    ).toEqual({});
-    said.mockRestore();
-  });
-
-  test("shows in its question, the printed words its name", async () => {
-    const { size } = await cutRows(picture(0), { size: ["SIZE 10"] }, () =>
-      Promise.resolve([{ text: "SIZE 10", box: BOX }]),
-    );
-    await open({ strip: size });
-    const image = await found(() => at<HTMLImageElement>('[data-scan-strip="picture"] img'));
-    expect(image.alt).toBe("SIZE 10 OR 16");
-    await expect.poll(() => image.naturalWidth).toBeGreaterThan(0);
-    expect(at("[data-scan-ask] figcaption")?.textContent).toBe("Cut from your photo");
   });
 });

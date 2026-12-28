@@ -366,6 +366,8 @@ describe("Jot's lines", () => {
     await check();
     // The group has it: its update is offered first, and adding a second stays.
     await userEvent.click(await found(() => inReview("Add as a new one").query()));
+    // Who prescribed it is asked first, and may stay open.
+    await userEvent.click(await found(() => inReview("Add medication").query()));
     await expect.poll(lines).toEqual(["added"]);
     expect((await lisinopril()).length).toBe(before + 1);
     expect(heldScan()).toBeNull();

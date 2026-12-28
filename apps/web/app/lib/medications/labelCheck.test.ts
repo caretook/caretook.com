@@ -39,9 +39,29 @@ describe("who prescribed it and which pharmacy", () => {
   const twin = contact("p2", "Maple Example Pharmacy", "pharmacy");
   const doctor = contact("d1", "Ines Sample", "clinician");
 
-  test("both are asked whenever they were read, however surely", () => {
-    expect(labelRow(ines).reading.unsure).toEqual(["prescriber", "pharmacy"]);
-    expect(labelRow({ ...scanned, prescriberName: null }).reading.unsure).toEqual([]);
+  test("one close to a contact stands as that contact, by its own name, and is saved with no answer", () => {
+    const label = { ...ines, prescriberName: "DR I SAMPLE", doubt: ["prescriberName"] as const };
+    const { reading, picked } = labelRow(label, [doctor, maple]);
+    expect(reading).toMatchObject({
+      values: { prescriber: "Ines Sample", pharmacy: "Maple Example Pharmacy" },
+      unsure: [],
+    });
+    expect(picked).toEqual({ prescriber: "d1", pharmacy: "p1" });
+    const { input, added } = checkedInput(checkedMedication(label, { ...reading, picked }), [doctor, maple]);
+    expect([input.prescriberId, input.pharmacyId, added]).toEqual(["d1", "p1", {}]);
+    // Two it may be: asked, with both.
+    const ivan = contact("d2", "Ivan Sample", "clinician");
+    expect(labelRow(label, [doctor, ivan]).reading.unsure).toEqual(["prescriber", "pharmacy"]);
+    expect(contactAnswers(label, "prescriber", [doctor, ivan], true).map((one) => one.contact?.id)).toEqual([
+      "d1",
+      "d2",
+      undefined,
+    ]);
+  });
+
+  test("both are asked where the group has none close, however surely they were read", () => {
+    expect(labelRow(ines, []).reading.unsure).toEqual(["prescriber", "pharmacy"]);
+    expect(labelRow({ ...scanned, prescriberName: null }, []).reading.unsure).toEqual([]);
   });
 
   test("the answers are the group's own contacts of that name, then the name as a new one", () => {
@@ -61,7 +81,7 @@ describe("who prescribed it and which pharmacy", () => {
     ]);
   });
 
-  const { values } = labelRow(ines).reading;
+  const { values } = labelRow(ines, []).reading;
   const saved = (row: Partial<Parameters<typeof checkedMedication>[1]>, all: PickableProvider[]) => {
     const { input, added } = checkedInput(checkedMedication(ines, { values, unsure: [], ...row }), all);
     return [input.prescriberId, input.pharmacyId, added];
@@ -109,7 +129,7 @@ describe("the answers to a name or a strength in doubt", () => {
       { rows: ["TAB 16 MG"] },
     ]);
     // On no list, it is asked about whatever its reading was.
-    expect(labelRow(read).reading.unsure).toContain("name");
+    expect(labelRow(read, []).reading.unsure).toContain("name");
   });
 });
 
@@ -127,7 +147,7 @@ describe("the printed row beside a value in hand", () => {
       startsAt: "2026-12-27T08:00:00.000Z",
     } as const;
     const read: ScannedMedication = { ...scanned, schedule, scheduleNear: true, doubt: ["directions"] };
-    const { values, unsure } = labelRow(read).reading;
+    const { values, unsure } = labelRow(read, []).reading;
     expect([Object.keys(values), unsure]).toEqual([["name", "strength", "prescriber"], ["prescriber"]]);
     const form = checkedMedication(read, { values, unsure: [] });
     expect(form).toMatchObject({
@@ -168,16 +188,19 @@ describe("the printed row beside a value in hand", () => {
   });
 
   test("each value has the row(s) it was read from, a contact's under the check's own key", () => {
-    const row = labelRow({
-      ...scanned,
-      from: {
-        strength: ["LISINOPRIL 10 MG TABLET"],
-        directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY"],
-        prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
-        // A value the check doesn't hold has no row either.
-        quantity: ["QTY: 30"],
+    const row = labelRow(
+      {
+        ...scanned,
+        from: {
+          strength: ["LISINOPRIL 10 MG TABLET"],
+          directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY"],
+          prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
+          // A value the check doesn't hold has no row either.
+          quantity: ["QTY: 30"],
+        },
       },
-    });
+      [],
+    );
     expect(row.source).toBe("");
     expect(row.from).toEqual({
       strength: "LISINOPRIL 10 MG TABLET",
@@ -186,6 +209,6 @@ describe("the printed row beside a value in hand", () => {
   });
 
   test("a label whose reader said no rows has none", () => {
-    expect(labelRow(scanned).from).toBeUndefined();
+    expect(labelRow(scanned, []).from).toBeUndefined();
   });
 });

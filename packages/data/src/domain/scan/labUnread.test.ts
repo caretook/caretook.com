@@ -4352,3 +4352,91 @@ describe("a lab's code, status and method columns (B-4054)", () => {
     ).toEqual([]);
   });
 });
+
+describe("a printed result nobody could read is offered, never dropped unsaid", () => {
+  const HEAD = "Test\tResult\tUnits\tReference Range";
+  const missed = (...lines: string[]) =>
+    readAsIs({ lines: typed("Collected: 12/01/2026", HEAD, ...lines), barcodes: [] })
+      .filter(({ doubt }) => doubt === "missed")
+      .map(({ reading, source }) => [reading.values.name, reading.values.day, reading.unsure, source]);
+  const SODIUM = "Sodium\t140\tmmol/L\t135-145";
+
+  it("a listed test's line with its value lost, by its name and the report's day", () => {
+    expect(missed(SODIUM, "Potassium\t\tmmol/L\t3.5-5.1")).toEqual([
+      ["Potassium", "2026-12-01", [], "Potassium mmol/L 3.5-5.1"],
+    ]);
+    expect(missed(SODIUM, "Potassium ~~ 3.5-5.1")).toEqual([
+      ["Potassium", "2026-12-01", [], "Potassium ~~ 3.5-5.1"],
+    ]);
+  });
+
+  it.each([
+    ["a result said to be none", "Vitamin D\tNone\tng/mL\t30-100"],
+    ["one not back yet", "Zinc\tPending"],
+    ["a sentence", "Glucose above 126 mg/dL on two mornings may mean diabetes, ask your doctor"],
+    ["a doctor's line", "Ordering physician: Marlo Quist"],
+    ["a page's foot", "Page 1 of 2"],
+  ])("is not %s", (_, line) => {
+    expect(missed(SODIUM, line)).toEqual([]);
+  });
+
+  it("is no medicine under its own heading", () => {
+    expect(missed(SODIUM, "Medications", "Potassium 20 daily")).toEqual([]);
+  });
+
+  it("has the day it stands under, never another report's on the page, and none it can't tell", () => {
+    const days = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map(({ reading: { values, unsure } }) => [
+        values.name,
+        values.day,
+        unsure.includes("day"),
+      ]);
+    const [UNREAD, CHLORIDE] = ["Potassium\t\tmmol/L\t3.5-5.1", "Chloride\t101\tmmol/L\t98-107"];
+    const FIRST = ["Collected: 12/01/2026", HEAD, SODIUM];
+    // Two days of taking: each is asked once for its rows, the unread one with them.
+    expect(days(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD, CHLORIDE)).toEqual([
+      ["Sodium", "2026-12-01", true],
+      ["Potassium", "2026-06-15", true],
+      ["Chloride", "2026-06-15", true],
+    ]);
+    // With no row beside it that has its day, it has none, and is asked by itself.
+    const asked = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] })
+        .filter(({ doubt }) => doubt === "missed")
+        .map(({ reading: { values } }) => [values.day, !!values.dayApart]);
+    expect(asked(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD)).toEqual([[undefined, true]]);
+    const dated = (day: string) => `Test\t${day}\tUnits\tReference Range`;
+    expect(asked(dated("12/01/2026"), SODIUM, UNREAD)).toEqual([["2026-12-01", false]]);
+    expect(asked(dated("12/01/2026"), SODIUM, dated("06/15/2026"), UNREAD)).toEqual([[undefined, true]]);
+    // Under two dates' columns the lost value may be either's, whichever the row over it has.
+    const grid = "Test\t12/01/2026\t06/15/2026\tUnits\tReference Range";
+    expect(asked(grid, "Sodium\t140\t\tmmol/L\t135-145", "Potassium\t\t\tmmol/L\t3.5-5.1")).toEqual([
+      [undefined, true],
+    ]);
+    // What a value means is no row to take a day from, and is asked its own as well.
+    const levels = readAsIs({
+      lines: [
+        ...typed(...FIRST),
+        ...typed(HEAD, "Desirable\t<200\tmg/dL", "High\t>240\tmg/dL", "Cholesterol\t\tmg/dL\t<200").map(
+          (line) => ({ ...line, page: 1 }),
+        ),
+      ],
+      barcodes: [],
+    }).filter(({ doubt }) => doubt === "missed");
+    expect(levels.length).toBeGreaterThan(1);
+    expect(levels.every(({ reading: { values } }) => !values.day && !!values.dayApart)).toBe(true);
+    // A PDF gives no cell where nothing is printed.
+    const page = (n: number, ...lines: string[]) =>
+      sheet(n, ...lines.map((line) => line.replace(/\t/g, "|"))).filter(({ text }) => text);
+    const second = (...lines: string[]) =>
+      readAsIs({ lines: level([...page(0, ...FIRST), ...page(1, ...lines)]), barcodes: [] })
+        .filter(({ doubt }) => doubt === "missed")
+        .map(({ reading }) => [reading.values.day, reading.unsure, !!reading.values.dayApart]);
+    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([[undefined, ["day"], true]]);
+    expect(second(HEAD, UNREAD)).toEqual([[undefined, ["day"], true]]);
+  });
+
+  it("alone makes no report", () => {
+    expect(readAsIs({ lines: typed("Potassium ~~ 3.5-5.1"), barcodes: [] })).toEqual([]);
+  });
+});
