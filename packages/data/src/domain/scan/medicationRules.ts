@@ -253,9 +253,12 @@ const rulesOf = (W: ScanWords) => {
   );
   const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`, "iu");
   const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
-  /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
+  /**
+   * "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. It may be printed right against
+   * the word before it ("APAP5-325 MG"), but not against a letter alone ("B12") or a unit ("5MG325MG").
+   */
   const STRENGTH = new RegExp(
-    `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{N}.,/-])(?:(?<!\\p{L})|(?<=(?<![\\p{L}\\p{N}])\\p{L}{2,}))${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
     "giu",
   );
   const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");

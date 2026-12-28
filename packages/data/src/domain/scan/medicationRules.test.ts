@@ -2301,6 +2301,15 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
   });
 
+  it("reads a strength printed right against the word before it, whole, and no part of a name for one", () => {
+    const strength = (row: string) => filled(row, "TAKE 1 TABLET BY MOUTH DAILY").values.strength;
+    expect(strength("LISINOPRIL-HCTZ20-12.5 MG TABLET")).toBe("20-12.5 mg");
+    expect(strength("LISINOPRIL10MG TABLET")).toBe("10 mg");
+    expect(strength("LISINOPRIL TAB10 MG")).toBe("10 mg");
+    expect(strength("VITAMIN B12 TABLET")).toBeUndefined();
+    expect(strength("VITAMIN B12 1000 MCG TABLET")).toBe("1000 mcg");
+  });
+
   it("reads the strength under a wrapped name, where DR stands right before it", () => {
     for (const row of ["MAGNESIUM DR 20 MG CAPSULE", "SOD DR 20 MG", "DR 20 MG CAPSULE"])
       expect(filled("OMEPRAZOLE", row, "TAKE 1 CAPSULE BY MOUTH DAILY").values.strength, row).toBe("20 mg");
