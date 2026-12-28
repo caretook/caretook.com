@@ -509,6 +509,14 @@ describe("emergencySheet", () => {
     });
     expect(sheet.sections.map((s) => s.id)).toEqual(["note", "medications"]);
   });
+
+  it("says what a liquid's amount is in", () => {
+    const ingredients = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+    const sheet = full({ medications: [med({ name: "Amoxicillin", ingredients })] });
+    expect(section(sheet, "medications")?.medications.map((m) => m.title)).toEqual([
+      "Amoxicillin 250 mg/5 mL",
+    ]);
+  });
 });
 
 describe("emergencySheet in Spanish", () => {

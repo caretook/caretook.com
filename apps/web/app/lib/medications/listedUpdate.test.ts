@@ -51,6 +51,14 @@ it("offers no strength for a medication that names its ingredients", () => {
   expect(update(page, { current })?.changes.map((c) => c.field)).toEqual(["directions"]);
 });
 
+it("takes a liquid's strength for its own with or without what the amount is in", () => {
+  const ingredients = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+  const current = [{ ...HERE, strength: "250 mg/5 mL", ingredients }];
+  const said = (strength: string) => update(row(0, { name: "Lisinopril", strength }), { current })?.changes;
+  expect([said("250 mg"), said("250 mg/5mL")]).toEqual([[], []]);
+  expect(said("125 mg/5 mL")).toEqual([{ field: "strength", from: "250 mg/5 mL", to: "125 mg/5 mL" }]);
+});
+
 it("says new directions, a new strength or both, old and new, and nothing where the page says nothing new", () => {
   expect(update(SAME)).toMatchObject({ id: "med-1", changes: [], patch: {}, before: {}, timesStay: false });
 

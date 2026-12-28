@@ -777,6 +777,27 @@ describe("a paper's check", () => {
     expect(await ticked("Lisinopril", HOME)).toBe(false);
   });
 
+  test("a stop weighs a combination's strength in its name's order, however its lines were typed", async () => {
+    const lines = [
+      { name: "acetaminophen", strength: "325 mg" },
+      { name: "hydrocodone", strength: "5 mg" },
+    ];
+    await open("owner", [fx.medication({ name: "Hydrocodone-acetaminophen", ingredients: { lines } })]);
+    await pick("pdf", [
+      typed("stop.pdf", [
+        "Discharge Instructions",
+        "Discharge Date: 12/21/2026",
+        "Stop taking these medications",
+        "Hydrocodone-acetaminophen 325-5 mg tablet - 1 tablet daily",
+      ]),
+    ]);
+    const note = (await row("Hydrocodone-acetaminophen", HOME)).querySelector(
+      "[data-scan-note]",
+    )?.textContent;
+    expect(note).toContain("325-5 mg");
+    expect(note).toContain(" 5-325 mg");
+  });
+
   test("with no row ticked, Save keeps the paper alone, with the title and summary typed", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);

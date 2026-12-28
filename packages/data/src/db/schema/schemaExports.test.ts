@@ -770,6 +770,7 @@ const SCHEMA_EXPORTS = [
   "storedFileRemovalSchema",
   "storedOrDefault",
   "strengthAfterName",
+  "strengthKey",
   "strengthsTogether",
   "suppressionSearchZSchema",
   "symptomDetailsZSchema",

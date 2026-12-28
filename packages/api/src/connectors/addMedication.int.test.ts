@@ -496,7 +496,7 @@ describe("add_medication", () => {
         strength,
         schedule: { type: "asNeeded" },
       });
-    for (const same of ["325 mg", "acetaminophen 325 mg"])
+    for (const same of ["325 mg", "325MG", "acetaminophen 325 mg"])
       expect((await add(same)).structuredContent).toMatchObject({ medicationId: id, alreadyThere: true });
     expect((await add("500 mg")).structuredContent.alreadyThere).toBeUndefined();
     expect(await w.medications()).toHaveLength(2);

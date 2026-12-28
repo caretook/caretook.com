@@ -4,7 +4,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 
 import { isEnteredTwice } from "./contactMatch";
 import { scannedProvider } from "./scanFill";
-import { isSameName, ownStrength, sameText, strengthKey } from "./scannedMedications";
+import { isSameName, isOtherStrength, sameText } from "./scannedMedications";
 
 // A scanned refill bottle of a medication the group already has: which one it is, and what of its fill the
 // label says anew. Only the fill's five facts are ever written: never the name, strength, form, directions or
@@ -60,12 +60,11 @@ export function refillUpdate(
   providers: readonly PickableProvider[],
   own = false,
 ): RefillUpdate | null {
-  const strength = strengthKey(scanned.strength);
   const same = current.filter(
     (one) =>
       (one.status ?? "current") === "current" &&
       isSameName(one.name, scanned.name) &&
-      (!strength || !ownStrength(one) || strengthKey(ownStrength(one)) === strength),
+      !isOtherStrength(scanned.strength, one),
   );
   const [match] = same;
   if (!match || same.length > 1) return null;

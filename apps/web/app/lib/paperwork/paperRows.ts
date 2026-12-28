@@ -2,7 +2,7 @@ import type { MedicationStatus } from "@caretook/data/schema";
 import type { Dosing } from "../medications/listedUpdate";
 import type { CheckValues } from "./paperKinds";
 
-import { isSameName, ownStrength, strengthKey } from "../medications/scannedMedications";
+import { isOtherStrength, isSameName, strengthKey } from "../medications/scannedMedications";
 import { isMedicine, partOf } from "./paperKinds";
 
 // A paper's rows against the group's medications: what ticking each one would do. Pure.
@@ -71,9 +71,7 @@ export const directionsKey = (directions: string | null | undefined) =>
  * said by one of the two.
  */
 const isAlike = (row: PaperRow, medication: PaperMedication) =>
-  (!strengthKey(row.values.strength) ||
-    !strengthKey(ownStrength(medication)) ||
-    strengthKey(row.values.strength) === strengthKey(ownStrength(medication))) &&
+  !isOtherStrength(row.values.strength, medication) &&
   (!directionsKey(row.values.directions) ||
     !directionsKey(medication.directions) ||
     directionsKey(row.values.directions) === directionsKey(medication.directions));
@@ -150,8 +148,9 @@ export function paperActs(
           !stops(other) &&
           !!strengthKey(other.values.strength) &&
           !!strengthKey(row.values.strength) &&
-          strengthKey(other.values.strength) === strengthKey(one!.strength) &&
-          strengthKey(row.values.strength) !== strengthKey(one!.strength) &&
+          !!one!.strength &&
+          !isOtherStrength(other.values.strength, one!) &&
+          isOtherStrength(row.values.strength, one!) &&
           same(nameOf(other), nameOf(row)),
       )
     )

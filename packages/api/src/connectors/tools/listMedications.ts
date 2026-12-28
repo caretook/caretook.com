@@ -1,5 +1,4 @@
 import {
-  ingredientsPerText,
   isError,
   medicationPassService,
   medicationService,
@@ -30,7 +29,7 @@ const input = z.object({
 export const listMedications = defineTool({
   name: "list_medications",
   title: "List medications",
-  description: `The care recipient's medications by name: strength (amountsPer: what its amounts are for, "5 mL", or null), form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 in 24 hours, at least 4 hours apart"; maxPerDay and minHoursBetween, the least hours between doses, are only an as-needed one's, else null), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care recipient's medications by name: strength ("250 mg/5 mL"; amountsPer: what its amounts are for, "5 mL", or null), form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 in 24 hours, at least 4 hours apart"; maxPerDay and minHoursBetween, the least hours between doses, are only an as-needed one's, else null), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -66,7 +65,6 @@ export const listMedications = defineTool({
     const byRecord = await tagsByRecord(ctx);
     if (isError(byRecord)) return byRecord;
 
-    const perText = new Map(page.items.map((m) => [m.id, ingredientsPerText(m.ingredients)]));
     const medications = page.items.map((m) => {
       const schedule = normalizeSchedule(m.schedule);
       return {
@@ -100,7 +98,7 @@ export const listMedications = defineTool({
     });
 
     const line = (m: (typeof medications)[number]) =>
-      `- ${[m.title, perText.get(m.id), m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${idSuffix(m.id)}${namedIdSuffix(m.prescriber, "prescriber")}${namedIdSuffix(m.pharmacy, "pharmacy")}${tagsSuffix(m.tags)}`;
+      `- ${[m.title, m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${idSuffix(m.id)}${namedIdSuffix(m.prescriber, "prescriber")}${namedIdSuffix(m.pharmacy, "pharmacy")}${tagsSuffix(m.tags)}`;
     const text = medications.length
       ? [
           `${medications.length} medication${medications.length === 1 ? "" : "s"}:`,

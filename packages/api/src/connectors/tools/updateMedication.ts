@@ -19,6 +19,7 @@ import {
   normalizeSchedule,
   scheduleText,
   stoppedText,
+  strengthKey,
 } from "@caretook/data";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 import { z } from "zod";
@@ -196,7 +197,7 @@ export const updateMedication = defineTool({
     const strengthKept =
       args.strength !== undefined &&
       hasNamedLines(updated.ingredients) &&
-      args.strength !== medicationStrength(updated, { full: true });
+      strengthKey(args.strength) !== strengthKey(medicationStrength(updated, { full: true }));
     const changed = [
       ...(logged ? [logged] : []),
       ...(others.length ? [`${logged ? "Also changed" : "Changed"}: ${others.join(", ")}`] : []),

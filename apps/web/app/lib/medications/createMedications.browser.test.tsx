@@ -262,6 +262,32 @@ describe("addScannedMedications with updates", () => {
     expect(await stored(db, LISINOPRIL.id)).toMatchObject({ strength: "20 mg", directions: "With food" });
   });
 
+  test("the Undo of a strength brings back what its amounts are for", async () => {
+    const { db } = await device();
+    const ingredients = { per: "5 mL", lines: [{ strength: "10 mg" }] };
+    await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
+      JSON.stringify(ingredients),
+      LISINOPRIL.id,
+    ]);
+    const lisinopril = await update(db);
+    expect((await addScannedMedications(db, GROUP, [], shown, [lisinopril])).ok).toBe(true);
+    expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual({ lines: [{ strength: "20 mg" }] });
+    expect(await undoOf()).toEqual({ ok: true });
+    expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual(ingredients);
+  });
+
+  test("the Undo leaves a strength whose ingredient someone named since", async () => {
+    const { db } = await device();
+    expect((await addScannedMedications(db, GROUP, [], shown, [await update(db)])).ok).toBe(true);
+    const named = { lines: [{ name: "lisinopril", strength: "20 mg" }] };
+    await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
+      JSON.stringify(named),
+      LISINOPRIL.id,
+    ]);
+    expect((await undoOf()).ok).toBe(false);
+    expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual(named);
+  });
+
   test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {
     const { db } = await device();
     const lisinopril = await update(db);
