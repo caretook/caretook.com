@@ -1,6 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { foldSearchText } from "../search/search";
+import { CREDENTIAL } from "./credentials";
 import { directionsWordsOf } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
 import { any, type ScanLanguage, SCAN_LANGUAGES, type ScanWords, wordsFor } from "./words";
@@ -215,13 +216,25 @@ const firstsAgree = (a: string | undefined, b: string | undefined) =>
   !a || !b || a === b || ((a.length === 1 || b.length === 1) && a[0] === b[0]);
 
 const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
-/** A person's words with the surname last ("Example, Jane A" turned round), and the "Jr" or "III" after them. */
+/** A name's words but for the letters and the numbers after it ("PA", "FNP-C", "M D", "NPI 123"), two always left. */
+const unlettered = (words: readonly string[]): string[] => {
+  const after = (count: number) => words.length - count >= 2 && CREDENTIAL.has(words.slice(-count).join(""));
+  const count = after(2)
+    ? 2
+    : after(1) || (words.length > 2 && /\d|^(?:npi|dea)$/.test(words.at(-1)!))
+      ? 1
+      : 0;
+  return count ? unlettered(words.slice(0, -count)) : [...words];
+};
+/** A person's words with the last name last ("Example, Jane A" turned round), and the "Jr" or "III" after them. */
 const personOf = (name: string, rules: Rules) => {
   const words = personWords(name, rules);
-  const own = words.filter((word) => !SUFFIXES.has(word));
-  const before = personWords(name.split(",")[0]!, rules).filter((word) => !SUFFIXES.has(word));
+  const own = (from: readonly string[]) => unlettered(from.filter((word) => !SUFFIXES.has(word)));
+  const [all, before] = [own(words), own(personWords(name.split(",")[0]!, rules))];
   return {
-    words: name.includes(",") && before.length === 1 && own.length > 1 ? [...own.slice(1), own[0]!] : own,
+    // What stands before a comma is the last name alone, or the whole name with its letters after it.
+    words:
+      !name.includes(",") || !before.length ? all : before.length > 1 ? before : [...all.slice(1), ...before],
     suffix: words.find((word) => SUFFIXES.has(word)),
   };
 };
