@@ -21,11 +21,14 @@ export function ScanFoot({
   ways,
   working = false,
   waits = false,
+  says,
   onWay,
 }: {
   ways: readonly ScanWay[];
   working?: boolean;
   waits?: boolean;
+  /** What it is at work on, where that isn't reading. */
+  says?: string;
   onWay: Partial<Record<ScanWay, () => void>>;
 }) {
   const t = useText(scanText);
@@ -34,6 +37,7 @@ export function ScanFoot({
     done: t("done"),
     another: t("another.done"),
     photo: t("photo"),
+    pick: t("pickPhoto"),
     file: t("file"),
     pdf: t("paste.choosePdf"),
     choose: t("paste.choose"),
@@ -75,7 +79,7 @@ export function ScanFoot({
             onClick={onWay[way]}
           >
             {primary && way !== "done" ? (
-              <Working on={working} says={t("jot.reading")}>
+              <Working on={working} says={says ?? t("jot.reading")}>
                 {words[way]}
               </Working>
             ) : (

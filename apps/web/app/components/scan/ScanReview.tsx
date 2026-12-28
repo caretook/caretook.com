@@ -1209,7 +1209,11 @@ export function ScanReview<Key extends string>({
   const [asksLast] = useState(() => openAsks(asNew(opened[0])).map(({ key }) => key));
   /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
-  const toCheck = cards ? cardAsks(rows).length : openAsks(rows[0]).length;
+  // Of cards what Save needs: a number that may be left out isn't counted, a card with no name yet is one.
+  const toCheck = cards
+    ? cardAsks(rows).filter(({ needed }) => needed).length +
+      rows.filter((row) => !cards.gone(row) && cards.state(row) === "ask").length
+    : openAsks(rows[0]).length;
   /** Its values in doubt that nothing here asks about: they are the form's to check. */
   const elsewhere = (rows[0]?.unsure ?? []).filter(
     (key) => !askKeys.includes(key) && rows[0]?.values[key],

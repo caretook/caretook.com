@@ -102,16 +102,16 @@ test("a live camera that gives no still at all (Android): every tap opens the ph
   expect(onPhoto).not.toHaveBeenCalled();
 });
 
-test("where no camera runs (the website) no fault is said, and the same button adds a photo", async () => {
+test("where no camera runs (the website) no fault is said, and the button picks a photo", async () => {
   const onPhoto = vi.fn<(picture: Blob) => void>();
   await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Pick a photo")).toBeEnabled();
   expect(page.getByRole("alert").query()).toBeNull();
   expect(button("Use the camera").query()).toBeNull();
   expect(outline()).toBeNull();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
-  await button("Take a photo").click();
+  await button("Pick a photo").click();
   expect(opened).toHaveBeenCalledTimes(1);
   const file = new File([new Uint8Array([1])], "photo.jpg", { type: "image/jpeg" });
   await page.elementLocator(own).upload(file);

@@ -400,7 +400,7 @@ test("a phone that reads no device: three photos are three cards beside empty fi
   door!.onPhoto(photo(), "cuff", 3_000);
   await expect
     .poll(() => door!.rows.map(({ name }) => name))
-    .toEqual(["Blood pressure", "Photo", "Blood pressure"]);
+    .toEqual(["Blood pressure", "Device photo", "Blood pressure"]);
   // Nobody tried to read them, and none says it wasn't read.
   for (const { under, reading } of door!.rows) {
     expect(under).not.toContain("Not read");

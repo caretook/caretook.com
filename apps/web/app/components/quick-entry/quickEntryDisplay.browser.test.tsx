@@ -312,23 +312,23 @@ test("a fault in telling a device's photo keeps its words, and the next photo is
 
 const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]');
 
-test("a phone that reads no device offers it all the same in the opening screen, with why and the numbers to type (B-3725)", async () => {
+test("where nothing reads a device the opening screen names each and says to type; how to mend it only where it can be (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
-  await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("unsupported");
-  expect(deviceTile()?.textContent).toContain("type the numbers");
-  expect(deviceTile()?.textContent).not.toMatch(/cuff|oximeter/i);
+  await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
+  expect(deviceTile()?.textContent).toMatch(/cuff.*oximeter.*thermometer.*scale/);
+  expect(deviceTile()?.dataset.notOnPhone).toBeUndefined();
   expect(document.querySelectorAll("[data-scan-guide-kind]").length).toBeGreaterThan(1);
   // It only tells: the camera runs on for whatever comes.
   expect(document.querySelector("[data-scan-guide] button")).toBeNull();
   expect(capture.running).toBe(true);
 });
 
-test("with no kind switched on and nothing to mend, the opening screen names no device and gives no reason", async () => {
+test("a phone that could read devices says how in the opening screen", async () => {
+  phone.missing = "notReady";
   await open([]);
-  await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
-  expect(deviceTile()?.dataset.notOnPhone).toBeUndefined();
-  expect(deviceTile()?.querySelectorAll("p")[1]?.textContent).toMatch(/^\p{L}/u);
+  await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("notReady");
+  expect(deviceTile()?.textContent).toContain("type the numbers");
 });
 
 test("a phone that reads no device: three devices' photos are rows with their times, checked first and typed; a label's photo is none", async () => {
@@ -345,7 +345,7 @@ test("a phone that reads no device: three devices' photos are rows with their ti
   await photoOf(...CUFF);
   await expect.poll(names).toEqual(["Blood pressure", "Medication list", "Blood pressure"]);
   await photoOf();
-  await expect.poll(names).toEqual(["Photo", "Blood pressure", "Medication list", "Blood pressure"]);
+  await expect.poll(names).toEqual(["Device photo", "Blood pressure", "Medication list", "Blood pressure"]);
   expect(phone.reads).toHaveLength(0);
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");

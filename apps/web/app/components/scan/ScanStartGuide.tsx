@@ -96,9 +96,11 @@ export function ScanStartGuide({
 }) {
   const t = useText(scanText);
   const phone = useText(common);
-  const why = lacks ? phone(`phone.${lacks.why}`) : "";
-  const typed = `${why && `${t("display.reads")}: ${why}${why.endsWith(".") ? "" : "."} `}${t("kind.guide.typed")}`;
-  const named = DEVICES.filter((one) => devices.includes(one))
+  /** How to have the screens read, where the phone could: one that never will needs no telling here. */
+  const mend = lacks ? phone(`phone.${lacks.why}`) : "";
+  const reads = devices.length > 0;
+  // Where nothing reads a screen every device is typed, so each is named.
+  const named = DEVICES.filter((one) => !reads || devices.includes(one))
     .map((one) => t(`kind.guide.devices.${one}`))
     .join(", ");
   const list = named.charAt(0).toLocaleUpperCase() + named.slice(1);
@@ -126,7 +128,10 @@ export function ScanStartGuide({
           <div className="min-w-0">
             <p className="text-lg leading-6 font-bold">{t(`kind.guide.${kind}.name`)}</p>
             <p className="leading-snug">
-              {kind === "device" && !list ? typed : t(`kind.guide.${kind}.how`, { list })}
+              {kind === "device" && !reads
+                ? t("kind.guide.typed", { list })
+                : t(`kind.guide.${kind}.how`, { list })}
+              {kind === "device" && mend && ` ${t("display.reads")}: ${mend}${mend.endsWith(".") ? "" : "."}`}
             </p>
           </div>
         </li>
