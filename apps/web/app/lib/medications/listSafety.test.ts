@@ -936,7 +936,62 @@ describe("which reader a text is for", () => {
     const text = ["Metformin 500 mg tablet", "Metformin 500 mg tablet", "Throw away both bottles"];
     const rows = rowsOf(...text);
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
-    expect(weighList(rows)).toBeGreaterThanOrEqual(2);
+    expect(weighList(rows, reads.genericOf)).toBeGreaterThanOrEqual(2);
+  });
+
+  // One medicine printed twice, where a label would lose a dose or a warning: every rule tried for a bottle that
+  // prints its medicine twice (B-4501) took one of these for a label.
+  const TWICE = "Metformin 500 mg tablet | Metformin 500 mg tablet";
+  it.each([
+    `${TWICE} | Lisinopril 10 mg tablet`,
+    `${TWICE} | Zentrafol 20 mg tablet`,
+    "Lisinopril 10 mg tablet - stopped | Lisinopril 20 mg tablet daily",
+    `Medication list | ${TWICE}`,
+    `Medications to avoid | ${TWICE}`,
+    `Allergies | ${TWICE}`,
+    `Rx 1234567 | Qty: 60 | Refills: 2 | ${TWICE} | Throw away both bottles`,
+    "Metoprolol succinate ER 25 mg tablet | Take 1 tablet daily | Metoprolol tartrate 25 mg tablet | Take 1 tablet twice daily",
+    "Oxycodone 10 mg tablet | Oxycodone ER 10 mg tablet",
+    "Metformin 500 mg tablet | Take 1 tablet twice daily | Metformin 500 mg tablet | extended-release",
+    "Divalproex delayed release 500 mg tablet | Divalproex extended release 500 mg tablet",
+    "OxyContin 10 mg tablet | Take 1 tablet every 12 hours | Oxycodone 10 mg tablet",
+    "Lantus 100 units/mL | Basaglar 100 units/mL",
+    "Hydroxyzine 25 mg tablet | Hydroxyzine 25 mg capsule",
+    "Lisinopril 10 mg every morning | Lisinopril 20 mg at bedtime",
+    "Lisinopril 10 mg - 1 tablet at 8 am | Lisinopril 10 mg - 1 tablet at 10 am",
+    "Lisinopril 10 mg - 1 tablet daily | Lisinopril 10 mg - 2 tablets daily",
+    "Warfarin 5 mg | Take 1 tablet Mon Wed Fri | Warfarin 5 mg | Take 1/2 tablet Tue Thu",
+    "Prednisone 10 mg - 2 tablets daily for 3 days | Prednisone 10 mg - 1 tablet daily for 3 days",
+    "Metformin 500 mg - 1 tablet daily | Metformin 500 mg - 1 tablet twice daily",
+    "Metformin 500 mg - 1 tablet daily | Metformin 500 mg - 1 tablet daily as needed",
+    "Metformin 500 mg - 1 tablet daily | Metformin 500 mg - 1 tablet daily for 3 days",
+    "Metformin 500 mg - 1 tablet every morning | Metformin 500 mg - 1 tablet every morning and 1 tablet at bedtime",
+    "Metformin 500 mg - 1 tableta cada noche | Metformin 500 mg - 1 tableta cada noche si es necesario",
+    "AM | Lisinopril 10 mg tablet | PM | Lisinopril 10 mg tablet",
+    "AM meds | Lisinopril 10 mg tablet | PM meds | Lisinopril 10 mg tablet",
+    "Monday | Lisinopril 10 mg tablet | Friday | Lisinopril 10 mg tablet",
+  ])("is a list where the page says one medicine twice: %s", (page) => {
+    expect(weighList(rowsOf(...page.split(" | ")), reads.genericOf)).toBeGreaterThanOrEqual(2);
+  });
+
+  // B-4502: only one of the two rows is proven, and as a label the other's dose was dropped without a word.
+  const INHALER = ["Albuterol inhaler 90 mcg", "Inhale 2 puffs every 4 hours as needed"];
+  const NEBULIZER = ["Albuterol nebulizer solution 2.5 mg/3 mL", "Use 1 vial every 6 hours"];
+  it.each([
+    [...INHALER, ...NEBULIZER],
+    [...NEBULIZER, ...INHALER],
+    ["Ventolin inhaler 90 mcg", INHALER[1]!, ...NEBULIZER],
+    ["Albuterol inhaler 90 mcg", "Albuterol nebulizer solution"],
+    ["Lisinopril 10 mg tablet", "Lisinopril solution"],
+    ["Lisinopril 10 mg tablet daily", "Lisinopril - stopped"],
+    ["Metformin 500 mg tablet", "Metformin ER tablet"],
+    ["Metformin 500 mg tablet", "Metformin extended-release tablet"],
+    ["Metoprolol tartrate 25 mg tablet", "Metoprolol succinate tablet"],
+  ])("is a list where another row of the one medicine says something else (%s, %s)", (...page) => {
+    for (const by of [target, asking]) {
+      const rows = by.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+      expect(weighList(rows, reads.genericOf)).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it.each([
@@ -944,8 +999,12 @@ describe("which reader a text is for", () => {
     // A label says its medicine's name again in its directions or a warning.
     ["Warfarin 5 mg tablet", "Take 1 tablet of warfarin daily"],
     ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "LISINOPRIL MAY CAUSE DIZZINESS"],
+    ["Metformin ER 500 mg tablet", "Take 1 tablet twice daily", "Metformin"],
+    ["Albuterol HFA 90 mcg inhaler", "Inhale 2 puffs every 4 hours as needed", "Albuterol"],
+    ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Metformin tablet"],
+    ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Round white tablet"],
   ])("is no list for one medicine's label (%s)", (...label) => {
-    expect(weighList(rowsOf(...label))).toBe(0);
+    expect(weighList(rowsOf(...label), reads.genericOf)).toBe(0);
   });
 });
 

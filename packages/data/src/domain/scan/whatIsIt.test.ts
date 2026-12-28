@@ -29,9 +29,9 @@ const READERS: readonly ScanReader[] = [
   {
     kind: "medicationLabel",
     target: label,
-    weigh: (text) => weighLabel(label.read(text), weighList(list.readRows(text)), text),
+    weigh: (text) => weighLabel(label.read(text), weighList(list.readRows(text), lists.genericOf), text),
   },
-  { kind: "medicationList", target: list, weigh: (text) => weighList(list.readRows(text)) },
+  { kind: "medicationList", target: list, weigh: (text) => weighList(list.readRows(text), lists.genericOf) },
   { kind: "contacts", target: contacts, weigh: (text) => weighContacts(contacts.readRows(text)) },
   { kind: "labResults", target: labTarget, weigh: (text) => weighLabs(labTarget.readRows(text)) },
 ];
