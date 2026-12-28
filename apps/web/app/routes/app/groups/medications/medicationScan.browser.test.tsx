@@ -1437,7 +1437,9 @@ describe("a whole list", () => {
     expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^2 /);
     expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("3");
     await userEvent.click(await sayAll());
-    await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(2);
+    // Said once for both, beside its Undo: no row says it again.
+    await expect.poll(async () => (await sayAll()).dataset.scanSayAll).toBe("off");
+    expect(document.querySelector("[data-scan-said-right]")).toBeNull();
     expect(lineOf("Warfarin")?.querySelector("[data-scan-ask]")).not.toBeNull();
     expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("1");
 
@@ -1463,9 +1465,11 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     await userEvent.click(await sayAll());
-    await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(2);
+    // Said once for both, beside its Undo: no row says it again.
+    await expect.poll(async () => (await sayAll()).dataset.scanSayAll).toBe("off");
+    expect(document.querySelector("[data-scan-said-right]")).toBeNull();
     await userEvent.click(await sayAll());
-    await expect.poll(() => document.querySelectorAll("[data-scan-said-right]").length).toBe(0);
+    await expect.poll(async () => (await sayAll()).dataset.scanSayAll).toBe("on");
     // Their piece, and one quiet way to change them: no question each.
     expect(document.querySelectorAll("[data-scan-shared-piece]")).toHaveLength(2);
     expect(document.querySelector("[data-scan-ask]")).toBeNull();

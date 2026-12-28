@@ -287,19 +287,25 @@ describe("a paper's check", () => {
       "Attending: Mira Lark, MD",
     ]);
   const VISIT = fx.event({ title: "Heart check", occurredAt: "2026-12-21T16:00:00.000Z" });
+  /** Its contact makes it a visit: an event says of itself nothing that would. */
+  const SEEN = [VISIT, fx.link(VISIT.id, LARK.id)];
+  const WALK = fx.event({ title: "Walking group", occurredAt: "2026-12-21T16:30:00.000Z" });
   const line = (kind: string) => document.querySelector<HTMLElement>(`[data-paper-link="${kind}"]`);
   const chip = (kind: string) => found(() => line(kind)?.querySelector<HTMLButtonElement>("[aria-pressed]"));
   const linked = async (device: Device) => ({
-    about: (await device.query<{ id: string }>("SELECT provider_id AS id FROM timeline_entry_provider")).map(
-      ({ id }) => id,
-    ),
+    about: (
+      await device.query<{ id: string }>(
+        "SELECT provider_id AS id FROM timeline_entry_provider WHERE entry_id <> ?",
+        [VISIT.id],
+      )
+    ).map(({ id }) => id),
     visit: (await device.query<{ id: string }>("SELECT event_id AS id FROM timeline_entry_event")).map(
       ({ id }) => id,
     ),
   });
 
   test("whom it is about and its visit are suggested, and linked only by their tap", async () => {
-    const device = await open("owner", [], undefined, [LARK], [VISIT]);
+    const device = await open("owner", [], undefined, [LARK], SEEN);
     await pick("pdf", [visitPaper()]);
     expect((await chip("about")).textContent).toContain("Mira Lark, MD");
     expect((await chip("visit")).textContent).toContain("Heart check");
@@ -312,8 +318,20 @@ describe("a paper's check", () => {
     await expect.poll(() => linked(device)).toEqual({ about: [LARK.id], visit: [VISIT.id] });
   });
 
+  test("an event with no contact is never suggested: the visit's line asks for one, picked by hand", async () => {
+    const device = await open("owner", [], undefined, [LARK], [WALK]);
+    await pick("pdf", [visitPaper()]);
+    const add = await found(() => line("visit")?.querySelector<HTMLElement>("[data-paper-link-change]"));
+    expect(line("visit")?.querySelector("[aria-pressed]")).toBeNull();
+    await userEvent.click(add);
+    await userEvent.click(page.getByRole("option", { name: /Walking group/ }));
+    await expect.poll(async () => (await chip("visit")).ariaPressed).toBe("true");
+    await save();
+    await expect.poll(async () => (await linked(device)).visit).toEqual([WALK.id]);
+  });
+
   test("left alone, neither is linked", async () => {
-    const device = await open("owner", [], undefined, [LARK], [VISIT]);
+    const device = await open("owner", [], undefined, [LARK], SEEN);
     await pick("pdf", [visitPaper()]);
     await chip("visit");
     await save();

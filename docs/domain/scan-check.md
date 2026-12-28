@@ -44,7 +44,7 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 **A medicine's tick stands for its name and strength, never its directions** (`ReviewRules.apart`). In doubt or not they hold no tick, and each row asks "Are the directions right?" (`rowQuestions.apart`).
 
 - **Said right** (`ReviewRow.said`: the Yes, or typed by the person) they are saved, with the schedule read from them. Not said, a new medicine gets neither (`listedAsSaid`; the foot says how many) and one the group has keeps its own (`updateAsSaid`).
-- **One tap under the rows** says it for those with no mark, from two of them; its Undo takes it back. Those rows ask nothing: they show their piece and "Fix it". Asked alone: directions the reader marked, a row or page in doubt, and words that say how often in two ways (`saysTwoOftens`, `checkListed`).
+- **One tap under the rows** says it for those with no mark, from two of them; its Undo takes it back, and beside that Undo it is said once for all of them (`allRight`), on no row. Those rows ask nothing: they show their piece and "Fix it". Asked alone: directions the reader marked, a row or page in doubt, and words that say how often in two ways (`saysTwoOftens`, `checkListed`).
 - **An update** is worked out from the page as read, so saying its directions right keeps its tick. One that changes nothing else is ticked by saying them right, on its row or by the one tap; its own tick says so too, but where they are marked.
 - A name on no drug list never ticks by itself; the nearest listed ones are offered before the word as printed, each marked "Similar name".
 
