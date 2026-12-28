@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../test/device";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
-import { recordTag, tag } from "../../../test/fixtures";
+import { fx, recordTag, tag } from "../../../test/fixtures";
 import { waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { List } from "~/components/ui";
@@ -136,8 +136,9 @@ describe("the one medication card", () => {
       fixtures: [...fixtures(), brand, notes],
       search: true,
     });
-    await waitUntil(() => !!card("", brand.id), "the result");
-    expect(card("", brand.id)!.querySelector("[data-snippet]")?.textContent).toContain("on the box");
+    await expect
+      .poll(() => card("", brand.id)?.querySelector("[data-snippet]")?.textContent)
+      .toContain("on the box");
   });
 
   test("a stopped medication in search is muted and marked", async () => {
