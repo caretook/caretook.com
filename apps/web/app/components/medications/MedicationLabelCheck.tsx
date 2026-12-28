@@ -99,13 +99,16 @@ export function MedicationLabelCheck({
   const found = useMemo(() => [labelRow(scanned, providers)], [scanned, providers]);
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">) =>
     checkedMedication(scanned, row);
-  const refillOf = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked" | "matched">) =>
-    refillUpdate(
-      checked(row),
-      current,
-      providers,
-      !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
-    );
+  /** The refill the label is, while the person hasn't said to add it as a new one. */
+  const refillOf = (row: ReviewRow<CheckField>) =>
+    row.as === "new"
+      ? null
+      : refillUpdate(
+          checked(row),
+          current,
+          providers,
+          !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
+        );
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {

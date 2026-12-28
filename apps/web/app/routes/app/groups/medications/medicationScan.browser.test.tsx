@@ -540,6 +540,56 @@ describe("Scan label", () => {
     await expect.poll(fill).toEqual(was);
   });
 
+  describe("Add as a new one beside a refill's match", () => {
+    /** Who the newest Lisinopril is linked to, by name. */
+    const links = async (
+      device: Awaited<ReturnType<typeof open>>,
+      before: readonly Record<string, unknown>[],
+    ) => {
+      const [row] = await added(device, before);
+      const [names] = await device.query<{ doctor: string | null; shop: string | null }>(
+        "SELECT (SELECT name FROM provider WHERE id = ?) AS doctor, (SELECT name FROM provider WHERE id = ?) AS shop",
+        [row?.prescriber_id ?? "", row?.pharmacy_id ?? ""],
+      );
+      return row && [names?.doctor, names?.shop];
+    };
+    const labelOf = async (doctor: string) => {
+      await userEvent.click(scanButton());
+      await expect.poll(() => capture.running).toBe(true);
+      await turnLabel(9, withLines("A", doctor));
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      return userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-add-new]")));
+    };
+
+    test("asks who prescribed it and which pharmacy first, and saves what is answered", async () => {
+      const device = await open();
+      const before = await saved(device, "Lisinopril");
+      await labelOf("DR. NOA PLACEHOLDER");
+      const ask = await found(() => document.querySelector('[data-scan-ask="prescriber"]'));
+      expect(ask.contains(document.activeElement)).toBe(true);
+      expect(document.querySelector("[data-scan-update]")).toBeNull();
+      expect(await added(device, before)).toEqual([]);
+      await userEvent.click(
+        await found(() =>
+          document.querySelector<HTMLElement>('[data-scan-ask="prescriber"] [data-scan-answer=""]'),
+        ),
+      );
+      await userEvent.click(inCheck("Add medication"));
+      await expect.poll(() => links(device, before)).toEqual(["Dr. Noa Placeholder", null]);
+      await userEvent.click(page.getByRole("button", { name: "Undo" }));
+      await expect.poll(() => added(device, before)).toEqual([]);
+    });
+
+    test("with both in Contacts, one tap saves it and links both", async () => {
+      const MAPLE = "Maple Example Pharmacy";
+      const device = await open({ fixtures: [world(), fx.provider({ name: MAPLE, type: "pharmacy" })] });
+      const before = await saved(device, "Lisinopril");
+      await labelOf("DR. MIRA LARK");
+      await expect.poll(() => links(device, before)).toEqual(["Dr. Mira Lark", MAPLE]);
+      expect(document.querySelector("[data-scan-more]")).toBeNull();
+    });
+  });
+
   test("a refill's Update is refused when the medication's fill changed since the check showed it", async () => {
     const device = await open();
     await check();
@@ -635,6 +685,9 @@ describe("Scan label", () => {
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("refillsLeft")?.textContent).toBe("Refills left0");
     await userEvent.click(inCheck("Add as a new one"));
+    // Its pharmacy is asked first, and left open it holds nothing.
+    await found(() => document.querySelector('[data-scan-ask="pharmacy"]'));
+    await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
     expect((await added(device, before))[0]).toMatchObject({ refills_left: 0 });
   });

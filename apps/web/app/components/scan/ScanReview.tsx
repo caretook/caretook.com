@@ -137,6 +137,8 @@ export type ReviewOne<Key extends string> = {
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
    * (`changes`, each a field of the row: its "?" goes with it), the primary is `label` and writes them (`save`),
    * and `addNew` stays as a plain button at the end of the fields. With no change the primary is `addNew`.
+   * `addNew` saves at once where adding asks nothing; else the row is one to add (`ReviewRow.as`), for which this
+   * is null, and its questions are answered first.
    */
   update?: (row: ReviewRow<Key>) => ReviewUpdate<Key> | null;
 };
@@ -1173,11 +1175,12 @@ export function ScanReview<Key extends string>({
     row ? (one?.questions?.(row) ?? []).filter(({ key }) => row.asked?.includes(key)) : [];
   const openAsks = (row: ReviewRow<Key> | undefined) =>
     asksOf(row).filter(({ key }) => row?.unsure.includes(key));
+  const asNew = (row: ReviewRow<Key> | undefined) => row && { ...row, as: "new" as const };
   const neededAsk = (row: ReviewRow<Key> | undefined) => openAsks(row).find(({ needed }) => needed)?.key;
   const questions = asksOf(rows[0]);
   const askKeys = questions.map(({ key }) => key);
   /** The questions open as the check opened: under its lines, where they stay once answered. */
-  const [asksLast] = useState(() => openAsks(opened[0]).map(({ key }) => key));
+  const [asksLast] = useState(() => openAsks(asNew(opened[0])).map(({ key }) => key));
   /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
   const toCheck = cards ? cardAsks(rows).length : openAsks(rows[0]).length;
@@ -1593,6 +1596,19 @@ export function ScanReview<Key extends string>({
     if (othersIn.current && refusedRow !== undefined && others.some(({ id }) => id === refusedRow))
       othersIn.current.open = true;
     setRefused({ message: saved.failed, row: refusedRow });
+  };
+
+  /** "Add as a new one": what only a new one is asked is asked first, and the check is then a plain add's. */
+  const addNew = () => {
+    flushSync(close);
+    const now = asNew(latest.current[0]);
+    const [first] = openAsks(now);
+    if (!now || !first || out.current) return void submit();
+    flushSync(() => setRows([now]));
+    asksRoot.current
+      ?.querySelector<HTMLElement>(`[data-scan-ask="${first.key}"]`)
+      ?.querySelector<HTMLElement>(ANSWERS)
+      ?.focus();
   };
 
   /** Update: the record the group has takes what this one says anew; nothing is added. */
@@ -2500,11 +2516,7 @@ export function ScanReview<Key extends string>({
           {(one?.more || update) && (
             <p className="flex flex-wrap gap-2 pb-2">
               {update && (
-                <Button
-                  disabled={saving || !chosen.length}
-                  data-scan-add-new=""
-                  onClick={() => void submit()}
-                >
+                <Button disabled={saving || !chosen.length} data-scan-add-new="" onClick={addNew}>
                   {update.addNew}
                 </Button>
               )}
