@@ -377,7 +377,7 @@ const [FIRST, SECOND] = ["Collected: 12/01/2026", "Collected: 06/15/2026"];
 // A birth's date with a day over 12 leaves the page's own order of day and month unknown.
 const FOREIGN = "DOB: 25/12/1950";
 test.each([
-  ["alone under a second date", [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD], "2026-06-15"],
+  ["alone under a second date", [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD], null],
   [
     "under a second date with a row beside it",
     [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD, BESIDE],
@@ -390,7 +390,7 @@ test.each([
   ],
   ["with another date over it", [FIRST, HEAD, ONE, "Reported: 12/02/2026", UNREAD], null],
 ])(
-  "an unread line %s is saved on the day printed over it, or on the one the row itself asks",
+  "an unread line %s is saved on the day of the row beside it, or on the one it asks itself",
   async (_, lines, day) => {
     for (const stored of [false, true]) {
       const read = readLabReport({ lines: lines.map((text) => ({ text })), barcodes: [] });
@@ -448,6 +448,13 @@ test("an unread line on a page with no date goes where the page's rows go: the d
       .toMatchObject({ added: 2, others: [], ...(!stored && { day: "2026-06-15" }) });
     await cleanup();
   }
+});
+
+test("an unread line of another day than the entry's is offered, though the entry holds its test", async () => {
+  const lines = [FIRST, HEAD, ONE, SECOND, HEAD, UNREAD].map((text) => ({ text }));
+  await openLabs(readLabReport({ lines, barcodes: [] }), ["Potassium"]);
+  expect(document.querySelector("[data-scan-part=others]")?.textContent).toContain("Potassium");
+  expect(document.querySelector("[data-scan-here]")).toBeNull();
 });
 
 test("another day said brings back a row the group had under the day in doubt, under its question; the day as read folds it again", async () => {

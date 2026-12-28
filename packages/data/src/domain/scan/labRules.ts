@@ -5066,22 +5066,22 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   for (const { at, last: end } of found) for (let k = at; k <= end; k++) understood.add(k);
   tables.forEach((one, k) => one && understood.add(k));
   /**
-   * The day of a line nobody could read: by the date it stands under, as a row's is (`dayAt`), in doubt where
-   * that is. Where its page names no such date (one in a table's columns, one asked about, none at all), what
-   * its rows say of theirs, if they say one thing. Else it is asked of the line itself (`dayApart`): no other
-   * row's answer is its own, and it is never saved on another's day.
+   * The day of a line nobody could read: what the row read right over it says of its own, else the one right
+   * under it, on its page and with no date printed between them, whatever that date is of. So it is never on a
+   * day no read row has, and one answer goes for both. Else it is asked of the line itself (`dayApart`).
    */
   const missedDay = (at: number): Pick<ScanRow<LabKey>["reading"], "values" | "unsure"> => {
-    const beside = kept.filter((row) => pageOf(row.at) === pageOf(at) && row.doubt !== "past");
-    const named = dates.filter((date) => date.rank === 0 && pageOf(date.row) === pageOf(at));
-    const { day, mixed } = dayAt(at);
-    // A date that reads two ways is a day only where a row beside it is asked about it.
-    const known =
-      !mixed ||
-      named.some((date) => date.day === day) ||
-      beside.some(({ reading }) => reading.values.day === day);
-    if (day && known) return { values: { day }, unsure: mixed ? ["day"] : [] };
-    const says = beside.map(({ reading: { values, unsure } }) => ({
+    const beside = (step: 1 | -1) => {
+      for (let k = at; rows[k] && pageOf(k) === pageOf(at) && !otherDays(k).length; k += step) {
+        const here = kept.filter((row) => row.at <= k && k <= row.last && row.doubt !== "past");
+        if (here.length) return here;
+      }
+      return [];
+    };
+    const over = beside(-1);
+    const says = (over.length ? over : beside(1)).map(({ at: from, last, reading: { values, unsure } }) => ({
+      // A row with a date in its own lines has it for itself alone.
+      own: !!values.dayApart || rows.slice(from, last + 1).some((_, k) => otherDays(from + k).length > 0),
       values: {
         ...(values.day && { day: values.day }),
         ...(values.dayAsked && { dayAsked: values.dayAsked }),
@@ -5090,8 +5090,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       unsure: unsure.filter((key) => key === "day"),
     }));
     const [first] = says;
-    const same = new Set(says.map((one) => JSON.stringify(one))).size === 1;
-    if (first && same && !(day ?? (first.values.day && named.length))) return first;
+    // A line of several dates' columns gave a row a date.
+    if (first && !first.own && new Set(says.map((one) => JSON.stringify(one))).size === 1)
+      return { values: first.values, unsure: first.unsure };
     return { values: { dayApart: `${rows[at]!.text.trim()}\n${pageOf(at)}` }, unsure: ["day"] };
   };
   return [...kept, ...missedLabRows(rows, kept, understood, missedDay)]

@@ -109,16 +109,17 @@ export function LabReportReview({
   // is as the page was read: a look (Done) clears a row's doubt, never what the page is. Or one still waits for
   // its date's answer; an answered date is a date like any other. A line only offered says nothing of the page:
   // its day counts once it is ticked.
-  const daysOf = (rows: readonly Row[]) => {
-    // A row's place is the one it has in `found`.
-    const said = rows.filter((row, at) => found[at]?.doubt !== "missed" || (row.ticked && row.values.day));
-    return {
-      days: said.flatMap(({ values }) => (values.day ? [values.day] : [])),
-      undated: undated > 0 || said.some(({ values, unsure }) => !values.day && unsure.includes("day")),
-    };
-  };
+  // A row's place is the one it has in `found`.
+  const counted = <R extends Row>(rows: readonly R[]) =>
+    rows.filter((row, at) => found[at]?.doubt !== "missed" || (row.ticked && row.values.day));
+  const daysOf = (rows: readonly Row[]) => ({
+    days: counted(rows).flatMap(({ values }) => (values.day ? [values.day] : [])),
+    undated: undated > 0 || counted(rows).some(({ values, unsure }) => !values.day && unsure.includes("day")),
+  });
   // The open entry's own values say nothing of a row that will be another entry's.
+  // Nor of one whose own day isn't known: it is asked first.
   const isHere = (values: Row["values"], rows: readonly Row[]) =>
+    !(values.dayApart && !values.day) &&
     isLabHere(values, results, onDays, isLabApart(values, daysOf(rows), into?.day));
 
   const rules: ReviewRules<LabKey> = {
@@ -186,7 +187,8 @@ export function LabReportReview({
   const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
-  const answered = (rows: readonly { values: Partial<Record<LabKey, string>> }[]) => {
+  const answered = (all: readonly Row[]) => {
+    const rows = counted(all);
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
     // So once the page's one day is picked for the rows that had none.

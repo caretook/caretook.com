@@ -4399,12 +4399,15 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
       ["Potassium", "2026-06-15", true],
       ["Chloride", "2026-06-15", true],
     ]);
-    // Alone under the second it has that day all the same.
-    expect(days(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD).at(-1)).toEqual([
-      "Potassium",
-      "2026-06-15",
-      true,
-    ]);
+    // With no row beside it that has its day, it has none, and is asked by itself.
+    const asked = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] })
+        .filter(({ doubt }) => doubt === "missed")
+        .map(({ reading: { values } }) => [values.day, !!values.dayApart]);
+    expect(asked(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD)).toEqual([[undefined, true]]);
+    const dated = (day: string) => `Test\t${day}\tUnits\tReference Range`;
+    expect(asked(dated("12/01/2026"), SODIUM, UNREAD)).toEqual([["2026-12-01", false]]);
+    expect(asked(dated("12/01/2026"), SODIUM, dated("06/15/2026"), UNREAD)).toEqual([[undefined, true]]);
     // A PDF gives no cell where nothing is printed.
     const page = (n: number, ...lines: string[]) =>
       sheet(n, ...lines.map((line) => line.replace(/\t/g, "|"))).filter(({ text }) => text);
@@ -4412,7 +4415,7 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
       readAsIs({ lines: level([...page(0, ...FIRST), ...page(1, ...lines)]), barcodes: [] })
         .filter(({ doubt }) => doubt === "missed")
         .map(({ reading }) => [reading.values.day, reading.unsure, !!reading.values.dayApart]);
-    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([["2026-06-15", [], false]]);
+    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([[undefined, ["day"], true]]);
     expect(second(HEAD, UNREAD)).toEqual([[undefined, ["day"], true]]);
   });
 
