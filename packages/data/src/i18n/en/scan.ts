@@ -83,7 +83,7 @@ export const scan = defineNamespace("scan", {
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
     point: "Point the camera at one of these",
     guide: {
-      // A device on a phone that reads none, after the line that says why, where there is one (`common.phone`).
+      // A device where nothing reads its screen; a line on how to mend that follows, where it can be (`common.phone`).
       typed: "Take a photo and type the numbers from it.",
       // Only a device with its own words on it is known by the moving camera, so the photo is asked for here too.
       device: {
@@ -129,6 +129,7 @@ export const scan = defineNamespace("scan", {
   noWords: "No words found in that file.",
   noWordsPhoto: "No words found in that photo. Try a sharper one.",
   unreadable: "Couldn't read that file. Try another.",
+  unreadablePhoto: "Couldn't read that photo. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
   restricted: "This phone doesn't allow the camera. You can use a photo or PDF.",
   failed: "The camera stopped. Start over, or use a photo or PDF.",
@@ -582,15 +583,21 @@ export const scan = defineNamespace("scan", {
     title: "Scan a reading",
     // What the line on why this phone can't is about: the photo is taken all the same.
     reads: "Reading the screen",
-    // Where no camera runs (the website).
+    // Where nothing reads the screen, before a photo is there.
     add: "Add a photo of the device's screen. You type the numbers from it.",
     // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
     // lcd seemed to work well").
     far: "Fill the box with the device's screen",
     got: "Got it",
+    taking: "Taking…",
     notRead: "Not read",
     better: "Straight on reads better.",
-    which: "Which reading?",
+    which: "What is this a reading of?",
+    // Over the check's photos, where nothing reads the screen.
+    typed: {
+      unsupported: "This phone can't read the screen. Type the numbers from the photo.",
+      website: "The website can't read the screen. Type the numbers from the photo.",
+    },
     noPhoto: "Couldn't take the photo. Try again.",
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
     denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
@@ -600,11 +607,17 @@ export const scan = defineNamespace("scan", {
     stoppedKept: "The camera stopped.",
     // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
     check: "Done",
-    open: "Check the photos taken",
-    // Under a small picture in the strip, and the strip's one line.
-    mark: "Reading",
     // A device's photo as a row among the other scans: its name while there is none, and its line.
-    row: { reading: "Reading…", photo: "Photo", pulse: "pulse {{value}}", taken: "Photo · {{time}}" },
+    row: {
+      reading: "Reading…",
+      photo: "Device photo",
+      pulse: "pulse {{value}}",
+      taken: "Photo · {{time}}",
+      // Nobody tried to read it.
+      toType: "{{time}} · Type the numbers from it.",
+      // No device told: the photo waits all the same.
+      unknown: "{{time}} · Nothing read. Type the numbers from it.",
+    },
     oneReading: "1 taken · reading it",
     oneRead: "1 taken · read",
     manyReading: "{{count}} taken · reading {{reading}}",
@@ -628,8 +641,8 @@ export const scan = defineNamespace("scan", {
     saved_other: "{{count}} readings saved",
     // Asked of a number not read surely, under the photo.
     ask: {
-      systolic: "What is the top number?",
-      diastolic: "What is the bottom number?",
+      systolic: "What is the systolic (top) number?",
+      diastolic: "What is the diastolic (bottom) number?",
       heartRate: "What is the heart rate?",
       spo2: "What is the oxygen level?",
       temperature: "What is the temperature?",

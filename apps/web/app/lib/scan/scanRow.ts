@@ -7,6 +7,8 @@ export type ScanWay =
   /** "Done, scan another". */
   | "another"
   | "photo"
+  /** "Pick a photo", where no camera of ours is there to take one (a browser). */
+  | "pick"
   /** "Photo or PDF". */
   | "file"
   /** "Choose a PDF". */

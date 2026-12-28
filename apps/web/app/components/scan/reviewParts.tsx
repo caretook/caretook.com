@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import type { ReviewField } from "./ScanReview";
 
 import { scan as scanText } from "@caretook/data/i18n";
+import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 // What the review's rows and one record's check are built from (`ScanReview`).
@@ -57,5 +58,23 @@ export function ChangeTap({
     >
       {t("kind.change")}
     </button>
+  );
+}
+
+/**
+ * A scanner's way to empty what it holds, quiet: on the line that counts it, no taller for it (a short phone's ten
+ * fields need the room), or `beside` another button.
+ */
+export function StartOver({ beside = false, onPress }: { beside?: boolean; onPress: () => void }) {
+  const t = useText(scanText);
+  return (
+    <Button
+      variant="ghost"
+      className={beside ? "bg-base-100" : "text-primary -my-2.5 ml-auto min-h-10"}
+      data-scan-start-over=""
+      onClick={onPress}
+    >
+      {t("startOver")}
+    </Button>
   );
 }

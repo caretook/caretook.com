@@ -812,7 +812,7 @@ function Lines({
     icon: deviceLead(row),
     name: row.name,
     under: row.under,
-    says: t("kind.example.device"),
+    says: t("another.kept.photo"),
     doubt: row.doubt,
     onOpen: () => door.onCheck(),
     remove: { label: t("jot.remove", { name: row.name }), onPress: row.onRemove },
@@ -852,7 +852,11 @@ function Lines({
           loading={loading}
           device={{ ...door, kinds: reads }}
           guide={guide}
-          guideLacks={displayMissing ? { why: displayMissing } : undefined}
+          guideLacks={
+            displayMissing && displayMissing !== "unsupported" && displayMissing !== "website"
+              ? { why: displayMissing }
+              : undefined
+          }
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
             kept: listed.flatMap(({ line, device }) =>

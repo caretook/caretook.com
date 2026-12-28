@@ -12,10 +12,10 @@ import { common, labelWords, scan as scanText, timelineForms } from "@caretook/d
 import { vital, vitalField } from "@caretook/data/labels/vitals";
 import { BP_ORDER_MESSAGE, fieldRange, fieldUnitLabel } from "@caretook/data/schema";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { optionsOf } from "~/components/scan/reviewParts";
+import { optionsOf, StartOver } from "~/components/scan/reviewParts";
 import { ScanReview } from "~/components/scan/ScanReview";
-import { DoubtMark } from "~/components/scan/ScannedMark";
-import { NotOnThisPhone, toast } from "~/components/ui";
+import { PhotoLead, ScanRow, ScanRowGone } from "~/components/scan/ScanRow";
+import { toast } from "~/components/ui";
 import { RECENT_UNDO_TOAST_MS } from "~/lib/app-shell/recentActions";
 import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
@@ -48,6 +48,7 @@ import {
 import { DEVICE_KINDS, useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { standingValues } from "~/lib/scan/reviewRows";
 import { DisplayCamera } from "./DisplayCamera";
+import { DisplayWhy } from "./DisplayWhy";
 
 /** One photo's checked reading: what it saves, and when the photo was taken. */
 export type ScannedReading = { readings: VitalReading[]; at: number };
@@ -121,7 +122,7 @@ const Opener = ({
 
 /**
  * The scan of health devices' screens, whole: the camera that stays open (a tap a device, each "got" at once and
- * read behind it), a strip of what was taken, and the shared check (`ScanReview`, as cards): a photo a card, each
+ * read behind it), a row for each photo taken, and the shared check (`ScanReview`, as cards): a photo a card, each
  * number beside its photo, a "?" where one wasn't read, one Save. Every photo is its own reading at its own
  * time; nothing is saved before Save, and no photo outlives it: they live in memory until Save, or until the
  * toast that follows Cancel has gone (its Undo opens the check again).
@@ -219,7 +220,6 @@ export function DisplayScan({
   const drawn = () => (made.current ??= new Map(held?.urls));
   /** The photos Cancel left, until its toast goes: `undone` once its Undo brought them back. */
   const dropped = useRef<{ undone: boolean } | null>(null);
-  const strip = useRef<HTMLSpanElement>(null);
 
   const clear = () => {
     queue.clear();
@@ -266,11 +266,6 @@ export function DisplayScan({
       });
     };
   }, [queue]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The newest photo is at the strip's right, in view.
-  useEffect(() => {
-    if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
-  }, [live.length]);
 
   // What stands round the place hears how many wait (Jot's sheet holds its list while any does).
   // A row the x took away counts while its Undo stands in its place, and so does a card taken out in the check
@@ -473,7 +468,7 @@ export function DisplayScan({
   const untried = (one: QueuedDisplay) =>
     one.state === "missed" && (one.why === "typed" || (one.why === "kind" && !reads.length));
   const count =
-    !reading && live.some(untried)
+    !reading && live.some((one) => one.state === "missed")
       ? t("display.taken", { count: live.length })
       : live.length === 1
         ? t(reading ? "display.oneReading" : "display.oneRead")
@@ -498,7 +493,9 @@ export function DisplayScan({
       setTimeout(() => setStruck((now) => now.filter((one) => one !== id)), RECENT_UNDO_TOAST_MS),
     );
   };
-  const rowOf = (one: QueuedDisplay): DisplayRow => {
+  /** `searched`: its words were looked for first (the place's own camera does), so nothing found is worth saying. */
+  const rowOf = (one: QueuedDisplay, searched: boolean): DisplayRow => {
+    const toType = untried(one) && !searched;
     const time = formatTime(new Date(one.takenAt).toISOString(), words.language);
     const kind = one.state === "reading" ? undefined : one.kind;
     const short = shortOf(one);
@@ -517,11 +514,12 @@ export function DisplayScan({
         : // Still read, it is only a photo yet; read with no number, it says so beside the "?".
           one.state === "reading" || (untried(one) && kind)
           ? t("display.row.taken", { time })
-          : untried(one)
-            ? // Its name says it is a photo already.
-              time
+          : !kind
+            ? t(toType ? "display.row.toType" : "display.row.unknown", { time })
             : `${t("display.notRead")} · ${time}`,
-      doubt: one.state === "missed" || (one.state === "read" && (!short || one.named.look.length > 0)),
+      doubt:
+        (one.state === "missed" && !toType) ||
+        (one.state === "read" && (!short || one.named.look.length > 0)),
       onRemove: () => strike(one.id),
       ...(struck.includes(one.id) && {
         gone: {
@@ -535,61 +533,55 @@ export function DisplayScan({
       }),
     };
   };
-  const stripOf = (onOpen: () => void) =>
-    live.length > 0 && (
-      // The whole strip is one way on to the check, as Done is.
-      <button
-        type="button"
-        className="block w-full text-start"
-        aria-label={`${count}. ${t("display.open")}`}
-        data-display-strip=""
-        onClick={onOpen}
-      >
-        <span className="text-muted flex items-center gap-1.5 text-xs">
+  const listedRows = (searched: boolean) =>
+    items
+      .filter((one) => !gone.includes(one.id) || struck.includes(one.id))
+      .map((one) => rowOf(one, searched));
+  const rows = listedRows(false);
+  /** What was taken, under this camera: the rows Jot's list has, the newest on top. */
+  const taken = rows.length > 0 && (
+    <div className="space-y-2" data-display-taken="">
+      {live.length > 0 && (
+        <p className="text-muted flex min-h-6 items-center gap-1.5 text-sm">
           {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
           {count}
-        </span>
-        <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
-          {live.map((one) => {
-            const short = shortOf(one);
-            return (
-              <span
-                key={one.id}
-                className="block w-19 shrink-0 text-center text-xs"
-                data-display-photo={one.state}
-              >
-                <span className="relative block">
-                  <img src={urls[one.id]} alt="" className="bg-base-200 rounded-field size-19 object-cover" />
-                  {one.state === "reading" && (
-                    <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
-                      <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
-                    </span>
-                  )}
-                </span>
-                {one.state === "reading" ? (
-                  <span className="text-muted">{t("display.mark")}</span>
-                ) : (
-                  // A number in doubt carries the mark before it; with no number, the mark alone.
-                  <span className="flex items-center justify-center gap-1">
-                    {(!short || (one.state === "read" && one.named.look.length > 0)) && (
-                      <DoubtMark compact quiet data-display-doubt="" />
-                    )}
-                    {short && <span className="font-semibold tabular-nums">{short}</span>}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </span>
-      </button>
-    );
+          <StartOver
+            onPress={() => {
+              // Each photo's row says it is gone, with its Undo, as its x does.
+              for (const { id } of live) strike(id);
+              // It goes with what it emptied: the focus goes to the way on.
+              document.querySelector<HTMLElement>("[data-scan-screen=display] [data-scan-primary]")?.focus();
+            }}
+          />
+        </p>
+      )}
+      <ul className="border-base-300 divide-base-300 rounded-box divide-y overflow-hidden border">
+        {[...rows].reverse().map((row) => (
+          <li key={row.id}>
+            {row.gone ? (
+              <ScanRowGone said={row.gone.said} onUndo={row.gone.onUndo} />
+            ) : (
+              <ScanRow
+                lead={<PhotoLead url={row.url} reading={row.reading} />}
+                name={row.name}
+                under={row.under}
+                doubt={row.doubt}
+                onOpen={check}
+                remove={{ label: t("jot.remove", { name: row.name }), onPress: row.onRemove }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
   const door: DisplayDoor = {
     onPhoto: (picture, seen, at) => {
       // Photos an earlier Cancel left are gone once a new one comes.
       if (dropped.current) forget();
       take(picture, seen, at);
     },
-    rows: items.filter((one) => !gone.includes(one.id) || struck.includes(one.id)).map(rowOf),
+    rows: listedRows(true),
     count: live.length,
     left: () => leftNow().length,
     onCheck: checkHosted,
@@ -605,7 +597,7 @@ export function DisplayScan({
           onDone={live.length ? check : undefined}
           onPhoto={(picture) => take(picture)}
           examples={reads.length ? reads : undefined}
-          strip={stripOf(check)}
+          strip={taken}
         />
       )}
       {view === "check" && (
@@ -626,7 +618,7 @@ export function DisplayScan({
           first={
             missing && (
               <div className="pb-3">
-                <NotOnThisPhone feature={t("display.reads")} why={missing} />
+                <DisplayWhy why={missing} checking />
               </div>
             )
           }

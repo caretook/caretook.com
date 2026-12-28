@@ -117,6 +117,7 @@ export default {
     noWords: "No se encontraron palabras en ese archivo.",
     noWordsPhoto: "No se encontraron palabras en esa foto. Prueba con una más nítida.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
+    unreadablePhoto: "No se pudo leer esa foto. Prueba con otra.",
     denied:
       "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono, o usa una foto o un PDF.",
     restricted: "Este teléfono no permite usar la cámara. Puedes usar una foto o un PDF.",
@@ -564,9 +565,14 @@ export default {
       // The camera that stays open for one device after another.
       far: "Llena el recuadro con la pantalla del aparato",
       got: "Listo",
+      taking: "Tomando…",
       notRead: "No se leyó",
       better: "De frente se lee mejor.",
-      which: "¿Qué lectura?",
+      which: "¿De qué es esta lectura?",
+      typed: {
+        unsupported: "Este teléfono no puede leer la pantalla. Escribe los números de la foto.",
+        website: "El sitio web no puede leer la pantalla. Escribe los números de la foto.",
+      },
       noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
       // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
       denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
@@ -575,11 +581,15 @@ export default {
       stoppedKept: "La cámara se detuvo.",
       // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
       check: "Revisar",
-      open: "Revisar las fotos tomadas",
-      // Under a small picture in the strip, and the strip's one line.
-      mark: "Leyendo",
       // A device's photo as a row among the other scans: its name while there is none, and its line.
-      row: { reading: "Leyendo…", photo: "Foto", pulse: "pulso {{value}}", taken: "Foto · {{time}}" },
+      row: {
+        reading: "Leyendo…",
+        photo: "Foto del aparato",
+        pulse: "pulso {{value}}",
+        taken: "Foto · {{time}}",
+        toType: "{{time}} · Escribe los números de la foto.",
+        unknown: "{{time}} · No se leyó nada. Escribe los números de la foto.",
+      },
       oneReading: "1 tomada · leyéndola",
       oneRead: "1 tomada · leída",
       manyReading: "{{count}} tomadas · leyendo {{reading}}",
@@ -605,8 +615,8 @@ export default {
       saved_many: "{{count}} lecturas guardadas",
       saved_other: "{{count}} lecturas guardadas",
       ask: {
-        systolic: "¿Cuál es el número de arriba?",
-        diastolic: "¿Cuál es el número de abajo?",
+        systolic: "¿Cuál es la presión sistólica (alta)?",
+        diastolic: "¿Cuál es la presión diastólica (baja)?",
         heartRate: "¿Cuál es la frecuencia cardíaca?",
         spo2: "¿Cuál es el nivel de oxígeno?",
         temperature: "¿Cuál es la temperatura?",

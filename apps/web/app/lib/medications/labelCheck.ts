@@ -6,7 +6,7 @@ import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
 import { fitsContact, guessMedicationType } from "@caretook/data/domain";
-import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { hasNamedLines, MEDICATION_FORMS, MEDICATION_LIMITS, strengthsTogether } from "@caretook/data/schema";
 import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
 import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
@@ -57,6 +57,30 @@ export const acceptChecked = (key: CheckField, value: string): string => {
 const ROLES = ["prescriber", "pharmacy"] as const;
 
 /**
+ * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is
+ * known again; none unless each has one, for half of them would be another strength. Nor of a supplement's several,
+ * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name.
+ */
+const strengthOf = ({ name, strength, ingredients, doubt }: ScannedMedication) => {
+  if (ingredients && ingredients.lines.length > 1 && doubt?.includes("strength")) return "";
+  const said = ingredients?.lines.every((line) => line.strength)
+    ? strengthsTogether({ name, ingredients })
+    : strength;
+  return said && acceptChecked("strength", said.trim()) === said.trim() ? said.trim() : "";
+};
+
+/**
+ * What is in it as the check leaves it. The name is its own: any of its changes keeps the lines. A strength
+ * the person gave is the whole medicine's and no line's, so it stands alone; one taken away leaves the names.
+ */
+const checkedIngredients = (scanned: ScannedMedication, strength = "") => {
+  const { ingredients } = scanned;
+  if (!ingredients || strength === strengthOf(scanned)) return ingredients;
+  if (strength || !hasNamedLines(ingredients)) return undefined;
+  return { ...ingredients, lines: ingredients.lines.map(({ name }) => ({ name })) };
+};
+
+/**
  * The label's reading as the review's one row. A value longer than its field takes is left out, for one cut
  * short would say something else. `unsure`: the reading's own doubts, each with its value. The
  * label's printed lines stay out of `source`: they hold the patient's name and more, and the check never shows
@@ -70,7 +94,7 @@ export function labelRow(
 ): ScanRow<CheckField> {
   const read: Checked = {
     name: scanned.name || nameAsRead(scanned),
-    strength: scanned.strength ?? "",
+    strength: strengthOf(scanned),
     refillsLeft: scanned.refillsLeft === null ? "" : String(scanned.refillsLeft),
     form: scanned.form ?? "",
     quantity: scanned.quantity ?? "",
@@ -148,6 +172,7 @@ export function checkedMedication(
 ): ScannedMedication {
   const { values, unsure } = row;
   const picks = namePicks(scanned, values);
+  const ingredients = checkedIngredients(scanned, values.strength);
   const { prescriber, pharmacy } = row.picked ?? {};
   const doubt = [
     ...unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
@@ -157,6 +182,7 @@ export function checkedMedication(
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
     strength: values.strength ?? null,
+    ...(ingredients && { ingredients }),
     form: (values.form as MedicationForm | undefined) ?? null,
     directions: scanned.directions,
     quantity: values.quantity ?? null,
@@ -216,7 +242,7 @@ export const nameAnswers = (scanned: ScannedMedication): string[] =>
     ...(scanned.nameRead?.nearest ?? []),
   ]);
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
-  uniqueAnswers("strength", [scanned.strength ?? "", ...(scanned.others?.strength ?? [])]);
+  uniqueAnswers("strength", [strengthOf(scanned), ...(scanned.others?.strength ?? [])]);
 
 /** Where an answer comes from that the row its value was read from doesn't show. */
 export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;
@@ -227,7 +253,7 @@ export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;
 export function answerFrom(scanned: ScannedMedication, key: "name" | "strength", value: string): AnswerFrom {
   const same = (one: string) =>
     one.trim().toLowerCase().replace(/\s+/g, "") === value.toLowerCase().replace(/\s+/g, "");
-  const own = key === "name" ? (scanned.nameRead ? "" : scanned.name) : (scanned.strength ?? "");
+  const own = key === "name" ? (scanned.nameRead ? "" : scanned.name) : strengthOf(scanned);
   if (same(own)) return null;
   const other = scanned.others?.[key]?.find(same);
   if (other === undefined) return key === "name" ? "near" : null;
@@ -295,6 +321,7 @@ export function checkedInput(
     input: {
       name: checked.name || (checked.nameRead?.text ?? ""),
       strength: checked.strength,
+      ...(checked.ingredients && { ingredients: checked.ingredients }),
       form: checked.form,
       directions: null,
       type: checked.type,

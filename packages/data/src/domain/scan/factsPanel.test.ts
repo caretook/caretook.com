@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
-import { joinedParts, panelParts } from "./factsPanel";
+import { joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
 import { NOT_TURNED, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
 
 const LISTED = drugNames(["Aspirin", "Doxylamine", "Examplol", "Riboflavin", "Etodolac (Lodine)"]);
@@ -45,14 +45,32 @@ describe("a facts panel", () => {
     expect(liquid("(in each tablet)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg"]);
   });
 
-  it("reads an amount whole or not at all, never a part of its number", () => {
-    const amount = (row: string) => said(at("Active ingredient", 10, 10), at(row, 10, 13));
-    expect(amount("Examplol .5 mg")).toEqual(["Examplol: 0.5 mg"]);
-    expect(amount("Examplol 0.5 mg")).toEqual(["Examplol: 0.5 mg"]);
-    expect(amount("Examplol 1,500 mg")).toEqual(["Examplol: 1,500 mg"]);
-    expect(amount("Examplol ,500 mg")).toEqual([]);
-    expect(amount("Examplol....65 mg")).toEqual(["Examplol: 65 mg"]);
-    expect(amount("Examplol.65 mg")).toEqual(["Examplol: 65 mg"]);
+  it.each([
+    ["Examplol 0.5 mg", "0.5 mg"],
+    ["Examplol 2.5 mg", "2.5 mg"],
+    ["Examplol 1,000 mg", "1,000 mg"],
+    ["Examplol: 65 mg", "65 mg"],
+    ["Examplol (65 mg)", "65 mg"],
+    // A point before the digits, alone.
+    ["Examplol .5 mg", "0.5 mg"],
+    ["Examplol: .5 mg", "0.5 mg"],
+    ["Examplol (.5 mg)", "0.5 mg"],
+    ["Examplol (USP) .5 mg", "0.5 mg"],
+    // Dots that lead to the amount.
+    ["Examplol....65 mg", "65 mg"],
+    ["Examplol .... 65 mg", "65 mg"],
+    ["Examplol . . . .65 mg", "65 mg"],
+    ["Examplol\u2026.65 mg", "65 mg"],
+    ["Examplol\u202665 mg", "65 mg"],
+    // Not to be told: the ingredient, and no amount, nor a later one in its place.
+    ["Examplol.5 mg", ""],
+    ["Examplol (USP).5 mg", ""],
+    ["Examplol 2 .5 mg", ""],
+    ["Examplol ,500 mg", ""],
+    ["Examplol ,500 mg (20 mg)", ""],
+  ])("reads the amount of %j whole or not at all: %j", (row, amount) => {
+    const parts = panelParts([at("Active ingredient", 10, 10), at(row, 10, 13)], NAMES);
+    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
   });
 
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
@@ -96,6 +114,79 @@ const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement
   name,
   amount,
   kind,
+});
+
+describe("what a medicine keeps of a panel", () => {
+  const counted = (kind: TurnPart["kind"], all: Record<string, Record<string, number>>) =>
+    Object.fromEntries(Object.entries(all).map(([name, amounts]) => [name, { kind, looks: 3, amounts }]));
+
+  it("is a line for each ingredient, with its amount only where two looks agree, for the serving printed", () => {
+    const zinc = { "11 mg": 3 };
+    expect(
+      panelIngredients(counted("supplement", { Zinc: zinc, Iron: { "18 mg": 1, "8 mg": 1 } }), {
+        "2 capsules": 2,
+        "7 capsules": 1,
+      }),
+    ).toEqual({ per: "2 capsules", lines: [{ name: "Iron" }, { name: "Zinc", strength: "11 mg" }] });
+    expect(
+      panelIngredients(counted("drug", { Doxylamine: { "7 mg": 3 }, Aspirin: { "500 mg": 3 } }), {}),
+    ).toEqual({
+      lines: [
+        { name: "aspirin", strength: "500 mg" },
+        { name: "doxylamine", strength: "7 mg" },
+      ],
+    });
+    // No panel lists what there is none of.
+    expect(
+      panelIngredients(counted("supplement", { Zinc: zinc, Iron: { "0 mg": 3 } }), {})?.lines[0],
+    ).toEqual({
+      name: "Iron",
+    });
+    // One alone is the medicine itself, unless its amount is for a serving.
+    expect(panelIngredients(counted("supplement", { Zinc: zinc }), {})).toBeNull();
+    expect(panelIngredients(counted("supplement", { Zinc: zinc }), { "2 capsules": 2 })).toEqual({
+      per: "2 capsules",
+      lines: [{ name: "Zinc", strength: "11 mg" }],
+    });
+  });
+
+  it("reads the serving as printed, on its row or beside it", () => {
+    expect(servingIn([at("Serving Size: 1 Tablespoon (15 mL)", 10, 10)])).toBe("1 Tablespoon (15 mL)");
+    expect(servingIn([at("Serving size 2 gummies Servings per container 30", 10, 10)])).toBe("2 gummies");
+    expect(servingIn([at("Serving Size", 10, 10), at("2 capsules", 50, 10), at("9 mg", 50, 14)])).toBe(
+      "2 capsules",
+    );
+    expect(servingIn([at("Serving Size", 10, 10), at(".5 mL", 50, 10)])).toBe("0.5 mL");
+    expect(servingIn([at("Serving Size", 10, 10), at("Servings per container 30", 10, 12)])).toBeNull();
+  });
+
+  it.each([
+    [" 1 fl oz (30 mL)", "1 fl oz (30 mL)"],
+    [" 1 fl oz", "1 fl oz"],
+    [" 8 fl. oz. (240 mL)", "8 fl. oz. (240 mL)"],
+    [" 1 oz", "1 oz"],
+    [" 15 mL", "15 mL"],
+    [" 2.5 mL", "2.5 mL"],
+    [" 1 g", "1 g"],
+    [" 1/2 tsp", "1/2 tsp"],
+    [" 1 1/2 oz", "1 1/2 oz"],
+    [" ½ tsp", "½ tsp"],
+    [" 2 capsules", "2 capsules"],
+    [" 2 Gummies", "2 Gummies"],
+    [" One tablet", "One tablet"],
+    [" 1 scoop (5 g)", "1 scoop (5 g)"],
+    [" 1 packet", "1 packet"],
+    [" 2 capsules Amount Per Serving", "2 capsules"],
+    [" .5 mL", "0.5 mL"],
+    [": .5 g", "0.5 g"],
+    [" .... 5 mL", "5 mL"],
+    // Not to be told whole: none.
+    [".5 mL", null],
+    [" ,5 mL", null],
+    [" 2 c", null],
+  ])("reads the serving of 'Serving Size%s' whole or not at all: %s", (row, serving) => {
+    expect(servingIn([at(`Serving Size${row}`, 10, 10)])).toBe(serving);
+  });
 });
 
 describe("a box's turn", () => {

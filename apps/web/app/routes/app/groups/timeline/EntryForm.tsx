@@ -12,7 +12,8 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { HeldTags } from "~/components/tags";
-import { Field, FormFooter, Message, NotOnThisPhone, revealField, unfinishedDay } from "~/components/ui";
+import { DisplayWhy } from "~/components/display-scan/DisplayWhy";
+import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -158,9 +159,7 @@ export function EntryForm({
       <input type="hidden" name="kind" value={kind} />
 
       {/* Why this phone reads no device's screen: the photos are taken all the same, their numbers typed. */}
-      {scansDisplay && displayMissing && (
-        <NotOnThisPhone feature={scanWords("display.reads")} why={displayMissing} />
-      )}
+      {scansDisplay && <DisplayWhy why={displayMissing} />}
       {/* Photos of the devices, checked beside their numbers, each saved as its own reading. */}
       {scansDisplay && (
         <DisplayScan save={(readings) => addScannedVitals(getSync(), groupId, readings)} onSaved={onDone}>

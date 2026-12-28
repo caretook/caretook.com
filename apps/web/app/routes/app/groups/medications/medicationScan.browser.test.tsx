@@ -623,7 +623,7 @@ describe("Scan label", () => {
     await turnLabel(8, label("A"));
   });
 
-  test("a box with several active ingredients is saved as one medicine, their names and strengths joined", async () => {
+  test("a box with several active ingredients is saved as one medicine, a line for each, under any name", async () => {
     const device = await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -642,10 +642,44 @@ describe("Scan label", () => {
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("name")?.textContent).toBe("Aspirin-caffeine");
+    expect(document.querySelector("[data-scan-under]")?.textContent).toContain(
+      "aspirin 500 mg, caffeine 65 mg",
+    );
     await userEvent.click(inCheck("Add medication"));
     await expect.poll(async () => (await saved(device, "Aspirin-caffeine")).length).toBe(1);
     const [row] = await saved(device, "Aspirin-caffeine");
-    expect(row).toMatchObject({ strength: "500 mg-65 mg", type: "otc" });
+    expect(row).toMatchObject({ type: "otc" });
+    const kept = JSON.parse(String(row?.ingredients)) as unknown;
+    expect(kept).toEqual({
+      lines: [
+        { name: "aspirin", strength: "500 mg" },
+        { name: "caffeine", strength: "65 mg" },
+      ],
+    });
+  });
+
+  test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {
+    await open();
+    const table = (...rows: string[]) => ({
+      lines: ["Supplement Facts", "Serving Size 2 capsules", ...rows].map((text) => ({ text })),
+    });
+    const typed = (name: string) =>
+      [...document.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)].map((one) => one.value);
+    const scan = async (box: ReturnType<typeof table>) => {
+      await userEvent.click(scanButton());
+      await expect.poll(() => capture.running).toBe(true);
+      let at = 0;
+      await expect.poll(() => (capture.turn(box, at++), scanCue())).toMatch(/enough|ready/);
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+    };
+    // Several rows of one table: a box, never taken for a list of medicines.
+    await scan(table("Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Magnesium 100 mg"));
+    await userEvent.click(await found(() => inCheck("Directions and schedule").query()));
+    await expect.poll(() => typed("ingredientName")).toEqual(["Biotin", "Iron", "Magnesium", "Zinc"]);
+    expect(typed("ingredientStrength")).toEqual(["30 mcg", "18 mg", "100 mg", "11 mg"]);
+    expect(typed("ingredientsPer")).toEqual(["2 capsules"]);
+    await scan(table("Copper 2 mg", "Selenium 55 mcg"));
+    await expect.poll(() => typed("ingredientName")).toEqual(["Copper", "Selenium"]);
   });
 
   test("a label that says no refills are left shows the nought, and saves it", async () => {

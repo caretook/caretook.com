@@ -4,6 +4,7 @@ import type {
   MedicationType,
 } from "../../db/schema/medications/medication";
 import { addsRelease, releasesIn } from "./drugMatch";
+import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { SchedulePass } from "./directionsSchedule";
 import type { LabelContact } from "./labelContacts";
 import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
@@ -13,7 +14,7 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { panelParts } from "./factsPanel";
+import { panelParts, servingIn } from "./factsPanel";
 import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
@@ -27,6 +28,8 @@ export type ScannedMedication = {
   /** The name as read when it wasn't sure, with the nearest listed ones to pick from. */
   nameRead: { text: string; nearest: string[] } | null;
   strength: string | null;
+  /** A box's ingredients from its facts panel, a line each: they are saved in place of `strength`, which says them as one. */
+  ingredients?: MedicationIngredients;
   form: MedicationForm | null;
   directions: string | null;
   /** What it is taken for: only a list says it. */
@@ -67,8 +70,9 @@ export type ScannedMedication = {
  * or pharmacy with it in view, and for both on every other box and bottle (the user, 2026-12-28).
  */
 const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
-/** What only a package prints: its facts box. */
-const PACKAGE = /\bdrug\s+facts\b|\bactive\s+ingredients?\b/i;
+/** What only a package prints: its facts box. A supplement's, with a row for each ingredient, reads as a list else. */
+const PACKAGE =
+  /\b(?:drug|supplement)\s+facts\b|\bactive\s+ingredients?\b|\bserving\s+size\b|\bamount\s+per\s+serving\b/i;
 const isPackage = ({ lines }: Pick<ScanText, "lines">) => lines.some((line) => PACKAGE.test(line.text));
 /** A patient's row, and the day to throw it out by: said by a label, though no field is read from them. */
 const LABEL_ROW = [
@@ -281,11 +285,13 @@ export function medicationTarget({
           }
           const heading = text.lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0];
           const parts = panelParts(text.lines, { matchName, nearName });
+          const serving = servingIn(text.lines);
           return {
             reading: { ...reading, values },
             from,
             ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
             ...(parts.length && { parts }),
+            ...(serving && { serving }),
           };
         },
       },
@@ -388,6 +394,7 @@ export function medicationTarget({
         name: name ?? "",
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
         strength: values.strength ?? null,
+        ...(turned?.ingredients && { ingredients: turned.ingredients }),
         form: (values.form as MedicationForm | undefined) ?? null,
         directions: directions ?? null,
         quantity: values.quantity ?? null,
