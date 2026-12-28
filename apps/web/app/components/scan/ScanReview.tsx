@@ -2350,8 +2350,8 @@ export function ScanReview<Key extends string>({
           own.some((row) => sharing.includes(row) || saidAll.some(({ id }) => id === row.id)),
         )?.key
       : undefined;
-  /** With nothing read clearly, the rows it takes stand among what is to check. */
-  const sayAllFirst = !!whole || sure.length > 0;
+  /** With nothing read clearly, the rows it takes stand among what is to check, where anything does. */
+  const sayAllFirst = !!whole || sure.length > 0 || !(hasChecks || day);
   const sureRows = (
     <>
       {sure.length > 0 && (

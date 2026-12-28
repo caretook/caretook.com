@@ -1490,6 +1490,26 @@ describe("a whole list", () => {
     expect(underDirections("Warfarin")).toBeNull();
   });
 
+  test("a list of stopped medicines alone still has the one tap for all their directions, which are saved", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    const list = listOf(
+      ["Warfarin", "5 mg", "Take 1 tablet by mouth daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    capture.still = {
+      ...list,
+      lines: list.lines.map(({ text }) => ({ text: text.replace(/Active$/, "Discontinued") })),
+    };
+    await pickPhoto();
+    await userEvent.click(await sayAll());
+    for (const name of [/Warfarin/, /Aspirin/]) await userEvent.click(page.getByRole("checkbox", { name }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(async () => (await storedAs(device, "Warfarin"))[0]?.[1])
+      .toBe("Take 1 tablet by mouth daily");
+  });
+
   test("a row's directions corrected to ones whose times are only near wait for a look", async () => {
     await open();
     await userEvent.click(scanButton());
