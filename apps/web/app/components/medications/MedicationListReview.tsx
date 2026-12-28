@@ -188,6 +188,7 @@ export function MedicationListReview({
           printed: ({ source, values }) => printedDirections(source, values.directions ?? ""),
           all: (count) => said("list.directionsAll", { count }),
           right: said("list.directionsRight"),
+          allRight: (count) => said("list.directionsRightAll", { count }),
           left: (count) => said("list.directionsLeft", { count }),
         },
       }}

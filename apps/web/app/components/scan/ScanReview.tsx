@@ -186,6 +186,8 @@ export type ReviewRowQuestions<Key extends string> = {
     all: (count: number) => string;
     /** Said under it once the person said it is right. */
     right: string;
+    /** The same of all the rows the one tap for all said it of, once, beside its Undo. */
+    allRight: (count: number) => string;
     /** Whether the row as it stands would write that value; without it, wherever it has one. */
     asks?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean;
     /** Its tick would write nothing else (`ReviewWords.acts`): saying the value right is the tick. */
@@ -1711,7 +1713,8 @@ export function ScanReview<Key extends string>({
         onAnswer={(answer) => answerApart(row.id, answer)}
         onOpen={() => undefined}
       />
-    ) : apart && row.said && row.values[rules.apart!] ? (
+    ) : apart && row.said && row.values[rules.apart!] && !(allSaid && saidThere([row]).length) ? (
+      // Said by the one tap for all, it is said once, beside that tap's Undo.
       <p className="text-muted flex items-center gap-1 text-sm" data-scan-said-right="">
         <Check aria-hidden="true" className="size-4 shrink-0" />
         {apart.right}
@@ -2183,7 +2186,7 @@ export function ScanReview<Key extends string>({
     >
       {allSaid && (
         <span className="text-muted min-w-0 grow text-sm" role="status">
-          {apart.right}
+          {apart.allRight(saidThere(rows).length)}
         </span>
       )}
       {/* One button in one place, so the focus stays on what takes the tap back. */}
