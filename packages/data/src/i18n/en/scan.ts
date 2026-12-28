@@ -83,8 +83,8 @@ export const scan = defineNamespace("scan", {
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
     point: "Point the camera at one of these",
     guide: {
-      // After the line that says why this phone can't scan a kind (`common.phone`): the way that works here.
-      typed: "You can type the reading.",
+      // A device on a phone that reads none, after the line that says why, where there is one (`common.phone`).
+      typed: "Take a photo and type the numbers from it.",
       // Only a device with its own words on it is known by the moving camera, so the photo is asked for here too.
       device: {
         name: "Device",
@@ -152,6 +152,8 @@ export const scan = defineNamespace("scan", {
     starts: "Reading starts by itself.",
     choose: "Choose a file",
     choosePdf: "Choose a PDF",
+    // Where no camera runs (the website): a device is added by its photo, and typed from it.
+    devicePhoto: "Photo of a device",
     here: "Paste here",
     read: "Read it",
     // Where the words go: the privacy page's promise in short, word for word.
@@ -578,6 +580,10 @@ export const scan = defineNamespace("scan", {
   // A device's screen, aimed by an outline over the camera.
   display: {
     title: "Scan a reading",
+    // What the line on why this phone can't is about: the photo is taken all the same.
+    reads: "Reading the screen",
+    // Where no camera runs (the website).
+    add: "Add a photo of the device's screen. You type the numbers from it.",
     // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
     // lcd seemed to work well").
     far: "Fill the box with the device's screen",
@@ -603,6 +609,9 @@ export const scan = defineNamespace("scan", {
     oneRead: "1 taken · read",
     manyReading: "{{count}} taken · reading {{reading}}",
     manyRead: "{{count}} taken · all read",
+    // Where the phone doesn't read them.
+    taken_one: "{{count}} taken",
+    taken_other: "{{count}} taken",
     // The check: a card a photo.
     readings_one: "{{count}} reading",
     readings_other: "{{count}} readings",

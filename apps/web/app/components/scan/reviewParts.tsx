@@ -1,4 +1,8 @@
+import type { Ref } from "react";
 import type { ReviewField } from "./ScanReview";
+
+import { scan as scanText } from "@caretook/data/i18n";
+import { useText } from "~/lib/i18n/useText";
 
 // What the review's rows and one record's check are built from (`ScanReview`).
 
@@ -24,3 +28,34 @@ export const saidIn = <Key extends string>(field: ReviewField<Key>, values: Part
 
 /** "Change" on an answered line: the one word that says an answer can be taken back. */
 export const CHANGE = "text-primary shrink-0 text-sm font-semibold";
+
+/** "Change" as a button, on an answered line, as `StripQuestion`'s says it. `open`: what it opens stands open. */
+export function ChangeTap({
+  says,
+  open,
+  disabled,
+  onPress,
+  ref,
+}: {
+  says: string;
+  open?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  const t = useText(scanText);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`${CHANGE} rounded-field hover:bg-base-200 -my-1 min-h-11 px-1.5`}
+      aria-label={`${t("kind.change")}: ${says}`}
+      aria-expanded={open}
+      disabled={disabled}
+      data-scan-reopen=""
+      onClick={onPress}
+    >
+      {t("kind.change")}
+    </button>
+  );
+}

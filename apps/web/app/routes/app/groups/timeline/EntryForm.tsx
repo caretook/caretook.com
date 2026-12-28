@@ -20,7 +20,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ScanButton } from "~/components/scan/ScanButton";
-import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
+import { useDisplayMissing } from "~/lib/scan/displayRead";
 import { getSync } from "~/lib/sync";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { FeelingFields } from "./FeelingFields";
@@ -108,9 +108,8 @@ export function EntryForm({
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const scanWords = useText(scanText);
   const displayMissing = useDisplayMissing();
-  const displayKinds = useDisplayKinds();
-  // Whatever reading the form was opened for (a tile's, the menu's): the same camera, any device read.
-  const scansDisplay = kind === "vital" && !entry && displayKinds.length > 0;
+  // Whatever reading the form was opened for (a tile's, the menu's), on every phone: the same camera, any device.
+  const scansDisplay = kind === "vital" && !entry;
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -158,19 +157,15 @@ export function EntryForm({
       {entry && <input type="hidden" name="id" value={entry.id} />}
       <input type="hidden" name="kind" value={kind} />
 
-      {/* Where the scan of a device's screen would be, on an iPhone that can't run it: why, over the fields to type in. */}
-      {kind === "vital" && !entry && displayMissing && (
-        <NotOnThisPhone feature={scanWords("display.title")} why={displayMissing} />
+      {/* Why this phone reads no device's screen: the photos are taken all the same, their numbers typed. */}
+      {scansDisplay && displayMissing && (
+        <NotOnThisPhone feature={scanWords("display.reads")} why={displayMissing} />
       )}
-      {/* Where the phone can: photos of the devices, checked beside their numbers, each saved as its own reading. */}
+      {/* Photos of the devices, checked beside their numbers, each saved as its own reading. */}
       {scansDisplay && (
-        <DisplayScan
-          kinds={displayKinds}
-          save={(readings) => addScannedVitals(getSync(), groupId, readings)}
-          onSaved={onDone}
-        >
+        <DisplayScan save={(readings) => addScannedVitals(getSync(), groupId, readings)} onSaved={onDone}>
           {(open) => (
-            <ScanButton pastes={false} onClick={open}>
+            <ScanButton pastes={false} photos onClick={open}>
               {scanWords("display.title")}
             </ScanButton>
           )}

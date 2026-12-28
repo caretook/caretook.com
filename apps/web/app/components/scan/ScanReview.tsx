@@ -60,7 +60,7 @@ import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
-import { CHANGE, LINE, optionsOf, saidIn, TAP } from "./reviewParts";
+import { ChangeTap, LINE, optionsOf, saidIn, TAP } from "./reviewParts";
 import { ChangeLines, UpdatesPart, type ReviewChange } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
@@ -683,6 +683,8 @@ export function ScanReview<Key extends string>({
     setRows((now) =>
       fresh.map((row) => {
         const held = now.find((one) => one.id === row.id);
+        // Another kind of thing now, by the person's own say: what stood in it was the old one's.
+        if (held && held.values[rules.name] !== row.values[rules.name]) return row;
         return held && (held.edited || cards.state(held) === "read") ? held : row;
       }),
     );
@@ -2847,23 +2849,6 @@ type ItemProps<Key extends string> = {
   change?: { says: string; onPress: () => void };
   saving?: boolean;
 };
-
-/** "Change", on an answered line, as `StripQuestion`'s says it. */
-function ChangeTap({ says, disabled, onPress }: { says: string; disabled?: boolean; onPress: () => void }) {
-  const t = useText(scanText);
-  return (
-    <button
-      type="button"
-      className={`${CHANGE} rounded-field hover:bg-base-200 -my-1 min-h-11 px-1.5`}
-      aria-label={`${t("kind.change")}: ${says}`}
-      disabled={disabled}
-      data-scan-reopen=""
-      onClick={onPress}
-    >
-      {t("kind.change")}
-    </button>
-  );
-}
 
 /**
  * The mark of a value read but not surely (`DoubtMark`): on the value itself, never a tick's green. Only seen:

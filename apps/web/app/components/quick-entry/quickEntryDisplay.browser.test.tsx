@@ -10,6 +10,7 @@ import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
@@ -52,7 +53,7 @@ vi.mock("~/lib/scan/devicePhoto", async (original) => {
 });
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  useDisplayKinds: () => phone.kinds,
+  useDisplayReads: () => phone.kinds,
   useDisplayMissing: () => phone.missing,
   readDisplay: (_picture: Blob, options?: { seen?: unknown }) => {
     phone.seen.push(options?.seen);
@@ -309,31 +310,68 @@ test("a fault in telling a device's photo keeps its words, and the next photo is
   said.mockRestore();
 });
 
-test("a phone that reads no device says why in the opening screen, last of the kinds, and still reads the rest (B-3725)", async () => {
+const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]');
+
+test("a phone that reads no device offers it all the same in the opening screen, with why and the numbers to type (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
-  const tiles = () =>
-    [...document.querySelectorAll<HTMLElement>("[data-scan-guide-kind]")].map(
-      (one) => `${one.dataset.scanGuideKind}${one.dataset.notOnPhone ? `:${one.dataset.notOnPhone}` : ""}`,
-    );
-  // Under what the camera does take: nobody meets first the one thing it can't.
-  await expect.poll(() => tiles().at(-1)).toBe("device:unsupported");
-  expect(tiles().slice(0, -1)).not.toContain("device");
-  expect(tiles().length).toBeGreaterThan(1);
-  // It only tells: the camera runs on for a label, a list or a report.
+  await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("unsupported");
+  expect(deviceTile()?.textContent).toContain("type the numbers");
+  expect(deviceTile()?.textContent).not.toMatch(/cuff|oximeter/i);
+  expect(document.querySelectorAll("[data-scan-guide-kind]").length).toBeGreaterThan(1);
+  // It only tells: the camera runs on for whatever comes.
   expect(document.querySelector("[data-scan-guide] button")).toBeNull();
   expect(capture.running).toBe(true);
 });
 
-test("a phone that reads no device: a photo with no words is said to have none, and nothing is taken", async () => {
+test("with no kind switched on and nothing to mend, the opening screen names no device and gives no reason", async () => {
   await open([]);
-  // Where saying why helps no one (the website, Android, a switch off), no device is named at all.
-  expect(document.querySelector('[data-scan-guide-kind="device"]')).toBeNull();
+  await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
+  expect(deviceTile()?.dataset.notOnPhone).toBeUndefined();
+  expect(deviceTile()?.querySelectorAll("p")[1]?.textContent).toMatch(/^\p{L}/u);
+});
+
+test("a phone that reads no device: three devices' photos are rows with their times, checked first and typed; a label's photo is none", async () => {
+  phone.missing = "unsupported";
+  const device = await open([]);
+  /** The scanner's rows by name, the newest first. Each photo is read before the next: the stand-in holds one's words. */
+  const names = () =>
+    [...document.querySelectorAll(`${SCANNER} [data-scan-item-name]`)].map((one) => one.textContent);
+  await photoOf(...CUFF);
+  await expect.poll(names).toEqual(["Blood pressure"]);
+  const list = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+  await photoOf(...list.lines.map(({ text }) => text));
+  await expect.poll(names).toEqual(["Medication list", "Blood pressure"]);
+  await photoOf(...CUFF);
+  await expect.poll(names).toEqual(["Blood pressure", "Medication list", "Blood pressure"]);
   await photoOf();
-  await expect.poll(() => document.querySelector("[data-scan-screen] [role=alert]")).not.toBeNull();
+  await expect.poll(names).toEqual(["Photo", "Blood pressure", "Medication list", "Blood pressure"]);
   expect(phone.reads).toHaveLength(0);
-  // The photo's row says why, and is no device's.
-  expect(document.querySelector("[data-quick-device]")).toBeNull();
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect.poll(review).toBeNull();
+  // One list, each where it was taken.
+  await expect.poll(lines).toEqual(["device", "device", "medicationList", "device"]);
+  await page.getByRole("button", { name: "Check all", exact: true }).click();
+  // The words round their screens named two of them; the third says nothing, and is no device after all.
+  await expect.poll(() => document.querySelectorAll('[data-scan-card="ask"]').length).toBe(1);
+  await userEvent.click(
+    page
+      .elementLocator(await found(() => document.querySelector<HTMLElement>('[data-scan-card="ask"]')))
+      .getByRole("button", { name: "Remove this photo" }),
+  );
+  for (const [ask, value] of [
+    ["0-systolic", "121"],
+    ["0-diastolic", "79"],
+    ["1-systolic", "118"],
+    ["1-diastolic", "76"],
+  ] as const)
+    await userEvent.fill(getByCss(`[data-scan-ask="${ask}"] [data-scan-other-box]`), value);
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect.poll(async () => (await vitals(device)).length).toBe(2);
+  expect(phone.reads).toHaveLength(0);
 });
 
 test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
