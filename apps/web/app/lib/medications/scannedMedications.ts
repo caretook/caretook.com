@@ -23,7 +23,9 @@ export const strengthKey = (strength: string | null | undefined) =>
     // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
     .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
     .replace(/(\d),(?=\d)/g, "$1.")
-    .replace(/[\s,]+/g, "");
+    .replace(/[\s,]+/g, "")
+    // "20 mg/1 mL" is "20 mg/mL".
+    .replace(/\/1ml$/, "/ml");
 
 /** Whether two texts say the same, however they are spaced or cased; none is the empty one. */
 export const sameText = (one: string | null | undefined, other: string | null | undefined) => {
@@ -79,11 +81,21 @@ export const isSameName = (one: string | null | undefined, other: string | null 
 type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
 
 /**
- * A medication's strength as a page's can be weighed against it: its ingredients' own, together as a label prints
- * them ("325 mg", "5-325 mg"). None only where none of them has one: another strength is never taken for no strength.
+ * Whether a page's strength is another than the medication's: both say one, and the page's is none of the ways the
+ * medication's is said. Those are its ingredients' together as a label prints them ("325 mg", "5-325 mg"), with or
+ * without what the amounts are for ("250 mg/5 mL", "250 mg"), or the text it shows. The one rule wherever a page's
+ * strength is weighed against the group's.
  */
-export const ownStrength = ({ name, strength, ingredients }: Strong) =>
-  ingredients ? strengthsTogether({ name, ingredients }) : strength;
+export const isOtherStrength = (
+  page: string | null | undefined,
+  { name = "", strength, ingredients }: Partial<Strong>,
+) => {
+  const together = ingredients
+    ? [false, true].map((basis) => strengthsTogether({ name, ingredients }, { basis }))
+    : [strength];
+  const ways = together.some(strengthKey) ? [...together, strength].map(strengthKey) : [];
+  return !!strengthKey(page) && ways.length > 0 && !ways.includes(strengthKey(page));
+};
 
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
@@ -93,10 +105,7 @@ export const ownStrength = ({ name, strength, ingredients }: Strong) =>
 export function isMedicationHere(values: Listed, current: readonly Strong[]): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
-  const strength = strengthKey(values.strength);
-  return !strength || named.some((one) => !ownStrength(one) || strengthKey(ownStrength(one)) === strength)
-    ? "here"
-    : "other";
+  return named.some((one) => !isOtherStrength(values.strength, one)) ? "here" : "other";
 }
 
 /** What two rows of one medicine share: its name and strength. */

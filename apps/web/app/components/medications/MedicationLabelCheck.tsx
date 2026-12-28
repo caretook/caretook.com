@@ -35,7 +35,12 @@ import {
 } from "~/lib/medications/labelCheck";
 import { createMedication, liveMedication, updateMedication } from "~/lib/medications/medications.sync";
 import { refillUpdate } from "~/lib/medications/refillUpdate";
-import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
+import {
+  isMedicationHere,
+  isOtherStrength,
+  isSameName,
+  strengthKey,
+} from "~/lib/medications/scannedMedications";
 import { nameAsRead } from "~/lib/medications/scanFill";
 import { undoNewMedication } from "~/lib/medications/undoNewMedication.sync";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
@@ -197,7 +202,10 @@ export function MedicationLabelCheck({
             : said("check.here", {
                 // The strength is said only where the group's own entry says it too.
                 name: current.some(
-                  (one) => isSameName(one.name, name) && strengthKey(one.strength) === strengthKey(strength),
+                  (one) =>
+                    isSameName(one.name, name) &&
+                    !!strengthKey(one.strength) === !!strengthKey(strength) &&
+                    !isOtherStrength(strength, one),
                 )
                   ? medicationTitle({ name, strength })
                   : name,

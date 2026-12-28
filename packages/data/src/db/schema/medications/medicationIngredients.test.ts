@@ -98,6 +98,20 @@ describe("medicationStrength", () => {
     expect(strength("Zinc", twice)[0]).toBe("9-2 mg");
   });
 
+  it("says what the amounts are for with each strength, once, and not beside the lines themselves", () => {
+    const per = (value: MedicationIngredients, basis: string) => ({ ...value, per: basis });
+    const liquid = per(of({ strength: "250 mg" }), "5 mL");
+    expect(strength("Amoxicillin", liquid)).toEqual(["250 mg/5 mL", "Amoxicillin 250 mg/5 mL"]);
+    expect(strength("Amoxicillin", per(of({ strength: "250 mg/5mL" }), "5 mL"))[0]).toBe("250 mg/5mL");
+    expect(strength(COMBO_NAME, per(COMBO, "15 mL"))[0]).toBe("5-325 mg/15 mL");
+    expect(strength("Cold", per(of(...COLD.lines.slice(0, 2)), "15 mL"))[1]).toBe(
+      "Cold (acetaminophen 325 mg/15 mL, dextromethorphan 10 mg/15 mL)",
+    );
+    expect(medicationTitle({ name: "Amoxicillin", ingredients: liquid }, { bare: true })).toBe(
+      "Amoxicillin 250 mg",
+    );
+  });
+
   it("lists the ingredients a name doesn't say, four then how many more, or all", () => {
     expect(strength("Daytime Cold", COLD)).toEqual([
       "acetaminophen 325 mg, dextromethorphan 10 mg, phenylephrine 5 mg",
@@ -153,12 +167,11 @@ it("splits a combination's strengths only where each amount is sure", () => {
 });
 
 describe("withStrength", () => {
-  it("sets the one nameless line, whole, and keeps what the amounts are for", () => {
+  it("sets the one nameless line, whole, in place of the strength and what it was for", () => {
     expect(withStrength(null, " 5-325 mg ")).toEqual(of({ strength: "5-325 mg" }));
-    expect(withStrength({ per: "1 tablet", ...PLAIN }, "20 mg")).toEqual({
-      per: "1 tablet",
-      lines: [{ strength: "20 mg" }],
-    });
+    const liquid = { per: "5 mL", ...PLAIN };
+    expect(withStrength(liquid, "20 mg/1 mL")).toEqual(of({ strength: "20 mg/1 mL" }));
+    for (const same of ["10 mg", "10 mg/5 mL"]) expect(withStrength(liquid, same)).toEqual(liquid);
     expect(withStrength(PLAIN, "")).toBeNull();
     expect(withStrength(PLAIN, null)).toBeNull();
   });

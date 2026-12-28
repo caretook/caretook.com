@@ -126,9 +126,11 @@ export const addMedication = defineTool({
           m.status === "current" &&
           textKey(m.name) === textKey(args.name) &&
           // As it is shown, or its ingredients' strengths without their names: "325 mg" for a brand.
-          [medicationStrength(m, { full: true }), strengthsTogether(m)].some(
-            (strength) => textKey(strength) === textKey(args.strength),
-          ),
+          [
+            medicationStrength(m, { full: true }),
+            strengthsTogether(m),
+            strengthsTogether(m, { basis: true }),
+          ].some((strength) => textKey(strength) === textKey(args.strength)),
       );
     if (same) {
       const url = medicationUrl(same.id);

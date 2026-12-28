@@ -35,7 +35,7 @@ import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { listedAsSaid, printedDirections } from "~/lib/medications/listQuestions";
-import { acceptListed, sameMedication, strengthKey } from "~/lib/medications/scannedMedications";
+import { acceptListed, isOtherStrength, sameMedication } from "~/lib/medications/scannedMedications";
 import { dosingUpdate } from "~/lib/medications/listedUpdate";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import {
@@ -412,10 +412,11 @@ export function PaperReview({
     const was = medications.find((one) => one.id === id);
     return (["strength", "directions"] as const).flatMap((key) => {
       const [paper, yours] = [values[key], was?.[key]];
-      const keyOf = key === "strength" ? strengthKey : directionsKey;
-      return keyOf(paper) && keyOf(yours) && keyOf(paper) !== keyOf(yours)
-        ? [t("paper.stopOther", { paper: paper!, was: yours! })]
-        : [];
+      const differs =
+        key === "strength"
+          ? !!was && isOtherStrength(paper, was)
+          : !!directionsKey(paper) && !!directionsKey(yours) && directionsKey(paper) !== directionsKey(yours);
+      return differs ? [t("paper.stopOther", { paper: paper!, was: yours! })] : [];
     });
   };
   /** What ticking a home row does, where it is more than adding it. */
@@ -424,7 +425,7 @@ export function PaperReview({
       const stop = t("paper.stopLine", { day: dayWord(head.day) });
       const [paper, was] = [values.strength, act.was.strength];
       // The paper may mean another one than the group has: its dose is said beside theirs.
-      const other = !!strengthKey(paper) && !!strengthKey(was) && strengthKey(paper) !== strengthKey(was);
+      const other = isOtherStrength(paper, act.was);
       return ofOurs(other ? `${stop}. ${t("paper.stopOther", { paper: paper!, was: was! })}` : stop);
     }
     if (act.act === "add") {

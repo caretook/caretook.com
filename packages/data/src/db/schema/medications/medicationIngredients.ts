@@ -150,24 +150,33 @@ export const splitStrength = (text: string | null | undefined, count: number): s
   return strengths.every((strength) => strength !== null) ? strengths : null;
 };
 
-/** Several strengths as one text: "5-325 mg" where they share a unit, else "5 mg / 325 mcg". */
-const joinedStrengths = (strengths: readonly string[]) => {
-  if (strengths.length === 1) return strengths[0]!;
+/** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is. */
+const withBasis = (strength: string, per: string | undefined) => {
+  const tight = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+  return !per || tight(strength).endsWith(`/${tight(per)}`) ? strength : `${strength}/${per}`;
+};
+
+/** Several strengths as one text: "5-325 mg/15 mL" where they share a unit, else "5 mg / 325 mcg". */
+const joinedStrengths = (strengths: readonly string[], per: string | undefined) => {
+  if (strengths.length === 1) return withBasis(strengths[0]!, per);
   const parts = strengths.map((strength) => PART.exec(strength.trim()));
   const unit = parts[0]?.[2];
   return unit && parts.every((part) => part?.[2]?.toLowerCase() === unit.toLowerCase())
-    ? `${parts.map((part) => part![1]).join("-")}${unit === "%" ? "" : " "}${unit}`
-    : strengths.join(" / ");
+    ? withBasis(`${parts.map((part) => part![1]).join("-")}${unit === "%" ? "" : " "}${unit}`, per)
+    : strengths.map((strength) => withBasis(strength, per)).join(" / ");
 };
 
 /**
  * The strengths on its lines as a label prints them together ("325 mg",
  * "5-325 mg", in the name's order), whatever the lines are called: what a
- * page's one strength can be weighed against. Null with none.
+ * page's one strength can be weighed against. `basis` adds what the amounts are
+ * for ("250 mg/5 mL"). Null with none.
  */
-export const strengthsTogether = (medication: Named) => {
+export const strengthsTogether = (medication: Named, { basis = false }: { basis?: boolean } = {}) => {
   const strengths = inNameOrder(medication).flatMap(({ strength }) => (strength ? [strength] : []));
-  return strengths.length ? joinedStrengths(strengths) : null;
+  return strengths.length
+    ? joinedStrengths(strengths, basis ? medication.ingredients?.per : undefined)
+    : null;
 };
 
 /** How many ingredients a name is followed by on a screen; the rest are a number. */
@@ -175,26 +184,28 @@ const SHOWN_AFTER_NAME = 4;
 
 /**
  * What says how strong a medication is, after its name: its strength, or the
- * ingredients themselves (`listed`) where the name doesn't say what they are.
+ * ingredients themselves (`listed`) where the name doesn't say what they are,
+ * each strength with what it is for ("250 mg/5 mL") unless `basis` is off.
  * Null only when nothing would be added: no lines, or a name that already says
  * them all with no strength on any.
  */
 export const strengthAfterName = (
   { name, ingredients }: Named,
-  { full = false }: { full?: boolean } = {},
+  { full = false, basis = true }: { full?: boolean; basis?: boolean } = {},
 ): { text: string; listed: boolean } | null => {
   const lines = ingredients?.lines ?? [];
   if (!lines.length) return null;
-  const strengths = lines.flatMap(({ strength }) => (strength ? [strength] : []));
-  if (!hasNamedLines(ingredients)) return { text: strengths.join(", "), listed: false };
+  const together = strengthsTogether({ name, ingredients }, { basis });
+  if (!hasNamedLines(ingredients)) return together ? { text: together, listed: false } : null;
   if (namesEveryIngredient({ name, ingredients })) {
-    if (!strengths.length) return null;
-    if (strengths.length === lines.length)
-      return { text: strengthsTogether({ name, ingredients })!, listed: false };
+    if (!together) return null;
+    if (lines.every(({ strength }) => strength)) return { text: together, listed: false };
   }
   const shown = full ? lines : lines.slice(0, SHOWN_AFTER_NAME);
   const rest = lines.length - shown.length;
-  return { text: [...shown.map(ingredientText), ...(rest ? [`+${rest}`] : [])].join(", "), listed: true };
+  const said = ({ name, strength }: IngredientLine) =>
+    ingredientText({ name, strength: strength && withBasis(strength, basis ? ingredients?.per : undefined) });
+  return { text: [...shown.map(said), ...(rest ? [`+${rest}`] : [])].join(", "), listed: true };
 };
 
 /** A medication's strength as one text ("10 mg", "5-325 mg", "acetaminophen 325 mg, guaifenesin 200 mg"). The only place one is made. */
@@ -213,22 +224,23 @@ export type TitledMedication = {
  * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
  * From the `ingredients` where there are any to read, else the `strength` text
  * made from them earlier. `full` lists every ingredient; `bare` leaves them
- * out, for a place that shows them beside the name.
+ * and what the amounts are for out, for a place that shows them beside the name.
  */
 export const medicationTitle = (
   { name, strength, ingredients }: TitledMedication,
   { full = false, bare = false }: { full?: boolean; bare?: boolean } = {},
 ) => {
   if (ingredients === undefined) return strength?.trim() ? `${name} ${strength.trim()}` : name;
-  const after = strengthAfterName({ name, ingredients }, { full });
+  const after = strengthAfterName({ name, ingredients }, { full, basis: !bare });
   if (!after || (bare && after.listed)) return name;
   return after.listed ? `${name} (${after.text})` : `${name} ${after.text}`;
 };
 
 /**
  * The ingredients with a strength given as one text (a label, Jot, a
- * connected AI): it becomes the one nameless line, whole. With a named line it
- * isn't written, because one text can't say which ingredient it is about.
+ * connected AI): it becomes the one nameless line, whole: what the amounts were
+ * for went with the old strength. With a named line it isn't written, because
+ * one text can't say which ingredient it is about.
  */
 export const withStrength = (
   ingredients: Ingredients,
@@ -237,9 +249,12 @@ export const withStrength = (
   const now = ingredients ?? null;
   if (hasNamedLines(now)) return now;
   const strength = text?.trim() ?? "";
-  // The same text as the lines already say leaves them as they are.
-  if (strength === (medicationStrength({ name: "", ingredients: now }) ?? "")) return now;
-  return strength ? { ...(now?.per && { per: now.per }), lines: [{ strength }] } : null;
+  // What the lines already say, with or without what it is for, leaves them as they are.
+  const said = [false, true].map(
+    (basis) => strengthsTogether({ name: "", ingredients: now }, { basis }) ?? "",
+  );
+  if (said.includes(strength)) return now;
+  return strength ? { lines: [{ strength }] } : null;
 };
 
 /**
