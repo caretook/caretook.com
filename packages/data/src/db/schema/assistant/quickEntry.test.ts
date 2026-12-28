@@ -3306,6 +3306,23 @@ describe("lab results", () => {
     ]);
   });
 
+  test.each(["bp 120/80; ", "bp 120/80, ", "bp 120/80 and ", "bp 120/80\n", "bp 120/80. "])(
+    "after '%s' it is whole to the line's end, its day too",
+    (before) => {
+      const today = at("2026-11-19T08:00:00Z");
+      expect(labs(`${before}labs: sodium 131, potassium 4.1`)).toEqual(["logVital", day(today)]);
+      expect(labs(`${before}labs: sodium 131; potassium 4.1`)).toEqual(["logVital", day(today)]);
+      expect(labs(`${before}labs: sodium 131\npotassium 4.1 yesterday`)).toEqual([
+        "logVital",
+        day(at("2026-11-18T08:00:00Z")),
+      ]);
+    },
+  );
+
+  test("in a note's own words it is none", () => {
+    expect(labs("n: she said labs: sodium 131, potassium 4.1")).toEqual(["addNote"]);
+  });
+
   test("one that can't be read whole is one note that says so", () => {
     const parts = parse("labs: sodium 131, potassium");
     expect(parts.map((p) => p.readings.map((r) => r.kind))).toEqual([["note"]]);

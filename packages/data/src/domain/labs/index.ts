@@ -1,5 +1,6 @@
-export { readLabLine } from "./labLine";
+export { labNameStarts, readLabLine } from "./labLine";
 export {
+  isPlainlyBlood,
   type LabTest,
   labNameRank,
   labTestOf,

@@ -52,6 +52,9 @@ describe("a typed line of lab results", () => {
     ["more than a unit and a flag", "sodium 131 at the clinic"],
     ["words that are no result", "sodium came back fine"],
     ["a date for a value", "sodium 12/5"],
+    ["a day before the name", "yesterday sodium 131"],
+    ["a date before the name", "11/18 sodium 131"],
+    ["whose it is before the name", "my sodium was 131"],
     ["nothing", "  "],
   ])("reads nothing of a line with %s", (_, line) => {
     expect(readLabLine(line)).toBeNull();

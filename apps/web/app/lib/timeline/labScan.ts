@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { daysOf, labTarget, urineLabName, weighLabs } from "@caretook/data/domain";
+import { daysOf, isPlainlyBlood, labTarget, urineLabName, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -217,7 +217,8 @@ export const labEdited = (
  */
 const urineNamed = (row: ScanRow<LabKey>): ScanRow<LabKey> => {
   const { values } = row.reading;
-  const name = values.specimen === "urine" && values.name ? urineLabName(values.name) : undefined;
+  const isUrines = values.specimen === "urine" && !!values.name && !isPlainlyBlood(values.name, values);
+  const name = isUrines ? urineLabName(values.name!) : undefined;
   return name ? { ...row, reading: { ...row.reading, values: { ...values, name } } } : row;
 };
 

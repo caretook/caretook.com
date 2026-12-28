@@ -1469,6 +1469,13 @@ describe("the rows under a urine heading", () => {
     ).toEqual(["Glucose", "Glucose*", "Protein*", "WBC*", "Triglycerides"]);
   });
 
+  it.each(["Zorb9+Extra", "Quib-5", "Renal", "Diabetes", "Hemoglobin A1c"])(
+    "end at %s, whose rows are blood's",
+    (heading) => {
+      expect(read(["Urinalysis, Complete", HEAD, URINE, heading, BLOOD])).toEqual(["Glucose*", "Glucose"]);
+    },
+  );
+
   it("are the page's own: the next page starts on none", () => {
     expect(read(["Urinalysis", HEAD, URINE], [HEAD, BLOOD])).toEqual(["Glucose*", "Glucose"]);
   });

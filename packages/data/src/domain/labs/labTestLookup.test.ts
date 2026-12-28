@@ -22,7 +22,8 @@ describe("the test a name is", () => {
   });
 
   it("keeps the percent sign, which tells a share from a count", () => {
-    expect(nameOf("CD4")).not.toBe(nameOf("CD4 %"));
+    expect(nameOf("CD4 Count")).toBe("CD4 Count");
+    expect(nameOf("CD4 %")).toBe("CD4 %");
     expect(nameOf("CD4%")).toBe(nameOf("CD4 %"));
   });
 

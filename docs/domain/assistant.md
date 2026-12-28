@@ -26,7 +26,7 @@
   - A near-match symptom saves as the closest name (`withSymptomGates`).
 - **The tips** (`QuickEntryTips`): first three focuses, until X; ? opens them.
 - **Suggestions:** none while empty. Sparkles Popover: the due pass, "Usual around now" (`usualAtHour`), recent lines. Typing: "Matching names" (`completeName`); Tab completes or focuses the first chip.
-- **Recent lines:** last 8 per user, group (no noes, events, labs); `wipeDevice()` clears.
+- **Recent lines:** last 8 per user, group (no notes, events, labs); `wipeDevice()` clears.
 - **Passes:** `givePass` (`{ passId, occurredAt }`) logs a pass like Given all: "gave evening meds", "gave all" (`context.passes`, longest name wins); "gave meds" picks one with something left; `open: 0` blocks (`context.openAt`). The runner and a later dose's notice plan it (`givenInBatch`); refuses gone, empty or given. An `asNeeded` one only by name, at the typed time, if not empty or given that minute. The server locks `pass:<id>@<minute>`.
 - **Todos:** `addTodo` (a time or `repeatRule` needs `dueOn`) comes from a leading kind word (todo, task…), `t:`, a note line ahead or a repeat. note/event cues keep the line whole (`KIND_CUE`). "for Sam"/"@Sam" match `context.members`. Written by `plannedTodo`; Undo removes it.
 - **Repeats** (`quickEntryRepeat.ts`): daily, every (other / N) days, weekdays, every N weeks "on <days>", monthly "on the 15th"; 1–99. A repeat line is a todo (0.85) unless the rest reads as another log (≥ 0.5) or a new medication/provider. A strong event (≥ 0.8) stays first (`REPEATING_EVENT_MESSAGE`), the todo second.

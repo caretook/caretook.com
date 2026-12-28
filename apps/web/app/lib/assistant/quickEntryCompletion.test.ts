@@ -101,6 +101,12 @@ describe("completeLabTest", () => {
     );
   });
 
+  it("does so in a lab part after another log, and for a name with a comma in it", () => {
+    expect(texts("bp 120/80, labs: sodium 131, pot")).toContain("bp 120/80, labs: sodium 131, Potassium ");
+    expect(texts("pain 4 knee\nlabs: pot")).toContain("pain 4 knee\nlabs: Potassium ");
+    expect(texts("labs: sodium 131, vitamin d, 25")[0]).toBe("labs: sodium 131, Vitamin D, 25-Hydroxy ");
+  });
+
   it("offers nothing once the value is typed, or for a name typed in full", () => {
     expect(texts("labs: sodium 131")).toEqual([]);
     expect(texts("labs: potassium ")).toEqual([]);

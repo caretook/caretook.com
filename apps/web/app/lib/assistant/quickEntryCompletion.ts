@@ -1,6 +1,7 @@
 import type { OwnLabTest } from "../timeline/labTestPicks";
 
-import { HONORIFICS } from "@caretook/data/schema";
+import { labNameStarts } from "@caretook/data/domain";
+import { HONORIFICS, labPartStart } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 import { labTestPicks } from "../timeline/labTestPicks";
 
@@ -31,9 +32,8 @@ const wordsOf = (name: string) =>
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
-const LAB_LINE = /^\s*labs?\s*:/i;
 /** Whether the word being typed stands after `labs:` or `lab:`, so it can only be a lab's. */
-export const inLabLine = (text: string) => LAB_LINE.test(text);
+export const inLabLine = (text: string) => labPartStart(text) !== null;
 
 /**
  * The lab tests that the words since a lab line's last result start (`labTestPicks`, in the group's own spelling
@@ -44,14 +44,16 @@ export function completeLabTest(
   own: readonly OwnLabTest[],
   limit = COMPLETION_LIMIT,
 ): Completion[] {
-  if (!inLabLine(text) || /\s$/.test(text)) return [];
-  const start = /(?:^\s*labs?\s*:|[,;\n]|\s(?:and|&)\s)\s*(?!.*(?:[,;\n]|\s(?:and|&)\s))/is.exec(text)!;
-  const at = start.index + start[0].length;
-  const typed = text.slice(at);
-  if (core(typed).length < COMPLETION_MIN_LENGTH) return [];
-  return labTestPicks(typed, own, "en", limit)
-    .filter(({ name }) => fold(name) !== fold(typed))
-    .map(({ name }) => ({ id: name, name, kind: "lab", text: `${text.slice(0, at)}${name} ` }));
+  const part = labPartStart(text);
+  if (part === null || /\s$/.test(text)) return [];
+  for (const start of labNameStarts(text.slice(part))) {
+    const [before, typed] = [text.slice(0, part + start), text.slice(part + start)];
+    if (core(typed).length < COMPLETION_MIN_LENGTH) continue;
+    const picks = labTestPicks(typed, own, "en", limit).filter(({ name }) => fold(name) !== fold(typed));
+    if (picks.length)
+      return picks.map(({ name }) => ({ id: name, name, kind: "lab", text: `${before}${name} ` }));
+  }
+  return [];
 }
 
 /**

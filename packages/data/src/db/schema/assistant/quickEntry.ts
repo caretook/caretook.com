@@ -5571,10 +5571,10 @@ type Chunk = { chunk: string; candidates: Candidate[] };
 type Sentence = Chunk & { at: number };
 const sentence = (chunk: string, at: number): Sentence => ({ chunk, candidates: candidates(chunk), at });
 
-/** Cues that keep the rest of their hard chunk whole. */
+/** Cues that keep the rest of their hard chunk whole (lab results, the rest of the line: `chunksOf`). */
 const WHOLE_CUES: ReadonlySet<ActionKind | undefined> = new Set(["note", "event", "labResults"] as const);
 /**
- * A hard chunk's sentences. A `n:`, `e:` or `labs:` cue, opening a sentence or after
+ * A hard chunk's sentences. A `n:` or `e:` cue, opening a sentence or after
  * a comma or "and" in one, keeps the rest of the hard chunk whole.
  */
 const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean): Sentence[] => {
@@ -5606,7 +5606,7 @@ const sentencesOf = (chunk: string, namesMedication?: (rest: string) => boolean)
 
 /**
  * A line's hard chunks (cut at semicolons and new lines), masked, each with
- * its sentences; `namesMedication` says whether words open with a known
+ * its sentences, a `labs:` part and all after it a chunk of its own; `namesMedication` says whether words open with a known
  * medication's name.
  */
 const chunksOf = (
@@ -5624,6 +5624,12 @@ const chunksOf = (
         sentences: [{ chunk: line, candidates: [{ text: line, start: 0, end: line.length }], at: 0 }],
       },
     ];
+  const labs = spansOf(line).find((span) => span.cue === "labResults");
+  if (labs) {
+    // Its own to the line's end, as when it opens the line: no mark in it splits it.
+    const before = line.slice(0, labs.from).replace(/(?:[\s,;&+]|\b(?:and|then)\s)+$/i, "");
+    return [before, line.slice(labs.from)].flatMap((part) => chunksOf(part, namesMedication, medications));
+  }
   return piecesOf(line.replace(REPEAT_DAYS, maskList).replace(SPAN_AND, maskSpan), 0, /[;\n]/g).map(
     ({ text }) => {
       const chunk = maskAmounts(text, medications);
@@ -8432,8 +8438,8 @@ const CUE_OPENING = /(?:[,.;!?\n]|\band\b|\bthen\b|[&+])\s*/gi;
 type Span = { from: number; to: number; cue?: ActionKind };
 
 /**
- * A line cut where kind cues begin. A note, event or lab results go on to its hard chunk's end, a todo to its
- * comma, and any other cue's part ("d: …") to the next soft cut.
+ * A line cut where kind cues begin. A note or event goes on to its hard chunk's end, lab results to the line's,
+ * a todo to its comma, and any other cue's part ("d: …") to the next soft cut.
  */
 const spansOf = (text: string): Span[] => {
   const spans: Span[] = [];
@@ -8442,7 +8448,8 @@ const spansOf = (text: string): Span[] => {
   for (let at: number | null = 0; at !== null && at < text.length;) {
     const cue = kindCue(text.slice(at))?.kind;
     if (cue) {
-      const ends = WHOLE_CUES.has(cue) ? /[;\n]/g : cue === "todo" ? /[,;\n]/g : opening;
+      const ends =
+        cue === "labResults" ? /$/g : WHOLE_CUES.has(cue) ? /[;\n]/g : cue === "todo" ? /[,;\n]/g : opening;
       ends.lastIndex = at + kindCue(text.slice(at))!.length;
       const to = ends.exec(text)?.index ?? text.length;
       if (at > plain) spans.push({ from: plain, to: at });
@@ -8455,6 +8462,12 @@ const spansOf = (text: string): Span[] => {
   }
   if (plain < text.length) spans.push({ from: plain, to: text.length });
   return spans;
+};
+
+/** Where what's typed after a line's `labs:` or `lab:` starts, null in a line with none. */
+export const labPartStart = (text: string): number | null => {
+  const from = spansOf(text).find((span) => span.cue === "labResults")?.from;
+  return from === undefined ? null : from + kindCue(text.slice(from))!.length;
 };
 
 /**

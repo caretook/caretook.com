@@ -3,7 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
-import { isListedLabName, nearLabName } from "../labs/labTestLookup";
+import { isListedLabName, labTestOf, nearLabName, urineLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
@@ -5085,21 +5085,56 @@ const RESULTS_SECTION =
 const URINE_SECTION = /\b(?:urine|urinary|urinalysis|ua|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
 /** One that says they are blood's: beside urine in one heading ("Blood and urine tests"), it says neither. */
 const BLOOD_SECTION =
-  /\b(?:blood|serum|plasma|sangre|suero|sanguine[oa]|lipids?|lipidos|lipidico|metabolic|metabolico|cbc|cmp|bmp|hematology|hematologia|hemograma?|biometria|differential|diferencial|thyroid|tiroides|tiroideo|coagulation|coagulacion|liver|hepatic[oa]?|iron|vitamins?|vitaminas?|hormones?|hormonas?|cardiac|serology|serologia)\b/;
+  /\b(?:blood|serum|plasma|sangre|suero|sanguine[oa]|lipids?|lipidos|lipidico|metabolic|metabolico|cbc|(?:cmp|bmp|chem)\d*|hematology|hematologia|hemograma?|biometria|differential|diferencial|thyroid|tiroides|tiroideo|coagulation|coagulacion|liver|hepatic[oa]?|iron|vitamins?|vitaminas?|hormones?|hormonas?|cardiac|serology|serologia)\b/;
 /** One that opens a section of its own, of whatever kind. "Test", "Result" and "Comments" open none. */
 const ANY_SECTION =
   /\b(?:panel|profile|perfil|chemistry|quimica|electrolytes|electrolitos|function|funcion|immunology|inmunologia|endocrinology|endocrinologia|microbiology|microbiologia|toxicology|toxicologia|markers|marcadores)\b/;
 /** The parts of a urinalysis: they end none. */
 const URINE_PART = /\b(?:microscop\w*|macroscop\w*|sediment\w*|dipstick|tira reactiva)\b/;
+/** The listed tests of a urinalysis that no other name of theirs says are urine's. */
+const URINE_ONLY = /^(?:bacterias?|yeast|levaduras?|clarity|appearance|mucus|casts?|crystals?)$/;
+/** Whether words alone are the name of a test a urine panel has: a row whose result isn't there, no heading. */
+const isUrineTest = (words: string) => {
+  const test = labTestOf(words);
+  return (
+    !!urineLabName(words) ||
+    URINE_ONLY.test(foldHead(words)) ||
+    (!!test && [test.name, ...test.others].some((name) => URINE_SECTION.test(foldHead(name))))
+  );
+};
+/** Words that name columns, alone or together, and head no section. */
+const COLUMN_WORDS =
+  /^(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|standard|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+$/;
+/**
+ * Whether a line of its own looks like a heading, whatever it names: a few words that open with a capital and say
+ * nothing after a colon. One of a urinalysis's own parts or tests, or of columns, is none.
+ */
+const looksHeading = (row: PageRow) => {
+  const text = row.text.trim();
+  const said = foldHead(text);
+  return (
+    row.cells.length === 1 &&
+    /^[^\p{Ll}]*\p{Lu}/u.test(text) &&
+    said.split(" ").length <= 6 &&
+    !/:\s*\S|[.;]$/.test(text) &&
+    !NOT_BACK.test(fold(text)) &&
+    !NO_RESULT.test(text) &&
+    !URINE_SECTION.test(said) &&
+    !URINE_PART.test(said) &&
+    !COLUMN_WORDS.test(said) &&
+    !isUrineTest(text)
+  );
+};
 /** A line that says something of the rows, and heads none. */
 const REMARK =
   /^(?:comments?|notes?|footnotes?|comentarios?|notas?|observaciones|interpretation|interpretacion)\b/;
 
 /**
  * The lines under a heading that says urine, up to the next heading of another section or the page's end. A heading
- * is a line no row was read from (`isRead`) that names a panel or a section. Any may end the urine's; only one
- * that is plainly a heading, with no result of its own still to come, may begin it: a blood test named as urine's
- * is the fault to fear.
+ * is a line no row was read from (`isRead`). Any that looks one ends the urine's, whatever it names (a lab's own
+ * short code for a panel too, letters and digits run together), unless it says urine or a part of a urinalysis; only
+ * one that is plainly a heading, with no result of its own still to come, may begin it. A blood test named as
+ * urine's is the fault to fear: a urine test that keeps its bare name is a small loss.
  */
 function underUrine(rows: readonly PageRow[], isRead: (at: number) => boolean): ReadonlySet<number> {
   const urine = new Set<number>();
@@ -5121,7 +5156,12 @@ function underUrine(rows: readonly PageRow[], isRead: (at: number) => boolean): 
         !row.cells.some((cell) => NO_RESULT.test(cell.text.trim())) &&
         !NOT_BACK.test(fold(text));
       if (begins) on = true;
-      else if (blood || OTHER_SECTION.test(said) || (ANY_SECTION.test(said) && !URINE_PART.test(said)))
+      else if (
+        blood ||
+        looksHeading(row) ||
+        OTHER_SECTION.test(said) ||
+        (ANY_SECTION.test(said) && !URINE_PART.test(said))
+      )
         on = false;
     }
   });

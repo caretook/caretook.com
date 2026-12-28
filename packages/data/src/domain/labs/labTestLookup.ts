@@ -158,6 +158,22 @@ export const isLabUnit = (text: string): boolean => {
   return folded !== "words" && ((!!folded && units.has(folded)) || UNIT_SHAPE.test(text.trim()));
 };
 
+/**
+ * Whether a row that prints a name both blood's and urine's have is plainly blood's: its unit is one only the blood
+ * test is given in ("x10E3/uL" for white cells, never "/hpf"), or its normal range starts above zero for what urine
+ * should have none of (glucose 70 to 99).
+ */
+export const isPlainlyBlood = (printed: string, { unit, low }: { unit?: string; low?: string }): boolean => {
+  const urine = index().urine.get(foldLabName(printed))?.test;
+  const blood = labTestOf(printed);
+  if (!urine) return false;
+  const theirs = (test?: LabTest) =>
+    [test?.unit ?? "", ...(test?.units ?? [])].filter((one) => one && one !== "words").map(foldUnit);
+  const mine = foldUnit(unit ?? "");
+  const byUnit = theirs(urine).length > 0 && theirs(blood).includes(mine) && !theirs(urine).includes(mine);
+  return byUnit || (urine.unit === "words" && Number(low) > 0);
+};
+
 /** How well a typed text finds a name, best first: typed in full, the name starts with it, a later word does. */
 type LabNameRank = 0 | 1 | 2;
 

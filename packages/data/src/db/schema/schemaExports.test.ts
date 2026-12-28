@@ -507,6 +507,7 @@ const SCHEMA_EXPORTS = [
   "keepsNewItemLine",
   "labFlag",
   "labFlagWord",
+  "labPartStart",
   "labRange",
   "labReading",
   "labResultLine",

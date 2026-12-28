@@ -24,6 +24,9 @@ const FLAG = /^\(?(high|low|h|l)\)?$/i;
 const LINK = /^\s*(?:[:=]|(?:is|was|of)(?=\s))\s*/i;
 /** A word said after a listed name that belongs to it: "vitamin D level 28", "ANA titer 1:80". */
 const SORT_WORD = /^\s+(?:level|count|titer|test)(?=[\s:=]|$)/i;
+/** What opens a piece that isn't its test's name: whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
+const NOT_A_NAME =
+  /^(?:(?:my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
 /** What parts two results; a comma inside a number parts nothing. */
 const PARTS = /\s*(?:(?<!\d),|,(?!\d)|[;\n]|\s(?:and|&)\s)\s*/y;
 const atPart = (text: string, at: number) => {
@@ -50,6 +53,7 @@ const nameEnd = (text: string, from: number): number | null => {
       return end + (SORT_WORD.exec(text.slice(end))?.[0].length ?? 0);
   }
   const piece = text.slice(from, endOf(text, from));
+  if (NOT_A_NAME.test(piece)) return null;
   const number = /\s(?=[<>≤≥]?=?\s?[-−]?\.?\d)/.exec(piece.replace(/[:=]/g, " "));
   return number && /\p{L}/u.test(piece.slice(0, number.index)) ? from + number.index : null;
 };
@@ -98,4 +102,20 @@ export const readLabLine = (typed: string): LabResult[] | null => {
     at = end + atPart(text, end);
   }
   return results.length ? results : null;
+};
+
+/**
+ * Where the name being typed at a lab line's end may start: after its last whole result, then after each mark since
+ * then, for a listed name can hold a comma ("vitamin d, 25").
+ */
+export const labNameStarts = (text: string): number[] => {
+  const starts: number[] = [];
+  for (let at = 0; ;) {
+    const named = nameEnd(text, at) ?? at;
+    const end = endOf(text, named);
+    if (end < text.length && readValue(text.slice(named, end))) starts.length = 0;
+    else starts.push(at);
+    if (end >= text.length) return starts;
+    at = end + atPart(text, end);
+  }
 };
