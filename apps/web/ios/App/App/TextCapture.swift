@@ -577,7 +577,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return call.resolve(["failed": "failed", "times": times, "before": before])
             }
             // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
-            host.holdFrame()
+            let held = host.holdFrame()
+            TrySteps.say("picture held: \(held ? "the scanner's" : "none came, dark")")
             // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
             // otherwise end the scan under the photo).
             self.gate.drop()
@@ -639,7 +640,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 host.removeStand()
                 host.dropFrame()
             }
-            host.letFrameGo()
+            // The light comes back under it too, where it was on.
+            host.letFrameGo { [weak self] in
+                guard let self else { return true }
+                return !self.wantsLight || self.lit?.isTorchActive == true
+            }
             times["back"] = passed()
             TrySteps.say("own camera photo=\(data != nil) back runs=\(self.scanner?.isScanning ?? false)")
             guard let data, let photo = UIImage(data: data), let jpeg = photo.jpegData(compressionQuality: 0.9)
@@ -1138,7 +1143,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
 /// TRY ONLY, dropped before this lands: what the scanner did and when, for a jam nobody can see from outside. Names
 /// of steps, times and counts, never a word that was read; only in "Caretook try", in its own Documents.
-@MainActor private enum TrySteps {
+@MainActor enum TrySteps {
     private static let file: FileHandle? = {
         guard Bundle.main.bundleIdentifier?.hasSuffix(".scantry") == true,
             let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first

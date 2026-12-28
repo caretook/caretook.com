@@ -114,6 +114,7 @@ class CaptureHostController: UIViewController {
         lift: { [weak self] slowly in
             guard let held = self?.frame else { return }
             self?.frame = nil
+            TrySteps.say("held picture gone \(slowly ? "slowly" : "at once")")
             guard slowly else { return held.removeFromSuperview() }
             UIView.animate(withDuration: 0.2) { held.alpha = 0 } completion: { _ in held.removeFromSuperview() }
         }
