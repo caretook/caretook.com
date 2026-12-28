@@ -249,17 +249,10 @@ export const scan = defineNamespace("scan", {
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
-    // The review's two parts, each with how many it holds.
-    ticked: "Ticked to add ({{count}})",
-    unticked: "Not ticked: look closer ({{count}})",
-    // Where some of them ask nothing (already here): the rows say why, each for itself.
-    untickedPlain: "Not ticked ({{count}})",
     // Under the last row: it ticks every row with nothing against it.
     tickAll: "Tick all {{n}}",
     untickAll: "Untick all",
     // The foot's count, once: rows not settled yet; of one record, values with a "?".
-    // Over a list's lines that gave no row and look like a medicine, each offered as a row to add.
-    missed: "Not read: tap to add ({{count}})",
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
@@ -276,8 +269,6 @@ export const scan = defineNamespace("scan", {
     notChecked_other: "{{count}} not checked: left out",
     clearly_one: "{{count}} read clearly",
     clearly_other: "{{count}} read clearly",
-    showAll: "Show all",
-    showLess: "Show less",
     // The last section of a page's check, closed: lines seen that ask nothing, each added with a tap.
     othersShort: "{{count}} other",
     others_one: "{{count}} other line, left out",

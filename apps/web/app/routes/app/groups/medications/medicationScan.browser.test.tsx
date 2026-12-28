@@ -1151,6 +1151,11 @@ const reviewRows = () =>
     row.getAttribute("data-scan-row"),
     ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
   ]);
+/** The check's last section, opened as its count at the title does. */
+const openOthers = async () =>
+  userEvent.click(
+    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-to=others]"))),
+  );
 const live = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ name: string; status: string }>(
     "SELECT name, status FROM medication WHERE deleted_at IS NULL AND name IN ('Aspirin', 'Warfarin') ORDER BY name",
@@ -1177,6 +1182,7 @@ describe("a whole list", () => {
       )
       .toBe(1);
 
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
@@ -1433,8 +1439,8 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     await expect.poll(() => reviewRows().map(([tick]) => tick)).toEqual(["ticked", "ticked", "ticked"]);
-    // Two to say at once, and the marked one by itself.
-    expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^2 /);
+    // The marked one is to check; the two to say at once stand under their rows, outside the count.
+    expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^1 /);
     expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("3");
     await userEvent.click(await sayAll());
     // Said once for both, beside its Undo: no row says it again.
@@ -1601,6 +1607,8 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     await expect.poll(reviewRows).toContainEqual(["unticked", "here"]);
+    // Which of the two it is nobody can tell: it stays in sight.
+    expect(lineOf("Lisinopril")?.closest<HTMLElement>("[data-scan-part]")?.dataset.scanPart).toBe("to-check");
     expect(updateRows()).toEqual([]);
     expect(document.querySelector("[data-scan-update]")).toBeNull();
   });
@@ -1619,6 +1627,7 @@ describe("a whole list", () => {
         await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query()),
       );
     };
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await expect.poll(() => reviewRows()[2]?.[0]).toBe("ticked");
     await readAs("Medicine label");
@@ -1639,6 +1648,7 @@ describe("a whole list", () => {
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
     await expect.poll(() => reviewRows().length).toBe(3);
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await expect.poll(() => reviewRows()[2]?.[0]).toBe("ticked");
     const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
@@ -1783,7 +1793,8 @@ describe("a whole list", () => {
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText([...TYPED_LIST, "also gabapentin"].join("\n"), box);
-    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="others"]'));
+    await openOthers();
     expect(part.querySelectorAll('[data-scan-row="unticked"]')).toHaveLength(1);
     expect(part.querySelector("[data-scan-source]")?.textContent).toContain("also gabapentin");
     await userEvent.click(page.elementLocator(part).getByRole("checkbox", { name: /^Add Gabapentin/ }));
@@ -1803,7 +1814,8 @@ describe("a whole list", () => {
       ["the little white one 25 mg", ...TYPED_LIST].join("\n"),
       box,
     );
-    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="others"]'));
+    await openOthers();
     // It can't be added while nobody has said what it is: the tap opens the name's own box.
     expect(part.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
     await userEvent.click(page.elementLocator(part).getByRole("button", { name: /Add/ }));

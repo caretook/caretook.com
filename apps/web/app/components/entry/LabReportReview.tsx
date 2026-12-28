@@ -271,7 +271,6 @@ export function LabReportReview({
       rowQuestions={{
         of: (row) => labQuestions(row, marks, askWords),
         pictures: listed.pictures,
-        sections: true,
       }}
       words={{
         title: said("labs.found"),

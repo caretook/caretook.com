@@ -5,7 +5,7 @@ import type { ReviewDay, ReviewSaved } from "./ScanReview";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { leaveRow, reviewRows, tickRows } from "~/lib/scan/reviewRows";
+import { leaveRow, reviewRows } from "~/lib/scan/reviewRows";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -58,7 +58,6 @@ const open = async (
               printed: source,
               answers: [{ value: values[key] ?? "" }, { value: `${values[key]}0` }],
             })),
-        fold: true,
       }}
       words={{
         title: "What the page held",
@@ -90,14 +89,15 @@ const asks = () =>
   [...document.querySelectorAll<HTMLElement>("[data-scan-ask]")].map((one) => one.dataset.scanAsk);
 const press = async (selector: string) =>
   userEvent.click(page.elementLocator(await found(() => document.querySelector<HTMLElement>(selector))));
-const count = () => document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook;
+/** How many are to check, as said at the title. */
+const count = () => parseInt(document.querySelector("[data-scan-to=to-check]")?.textContent ?? "0");
 const saved = (save: Awaited<ReturnType<typeof open>>) =>
   save.mock.calls[0]?.[0].map(({ values }) => [values.name, values.size]);
 
-test("rows in doubt stand first, a question at a time; the last answer ticks the row where it stands", async () => {
+test("rows in doubt ask a question at a time; the last answer ticks the row where it stands", async () => {
   const save = await open([row("Alpha"), row("Bravo", ["name", "size"]), row("Charlie", ["size"])]);
   expect(asks()).toEqual(["1-name", "2-size"]);
-  expect(count()).toBe("2");
+  expect(count()).toBe(2);
   await press("[data-scan-ask='1-name'] [data-scan-answer='Bravo']");
   await expect.poll(asks).toEqual(["1-size", "2-size"]);
   // The button tapped is gone: the focus went on to the row's next question.
@@ -118,19 +118,18 @@ test("rows in doubt stand first, a question at a time; the last answer ticks the
 });
 
 test("a row left out stays out through Tick all and an edit beside it; its own tick asks it again", async () => {
-  const rows = [
-    row("Bravo", ["size"]),
-    ...["Alpha", "Delta", "Echo", "Foxtrot", "Golf"].map((name) => row(name)),
-  ];
-  await open(rows, { kept: tickRows(reviewRows(rows, RULES), [1, 2, 3, 4, 5], false) });
+  const why = { kind: "ask", lines: ["Bring this page"] } as const;
+  const names5 = ["Alpha", "Delta", "Echo", "Foxtrot", "Golf"];
+  await open([row("Bravo", ["size"]), ...names5.map((name) => row(name, [], { doubt: "page", why }))]);
+  await press('[data-scan-list-answer="no"]');
+  for (const name of names5) await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}` }));
   await press("[data-scan-leave-out]");
   await expect.poll(asks).toEqual([]);
-  expect(count()).toBeUndefined();
+  expect(count()).toBe(0);
   await press("[data-scan-tick-all]");
   await expect
-    .poll(() => names("[data-scan-part=unticked]").every(([, tick]) => tick === "ticked"))
-    .toBe(true);
-  expect(names("[data-scan-part=check]")).toEqual([["Bravo", "unticked"]]);
+    .poll(() => names("[data-scan-part=to-check]"))
+    .toEqual([["Bravo", "unticked"], ...names5.map((name) => [name, "ticked"])]);
   // A doubt is never taken unsaid: the tick brings the question back.
   await userEvent.click(page.getByRole("checkbox", { name: "Add Bravo" }));
   await expect.poll(asks).toEqual(["0-size"]);
@@ -142,7 +141,7 @@ test("forty past results ask nothing, in doubt or not", async () => {
     ...Array.from({ length: 40 }, (_, i) => row(`Past ${i}`, i % 2 ? ["size"] : [], { doubt: "past" })),
   ]);
   expect(asks()).toEqual([]);
-  expect(count()).toBeUndefined();
+  expect(count()).toBe(0);
 });
 
 test("a row doubted as a whole, or in a value nothing asks about, asks whether to add it", async () => {
@@ -169,56 +168,11 @@ test("a row doubted as a whole, or in a value nothing asks about, asks whether t
 test("the foot's count goes to the next question, and from the last back to the first", async () => {
   await open(["Alpha", "Bravo", "Charlie"].map((name) => row(name, ["size"])));
   const at = () => document.activeElement?.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk;
+  // With nothing to add yet, the primary is that count.
   for (const name of ["0-size", "1-size", "2-size", "0-size"]) {
-    await press("[data-scan-need-look]");
+    await press("[data-scan-leads]");
     await expect.poll(at).toBe(name);
   }
-});
-
-test("rows read clearly fold from four, only while something is asked, and open with a tap", async () => {
-  const clear = ["Alpha", "Bravo", "Charlie", "Delta"].map((name) => row(name));
-  const save = await open([...clear, row("Echo", ["size"])]);
-  const fold = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-clearly]"));
-  expect([fold.dataset.scanClearly, fold.open]).toEqual(["4", false]);
-  await userEvent.click(page.getByText("Show all"));
-  await expect.element(page.getByRole("checkbox", { name: "Add Delta" })).toBeVisible();
-  // A refusal of a row in the fold opens it.
-  await userEvent.click(page.getByText("Show less"));
-  save.mockResolvedValueOnce({ failed: "Alpha can't be added", row: 0 });
-  await press("[data-scan-save]");
-  await expect.element(page.getByText("Alpha can't be added")).toBeVisible();
-});
-
-test("with nothing to ask, or three read clearly, none is folded", async () => {
-  await open(["Alpha", "Bravo", "Charlie", "Delta"].map((name) => row(name)));
-  expect(document.querySelector("[data-scan-clearly]")).toBeNull();
-  expect(names("")).toHaveLength(4);
-});
-
-test("a half-typed day holds Save and says so; rows that don't need the day don't wait for it", async () => {
-  const save = await open(
-    [
-      row("Alpha"),
-      {
-        reading: { values: { name: "Bravo" }, unsure: ["day"] },
-        source: "Bravo",
-        doubt: "unsure",
-        byField: true,
-      },
-    ],
-    { day: { label: "Date", value: null, settles: "day" } },
-  );
-  // Only the page's day is asked: Bravo waits for it, and Alpha doesn't.
-  expect(asks()).toEqual([]);
-  expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
-  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-day] [role=spinbutton]"));
-  await userEvent.click(page.elementLocator(part));
-  await userEvent.keyboard("12");
-  await press("[data-scan-save]");
-  await expect
-    .poll(() => document.querySelector("[data-scan-day]")?.textContent)
-    .toMatch(/finish|complete|full/i);
-  expect(save).not.toHaveBeenCalled();
 });
 
 test("words left in Other go with Save; a row they don't finish holds it, for its next question", async () => {

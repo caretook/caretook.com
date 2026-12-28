@@ -8,13 +8,13 @@
 
 ## The three sections
 
-The shape every kind of check is to have (the user, 2026-12-27: "it feels better to see the good before the questions"). ✅ Lab reports and papers (`rowQuestions.sections`); 🟡 lists and contacts, which still put the questions first. With `groups.whole` (a paper) each section has its rows under their kinds' headings.
+✅ The shape of every page of rows: lists, contacts, lab reports, papers (the user, 2026-12-27: "it feels better to see the good before the questions"). With `groups.whole` (a paper) each section has its rows under their kinds' headings.
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off.
-2. **To check:** the page's own questions first (its day), then a card a row, then a row that wants a look with no question for it. Amber only here.
+2. **To check:** the page's own questions first (its day, then the lines over a list and what is asked of them), then a card a row, then the rows that would change what the group has, under their own small heading, then a row that wants a look with no question for it, with "Tick all" under those. An update nobody ticked or unticked is one to check. Amber only here.
 3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`; 🟡 the lab reader marks none yet). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
-A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`) stand in the second, never the third.
+A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) stand in the second, never the third.
 
 What one tap says of every sure row (a list's directions) stands right under them, outside the count: the foot says what goes unsaid.
 
@@ -33,7 +33,6 @@ Each has its count, under the title too, where a tap goes to it; an empty one is
 - **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.
 - **What a group shares is asked once,** never a card a row: the page's day, a date over its rows, lines over the list. Past results ask nothing.
 - **A day read whole but in doubt** (`ReviewGroups.confirm`) is one question for every row that has it: a tap says it for them all, "Another day" changes it for them all, and a tap on the answer asks again. **No row is saved under a day turned down or erased:** "Another day", or a day emptied, puts the doubt back on every row it was said for (`takeBackAll`), until a whole day stands. A row doubted in nothing else asks nothing of its own; one with another day in doubt is a second question, by its name.
-- `fold` (not with `sections`; no kind has it now): from four rows read clearly, one line, while something is asked.
 - **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
 - The foot's count goes to the next thing to look at (`data-scan-look`).
 

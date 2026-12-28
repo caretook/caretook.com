@@ -11,7 +11,7 @@ import { found } from "../../../test/found";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
-// The check in its three sections (`ReviewRowQuestions.sections`), with made-up rows that have a day.
+// The check in its three sections, with made-up rows that have a day.
 
 type Key = "name" | "size" | "day";
 type Row = ScanRow<Key>;
@@ -27,7 +27,8 @@ const row = (name: string, unsure: Key[] = [], more: Partial<Row> & { day?: stri
 };
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
 
-const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
+/** `has`: what the group has under this name, which a row of it would change. */
+const open = async (rows: readonly Row[], day?: ReviewDay<Key>, has?: string) => {
   const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
   save.mockResolvedValue({ ok: true });
   await render(
@@ -37,7 +38,7 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
         { key: "name", label: "Name" },
         { key: "size", label: "Size" },
       ]}
-      rules={RULES}
+      rules={has ? { ...RULES, isHere: ({ name }) => (name === has ? "other" : false) } : RULES}
       rowQuestions={{
         of: ({ values, unsure, source }) =>
           (["name", "size"] as const)
@@ -49,7 +50,6 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
               printed: source,
               answers: [{ value: values[key] ?? "" }],
             })),
-        sections: true,
       }}
       groups={{
         of: ({ day }) => day ?? "",
@@ -68,6 +68,13 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>) => {
         title: "What the page held",
         add: (count) => `Add ${count} things`,
         summary: ({ name }) => name ?? "",
+        ...(has && {
+          updates: "New for what you have",
+          update: ({ values: { name, size = "" } }) =>
+            name === has
+              ? { note: `${has} is here`, changes: [{ key: "size", label: "Size", text: size, heard: size }] }
+              : null,
+        }),
       }}
       day={day}
       save={save}
@@ -116,6 +123,36 @@ test("what was read clearly stands first and open, then what is asked, then the 
   await userEvent.click(page.getByRole("checkbox", { name: "Add India" }));
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual([...CLEAR, "India"]);
+});
+
+test("a row that would change what the group has is to check, after those that ask, until it is ticked or unticked", async () => {
+  await open(
+    [row("Zulu"), row("Hotel", ["size"]), row("Alpha"), row("India", [], { doubt: "missed" })],
+    undefined,
+    "Zulu",
+  );
+  const all = [
+    ["ticked", 1],
+    ["to-check", 2],
+    ["others", 1],
+  ];
+  expect(links()).toEqual(all);
+  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-part='to-check']"));
+  const stand = () =>
+    [...part.querySelectorAll<HTMLElement>("[data-scan-check], [data-scan-line]")].map(
+      (one) => one.dataset.scanCheck ?? one.dataset.scanLine,
+    );
+  expect(stand()).toEqual(["1", "0"]);
+  // Answered, a row stays in its place.
+  await press("[data-scan-ask='1-size'] [data-scan-answer]");
+  await expect.poll(() => links()[1]).toEqual(["to-check", 1]);
+  expect(stand()).toEqual(["1", "0"]);
+  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
+  await expect.poll(links).toEqual([all[0], all[2]]);
+  // Unticked by hand it is the person's answer, and no look again.
+  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
+  await expect.poll(() => ticks()[2]).toBe("unticked");
+  expect(links()).toEqual([all[0], all[2]]);
 });
 
 test("one day in doubt is asked once: a tap says it for every row, one with a question of its own too", async () => {

@@ -21,7 +21,7 @@ const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
 });
 const ASK = { doubt: "page", why: { kind: "ask", lines: LINES } } as const;
 const said = () => document.querySelector<HTMLElement>("[data-scan-list-ask]")?.dataset.scanListAsk;
-const toCheck = () => document.querySelector<HTMLElement>("[data-scan-need-look]")?.dataset.scanNeedLook;
+const toCheck = () => parseInt(document.querySelector("[data-scan-to=to-check]")?.textContent ?? "0");
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
 /** Each row's tick, by the row's name: the review shows what is ticked first, so their order on screen moves. */
 const ticks = () =>
@@ -70,14 +70,14 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
   expect(ticks()).toEqual(["unticked", "unticked", "unticked"]);
   // Neither chip is chosen for the person.
   expect(document.querySelectorAll("[data-scan-list-answer][aria-pressed=true]")).toHaveLength(0);
-  const open1 = Number(toCheck());
+  const open1 = toCheck();
 
   await tap('data-scan-list-answer="no"');
   // The row with a doubt of its own still waits for its look.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked"]);
   expect(said()).toBe("no");
   // The question is counted no more at the foot.
-  expect(Number(toCheck() ?? 0)).toBe(open1 - 1);
+  expect(toCheck()).toBe(open1 - 1);
   // The lines stay in sight.
   expect([...block.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
 
@@ -93,27 +93,23 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
     .toEqual(["Alpha", "Charlie"]);
 });
 
-test("a No that leaves a row unticked titles what it ticked, and the part's own title stands over the row left", async () => {
+test("the question is the first to check, over the rows it holds, and a No moves none of them", async () => {
   await open([
     row("Alpha", ASK),
-    row("Bravo", ASK),
-    row("Charlie", { doubt: "unsure", why: { kind: "ask", lines: LINES } }),
+    row("Bravo", { doubt: "unsure", why: { kind: "ask", lines: LINES } }),
+    row("Charlie", ASK),
   ]);
-  await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));
-  const titles = () =>
-    [...document.querySelectorAll<HTMLElement>("[data-scan-part-title]")].map(
-      (one) => one.dataset.scanPartTitle,
+  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-part='to-check']"));
+  const stand = () =>
+    [...part.querySelectorAll<HTMLElement>("[data-scan-list-ask], [data-scan-line]")].map(
+      (one) => one.dataset.scanLine ?? "asks",
     );
-  expect(titles()).toEqual(["unticked"]);
+  const before = stand();
+  expect(before[0]).toBe("asks");
+  expect(before.slice(1).sort()).toEqual(["0", "1", "2"]);
   await tap('data-scan-list-answer="no"');
-  await expect.poll(titles).toEqual(["ticked", "unticked"]);
-  // The lower title is straight over the row still unticked, and no row moved.
-  const lower = document.querySelector<HTMLElement>('li[data-scan-part-title="unticked"]')!;
-  expect(lower.nextElementSibling?.getAttribute("data-scan-row")).toBe("unticked");
-  expect(ticks()).toEqual(["ticked", "ticked", "unticked"]);
-  // Taken back, one title over all again.
-  await tap('data-scan-list-answer="no"');
-  await expect.poll(titles).toEqual(["unticked"]);
+  await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked"]);
+  expect(stand()).toEqual(before);
 });
 
 test("one by one ticks nothing, and a tick given by hand stays through a change of mind", async () => {
@@ -123,7 +119,7 @@ test("one by one ticks nothing, and a tick given by hand stays through a change 
   await expect.poll(said).toBe("one");
   expect(ticks()).toEqual(["unticked", "unticked"]);
   // Each row its page holds is a look of its own now, as on any held page.
-  expect(toCheck()).toBe("2");
+  expect(toCheck()).toBe(2);
 
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await expect.poll(ticks).toEqual(["unticked", "ticked"]);
