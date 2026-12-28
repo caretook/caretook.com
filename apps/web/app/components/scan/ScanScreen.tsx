@@ -12,7 +12,7 @@ import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { openPhoneSettings, scanStep, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
 import type { ScanHold, ScanWay } from "~/lib/scan/scanRow";
@@ -23,6 +23,8 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
+import { LIGHT_AT_OPEN, lightChoice } from "~/lib/scan/scanLight";
+import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
@@ -218,6 +220,7 @@ function Screen<Kind extends string>({
   const [handed, setHanded] = useState(false);
   const scan = useScan({
     readers,
+    light: () => lightChoice() ?? LIGHT_AT_OPEN,
     ready: !noticeDue && !pasting,
     takesWords,
     canCapture,
@@ -297,8 +300,10 @@ function Screen<Kind extends string>({
   }, [running]);
   if (shooting && !running) setShooting(false);
   const shoot = async () => {
+    void scanStep("photo pressed");
     if (inShoot.current) return;
     if (!running || noStill.current) {
+      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     setShooting(true);
@@ -306,7 +311,9 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    const still = await takeStill(scan.kind === "device");
+    // The scanner's own quick still can hang over a device's lit screen and take the scan with it (B-4037), so it
+    // is asked only where nothing says a device may be in view.
+    const still = await takeStill(scan.maybeDevice());
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
@@ -319,6 +326,7 @@ function Screen<Kind extends string>({
     // and at the next taps, where the tap itself opens it.
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
+      void scanStep("phone's camera asked");
       return photo.current?.click();
     }
     take(still.picture, { live: true, taken: true });
@@ -752,8 +760,10 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
-            {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
+            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
+                can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
+            {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
+            {running && <ScanLight />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
@@ -777,6 +787,21 @@ function Screen<Kind extends string>({
                 {scan.next && !scan.resting && (
                   <Button variant="ghost" className="bg-base-100" data-scan-it="" onClick={scan.scanIt}>
                     {t("another.scanIt")}
+                  </Button>
+                )}
+                {/* It took a bottle it was reading for a page: one tap goes on with what it had read (B-4486). */}
+                {scan.asksPhoto && note.kind === "read" && !shooting && !picking && (
+                  <Button
+                    variant="ghost"
+                    className="bg-base-100"
+                    data-scan-is-label=""
+                    onClick={() => {
+                      scan.choose("label");
+                      // It goes with the tap: the focus goes where a pick of the kind puts it.
+                      change.current?.focus();
+                    }}
+                  >
+                    {t("kind.isLabel")}
                   </Button>
                 )}
                 <ScanBand

@@ -1,6 +1,6 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
-import { takeBackAll, tickAllBut } from "~/components/scan/ScanReview";
+import { takeBackAll } from "~/components/scan/ScanReview";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -346,6 +346,43 @@ describe("one thing said for the whole page", () => {
     expect(ticks(settleAll(back, ids, "strength", "81 mg", RULES))).toEqual([true, true, false]);
   });
 
+  it("taken back to what the page has, its rows are weighed by the whole page, and a tick given by hand stays", () => {
+    // In the group only while the whole page has one strength, as a report's results are its entry's.
+    const rules: ReviewRules<Key> = {
+      ...RULES,
+      isHere: ({ name }, page) =>
+        name === "Metformin" && new Set(page.map(({ values }) => values.strength)).size < 2 ? "here" : false,
+    };
+    const read = (name: string, strength: string, unsure: Key[], doubt?: ScanRow<Key>["doubt"]) => ({
+      reading: { values: { name, strength }, unsure },
+      source: name,
+      ...(doubt && { doubt }),
+      ...(unsure.length && { byField: true as const }),
+    });
+    const opened = reviewRows<Key>(
+      [
+        read("Metformin", "81 mg", ["strength"], "unsure"),
+        read("Losartan", "50 mg", []),
+        read("Warfarin", "81 mg", ["strength"], "past"),
+      ],
+      rules,
+    );
+    expect(opened.map(({ here }) => here)).toEqual([false, false, false]);
+    const ids = new Set([0, 2]);
+    // Said as the other row's: one strength on the page, so the first is here.
+    const said = settleAll(opened, ids, "strength", "50 mg", rules).map((one) =>
+      one.id === 2 ? { ...one, ticked: true } : one,
+    );
+    expect(said[0]?.here).toBe("here");
+    const back = takeBackAll(said, ids, "strength", rules, "81 mg");
+    expect(back.map(({ values, here, ticked, unsure }) => [values.strength, here, ticked, unsure])).toEqual([
+      ["81 mg", false, false, ["strength"]],
+      ["50 mg", false, true, []],
+      ["81 mg", false, true, ["strength"]],
+    ]);
+    expect(ticks(settleAll(back, ids, "strength", "20 mg", rules))).toEqual([true, true, true]);
+  });
+
   it("gives its value to the rows it is said for, ticks those with nothing else against them, and weighs each again: in the group now, a twin now", () => {
     const opened = reviewRows(
       [asked("Metformin"), asked("Aspirin"), asked("Losartan"), asked("Losartan"), asked("Warfarin", false)],
@@ -467,39 +504,6 @@ describe("a doubt only an answer settles", () => {
     // Answered (typed, or one of its readings picked), it is a value like any other.
     const answered = editRow(done, 0, "strength", "250", rules);
     expect(answered[0]).toMatchObject({ unsure: [], doubt: null, ticked: true });
-  });
-});
-
-describe("tickAllBut", () => {
-  const dayOnly = (name: string, unsure: Key[] = ["strength"], more: Partial<ScanRow<Key>> = {}) =>
-    row(name, "10 mg", {
-      reading: { values: { name, strength: "10 mg" }, unsure },
-      doubt: "unsure",
-      byField: true,
-      ...more,
-    });
-
-  it("takes the rows with nothing against them but the heading's own doubt, from two rows on", () => {
-    const rows = reviewRows(
-      [
-        dayOnly("Lisinopril"),
-        dayOnly("Metformin"),
-        // A doubt of its own beside it, lines in doubt, here already: none is the heading's to answer.
-        dayOnly("Warfarin", ["strength", "name"]),
-        dayOnly("Atenolol", ["strength"], { byField: undefined }),
-        row("Aspirin", "81 mg", {
-          reading: { values: { name: "Aspirin", strength: "81 mg" }, unsure: ["strength"] },
-          doubt: "unsure",
-          byField: true,
-        }),
-      ],
-      RULES,
-    );
-    expect(tickAllBut(rows, "strength", RULES)).toEqual({ ids: [0, 1], look: 3 });
-    // One row is ticked by its own tick: no button for it.
-    expect(tickAllBut(rows.slice(1), "strength", RULES)).toBeNull();
-    // Ticked, they are saved with the doubt still on them: the tick was the yes.
-    expect(ticks(tickRows(rows, [0, 1], true))).toEqual([true, true, false, false, false]);
   });
 });
 

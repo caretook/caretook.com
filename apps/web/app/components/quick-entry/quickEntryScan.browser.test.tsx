@@ -1021,6 +1021,14 @@ describe("one scan after another", () => {
       await userEvent.click(inScan("Done, scan another"));
       await expect.element(inScan("Take a photo")).toBeEnabled();
     });
+
+    test("of a barcode nothing here knows, with no words, says so too and is no note to add", async () => {
+      await start([]);
+      capture.still = { ...capture.still, barcodes: [{ value: "555000142", kind: "code128" }] };
+      await pick();
+      const row = await found(() => document.querySelector("[data-scan-screen] [data-scan-item-failed]"));
+      expect(row.querySelector("[role=alert]")?.textContent).toContain("that photo");
+    });
   });
 
   test("a kept line opens its check from the scanner, and closing it is the scanner again", async () => {

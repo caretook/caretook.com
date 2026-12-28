@@ -163,6 +163,7 @@ export function useScan<Kind extends string>({
   onAnother,
   takesPhoto,
   takesPicture,
+  light,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
@@ -175,6 +176,8 @@ export function useScan<Kind extends string>({
   takesPhoto?: (picture: Blob, taken: boolean) => void;
   /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
+  /** Whether the phone's light is wanted, asked as the camera starts. */
+  light?: () => boolean;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -328,6 +331,7 @@ export function useScan<Kind extends string>({
     on: ready && (phase === "live" || staying) && !stopped && !!followed,
     again: starts,
     fast: LIVE_FAST,
+    light,
     onText: (seen) => {
       // Between two scans nothing in view is either's.
       if (atRest.current || phase !== "live") return;
@@ -497,7 +501,7 @@ export function useScan<Kind extends string>({
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
     if (!canCapture) return;
-    if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
+    if (phase === "live" || (phase === "file" && !hasFile && !fileNote && !holding)) return;
     forget();
     setStaying(false);
     setPhase(followed ? "live" : "file");
@@ -576,6 +580,8 @@ export function useScan<Kind extends string>({
     const pages = pagesOf(text);
     const most = matches[0];
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
+    // A barcode nothing here knows, and no words beside it: there is nothing to hand over.
+    if (!most && !text.lines.length) return setFileNote({ kind: "noWords" });
     if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
@@ -813,6 +819,17 @@ export function useScan<Kind extends string>({
     kind: sorts ? (kind?.is ?? null) : undefined,
     /** The scan itself saw a device, by its words: said so, with the photo as the way on. */
     seesDevice: sorts && kind?.is === "device" && !kind.byHand,
+    /**
+     * What is in view may be a device's lit screen: it is taken for one, its words say so (also where this phone
+     * reads none), next to no words show (glare, digits alone), whatever was in view before, or a scan that tells
+     * kinds apart hasn't placed it yet. Asked at the tap, for the words of that moment.
+     */
+    maybeDevice: () =>
+      kind?.is === "device" ||
+      (sorts && !kind) ||
+      !view.current ||
+      scanWords(view.current).length < FEW_WORDS ||
+      saysDevice(view.current),
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
     /** The person says which it is: the one tap that mends a wrong guess. */
@@ -849,7 +866,10 @@ export function useScan<Kind extends string>({
       const seen = phase === "live" && state === "running" && !atRest.current ? view.current : null;
       forget();
       view.current = seen;
-      if (seen) see(seen);
+      if (seen) {
+        see(seen);
+        setLines(seen.lines);
+      }
       setKind(null);
       setStopped(null);
       setPhase(followed ? "live" : "file");

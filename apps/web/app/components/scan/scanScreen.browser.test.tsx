@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { lightChoice } from "../../lib/scan/scanLight";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -65,11 +66,12 @@ const open = async (
   target = TARGET,
   readers: readonly ScreenReader<"label" | "rows">[] = [labelReader(target)],
   takesWords = false,
+  loading = false,
 ) => {
   onPhone(platform);
   const onDone = vi.fn<(found: ScanFound<"label" | "rows">) => void>();
   const onCancel = vi.fn();
-  await render(
+  const screen = (waits: boolean) => (
     <ScanScreen
       readers={readers}
       words={{
@@ -78,17 +80,22 @@ const open = async (
         how: "Hold it still.",
         howStill: "Take a photo of it.",
         nothing: "Nothing to read here.",
+        loading: "Getting ready.",
       }}
       takesWords={takesWords}
+      loading={waits}
       onDone={onDone}
       onCancel={onCancel}
-    />,
+    />
   );
+  const { rerender } = await render(screen(loading));
+  /** What the readers read with is here. */
+  const loaded = () => rerender(screen(false));
   /** What each hand-over held: its readings, without the words. */
   const handed = () => onDone.mock.calls.map(([found]) => found.readings);
   const drafts = () =>
     handed().map((readings) => readings.map((one) => (one.rows === "one" ? one.draft : one.found.length)));
-  return { onDone, onCancel, handed, drafts };
+  return { onDone, onCancel, handed, drafts, loaded };
 };
 const ticked = () => [...document.querySelectorAll('[data-scan-field="read"]')].map((row) => row.textContent);
 const alert = () => document.querySelector('[role="alert"]')?.textContent;
@@ -128,6 +135,7 @@ const show = () => {
 const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
 beforeEach(() => {
   capture.reset();
+  localStorage.removeItem("caretook:scan-light");
   forgetNotice();
   onTestFinished(forgetNotice);
 });
@@ -406,8 +414,12 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => ticked().length).toBe(2);
     // Another thing in view, which says one of the two: the other one's value goes with Start over.
     capture.show(NUMBER_ONLY);
+    const boxes = () => document.querySelectorAll("[data-scan-line]").length;
+    await expect.poll(boxes).toBe(NUMBER_ONLY.lines.length);
     await button("Start over").click();
     await expect.poll(() => ticked().length).toBe(1);
+    // Held still the camera says nothing more, and the boxes stand over its lines all the same.
+    expect(boxes()).toBe(NUMBER_ONLY.lines.length);
     expect(capture.starts).toBe(1);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
@@ -572,6 +584,51 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
   });
 
+  test("the light comes on once the camera runs, with one hint; turned off it stays off, and the scan's stop and Start over leave it as it was", async () => {
+    await open("ios", NEEDS);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "true");
+    const hint = () => document.querySelector("[data-scan-light-hint]");
+    await expect.poll(hint).not.toBeNull();
+    // Read enough, the scan rests: the light burns on, and can still be turned off.
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.light).toBe(true);
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(false);
+    expect(hint()).toBeNull();
+    await button("Start over").click();
+    await expect.poll(() => capture.held).toBe(false);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    // The phone is locked and comes back: a new start of the camera, and the person's word still holds.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.running]).toEqual([2, true]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(true);
+    expect([capture.starts, hint(), lightChoice()]).toEqual([2, null, true]);
+  });
+
+  test("the person's own choice of the light is kept for the next opening: off, it opens dark with no hint", async () => {
+    localStorage.setItem("caretook:scan-light", "off");
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.light).toBe(false);
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("a light that doesn't come on leaves the scan as it is, with no hint", async () => {
+    capture.lights = false;
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
   test("Start over stands beside Keep scanning once the scan has stopped, and lets the camera run on from nothing", async () => {
     await open("ios", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
@@ -720,6 +777,19 @@ describe("a photo or a PDF", () => {
       .poll(() => words.onDone.mock.calls)
       .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
+
+  test("a photo of a barcode nothing here knows says it has no words, where words are wanted too", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader], true);
+    capture.still = {
+      ...textOf(undefined, { value: "555000142", kind: "code128" }),
+      pages: 1,
+      pagesRead: 1,
+    };
+    pick(await photo());
+    await expect.poll(alert).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   // A fault in a reader's rules is no reason to leave the screen at "reading" for good.
   test("a file whose reading fails says so, and hands nothing over", async () => {
     const failing: ScreenReader<"label" | "rows"> = {
@@ -896,6 +966,99 @@ describe("a whole page", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
+  test("a photo that fails and leaves no camera: the screen says the camera stopped, and Start over brings it back", async () => {
+    const { take } = await ready();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
+    capture.photoFails = true;
+    await take().click();
+    await expect
+      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
+      .toContain(scanText.text.display.noPhoto);
+    capture.end("failed");
+    await expect.poll(alert).toContain("The camera stopped.");
+    await button("Start over").click();
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(alert).toBeUndefined();
+  });
+
+  // The scanner's own still can hang over a lit screen and take the scan with it: never asked where one may be in
+  // view, on a phone that reads no device too (B-4487).
+  test.each([
+    ["before anything is known", null, true],
+    ["over a page", PAGE, false],
+    [
+      "over a device's words",
+      { lines: [{ text: "SYS mmHg 5" }, { text: "DIA mmHg" }, { text: "PULSE /min" }] },
+      true,
+    ],
+  ])("Take a photo %s asks for the still that comes", async (_, seen, own) => {
+    capture.photo = await still();
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    if (seen) {
+      capture.show(seen);
+      await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBeGreaterThan(0);
+    }
+    if (!own) await expect.poll(outline).toBe("page");
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([own]);
+  });
+
+  test("a device's words ask for it where only a label can be scanned too (B-4487)", async () => {
+    capture.photo = await still();
+    await open("ios");
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "SYS mmHg 5" }, { text: "DIA mmHg" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBeGreaterThan(0);
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([true]);
+  });
+
+  // A label never stops being one by itself: a cuff held up after it, its words lost to glare, still gets that still.
+  test("digits alone ask for it after the person said it is a label", async () => {
+    capture.photo = await still();
+    let ahead = 0;
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + ahead);
+    onTestFinished(() => clock.mockRestore());
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "Some other words standing here" }] });
+    const label = () => document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="label"]');
+    await expect.poll(() => ((ahead += 1000), label())).not.toBeNull();
+    label()!.click();
+    await expect.poll(named).toBe("label");
+    capture.show({ lines: [{ text: "128" }, { text: "82" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([true]);
+  });
+
+  test("digits alone ask for it where only a label can be scanned too", async () => {
+    capture.photo = await still();
+    await open("ios");
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "128" }, { text: "82" }] });
+    await expect.poll(() => document.querySelectorAll("[data-scan-line]").length).toBe(2);
+    await inFoot("Take a photo").click();
+    await expect.poll(() => capture.photosOwn).toEqual([true]);
+  });
+
+  test("after a photo that failed the scan goes on: what comes into view is read (B-4487)", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warned.mockRestore());
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.photoFails = true;
+    await inFoot("Take a photo").click();
+    await expect
+      .poll(() => document.querySelector("[data-scan-band]")?.textContent)
+      .toContain(scanText.text.display.noPhoto);
+    capture.show(PAGE);
+    await expect.poll(outline).toBe("page");
+  });
+
   test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
     const { drafts, take } = await ready();
     capture.photoSize = { width: 3648, height: 2736 };
@@ -960,6 +1123,42 @@ describe("a whole page", () => {
     await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
   });
 
+  test("a bottle taken for a page part-way goes on by one tap, with what was read and what came since (B-4486)", async () => {
+    let weighed = 0;
+    const label = labelReader({ ...TARGET, read: (text) => (weighed++, TARGET.read(text)) });
+    const { drafts } = await open("ios", TARGET, [label, rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: [{ text: "Rx# 6104427" }] });
+    await expect.poll(named).toBe("label");
+    expect(button("It's a label").query()).toBeNull();
+    // Its number has turned out of view by the time it looks like a page.
+    capture.show({ lines: PAGE.lines.slice(0, 2) });
+    await expect.poll(named).toBe("page");
+    capture.show({ lines: [...PAGE.lines.slice(0, 2), { text: "QTY: 30" }] });
+    await button("It's a label").click();
+    await expect.poll(named).toBe("label");
+    await expect.element(button("Change")).toHaveFocus();
+    expect(button("It's a label").query()).toBeNull();
+    await expect.poll(() => ticked().length).toBe(2);
+    // It still looks like a page, read after read: the person's own say holds.
+    for (const row of ["Row three", "Row four"]) {
+      const before = weighed;
+      capture.show({ lines: [...PAGE.lines.slice(0, 2), { text: row }, { text: "QTY: 30" }] });
+      await expect.poll(() => weighed).toBeGreaterThan(before + 4);
+      expect(named()).toBe("label");
+    }
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+  });
+
+  test("a page with nothing of a label read from it offers no way back to one", async () => {
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: PAGE.lines.slice(0, 2) });
+    await expect.poll(named).toBe("page");
+    expect(button("It's a label").query()).toBeNull();
+  });
+
   test("with nothing else to read starts no camera, and takes a photo or a file", async () => {
     const { drafts } = await open("ios", TARGET, [rowsReader]);
     // The line is the one for a photo: how to hold a thing to the camera would name an outline that isn't there.
@@ -986,6 +1185,23 @@ describe("a whole page", () => {
     capture.back();
     await expect.poll(() => capture.running).toBe(true);
     expect(page.getByText(/^The scan stopped/).query()).toBeNull();
+  });
+
+  test("is forgotten when the app is left while its text waits for what the readers read with", async () => {
+    const { onDone, loaded } = await open("ios", TARGET, [labelReader(), rowsReader], false, true);
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    pick(pdf());
+    await expect.element(page.getByText("Getting ready.")).toBeVisible();
+    hide();
+    capture.leave();
+    show();
+    capture.back();
+    await expect.poll(() => capture.running).toBe(true);
+    await loaded();
+    // The rows would be handed over a moment after: the camera reading on is past that.
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   test("says how much of a long PDF it read, and what it couldn't", async () => {

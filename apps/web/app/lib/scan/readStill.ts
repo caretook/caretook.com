@@ -140,7 +140,11 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
             return bands;
           }));
       if (!("text" in still)) return { kind: "unreadable" };
-      return { text: still.text, photo: !pdf, ...(!pdf && { picture: { photo: file, lines } }) };
+      return {
+        text: still.text,
+        photo: !pdf,
+        ...(!pdf && { picture: { photo: file, original: picked, lines } }),
+      };
     })
     .catch((): StillRefusal => ({ kind: "unreadable" }));
 

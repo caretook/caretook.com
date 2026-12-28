@@ -50,6 +50,8 @@ export const scan = defineNamespace("scan", {
       photo: "Got it. Show the next one.",
     },
   },
+  light: "Light",
+  lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
   file: "Photo or PDF",
@@ -112,6 +114,8 @@ export const scan = defineNamespace("scan", {
     // Last among the kinds: no camera reads it, and a tap goes on to choosing its files.
     paper: "Paperwork",
     change: "Change",
+    // Over the camera where it took a bottle being read for a page: one tap back.
+    isLabel: "It's a label",
   },
   page: {
     keep: "Keep scanning",
@@ -274,7 +278,13 @@ export const scan = defineNamespace("scan", {
     clearly_other: "{{count}} read clearly",
     showAll: "Show all",
     showLess: "Show less",
+    // The last section of a page's check, closed: lines seen that ask nothing, each added with a tap.
+    othersShort: "{{count}} other",
+    others_one: "{{count}} other line, left out",
+    others_other: "{{count}} other lines, left out",
     cut: "Cut from your photo",
+    // The same under a piece that opens the whole photo at its line.
+    cutTap: "From your photo. Tap to see it whole.",
     quoted: "“{{text}}”",
     other: "Other",
     // Under a name to tap that isn't the one printed, only one like it.
@@ -492,6 +502,11 @@ export const scan = defineNamespace("scan", {
     leaveOut: "You can leave this out.",
     // A date whose day and month could be either way round, asked once over its results.
     askDay: "Read as “{{value}}”. Which day is it?",
+    // A date nobody proved is the day of taking, asked once for every result that has it.
+    askDayAll_one: "Collected {{day}}: is that right?",
+    askDayAll_other: "Collected {{day}}: right for all {{count}}?",
+    dayYes: "Yes",
+    dayOther: "Another day",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
     here_one: "{{count}} is already here",
@@ -580,6 +595,8 @@ export const scan = defineNamespace("scan", {
     denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
     restricted: "This phone doesn't allow the camera.",
     stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The same with a photo in hand: the row has no Take a photo then.
+    stoppedKept: "The camera stopped.",
     // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
     check: "Done",
     open: "Check the photos taken",

@@ -7,7 +7,7 @@ import { BAND_LINE, ScanDialog } from "~/components/scan/ScanDialog";
 import { ScanFoot } from "~/components/scan/ScanFoot";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { buzz, openPhoneSettings, scanStep, takeStill } from "~/lib/native/textCapture";
 import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import type { ScanHold } from "~/lib/scan/scanRow";
@@ -131,6 +131,7 @@ export function DisplayCamera({
   if (row.hold !== hold) setHold(row.hold);
 
   const take = async () => {
+    void scanStep("photo pressed");
     const view = windowRef.current?.getBoundingClientRect();
     const at = outline.current?.getBoundingClientRect();
     if (!running || noPhoto || !view || !at) return own.current?.click();
@@ -219,7 +220,9 @@ export function DisplayCamera({
                       ? "display.denied"
                       : state.failed === "cameraRestricted"
                         ? "display.restricted"
-                        : "display.stopped",
+                        : row.ways.includes("photo")
+                          ? "display.stopped"
+                          : "display.stoppedKept",
                   )}
                 </Message>
                 {state.failed === "cameraDenied" && (

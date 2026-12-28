@@ -69,6 +69,7 @@ type TextCapturePlugin = {
     window: ScanBox;
     fast: boolean;
     languages: ReadLanguage[];
+    light: boolean;
   }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
@@ -86,14 +87,24 @@ type TextCapturePlugin = {
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
   step(options: { name: ScanStep }): Promise<void>;
+  light(options: { on: boolean }): Promise<{ on: boolean }>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
+  addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
 };
 
 /** TRY ONLY, dropped before this lands: the scan's own steps, for the try's log. A name from here, never what was read. */
 export type ScanStep =
-  "decided" | "handed over" | "waits: the last one" | "opened" | "next one" | "start over" | "keep scanning";
+  | "photo pressed"
+  | "phone's camera asked"
+  | "decided"
+  | "handed over"
+  | "waits: the last one"
+  | "opened"
+  | "next one"
+  | "start over"
+  | "keep scanning";
 export async function scanStep(name: ScanStep): Promise<void> {
   if (!isNativeApp()) return;
   try {
@@ -109,6 +120,34 @@ const loadCapture = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
     TextCapture: registerPlugin<TextCapturePlugin>("TextCapture"),
   })));
+
+/** TRY ONLY: the phone's own light beside the running scan, on or off. Answers whether it is on. */
+export async function setLight(on: boolean): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    return (await (await loadCapture()).TextCapture.light({ on })).on;
+  } catch (error) {
+    // An app with no such call.
+    console.warn("The phone's light didn't answer", errorKind(error));
+    return false;
+  }
+}
+/** TRY ONLY: told when the light goes on by itself (`startCapture`'s `light`), or out. Gives back its end. */
+export function watchLight(told: (on: boolean) => void): () => void {
+  let over = false;
+  let handle: Handle | undefined;
+  if (isNativeApp())
+    loadCapture()
+      .then(({ TextCapture }) => TextCapture.addListener("light", ({ on }) => !over && told(on)))
+      .then(
+        (added) => (over ? void added.remove() : void (handle = added)),
+        (error: unknown) => console.warn("The phone's light isn't heard", errorKind(error)),
+      );
+  return () => {
+    over = true;
+    void handle?.remove();
+  };
+}
 
 const FAILURES: readonly string[] = [
   "cameraDenied",
@@ -150,16 +189,19 @@ const dropListeners = () => {
  * page must be see-through there). Answers once it runs, or with why not.
  * `onText`: everything in view, at most ten times a second. `onEnded`: it
  * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
+ * `light`: the phone's light comes on once the camera runs (`watchLight` tells), where it can.
  */
 export async function startCapture({
   window,
   fast = false,
+  light = false,
   onText,
   onEnded,
 }: {
   window: ScanBox;
   /** The quicker, rougher reading. */
   fast?: boolean;
+  light?: boolean;
   onText: (text: ScanText) => void;
   onEnded: (why: CaptureFailure) => void;
 }): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
@@ -183,7 +225,7 @@ export async function startCapture({
     }
     dropListeners();
     listeners = added;
-    const answer = await TextCapture.start({ window, fast, languages: asked() });
+    const answer = await TextCapture.start({ window, fast, languages: asked(), light });
     if (!live()) return { failed: "stopped" };
     if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;
@@ -212,7 +254,8 @@ export async function buzz(): Promise<void> {
 }
 
 /**
- * Hold the camera's picture still, reading nothing, or let it run again. An app from before it could does
+ * Hold the scan, hearing nothing more of what is seen, or go on: what is in view then is said at once. The
+ * iPhone's picture moves on meanwhile (its light stays), so the page dims it. An app from before it could does
  * neither: the page stops listening all the same.
  */
 export async function holdCapture(held: boolean): Promise<void> {
@@ -225,8 +268,11 @@ export async function holdCapture(held: boolean): Promise<void> {
   }
 }
 
-/** How long a still may take. The phone's own stages each end sooner (TextCapture.swift), so this is the last guard. */
-export const STILL_LIMIT_MS = 8000;
+/**
+ * How long a still may take. The phone's own stages end sooner, all of them together (TextCapture.swift, about 13
+ * seconds at the very worst), so this is the last guard: said earlier, the next tap would be refused.
+ */
+export const STILL_LIMIT_MS = 15_000;
 
 const jpegOf = (data: string) =>
   new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });
@@ -238,7 +284,7 @@ export type Still = { picture: Blob; pixels: number };
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
  * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
- * `own`: what is in view is a device, held close as its guide asks, where the scanner's own still does not come:
+ * `own`: what is in view is or may be a device, held close as its guide asks, where the scanner's own still does not come:
  * the phone takes it with a camera session of its own at once.
  * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
  * comes later is dropped), and the next may come: the live view stays and says so (B-4037).
