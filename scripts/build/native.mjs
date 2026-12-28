@@ -47,7 +47,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PLATFORMS = ["ios", "android"];
@@ -264,8 +264,6 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
 export function buildWebPart({ web, env, run }) {
   const client = `${web}build/native/client`;
   run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
-  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
-  copyFileSync(`${web}native-data/barcodes.bin`, `${client}/barcodes.bin`);
   return client;
 }
 

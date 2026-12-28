@@ -6,8 +6,8 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 ## The five seams
 
-1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`, given the names, the barcode lookup, the group's passes and now.
-2. **Every source** (camera, photo, PDF) **gives one thing,** `ScanText`: lines, each with its place when there is one, and barcodes.
+1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`, given the names, the group's passes and now.
+2. **Every source** (camera, photo, PDF) **gives one thing,** `ScanText`: lines, each with its place when there is one, and barcodes, which no reader looks at (the lookup went, B-4568): a recording knows a printed test label by its own.
 3. **The screen and the mark know no form:** `ScanScreen` (`components/scan/`) takes readers and their words, and hands back what was found; `ScannedMark` goes round any field.
 4. **Provenance is general** (`keepRead`): a value from a model is kept only when the text read holds it, whole, and it passes the field's own bar. What the rules read is never replaced.
 5. **A target is tested from saved made-up text** (`labels.fixture.ts`, `SCAN_LABELS`). Never write down anything from a real label.
@@ -32,7 +32,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 - **Two lasting readings that differ in a number, its mark (2.5 and 25), a unit or a plain word of directions are two values:** the field is unsure; only a letter's slip lets the longer-held one win.
 - `gatherLines` joins what each row showed over time: only words that lasted count, a mark at a seam stays ("2" + "2.5 MG" is no 25), a view sharing no words goes below.
 - **Directions** (`medicationRules.ts`) stop at the next field's line, a person's, a pharmacy's or a medicine's (misread ones too), a phone, a date, or a line that isn't plain words (`directionsWords.ts`); a "do not take" sentence is theirs.
-- **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), from a barcode one product fits, or, a letter or two off, when one listed name is that near (`nearDrug`). A salt or release after the strength or on the next line is part of it (`nameFrom`), a doctor's "Dr." never (`titleIn`); when some can't be told, the name is unsure, a shorter one already ticked goes. Else the name box takes what was read, near names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
+- **The name** fills when every word is a listed name's, a salt's or a release's (`matchDrug`), or, a letter or two off, when one listed name is that near (`nearDrug`). A salt or release after the strength or on the next line is part of it (`nameFrom`), a doctor's "Dr." never (`titleIn`); when some can't be told, the name is unsure, a shorter one already ticked goes. Else the name box takes what was read, near names as picks; a cut salt or release word, or the brand after "for", is only shown (`readsNoName`).
 - **A schedule** needs every word plain, else unknown. A `near` one has a "?": on the directions in a check, on the dose times in the form, where it follows till hand-set.
 - **The phone's own model reads no page:** Apple's (2026-12) refused 14 of 20 made-up labels and filled nothing the rules left empty. `sortText` answers `unavailable`; `sortScan` asks only for fields the rules never saw (`fieldsToAsk`), never the name. Its one job: [a device's display](scan-displays.md). Never a cloud.
 - Text and pictures stay in memory; a [check](scan-check.md) shows them.
@@ -46,7 +46,6 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 ## Lists
 
 - `lib/medications/data/drugNames.txt`: RxNorm's names, a brand in brackets after its generic (a scan pairs rows by it). `DrugNameLoader` asks once idle; the short list serves till then. The Name field suggests from it, web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date>`, monthly.
-- `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength. **Not proven on a phone:** unit tests only.
 
 ## The phone's own check
 

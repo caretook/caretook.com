@@ -180,6 +180,9 @@ const rulesOf = (W: ScanWords) => {
   /** What else a label says: directions stop at it. */
   const OTHER_LINE = new RegExp(`\\b(?:${any(W.otherField)}|rx|ndc)\\b`, "i");
 
+  /** "DR" as the last word before a strength. */
+  const DR_LAST = /(?<![\p{L}\p{N}])dr\s*$/iu;
+
   /**
    * A sentence that holds a dose ("DO NOT TAKE IF PULSE IS BELOW 60") is the directions' own, unlike a warning
    * ("DO NOT DRIVE"): where directions look for another field's words, its "do not" isn't one.
@@ -250,9 +253,12 @@ const rulesOf = (W: ScanWords) => {
   );
   const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`, "iu");
   const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
-  /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
+  /**
+   * "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. It may be printed right against
+   * the word before it ("APAP5-325 MG"), but not against a letter alone ("B12") or a unit ("5MG325MG").
+   */
   const STRENGTH = new RegExp(
-    `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{N}.,/-])(?:(?<!\\p{L})|(?<=(?<![\\p{L}\\p{N}])\\p{L}{2,}))${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
     "giu",
   );
   const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -2034,8 +2040,11 @@ const rulesOf = (W: ScanWords) => {
       // Two readings in one place can't be told; a part whose row may still come whole is only not yet read.
       const lost = stacked.has(line) ? "open" : "cut";
       const strength = read && read !== "open" && read.at === 0 && torn.has(line) ? lost : read;
-      // "OMEPRAZOLE DR 20 MG" is no doctor's line. An address misread into a number and a unit is no strength.
-      return strength && (isName(line) || !OTHER_LINE.test(line)) && !isPlaceRow(line, isName)
+      // "OMEPRAZOLE DR 20 MG" is no doctor's line, nor is "SOD DR 20 MG" under the name it wraps from: right before
+      // a strength, DR is the release. An address misread into a number and a unit is no strength.
+      const besides =
+        read && read !== "open" ? line.slice(0, read.at).replace(DR_LAST, "") + line.slice(read.at) : line;
+      return strength && (isName(line) || !OTHER_LINE.test(besides)) && !isPlaceRow(line, isName)
         ? [{ line, strength }]
         : [];
     });

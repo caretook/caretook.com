@@ -11,7 +11,6 @@ const target = medicationTarget({
   fillFirst: false,
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -249,7 +248,6 @@ describe("filling first, a row at the edge of view", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -288,7 +286,6 @@ describe("a package that says it is sold over the counter", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -314,7 +311,6 @@ describe("what a view reads whole, over a longer look at less of it", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -393,7 +389,6 @@ describe("a second bottle in view while the first is read", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -484,7 +479,6 @@ describe("a value the views by themselves bear out", () => {
   const filling = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -524,27 +518,7 @@ describe("a value the views by themselves bear out", () => {
     expect(read(...times(8, front), ...times(20, back("LISINOPRIL"))).doubt ?? []).toEqual([]);
   });
 
-  it("asks about no strength of a barcode's own, or of a name that only grew", () => {
-    const product = { name: "Sample Brand Lisinopril", strength: "10 mg" };
-    const boxed = medicationTarget({
-      matchName: (text) => matchDrug(text, NAMES),
-      nearestNames: () => [],
-      lookUpBarcode: () => product as never,
-      passes: [],
-      now: () => new Date("2026-12-23T18:00:00Z"),
-    });
-    const reading = liveReading(boxed.knowsWord);
-    const lines = [NAME, TAKE, DAILY].map(([text, row]) => ({
-      id: text,
-      text,
-      box: { x: 10, y: 30 * row, width: 10 * text.length, height: 20 },
-    }));
-    for (let i = 0; i < 10; i++) {
-      reading.see({ lines, barcodes: [{ kind: "upca", value: "300000000001" }] as never }, i * READ_EVERY_MS);
-      reading.read(boxed, (i + 1) * READ_EVERY_MS);
-    }
-    expect(reading.final().values.name).toBe(product.name);
-    expect(reading.final().doubt ?? []).not.toContain("strength");
+  it("asks about no strength of a name that only grew", () => {
     const grown = read(
       ...times(8, [NAME, TAKE, DAILY]),
       ...times(3, [["LISINOPRIL ER", 0] as [string, number], TAKE, DAILY]),
@@ -597,7 +571,6 @@ describe("a label read over one turn", () => {
   const turning = medicationTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
     turn: { contacts: [] },
@@ -647,13 +620,15 @@ describe("a label read over one turn", () => {
     expect(live.final().doubt).not.toContain("name");
   });
 
-  it("asks once for what it lacks, then decides, and nothing after that changes it", () => {
+  it("decides once what matters is read and holds still, and nothing after that changes it", () => {
     const { live, show } = scan();
     show(FRONT, 2);
     show([...FRONT, ...BACK], 2);
-    expect(show(BACK, 12)).toMatchObject({ phase: "asking", asks: ["prescriberName"] });
-    show([...BACK, DOCTOR], 1);
-    expect(show([DOCTOR, "QTY: 30", "REFILLS: 5"], 1)).toMatchObject({ phase: "decided", why: "asked" });
+    // No prescriber yet, so it goes on.
+    expect(show(BACK, 8).phase).toBe("turning");
+    show([...BACK, DOCTOR], 3);
+    expect(show([DOCTOR, "QTY: 30", "REFILLS: 5"], 2).phase).toBe("turning");
+    expect(show([DOCTOR, "QTY: 30"], 1)).toMatchObject({ phase: "decided", why: "held" });
     const [said, text] = [live.final(), live.text()];
     expect(said.values).toMatchObject({
       name: "Lisinopril",
@@ -679,13 +654,6 @@ describe("a label read over one turn", () => {
     });
   });
 
-  it("hands over directions from a turn over in one reading", () => {
-    const { live, show } = scan();
-    show([...FRONT, ...BACK, DOCTOR], 0);
-    expect(show([...FRONT, ...BACK, DOCTOR, "KEEP DRY"], 1).phase).toBe("decided");
-    expect(live.final().values.directions).toBe("TAKE 1 TABLET BY MOUTH DAILY");
-  });
-
   it("offers what other looks read, and lends a second bottle's name to the first with a mark only", () => {
     const { live, show } = scan();
     show(FRONT, 2);
@@ -702,9 +670,13 @@ describe("a label read over one turn", () => {
     expect(draft.othersFrom?.strength?.["500 mg"]?.join(" ")).toContain("500 MG");
   });
 
-  it("runs no clock on a thing nobody knows for a label yet", () => {
+  it("waits two seconds with its clock for a thing to be known for a label, and on with nothing of one read", () => {
     const { show } = scan();
-    expect(show(FRONT, 30, false).phase).toBe("turning");
-    expect(show(FRONT, 11).phase).not.toBe("turning");
+    expect(show(FRONT, 40, false).phase).toBe("turning");
+    expect(show(FRONT, 1, false)).toMatchObject({ phase: "decided", why: "limit" });
+    const other = scan();
+    expect(other.show(["A LETTER ABOUT", "THE GARDEN GATE"], 100, false).phase).toBe("turning");
+    // A bottle after it has its own whole time.
+    expect(other.show(FRONT, 30, false).phase).toBe("turning");
   });
 });

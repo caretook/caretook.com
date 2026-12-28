@@ -84,29 +84,17 @@ describe("isDevicePhoto", () => {
 });
 
 describe("showsName", () => {
-  const side = (...codes: string[]) => ({
-    ...text("TABLETS", "24 COUNT"),
-    barcodes: codes.map((value) => ({ value, kind: "upc" })),
-  });
+  const side = text("TABLETS", "24 COUNT");
   it("holds for a name the photo prints, a listed name by its first word, and for no name at all", () => {
-    expect(showsName(side(), undefined)).toBe(true);
-    expect(showsName({ ...text("METOPROLOL SUCC ER", "25 MG"), barcodes: [] }, "Metoprolol succinate")).toBe(
-      true,
-    );
+    expect(showsName(side, undefined)).toBe(true);
+    expect(showsName(text("METOPROLOL SUCC ER", "25 MG"), "Metoprolol succinate")).toBe(true);
   });
   it("holds for a listed name written with a hyphen where the label prints a space", () => {
-    const label = { ...text("SULFAMETHOXAZOLE TRIMETHOPRIM", "800 MG"), barcodes: [] };
+    const label = text("SULFAMETHOXAZOLE TRIMETHOPRIM", "800 MG");
     expect(showsName(label, "Sulfamethoxazole-trimethoprim")).toBe(true);
   });
   it("fails for a name nothing in the photo gives: a near one's", () => {
-    expect(showsName(side(), "Lisinopril")).toBe(false);
-  });
-  it("holds for a box's side that prints no name beside its barcode: the code named it", () => {
-    expect(showsName(side("000000000000"), "Lisinopril")).toBe(true);
-    // So such a photo, which only may be a label, stays the label reader's.
-    expect(
-      isDevicePhoto(side("000000000000"), "maybeLabel", showsName(side("000000000000"), "Lisinopril")),
-    ).toBe(false);
+    expect(showsName(side, "Lisinopril")).toBe(false);
   });
 });
 

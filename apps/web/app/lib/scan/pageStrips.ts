@@ -2,7 +2,7 @@ import type { ScanLine, ScanStrip } from "@caretook/data/domain";
 
 import { joinStrips } from "@caretook/data/domain";
 import { fitWithin, jpegBase64, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 
 // A page's small print read again, larger. The phone's reader is handed a photo at most 2,000 px on its longer
 // side, and on a full page that leaves a lab report's values a few pixels high: it gives no value at all for

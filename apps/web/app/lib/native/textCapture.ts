@@ -9,7 +9,7 @@ import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/do
 
 import { level } from "@caretook/data/domain";
 
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { isNativeApp } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */

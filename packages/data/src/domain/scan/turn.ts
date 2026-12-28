@@ -1,37 +1,38 @@
 import type { Reading } from "./target";
 
-import { FEW_WORDS } from "./enough";
+import { type CountedPart, joinedParts } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
-// One turn of a bottle in the hand: what each look at it says is counted, and the scan decides once, when the turn
-// has given what matters or brings nothing new. Pure: it is told the moment and the look, and holds no clock.
+// One turn of a bottle in the hand: what each look at it says is counted, and the scan decides once, when the
+// turn has given what matters or at its limit. Pure: it is told the moment and the look, and holds no clock.
 
-/** What a target says of its turn: which fields end it, which are only offered, and which may never hold it up. */
+/** What a target says of its turn: which fields end it, and which are only filled. */
 export type TurnSpec<Key extends string = string> = {
   /** The record is worth nothing without them: each is sure or asked. */
   vital: readonly Key[];
-  /** Links to other records: a guess is enough, and always asked. */
+  /** Links to other records: a guess is enough, and always asked. Tried for unless a facts panel is seen (`panel`). */
   links: readonly Key[];
-  /** Looks that must give a link for the turn to wait for it no more: one, left out, for a tap always confirms it. */
-  linkLooks?: number;
   /** Filled when seen, never waited for or asked. */
   filled: readonly Key[];
   /** Those of `filled` that may ever stand with no "?": the rest always carry one. */
   safe: readonly Key[];
-  /** The fields only a label with links has (a prescription's number): with none seen, no link is asked for. */
+  /** The fields a product with a facts panel never prints (a prescription's number): the scan looks for none of them. */
   signs: readonly Key[];
-  /** Whether a value is the other with words more that make it another thing ("ER"). */
-  more?: (stands: string, said: string) => boolean;
 };
+
+/** One row of a facts panel: an ingredient and how much of it. */
+export type TurnPart = { name: string; amount: string; kind: "drug" | "supplement" };
 
 /** One changed view, read by itself. */
 export type TurnLook<Key extends string = string> = {
   reading: Reading<Key>;
   /** The printed row(s) each value was read from. */
   from?: Partial<Record<Key, readonly string[]>>;
-  /** The fields a barcode names. */
-  coded?: readonly Key[];
+  /** It shows a Drug Facts or Supplement Facts heading: no prescription, so nobody prescribed or filled it. */
+  panel?: TurnPart["kind"];
+  /** The ingredients that panel shows. */
+  parts?: readonly TurnPart[];
 };
 
 /** One value of a field: in how many looks it was read, and in how many with no doubt. */
@@ -40,7 +41,6 @@ export type TurnValue = {
   spelled: Readonly<Record<string, number>>;
   looks: number;
   clean: number;
-  coded?: true;
   /** From a look that read it with no doubt, where one did. */
   from?: readonly string[];
   fromClean?: true;
@@ -49,46 +49,50 @@ export type TurnValue = {
 };
 
 export type TurnState<Key extends string = string> = {
-  phase: "turning" | "asking" | "decided";
-  /** Why it decided: every guess is in, nothing new came, or it had asked already. */
-  why?: "all" | "quiet" | "asked";
-  /** The fields its one ask names, and when it was made. */
-  asks: { fields: readonly Key[]; at: number } | null;
+  phase: "turning" | "decided";
+  /** Why it decided: what matters is read and held still, or its time was up. */
+  why?: "held" | "limit";
   counts: Partial<Record<Key, readonly TurnValue[]>>;
   /** The first value of each vital field to be sure: another that overtakes it may be another record's. */
   first: Partial<Record<Key, string>>;
-  /** How long no guess has changed with words in view, and the moment it was last told of. */
-  quiet: number;
-  at: number | null;
-  package: boolean;
+  /** When the first words were in view, whatever they said: the limit counts from there. */
+  begun: number | null;
+  /** How many looks there were, and since when, and since which of them, the values that end it are the same. */
+  looks: number;
+  same: { said: string; at: number; looks: number } | null;
+  panel: TurnPart["kind"] | null;
+  /** By name: a facts panel's ingredients, over every turn. They say the name and strength in place of the rest. */
+  parts: Readonly<Record<string, CountedPart>>;
   /**
-   * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time on its own
-   * looks, and what is said is of them all.
+   * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
+   * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
    */
   past?: {
     counts: TurnState<Key>["counts"];
     first: TurnState<Key>["first"];
-    /** The vital values that were sure as the person went on, and how often each value had been read clean then. */
-    stood: Partial<Record<Key, { id: string; clean: Readonly<Record<string, number>> }>>;
+    stood: Partial<Record<Key, string>>;
   };
 };
 
 export const NOT_TURNED: TurnState<never> = {
   phase: "turning",
-  asks: null,
   counts: {},
   first: {},
-  quiet: 0,
-  at: null,
-  package: false,
+  begun: null,
+  looks: 0,
+  same: null,
+  panel: null,
+  parts: {},
 };
 
-/** Looks that must give a value for it to be a guess to end on, and to be sure. */
+/** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
 export const TURN_LOOKS = 2;
-/** How long no guess may change before the turn has nothing more to give. */
-export const TURN_QUIET_MS = 2000;
-/** The longest the one ask lasts, whatever is in view. */
-export const TURN_ASK_MS = 8000;
+export const TURN_SAME_LOOKS = 3;
+/** The values that end a turn stay the same this long, over at least so many new looks. */
+export const TURN_HOLD_MS = 1000;
+export const TURN_HOLD_LOOKS = 2;
+/** The longest a turn goes on (the user, 2026-12-28, of 5, 6 and 7 seconds tried on real bottles). */
+export const TURN_LIMIT_MS = 6000;
 /** The most other values offered beside the leading one. */
 const RUNNERS = 3;
 
@@ -105,17 +109,30 @@ const near = (a: readonly string[], b: readonly string[]) => {
   return Math.min(x.length, y.length) >= 4 && lettersApart(x, y, slips) <= slips;
 };
 
+/** Whether `long` says all of `short` and more: a name read in full beside one cut short. */
+const holds = (long: TurnValue, short: TurnValue) =>
+  long.words.length > short.words.length && partOf(idOf(short.words), idOf(long.words));
+
 /**
- * A field's values, the leading one first: one that stood sure as the person went on scanning, a barcode's, then
- * the one most looks gave, the first come of two alike.
+ * A field's values, the leading one first: one that stood sure as the person went on scanning, then
+ * the one most looks gave, the first come of two alike. A name (the first vital field) read longer, even once, leads
+ * the shorter one it holds, however often that was read: the short is the long one cut (the user, 2026-12-28).
  */
-const ranked = <Key extends string>(state: TurnState<Key>, key: Key): TurnValue[] => {
-  const stood = state.past?.stood[key]?.id;
+const ranked = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): TurnValue[] => {
+  const stood = state.past?.stood[key];
   const leads = (value: TurnValue) => Number(stood !== undefined && idOf(value.words) === stood);
-  return [...(state.counts[key] ?? [])].sort(
-    (a, b) =>
-      leads(b) - leads(a) || Number(!!b.coded) - Number(!!a.coded) || b.looks - a.looks || b.clean - a.clean,
+  const values = [...(state.counts[key] ?? [])].sort(
+    (a, b) => leads(b) - leads(a) || b.looks - a.looks || b.clean - a.clean,
   );
+  let [leader] = values;
+  if (key !== spec.vital[0] || !leader) return values;
+  // Of two that say more, the one more looks gave, and on to one that says more again.
+  for (let longer: TurnValue | undefined = leader; longer;) {
+    leader = longer;
+    const short: TurnValue = longer;
+    longer = values.find((one) => holds(one, short));
+  }
+  return [leader, ...values.filter((one) => one !== leader)];
 };
 
 /** One value as two turns read it. */
@@ -129,14 +146,40 @@ const both = (was: TurnValue, now: TurnValue): TurnValue => {
     looks: was.looks + now.looks,
     clean: was.clean + now.clean,
     beside: [...new Set([...was.beside, ...now.beside])],
-    ...((was.coded ?? now.coded) && { coded: true as const }),
     ...(clearer.from && { from: clearer.from }),
     ...(clearer.fromClean && { fromClean: true as const }),
   };
 };
 
+/** A facts panel says itself what is in the box: its words are the one name and strength, over all else read. */
+const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
+  const joined = joinedParts(state.parts);
+  const [name, strength] = spec.vital;
+  if (!joined || !name || !strength) return state;
+  const beside = [idOf(scanTokens(joined.name))];
+  const said = (value: string | null, doubt: boolean): TurnValue[] => {
+    // One look makes nothing sure.
+    const looks = doubt ? 1 : joined.looks;
+    return value === null
+      ? []
+      : [{ words: scanTokens(value), spelled: { [value]: looks }, looks, clean: looks, beside }];
+  };
+  return {
+    ...state,
+    counts: {
+      ...state.counts,
+      [name]: said(joined.name, joined.doubt.name),
+      [strength]: said(joined.strength, joined.doubt.strength),
+    },
+    first: { ...state.first, [name]: undefined, [strength]: undefined },
+  };
+};
+
 /** The state with every turn's looks in its counts. */
-const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
+const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> =>
+  withParts(spec, everyTurn(spec, state));
+
+const everyTurn = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
   const { past } = state;
   if (!past) return state;
   const counts = { ...past.counts };
@@ -153,20 +196,20 @@ const whole = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): 
 
 const spelling = ({ spelled }: TurnValue) => Object.entries(spelled).sort(([, a], [, b]) => b - a)[0]![0];
 
-/** Whether the counts alone make the leading value sure. */
-const wins = (values: readonly TurnValue[], more: TurnSpec["more"]) => {
-  const [leader, ...rivals] = values;
+/**
+ * Whether the counts alone make the leading value sure. `vital`: `TURN_SAME_LOOKS` are enough. `name`: its shorter
+ * forms are no rivals and count with it; never a strength's, for "10 mg" is a part of "10 mg/5 mL".
+ */
+const wins = (values: readonly TurnValue[], vital: boolean, name: boolean) => {
+  const [leader, ...others] = values;
   if (!leader) return false;
-  if (leader.coded)
-    return !rivals.some(
-      (rival) => rival.coded || (rival.clean >= TURN_LOOKS && !partOf(idOf(rival.words), idOf(leader.words))),
-    );
+  const isForm = (one: TurnValue) => name && holds(leader, one);
+  const same = [leader, ...others.filter(isForm)];
+  const looks = same.reduce((sum, one) => sum + one.looks, 0);
+  const clean = same.reduce((sum, one) => sum + one.clean, 0);
   return (
-    leader.clean >= TURN_LOOKS &&
-    rivals.every(
-      (rival) =>
-        rival.looks * 2 <= leader.looks && !(rival.clean && more?.(spelling(leader), spelling(rival))),
-    )
+    (clean >= TURN_LOOKS || (vital && looks >= TURN_SAME_LOOKS)) &&
+    others.every((rival) => isForm(rival) || rival.looks * 2 <= looks)
   );
 };
 
@@ -175,86 +218,49 @@ const alike = (a: TurnValue, b: TurnValue) => partOf(idOf(a.words), idOf(b.words
 
 /** Whether another record's first vital value (a second bottle's name) was read as well as a value can be. */
 const mixed = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
-  const [leader, ...rivals] = spec.vital[0] ? ranked(state, spec.vital[0]) : [];
+  const [leader, ...rivals] = spec.vital[0] ? ranked(spec, state, spec.vital[0]) : [];
   return !!leader && rivals.some((rival) => rival.clean >= TURN_LOOKS && !alike(rival, leader));
 };
 
 /**
  * Whether the name that leads came after another one: a bottle was shown for a look, then a second for many. What
- * is counted since is as likely the second one's, so none of it is sure. A barcode's name is its own proof.
+ * is counted since is as likely the second one's, so none of it is sure.
  */
 const overtook = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
   const [name] = spec.vital;
-  const leader = name && ranked(state, name)[0];
-  if (!leader || leader.coded) return false;
+  const leader = name && ranked(spec, state, name)[0];
+  if (!leader) return false;
   const values = state.counts[name]!;
   return values.slice(0, values.indexOf(leader)).some((one) => !alike(one, leader));
 };
 
-/**
- * Whether a value that stood sure as the person went on scanning has been read as another since. One clean look is
- * enough: it may be a second bottle, and to ask costs a tap. A name read in part is no other name.
- */
-const contested = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): boolean => {
-  const stood = state.past?.stood[key];
-  if (!stood) return false;
-  const values = state.counts[key] ?? [];
-  const own = values.find((value) => idOf(value.words) === stood.id);
-  return values.some((value) => {
-    const id = idOf(value.words);
-    if (id === stood.id || value.clean <= (stood.clean[id] ?? 0)) return false;
-    if (key !== spec.vital[0] || !partOf(id, stood.id)) return true;
-    return !!own && !!spec.more?.(spelling(own), spelling(value));
-  });
-};
-
 /** `state`: with every turn's looks (`whole`). */
 function isSure<Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>, key: Key): boolean {
-  // Two bottles' values never mix: with another name read since, nothing that stood beside the first is sure.
-  if (state.past?.stood[key])
-    return !contested(spec, state, key) && !(spec.vital[0] && contested(spec, state, spec.vital[0]));
   if (spec.links.includes(key)) return false;
   if (spec.filled.includes(key) && (!spec.safe.includes(key) || mixed(spec, state))) return false;
-  const values = ranked(state, key);
-  if (!wins(values, spec.more)) return false;
-  const leader = values[0]!;
+  const [name] = spec.vital;
+  const values = ranked(spec, state, key);
+  const [leader] = values;
+  if (!leader) return false;
+  const id = idOf(leader.words);
+  if (state.past?.stood[key] === id) return true;
+  // A supplement's name from elsewhere on its bottle was wrong on real ones: only its panel's is sure.
+  if (key === name && state.panel === "supplement" && !joinedParts(state.parts)) return false;
+  if (!wins(values, spec.vital.includes(key), key === name)) return false;
+  // The name sure first may be this one cut short.
   const first = state.first[key];
-  if (first !== undefined && first !== idOf(leader.words)) return false;
+  if (first !== undefined && first !== id && !(key === name && partOf(first, id))) return false;
   if (overtook(spec, state)) return false;
   // Never read in one look with the name that leads: it may be another bottle's.
-  const [name] = spec.vital;
-  const named = name && name !== key ? ranked(state, name)[0] : undefined;
-  return !!leader.coded || !named || leader.beside.some((one) => partOf(one, idOf(named.words)));
+  const named = name && name !== key ? ranked(spec, state, name)[0] : undefined;
+  return !named || leader.beside.some((one) => partOf(one, idOf(named.words)));
 }
-
-/** Whether a label with links is in view: a package has none, and a bottle that shows no sign of them is none. */
-const hasLinks = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) =>
-  !state.package && spec.signs.some((key) => state.counts[key]?.length);
-
-/** What the one ask would name now: a vital field that isn't sure, and a link with no guess. */
-const missing = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): Key[] => [
-  ...spec.vital.filter((key) => !isSure(spec, state, key)),
-  ...(hasLinks(spec, state) ? spec.links.filter((key) => !state.counts[key]?.length) : []),
-];
-
-/** Whether each field that matters has a guess seen often enough. */
-const allGuessed = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>) => {
-  const coded = spec.vital.some((key) => state.counts[key]?.some((value) => value.coded));
-  const linked = !state.package && (!coded || hasLinks(spec, state));
-  return [...spec.vital, ...(linked ? spec.links : [])].every((key) => {
-    const leader = ranked(state, key)[0];
-    return (
-      !!leader &&
-      (!!leader.coded || leader.looks >= (spec.links.includes(key) ? (spec.linkLooks ?? 1) : TURN_LOOKS))
-    );
-  });
-};
 
 /** The counts with one look more. */
 function counted<Key extends string>(
   spec: TurnSpec<Key>,
   state: TurnState<Key>,
-  { reading, from, coded }: TurnLook<Key>,
+  { reading, from }: TurnLook<Key>,
 ): TurnState<Key>["counts"] {
   const counts = { ...state.counts };
   const said = spec.vital[0] && reading.values[spec.vital[0]];
@@ -275,7 +281,6 @@ function counted<Key extends string>(
       spelled: { ...was.spelled, [value]: (was.spelled[value] ?? 0) + 1 },
       looks: was.looks + 1,
       clean: was.clean + (clean ? 1 : 0),
-      ...(coded?.includes(key) && { coded: true as const }),
       ...(rows?.length &&
         (!was.from || (clean && !was.fromClean)) && {
           from: rows,
@@ -288,13 +293,23 @@ function counted<Key extends string>(
   return counts;
 }
 
+/** The ingredients with one look more. */
+const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
+  const parts = { ...was };
+  for (const { name, amount, kind } of seen) {
+    const { looks, amounts }: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
+    parts[name] = { kind, looks: looks + 1, amounts: { ...amounts, [amount]: (amounts[amount] ?? 0) + 1 } };
+  }
+  return parts;
+};
+
 /**
  * The turn after one moment: `look` when the view changed, else the moment alone (a bottle held still is one look,
  * however long). `words`: how many are in view.
  *
- * It ends when each field that matters has a guess (a vital one's seen in `TURN_LOOKS` looks), or when none of those guesses has
- * changed for `TURN_QUIET_MS` with words in view. What is missing then is asked for, once, with the counts carried
- * on; that ends when nothing is missing, by the same quiet, or after `TURN_ASK_MS`. Decided, it changes no more.
+ * It ends once the vital fields and the links all have a value, none of them has changed for `TURN_HOLD_MS` over
+ * `TURN_HOLD_LOOKS` new looks, and each vital one is sure; else at `TURN_LIMIT_MS`, with what is there. Decided, it
+ * changes no more.
  */
 export function turnStep<Key extends string>(
   spec: TurnSpec<Key>,
@@ -302,57 +317,58 @@ export function turnStep<Key extends string>(
   { at, words, look }: { at: number; words: number; look?: TurnLook<Key> },
 ): TurnState<Key> {
   if (was.phase === "decided") return was;
-  const mattering = [...spec.vital, ...spec.links];
-  const guesses = (state: TurnState<Key>) =>
-    mattering.map((key) => idOf(ranked(state, key)[0]?.words ?? [])).join("\n");
   const state: TurnState<Key> = {
     ...was,
-    at,
-    // A label gone on with is no package by what is seen next: its links stay.
-    package: was.package || (!was.past && !!look?.reading.absent?.length),
-    ...(look && { counts: counted(spec, was, look) }),
+    panel: was.panel ?? look?.panel ?? null,
+    ...(look?.parts && { parts: countedParts(was.parts, look.parts) }),
+    ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
   const sums = { ...whole(spec, state) };
-  for (const key of spec.vital)
+  const joined = joinedParts(state.parts);
+  // A joined name grows with each ingredient: none of its forms is the first.
+  for (const key of joined ? [] : spec.vital)
     if (sums.first[key] === undefined && isSure(spec, sums, key)) {
-      const first = { [key]: idOf(ranked(sums, key)[0]!.words) } as Partial<Record<Key, string>>;
+      const first = { [key]: idOf(ranked(spec, sums, key)[0]!.words) } as Partial<Record<Key, string>>;
       state.first = { ...state.first, ...first };
       sums.first = { ...sums.first, ...first };
     }
-  const guessed = mattering.some((key) => state.counts[key]?.length);
-  if (guesses(was) !== guesses(state)) state.quiet = 0;
-  else if (guessed && words >= FEW_WORDS) state.quiet = was.quiet + Math.max(0, at - (was.at ?? at));
+  if (words) state.begun ??= at;
 
-  const all = allGuessed(spec, state);
-  const quiet = state.quiet >= TURN_QUIET_MS;
-  const lacks = missing(spec, sums);
-  if (state.asks) {
-    const over = (all && !lacks.length) || quiet || at - state.asks.at >= TURN_ASK_MS;
-    return over ? { ...state, phase: "decided", why: "asked" } : state;
-  }
-  if (!all && !quiet) return state;
-  return lacks.length
-    ? { ...state, phase: "asking", asks: { fields: lacks, at }, quiet: 0 }
-    : { ...state, phase: "decided", why: all ? "all" : "quiet" };
+  const ends = [...spec.vital, ...(state.panel ? [] : spec.links)].map((key) => ranked(spec, sums, key)[0]);
+  // An ingredient seen for the first time is something new too, before a second look counts it.
+  const said = ends.every((value) => value)
+    ? [...ends.map((value) => idOf(value!.words)), ...Object.keys(state.parts)].join("\n")
+    : null;
+  if (said === null) state.same = null;
+  else if (state.same?.said !== said) state.same = { said, at, looks: state.looks };
+  const held =
+    state.same &&
+    // A panel just come into view says it better in a look more.
+    (joined || !Object.keys(state.parts).length) &&
+    at - state.same.at >= TURN_HOLD_MS &&
+    state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
+    spec.vital.every((key) => isSure(spec, sums, key));
+  if (held) return { ...state, phase: "decided", why: "held" };
+  const over = state.begun !== null && at - state.begun >= TURN_LIMIT_MS;
+  return over ? { ...state, phase: "decided", why: "limit" } : state;
 }
 
 /**
  * Another turn after one that is over ("Keep scanning"): it takes its own time, and nothing read is taken away. It
- * fills what is empty and adds its looks to what was unsure. A name or strength that was sure stays the one
- * shown, and is asked about once another is read (`contested`).
+ * fills what is empty and adds its looks to what was unsure. A name or strength that was sure stays so, but for a
+ * name read longer since.
  */
 export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnState<Key>): TurnState<Key> {
   const sums = whole(spec, was);
-  const { counts, first, past } = sums;
-  const stood = { ...past?.stood } as NonNullable<TurnState<Key>["past"]>["stood"];
-  for (const key of spec.vital) {
-    if (stood[key] || !isSure(spec, sums, key)) continue;
-    stood[key] = {
-      id: idOf(ranked(sums, key)[0]!.words),
-      clean: Object.fromEntries((counts[key] ?? []).map((value) => [idOf(value.words), value.clean])),
-    };
-  }
-  return { ...NOT_TURNED, package: was.package, past: { counts, first, stood } };
+  const stood: Partial<Record<Key, string>> = {};
+  for (const key of spec.vital)
+    if (isSure(spec, sums, key)) stood[key] = idOf(ranked(spec, sums, key)[0]!.words);
+  return {
+    ...NOT_TURNED,
+    panel: was.panel,
+    parts: was.parts,
+    past: { counts: sums.counts, first: sums.first, stood },
+  };
 }
 
 /** What a turn says so far. */
@@ -377,8 +393,8 @@ export function turnReading<Key extends string>(
   const from: TurnReading<Key>["from"] = {};
   const othersFrom: TurnReading<Key>["othersFrom"] = {};
   const doubt: Key[] = [];
-  for (const key of [...spec.vital, ...(state.package ? [] : spec.links), ...spec.filled]) {
-    const [leader, ...rivals] = ranked(state, key);
+  for (const key of [...spec.vital, ...(state.panel ? [] : spec.links), ...spec.filled]) {
+    const [leader, ...rivals] = ranked(spec, state, key);
     if (!leader) continue;
     values[key] = spelling(leader);
     if (leader.from) from[key] = leader.from;
@@ -388,7 +404,7 @@ export function turnReading<Key extends string>(
       othersFrom[key] = Object.fromEntries(rows) as Record<string, readonly string[]>;
     if (!isSure(spec, state, key)) doubt.push(key);
   }
-  const absent = state.package ? spec.signs.filter((key) => values[key] === undefined) : [];
+  const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: { values, unsure: [], ...(doubt.length && { doubt }), ...(absent.length && { absent }) },
     others,

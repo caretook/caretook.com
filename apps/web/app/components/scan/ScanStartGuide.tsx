@@ -36,14 +36,14 @@ const DRAWN: Record<GuideKind, ReactNode> = {
   ),
   label: (
     <>
-      <path d={corners(92)} />
-      <rect x="-30" y="-72" width="60" height="20" rx="5" />
-      <rect x="-36" y="-52" width="72" height="122" rx="10" />
+      <path d={corners(82)} />
+      <rect x="-64" y="-64" width="128" height="128" rx="4" />
+      {/* The bottle runs out of the outline above and below. */}
       <path
-        strokeWidth="4.5"
-        opacity=".75"
-        d="M-36 -28H36M-36 44H36M-26 -14H14M-26 0H24M-26 14H4M-26 28H18"
+        opacity=".5"
+        d="M-64 -64V-86Q-64 -96 -54 -96H54Q64 -96 64 -86V-64M-46 -96V-107M46 -96V-107M-64 64V107M64 64V107"
       />
+      <path strokeWidth="4.5" opacity=".75" d="M-64 -34H64M-46 -49H12M-46 -12H34M-46 12H46M-46 36H10" />
     </>
   ),
   list: (

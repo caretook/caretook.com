@@ -7,8 +7,8 @@ import { useState } from "react";
 export type ExampleKind = DisplayKind | "bottle" | "list";
 
 /**
- * Each drawing in its own units: the outline is the square -84..84 both ways round 0,0, so a device's screen
- * fills it and its body runs past. `body` is drawn faintest, `screen` strongest, `ink` (the digits or lines on
+ * Each drawing in its own units: the outline is the square -84..84 both ways round 0,0, so a device's screen, or
+ * a bottle's label, fills it and its body runs past. `body` is drawn faintest, `screen` strongest, `ink` (the digits or lines on
  * it) between.
  */
 const DRAWN: Record<
@@ -64,13 +64,16 @@ const DRAWN: Record<
     ink: "M-58 -18h20v36h-20zM-58 0h20M-29 -18h20v36h-20zM-29 0h20M0 -18h20v36h-20zM0 0h20M29 -18h20v36h-20zM29 0h20M24.5 18v.1M64 10h8",
   },
   bottle: {
-    screen: (
+    // The label fills the outline, whatever the bottle's size, which runs out of it above and below (the user,
+    // 2026-12-28: "label in the guard" is more universal).
+    body: (
       <>
-        <rect x="-36" y="-76" width="72" height="24" rx="5" />
-        <rect x="-42" y="-52" width="84" height="128" rx="10" />
+        <rect x="-64" y="-158" width="128" height="40" rx="7" />
+        <path d="M-78 -78V-104Q-78 -118 -64 -118H64Q78 -118 78 -104V-78M-78 78V138Q-78 156 -60 156H60Q78 156 78 138V78" />
       </>
     ),
-    ink: "M-42 -26H42M-42 48H42M-32 -12H18M-32 2H30M-32 16H8M-32 30H24",
+    screen: <rect x="-78" y="-78" width="156" height="156" rx="4" />,
+    ink: "M-78 -46H78M-78 44H78M-62 -62H10M-62 -24H40M-62 -2H58M-62 20H16M-62 60H30",
   },
   list: {
     // Dotted corners where the outline will be once a list is seen: the sheet is drawn at the size it is held.
@@ -91,7 +94,7 @@ const VIEW = { width: 390, height: 372, outline: 168, top: 168 };
 
 /**
  * Faint line drawings inside a camera's outline, one after another, that show how to hold the thing: a device
- * with its screen filling the outline and its body running past. They turn once through `kinds` (a soft fade
+ * with its screen filling the outline, or a bottle with its label, and its body running past. They turn once through `kinds` (a soft fade
  * between, opacity only; slower where less motion is asked for) and are then gone; whoever shows them takes
  * them away at the first photo. They are drawn to the outline's size and never move it, and say nothing to a
  * screen reader: the camera's own line does.

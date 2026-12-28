@@ -553,7 +553,7 @@ function Screen<Kind extends string>({
   const keptList = (
     <div className="space-y-2" data-scan-kept-list="">
       <ul className="border-base-300 divide-base-300 rounded-box divide-y overflow-hidden border">
-        {listed.map((one) => keptRow(one, one === kept[0] && scan.next))}
+        {listed.map((one) => keptRow(one, one === kept[0] && between && handed))}
       </ul>
       {/* How to hold the next one is said only where the camera reads: a door for pages alone has no bottle. */}
       {sorts && !row.inHand && <p className="text-muted px-2 text-sm">{t("another.how")}</p>}
@@ -783,12 +783,6 @@ function Screen<Kind extends string>({
                     </Button>
                   </div>
                 )}
-                {/* Never a dead end: what it takes for the last one is read on the person's word. */}
-                {scan.next && !scan.resting && (
-                  <Button variant="ghost" className="bg-base-100" data-scan-it="" onClick={scan.scanIt}>
-                    {t("another.scanIt")}
-                  </Button>
-                )}
                 {/* It took a bottle it was reading for a page: one tap goes on with what it had read (B-4486). */}
                 {scan.asksPhoto && note.kind === "read" && !shooting && !picking && (
                   <Button
@@ -813,14 +807,18 @@ function Screen<Kind extends string>({
                         : // The page just kept is still in view: it is not asked for again.
                           (between || (row.hold === "photo" && row.inHand && !has)) && kept[0]
                           ? kept[0].says
-                          : scan.next
-                            ? t("another.next")
-                            : how
+                          : how
                   }
                   // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
                   // way, or one that didn't come, is said before anything the scan says.
                   cue={
-                    (!shooting && !again && scan.kind !== "page" && note.kind === "read" && note.cue) || null
+                    shooting || again || scan.kind === "page"
+                      ? null
+                      : note.kind === "read"
+                        ? (note.cue ?? null)
+                        : scan.resting
+                          ? "none"
+                          : null
                   }
                   lacks={(note.kind === "read" && note.lacks) || []}
                   label={(key) => shown?.words.label(key) ?? ""}
@@ -1057,9 +1055,17 @@ const CUES = {
     icon: null,
     weight: "font-semibold",
   },
-  // Turned round and the rest never came: no green, since not all is read, and no warning, since many lack it.
+  // Its time is up, or turned round and the rest never came: no green, since not all may be read, and no warning,
+  // since many lack it.
   ready: {
     words: "ready",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // Its time is up and nothing was read.
+  none: {
+    words: "readNothing",
     band: "bg-neutral/80 text-neutral-content",
     icon: null,
     weight: "font-semibold",
@@ -1067,7 +1073,7 @@ const CUES = {
   // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "far"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "none", "far"] as const;
 /** The cues that say to tap Done. */
 const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
@@ -1085,7 +1091,7 @@ function ScanBand({
   label,
 }: {
   how: string;
-  cue: ScanCue | null;
+  cue: ScanCue | "none" | null;
   lacks: readonly string[];
   label: (key: string) => string;
 }) {

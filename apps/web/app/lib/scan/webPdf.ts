@@ -2,7 +2,7 @@ import type { ScanLine } from "@caretook/data/domain";
 import type { StillText } from "~/lib/native/textCapture";
 
 import { level } from "@caretook/data/domain";
-import { errorKind } from "./barcode";
+import { errorKind } from "./errorKind";
 import { getDocument, GlobalWorkerOptions, OPS, Util } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 

@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
+import { drugNames, matchDrug, nearDrug } from "./drugMatch";
+import { joinedParts, panelParts } from "./factsPanel";
+import { NOT_TURNED, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
+
+const LISTED = drugNames(["Aspirin", "Doxylamine", "Examplol", "Riboflavin", "Etodolac (Lodine)"]);
+const NAMES = {
+  matchName: (text: string) => matchDrug(text, LISTED),
+  nearName: (text: string) => nearDrug(text, LISTED),
+};
+/** Rows of a made-up panel: its words, how far right, how far down. */
+const at = (text: string, x: number, y: number) => ({
+  text,
+  box: { x: x / 100, y: y / 100, width: text.length / 150, height: 0.02 },
+});
+const said = (...lines: ReturnType<typeof at>[]) =>
+  panelParts(lines, NAMES).map(({ name, amount }) => `${name}: ${amount}`.trim());
+
+const DRUG = [
+  at("Drug Facts", 10, 10),
+  at("Active ingredients (in each tablet)", 10, 13),
+  at("Purpose", 45, 13),
+  at("Asperin 500 mg.", 10, 16),
+  at("Made-up purpose", 42, 16),
+  at("Doxy/amine 7 mg", 10, 19),
+  at("Uses", 10, 22),
+  at("no more than 4,000 mg aspirin a day", 10, 25),
+  // The next column's.
+  at("Riboflavin 9 mg", 70, 16),
+];
+
+describe("a facts panel", () => {
+  it("gives a drug's ingredients from its own column and no further than its uses, a letter misread or not", () => {
+    expect(said(...DRUG)).toEqual(["Aspirin: 500 mg", "Doxylamine: 7 mg"]);
+    expect(said(...DRUG.slice(3))).toEqual([]);
+  });
+
+  it("says what a liquid's amount is in, printed with it or once over them all", () => {
+    const liquid = (heading: string, row: string) =>
+      said(at("Active ingredient", 10, 10), at(heading, 10, 13), at(row, 10, 16));
+    expect(liquid("(in each 5 mL)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("(in each teaspoon 5 mL)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("Purpose", "Examplol 160 mg / 5 ml")).toEqual(["Examplol: 160 mg/5 mL"]);
+    expect(liquid("(in each tablet)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg"]);
+  });
+
+  it("reads an amount whole or not at all, never a part of its number", () => {
+    const amount = (row: string) => said(at("Active ingredient", 10, 10), at(row, 10, 13));
+    expect(amount("Examplol .5 mg")).toEqual(["Examplol: 0.5 mg"]);
+    expect(amount("Examplol 0.5 mg")).toEqual(["Examplol: 0.5 mg"]);
+    expect(amount("Examplol 1,500 mg")).toEqual(["Examplol: 1,500 mg"]);
+    expect(amount("Examplol ,500 mg")).toEqual([]);
+    expect(amount("Examplol....65 mg")).toEqual(["Examplol: 65 mg"]);
+    expect(amount("Examplol.65 mg")).toEqual(["Examplol: 65 mg"]);
+  });
+
+  it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
+    const table = [
+      at("Supplement Facts", 10, 10),
+      at("Serving Size 1 capsule", 10, 12),
+      at("Vitamin K (as made up)", 10, 15),
+      at("70 mcg", 50, 15),
+      at("Lodine 90 mcg 60%", 10, 18),
+      at("Echinacea", 10, 21),
+      at("340 mg", 12, 23),
+      at("Other ingredients: rice flour 5 mg", 10, 30),
+    ];
+    expect(said(...table)).toEqual(["Vitamin K: 70 mcg", "Iodine: 90 mcg", "Echinacea: 340 mg"]);
+    // Near a medicine is not that medicine.
+    expect(said(...table.slice(0, 2), at("Examplal 70 mg", 10, 15))).toEqual([":"]);
+  });
+});
+
+const SPEC: TurnSpec<"name" | "strength"> = {
+  vital: ["name", "strength"],
+  links: [],
+  filled: [],
+  safe: [],
+  signs: [],
+};
+/** Looks at a box, a fifth of a second apart, each reading a wrong name and strength from the rest of it. */
+const turned = (...looks: (readonly TurnPart[])[]) => {
+  let state = NOT_TURNED as Parameters<typeof turnStep<"name" | "strength">>[1];
+  looks.forEach((parts, i) => {
+    const reading = { values: { name: "Riboflavin", strength: "9 mg" }, unsure: [] };
+    state = turnStep(SPEC, state, {
+      at: i * 200,
+      words: 12,
+      look: { reading, panel: parts[0]?.kind ?? "supplement", parts },
+    });
+  });
+  return { state, reading: turnReading(SPEC, state).reading };
+};
+const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement") => ({
+  name,
+  amount,
+  kind,
+});
+
+describe("a box's turn", () => {
+  it("is one medicine of all its ingredients, over whatever else it says, and never ends on the first of them", () => {
+    const [one, both] = [panelParts(DRUG.slice(0, 5), NAMES), panelParts(DRUG, NAMES)];
+    expect(turned(...Array.from({ length: 5 }, () => []), one).state.phase).toBe("turning");
+    const { state, reading } = turned(one, one, one, ...Array.from({ length: 8 }, () => both));
+    expect(state).toMatchObject({ phase: "decided", why: "held" });
+    expect(reading).toEqual({
+      values: { name: "Aspirin-doxylamine", strength: "500 mg-7 mg" },
+      unsure: [],
+    });
+  });
+
+  it("doesn't end as another ingredient comes into view", () => {
+    const [one, two] = [part("Aspirin", "500 mg", "drug"), part("Doxylamine", "7 mg", "drug")];
+    const first = Array.from({ length: 6 }, () => [one]);
+    expect(turned(...first).state.phase).toBe("turning");
+    expect(turned(...first, [one, two]).state.phase).toBe("turning");
+    const { state, reading } = turned(...first, ...Array.from({ length: 9 }, () => [one, two]));
+    expect(state).toMatchObject({ phase: "decided", why: "held" });
+    expect(reading.values.name).toBe("Aspirin-doxylamine");
+  });
+
+  it("keeps what a liquid's amount is in, though most looks missed it", () => {
+    const [bare, whole] = [part("Examplol", "160 mg", "drug"), part("Examplol", "160 mg/5 mL", "drug")];
+    const { reading } = turned([bare], [bare], [bare], [whole], [whole]);
+    expect(reading.values).toEqual({ name: "Examplol", strength: "160 mg/5 mL" });
+  });
+
+  it("asks about a supplement's amounts, and gives none where one of them isn't known", () => {
+    const [zinc, iron] = [part("Zinc", "11 mg"), part("Iron", "18 mg")];
+    const { state, reading } = turned(...Array.from({ length: 9 }, () => [zinc, iron]));
+    expect(state.phase).toBe("turning");
+    expect(reading).toEqual({
+      values: { name: "Iron, Zinc", strength: "18 mg-11 mg" },
+      unsure: [],
+      doubt: ["strength"],
+    });
+    expect(turned([zinc, iron], [zinc, part("Iron", "1 mg")]).reading.values).toEqual({ name: "Iron, Zinc" });
+    // One of several, and no other known: not surely what the box is.
+    const { doubt } = turned(...Array.from({ length: 9 }, () => [zinc, part("", "")])).reading;
+    expect(doubt).toEqual(["name", "strength"]);
+    expect(turned(...Array.from({ length: 9 }, () => [zinc])).reading.doubt).toBeUndefined();
+  });
+
+  it("asks about a supplement's name that its panel didn't give, however often it was read", () => {
+    const { reading } = turned(...Array.from({ length: 9 }, () => []));
+    expect(reading).toMatchObject({ values: { name: "Riboflavin", strength: "9 mg" }, doubt: ["name"] });
+  });
+
+  it("keeps the longest panel to what a medicine's name and strength take, no ingredient cut short", () => {
+    const names = Array.from({ length: 40 }, (_, i) => `Exampline ${String.fromCharCode(65 + (i % 26))}${i}`);
+    const joined = joinedParts(
+      Object.fromEntries(names.map((name) => [name, { kind: "drug", looks: 3, amounts: { "10 mg": 3 } }])),
+    )!;
+    expect(joined.name.length).toBeLessThanOrEqual(MEDICATION_LIMITS.name);
+    expect(joined.name).toMatch(/xampline [A-Z]\d+$/);
+    expect(joined.strength).toBeNull();
+  });
+});

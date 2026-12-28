@@ -122,7 +122,7 @@ export const namePicks = (scanned: ScannedMedication, values: Checked) =>
   scanned.nameRead && (!values.name || values.name === scanned.nameRead.text) ? scanned.nameRead : null;
 
 /**
- * The type of the label as the check leaves it. What the label's words or its barcode said stands (`typeSaid`, or a
+ * The type of the label as the check leaves it. What the label's words said stands (`typeSaid`, or a
  * type the values as scanned don't account for: a view gone by the end said it). Else it was a guess from the name
  * and numbers, made again from the values as they stand now: a misread one may have been corrected.
  */

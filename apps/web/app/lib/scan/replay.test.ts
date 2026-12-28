@@ -24,7 +24,6 @@ const NAMES = drugNames(["Lisinopril"]);
 const target = medicationTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -373,7 +372,6 @@ describe("a recording's one turn", () => {
   const turning = medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
-    lookUpBarcode: () => null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
     turn: { contacts: [] },
@@ -389,13 +387,11 @@ describe("a recording's one turn", () => {
     return keeper.finish({ values: {}, unsure: [] }, []);
   };
 
-  it("says when the turn was over, what it asked for, and when and why it decided", () => {
+  it("says when and why the turn decided", () => {
     const all = LABEL.lines.length;
-    // Two looks at the front, and the back with no prescriber on it: asked for, and never found.
+    // Two looks at the front, and the back with no prescriber on it: never found, so it runs to its limit.
     const told = replayTurn(recorded([rows(0, 7), 1], [rows(0, 8), 1], [rows(7, all), 40]), turning, LABEL);
-    expect(told.asked).toEqual(["prescriberName"]);
-    expect(told.decided?.why).toBe("asked");
-    expect(told.decided!.at).toBeGreaterThan(told.turnedAt!);
+    expect(told.decided?.why).toBe("limit");
     expect(told.decided!.at).toBeLessThan(told.endedAt);
     expect(told.fields.name).toEqual({ verdict: "right", unsure: false });
     expect(told.fields.pharmacyName).toEqual({ verdict: "right", unsure: true });
@@ -403,9 +399,6 @@ describe("a recording's one turn", () => {
   });
 
   it("says a recording ran out before it decided", () => {
-    expect(replayTurn(recorded([rows(0, 7), 3]), turning, LABEL)).toMatchObject({
-      decided: null,
-      asked: null,
-    });
+    expect(replayTurn(recorded([rows(0, 7), 3]), turning, LABEL).decided).toBeNull();
   });
 });

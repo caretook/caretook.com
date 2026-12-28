@@ -5,7 +5,7 @@ import { ReaderNotice, readerNoticeDue } from "~/components/scan";
 import { Button } from "~/components/ui";
 import { nativePlatform, saveFile } from "~/lib/native/platform";
 import { captureAbility } from "~/lib/native/textCapture";
-import { errorKind } from "~/lib/scan/barcode";
+import { errorKind } from "~/lib/scan/errorKind";
 import { READ_EVERY_MS } from "~/lib/scan/liveReading";
 import { useCapture } from "~/lib/scan/useCapture";
 import {
