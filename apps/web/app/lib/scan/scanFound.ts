@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
-import type { RowStrips } from "./rowStrip";
 import type {
   ScanKind,
   ScanLine,
@@ -45,7 +44,7 @@ export const pagesSaid = ({ read, pages, unread }: PagesRead, t: TFunction<"scan
     .join(" ");
 
 /**
- * A photo as it was read, for the check to cut its rows out of (`cutRows`): at most 2,000 px, upright, with the
+ * A photo as it was read, for the check to cut its rows out of (`cutPrinted`): at most 2,000 px, upright, with the
  * lines it gave, placed in its own pixels and not turned level. In memory only, and dropped when the check is done:
  * never stored, sent, logged or attached. `original`: the same photo as it was taken, larger: what is cut and shown
  * for a person to read.
@@ -74,9 +73,4 @@ export type ScanFound<Kind extends string = ScanKind> = {
    * never one just taken. In memory only, for Jot to keep with what is saved of it.
    */
   file?: File;
-  /**
-   * The rows a live scan's values were read from, by field, cut out of a still (`cutRows`). In memory only, for the
-   * check that opens next: a line that waits in Jot keeps none.
-   */
-  strips?: RowStrips;
 };

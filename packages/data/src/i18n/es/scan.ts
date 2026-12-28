@@ -261,7 +261,6 @@ export default {
       others_one: "{{count}} línea más, omitida",
       others_many: "{{count}} líneas más, omitidas",
       others_other: "{{count}} líneas más, omitidas",
-      cut: "Recortado de tu foto",
       cutTap: "De tu foto. Toca para verla completa.",
       quoted: "«{{text}}»",
       other: "Otro",

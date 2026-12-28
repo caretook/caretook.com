@@ -26,8 +26,7 @@ export type StripAsk = {
   ask: string;
   /** What the value is called: the answered line's name, and the box's. */
   label: string;
-  /** The row it was read from: as a picture, and in words, which stand where there is no picture. */
-  strip?: Blob;
+  /** The row it was read from, in words. */
   printed?: string;
   /** Those words as other looks read them, each apart from the one before, where another answer comes from one. */
   printedToo?: readonly string[];
@@ -250,7 +249,6 @@ export function StripQuestion({
   children?: ReactNode;
 }) {
   const t = useText(scanText);
-  const address = useAddress(open ? asked.strip : undefined);
   const root = useRef<HTMLElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -420,28 +418,21 @@ export function StripQuestion({
       {asked.quoted && asked.printed && (
         <PrintedPiece ref={row} printed={asked.printed} piece={asked.piece} />
       )}
-      {!asked.quoted && (asked.strip ?? asked.printed) && (
-        <div ref={row} className="scroll-mt-2" data-scan-strip={address ? "picture" : "words"}>
-          {address ? (
-            <figure className="rounded-field border-base-300 bg-base-100 relative overflow-hidden border">
-              <img src={address} alt={asked.printed ?? ""} className="max-h-40 w-full object-contain" />
-              <figcaption className="text-muted px-2 pb-1 text-end text-xs">{t("review.cut")}</figcaption>
-            </figure>
-          ) : (
-            <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
-              <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
-              <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
-              {asked.printedToo?.map((words) => (
-                <p
-                  key={words}
-                  className="border-base-300 mt-2 border-t pt-2 font-medium wrap-anywhere whitespace-pre-line"
-                  data-scan-printed-too=""
-                >
-                  {words}
-                </p>
-              ))}
-            </div>
-          )}
+      {!asked.quoted && asked.printed && (
+        <div ref={row} className="scroll-mt-2" data-scan-strip="words">
+          <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
+            <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
+            <p className="font-medium wrap-anywhere whitespace-pre-line">{asked.printed}</p>
+            {asked.printedToo?.map((words) => (
+              <p
+                key={words}
+                className="border-base-300 mt-2 border-t pt-2 font-medium wrap-anywhere whitespace-pre-line"
+                data-scan-printed-too=""
+              >
+                {words}
+              </p>
+            ))}
+          </div>
         </div>
       )}
       {first && !above && <Message tone="error">{t("review.answerFirst")}</Message>}

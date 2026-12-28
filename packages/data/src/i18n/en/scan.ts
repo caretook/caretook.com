@@ -273,8 +273,7 @@ export const scan = defineNamespace("scan", {
     othersShort: "{{count}} other",
     others_one: "{{count}} other line, left out",
     others_other: "{{count}} other lines, left out",
-    cut: "Cut from your photo",
-    // The same under a piece that opens the whole photo at its line.
+    // Under a piece of the photo that opens the whole photo at its line.
     cutTap: "From your photo. Tap to see it whole.",
     quoted: "“{{text}}”",
     other: "Other",

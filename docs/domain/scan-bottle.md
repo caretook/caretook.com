@@ -19,8 +19,7 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 
 - `StripQuestion` (`components/scan/`), through `ScanReview`'s `questions`, is **the one way a scan asks about a value in doubt**, for any kind: the printed row, up to three answers, Other. No answer is chosen beforehand.
 - **Every answer says where it comes from.** A name or strength another look read has its own printed row under the first (`othersFrom`, `answerFrom`); with no row to show it says "Read in another look", and a name off the list says "Similar name". The caption is "Read from the label:", never the label's own word. An answered line says "Change".
-- **The printed row shows as words.** `StripQuestion` can show it cut out of a picture (`rowStrip.ts`: only that row, as the picture reads it, since a label names the patient), and nothing gives it one now. **Never ask the running scanner for a still of a bottle or a device** (`capturePhoto`): 2 of 12 hung on an iPhone, and the scanner started after one read nothing, though it was a fresh one.
-- It is held in memory until the check closes or the app is left; Jot's kept lines show the words.
+- **The printed row shows as words.** A bottle's scan keeps no picture to cut it from. **Never ask the running scanner for a still of a bottle or a device** (`capturePhoto`): 2 of 12 hung on an iPhone, and the scanner started after one read nothing, though it was a fresh one.
 
 ## The iPhone's camera, for every live scan
 
