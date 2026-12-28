@@ -148,6 +148,12 @@ it.each([
   ["John Example", "John Example Jr", true],
   ["James Smith", "S. James", false],
   ["JAMES, S", "S. James", true],
+  ["JAMES SMITH", "Dr. James", false],
+  ["James Martin Smith", "Dr. Martin", false],
+  ["James Martin Smith", "James Martin", false],
+  ["James A Smith", "A. James", false],
+  ["SMITH J", "J. Smith", false],
+  ["SMITH JANE", "Jane Smith", false],
 ])("links %s with %s unasked: %s", (said, name, is) => {
   expect(isContactOf(said, person(name))).toBe(is);
 });

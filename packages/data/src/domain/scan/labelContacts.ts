@@ -260,9 +260,10 @@ export function fitsContact(
 }
 
 /**
- * Whether a name read on a label is this contact, closely enough to link it unasked: as `fitsContact`, but first and
- * middle names must agree ("Andrea" is not "Andrew", nor "John Brian" "John Alan"), and so must a "Jr" where both
- * say one. An initial is any name's of that letter; what one leaves out is no objection.
+ * Whether a name read on a label is this contact, closely enough to link it unasked: the last name, each one's last
+ * word ("James Smith" is not "Dr. James"), and the names before it, which must agree ("Andrea" is not "Andrew", nor
+ * "John Brian" "John Alan"), as must a "Jr" where both say one. An initial is any name's of that letter; what one
+ * leaves out is no objection.
  */
 export function isContactOf(
   value: string,
@@ -272,12 +273,10 @@ export function isContactOf(
   if (contact.pharmacy) return fitsContact(value, contact, languages);
   const rules = rulesFor(languages);
   const [said, own] = [personOf(value, rules), personOf(contact.name, rules)];
-  const at = surnameAt(said.words, own.words);
-  if (at < 0 || (said.suffix && own.suffix && said.suffix !== own.suffix)) return false;
-  const given = own.words.slice(0, -1);
-  // "James Smith" is not "S. James": a surname read first is one only where the first name is said whole.
-  if (at === 0 && said.words.length > 1 && given[0]?.length === 1) return false;
-  return givenAgree(at ? said.words.slice(0, at) : said.words.slice(1), given);
+  const [last, surname] = [said.words.at(-1), own.words.at(-1)];
+  if (!last || !surname || surname.length < 2 || !reads(last, surname)) return false;
+  if (said.suffix && own.suffix && said.suffix !== own.suffix) return false;
+  return givenAgree(said.words.slice(0, -1), own.words.slice(0, -1));
 }
 
 /**
