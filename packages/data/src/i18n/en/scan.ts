@@ -156,6 +156,7 @@ export const scan = defineNamespace("scan", {
     privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
     privacy: "Nothing is sent or saved until you save.",
     picturePdf: "This PDF is a picture. Paste the text instead.",
+    notPdf: "That file isn't a PDF. Choose a PDF, or paste the text.",
     tooLong: "That's too long to read in one go. Paste it a part at a time.",
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
@@ -572,6 +573,8 @@ export const scan = defineNamespace("scan", {
     denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
     restricted: "This phone doesn't allow the camera.",
     stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The same with a photo in hand: the row has no Take a photo then.
+    stoppedKept: "The camera stopped.",
     // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
     check: "Done",
     open: "Check the photos taken",

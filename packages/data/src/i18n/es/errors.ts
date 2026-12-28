@@ -429,7 +429,7 @@ export default {
       addTime: "Agrega al menos una hora",
       timesOnce: "Pon cada hora una sola vez",
       wholeNumber: "Escribe un número entero",
-      atLeastOneADay: "Al menos 1 al día",
+      atLeastOneADay: "Al menos 1 en 24 horas",
       enterName: "Escribe un nombre",
       refillsNegative: "Los resurtidos restantes no pueden ser negativos",
       stopBeforeStart: "No se puede suspender antes de empezar",

@@ -1143,6 +1143,7 @@ export function ScanStatus({
   if (note.kind === "refused")
     return <Message tone="error">{docs(`documents.refused.${note.refusal}`)}</Message>;
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
+  if (note.kind === "notPdf") return <Message tone="error">{t("paste.notPdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
   if (note.kind === "tooLong") return <Message tone="error">{t("paste.tooLong")}</Message>;
   const hint =
