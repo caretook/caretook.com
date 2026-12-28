@@ -670,10 +670,13 @@ describe("a label read over one turn", () => {
     expect(draft.othersFrom?.strength?.["500 mg"]?.join(" ")).toContain("500 MG");
   });
 
-  it("runs no clock on a thing nobody knows for a label yet", () => {
+  it("waits two seconds with its clock for a thing to be known for a label, and on with nothing of one read", () => {
     const { show } = scan();
-    expect(show(FRONT, 30, false).phase).toBe("turning");
-    expect(show(FRONT, 30).phase).toBe("turning");
-    expect(show(FRONT, 1)).toMatchObject({ phase: "decided", why: "limit" });
+    expect(show(FRONT, 40, false).phase).toBe("turning");
+    expect(show(FRONT, 1, false)).toMatchObject({ phase: "decided", why: "limit" });
+    const other = scan();
+    expect(other.show(["A LETTER ABOUT", "THE GARDEN GATE"], 100, false).phase).toBe("turning");
+    // A bottle after it has its own whole time.
+    expect(other.show(FRONT, 30, false).phase).toBe("turning");
   });
 });

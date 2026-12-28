@@ -53,7 +53,10 @@ export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
-  /** `known`: it is known for a label; until it is, a target's one turn counts its looks and runs no clock. */
+  /**
+   * `known`: it is known for a label. Until it is, a target's one turn counts its looks and runs no clock, but for
+   * `CLOCK_BY_MS` at most where anything of a label was read.
+   */
   read(target: LiveTarget<Key>, at: number, known?: boolean): Reading<Key>;
   /** The reading to end with: what never settled is unsure. */
   final(): Reading<Key>;
@@ -67,6 +70,8 @@ export type LiveReading<Key extends string> = {
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
 export const READ_EVERY_MS = 200;
+/** The clock of a turn waits this long from the first words, at most, for the thing to be known for a label. */
+const CLOCK_BY_MS = 2000;
 /** The most views looked at in one reading: with no reading for a while (a device in view) they would pile up. */
 const MOST_VIEWS = 6;
 /** Looks that must have shown a kept word ("ER") for it to stand with no "?": a view held for two readings is two. */
@@ -229,11 +234,17 @@ export function liveReading<Key extends string>(
     lastLook = rows;
     if (lines.length) looks = [...looks, { lines, barcodes: [] }].slice(-MOST_VIEWS);
   };
+  let wordsSince: number | null = null;
   const countLooks = (target: LiveTarget<Key>, at: number, known: boolean) => {
     const spec = target.turn;
     if (!spec) return;
     turnOf = spec;
-    const words = known ? scanWords({ lines: views.at(-1) ?? [] }).length : 0;
+    const inView = scanWords({ lines: views.at(-1) ?? [] }).length;
+    if (inView) wordsSince ??= at;
+    // With nothing of a label on it, it is some other thing's page: that never ends a label's scan.
+    const waited =
+      wordsSince !== null && at - wordsSince >= CLOCK_BY_MS && Object.keys(beneath.values).length > 0;
+    const words = known || waited ? inView : 0;
     for (const text of looks) {
       const reading = readAlone(target, text.lines);
       for (const [key, value] of Object.entries<string | undefined>(reading.values) as [Key, string][])
