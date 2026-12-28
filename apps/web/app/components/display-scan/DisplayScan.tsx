@@ -15,7 +15,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { optionsOf } from "~/components/scan/reviewParts";
 import { ScanReview } from "~/components/scan/ScanReview";
 import { DoubtMark } from "~/components/scan/ScannedMark";
-import { toast } from "~/components/ui";
+import { NotOnThisPhone, toast } from "~/components/ui";
 import { RECENT_UNDO_TOAST_MS } from "~/lib/app-shell/recentActions";
 import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
@@ -45,6 +45,7 @@ import {
   holdDisplays,
   setDisplaysAside,
 } from "~/lib/scan/displayQueue";
+import { DEVICE_KINDS, useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { standingValues } from "~/lib/scan/reviewRows";
 import { DisplayCamera } from "./DisplayCamera";
 
@@ -52,6 +53,12 @@ import { DisplayCamera } from "./DisplayCamera";
 export type ScannedReading = { readings: VitalReading[]; at: number };
 
 const RULES: ReviewRules<CheckKey> = { name: "kind", isHere: () => false, same: () => "" };
+
+/**
+ * The kinds this phone reads, for the queues, which ask as each photo comes: a queue set aside outlives the place
+ * that made it, and the phone is the same for every place.
+ */
+let readsNow: readonly DisplayKind[] = [];
 
 /** A device's photo as the place's list draws it: one row among the other scans (`ScanRow`). */
 export type DisplayRow = {
@@ -119,8 +126,12 @@ const Opener = ({
  * time; nothing is saved before Save, and no photo outlives it: they live in memory until Save, or until the
  * toast that follows Cancel has gone (its Undo opens the check again).
  *
+ * It is the same on every phone and the web. The kinds this phone reads (`useDisplayReads`) come to the check with
+ * their numbers; any other kind's card comes empty, beside its photo, to type, with one line on why the phone
+ * reads none (`useDisplayMissing`).
+ *
  * `children` draws what opens it (the place's own button or menu item). No place says which device: every
- * door opens the same camera, and any device among `kinds` is read.
+ * door opens the same camera and takes any of the four kinds (`DEVICE_KINDS`).
  *
  * A place with a camera of its own (Jot's scanner) takes `door` instead of opening this one: its photos of
  * devices come in by `door.onPhoto`, it draws `door.rows` among its other scans (one list, B-4059), and
@@ -135,7 +146,6 @@ type Left = {
 };
 
 export function DisplayScan({
-  kinds,
   save,
   onSaved,
   aside,
@@ -143,8 +153,6 @@ export function DisplayScan({
   onAnother,
   children,
 }: {
-  /** The kinds that can be scanned here. */
-  kinds: readonly DisplayKind[];
   /** Saves every reading or none. */
   save: (readings: readonly ScannedReading[]) => Promise<ReviewSaved>;
   onSaved?: (count: number) => void;
@@ -172,7 +180,12 @@ export function DisplayScan({
   const [held] = useState(() =>
     aside ? (displaysAside(aside) as KeptDisplays<Left> | undefined) : undefined,
   );
-  const queue = useMemo(() => held?.queue ?? displayQueue({ kinds }), [kinds, held]);
+  const reads = useDisplayReads();
+  const missing = useDisplayMissing();
+  useEffect(() => {
+    readsNow = reads;
+  }, [reads]);
+  const [queue] = useState(() => held?.queue ?? displayQueue({ reads: () => readsNow }));
   const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
   const [view, setView] = useState<"camera" | "check" | null>(null);
   /** The check was opened from a place's own camera (`door`): it goes back there, not to this camera. */
@@ -408,10 +421,11 @@ export function DisplayScan({
     ready: (values) => checkReadings(values).length > 0,
     ask: {
       label: t("display.which"),
-      choices: kinds.map((kind) => ({ id: kind, label: name(kind) })),
+      choices: DEVICE_KINDS.map((kind) => ({ id: kind, label: name(kind) })),
+      change: true,
       onPick: (row, id) => {
         const photo = items[row];
-        const kind = kinds.find((one) => one === id);
+        const kind = DEVICE_KINDS.find((one) => one === id);
         if (photo && kind) queue.as(photo.id, kind);
       },
     },
@@ -455,12 +469,17 @@ export function DisplayScan({
   };
 
   const reading = live.filter((one) => one.state === "reading").length;
+  /** A photo nobody tried to read, for this phone doesn't: never said to be read, or not read. */
+  const untried = (one: QueuedDisplay) =>
+    one.state === "missed" && (one.why === "typed" || (one.why === "kind" && !reads.length));
   const count =
-    live.length === 1
-      ? t(reading ? "display.oneReading" : "display.oneRead")
-      : reading
-        ? t("display.manyReading", { count: live.length, reading })
-        : t("display.manyRead", { count: live.length });
+    !reading && live.some(untried)
+      ? t("display.taken", { count: live.length })
+      : live.length === 1
+        ? t(reading ? "display.oneReading" : "display.oneRead")
+        : reading
+          ? t("display.manyReading", { count: live.length, reading })
+          : t("display.manyRead", { count: live.length });
 
   /** The check over a place's own camera: it goes back there, by a row's tap as by the place's Done (B-3966). */
   const checkHosted = (step?: DisplayWalk) => {
@@ -496,9 +515,12 @@ export function DisplayScan({
       under: short
         ? [short, ...(pulse === undefined ? [] : [t("display.row.pulse", { value: pulse })])].join(" · ")
         : // Still read, it is only a photo yet; read with no number, it says so beside the "?".
-          one.state === "reading"
+          one.state === "reading" || (untried(one) && kind)
           ? t("display.row.taken", { time })
-          : `${t("display.notRead")} · ${time}`,
+          : untried(one)
+            ? // Its name says it is a photo already.
+              time
+            : `${t("display.notRead")} · ${time}`,
       doubt: one.state === "missed" || (one.state === "read" && (!short || one.named.look.length > 0)),
       onRemove: () => strike(one.id),
       ...(struck.includes(one.id) && {
@@ -582,7 +604,7 @@ export function DisplayScan({
           onCancel={leave}
           onDone={live.length ? check : undefined}
           onPhoto={(picture) => take(picture)}
-          examples={kinds}
+          examples={reads.length ? reads : undefined}
           strip={stripOf(check)}
         />
       )}
@@ -601,6 +623,13 @@ export function DisplayScan({
             },
           }}
           cards={cards}
+          first={
+            missing && (
+              <div className="pb-3">
+                <NotOnThisPhone feature={t("display.reads")} why={missing} />
+              </div>
+            )
+          }
           kept={kept ?? undefined}
           keep={(rows) => setKept(rows)}
           step={walk?.step}

@@ -20,6 +20,11 @@ describe("a photo as the check's row", () => {
       values: { kind: "cuff" },
       unsure: ["systolic", "diastolic", "heartRate"],
     });
+    // One the phone doesn't read opens the same way.
+    expect(checkRow({ ...photo, state: "missed", why: "typed", kind: "cuff" }).reading).toEqual({
+      values: { kind: "cuff" },
+      unsure: ["systolic", "diastolic", "heartRate"],
+    });
   });
 
   it("holds a read photo's numbers, the ones to look at in doubt, and a weight's missing unit", () => {

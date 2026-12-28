@@ -5,8 +5,8 @@ import { page } from "vitest/browser";
 import { onPhone } from "../../../../../test/standInCapture";
 import { openTimeline, TIMELINE_URL as T } from "./timelineWorld";
 
-// Today's add menu on a phone that says a moment after the page opens that it reads devices: the menu a person
-// has already opened stays open, and gains the scan the next time it opens.
+// Today's add menu offers the scan of devices whatever the phone reads, and one that says so a moment after the
+// page opens closes no menu a person has already opened.
 
 const phone = vi.hoisted(() => ({
   kinds: [] as readonly DisplayKind[],
@@ -21,7 +21,7 @@ vi.mock("~/lib/scan/displayRead", async (original) => {
   };
   return {
     ...(await original<Record<string, unknown>>()),
-    useDisplayKinds: () => useSyncExternalStore(watch, () => phone.kinds),
+    useDisplayReads: () => useSyncExternalStore(watch, () => phone.kinds),
     useDisplayMissing: () => null,
   };
 });
@@ -29,16 +29,15 @@ vi.mock("~/lib/scan/displayRead", async (original) => {
 const plus = () => page.getByRole("button", { name: "Add to Today" });
 const items = () => [...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent);
 
-test("the phone saying it reads devices doesn't close today's add menu under the finger", async () => {
+test("a phone that reads no device has the scan first in today's add menu, and saying later that it does closes nothing", async () => {
   phone.kinds = [];
   onPhone();
   await openTimeline({ url: T, role: "caretaker", fixtures: [] });
   await plus().click();
-  await expect.poll(() => items().length).toBeGreaterThan(0);
-  expect(items()[0]).not.toContain("Scan a reading");
+  await expect.poll(() => items()[0]).toContain("Scan a reading");
 
   phone.kinds = ["cuff"];
   for (const watcher of phone.watchers) watcher();
-  // Open still, and the scan stands first in it.
+  await new Promise((drawn) => requestAnimationFrame(drawn));
   await expect.poll(() => items()[0]).toContain("Scan a reading");
 });

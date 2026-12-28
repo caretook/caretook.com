@@ -93,7 +93,10 @@ export type ScanDevice = {
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */
   onCheck: () => void;
-  /** The devices this phone reads: each is drawn in turn among the examples. */
+  /**
+   * The devices this phone reads for the person: each is drawn in turn among the examples, and named as the
+   * scanner opens. With none, a device is offered all the same: its numbers are typed from its photo.
+   */
   kinds?: readonly DisplayKind[];
 };
 
@@ -151,8 +154,8 @@ type Props<Kind extends string> = {
    * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
    */
   guide?: readonly GuideKind[];
-  /** A kind this phone can't scan, said in the guide where it would be, with why (`ScanStartGuide`). */
-  guideLacks?: { kind: GuideKind; why: NotOnPhoneWhy };
+  /** Why this phone reads no device's screen, said on the device's line of the guide (`ScanStartGuide`). */
+  guideLacks?: { why: NotOnPhoneWhy };
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -255,6 +258,7 @@ function Screen<Kind extends string>({
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const picture = useRef<HTMLInputElement>(null);
+  const devicePhoto = useRef<HTMLInputElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
@@ -649,6 +653,8 @@ function Screen<Kind extends string>({
   if (pasting) {
     // A label's fields show once its words are read: then Done hands them over.
     const sorted = !!shown && has;
+    // Where this step is the whole screen, the devices' photos wait on it, and Done opens their check.
+    const waitsHere = !canCapture && devicesTaken;
     return (
       <ScanDialog titleId={titleId} modal data-scan-screen="paste" onCancel={onCancel}>
         <PasteSheet
@@ -671,7 +677,7 @@ function Screen<Kind extends string>({
             note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
           }
           other={
-            canCapture && (
+            canCapture ? (
               <Button
                 disabled={busy}
                 className="w-full max-w-xs"
@@ -684,10 +690,37 @@ function Screen<Kind extends string>({
               >
                 {t(hasCamera ? "camera" : "photo")}
               </Button>
+            ) : (
+              // No camera here to notice a device: the person says it is one, and its photo is not read for words.
+              device && (
+                <>
+                  <input
+                    ref={devicePhoto}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    data-scan-device-photo=""
+                    onChange={(e) => {
+                      const one = e.target.files?.[0];
+                      e.target.value = "";
+                      if (one) device.onPhoto(one, null);
+                    }}
+                  />
+                  <Button
+                    disabled={busy}
+                    className="w-full max-w-xs"
+                    icon={Camera}
+                    onClick={() => devicePhoto.current?.click()}
+                  >
+                    {t("paste.devicePhoto")}
+                  </Button>
+                </>
+              )
             )
           }
           onCancel={onCancel}
-          onDone={sorted ? onWay.done : undefined}
+          onDone={sorted || waitsHere ? onWay.done : undefined}
           onText={(text) => {
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
@@ -701,6 +734,7 @@ function Screen<Kind extends string>({
         >
           {canCapture && !hasCamera && photoInput}
           {sorted && read}
+          {waitsHere && listed.length > 0 && keptList}
         </PasteSheet>
       </ScanDialog>
     );

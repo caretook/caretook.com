@@ -206,29 +206,26 @@ describe("reading a photo of a device's screen", () => {
   });
 });
 
-describe("whether this phone can scan a device's screen", () => {
+describe("which devices this phone reads, and why none", () => {
   const settled = async () => {
-    display.useDisplayKinds();
+    display.useDisplayReads();
     await Promise.resolve();
     await Promise.resolve();
-    return display.useDisplayKinds();
+    return display.useDisplayReads();
   };
 
   it("is none until the phone has answered, then every kind whose switch is on", async () => {
-    expect(display.useDisplayKinds()).toEqual([]);
-    expect(display.useCanScanDisplay()).toBe(false);
+    expect(display.useDisplayReads()).toEqual([]);
     expect(await settled()).toEqual(["cuff", "oximeter", "thermometer", "scale"]);
-    expect(display.useCanScanDisplay()).toBe(true);
     // The same list each time: a screen is not drawn again for it.
-    expect(display.useDisplayKinds()).toBe(display.useDisplayKinds());
+    expect(display.useDisplayReads()).toBe(display.useDisplayReads());
   });
 
   it("leaves out a kind whose switch is off, and has none with every switch off", async () => {
     phone.off = ["thermometerScan", "scaleScan"];
     expect(await settled()).toEqual(["cuff", "oximeter"]);
     phone.off = ["cuffScan", "oximeterScan", "thermometerScan", "scaleScan"];
-    expect(display.useDisplayKinds()).toEqual([]);
-    expect(display.useCanScanDisplay()).toBe(false);
+    expect(display.useDisplayReads()).toEqual([]);
   });
 
   it("has none without the model, whatever the switches", async () => {
@@ -248,11 +245,35 @@ describe("whether this phone can scan a device's screen", () => {
     expect(await missing()).toBe("update");
   });
 
-  it("says a phone that can't run the model isn't supported, and nothing once every switch is off", async () => {
+  const NONE = ["cuffScan", "oximeterScan", "thermometerScan", "scaleScan"];
+  it.each(["phone", "none"])(
+    "says a phone that never will (%s) so, with every switch off too",
+    async (why) => {
+      phone.here = false;
+      phone.why = why;
+      expect(await missing()).toBe("unsupported");
+      phone.off = NONE;
+      expect(display.useDisplayMissing()).toBe("unsupported");
+    },
+  );
+
+  it.each(["system", "off", "notReady"])(
+    "says how to mend a phone that could (%s) only where that would read something",
+    async (why) => {
+      phone.here = false;
+      phone.why = why;
+      phone.off = NONE;
+      expect(await missing()).toBeNull();
+    },
+  );
+
+  it("says nothing with the model here and no switch on, nor in an app built without its kit", async () => {
+    phone.off = NONE;
+    expect(await missing()).toBeNull();
+    phone.off = [];
     phone.here = false;
-    expect(await missing()).toBe("unsupported");
-    phone.off = ["cuffScan", "oximeterScan", "thermometerScan", "scaleScan"];
-    expect(display.useDisplayMissing()).toBeNull();
+    phone.why = "build";
+    expect(await missing()).toBeNull();
   });
 
   it("says Apple Intelligence is switched off where the phone could", async () => {
@@ -269,12 +290,12 @@ describe("whether this phone can scan a device's screen", () => {
       phone.here = false;
       phone.why = "notReady";
       expect(await missing()).toBe("notReady");
-      expect(display.useDisplayKinds()).toEqual([]);
+      expect(display.useDisplayReads()).toEqual([]);
       // The model arrived while the app was away: back in view, the scan is there with no restart.
       phone.here = true;
       view.dispatchEvent(new Event("visibilitychange"));
       expect(await missing()).toBeNull();
-      expect(display.useDisplayKinds().length).toBeGreaterThan(0);
+      expect(display.useDisplayReads().length).toBeGreaterThan(0);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -292,12 +313,6 @@ describe("whether this phone can scan a device's screen", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it.each(["build", "none"])("says nothing for %s, or where it can scan", async (why) => {
-    phone.here = false;
-    phone.why = why;
-    expect(await missing()).toBeNull();
   });
 
   it("says nothing where the phone can scan", async () => {

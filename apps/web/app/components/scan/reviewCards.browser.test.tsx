@@ -69,6 +69,8 @@ const open = async (
   /** The values offered for a number, beside the one read. */
   offers: Partial<Record<Key, readonly string[]>> = {},
   kept?: readonly ReviewRow<Key>[],
+  /** A card with its kind can be asked again which it is. */
+  change?: true,
 ) => {
   const keep = vi.fn<(rows: readonly ReviewRow<Key>[]) => void>();
   const save = vi
@@ -114,7 +116,15 @@ const open = async (
         : values.kind === "weighed"
           ? !!values.unit
           : !!values.level,
-    ask: { label: "Which thing?", choices: [{ id: "pair", label: "A pair" }], onPick: picked },
+    ask: {
+      label: "Which thing?",
+      choices: [
+        { id: "pair", label: "A pair" },
+        { id: "one", label: "One thing" },
+      ],
+      onPick: picked,
+      change,
+    },
     remove: { label: (one) => `Remove ${one.id}`, onPress: (id) => void removed.add(id) },
     another: { label: "Take another", onPress: another },
     aside: "Today",
@@ -665,4 +675,38 @@ test("a card's answer says it can be changed, and a tap asks it again; a number 
   expect(document.querySelectorAll("[data-scan-reopen]")).toHaveLength(1);
   await userEvent.click(page.elementLocator(change));
   await expect.poll(() => ask(0, "top")).not.toBeNull();
+});
+
+test("a card with its kind can be asked again which it is: its numbers make way for the kinds, and what was typed goes with the old one", async () => {
+  const pair = row({ kind: "pair", top: "120" }, ["low"]);
+  const { picked, again, save } = await open([pair], false, {}, undefined, true);
+  const change = () => button("Change: A pair");
+  await change().click();
+  expect(ask(0, "low")).toBeNull();
+  // Pressed again, the numbers are back.
+  await change().click();
+  await expect.poll(() => ask(0, "low")).not.toBeNull();
+  // A value the card refuses holds Save, until the card is another kind of thing.
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
+  await change().click();
+  await button("One thing").click();
+  expect(picked).toHaveBeenCalledExactlyOnceWith(0, "one");
+  await again([row({ kind: "one", level: "98" })]);
+  await expect.element(button("Change: One")).toBeVisible();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "one", level: "98" }]);
+});
+
+test("Save with the kinds showing goes to the number still asked", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120" }, ["low"])], false, {}, undefined, true);
+  await button("Change: A pair").click();
+  await button("Save").click();
+  await expect.poll(() => document.activeElement === otherBox(0, "low")).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+});
+
+test("a check whose kind can't be changed offers no way to", async () => {
+  await open([row({ kind: "one", level: "98" })]);
+  await expect.element(button("Save")).toBeVisible();
+  expect(button(/^Change/).elements()).toHaveLength(0);
 });

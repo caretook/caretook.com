@@ -6,9 +6,10 @@ import { namedAs, readDisplay } from "./displayRead";
 import { setDisplaysWaiting } from "./displaysWaiting";
 
 // The photos of devices' screens a person takes one after another, while the camera stays open: each is "got" at
-// once and read behind the camera, in turn (the phone holds one picture at a time), so three devices are three
-// quick taps and the looking comes after. A photo lives here, in memory, until it is removed or the queue is
-// cleared (Save or Cancel); nothing is kept, sent or logged.
+// once and read behind the camera, in turn (the phone holds one picture at a time), or, where the phone doesn't
+// read such a device, left for the person to type from: either way three devices are three quick taps and the
+// looking comes after. A photo lives here, in memory, until it is removed or the queue is cleared (Save or
+// Cancel); nothing is kept, sent or logged.
 
 /** One photo and how far its reading has come. */
 export type QueuedDisplay = {
@@ -21,22 +22,27 @@ export type QueuedDisplay = {
   /** Read: its kind, what the rules name, and the answers they came from (so another kind asks nothing). */
   | { state: "read"; kind: DisplayKind; named: DisplayNamed; answers: (string | null)[] }
   /**
-   * Not read: the phone couldn't say which device (`kind`: the person can), or read no numbers (`failed`).
-   * `kind`: the device it was read as, where the place or the person said: its numbers are typed beside the photo.
+   * Not read: nobody could say which device (`kind`: the person can), the phone read no numbers (`failed`), or it
+   * doesn't read this kind and nobody tried (`typed`). `kind`: the device it is, where the place, the words round
+   * its screen or the person said: its numbers are typed beside the photo.
    */
   | { state: "missed"; why: "kind" | "failed"; kind?: DisplayKind }
+  | { state: "missed"; why: "typed"; kind: DisplayKind }
 );
 
 export type DisplayQueue = {
   /**
-   * Takes a photo in and starts its reading; answers its id at once. `seen`: the device the words round its screen
-   * named, which saves asking the model which it is. `at`: when it was taken, if not now.
+   * Takes a photo in and starts its reading, where the phone reads such a device; answers its id at once. `seen`:
+   * the device the words round its screen named, which saves asking the model which it is. `at`: when it was taken, if not now.
    */
   add: (picture: Blob, known?: DisplayKind, seen?: DisplayKind | null, at?: number) => number;
   items: () => readonly QueuedDisplay[];
   /** Whether any photo is still being read. */
   reading: () => boolean;
-  /** The person says which device a photo shows: named again from its answers, or read with the kind told. */
+  /**
+   * The person says which device a photo shows: named again from its answers, or read with the kind told; a kind
+   * the phone doesn't read is theirs to type.
+   */
   as: (id: number, kind: DisplayKind) => void;
   remove: (id: number) => void;
   /** These photos are saved: their pictures are let go at once, their places in the list kept. */
@@ -48,15 +54,16 @@ export type DisplayQueue = {
 
 type Reader = (picture: Blob, options?: ReadOptions) => Promise<DisplayRead>;
 
+/** `reads`: the kinds this phone reads, asked as each photo comes: the phone may say so after the first. */
 export function displayQueue({
-  kinds,
+  reads,
   read = readDisplay,
   now = Date.now,
 }: {
-  kinds?: readonly DisplayKind[];
+  reads: () => readonly DisplayKind[];
   read?: Reader;
   now?: () => number;
-} = {}): DisplayQueue {
+}): DisplayQueue {
   let list: readonly QueuedDisplay[] = [];
   let next = 1;
   const watchers = new Set<() => void>();
@@ -85,29 +92,44 @@ export function displayQueue({
       }),
     );
   const start = (id: number, picture: Blob, known?: DisplayKind, seen?: DisplayKind | null) =>
-    void read(picture, { ...(known && { known }), ...(seen && { seen }), ...(kinds && { kinds }) }).then(
+    void read(picture, { ...(known && { known }), ...(seen && { seen }), kinds: reads() }).then(
       (said) => settle(id, said, known),
       () => settle(id, { failed: true }, known),
     );
   return {
     add(picture, known, seen, at = now()) {
       const id = next++;
-      set([...list, { id, picture, takenAt: at, state: "reading" }]);
-      start(id, picture, known, seen);
+      const photo = { id, picture, takenAt: at };
+      const kind = known ?? seen;
+      const here = reads();
+      if (kind ? here.includes(kind) : here.length) {
+        set([...list, { ...photo, state: "reading" }]);
+        start(id, picture, known, seen);
+      } else
+        set([
+          ...list,
+          kind
+            ? { ...photo, state: "missed", why: "typed", kind }
+            : { ...photo, state: "missed", why: "kind" },
+        ]);
       return id;
     },
     items: () => list,
     reading: () => list.some((one) => one.state === "reading"),
     as(id, kind) {
       const one = list.find((item) => item.id === id);
-      if (!one || one.state === "reading") return;
+      if (!one || one.state === "reading" || one.kind === kind) return;
+      const { picture, takenAt } = one;
+      if (!reads().includes(kind))
+        return set(
+          list.map((item) =>
+            item.id === id ? { id, picture, takenAt, state: "missed", why: "typed", kind } : item,
+          ),
+        );
       if (one.state === "read") {
-        if (one.kind === kind) return;
         const again = namedAs(one, kind);
         return set(list.map((item) => (item.id === id ? { ...one, kind, named: again.named } : item)));
       }
-      if (one.kind === kind) return;
-      const { picture, takenAt } = one;
       set(list.map((item) => (item.id === id ? { id, picture, takenAt, state: "reading" } : item)));
       start(id, picture, kind);
     },

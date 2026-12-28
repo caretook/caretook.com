@@ -37,6 +37,7 @@ export function ScanButton({
   className,
   scans = true,
   pastes = true,
+  photos = false,
   onClick,
 }: {
   children: string;
@@ -57,12 +58,16 @@ export function ScanButton({
     }
   // A caller that offers no pasting has no words for it: where a scan can't be had, nothing shows.
   | { pastes: false; paste?: undefined; pdf?: undefined }
-)) {
+) & {
+    /** What it opens takes a photo wherever it is, the website too: the same button everywhere. */
+    photos?: boolean;
+  }) {
   const can = useCanScan();
-  if (can === null || !(can ? scans : pastes)) return null;
-  const icon = can ? ScanText : ClipboardPaste;
-  const label = can ? children : ((isNativeApp() ? paste : pdf) ?? children);
-  const way = can ? "scan" : "paste";
+  if (!photos && (can === null || !(can ? scans : pastes))) return null;
+  const scan = photos || can;
+  const icon = scan ? ScanText : ClipboardPaste;
+  const label = scan ? children : ((isNativeApp() ? paste : pdf) ?? children);
+  const way = scan ? "scan" : "paste";
   return compact ? (
     <IconButton
       label={label}

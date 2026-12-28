@@ -181,7 +181,7 @@ function guideQueue() {
       return came;
     });
   return {
-    queue: displayQueue({ kinds: KINDS, read }),
+    queue: displayQueue({ reads: () => KINDS, read }),
     take: (tight: Blob, more: Taking) => void taken.set(tight, more),
     ended: (watcher: (tight: Blob, ended: Ended) => void) => {
       watchers.add(watcher);
