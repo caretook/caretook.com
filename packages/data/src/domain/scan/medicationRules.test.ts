@@ -2301,6 +2301,11 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
   });
 
+  it("reads the strength under a wrapped name, where DR stands right before it", () => {
+    for (const row of ["MAGNESIUM DR 20 MG CAPSULE", "SOD DR 20 MG", "DR 20 MG CAPSULE"])
+      expect(filled("OMEPRAZOLE", row, "TAKE 1 CAPSULE BY MOUTH DAILY").values.strength, row).toBe("20 mg");
+  });
+
   it("reads the small misses of usual labels (B-3794)", () => {
     const rest = ["TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", "RX# 1234567"];
     // A patch's strength by the day; a salt's short word before the release's letters, which are no doctor's.
