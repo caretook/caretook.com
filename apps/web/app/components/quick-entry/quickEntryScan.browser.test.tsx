@@ -730,7 +730,8 @@ describe("Jot's lines", () => {
     const start = await found(() => page.getByRole("button", { name: "Start scanning" }).query());
     expect(capture.read).toEqual([]);
     await userEvent.click(start);
-    await expect.poll(lines).toEqual(["contacts"]);
+    // A picked photo is a document, whatever its words.
+    await expect.poll(lines).toEqual(["paperwork"]);
     expect(capture.read).toEqual(["picture"]);
   });
 
@@ -918,7 +919,8 @@ describe("one scan after another", () => {
       second();
       await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("2 of 2");
       await userEvent.click(inReview("Cancel"));
-      await expect.poll(lines).toEqual(["medicationList", "medicationList"]);
+      // The one from the phone's photos is a file, so a document; the one just taken is only read.
+      await expect.poll(lines).toEqual(["paperwork", "medicationList"]);
     });
 
     test("taken with the phone's own camera once this one stopped, it is just kept all the same", async () => {

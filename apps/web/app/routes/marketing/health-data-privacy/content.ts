@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-23",
+  lastUpdated: "2026-12-27",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -51,7 +51,7 @@ export const content = {
             "Notes and events about health and care, such as daily notes, appointments, visits and falls, including the free text written in them.",
             "Todos, and the tags put on any of these records.",
             "Care periods: where the person was cared for, such as at home, in a hospital or in a nursing home, and when.",
-            "Documents and photos, such as an ID, an insurance card, a medical directive or a photo on an entry.",
+            "Documents and photos, such as an ID, an insurance card, a medical directive or a photo on an entry, and the text read from the ones put into Jot or added as Paperwork.",
             "Information about the contacts a group saves, such as clinicians, practices, pharmacies, relatives, friends and neighbors: names, specialties or relationships, phone numbers, emails, addresses, websites and notes about them.",
             "The people around the person being cared for: the group's members, with the contact details they add for themselves, the contact details their group enters for them, and how they are related to that person, and the name, relationship and phone number of emergency contacts outside the group, who may not have an account.",
             "What the app works out from these records, only to show it back to your care group, remind its members or answer an AI assistant a member connects: for example, the latest readings, a reading outside the typical range, or a dose that is due. We do not create health inferences for any other purpose.",
@@ -188,7 +188,7 @@ export const content = {
         "You have the right to:",
         {
           list: [
-            "confirm whether we collect, share or sell your consumer health data, and access that data. You can download what you can see in your care groups yourself, in Settings, Account. Documents and photos are listed in that file, not included;",
+            "confirm whether we collect, share or sell your consumer health data, and access that data. You can download what you can see in your care groups yourself, in Settings, Account. Documents and photos are listed in that file, not included; the text read from them is included;",
             "receive a list of all third parties and affiliates with whom we have shared or sold it, and an active email address or other contact for each;",
             "withdraw consent to our collection and sharing of it;",
             "have it deleted, yourself in the app or by asking us (see [How to make a request](#requests)), as described below;",
@@ -198,7 +198,7 @@ export const content = {
         { subheading: "Deleting your account" },
         "You can delete your account yourself in the app (Settings, Account) while you are online. If you are the only owner of a care group with other members, first make another member an owner or delete the group. The care groups only you belong to are deleted with your account. Entries and other records you added to care groups you shared stay with the group, and show as added by “Former member”. Those records belong to the group, but you can ask us to delete the entries and todos you added there. Before we do, we make sure you know what the other members would lose, and we may let the group's owners know. If you still want them deleted, we delete them, within the time limit for your request. The group's shared lists, such as medications, contacts and conditions, stay, and so do repeating events and the later dates of a repeating todo. Our staff can also delete an account, and those entries and todos, without being asked.",
         { subheading: "Deleting records or a care group" },
-        "When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted, such as the entry's type, time and author, a symptom's name, and which medication a dose was for. Deleting another record, such as a medication or a todo, also clears its words and leaves facts such as its dates and status; doses already logged stay whole. A document or photo that is removed, or that is on a deleted entry, contact, medication, todo or care period, is deleted with its name after 30 days. An owner can delete a care group: its records are deleted from our database at once, for every member, and its documents and photos within days. [Deleting your information](/privacy#deletion) in our Privacy policy says more about what stays after each kind of deletion.",
+        "When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted, such as the entry's type, time and author, a symptom's name, and which medication a dose was for. Deleting another record, such as a medication or a todo, also clears its words and leaves facts such as its dates and status; doses already logged stay whole. A document or photo that is removed, or that is on a deleted entry, contact, medication, todo or care period, is deleted with its name and the text read from it after 30 days. An owner can delete a care group: its records are deleted from our database at once, for every member, and its documents and photos within days. [Deleting your information](/privacy#deletion) in our Privacy policy says more about what stays after each kind of deletion.",
         { subheading: "Copies" },
         "When you ask us to delete your data, we also tell the service providers and others we shared it with. Copies of what was deleted are gone from our database's backups and history within 30 days, and our sync service clears out old versions regularly. Email we sent is kept for 30 days, and up to a week longer in our email provider's own backups. Members' devices clear their copies the next time they sync. We can't reach what a member has downloaded or printed, or what a calendar app or an AI assistant has already received.",
       ],

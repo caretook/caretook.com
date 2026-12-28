@@ -41,6 +41,8 @@ const COLUMNS: Record<string, string[]> = {
   todo: ["group_id", "title", "done_at", "deleted_at"],
   recipient_condition: ["group_id", "name", "note", "status", "deleted_at"],
   medication_condition: ["group_id", "medication_id", "condition_id"],
+  recipient_document: ["group_id", "entry_id", "state", "created_at", "deleted_at"],
+  recipient_document_text: ["group_id", "text"],
 };
 
 const makeStore = () => {
@@ -450,6 +452,24 @@ describe("the device search index", () => {
       (await searchGroup(s.db, G1, parseSearch(q))).provider.hits.map((h) => h.id);
     expect(await providerIds("555 010 0134")).toEqual(["p-patel"]);
     expect(await providerIds("5550100134")).toEqual(["p-patel"]);
+  });
+
+  it("indexes what was read from an entry's files, in whatever order the rows arrive, and drops a removed file's", async () => {
+    const found = (q: string) => searchEntryIds(s.db, G1, parseSearch(q));
+    s.put("recipient_document_text", "f-1", { group_id: G1, text: "Marigold tea" });
+    await indexSearchChanges(s.store);
+    s.put("recipient_document", "f-1", { group_id: G1, entry_id: "e-visit", state: "ready" });
+    s.put("recipient_document", "f-2", { group_id: G1, entry_id: null, state: "ready" });
+    s.put("timeline_entry", "e-visit", { group_id: G1, kind: "paperwork", title: "Visit report" });
+    await indexSearchChanges(s.store);
+    expect(await found("marigold")).toEqual(["e-visit"]);
+    s.put("recipient_document_text", "f-1", { group_id: G1, text: "Chamomile tea" });
+    await indexSearchChanges(s.store);
+    expect(await found("marigold")).toEqual([]);
+    expect(await found("chamomile")).toEqual(["e-visit"]);
+    s.remove("recipient_document", "f-1");
+    await indexSearchChanges(s.store);
+    expect(await found("chamomile")).toEqual([]);
   });
 
   it("finds a medication by a linked condition's name, following links and renames", async () => {

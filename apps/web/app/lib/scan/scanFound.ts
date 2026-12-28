@@ -68,6 +68,9 @@ export type ScanFound<Kind extends string = ScanKind> = {
   pictures?: readonly ScanPicture[];
   /** A PDF that wasn't read whole. */
   pages?: PagesRead;
-  /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture (`pictures` are for the check alone). */
+  /**
+   * The file it was read from, when one was picked on the scan's screen: a PDF, or a photo chosen from the phone,
+   * never one just taken. In memory only, for Jot to keep with what is saved of it.
+   */
   file?: File;
 };

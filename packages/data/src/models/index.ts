@@ -200,6 +200,10 @@ import * as recipientDocumentModel from "./recipientDocument";
 export { recipientDocumentModel };
 export type * from "./recipientDocument/types";
 
+import * as recipientDocumentTextModel from "./recipientDocumentText";
+export { recipientDocumentTextModel };
+export type * from "./recipientDocumentText/types";
+
 import * as jobRunModel from "./jobRun";
 export { jobRunModel };
 export type * from "./jobRun/types";

@@ -340,6 +340,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "documents.links": signedIn,
   "documents.previewLinks": signedIn,
   "documents.update": signedIn,
+  "documents.setText": signedIn,
   "documents.remove": signedIn,
   "documents.restore": signedIn,
   "documents.usage": signedIn,

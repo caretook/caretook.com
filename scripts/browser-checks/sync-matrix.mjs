@@ -471,6 +471,12 @@ export const SYNC_MATRIX = [
     (ctx) =>
       `WITH added AS (INSERT INTO recipient_document (group_id, recipient_id, kind, name, mime, file_bytes, file_key, wrapped_key, state, created_by, updated_by) VALUES ('${ctx.groupId}', '${ctx.recipientId}', 'directive', '${ctx.tag} matrix document', 'application/pdf', 1024, '${ctx.tag}-file', 'AAAA', 'ready', '${ctx.userId}', '${ctx.userId}') RETURNING id) SELECT id FROM added`,
   ),
+  // The text read from that document (as the documents service stores one), under its id.
+  server(
+    "recipient_document_text",
+    (ctx) =>
+      `WITH added AS (INSERT INTO recipient_document_text (id, group_id, kind, audience, text, pages, pages_read, created_by, updated_by) SELECT id, group_id, kind, audience, '${ctx.tag} matrix text', 3, 2, '${ctx.userId}', '${ctx.userId}' FROM recipient_document WHERE group_id = '${ctx.groupId}' AND name = '${ctx.tag} matrix document' RETURNING id) SELECT id FROM added`,
+  ),
   // A new name in the group's symptom catalog (its id derived from the group and the name).
   device(
     "symptom_type",

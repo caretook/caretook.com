@@ -147,12 +147,13 @@ const pickPdf = async (rows: readonly { text: string }[]) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
-const keepPdf = () =>
-  document.querySelector<HTMLInputElement>("[data-quick-keep-pdf] input, input[data-quick-keep-pdf]");
+const keepPdf = () => document.querySelector<HTMLInputElement>("[data-keep-document]");
 
 // On a phone Jot's box has no file button of its own: a PDF is picked on the scan's screen (B-3723).
 describe("a PDF picked on the scan's screen", () => {
   test("offers to keep the PDF in its check, unticked, as one picked on the website does; a photo offers none", async () => {
+    // As it is where files are no documents: with those on, a short report is Paperwork.
+    setFlagOverride("paperwork", false);
     await open();
     await userEvent.click(jotButton());
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));

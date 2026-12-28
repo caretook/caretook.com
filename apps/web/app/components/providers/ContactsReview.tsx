@@ -1,27 +1,20 @@
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
-import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
+import type { ContactField, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
 import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
-import { isContactKind, isPlaceContact } from "@caretook/data/domain";
-import { labelWords, providerParts, scan } from "@caretook/data/i18n";
-import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS } from "@caretook/data/schema";
+import { scan } from "@caretook/data/i18n";
 import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useContactFields } from "~/lib/providers/contactFields";
 import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { addScannedContacts } from "~/lib/providers/addScannedContacts";
 import { contactDraft } from "~/lib/providers/contactReader";
-import { phoneLabelText } from "~/lib/providers/contactActions";
-import { phoneLabelFrom } from "~/lib/providers/phoneLabels";
 import { acceptContact, fitContacts, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
 import { getSync } from "~/lib/sync";
-
-const KINDS: readonly ContactKind[] = ["clinician", "person", "practice", "pharmacy", "lab", "place"];
 
 /** A scanned page's contacts as the review takes them. */
 export type ListedContacts = {
@@ -62,17 +55,9 @@ export function ContactsReview({
   onSaved: (count: number) => void;
   onCancel: () => void;
 } & Pick<ComponentProps<typeof ScanReview<ContactField>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
-  const t = useText(providerParts);
   const said = useText(scan);
-  const words = useWords();
   const { id: groupId } = useGroup();
-  const kindWords = (kind: string) => labelWords({ providerType }, kind as ContactKind, words);
-  const isPerson = (values: { kind?: string }) => !isContactKind(values.kind) || !isPlaceContact(values.kind);
-  /** A number's field, with what the page calls the number: "Phone (Office)". */
-  const phoneNamed = (field: string, printed?: string) => {
-    const label = printed && phoneLabelText(phoneLabelFrom(printed), words);
-    return label ? `${field} (${label})` : field;
-  };
+  const { fields, questionWords } = useContactFields();
   const rules: ReviewRules<ContactField> = {
     name: "name",
     isHere: (values) => isContactHere(values, providers),
@@ -84,53 +69,10 @@ export function ContactsReview({
       found={listed.found}
       pages={listed.pages}
       rules={rules}
-      fields={[
-        { key: "name", label: t("form.name"), maxLength: PROVIDER_LIMITS.name },
-        {
-          key: "kind",
-          label: t("form.kind"),
-          options: KINDS.map((value) => ({ value, label: kindWords(value) })),
-        },
-        {
-          key: "specialty",
-          label: (values) => t(`form.specialty.${isContactKind(values.kind) ? values.kind : "person"}`),
-          maxLength: PROVIDER_LIMITS.specialty,
-        },
-        {
-          key: "phone",
-          label: ({ phoneLabel }) => phoneNamed(t("form.phone"), phoneLabel),
-          maxLength: PROVIDER_LIMITS.phoneNumber,
-        },
-        {
-          key: "phone2",
-          label: ({ phone2Label }) => phoneNamed(said("contacts.phone2"), phone2Label),
-          maxLength: PROVIDER_LIMITS.phoneNumber,
-          // A second one is asked for only after a first.
-          shows: ({ phone, phone2 }) => !!phone || !!phone2,
-        },
-        { key: "email", label: t("form.email"), maxLength: PROVIDER_LIMITS.email },
-        { key: "address", label: t("form.address"), long: true, maxLength: PROVIDER_LIMITS.address },
-        // Only a person works somewhere.
-        { key: "placeName", label: t("form.worksAt"), maxLength: PROVIDER_LIMITS.name, shows: isPerson },
-      ]}
+      fields={fields}
       accept={acceptContact}
       rowQuestions={{
-        of: (row) =>
-          contactQuestions(row, {
-            ask: (key) => said(`contacts.asks.${key}`),
-            job: {
-              ask: (title) => said("contacts.askJob", { title }),
-              yes: said("contacts.jobYes"),
-            },
-            label: (key) =>
-              key === "phone2"
-                ? said("contacts.phone2")
-                : key === "specialty"
-                  ? t(`form.specialty.${isContactKind(row.values.kind) ? row.values.kind : "person"}`)
-                  : t(`form.${key === "placeName" ? "worksAt" : key}`),
-            kinds: KINDS.map((value) => ({ value, label: kindWords(value) })),
-            leaveOut: said("contacts.leaveOut"),
-          }),
+        of: (row) => contactQuestions(row, questionWords(row.values)),
         pictures: listed.pictures,
       }}
       words={{

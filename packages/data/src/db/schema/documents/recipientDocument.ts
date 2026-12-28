@@ -105,6 +105,8 @@ export const recipientDocumentSchema = pgTable(
   },
   (t) => [
     unique("recipient_document_group_id_id_unique").on(t.groupId, t.id),
+    // What a file's read text names it by (`recipient_document_text_document_fk`).
+    unique("recipient_document_visibility_unique").on(t.groupId, t.id, t.kind, t.audience),
     // The recipient must belong to the document's group (NO ACTION, like recipient_condition).
     foreignKey({
       name: "recipient_document_recipient_fk",

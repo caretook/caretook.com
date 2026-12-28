@@ -68,6 +68,17 @@ describe("entrySearchDocument", () => {
     expect(doc?.title).toBe("Blood pressure\nSleep");
   });
 
+  it("indexes the texts read from its files, as body", () => {
+    const doc = entrySearchDocument({
+      ...base,
+      kind: "paperwork",
+      title: "Visit report",
+      fileTexts: ["Rest", null],
+    });
+    expect(doc?.title).not.toContain("Rest");
+    expect(doc?.body).toContain("Rest");
+  });
+
   it("indexes a dose's medication name and strength, and its note", () => {
     const doc = entrySearchDocument({
       ...base,

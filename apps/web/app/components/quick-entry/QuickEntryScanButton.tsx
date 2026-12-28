@@ -5,6 +5,7 @@ import { FileUp, ScanText } from "lucide-react";
 import { useRef } from "react";
 import { IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { PDF_ACCEPT } from "~/lib/scan/readStill";
 
 // The icons inside the box's border (suggestions, scan or file, microphone): one size, one row of places from
 // the right edge, and the room the textarea leaves for them. The one place these numbers live: here, with the
@@ -68,7 +69,7 @@ export function QuickEntryScanButtons({
             }}
           />
           <IconButton
-            label={t("box.pdf")}
+            label={t(accept === PDF_ACCEPT ? "box.pdf" : "box.file")}
             icon={FileUp}
             size={BUTTON_SIZE[size]}
             data-quick-file=""

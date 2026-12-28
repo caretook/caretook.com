@@ -4,6 +4,7 @@ import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 import { scan } from "@caretook/data/i18n";
 import { useId } from "react";
 import { ReadAsMenu, ScanDialog } from "~/components/scan";
+import { KeepDocument } from "~/components/scan/KeepDocument";
 import { Button, Message } from "~/components/ui";
 import { noteWords } from "~/lib/assistant/plainNote";
 import { useText } from "~/lib/i18n/useText";
@@ -24,6 +25,7 @@ export function QuickEntryNote({
   failed,
   step,
   named = 0,
+  papers,
   onReadAs,
   onAdd,
   onList,
@@ -37,6 +39,8 @@ export function QuickEntryNote({
   step?: { at: number; of: number };
   /** How many listed medicines the words name, when two or more: offered as a list, each a question. */
   named?: number;
+  /** Files are documents here (the `paperwork` flag). */
+  papers: boolean;
   onReadAs: (as: ReadAs) => void;
   onAdd: () => void;
   onList: () => void;
@@ -71,17 +75,12 @@ export function QuickEntryNote({
         </p>
         {note && noteWords(text).cut && <p className="text-muted text-sm">{t("jot.cut")}</p>}
         {canKeepPdf(line) && !onDemo() && (
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-sm"
-              checked={!!line.keepPdf}
-              disabled={busy}
-              data-quick-keep-pdf=""
-              onChange={(e) => tickPdf(line.id, e.target.checked)}
-            />
-            <span>{t("jot.keepPdf")}</span>
-          </label>
+          <KeepDocument
+            keep={!!line.keepPdf}
+            pdf={!papers}
+            disabled={busy}
+            onChange={(keep) => tickPdf(line.id, keep)}
+          />
         )}
         {note && !line.saved && named >= 2 && (
           <div className="flex items-center justify-between gap-2" data-quick-named="">

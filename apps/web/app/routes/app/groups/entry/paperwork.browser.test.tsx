@@ -100,6 +100,13 @@ const pdf = (name: string) =>
   new File([new TextEncoder().encode("%PDF-1.4\n%a made-up paper\n")], name, { type: "application/pdf" });
 const photo = async (name: string) => new File([await drawnJpeg(640, 400)], name, { type: "image/jpeg" });
 
+/** The paper's check, open over its page once its files are read. */
+const inCheck = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+const saveCheck = async () => {
+  await inCheck();
+  await userEvent.click(getByCss("[data-scan-save]"));
+};
+
 const summaryOf = async (device: Opened, entryId: string) => {
   const [row] = await device.query<{ details: string | null }>(
     "SELECT details FROM timeline_entry WHERE id = ?",
@@ -127,6 +134,11 @@ describe("adding a paper by hand", () => {
   ])("%s, a PDF chosen on a new paper saves the paper with its file on it", async (_, connected) => {
     const device = await open(NEW_PAPER, { connected });
     await pick("pdf", [pdf("discharge.pdf")]);
+    // Nothing could be read of it: its check opens all the same, and says so.
+    await inCheck();
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("gave no words");
+    expect(await papers(device)).toEqual([]);
+    await saveCheck();
     await waitUntil(() => waitingFiles().length === 1, "the paper's file");
     const saved = await papers(device);
     expect(saved).toHaveLength(1);
@@ -138,6 +150,7 @@ describe("adding a paper by hand", () => {
   test("three photos chosen at once are one paper with three files", async () => {
     const device = await open(NEW_PAPER);
     await pick("photos", [await photo("page-1.jpg"), await photo("page-2.jpg"), await photo("page-3.jpg")]);
+    await saveCheck();
     await waitUntil(() => waitingFiles().length === 3, "the paper's three files");
     expect(await papers(device)).toHaveLength(1);
   });
@@ -154,6 +167,7 @@ describe("adding a paper by hand", () => {
   test("a file that is no PDF or photo is refused in the files' words, and the paper stays", async () => {
     const device = await open(NEW_PAPER);
     await pick("pdf", [new File(["not a paper"], "notes.pdf", { type: "application/pdf" })]);
+    await saveCheck();
     await found(() =>
       [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
         el.textContent?.includes(profilePages.text.documents.refused.notAllowedType),

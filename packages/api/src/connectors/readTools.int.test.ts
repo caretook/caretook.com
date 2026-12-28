@@ -5,6 +5,7 @@ import {
   careGroupMemberService,
   careGroupService,
   contactMemberService,
+  documentService,
   careRecipientDetailsService,
   emergencyListService,
   careRecipientHomeService,
@@ -224,6 +225,24 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect((phrase.structuredContent as typeof found).entries.length).toBeGreaterThan(0);
     const none = await callTool(handler, token, "search", { q: "-zorb" });
     expect(none.content[0]?.text).toBe("Nothing matches.");
+  });
+
+  it("search: never what was read from an entry's file (B-4452)", async () => {
+    const w = await world();
+    const entry = ok(await addEntry(w.owner.ctx, w.group.id, { kind: "paperwork", title: "Visit report" }));
+    const id = await addSealedFile(w.owner.ctx.authUser, w.group.id, {
+      name: "Visit report",
+      on: { entryId: entry!.id },
+      bytes: png("a drawn page"),
+    });
+    const text = { text: "Rest at home, with marigold tea", pages: null, pagesRead: null, cut: false };
+    ok(await documentService.setText(w.owner.ctx, { id, ...text }));
+    const token = await w.connect(w.owner);
+    const by = async (q: string) =>
+      (await callTool(handlerAt(), token, "search", { q })).content[0]?.text ?? "";
+    expect(await by("marigold")).toBe("Nothing matches.");
+    expect(await by("visit report")).toContain("Visit report");
+    expect(await by("visit report")).not.toContain("Rest at home");
   });
 
   it("list_medications: current by default, past on request, paged, with the schedule as it reads", async () => {

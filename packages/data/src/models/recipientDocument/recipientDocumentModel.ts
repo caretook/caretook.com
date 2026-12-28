@@ -63,7 +63,7 @@ const VISIBLE_SETS = (() => {
  * system sees every file; anyone else outside the group, none (the scope
  * refuses them).
  */
-const readWhere = (authUser: AuthUser | null): SQL | undefined => {
+export const readWhere = (authUser: AuthUser | null): SQL | undefined => {
   if (!authUser || isSystemUser(authUser)) return undefined;
   const groupsWith = (roles: string[]) =>
     qb

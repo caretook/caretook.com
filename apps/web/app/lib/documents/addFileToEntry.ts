@@ -1,4 +1,4 @@
-import type { FileOwner } from "@caretook/data/domain";
+import type { FileOwner, FileText } from "@caretook/data/domain";
 import type { SyncDb } from "../sync";
 import type { AddDocumentResult } from "./addDocument";
 
@@ -27,7 +27,7 @@ export type AddOptions = {
 /**
  * Adds a file to an entry or a record under its own name: the new file's
  * id, or null when it was refused, the refusal shown as a toast in the
- * profile's words. With `whenOffline: "wait"` the file may wait on the device
+ * profile's words. `text`: what was read of it, stored beside it. With `whenOffline: "wait"` the file may wait on the device
  * (`addEntryFile`), a toast saying so when the server can't be reached, and nothing is thrown. For
  * a route's action and a save; a component uses `useAddEntryFile`.
  */
@@ -37,15 +37,16 @@ export async function addFileToEntry(
     groupId,
     owner,
     file,
+    text,
     whenOffline,
     hold,
     onRefused,
     since,
-  }: { groupId: string; owner: FileOwner; file: File } & AddOptions,
+  }: { groupId: string; owner: FileOwner; file: File; text?: FileText } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
   const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
-  const add = { groupId, name, file, forUser: db.userId };
+  const add = { groupId, name, file, text, forUser: db.userId };
   const added = whenOffline
     ? await addEntryFile(db, {
         ...add,

@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { common, jot, scan as scanText } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
-import { filesRead } from "~/lib/scan/readStill";
+import { FILE_ACCEPT, filesRead } from "~/lib/scan/readStill";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
@@ -156,7 +156,9 @@ function QuickEntryForm({
   // Jot reads what it is given only where the list scan is on.
   const listScan = useFlag("listScan");
   const takes = canWrite && listScan;
-  const accept = takes && canScan !== null ? filesRead(canScan) : null;
+  // Kept as papers, files are taken that aren't read here too (the website reads no photo).
+  const papers = useFlag("paperwork");
+  const accept = takes && canScan !== null ? (papers ? FILE_ACCEPT : filesRead(canScan)) : null;
   const camera = takes && canScan === true;
   const section = useRef<HTMLElement>(null);
   const [partFailed, setPartFailed] = useState(false);
@@ -164,7 +166,6 @@ function QuickEntryForm({
     setPartFailed(false);
     startScan(groupId, userId, given);
   };
-  const papers = useFlag("paperwork");
   const giveFiles = (files: readonly File[]) => {
     if (papers && files.length > 1)
       give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });

@@ -8,13 +8,15 @@ import { dbMayFail, txOrDb } from "../db";
 import {
   medicationSchema,
   providerSchema,
+  recipientDocumentSchema,
+  recipientDocumentTextSchema,
   SERVER_SEARCH_ITEM_TYPES,
   timelineEntrySchema,
   VITALS,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { entryKind } from "../i18n/en/labels/timeline";
-import { careGroupModel } from "../models";
+import { careGroupModel, recipientDocumentTextModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
 import { parseSearch, toTsQuery } from "../domain/search/search";
@@ -32,7 +34,7 @@ import { parseSearch, toTsQuery } from "../domain/search/search";
 //   "search"; drizzle's schema leaves them out, so no model returns them).
 //   Names from other tables (medications, linked providers, authors) and
 //   vital labels are parsed at query time, once per name; so are the test
-//   names on a lab report. Note text is the
+//   names on a lab report, and the texts read from an entry's files (`fileText`). Note text is the
 //   stored, compacted text: recent typing arrives at the next compaction.
 // - Every read is ANDed with the actor's list scope, like the models; a
 //   group the actor can't see is `searchService:notFound`.
@@ -64,6 +66,8 @@ export type SearchOptions = {
   cursor?: string | null;
   /** Entries only: whether an entry's snippet may show its place (default true); what matches stays the same. */
   placeInSnippet?: boolean;
+  /** Entries only: match the texts read from their files too, those the actor sees (default false: a connected assistant is never given them). */
+  fileText?: boolean;
 };
 
 export type SearchHit = {
@@ -93,6 +97,9 @@ const EMPTY: SearchResult = { entries: [], nextCursor: null, providers: [], medi
 
 /** A vital reading type → its label ("bloodPressure" → "Blood pressure"), as the device indexes it. */
 const VITAL_LABELS = JSON.stringify(Object.fromEntries(Object.entries(VITALS).map(([k, v]) => [k, v.label])));
+
+/** How much of the texts of one entry's files is searched, in characters. */
+const FILE_TEXT_SEARCHED = 400_000;
 
 /** One passage of about 20 words around the best match, with no highlight markup. */
 const HEADLINE_OPTIONS = 'MaxWords=24, MinWords=10, ShortWord=2, MaxFragments=1, StartSel="", StopSel=""';
@@ -153,7 +160,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
 const searchEntries = async (
   ctx: ServiceContext,
   query: string,
-  { groupId, kinds, from, to, authorId, placeInSnippet = true }: SearchOptions,
+  { groupId, kinds, from, to, authorId, placeInSnippet = true, fileText = false }: SearchOptions,
   limit: number,
   cursor: SearchCursor | null,
 ) => {
@@ -183,6 +190,20 @@ const searchEntries = async (
     ? sql`WHERE (h.rank, h.occurred_at, h.id) < (${cursor.rank}::real, ${cursor.occurredAt}::timestamptz, ${cursor.id}::uuid)`
     : sql``;
 
+  // The texts of the entries' live files, by the text model's own read rule. Postgres refuses a vector over
+  // 1 MB, so of an entry with many long files the first part counts.
+  const [x, file] = [recipientDocumentTextSchema, recipientDocumentSchema];
+  const files = fileText
+    ? sql`SELECT f.entry_id, f.text,
+            setweight(to_tsvector('english', immutable_unaccent(f.text)), 'B') AS v
+          FROM (SELECT ${file.entryId} AS entry_id,
+              left(string_agg(${x.text}, E'\n' ORDER BY ${file.createdAt}, ${file.id}), ${FILE_TEXT_SEARCHED}) AS text
+            FROM ${x} JOIN ${file} ON ${file.id} = ${x.id}
+            WHERE ${x.groupId} = ${groupId} AND ${file.entryId} IS NOT NULL
+              AND ${recipientDocumentTextModel.readWhere(ctx.authUser) ?? sql`true`}
+            GROUP BY ${file.entryId}) f`
+    : sql`SELECT NULL::uuid AS entry_id, NULL::text AS text, NULL::tsvector AS v WHERE false`;
+
   // The entry's own text and its document's are parsed on write (the
   // `search_vector` columns, migration "search"); the rest is parsed here, once
   // per medication, linked entry, author, vital, lab results and paperwork entry, never per text row.
@@ -206,15 +227,17 @@ const searchEntries = async (
           FROM "user" u
           WHERE u.id IN (SELECT DISTINCT created_by FROM timeline_entry WHERE group_id = ${groupId})
         ),
+        files AS (${files}),
         h AS (
           SELECT ${t.id} AS id, ${t.kind} AS kind, ${t.occurredAt} AS occurred_at, ${t.title} AS title,
             ${details} AS details, ${t.body} AS body, ${t.place} AS place, d.text AS doc_text,
-            med.name AS medication, ts_rank(v.doc, q.query) AS rank
+            files.text AS file_text, med.name AS medication, ts_rank(v.doc, q.query) AS rank
           FROM ${t}
           LEFT JOIN note_document d ON d.id = ${t.id}
           LEFT JOIN med ON ${t.kind} IN ('dose', 'medicationChange') AND med.id = ${details}->>'medicationId'
           LEFT JOIN linked ON linked.entry_id = ${t.id}
           LEFT JOIN author ON author.id = ${t.createdBy}
+          LEFT JOIN files ON files.entry_id = ${t.id}
           CROSS JOIN q
           CROSS JOIN LATERAL (SELECT
             "timeline_entry"."search_vector"
@@ -222,6 +245,7 @@ const searchEntries = async (
             || coalesce(med.v, ''::tsvector)
             || coalesce(linked.v, ''::tsvector)
             || coalesce(author.v, ''::tsvector)
+            || coalesce(files.v, ''::tsvector)
             || CASE WHEN ${t.kind} = 'vital'
                  THEN setweight(to_tsvector('english', coalesce(${vitalNames}, '')), 'A')
                  ELSE ''::tsvector END
@@ -253,7 +277,8 @@ const searchEntries = async (
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'results') = 'array'
                 THEN page.details->'results' END) AS r(value)) END AS labs,
             concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote',
-              CASE WHEN page.kind = 'paperwork' THEN page.details->>'summary' END, ${placeInSnippet ? sql`page.place` : sql`NULL`})
+              CASE WHEN page.kind = 'paperwork' THEN page.details->>'summary' END, ${placeInSnippet ? sql`page.place` : sql`NULL`},
+              page.file_text)
               AS text
           FROM page
         )

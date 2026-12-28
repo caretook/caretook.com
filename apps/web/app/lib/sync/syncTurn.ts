@@ -13,9 +13,11 @@
 //
 // Where PowerSync syncs in a shared worker (Chrome, Edge and Firefox on
 // computers), a page never requests these locks, so nothing here acts.
+import type { SyncedStatus } from "./careSynced";
 import type { StreamFigures } from "./streamRecord";
 import type { SyncStall } from "./syncStall";
 
+import { careSynced } from "./careSynced";
 import { streamFigures } from "./streamRecord";
 import { syncStall, TurnLostError } from "./syncStall";
 
@@ -312,7 +314,7 @@ const CHANNEL = "caretook:sync-turn";
 
 type TurnDb = {
   powersync: {
-    currentStatus: { connected: boolean; hasSynced?: boolean };
+    currentStatus: { connected: boolean } & SyncedStatus;
     registerListener: (listener: { statusChanged: (status: { connected: boolean }) => void }) => () => void;
     disconnect: () => Promise<void>;
   };
@@ -492,7 +494,7 @@ export const watchTurnOf = ({
     // Between two tries to connect it has none, and a shared worker's page never.
     (sending || SYNC_LOCKS.some((lock) => mine.holds(lock) || mine.waits(lock))) &&
     // The first sync has its own recovery (./firstSyncRecovery).
-    !!powersync.currentStatus.hasSynced &&
+    careSynced(powersync.currentStatus) &&
     !isTheirs();
 
   /** A hidden page holds back what comes in, then stops syncing. Asked again whenever one of `mayRest`'s may change. */
@@ -602,7 +604,7 @@ export const watchTurnOf = ({
     if (!inFront() || !network.onLine() || mine.givenUp || isTheirs() || !mine.holds("stream")) return;
     // Before the first sync is done its own recovery acts (./firstSyncRecovery).
     // Not by `connected`: PowerSync's word for it doesn't change when a stream goes quiet.
-    if (!powersync.currentStatus.hasSynced || !isQuiet()) return;
+    if (!careSynced(powersync.currentStatus) || !isQuiet()) return;
     const { pieces } = stream();
     if (pieces === piecesThen) setStuck("quiet");
     piecesThen = pieces;

@@ -85,18 +85,23 @@ const asPhoto: Record<string, (lines: ScanLine[]) => ScanLine[]> = {
 const RIGHT_TOO = "7-10 ordered/verified: given · Insulin glargine · 10 units · 2026-12-18T21:00";
 
 describe("the same papers as photos", () => {
-  it.each(Object.keys(asPhoto))("tick nothing more %s", (shape) => {
-    // Another way to take it may be read; never another medicine, dose or moment.
-    const bare = (row: string) => row.split(" · ").slice(0, row.startsWith("given") ? undefined : -1);
-    const more = PAPERS_TURNED.flatMap((one) => {
-      const lines = asPhoto[shape]!(paper(one.pages, one.head, one.foot));
-      const right = one.sure.map(bare);
-      return sureIn(lines)
-        .filter((row) => !right.some((known) => bare(row).every((word) => known.includes(word))))
-        .map((row) => `${one.id}: ${row}`);
-    });
-    expect(more.filter((row) => row !== RIGHT_TOO)).toEqual([]);
-  });
+  it.each(Object.keys(asPhoto))(
+    "tick nothing more %s",
+    (shape) => {
+      // Another way to take it may be read; never another medicine, dose or moment.
+      const bare = (row: string) => row.split(" · ").slice(0, row.startsWith("given") ? undefined : -1);
+      const more = PAPERS_TURNED.flatMap((one) => {
+        const lines = asPhoto[shape]!(paper(one.pages, one.head, one.foot));
+        const right = one.sure.map(bare);
+        return sureIn(lines)
+          .filter((row) => !right.some((known) => bare(row).every((word) => known.includes(word))))
+          .map((row) => `${one.id}: ${row}`);
+      });
+      expect(more.filter((row) => row !== RIGHT_TOO)).toEqual([]);
+      // Every paper is read by both readers: on a busy machine that is long past the usual five seconds.
+    },
+    20_000,
+  );
 });
 
 describe("what is no medicine at all", () => {

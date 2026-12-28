@@ -30,12 +30,12 @@ import {
   Bandage,
   CalendarCheck,
   ClipboardPlus,
-  FileText,
   FlaskConical,
   HeartPulse,
   NotebookPen,
   Pill,
   PillBottle,
+  ScrollText,
   Utensils,
 } from "lucide-react";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
@@ -86,8 +86,8 @@ export const KIND_META: Record<TimelineEntryKind, { Icon: LucideIcon } & KindChi
   nutrition: { Icon: Utensils, accent: "lime", look: "solid" },
   // Lab results: solid, where a condition's change is soft.
   labResults: { Icon: FlaskConical, accent: "indigo", look: "solid" },
-  // A paper kept from a visit or a stay: a note's neutral, soft where a note is solid.
-  paperwork: { Icon: FileText, accent: "neutral", look: "soft" },
+  // A paper kept from a visit or a stay: soft, where a vital's plum is solid.
+  paperwork: { Icon: ScrollText, accent: "plum", look: "soft" },
 };
 
 /** Quick entry's to-do card: a todo isn't a timeline entry, so it has no `KIND_META`. */

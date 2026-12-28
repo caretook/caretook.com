@@ -102,6 +102,7 @@ export {
   settledReading,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export { type FileKind, fileKind } from "./fileKind";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export {
   bareContactName,

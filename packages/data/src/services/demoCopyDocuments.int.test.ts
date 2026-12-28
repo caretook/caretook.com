@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createUser, ok } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
-import { recipientDocumentSchema } from "../db/schema";
+import { recipientDocumentSchema, recipientDocumentTextSchema } from "../db/schema";
 import { seed } from "../db/seeds";
 import { seed as seedSampleDocuments } from "../db/seeds/sampleDocuments";
 import type { SampleFile } from "../db/seeds/sampleFiles";
@@ -131,6 +131,12 @@ beforeAll(async () => {
   if (isError(seeded)) throw seeded;
   await getDb().delete(recipientDocumentSchema).where(eq(recipientDocumentSchema.groupId, DEV));
   expect(await seedSampleDocuments({ samples: SAMPLES, fetch: stubFetch })).toMatchObject({ added: 2 });
+  // The text read from one of the files, for a copy to bring along.
+  const [withText] = await documentsOf(DEV);
+  const { id, groupId, kind, audience, createdBy, updatedBy } = withText!;
+  await getDb()
+    .insert(recipientDocumentTextSchema)
+    .values({ id, groupId, kind, audience, createdBy, updatedBy, text: "Made-up words" });
   storedBefore = (await readdir(dir)).sort();
   visitorA = (await createUser("demo-docs-a")).user.id;
   const visitorB = (await createUser("demo-docs-b")).user.id;
@@ -171,6 +177,15 @@ describe("demoCopyService.copyFor, documents", () => {
     // The copy's group key is its own, not the template's.
     const [template] = templates;
     await expect(unwrapFileKey(key, template!.wrappedKey, template!.id)).rejects.toThrow();
+  });
+
+  it("copies a file's read text onto the copy's own file", async () => {
+    const texts = await getDb()
+      .select()
+      .from(recipientDocumentTextSchema)
+      .where(eq(recipientDocumentTextSchema.groupId, copyA.bells));
+    expect(texts.map((t) => t.text)).toEqual(["Made-up words"]);
+    expect((await documentsOf(copyA.bells)).map((d) => d.id)).toContain(texts[0]!.id);
   });
 
   it("opens a copy's picture for an assistant, though it was sealed under the template's id", async () => {

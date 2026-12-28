@@ -35,6 +35,7 @@ import { EntryLabResults } from "./EntryLabResults";
 import { EntryMedications } from "./EntryMedications";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { EntryPaperFiles } from "./EntryPaperFiles";
+import { EntryReading } from "./EntryReading";
 import { EntrySummary } from "./EntrySummary";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
@@ -276,6 +277,7 @@ export function EntryPageHeader({
         sections={
           !deleted && (
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
+              {stored && canEditFields && <EntryReading live={live} groupId={groupId} />}
               {providersSheet.element}
               {peopleSheet.element}
               {/* A paper leads with what it is: its files, its summary and what it names. */}
