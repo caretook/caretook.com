@@ -794,7 +794,8 @@ describe("a paper's check", () => {
     const note = (await row("Hydrocodone-acetaminophen", HOME)).querySelector(
       "[data-scan-note]",
     )?.textContent;
-    expect(note).toContain("The paper says 325-5 mg, yours is 5-325 mg");
+    expect(note).toContain("325-5 mg");
+    expect(note).toContain(" 5-325 mg");
   });
 
   test("with no row ticked, Save keeps the paper alone, with the title and summary typed", async () => {

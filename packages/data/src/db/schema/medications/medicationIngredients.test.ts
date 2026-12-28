@@ -173,6 +173,8 @@ describe("withStrength", () => {
     const liquid = { per: "5 mL", ...PLAIN };
     expect(withStrength(liquid, "20 mg/1 mL")).toEqual(of({ strength: "20 mg/1 mL" }));
     for (const same of ["10 mg", "10 mg/5 mL"]) expect(withStrength(liquid, same)).toEqual(liquid);
+    expect(withStrength(liquid, "10mg")).toEqual({ ...liquid, lines: [{ strength: "10mg" }] });
+    expect(withStrength(liquid, "10MG/5mL")).toEqual(liquid);
     expect(withStrength(PLAIN, "")).toBeNull();
     expect(withStrength(PLAIN, null)).toBeNull();
   });

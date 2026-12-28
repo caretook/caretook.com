@@ -150,12 +150,23 @@ export const splitStrength = (text: string | null | undefined, count: number): s
   return strengths.every((strength) => strength !== null) ? strengths : null;
 };
 
+/**
+ * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
+ * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg". The one rule for whether
+ * two strengths are the same.
+ */
+export const strengthKey = (strength: string | null | undefined) =>
+  foldSearchText(strength ?? "")
+    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
+    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/(\d),(?=\d)/g, "$1.")
+    .replace(/[\s,]+/g, "")
+    // "20 mg/1 mL" is "20 mg/mL".
+    .replace(/\/1(?=[a-z]+$)/, "/");
+
 /** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
-const withBasis = (strength: string, per: string | undefined) => {
-  const tight = (text: string) => text.replace(/\s+/g, "").toLowerCase();
-  const ends = (text: string) => tight(text).replace(/\/1(?=[a-z]+$)/, "/");
-  return !per || ends(strength).endsWith(ends(`/${per}`)) ? strength : `${strength}/${per}`;
-};
+const withBasis = (strength: string, per: string | undefined) =>
+  !per || strengthKey(strength).endsWith(strengthKey(`/${per}`)) ? strength : `${strength}/${per}`;
 
 /** Several strengths as one text: "5-325 mg/15 mL" where they share a unit, else "5 mg / 325 mcg". */
 const joinedStrengths = (strengths: readonly string[], per: string | undefined) => {
@@ -240,7 +251,7 @@ export const medicationTitle = (
 /**
  * The ingredients with a strength given as one text (a label, Jot, a
  * connected AI): it becomes the one nameless line, whole: what the amounts were
- * for went with the old strength. With a named line it isn't written, because
+ * for went with the old strength, unless it says the same one. With a named line it isn't written, because
  * one text can't say which ingredient it is about.
  */
 export const withStrength = (
@@ -250,12 +261,16 @@ export const withStrength = (
   const now = ingredients ?? null;
   if (hasNamedLines(now)) return now;
   const strength = text?.trim() ?? "";
-  // What the lines already say, with or without what it is for, leaves them as they are.
-  const said = [false, true].map(
-    (basis) => strengthsTogether({ name: "", ingredients: now }, { basis }) ?? "",
+  if (!now || !strength) return strength ? { lines: [{ strength }] } : null;
+  const [alone, whole] = [false, true].map((basis) =>
+    strengthsTogether({ name: "", ingredients: now }, { basis }),
   );
-  if (said.includes(strength)) return now;
-  return strength ? { lines: [{ strength }] } : null;
+  if (strength === alone || strength === whole) return now;
+  // The same strength in other letters or spacing keeps what the amounts are for.
+  if (strengthKey(strength) === strengthKey(alone))
+    return now.lines.length === 1 ? { ...now, lines: [{ strength }] } : now;
+  if (strengthKey(strength) === strengthKey(whole)) return now;
+  return { lines: [{ strength }] };
 };
 
 /**

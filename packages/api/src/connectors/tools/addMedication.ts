@@ -15,6 +15,7 @@ import {
   normalizeSchedule,
   scheduleText,
   stoppedText,
+  strengthKey,
   strengthsTogether,
 } from "@caretook/data";
 import { z } from "zod";
@@ -130,7 +131,7 @@ export const addMedication = defineTool({
             medicationStrength(m, { full: true }),
             strengthsTogether(m),
             strengthsTogether(m, { basis: true }),
-          ].some((strength) => textKey(strength) === textKey(args.strength)),
+          ].some((strength) => strengthKey(strength) === strengthKey(args.strength)),
       );
     if (same) {
       const url = medicationUrl(same.id);

@@ -276,6 +276,18 @@ describe("addScannedMedications with updates", () => {
     expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual(ingredients);
   });
 
+  test("the Undo leaves a strength whose ingredient someone named since", async () => {
+    const { db } = await device();
+    expect((await addScannedMedications(db, GROUP, [], shown, [await update(db)])).ok).toBe(true);
+    const named = { lines: [{ name: "lisinopril", strength: "20 mg" }] };
+    await db.powersync.execute("UPDATE medication SET ingredients = ? WHERE id = ?", [
+      JSON.stringify(named),
+      LISINOPRIL.id,
+    ]);
+    expect((await undoOf()).ok).toBe(false);
+    expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual(named);
+  });
+
   test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {
     const { db } = await device();
     const lisinopril = await update(db);

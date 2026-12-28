@@ -2,11 +2,13 @@ import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/dom
 import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthsTogether } from "@caretook/data/schema";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthKey, strengthsTogether } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
 // already, what a typed value may be, and what one is saved as. Pure.
+
+export { strengthKey };
 
 type Listed = Partial<Record<ListedField, string>>;
 
@@ -14,18 +16,6 @@ const nameKey = (name: string | null | undefined) =>
   fold(name ?? "")
     .replace(/\s+/g, " ")
     .trim();
-/**
- * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
- * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg".
- */
-export const strengthKey = (strength: string | null | undefined) =>
-  fold(strength ?? "")
-    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
-    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
-    .replace(/(\d),(?=\d)/g, "$1.")
-    .replace(/[\s,]+/g, "")
-    // "20 mg/1 mL" is "20 mg/mL".
-    .replace(/\/1ml$/, "/ml");
 
 /** Whether two texts say the same, however they are spaced or cased; none is the empty one. */
 export const sameText = (one: string | null | undefined, other: string | null | undefined) => {
