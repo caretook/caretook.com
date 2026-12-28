@@ -175,7 +175,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
       guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={t("edit", { medication: keepUnits(medicationTitle(loaderData.medication)) })}
+      title={t("edit", { medication: keepUnits(medicationTitle(loaderData.medication, { bare: true })) })}
     >
       <MedicationForm
         key={loaderData.medication.id}

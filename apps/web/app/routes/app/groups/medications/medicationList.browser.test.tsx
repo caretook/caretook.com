@@ -159,6 +159,15 @@ describe("the list", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
   });
 
+  test("a medication with many ingredients says how many under its name", async () => {
+    const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
+    const multi = fx.medication({ name: "Daily Multi", ingredients: { lines } });
+    await open({ fixtures: [world(), multi] });
+    const row = await found(() => document.querySelector<HTMLElement>(`[data-medication-id="${multi.id}"]`));
+    expect(row.querySelector("[data-medication-name]")?.textContent).toBe("Daily Multi");
+    expect(row.querySelector("[data-medication-ingredients]")?.textContent).toBe("20 ingredients");
+  });
+
   test("search filters as it's typed (by reason too) and goes in the URL; the URL's search opens filtered", async () => {
     const device = await open();
     // The search box can render after open() resolves on a loaded machine: wait for it.

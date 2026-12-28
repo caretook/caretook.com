@@ -51,7 +51,8 @@ export function MedicationHeader({
         // The list's icon (B-2510): its type's color and sub-pill; muted when stopped.
         <MedicationTypeIcon type={medication.type} muted={stopped} size="size-9" />
       }
-      title={keepUnits(medicationTitle(medication))}
+      // Its ingredients are the section under it.
+      title={keepUnits(medicationTitle(medication, { bare: true }))}
       titleProps={{ "data-medication-name": "" }}
       badges={
         stopped && (

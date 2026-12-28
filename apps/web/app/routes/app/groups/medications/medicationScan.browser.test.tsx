@@ -113,7 +113,10 @@ const marked = () =>
   );
 const scheduleIs = () => FORM()?.querySelector<HTMLInputElement>('[name="scheduleType"]:checked')?.value;
 const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
-  device.query<Record<string, unknown>>("SELECT * FROM medication WHERE name = ?", [name]);
+  device.query<Record<string, unknown>>(
+    "SELECT *, json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE name = ?",
+    [name],
+  );
 
 let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {

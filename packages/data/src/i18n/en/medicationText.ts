@@ -15,6 +15,11 @@ export const medicationText = defineNamespace("medicationText", {
     inPass: "{{pass}}, {{timing}}",
     zone: "Times are in {{place}} time",
   },
+  ingredients: {
+    per: "Amounts per {{per}}",
+    count_one: "{{count}} ingredient",
+    count_other: "{{count}} ingredients",
+  },
   stopped: {
     completed: "Completed {{date}}",
     discontinued: "Discontinued {{date}}",

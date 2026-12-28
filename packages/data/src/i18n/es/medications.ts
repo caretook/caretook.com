@@ -116,6 +116,20 @@ export default {
       add: "Agregar medicamento",
       cancel: "Cancelar",
     },
+    ingredients: {
+      title: "Ingredientes",
+      add: "Agregar ingrediente",
+      name: "Ingrediente",
+      nameHint: "p. ej., acetaminofén",
+      nameLabel: "Ingrediente {{number}}",
+      strengthLabel: "Concentración del ingrediente {{number}}",
+      per: "Cantidades por",
+      perHint: "p. ej., 1 tableta, 15 mL",
+      remove: "Quitar {{name}}",
+      removeBlank: "Quitar el ingrediente {{number}}",
+      removed: "Quitado: {{name}}",
+      removedBlank: "Se quitó una línea vacía",
+    },
     providers: {
       prescriber: {
         title: "Quien lo receta",

@@ -120,6 +120,20 @@ export const medications = defineNamespace("medications", {
     add: "Add medication",
     cancel: "Cancel",
   },
+  ingredients: {
+    title: "Ingredients",
+    add: "Add ingredient",
+    name: "Ingredient",
+    nameHint: "e.g. acetaminophen",
+    nameLabel: "Ingredient {{number}}",
+    strengthLabel: "Strength of ingredient {{number}}",
+    per: "Amounts per",
+    perHint: "e.g. 1 tablet, 15 mL",
+    remove: "Remove {{name}}",
+    removeBlank: "Remove ingredient {{number}}",
+    removed: "Removed: {{name}}",
+    removedBlank: "Removed an empty line",
+  },
   providers: {
     prescriber: {
       title: "Prescriber",
