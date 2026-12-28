@@ -570,6 +570,8 @@ export const scan = defineNamespace("scan", {
     denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
     restricted: "This phone doesn't allow the camera.",
     stopped: "The camera stopped. Take a photo opens your phone's camera.",
+    // The same with a photo in hand: the row has no Take a photo then.
+    stoppedKept: "The camera stopped.",
     // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
     check: "Done",
     open: "Check the photos taken",

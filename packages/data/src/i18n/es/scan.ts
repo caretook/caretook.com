@@ -552,6 +552,7 @@ export default {
       denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
       restricted: "Este teléfono no permite usar la cámara.",
       stopped: "La cámara se detuvo. Tomar foto abre la cámara de tu teléfono.",
+      stoppedKept: "La cámara se detuvo.",
       // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
       check: "Revisar",
       open: "Revisar las fotos tomadas",
