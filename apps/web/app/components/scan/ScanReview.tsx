@@ -88,7 +88,7 @@ export type ReviewField<Key extends string> = {
   maxLength?: number;
   /** Whether a row with these values has this field at all. */
   shows?: (values: Partial<Record<Key, string>>) => boolean;
-  /** A day or a count: its box is the phone's own for one. One record's check only. */
+  /** A day or a count: its box is the phone's own for one. */
   /** `moment`: a day with its time ("2026-12-18T21:00"), in any check. */
   input?: "date" | "number" | "moment";
   /** What an open row says under this value while it is in doubt, in place of the usual line; "" for nothing. */
@@ -1159,6 +1159,12 @@ export function ScanReview<Key extends string>({
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
+  /** A line only offered says its day where that isn't every row's: a tick saves it on that one. */
+  const missedTag = (row: ReviewRow<Key>) => {
+    if (!groups || !by || !row.values[by]) return null;
+    const key = groups.of(row.values);
+    return keys.length > 1 || !keys.includes(key) ? groups.title(key) : null;
+  };
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -2514,7 +2520,7 @@ export function ScanReview<Key extends string>({
                     kindRows("others", others)
                   ) : (
                     <ul className="divide-base-300 divide-y">
-                      {others.map((row) => item(row, isMissed(row) ? null : tagOf(row), true))}
+                      {others.map((row) => item(row, isMissed(row) ? missedTag(row) : tagOf(row), true))}
                     </ul>
                   )}
                 </details>

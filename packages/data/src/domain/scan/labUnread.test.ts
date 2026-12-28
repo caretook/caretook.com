@@ -4399,10 +4399,10 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
       ["Potassium", "2026-06-15", true],
       ["Chloride", "2026-06-15", true],
     ]);
-    // Nothing read under the second: its day is nobody's question, so the line has none, in doubt.
+    // Alone under the second it has that day all the same.
     expect(days(...FIRST, "Collected: 06/15/2026", HEAD, UNREAD).at(-1)).toEqual([
       "Potassium",
-      undefined,
+      "2026-06-15",
       true,
     ]);
     // A PDF gives no cell where nothing is printed.
@@ -4411,9 +4411,9 @@ describe("a printed result nobody could read is offered, never dropped unsaid", 
     const second = (...lines: string[]) =>
       readAsIs({ lines: level([...page(0, ...FIRST), ...page(1, ...lines)]), barcodes: [] })
         .filter(({ doubt }) => doubt === "missed")
-        .map(({ reading }) => [reading.values.day, reading.unsure]);
-    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([["2026-06-15", []]]);
-    expect(second(HEAD, UNREAD)).toEqual([[undefined, ["day"]]]);
+        .map(({ reading }) => [reading.values.day, reading.unsure, !!reading.values.dayApart]);
+    expect(second("Collected: 06/15/2026", HEAD, UNREAD)).toEqual([["2026-06-15", [], false]]);
+    expect(second(HEAD, UNREAD)).toEqual([[undefined, ["day"], true]]);
   });
 
   it("alone makes no report", () => {

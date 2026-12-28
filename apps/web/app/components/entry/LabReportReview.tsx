@@ -223,7 +223,7 @@ export function LabReportReview({
       found={shown}
       pages={listed.pages}
       rules={rules}
-      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
+      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord, said("labs.dayLabel"))}
       // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
       compact={{
         value: "result",
@@ -287,6 +287,8 @@ export function LabReportReview({
         reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
+        // A tick with no day could never be saved: the row asks for it first.
+        needs: ({ values }) => (values.dayApart && !values.day ? "day" : null),
         hereMore: (count) => said("labs.here", { count }),
       }}
       day={

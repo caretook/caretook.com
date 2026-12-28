@@ -30,7 +30,7 @@ import { escaped } from "./scanText";
  * for the date, and one answer goes for its page. It is no field of a result. A row whose day is in doubt for
  * another reason too (a second day of taking, a later page) carries none: an answer would prove no day.
  *
- * `dayApart`: the date as printed that gives the row no day (it can't be read, or stands under a heading nobody
+ * `dayApart`: what keeps the row from any day said for others: the date as printed that gives it none (it can't be read, or stands under a heading nobody
  * knows), a line break, then its page's number, where one day picked for the whole page can't be this row's:
  * other rows wait for another day, or the row is a past result. No field of a result.
  *
@@ -3112,12 +3112,12 @@ const ownAsked = (row: PageRow, { columns }: Table) =>
  * The rows whose own date gives them no day, once all are read. One such date alone on what was scanned waits
  * for the one day the review asks for, as rows with no date do. With two of them, or beside rows that wait for
  * that day already, one pick would put two days' rows on one: they stay marked (`dayApart`), and so does a past
- * result.
+ * result, or a line only offered, which is no row of the page's.
  */
 const settleApart = (rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] => {
   const waiting = rows.filter(
     ({ reading: { values, unsure }, doubt }) =>
-      doubt !== "past" && !values.day && !values.dayAsked && unsure.includes("day"),
+      doubt !== "past" && doubt !== "missed" && !values.day && !values.dayAsked && unsure.includes("day"),
   );
   if (new Set(waiting.map(({ reading }) => reading.values.dayApart ?? "")).size !== 1) return [...rows];
   return rows.map((row) => {
@@ -5065,18 +5065,22 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   ]);
   for (const { at, last: end } of found) for (let k = at; k <= end; k++) understood.add(k);
   tables.forEach((one, k) => one && understood.add(k));
-  const named = new Set(dates.flatMap(({ rank, row }) => (rank === 0 ? [pageOf(row)] : [])));
   /**
-   * The day of a line nobody could read, and whether it is in doubt: by the date it stands under, as a row's is
-   * (`dayAt`). Where its page names no such date (one in a table's columns, or one asked about), what its rows
-   * say of theirs, if they say one thing. Else it has none, and is in doubt by it: never saved on a guess. So is
-   * a day in doubt that no row beside it has, for then nobody is asked about it.
+   * The day of a line nobody could read: by the date it stands under, as a row's is (`dayAt`), in doubt where
+   * that is. Where its page names no such date (one in a table's columns, one asked about, none at all), what
+   * its rows say of theirs, if they say one thing. Else it is asked of the line itself (`dayApart`): no other
+   * row's answer is its own, and it is never saved on another's day.
    */
   const missedDay = (at: number): Pick<ScanRow<LabKey>["reading"], "values" | "unsure"> => {
     const beside = kept.filter((row) => pageOf(row.at) === pageOf(at) && row.doubt !== "past");
+    const named = dates.filter((date) => date.rank === 0 && pageOf(date.row) === pageOf(at));
     const { day, mixed } = dayAt(at);
-    if (day && (!mixed || beside.some(({ reading }) => reading.values.day === day)))
-      return { values: { day }, unsure: mixed ? ["day"] : [] };
+    // A date that reads two ways is a day only where a row beside it is asked about it.
+    const known =
+      !mixed ||
+      named.some((date) => date.day === day) ||
+      beside.some(({ reading }) => reading.values.day === day);
+    if (day && known) return { values: { day }, unsure: mixed ? ["day"] : [] };
     const says = beside.map(({ reading: { values, unsure } }) => ({
       values: {
         ...(values.day && { day: values.day }),
@@ -5087,9 +5091,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     }));
     const [first] = says;
     const same = new Set(says.map((one) => JSON.stringify(one))).size === 1;
-    return first && same && !(first.values.day && named.has(pageOf(at)))
-      ? first
-      : { values: {}, unsure: ["day"] };
+    if (first && same && !(day ?? (first.values.day && named.length))) return first;
+    return { values: { dayApart: `${rows[at]!.text.trim()}\n${pageOf(at)}` }, unsure: ["day"] };
   };
   return [...kept, ...missedLabRows(rows, kept, understood, missedDay)]
     .sort((a, b) => a.at - b.at)
