@@ -1441,3 +1441,35 @@ describe("a name against the listed tests", () => {
     expect(named([40, "Hemoglobin A1c"])).toEqual(["Hemoglobin A1c", false]);
   });
 });
+
+describe("a report's own table of what a value means", () => {
+  const doubts = (...lines: string[]) =>
+    readLabReport({
+      lines: typed("Collected: 12/01/2026", "Test\tResult\tUnits\tRange", ...lines),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.doubt === "missed"]);
+  const LDL = "LDL Cholesterol\t180\tmg/dL\t<200";
+
+  it("is no result where its lines are level words alone, one by another", () => {
+    expect(doubts(LDL, "Desirable\t<200", "Borderline high\t200-239", "High\t>240")).toEqual([
+      ["LDL Cholesterol", false],
+      ["Desirable", true],
+      ["Borderline high", true],
+      ["High", true],
+    ]);
+  });
+
+  it("leaves an allergy's or a rare test's bare bounds results, and a level word with none beside it", () => {
+    expect(
+      doubts("Cat Dander\t<0.10\tkU/L", "Timothy Grass\t>100\tkU/L", "High Risk HPV\t<1\tIU/mL"),
+    ).toEqual([
+      ["Cat Dander", false],
+      ["Timothy Grass", false],
+      ["High Risk HPV", false],
+    ]);
+    expect(doubts(LDL, "Target\t<5\tng/mL")).toEqual([
+      ["LDL Cholesterol", false],
+      ["Target", false],
+    ]);
+  });
+});

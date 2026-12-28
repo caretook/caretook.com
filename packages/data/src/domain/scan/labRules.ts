@@ -2885,6 +2885,8 @@ export function readLabReport(scanned: ScanText): ScanRow<LabKey>[] {
     saysDayFirstAside(text.lines) ||
     [...saidByPage(text.lines).values()].includes("dmy");
   const rows = settleApart(byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }, notUs)));
+  // Lines that are only offered make no report.
+  if (rows.every(({ doubt }) => doubt === "missed")) return [];
   return usNumbers(
     rows,
     text.lines.some((line) => NOT_US.test(line.text.replace(NOT_A_NUMBER, " "))),
@@ -3869,13 +3871,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!row.reading.unsure.includes("name"))
       row.reading = { ...row.reading, unsure: [...row.reading.unsure, "name"] };
   };
-  const found: (ScanRow<LabKey> & {
-    at: number;
-    last: number;
-    table?: Table;
-    shown?: boolean;
-    dated?: true;
-  })[] = [];
+  const found: PlacedRow[] = [];
   const loose: { row: Loose; at: number; last?: number; under?: true }[] = [];
   // A date alone on its line, that no line over it says is a birth or a printing: a stacked block's day when
   // it stands inside the block, or over it with no surer date on the page. For a look, since nothing names it.
@@ -4194,6 +4190,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const daysLines = new Map<number, string | null | undefined>();
   /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
   let off = false;
+  /** Lines of a table with only an earlier result printed. */
+  const earlierOnly = new Set<number>();
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     pageLegend = legends?.get(pageOf(at));
@@ -4283,6 +4281,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     }
     if (off && heading && RESULTS_SECTION.test(heading)) off = false;
     if (off) continue;
+    // With only an earlier result printed, a row has none of this report's to miss.
+    if (table && !tables[at]) {
+      const { columns } = table;
+      const kinds = row.places.map((place) => columnAt(columns, place)?.column.kind);
+      if (kinds.includes("previous") && !kinds.includes("result")) earlierOnly.add(at);
+    }
     // A heading over earlier values ends a table: what stands under it is a test's history, a line a date.
     if ((table || across) && isHistoryHeading(row.text)) {
       [table, across, last] = [null, null, null];
@@ -4747,7 +4751,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       from?.days.size && !found.some((row) => row.table === from && row.shown) ? [from] : [],
     ),
   );
-  const doubt = (row: (typeof found)[number], key: LabKey) => {
+  const doubt = (row: PlacedRow, key: LabKey) => {
     if (row.reading.unsure.includes(key)) return;
     row.reading = { ...row.reading, unsure: [...row.reading.unsure, key] };
     if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
@@ -4766,13 +4770,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   // Where the header says the ranges stand under their rows, a range is its row's for sure only while every
   // row of the table has one and none was in doubt: a row with none shows the ranges may stand over their
   // rows, the first with none, or that a line of two cells was a second range ("Female | 12.0 - 15.5").
-  const under = new Map<Table, (typeof found)[number][]>();
+  const under = new Map<Table, PlacedRow[]>();
   for (const row of found)
     if (row.table?.rangeUnder && row.doubt !== "past")
       under.set(row.table, [...(under.get(row.table) ?? []), row]);
   for (const [from, theirs] of under) {
-    const has = (row: (typeof found)[number]) =>
-      row.reading.values.low !== undefined || !!row.reading.values.rangeText;
+    const has = (row: PlacedRow) => row.reading.values.low !== undefined || !!row.reading.values.rangeText;
     if (theirs.every(has) && !unsaid.has(from)) continue;
     for (const row of theirs)
       if (has(row)) doubt(row, row.reading.values.low !== undefined ? "low" : "rangeText");
@@ -5045,10 +5048,168 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         delete row.byField;
       }
   }
-  return found
-    .filter((row) => !row.table || !logs.has(row.table))
+  const kept = found.filter((row) => !row.table || !logs.has(row.table));
+  // A report's own words on what a value means, read as a row ("Desirable <200" over "High >240"), are no result.
+  for (const row of kept)
+    if (row.doubt !== "past" && isLevelLine(rows, row.at) && row.at === row.last) {
+      row.doubt = "missed";
+      delete row.byField;
+      row.reading = { ...row.reading, unsure: row.reading.unsure.filter((key) => key === "day") };
+    }
+  const understood = new Set([
+    ...headed,
+    ...ended,
+    ...earlierOnly,
+    ...daysLines.keys(),
+    ...dates.map((date) => date.row),
+  ]);
+  for (const { at, last: end } of found) for (let k = at; k <= end; k++) understood.add(k);
+  tables.forEach((one, k) => one && understood.add(k));
+  return [...kept, ...missedLabRows(rows, kept, understood)]
     .sort((a, b) => a.at - b.at)
     .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
+}
+
+/** A word that says how good a value is, folded: a report's table of what its values mean is named by these alone. */
+const LEVEL_WORDS =
+  /^(?:desirable|optimal|optimum|ideal|normal|acceptable|adequate|borderline|elevated|high|low|moderate|very|near|above|below|increased|decreased|risk|average|deficient|deficiency|insufficient|insufficiency|sufficient|sufficiency|toxic|target|goal|deseable|optimo|aceptable|adecuado|limitrofe|limite|elevado|alto|bajo|moderado|muy|riesgo|aumentado|promedio|deficiente|deficiencia|insuficiente|insuficiencia|suficiente|suficiencia|toxico|meta|objetivo)$/;
+const LEVEL_LINE = new RegExp(
+  String.raw`^([\p{L} /()-]+?)\s*[:=]?\s*(?:(?:[<>≤≥]\s?=?|less than|greater than|over|under|menos de|mas de)\s?${NUMBER}|${NUMBER}\s*(?:-|–|—|to|a)\s*${NUMBER})(?:\s*(\S+(?: \S+)?))?$`,
+  "iu",
+);
+/**
+ * Whether a line is one of a report's table of levels ("Desirable <200"): level words alone, a bare bound or a range,
+ * and another such line right over or under it. Any other word in it ("Cat Dander <0.10") makes it a result.
+ */
+function isLevelLine(rows: readonly PageRow[], at: number): boolean {
+  const says = (k: number) => {
+    const row = rows[k];
+    if (!row || pageOn(row) !== pageOn(rows[at])) return false;
+    const [, name, unit] = LEVEL_LINE.exec(fold(row.text)) ?? [];
+    return (
+      !!name &&
+      foldHead(name)
+        .split(" ")
+        .every((word) => LEVEL_WORDS.test(word)) &&
+      (!unit || isLabUnit(unit))
+    );
+  };
+  return says(at) && (says(at - 1) || says(at + 1));
+}
+
+/** A row with where on the page it was read. */
+type PlacedRow = ScanRow<LabKey> & {
+  at: number;
+  last: number;
+  table?: Table;
+  shown?: boolean;
+  dated?: true;
+};
+/** The most words after a test's name, with no number among them, that may be a value nobody could read. */
+const UNREAD_WORDS = 2;
+/**
+ * The lines no row took that look like a result: one that starts with a listed test's name and goes on, or has a
+ * number with a lab's unit and a range beside it. Offered under the rows for the person to add (`missed`), its
+ * printed line as its source, never counted as read. None is taken of another section, a patient's or a doctor's
+ * line, a sentence or a note. `understood`: the lines that a row, a heading or a date took.
+ */
+function missedLabRows(
+  rows: readonly PageRow[],
+  read: readonly PlacedRow[],
+  understood: ReadonlySet<number>,
+): PlacedRow[] {
+  /** A page's day, with what is asked of it, where its results have one alone. */
+  const dayOn = (page: number) => {
+    const days = read
+      .filter((row) => pageOn(rows[row.at]) === page && row.doubt !== "past")
+      .map(({ reading: { values, unsure } }) => ({
+        values: {
+          ...(values.day && { day: values.day }),
+          ...(values.dayAsked && { dayAsked: values.dayAsked }),
+          ...(values.dayOffer && { dayOffer: values.dayOffer }),
+        },
+        unsure: unsure.filter((key) => key === "day"),
+      }));
+    const same = new Set(days.map((one) => JSON.stringify(one))).size === 1;
+    return same ? days[0]! : { values: {}, unsure: [] };
+  };
+  const has = new Set(
+    read.map((row) => `${pageOn(rows[row.at])} ${foldHead(row.reading.values.name ?? "")}`),
+  );
+  const taken = new Set(read.flatMap(({ source }) => source.split("\n").map((line) => line.trim())));
+  let other = false;
+  return rows.flatMap((row, at) => {
+    const [text, page] = [row.text.trim().replace(/\s+/g, " "), pageOn(row)];
+    if (at > 0 && pageOn(rows[at - 1]) !== page) other = false;
+    const heading = row.cells.length === 1 && !/\d/.test(text) ? foldHead(text.replace(/[:\s]+$/, "")) : "";
+    if (heading && OTHER_SECTION.test(heading)) other = true;
+    else if (understood.has(at) || (heading && RESULTS_SECTION.test(heading))) other = false;
+    const words = text.split(" ");
+    if (
+      other ||
+      understood.has(at) ||
+      words.length > STRAY_WORDS ||
+      explains(row) ||
+      STARRED.test(text) ||
+      NO_RESULT.test(fold(text)) ||
+      NOT_BACK.test(fold(text)) ||
+      isHistoryHeading(text) ||
+      HISTORY_FOR.test(fold(text)) ||
+      NOT_A_TEST.test(foldHead(text))
+    )
+      return [];
+    const ends = words.map((_, i) => words.length - i);
+    const count = ends.find(
+      (n) =>
+        /[\p{L}\p{N})%]/u.test(words[n - 1]!) &&
+        isListedLabName(
+          words
+            .slice(0, n)
+            .join(" ")
+            .replace(/[:,.·…_-]+$/u, ""),
+        ),
+    );
+    const name =
+      count &&
+      words
+        .slice(0, count)
+        .join(" ")
+        .replace(/[\s:,.·…_-]+$/u, "");
+    const rest = words.slice(count ?? 0).filter((word) => /[^\s:.,·…_|–—-]/u.test(word));
+    if (name) {
+      const numbered = /(?:^|[\s<>≤≥([])\d/.test(rest.join(" "));
+      // Printed as none, a panel's title, or a medicine's amount: no result of the report's.
+      if (
+        EMPTY.test(rest[0] ?? "") ||
+        (!numbered && PANEL.test(foldHead(rest.join(" ")))) ||
+        (!RANGE_IN_LINE.test(rest.join(" ")) &&
+          rest.some((word) => word.length > 1 && NOT_A_LAB_UNIT.test(word.replace(/[()]/g, ""))))
+      )
+        return [];
+      const valued = !!rest[0] && !RANGE_ALONE.test(rest.slice(0, 1).join(" ")) && /^[<>≤≥]?\d/.test(rest[0]);
+      if (!rest.length || (!numbered && (rest.length > UNREAD_WORDS || taken.has(row.text.trim()))))
+        return [];
+      if (!valued && has.has(`${page} ${foldHead(name)}`)) return [];
+    } else {
+      // Shown in the line of a row beside it already.
+      if (taken.has(row.text.trim()) || HAS_DATE.test(foldLine(text))) return [];
+      const unit = words.findIndex(
+        (word, i) => i > 0 && isShapedUnit(word) && new RegExp(`^${COMPARED}$`).test(words[i - 1]!),
+      );
+      if (unit < 0 || !RANGE_IN_LINE.test(words.filter((_, i) => i !== unit && i !== unit - 1).join(" ")))
+        return [];
+    }
+    const { values, unsure } = dayOn(page);
+    return [
+      {
+        at,
+        last: at,
+        reading: { values: { ...(name && { name }), ...values }, unsure },
+        source: row.text,
+        doubt: "missed" as const,
+      },
+    ];
+  });
 }
 
 const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|laboratorio)\b/;

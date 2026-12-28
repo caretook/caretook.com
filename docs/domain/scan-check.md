@@ -12,7 +12,7 @@
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off.
 2. **To check:** the page's own questions first (its day, then the lines over a list and what is asked of them), then a card a row, then the rows that would change what the group has, under their own small heading, then a row that wants a look with no question for it, with "Tick all" under those. An update nobody ticked or unticked is one to check. Amber only here.
-3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`; 🟡 the lab reader marks none yet). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
+3. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
 A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) stand in the second, never the third.
 

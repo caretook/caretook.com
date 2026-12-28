@@ -4352,3 +4352,39 @@ describe("a lab's code, status and method columns (B-4054)", () => {
     ).toEqual([]);
   });
 });
+
+describe("a printed result nobody could read is offered, never dropped unsaid", () => {
+  const HEAD = "Test\tResult\tUnits\tReference Range";
+  const missed = (...lines: string[]) =>
+    readAsIs({ lines: typed("Collected: 12/01/2026", HEAD, ...lines), barcodes: [] })
+      .filter(({ doubt }) => doubt === "missed")
+      .map(({ reading, source }) => [reading.values.name, reading.values.day, reading.unsure, source]);
+  const SODIUM = "Sodium\t140\tmmol/L\t135-145";
+
+  it("a listed test's line with its value lost, by its name and the report's day", () => {
+    expect(missed(SODIUM, "Potassium\t\tmmol/L\t3.5-5.1")).toEqual([
+      ["Potassium", "2026-12-01", [], "Potassium mmol/L 3.5-5.1"],
+    ]);
+    expect(missed(SODIUM, "Potassium ~~ 3.5-5.1")).toEqual([
+      ["Potassium", "2026-12-01", [], "Potassium ~~ 3.5-5.1"],
+    ]);
+  });
+
+  it.each([
+    ["a result said to be none", "Vitamin D\tNone\tng/mL\t30-100"],
+    ["one not back yet", "Zinc\tPending"],
+    ["a sentence", "Glucose above 126 mg/dL on two mornings may mean diabetes, ask your doctor"],
+    ["a doctor's line", "Ordering physician: Marlo Quist"],
+    ["a page's foot", "Page 1 of 2"],
+  ])("is not %s", (_, line) => {
+    expect(missed(SODIUM, line)).toEqual([]);
+  });
+
+  it("is no medicine under its own heading", () => {
+    expect(missed(SODIUM, "Medications", "Potassium 20 daily")).toEqual([]);
+  });
+
+  it("alone makes no report", () => {
+    expect(readAsIs({ lines: typed("Potassium ~~ 3.5-5.1"), barcodes: [] })).toEqual([]);
+  });
+});
