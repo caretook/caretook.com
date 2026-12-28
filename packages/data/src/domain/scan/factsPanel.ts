@@ -49,24 +49,27 @@ const UNITS = [...STRENGTH_UNITS.split("|").filter((unit) => unit !== "%"), "cfu
 const AMOUNT = new RegExp(String.raw`(\d+(?:[.,]\d+)*)\s*(${UNITS})(?![\p{L}\p{N}])`, "iu");
 
 /**
- * The first amount a row says, and where it stands: its `text` is null where what is before its digits doesn't tell
- * whether they are the whole number. Dots in a row lead the eye to it; one alone after a space or a bracket is its
- * decimal point; one right after a word may be either; a comma means digits were cut off.
+ * The number `digits` are part of, null where what is `before` them doesn't tell whether they are the whole of it.
+ * Dots in a row lead the eye to it; one alone after a space or a bracket is its decimal point; one right after a word
+ * may be either; a comma means digits were cut off.
  */
+function wholeNumber(before: string, digits: string): string | null {
+  if (!/[.,…]$/.test(before) || /(?:\.\s*\.|…)$|…\s*\.$/.test(before)) return digits;
+  const alone = before.endsWith(".") && !/[\p{L})\]]\.$|\p{N}\s*\.$/u.test(before);
+  return alone ? `0.${digits}` : null;
+}
+
+/** The first amount a row says, and where it stands: its `text` is null where its number can't be told whole. */
 function amountIn(row: string): { at: number; end: number; text: string | null } | null {
   const found = AMOUNT.exec(row);
   if (!found) return null;
   const [all, digits, unit] = found as unknown as [string, string, string];
-  const place = { at: found.index, end: found.index + all.length };
-  const said = (number: string) => ({
-    ...place,
-    text: `${number} ${UNIT_TEXT[unit.toLowerCase()] ?? unit.toLowerCase()}`,
-  });
-  const before = row.slice(0, found.index);
-  if (!/[.,…]$/.test(before)) return said(digits);
-  if (/(?:\.\s*\.|…)$|…\s*\.$/.test(before)) return said(digits);
-  const alone = before.endsWith(".") && !/[\p{L})\]]\.$|\p{N}\s*\.$/u.test(before);
-  return alone ? said(`0.${digits}`) : { ...place, text: null };
+  const number = wholeNumber(row.slice(0, found.index), digits);
+  return {
+    at: found.index,
+    end: found.index + all.length,
+    text: number && `${number} ${UNIT_TEXT[unit.toLowerCase()] ?? unit.toLowerCase()}`,
+  };
 }
 
 /** A liquid's amount is in so much of it, said after the amount ("160 mg/5 mL") or once over them all ("in each 5 mL"). */
@@ -257,9 +260,10 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   };
 }
 
-/** "2 capsules", "1 Tablespoon (15 mL)", "15 mL", "1 g". */
+/** "2 capsules", "1 Tablespoon (15 mL)", "15 mL", "1 fl oz", "1 1/2 tsp", "½ tsp". */
+const PART = "[¼-¾⅐-⅞]";
 const SERVING = new RegExp(
-  String.raw`^(?:\d[\d./]*|one|two|three|four)(?:\b.*\p{L}{3}|\s*(?:${UNITS}|oz|tsp)(?![\p{L}\p{N}]))`,
+  String.raw`^(?:\d[\d.,/\s]*${PART}?|${PART}|one|two|three|four)(?:(?:\b|\s).*\p{L}{3}|\s*(?:${UNITS}|(?:fl\.?\s*)?oz|tsp)(?![\p{L}\p{N}]))`,
   "iu",
 );
 
@@ -275,9 +279,14 @@ export function servingIn(lines: readonly ScanLine[]): string | null {
         (one) => Math.abs(one.box!.y + one.box!.height / 2 - box!.y - box!.height / 2) < 0.6 * box!.height,
       )
       .sort((a, b) => a.box!.x - b.box!.x)[0]?.text;
-    const said = (/[\p{L}\p{N}]/u.test(after) ? after : (beside ?? ""))
-      .replace(/servings?\s+per.*/i, "")
-      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, "")
+    const row = /[\p{L}\p{N}]/u.test(after) ? `size${after}` : (beside ?? "");
+    const [, before, printed] = /^((?:size)?[^\p{L}\p{N}]*)(.*)$/u.exec(row)!;
+    const digits = /^\d+/.exec(printed!)?.[0];
+    const number = digits && wholeNumber(before!, digits);
+    if (number === null) continue;
+    const said = ((number ?? "") + printed!.slice(digits?.length ?? 0))
+      .replace(/(?:servings?|amounts?)\s+per.*/i, "")
+      .replace(/[^\p{L}\p{N})]+$/u, "")
       .replace(/\s+/g, " ");
     // A count of something: a row cut before it says neither.
     if (SERVING.test(said) && said.length <= PER_MAX) return said;

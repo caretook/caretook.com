@@ -156,10 +156,36 @@ describe("what a medicine keeps of a panel", () => {
     expect(servingIn([at("Serving Size", 10, 10), at("2 capsules", 50, 10), at("9 mg", 50, 14)])).toBe(
       "2 capsules",
     );
-    for (const said of ["15 mL", "1 g", "1/2 tsp", "2 Gummies"])
-      expect(servingIn([at(`Serving Size ${said}`, 10, 10)])).toBe(said);
-    expect(servingIn([at("Serving Size 2 c", 10, 10)])).toBeNull();
+    expect(servingIn([at("Serving Size", 10, 10), at(".5 mL", 50, 10)])).toBe("0.5 mL");
     expect(servingIn([at("Serving Size", 10, 10), at("Servings per container 30", 10, 12)])).toBeNull();
+  });
+
+  it.each([
+    [" 1 fl oz (30 mL)", "1 fl oz (30 mL)"],
+    [" 1 fl oz", "1 fl oz"],
+    [" 8 fl. oz. (240 mL)", "8 fl. oz. (240 mL)"],
+    [" 1 oz", "1 oz"],
+    [" 15 mL", "15 mL"],
+    [" 2.5 mL", "2.5 mL"],
+    [" 1 g", "1 g"],
+    [" 1/2 tsp", "1/2 tsp"],
+    [" 1 1/2 oz", "1 1/2 oz"],
+    [" ½ tsp", "½ tsp"],
+    [" 2 capsules", "2 capsules"],
+    [" 2 Gummies", "2 Gummies"],
+    [" One tablet", "One tablet"],
+    [" 1 scoop (5 g)", "1 scoop (5 g)"],
+    [" 1 packet", "1 packet"],
+    [" 2 capsules Amount Per Serving", "2 capsules"],
+    [" .5 mL", "0.5 mL"],
+    [": .5 g", "0.5 g"],
+    [" .... 5 mL", "5 mL"],
+    // Not to be told whole: none.
+    [".5 mL", null],
+    [" ,5 mL", null],
+    [" 2 c", null],
+  ])("reads the serving of 'Serving Size%s' whole or not at all: %s", (row, serving) => {
+    expect(servingIn([at(`Serving Size${row}`, 10, 10)])).toBe(serving);
   });
 });
 
