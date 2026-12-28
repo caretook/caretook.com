@@ -60,22 +60,11 @@ export function ChangeLines<Key extends string>({
   );
 }
 
-/** A list's rows that would update what the group has: a part of their own, under the rows to add. */
-export function UpdatesPart({
-  title,
-  ruled,
-  children,
-}: {
-  title: string;
-  /** Rows stand over it: a rule parts it from them. */
-  ruled: boolean;
-  children: ReactNode;
-}) {
+/** A list's rows that would update what the group has: a part of their own among what is to check. */
+export function UpdatesPart({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section data-scan-part="updates">
-      <h3 className={`pb-1 font-semibold ${ruled ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}>
-        {title}
-      </h3>
+      <h4 className="pt-3 pb-1 text-sm font-medium">{title}</h4>
       <ul className="divide-base-300 divide-y">{children}</ul>
     </section>
   );

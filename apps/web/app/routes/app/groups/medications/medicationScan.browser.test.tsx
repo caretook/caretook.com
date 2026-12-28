@@ -543,6 +543,56 @@ describe("Scan label", () => {
     await expect.poll(fill).toEqual(was);
   });
 
+  describe("Add as a new one beside a refill's match", () => {
+    /** Who the newest Lisinopril is linked to, by name. */
+    const links = async (
+      device: Awaited<ReturnType<typeof open>>,
+      before: readonly Record<string, unknown>[],
+    ) => {
+      const [row] = await added(device, before);
+      const [names] = await device.query<{ doctor: string | null; shop: string | null }>(
+        "SELECT (SELECT name FROM provider WHERE id = ?) AS doctor, (SELECT name FROM provider WHERE id = ?) AS shop",
+        [row?.prescriber_id ?? "", row?.pharmacy_id ?? ""],
+      );
+      return row && [names?.doctor, names?.shop];
+    };
+    const labelOf = async (doctor: string) => {
+      await userEvent.click(scanButton());
+      await expect.poll(() => capture.running).toBe(true);
+      await turnLabel(9, withLines("A", doctor));
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      return userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-add-new]")));
+    };
+
+    test("asks who prescribed it and which pharmacy first, and saves what is answered", async () => {
+      const device = await open();
+      const before = await saved(device, "Lisinopril");
+      await labelOf("DR. NOA PLACEHOLDER");
+      const ask = await found(() => document.querySelector('[data-scan-ask="prescriber"]'));
+      expect(ask.contains(document.activeElement)).toBe(true);
+      expect(document.querySelector("[data-scan-update]")).toBeNull();
+      expect(await added(device, before)).toEqual([]);
+      await userEvent.click(
+        await found(() =>
+          document.querySelector<HTMLElement>('[data-scan-ask="prescriber"] [data-scan-answer=""]'),
+        ),
+      );
+      await userEvent.click(inCheck("Add medication"));
+      await expect.poll(() => links(device, before)).toEqual(["Dr. Noa Placeholder", null]);
+      await userEvent.click(page.getByRole("button", { name: "Undo" }));
+      await expect.poll(() => added(device, before)).toEqual([]);
+    });
+
+    test("with both in Contacts, one tap saves it and links both", async () => {
+      const MAPLE = "Maple Example Pharmacy";
+      const device = await open({ fixtures: [world(), fx.provider({ name: MAPLE, type: "pharmacy" })] });
+      const before = await saved(device, "Lisinopril");
+      await labelOf("DR. MIRA LARK");
+      await expect.poll(() => links(device, before)).toEqual(["Dr. Mira Lark", MAPLE]);
+      expect(document.querySelector("[data-scan-more]")).toBeNull();
+    });
+  });
+
   test("a refill's Update is refused when the medication's fill changed since the check showed it", async () => {
     const device = await open();
     await check();
@@ -638,6 +688,9 @@ describe("Scan label", () => {
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("refillsLeft")?.textContent).toBe("Refills left0");
     await userEvent.click(inCheck("Add as a new one"));
+    // Its pharmacy is asked first, and left open it holds nothing.
+    await found(() => document.querySelector('[data-scan-ask="pharmacy"]'));
+    await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
     expect((await added(device, before))[0]).toMatchObject({ refills_left: 0 });
   });
@@ -679,21 +732,26 @@ describe("Scan label", () => {
     const strip = (key: string) =>
       at(`[data-scan-ask="${key}"] [data-scan-strip]`)?.getAttribute("data-scan-strip");
 
-    test("are asked with the row they were read from, and a tap links one, adds the other, with one Undo", async () => {
+    test("one in Contacts stands linked with no tap; the other is asked under what was read; one Undo takes both back", async () => {
       const device = await open();
       await turned();
       // The running scanner is asked for no still: one that never comes can leave the scan after it dead.
       await expect.poll(() => [capture.photos, capture.held]).toEqual([0, true]);
       await checked();
-      expect([strip("prescriber"), strip("pharmacy")]).toEqual(["words", "words"]);
-      expect(at("[data-scan-to-check]")?.textContent).toBe("2 to check");
-      const answers = [...document.querySelectorAll('[data-scan-ask="prescriber"] [data-scan-answer]')];
-      expect(answers.map((one) => one.textContent)).toEqual([
-        expect.stringMatching(/^Dr\. Mira Lark.* in Contacts$/),
-      ]);
-      await press('[data-scan-ask="prescriber"] [data-scan-answer]');
+      expect([strip("prescriber"), strip("pharmacy")]).toEqual([undefined, "words"]);
+      expect(at("[data-scan-to-check]")?.textContent).toBe("1 to check");
+      expect(at('[data-scan-answered="prescriber"] [data-scan-matched]')).not.toBeNull();
+      expect(at('[data-scan-answered="prescriber"]')?.textContent).toMatch(/Dr\. Mira Lark.* in Contacts/);
+      const lines = () =>
+        [...document.querySelectorAll<HTMLElement>("[data-scan-row-field]")]
+          .map((one) => one.dataset.scanRowField!)
+          .filter((key) => ["prescriber", "refillsLeft", "pharmacy"].includes(key));
+      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
       await press('[data-scan-ask="pharmacy"] [data-scan-answer=""]');
       await expect.poll(() => at("[data-scan-to-check]")).toBeNull();
+      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
+      // Said by the person, not found by the app.
+      expect(at('[data-scan-answered="pharmacy"] [data-scan-matched]')).toBeNull();
       await userEvent.click(inCheck("Add medication"));
       await waitUntil(() => !at("[data-scan-more]"), "the check closed");
       const row = async () =>
@@ -711,6 +769,36 @@ describe("Scan label", () => {
       await expect.poll(row).toBeUndefined();
       await expect.poll(() => named("Maple Example Pharmacy")).toEqual([]);
       expect(await named("Dr. Mira Lark")).toHaveLength(1);
+    });
+
+    test("a contact found by the app is changed as any answer, and the one said is saved", async () => {
+      const device = await open();
+      await turned();
+      await checked();
+      await press('[data-scan-answered="prescriber"] button');
+      await press('[data-scan-ask="prescriber"] [data-scan-other]');
+      await userEvent.fill(
+        await found(() => at('[data-scan-ask="prescriber"] [data-scan-other-box]')),
+        "Dr. Noa Placeholder",
+      );
+      await press('[data-scan-ask="prescriber"] [data-scan-use]');
+      await expect
+        .poll(() => at('[data-scan-answered="prescriber"]')?.textContent)
+        .toContain("Dr. Noa Placeholder");
+      expect(at("[data-scan-matched]")).toBeNull();
+      await userEvent.click(inCheck("Add medication"));
+      await waitUntil(() => !at("[data-scan-more]"), "the check closed");
+      const [row] = await device.query<{ name: string }>(
+        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.strength = '20 mg' AND m.deleted_at IS NULL",
+        [],
+      );
+      expect(row?.name).toBe("Dr. Noa Placeholder");
+      await userEvent.click(page.getByRole("button", { name: "Undo" }));
+      await expect
+        .poll(async () =>
+          (await saved(device, "Lisinopril")).some((one) => one.strength === "20 mg" && !one.deleted_at),
+        )
+        .toBe(false);
     });
 
     test("a name on no list is asked with its row too", async () => {
@@ -1154,6 +1242,11 @@ const reviewRows = () =>
     row.getAttribute("data-scan-row"),
     ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
   ]);
+/** The check's last section, opened as its count at the title does. */
+const openOthers = async () =>
+  userEvent.click(
+    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-to=others]"))),
+  );
 const live = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ name: string; status: string }>(
     "SELECT name, status FROM medication WHERE deleted_at IS NULL AND name IN ('Aspirin', 'Warfarin') ORDER BY name",
@@ -1180,6 +1273,7 @@ describe("a whole list", () => {
       )
       .toBe(1);
 
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
@@ -1399,6 +1493,26 @@ describe("a whole list", () => {
     expect(underDirections("Warfarin")).toBeNull();
   });
 
+  test("a list of stopped medicines alone still has the one tap for all their directions, which are saved", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    const list = listOf(
+      ["Warfarin", "5 mg", "Take 1 tablet by mouth daily"],
+      ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+    );
+    capture.still = {
+      ...list,
+      lines: list.lines.map(({ text }) => ({ text: text.replace(/Active$/, "Discontinued") })),
+    };
+    await pickPhoto();
+    await userEvent.click(await sayAll());
+    for (const name of [/Warfarin/, /Aspirin/]) await userEvent.click(page.getByRole("checkbox", { name }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(async () => (await storedAs(device, "Warfarin"))[0]?.[1])
+      .toBe("Take 1 tablet by mouth daily");
+  });
+
   test("a row's directions corrected to ones whose times are only near wait for a look", async () => {
     await open();
     await userEvent.click(scanButton());
@@ -1436,8 +1550,8 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     await expect.poll(() => reviewRows().map(([tick]) => tick)).toEqual(["ticked", "ticked", "ticked"]);
-    // Two to say at once, and the marked one by itself.
-    expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^2 /);
+    // The marked one is to check; the two to say at once stand under their rows, outside the count.
+    expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^1 /);
     expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("3");
     await userEvent.click(await sayAll());
     // Said once for both, beside its Undo: no row says it again.
@@ -1604,6 +1718,8 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     await expect.poll(reviewRows).toContainEqual(["unticked", "here"]);
+    // Which of the two it is nobody can tell: it stays in sight.
+    expect(lineOf("Lisinopril")?.closest<HTMLElement>("[data-scan-part]")?.dataset.scanPart).toBe("to-check");
     expect(updateRows()).toEqual([]);
     expect(document.querySelector("[data-scan-update]")).toBeNull();
   });
@@ -1622,6 +1738,7 @@ describe("a whole list", () => {
         await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query()),
       );
     };
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await expect.poll(() => reviewRows()[2]?.[0]).toBe("ticked");
     await readAs("Medicine label");
@@ -1642,6 +1759,7 @@ describe("a whole list", () => {
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
     await expect.poll(() => reviewRows().length).toBe(3);
+    await openOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await expect.poll(() => reviewRows()[2]?.[0]).toBe("ticked");
     const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
@@ -1786,7 +1904,8 @@ describe("a whole list", () => {
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText([...TYPED_LIST, "also gabapentin"].join("\n"), box);
-    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="others"]'));
+    await openOthers();
     expect(part.querySelectorAll('[data-scan-row="unticked"]')).toHaveLength(1);
     expect(part.querySelector("[data-scan-source]")?.textContent).toContain("also gabapentin");
     await userEvent.click(page.elementLocator(part).getByRole("checkbox", { name: /^Add Gabapentin/ }));
@@ -1806,7 +1925,8 @@ describe("a whole list", () => {
       ["the little white one 25 mg", ...TYPED_LIST].join("\n"),
       box,
     );
-    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="missed"]'));
+    const part = await found(() => document.querySelector<HTMLElement>('[data-scan-part="others"]'));
+    await openOthers();
     // It can't be added while nobody has said what it is: the tap opens the name's own box.
     expect(part.querySelector<HTMLInputElement>('input[type="checkbox"]')?.disabled).toBe(true);
     await userEvent.click(page.elementLocator(part).getByRole("button", { name: /Add/ }));

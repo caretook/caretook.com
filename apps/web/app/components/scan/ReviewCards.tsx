@@ -291,6 +291,7 @@ export function CardItem<Key extends string>({
       ref={item}
       className="group/card bg-base-200 rounded-box space-y-2 p-3"
       data-scan-card={state}
+      data-scan-card-of={String(row.id)}
       onBlur={({ target }) => {
         // Left as it stands, what a question's box holds is judged.
         const left = questions.find(({ key }) => target.closest(`[data-scan-ask="${row.id}-${key}"]`));

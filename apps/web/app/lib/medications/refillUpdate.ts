@@ -2,6 +2,7 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationIngredients, MedicationStatus, MedicationUpdateInput } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 
+import { isEnteredTwice } from "./contactMatch";
 import { scannedProvider } from "./scanFill";
 import { isSameName, ownStrength, sameText, strengthKey } from "./scannedMedications";
 
@@ -50,12 +51,14 @@ export type RefillUpdate = {
 /**
  * The one current medication this label is a refill of, and what would change; null when the group has none of
  * that name and strength (or none on either side), or two, for the scan can't tell which to change. A fact the
- * label lacks is never changed; the pharmacy only when the group has the one contact of that name.
+ * label lacks is never changed; the pharmacy only when the group has the one contact of that name, and not where
+ * the medicine has that same shop's other entry, unless the person picked this one (`own`).
  */
 export function refillUpdate(
   scanned: ScannedMedication,
   current: readonly RefillCurrent[],
   providers: readonly PickableProvider[],
+  own = false,
 ): RefillUpdate | null {
   const strength = strengthKey(scanned.strength);
   const same = current.filter(
@@ -91,7 +94,9 @@ export function refillUpdate(
     ? null
     : scannedProvider(providers, "pharmacy", scanned).id;
   const pharmacy = providers.find((one) => one.id === pharmacyId);
-  if (pharmacy && pharmacy.id !== match.pharmacyId) {
+  const was = providers.find((one) => one.id === match.pharmacyId && !one.deletedAt);
+  const twice = !own && !!pharmacy && !!was && isEnteredTwice(pharmacy, was, "pharmacy");
+  if (pharmacy && pharmacy.id !== match.pharmacyId && !twice) {
     changes.push({
       field: "pharmacy",
       from: providers.find((one) => one.id === match.pharmacyId)?.name ?? null,

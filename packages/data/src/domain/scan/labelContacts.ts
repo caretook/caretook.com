@@ -1,6 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { foldSearchText } from "../search/search";
+import { CREDENTIAL } from "./credentials";
 import { directionsWordsOf } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
 import { any, type ScanLanguage, SCAN_LANGUAGES, type ScanWords, wordsFor } from "./words";
@@ -206,6 +207,60 @@ const personWords = (name: string, { W }: Rules) =>
     (word) => !W.doctorTitle.includes(word),
   );
 
+/** A shop's own words: with no word any pharmacy has. */
+const shopOwn = (name: string, { noOnes, W }: Rules) =>
+  wordsIn(name).filter((word) => !noOnes.test(word) && !W.shopWords.includes(word));
+
+/** Whether two first names may be one person's: the same, or one's letter the other's. One not said is no objection. */
+const firstsAgree = (a: string | undefined, b: string | undefined) =>
+  !a || !b || a === b || ((a.length === 1 || b.length === 1) && a[0] === b[0]);
+
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
+/**
+ * A name's words but for the letters and the numbers after it ("PA", "FNP-C", "M D", "NPI 123"), two always left;
+ * `named`: a word of them that is a name here.
+ */
+const unlettered = (words: readonly string[], named?: string): string[] => {
+  const after = (count: number) => {
+    const letters = words.slice(-count).join("");
+    return words.length - count >= 2 && letters !== named && CREDENTIAL.has(letters);
+  };
+  const count = after(2)
+    ? 2
+    : after(1) || (words.length > 2 && /\d|^(?:npi|dea)$/.test(words.at(-1)!))
+      ? 1
+      : 0;
+  return count ? unlettered(words.slice(0, -count), named) : [...words];
+};
+/** A person's words with the last name last ("Example, Jane A" turned round), and the "Jr" or "III" after them. */
+const personOf = (name: string, rules: Rules) => {
+  const words = personWords(name, rules);
+  // "Do" is a name, "DO" a degree, as on a contact's card.
+  const named = /(?<!\p{L})Do(?!\p{L})/u.test(name) ? "do" : undefined;
+  const own = (from: readonly string[]) =>
+    unlettered(
+      from.filter((word) => !SUFFIXES.has(word)),
+      named,
+    );
+  const [all, before] = [own(words), own(personWords(name.split(",")[0]!, rules))];
+  return {
+    // What stands before a comma is the last name alone, or the whole name with its letters after it.
+    words:
+      !name.includes(",") || !before.length ? all : before.length > 1 ? before : [...all.slice(1), ...before],
+    suffix: words.find((word) => SUFFIXES.has(word)),
+  };
+};
+
+/** Whether two people's first and middle names may be one person's: each beside the other's, as `firstsAgree`. */
+const givenAgree = (a: readonly string[], b: readonly string[]) =>
+  a.every((name, i) => firstsAgree(name, b[i]));
+
+/** Where a contact's surname stands among the words read, or -1. */
+const surnameAt = (said: readonly string[], name: readonly string[]) => {
+  const surname = name.at(-1);
+  return surname && surname.length >= 2 ? said.findIndex((word) => reads(word, surname)) : -1;
+};
+
 /**
  * Whether a name read on a label may be this contact: a person by surname, and the first name or its letter where
  * both say one; a shop by its own words.
@@ -217,20 +272,54 @@ export function fitsContact(
 ): boolean {
   const rules = rulesFor(languages);
   if (contact.pharmacy) {
-    const own = (text: string) =>
-      wordsIn(text).filter((word) => !rules.noOnes.test(word) && !rules.W.shopWords.includes(word));
-    const [said, name] = [own(value), own(contact.name)];
+    const [said, name] = [shopOwn(value, rules), shopOwn(contact.name, rules)];
     if (!said.length || !name.length) return false;
     // A chain's shop by its street too: "Wegmans on Main" is Wegmans.
     return holds(name, said) || holds(said, name);
   }
   const [said, name] = [personWords(value, rules), personWords(contact.name, rules)];
-  const surname = name.at(-1);
-  if (!surname || surname.length < 2) return false;
-  const at = said.findIndex((word) => reads(word, surname));
+  const at = surnameAt(said, name);
   if (at < 0) return false;
   const [first] = said.filter((_, i) => i !== at);
   return !first || name.length < 2 || first[0] === name[0]![0];
+}
+
+/**
+ * Whether a name read on a label is this contact, closely enough to link it unasked: the last name, each one's last
+ * word ("James Smith" is not "Dr. James"), and the names before it, which must agree ("Andrea" is not "Andrew", nor
+ * "John Brian" "John Alan"), as must a "Jr" where both say one. An initial is any name's of that letter; what one
+ * leaves out is no objection.
+ */
+export function isContactOf(
+  value: string,
+  contact: LabelContact,
+  languages?: readonly ScanLanguage[],
+): boolean {
+  if (contact.pharmacy) return fitsContact(value, contact, languages);
+  const rules = rulesFor(languages);
+  const [said, own] = [personOf(value, rules), personOf(contact.name, rules)];
+  const [last, surname] = [said.words.at(-1), own.words.at(-1)];
+  if (!last || !surname || surname.length < 2 || !reads(last, surname)) return false;
+  if (said.suffix && own.suffix && said.suffix !== own.suffix) return false;
+  return givenAgree(said.words.slice(0, -1), own.words.slice(0, -1));
+}
+
+/**
+ * Whether two contacts are one person or one shop entered twice: a person by the same surname and "Jr", and first and
+ * middle names that agree, a shop by the same words of its own ("CVS", "CVS Pharmacy"; never "CVS Main" and
+ * "CVS Elm").
+ */
+export function isOneContact(a: LabelContact, b: LabelContact, languages?: readonly ScanLanguage[]): boolean {
+  const rules = rulesFor(languages);
+  if (a.pharmacy !== b.pharmacy) return false;
+  if (a.pharmacy) {
+    const [one, other] = [shopOwn(a.name, rules), shopOwn(b.name, rules)];
+    return one.length > 0 && one.join(" ") === other.join(" ");
+  }
+  const [one, other] = [personOf(a.name, rules), personOf(b.name, rules)];
+  if (!one.words.length || one.words.at(-1) !== other.words.at(-1) || one.suffix !== other.suffix)
+    return false;
+  return givenAgree(one.words.slice(0, -1), other.words.slice(0, -1));
 }
 
 /** Who prescribed it, from one look. */

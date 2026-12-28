@@ -49,6 +49,8 @@ export type ReviewRow<Key extends string = string> = {
   asked?: readonly Key[];
   /** By a value an answer gave: the record that answer named, by its id, or "" as a new one. */
   picked?: Partial<Record<Key, string>>;
+  /** Those of `picked` the app found by itself, till the person answers. */
+  matched?: readonly Key[];
   /** Ticked as an update: what the update said it would change as the person ticked it (`settleUpdates`). */
   seen?: string;
 };
@@ -160,13 +162,14 @@ export function reviewRows<Key extends string>(
 ): ReviewRow<Key>[] {
   const page = found.map(({ reading }) => reading);
   const rows = found.map(
-    ({ reading, source, doubt, byField, why, from, told, photo }, id): ReviewRow<Key> => ({
+    ({ reading, source, doubt, byField, why, from, told, photo, picked }, id): ReviewRow<Key> => ({
       id,
       values: { ...reading.values },
       unsure: reading.unsure,
       source,
       ...(from && { from }),
       ...(photo !== undefined && { photo }),
+      ...(picked && { picked, matched: Object.keys(picked) as Key[] }),
       doubt: doubt ?? null,
       ...(byField && { byField }),
       ...(told && { told }),

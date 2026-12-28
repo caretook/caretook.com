@@ -64,6 +64,12 @@ const pickPhoto = async (lines = PAGE) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** The check's sections, each with its count, in their order. */
+const sections = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-to]")].map((one) => [
+    one.dataset.scanTo,
+    parseInt(one.textContent),
+  ]);
 const reviewRows = () =>
   [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
     row.getAttribute("data-scan-row"),
@@ -219,6 +225,11 @@ describe("Scan on Add contact", () => {
     expect(capture.starts).toBe(0);
     await pickPhoto();
     await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"], ["ticked"], ["unticked", "here"]]);
+    // Those read clearly first; the one the group has, closed at the end.
+    expect(sections()).toEqual([
+      ["ticked", 3],
+      ["others", 1],
+    ]);
     expect(await added(device)).toEqual([]);
 
     await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
@@ -328,6 +339,14 @@ describe("Scan on Add contact", () => {
     const ask = await found(() =>
       document.querySelector<HTMLElement>('[data-scan-part="check"] [data-scan-ask$="-email"]'),
     );
+    // The one read clearly stands first, though the page has it last.
+    expect(sections()).toEqual([
+      ["ticked", 1],
+      ["to-check", 1],
+    ]);
+    const sure = await found(() => document.querySelector("[data-scan-row]"));
+    expect(sure.textContent).toContain("Robin Placeholder");
+    expect(sure.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const line = ask.querySelector("[data-scan-strip]")?.textContent;
     expect(line).toContain("ines@cedar.example.com");
     expect(line).toContain("front.desk@cedar.example.com");

@@ -209,14 +209,14 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   await expect.poll(() => strip()[0]?.querySelector("[data-display-doubt]")).not.toBeNull();
   // The strip opens the check too.
   await page.elementLocator(document.querySelector<HTMLElement>("[data-display-strip]")!).click();
-  await expect.poll(() => cards().map((card) => card.dataset.scanCard)).toEqual(["ask", "read"]);
+  await expect.poll(() => cards().map((card) => card.dataset.scanCard)).toEqual(["read", "ask"]);
   await expect.element(button("Save")).toBeDisabled();
   await button("Blood pressure").click();
   await expect.poll(() => phone.reads[2]?.options.known).toBe("cuff");
   // Read as a cuff and still no number: its boxes are typed beside the photo.
   phone.reads[2]!.answer({ failed: true });
-  await expect.poll(() => cards()[0]?.querySelectorAll("[data-scan-other-box]").length).toBe(3);
-  await button("Remove this photo").first().click();
+  await expect.poll(() => cards()[1]?.querySelectorAll("[data-scan-other-box]").length).toBe(3);
+  await button("Remove this photo").last().click();
   await expect.poll(() => cards().length).toBe(1);
   await expect.element(button("Save")).toBeEnabled();
   await button("Undo").click();
