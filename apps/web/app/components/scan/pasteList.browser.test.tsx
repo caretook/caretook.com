@@ -230,6 +230,11 @@ describe("Paste a list, on the website", () => {
     await expect
       .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
       .toContain("This PDF is a picture");
+    // Named a PDF, and none by its bytes: the website takes nothing else, so no photo is offered.
+    await pick(new Blob(["made-up words"]));
+    await expect
+      .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
+      .toBe(scanText.text.paste.notPdf);
     await pick(
       madeUpPdf([
         [

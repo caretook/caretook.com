@@ -140,6 +140,7 @@ export default {
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",
       privacy: "No se envía ni se guarda nada hasta que guardes.",
       picturePdf: "Este PDF es una imagen. Mejor pega el texto.",
+      notPdf: "Ese archivo no es un PDF. Elige un PDF o pega el texto.",
       tooLong: "Es demasiado largo para leerlo de una vez. Pégalo por partes.",
       noReader: "No se pudo abrir el PDF ahora. Revisa tu conexión e inténtalo de nuevo, o pega el texto.",
       hint: "Revisa que hayas copiado todo.",

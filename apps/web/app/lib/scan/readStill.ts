@@ -51,6 +51,8 @@ export type StillRefusal =
   | { kind: "noWords" | "unreadable" }
   /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
   | { kind: "picturePdf" }
+  /** A photo, or a file that is no PDF whatever its name says, where only a PDF can be read (the website). */
+  | { kind: "notPdf" }
   /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
   | { kind: "noReader" }
   | { kind: "refused"; refusal: FileRefusal };
@@ -101,12 +103,15 @@ async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: nu
 export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | StillRefusal> =>
   prepareFile(picked)
     .then(async (prepared): Promise<Still | StillRefusal> => {
-      if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
+      if ("refusal" in prepared) {
+        if (!canCapture && prepared.refusal !== "tooLarge") return { kind: "notPdf" };
+        return { kind: "refused", refusal: prepared.refusal };
+      }
       const pdf = prepared.mime === "application/pdf";
       const file = new Blob([prepared.bytes], { type: prepared.mime });
       if (!canCapture) {
         // The website reads a PDF's own text, and no picture.
-        if (!pdf) return { kind: "refused", refusal: "notAllowedType" };
+        if (!pdf) return { kind: "notPdf" };
         const read = await readWebPdf(file);
         if ("text" in read) {
           const unread = read.pictures.length;

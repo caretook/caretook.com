@@ -156,6 +156,7 @@ export const scan = defineNamespace("scan", {
     privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
     privacy: "Nothing is sent or saved until you save.",
     picturePdf: "This PDF is a picture. Paste the text instead.",
+    notPdf: "That file isn't a PDF. Choose a PDF, or paste the text.",
     tooLong: "That's too long to read in one go. Paste it a part at a time.",
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
