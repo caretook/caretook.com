@@ -56,8 +56,8 @@
    A transform only, set only while a pull lasts, so the page's layout never
    changes and fixed parts keep the viewport the rest of the time. The strip
    the pull uncovers above the page is the primary colour; the indicator stays
-   where it is, in that strip. The installed app's own overscroll bounce is
-   off, so the page moves only with this. */
+   where it is, in that strip. The page's own overscroll bounce is off
+   where the pull listens (`data-pulls`), so the page moves only with this. */
 @property --pull-y {
   syntax: "<length>";
   inherits: true;
@@ -72,13 +72,7 @@
 :root[data-pull] body {
   background-image: linear-gradient(var(--color-primary) var(--pull-y), transparent var(--pull-y));
 }
-@media (display-mode: standalone) {
-  :root:has([data-app-header]) {
-    overscroll-behavior-y: none;
-  }
-}
-/* The iPhone and Android apps (entry.client.tsx): their web view says display-mode browser. */
-:root[data-native-app]:has([data-app-header]) {
+:root[data-pulls] {
   overscroll-behavior-y: none;
 }
 
