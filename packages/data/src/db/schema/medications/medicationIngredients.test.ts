@@ -86,6 +86,16 @@ describe("medicationStrength", () => {
     expect(strength(COMBO_NAME, of(...[...COMBO.lines].reverse()))[1]).toBe(`${COMBO_NAME} 5-325 mg`);
     const vitamins = of({ name: "vitamin D", strength: "20 mg" }, { name: "vitamin C", strength: "90 mg" });
     expect(strength("Vitamin C with vitamin D", vitamins)[0]).toBe("90-20 mg");
+    // One name inside another: each is placed by its whole name.
+    const mix = of(
+      { name: "insulin lispro protamine", strength: "75 units" },
+      { name: "insulin lispro", strength: "25 units" },
+    );
+    for (const typed of [mix, of(...[...mix.lines].reverse())])
+      expect(strength("Insulin lispro protamine-insulin lispro", typed)[0]).toBe("75-25 units");
+    // The name doesn't say the order: as typed.
+    const twice = of({ name: "zinc", strength: "9 mg" }, { name: "zinc", strength: "2 mg" });
+    expect(strength("Zinc", twice)[0]).toBe("9-2 mg");
   });
 
   it("lists the ingredients a name doesn't say, four then how many more, or all", () => {

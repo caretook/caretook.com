@@ -102,16 +102,22 @@ export const namesEveryIngredient = ({ name, ingredients }: Named) => {
 /**
  * The lines in the order the name says them, however they were typed: strengths
  * joined after "Hydrocodone-acetaminophen" are read by position ("5-325 mg").
- * As they are where the name doesn't place every one.
+ * Each is placed by its whole name, the longest first ("insulin lispro
+ * protamine" before "insulin lispro"); as they are where one has no place.
  */
 const inNameOrder = ({ name, ingredients }: Named): readonly IngredientLine[] => {
   const lines = ingredients?.lines ?? [];
-  if (!lines.every((line) => line.name) || !namesEveryIngredient({ name, ingredients })) return lines;
-  const words = foldedWords(name);
-  // By its last word in the name: "vitamin D" after "vitamin C".
-  const place = (line: IngredientLine) =>
-    Math.max(...foldedWords(line.name ?? "").map((word) => words.indexOf(word)));
-  return [...lines].sort((a, b) => place(a) - place(b));
+  const words: (string | null)[] = foldedWords(name);
+  const placed = lines
+    .map((line) => ({ line, own: foldedWords(line.name ?? "") }))
+    .sort((a, b) => b.own.length - a.own.length)
+    .map(({ line, own }) => {
+      const at = own.length ? words.findIndex((_, i) => own.every((word, k) => words[i + k] === word)) : -1;
+      if (at >= 0) words.fill(null, at, at + own.length);
+      return { line, at };
+    });
+  if (placed.some(({ at }) => at < 0)) return lines;
+  return placed.sort((a, b) => a.at - b.at).map(({ line }) => line);
 };
 
 /** One line in words: "hydrocodone 5 mg", or whichever half it has. */
