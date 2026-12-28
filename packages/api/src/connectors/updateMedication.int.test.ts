@@ -229,6 +229,7 @@ describe("update_medication", () => {
     const w = await world();
     const med = await w.medication(w.group.id);
     const ingredients = {
+      per: "2 tablets",
       lines: ["zinc", "iron", "iodine", "copper", "calcium"].map((name) => ({ name, strength: "1 mg" })),
     };
     ok(await medicationService.update(w.owner.ctx, med.id, { name: "Daily Multi", ingredients }));
@@ -244,8 +245,9 @@ describe("update_medication", () => {
     const list = await callTool(handler, token, "list_medications", {});
     const said = "zinc 1 mg, iron 1 mg, iodine 1 mg, copper 1 mg, calcium 1 mg";
     expect(list.structuredContent.medications).toMatchObject([
-      { title: `Daily Multi (${said})`, strength: said },
+      { title: `Daily Multi (${said})`, strength: said, amountsPer: "2 tablets" },
     ]);
+    expect(textOf(list)).toContain("Amounts per 2 tablets");
   });
 
   it("refuses an unknown Med time and a timed Med time beside a clock time at schedule.slots, changing nothing", async () => {

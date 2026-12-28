@@ -102,10 +102,11 @@ export const namesEveryIngredient = ({ name, ingredients }: Named) => {
 /**
  * The lines in the order the name says them, however they were typed: strengths
  * joined after "Hydrocodone-acetaminophen" are read by position ("5-325 mg").
- * As they are where one has no name to place it by.
+ * As they are where the name doesn't place every one.
  */
-const inNameOrder = (name: string, lines: readonly IngredientLine[]) => {
-  if (!lines.every((line) => line.name)) return lines;
+const inNameOrder = ({ name, ingredients }: Named): readonly IngredientLine[] => {
+  const lines = ingredients?.lines ?? [];
+  if (!lines.every((line) => line.name) || !namesEveryIngredient({ name, ingredients })) return lines;
   const words = foldedWords(name);
   // By its last word in the name: "vitamin D" after "vitamin C".
   const place = (line: IngredientLine) =>
@@ -155,11 +156,11 @@ const joinedStrengths = (strengths: readonly string[]) => {
 
 /**
  * The strengths on its lines as a label prints them together ("325 mg",
- * "5-325 mg"), whatever the lines are called: what a page's one strength can be
- * weighed against. Null with none.
+ * "5-325 mg", in the name's order), whatever the lines are called: what a
+ * page's one strength can be weighed against. Null with none.
  */
-export const strengthsTogether = (ingredients: Ingredients) => {
-  const strengths = (ingredients?.lines ?? []).flatMap(({ strength }) => (strength ? [strength] : []));
+export const strengthsTogether = (medication: Named) => {
+  const strengths = inNameOrder(medication).flatMap(({ strength }) => (strength ? [strength] : []));
   return strengths.length ? joinedStrengths(strengths) : null;
 };
 
@@ -182,10 +183,8 @@ export const strengthAfterName = (
   if (!hasNamedLines(ingredients)) return { text: strengths.join(", "), listed: false };
   if (namesEveryIngredient({ name, ingredients })) {
     if (!strengths.length) return null;
-    if (strengths.length === lines.length) {
-      const ordered = inNameOrder(name, lines).flatMap(({ strength }) => strength ?? []);
-      return { text: joinedStrengths(ordered), listed: false };
-    }
+    if (strengths.length === lines.length)
+      return { text: strengthsTogether({ name, ingredients })!, listed: false };
   }
   const shown = full ? lines : lines.slice(0, SHOWN_AFTER_NAME);
   const rest = lines.length - shown.length;

@@ -82,8 +82,8 @@ type Strong = { name: string; strength: string | null; ingredients?: MedicationI
  * A medication's strength as a page's can be weighed against it: its ingredients' own, together as a label prints
  * them ("325 mg", "5-325 mg"). None only where none of them has one: another strength is never taken for no strength.
  */
-export const ownStrength = ({ strength, ingredients }: Pick<Strong, "strength" | "ingredients">) =>
-  ingredients ? strengthsTogether(ingredients) : strength;
+export const ownStrength = ({ name, strength, ingredients }: Strong) =>
+  ingredients ? strengthsTogether({ name, ingredients }) : strength;
 
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
