@@ -90,7 +90,7 @@ export const namedLines = (ingredients: Ingredients) =>
 
 export const hasNamedLines = (ingredients: Ingredients) => namedLines(ingredients).length > 0;
 
-const foldedWords = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+const foldedWords = (text: string): string[] => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Whether the medication's name already names every ingredient ("Hydrocodone-acetaminophen"). False with no named line. */
 export const namesEveryIngredient = ({ name, ingredients }: Named) => {
