@@ -789,7 +789,7 @@ describe("Scan label", () => {
       await userEvent.click(inCheck("Add medication"));
       await waitUntil(() => !at("[data-scan-more]"), "the check closed");
       const [row] = await device.query<{ name: string }>(
-        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.strength = '20 mg' AND m.deleted_at IS NULL",
+        "SELECT p.name FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE json_extract(m.ingredients, '$.lines[0].strength') = '20 mg' AND m.deleted_at IS NULL",
         [],
       );
       expect(row?.name).toBe("Dr. Noa Placeholder");
