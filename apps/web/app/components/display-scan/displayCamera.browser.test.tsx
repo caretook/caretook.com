@@ -1,3 +1,4 @@
+import { scan as scanText } from "@caretook/data/i18n";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -58,7 +59,8 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   capture.refuses = "failed";
   const onPhoto = vi.fn<(picture: Blob) => void>();
   await render(<DisplayCamera onPhoto={onPhoto} onDone={() => {}} onCancel={() => {}} />);
-  await expect.element(page.getByRole("alert")).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
   await button("Take a photo").click();
@@ -73,6 +75,12 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   expect(await sizeOf(whole)).toEqual(STILL);
   // Kept, though the live camera is still down: Done, or on to the next.
   await expect.element(button("Done, scan another")).toBeEnabled();
+  // The words never name a button the row doesn't have: it is back with the next one.
+  await expect.element(alert).toHaveTextContent(scanText.text.display.stoppedKept);
+  expect(alert.element().textContent).not.toContain(scanText.text.display.stopped);
+  await button("Done, scan another").click();
+  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
 });
 
 test("a live camera that gives no photo says so, and the next tap opens the phone's own camera", async () => {
