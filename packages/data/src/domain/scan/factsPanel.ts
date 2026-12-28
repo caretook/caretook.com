@@ -46,10 +46,28 @@ const SUPPLEMENTS = new Map([
 
 /** A percent is of the daily value, never how much. */
 const UNITS = [...STRENGTH_UNITS.split("|").filter((unit) => unit !== "%"), "cfu"].join("|");
-/** Never a part of a number: ".5 mg" is no 5 mg. A point starts one only after a word and a space, or first: dots before an amount lead the eye to it. */
-const STARTS = String.raw`(?:^|[\p{L}\p{N})]\s+)`;
-const NUMBER = String.raw`(?<!\p{N}|\p{N}[.,]|${STARTS}[.,])\d+(?:[.,]\d+)*|(?<=${STARTS})\.\d+`;
-const AMOUNT = new RegExp(String.raw`(${NUMBER})\s*(${UNITS})(?![\p{L}\p{N}])`, "iu");
+const AMOUNT = new RegExp(String.raw`(\d+(?:[.,]\d+)*)\s*(${UNITS})(?![\p{L}\p{N}])`, "iu");
+
+/**
+ * The first amount a row says, and where it stands: its `text` is null where what is before its digits doesn't tell
+ * whether they are the whole number. Dots in a row lead the eye to it; one alone after a space or a bracket is its
+ * decimal point; one right after a word may be either; a comma means digits were cut off.
+ */
+function amountIn(row: string): { at: number; end: number; text: string | null } | null {
+  const found = AMOUNT.exec(row);
+  if (!found) return null;
+  const [all, digits, unit] = found as unknown as [string, string, string];
+  const place = { at: found.index, end: found.index + all.length };
+  const said = (number: string) => ({
+    ...place,
+    text: `${number} ${UNIT_TEXT[unit.toLowerCase()] ?? unit.toLowerCase()}`,
+  });
+  const before = row.slice(0, found.index);
+  if (!/[.,…]$/.test(before)) return said(digits);
+  if (/(?:\.\s*\.|…)$|…\s*\.$/.test(before)) return said(digits);
+  const alone = before.endsWith(".") && !/[\p{L})\]]\.$|\p{N}\s*\.$/u.test(before);
+  return alone ? said(`0.${digits}`) : { ...place, text: null };
+}
 
 /** A liquid's amount is in so much of it, said after the amount ("160 mg/5 mL") or once over them all ("in each 5 mL"). */
 const VOLUME = String.raw`(\d+(?:\.\d+)?)?\s*ml(?![\p{L}\p{N}])`;
@@ -122,10 +140,10 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
 
   const parts = new Map<string, TurnPart>();
   for (const row of rows) {
-    const amount = AMOUNT.exec(row.text);
+    const amount = amountIn(row.text);
     if (!amount) continue;
-    const name = ingredientIn(row.text.slice(0, amount.index), names, !drug);
-    const own = /\p{L}{3}/u.test(row.text.slice(0, amount.index));
+    const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
+    const own = /\p{L}{3}/u.test(row.text.slice(0, amount.at));
     const above = (one: Placed) => middle(row) - middle(one);
     const level = (one: Placed) => Math.abs(above(one)) < 0.6 * row.box.height;
     const near = own
@@ -144,10 +162,11 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     // An amount of something no list knows: the panel holds more than is named.
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
     if (found && !parts.has(found)) {
-      const volume = perVolume(PER_VOLUME.exec(row.text.slice(amount.index + amount[0].length)) ?? each);
+      const volume = perVolume(PER_VOLUME.exec(row.text.slice(amount.end)) ?? each);
       parts.set(found, {
         name: found,
-        amount: `${amount[1]!.replace(/^\./, "0.")} ${UNIT_TEXT[amount[2]!.toLowerCase()] ?? amount[2]!.toLowerCase()}${volume}`,
+        // One that can't be told still says the ingredient is there.
+        amount: amount.text === null ? "" : amount.text + volume,
         kind,
       });
     }
@@ -238,6 +257,12 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   };
 }
 
+/** "2 capsules", "1 Tablespoon (15 mL)", "15 mL", "1 g". */
+const SERVING = new RegExp(
+  String.raw`^(?:\d[\d./]*|one|two|three|four)(?:\b.*\p{L}{3}|\s*(?:${UNITS}|oz|tsp)(?![\p{L}\p{N}]))`,
+  "iu",
+);
+
 /** How much a supplement's amounts are for, as printed: "2 capsules" of "Serving Size: 2 capsules". */
 export function servingIn(lines: readonly ScanLine[]): string | null {
   for (const line of lines) {
@@ -255,7 +280,7 @@ export function servingIn(lines: readonly ScanLine[]): string | null {
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, "")
       .replace(/\s+/g, " ");
     // A count of something: a row cut before it says neither.
-    if (/^(?:\d|one|two|three|four)\S*\s.*\p{L}{3}/iu.test(said) && said.length <= PER_MAX) return said;
+    if (SERVING.test(said) && said.length <= PER_MAX) return said;
   }
   return null;
 }

@@ -45,16 +45,32 @@ describe("a facts panel", () => {
     expect(liquid("(in each tablet)", "Examplol 160 mg")).toEqual(["Examplol: 160 mg"]);
   });
 
-  it("reads an amount whole or not at all, never a part of its number", () => {
-    const amount = (row: string) => said(at("Active ingredient", 10, 10), at(row, 10, 13));
-    expect(amount("Examplol .5 mg")).toEqual(["Examplol: 0.5 mg"]);
-    expect(amount("Examplol 0.5 mg")).toEqual(["Examplol: 0.5 mg"]);
-    expect(amount("Examplol 1,500 mg")).toEqual(["Examplol: 1,500 mg"]);
-    expect(amount("Examplol ,500 mg")).toEqual([]);
-    expect(amount("Examplol....65 mg")).toEqual(["Examplol: 65 mg"]);
-    expect(amount("Examplol.65 mg")).toEqual(["Examplol: 65 mg"]);
-    expect(amount("Examplol . . . .65 mg")).toEqual(["Examplol: 65 mg"]);
-    expect(amount("Examplol….65 mg")).toEqual(["Examplol: 65 mg"]);
+  it.each([
+    ["Examplol 0.5 mg", "0.5 mg"],
+    ["Examplol 2.5 mg", "2.5 mg"],
+    ["Examplol 1,000 mg", "1,000 mg"],
+    ["Examplol: 65 mg", "65 mg"],
+    ["Examplol (65 mg)", "65 mg"],
+    // A point before the digits, alone.
+    ["Examplol .5 mg", "0.5 mg"],
+    ["Examplol: .5 mg", "0.5 mg"],
+    ["Examplol (.5 mg)", "0.5 mg"],
+    ["Examplol (USP) .5 mg", "0.5 mg"],
+    // Dots that lead to the amount.
+    ["Examplol....65 mg", "65 mg"],
+    ["Examplol .... 65 mg", "65 mg"],
+    ["Examplol . . . .65 mg", "65 mg"],
+    ["Examplol\u2026.65 mg", "65 mg"],
+    ["Examplol\u202665 mg", "65 mg"],
+    // Not to be told: the ingredient, and no amount, nor a later one in its place.
+    ["Examplol.5 mg", ""],
+    ["Examplol (USP).5 mg", ""],
+    ["Examplol 2 .5 mg", ""],
+    ["Examplol ,500 mg", ""],
+    ["Examplol ,500 mg (20 mg)", ""],
+  ])("reads the amount of %j whole or not at all: %j", (row, amount) => {
+    const parts = panelParts([at("Active ingredient", 10, 10), at(row, 10, 13)], NAMES);
+    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
   });
 
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
@@ -140,6 +156,9 @@ describe("what a medicine keeps of a panel", () => {
     expect(servingIn([at("Serving Size", 10, 10), at("2 capsules", 50, 10), at("9 mg", 50, 14)])).toBe(
       "2 capsules",
     );
+    for (const said of ["15 mL", "1 g", "1/2 tsp", "2 Gummies"])
+      expect(servingIn([at(`Serving Size ${said}`, 10, 10)])).toBe(said);
+    expect(servingIn([at("Serving Size 2 c", 10, 10)])).toBeNull();
     expect(servingIn([at("Serving Size", 10, 10), at("Servings per container 30", 10, 12)])).toBeNull();
   });
 });
