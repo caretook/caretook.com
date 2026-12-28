@@ -210,6 +210,16 @@ describe("a lone H beside a value", () => {
     ]);
   });
 
+  it("beside a unit still open leaves its row for a look, whatever flag the row prints", () => {
+    const flagged = "Test | Result | Flag | Units | Reference Range";
+    for (const lines of [
+      [flagged, "Protein | 1000 mg/24 | High | H | 800-2000"],
+      [flagged, "Protein | 2100 | High | H | 800-2000 mg/24"],
+      [UNITS, "Protein | 2100 H mg/24 | H | 800-2000"],
+    ])
+      expect(read(...lines)[0], lines[1]).toMatch(/\| high \| unsure/);
+  });
+
   it("in a box never loses its line for a unit that alone says a medicine's: the line is kept, for a look", () => {
     const line = read("Glucose 140 [H] mmol / L 70-99", "Sodium 140 mmol/L 135-145")[0];
     expect(line).toMatch(/^Glucose \| 140 \| .* \| 70-99 \| high \| unsure/);

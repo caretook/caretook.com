@@ -1383,7 +1383,8 @@ function tableRow(
     const printedFlag = flagged && mine ? labFlagOf(flagged, spanish) : result.flag;
     const flag = flagged && mine ? printedFlag : (printedFlag ?? lone ?? (out ? "abnormal" : "none"));
     // One that says another flag than the row's, or that could be any date's, is for a look.
-    const clash = !one.past && beside.some((said) => said !== flag);
+    // So is one that may end the row's unit, whatever the row's own flag says.
+    const clash = !one.past && beside.some((said) => open || said !== flag);
     // A site's code printed after the unit is where the test was run, no part of the unit.
     const sited = partSite(said("unit"));
     if (sited.site) apart.push(said("unit"));
