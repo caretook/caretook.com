@@ -220,7 +220,9 @@ export function DisplayCamera({
                       ? "display.denied"
                       : state.failed === "cameraRestricted"
                         ? "display.restricted"
-                        : "display.stopped",
+                        : row.ways.includes("photo")
+                          ? "display.stopped"
+                          : "display.stoppedKept",
                   )}
                 </Message>
                 {state.failed === "cameraDenied" && (

@@ -1398,6 +1398,12 @@ export function ScanReview<Key extends string>({
     const looked = doneRow(boxed, held.id, rulesOf(held.id));
     const after = seeing(apart && held.focus === rules.apart ? agree(looked, [held.id]) : looked, [held.id]);
     setRows(after);
+    // "Add as a new one" was said beside an entry this edit took away: its tick falls, and the row says so.
+    const weighed = settle(after);
+    const fell = latest.current.find(
+      (row) => row.as === "new" && row.ticked && !weighed.find((each) => each.id === row.id)?.ticked,
+    );
+    if (fell) setRefused({ message: t("review.updateChanged"), row: fell.id });
     const at = order.doubted.indexOf(held.id);
     const next =
       at < 0
@@ -1717,6 +1723,8 @@ export function ScanReview<Key extends string>({
         onOpen={(key) => openRow(row.id, key)}
         onTick={() => {
           flushSync(close);
+          // The tap is the look its line asked for.
+          setRefused((was) => (was?.row === row.id ? null : was));
           // Under a question nobody answered yet the row has no day: the tick says to answer first.
           if (waits(row)) return setNudged(row.id);
           // One left out with something still in doubt is asked about again: no tick takes a doubt unsaid.
