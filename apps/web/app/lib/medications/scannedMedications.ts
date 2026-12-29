@@ -95,23 +95,28 @@ export const isOtherStrength = (
 
 /**
  * Whether a scan is as strong as a medication of the same name: no ingredient both name is at another amount
- * ("Zinc 11 mg" for its "Zinc 8 mg"), nor is the strength another. One that either side lacks, or gives no amount,
- * tells nothing: a panel is often read in part, so a strength that is only its lines' together isn't weighed again.
+ * ("Zinc 11 mg" for its "Zinc 8 mg"), nor is the strength another. An ingredient that either side lacks, or gives
+ * no amount, tells nothing: a panel is often read in part. So a strength made of the scan's lines alone is weighed
+ * only where they may be the whole panel under other names: none is one of the medication's, and no fewer were read.
  */
 export const isSameStrength = (
   { name = "", strength, ingredients }: Partial<Strong>,
   one: Pick<Strong, "name" | "strength" | "ingredients">,
 ) => {
-  const shared = namedLines(ingredients).flatMap((line) => {
-    const kept = namedLines(one.ingredients).filter((its) => its.strength && isSameName(its.name, line.name));
-    if (!line.strength || !kept.length) return [];
-    return [kept.some((its) => strengthKey(its.strength) === strengthKey(line.strength))];
+  const [read, kept] = [namedLines(ingredients), namedLines(one.ingredients)];
+  const shared = read.flatMap((line) => {
+    const its = kept.filter((other) => isSameName(other.name, line.name));
+    return its.length ? [{ line, its }] : [];
   });
-  if (shared.includes(false)) return false;
-  const together = ingredients && strengthsTogether({ name, ingredients });
-  return (
-    (shared.length > 0 && strengthKey(strength) === strengthKey(together)) || !isOtherStrength(strength, one)
+  const differs = shared.some(
+    ({ line, its }) =>
+      line.strength &&
+      its.every((other) => other.strength && strengthKey(other.strength) !== strengthKey(line.strength)),
   );
+  if (differs) return false;
+  const inPart = shared.length > 0 || (read.length > 0 && read.length < kept.length);
+  const together = ingredients && strengthsTogether({ name, ingredients });
+  return (inPart && strengthKey(strength) === strengthKey(together)) || !isOtherStrength(strength, one);
 };
 
 /**

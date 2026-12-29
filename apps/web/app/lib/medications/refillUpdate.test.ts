@@ -205,10 +205,11 @@ it("a multivitamin with other amounts is no refill of the one kept; one read in 
       .ingredients,
   };
   // As the check hands it over: one row read alone gives the box its strength.
-  const isRefill = (...lines: Parameters<typeof box>) => {
+  const refillOf = (one: RefillCurrent, ...lines: Parameters<typeof box>) => {
     const { values, unsure } = labelRow(box(...lines), CONTACTS).reading;
-    return refillUpdate(checkedMedication(box(...lines), { values, unsure }), [kept], CONTACTS) !== null;
+    return refillUpdate(checkedMedication(box(...lines), { values, unsure }), [one], CONTACTS) !== null;
   };
+  const isRefill = (...lines: Parameters<typeof box>) => refillOf(kept, ...lines);
   expect(isRefill({ name: "vitamin D", strength: "25mcg" }, { name: "zinc", strength: "11 MG" })).toBe(true);
   expect(isRefill({ name: "Zinc", strength: "8 mg" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(false);
   // One row missed, one with no amount, and one the kept medicine doesn't name.
@@ -216,4 +217,15 @@ it("a multivitamin with other amounts is no refill of the one kept; one read in 
   expect(isRefill({ name: "Zinc", strength: "8 mg" })).toBe(false);
   expect(isRefill({ name: "Zinc" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(true);
   expect(isRefill({ name: "Zinc", strength: "11 mg" }, { name: "Biotin", strength: "30 mcg" })).toBe(true);
+  expect(isRefill({ name: "Biotin", strength: "30 mcg" })).toBe(true);
+  // The kept one gives the row read no amount.
+  const bare = {
+    ...kept,
+    ingredients: box({ name: "Zinc" }, { name: "Vitamin D", strength: "25 mcg" }).ingredients,
+  };
+  expect(refillOf(bare, { name: "Zinc", strength: "11 mg" })).toBe(true);
+  // Its one ingredient under another name: the strengths are all there is to tell by.
+  const salt = { ...kept, ingredients: box({ name: "Zinc gluconate", strength: "11 mg" }).ingredients };
+  expect(refillOf(salt, { name: "Zinc", strength: "8 mg" })).toBe(false);
+  expect(refillOf(salt, { name: "Zinc", strength: "11 mg" })).toBe(true);
 });
