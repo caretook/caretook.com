@@ -62,6 +62,7 @@ export type ScanText = {
 export const scanTokens = (text: string): string[] =>
   text.toLowerCase().match(/\p{L}+|(?:(?<![\p{L}\p{N}])\.)?\p{N}+(?:[.,/-]\p{N}+)*/gu) ?? [];
 
+/** Whether a word holds a digit: "10", "1/2". */
 export const isNumber = (token: string) => /\p{N}/u.test(token);
 const UNIT = new RegExp(`^(?:${STRENGTH_UNITS}|l)$`);
 export const isUnit = (token: string) => UNIT.test(token);
