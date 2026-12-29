@@ -14,6 +14,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { editMedicationGuard, medicationSheetPart, sheetTab } from "~/lib/medications/medicationSheets";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
+import { withStoredNames } from "~/lib/medications/ingredientDraft";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
@@ -100,10 +101,10 @@ export async function clientAction({
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
   // The stored schedule: an interval's own amount has no field and is kept.
   const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
-  const { input, added, slotRows, conditionIds } = medicationFromForm(
-    form,
-    row ? toMedication(row)?.schedule : undefined,
-  );
+  const stored = row && toMedication(row);
+  const { input, added, slotRows, conditionIds } = medicationFromForm(form, stored?.schedule);
+  // The form shows an ingredient's name with its capital: one left alone is saved as it was.
+  if (input.ingredients) input.ingredients = withStoredNames(input.ingredients, stored?.ingredients);
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
   // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
@@ -111,15 +112,14 @@ export async function clientAction({
   const result = await updateMedication(db, params.medicationId, input, added);
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
-  const before = row && toMedication(row);
   const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
   const saved = savedRow && toMedication(savedRow);
-  if (linked.ok && before && saved)
+  if (linked.ok && stored && saved)
     recordEdit<MedicationEditFields>({
       groupId: group.id,
       name: saved.name,
       key: `medication:${params.medicationId}`,
-      before: { ...before, conditionIds: priorConditionIds },
+      before: { ...stored, conditionIds: priorConditionIds },
       // The form's fields as stored (the schedule as checked, a provider added with it by its id),
       // and the conditions it's for, which Undo puts back with them.
       after: {

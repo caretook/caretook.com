@@ -9,6 +9,7 @@ import {
   putBack,
   removeLine,
   spreadStrength,
+  withStoredNames,
 } from "./ingredientDraft";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -86,6 +87,25 @@ describe("filledFrom", () => {
       [boxed("10 mg"), "Lisinopril"],
     ] as const)
       expect(filledFrom(draft, name)).toBe(draft);
+  });
+});
+
+describe("withStoredNames", () => {
+  it("leaves a name nobody changed as it was stored, and takes one that was", () => {
+    const stored = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] };
+    const { lines, per } = draftOf(stored);
+    const posted = {
+      per,
+      lines: lines.map(({ name, strength }) => ({ name, ...(strength && { strength }) })),
+    };
+    expect(posted.lines.map(({ name }) => name)).toEqual(["Zinc", "Iron"]);
+    expect(withStoredNames(posted, stored)).toEqual(stored);
+    const changed = { per, lines: [{ name: "Zinc", strength: "15 mg" }, { name: "Copper" }] };
+    expect(withStoredNames(changed, stored).lines).toEqual([
+      { name: "zinc", strength: "15 mg" },
+      { name: "Copper" },
+    ]);
+    expect(withStoredNames(changed, null)).toEqual(changed);
   });
 });
 

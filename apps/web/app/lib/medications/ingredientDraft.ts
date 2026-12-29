@@ -38,6 +38,26 @@ export const draftOf = (
     ? { strength: "", lines: ingredients.lines.map(shownLine), per: ingredients.per ?? "" }
     : { strength: strength ?? "", lines: [], per: "" };
 
+/**
+ * The posted lines with each name left as it was stored where only its shown case differs (`shownLine`): a save that
+ * doesn't touch an ingredient never rewrites it.
+ */
+export const withStoredNames = (
+  posted: MedicationIngredients,
+  stored: MedicationIngredients | null | undefined,
+): MedicationIngredients => {
+  const names = new Map(
+    stored?.lines.flatMap(({ name }) => (name ? [[shownIngredientName(name), name] as const] : [])),
+  );
+  return {
+    ...posted,
+    lines: posted.lines.map((line) => ({
+      ...line,
+      ...(line.name && { name: names.get(line.name) ?? line.name }),
+    })),
+  };
+};
+
 /** A line more, last; the first takes the Strength box's text with it. */
 export const addLine = (draft: IngredientDraft): IngredientDraft => ({
   ...draft,
