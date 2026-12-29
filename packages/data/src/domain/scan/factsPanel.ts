@@ -235,14 +235,21 @@ export type CountedPart = {
   amounts: Readonly<Record<string, number>>;
 };
 
+/** Whether a name says all of another and more after it: its salt. */
+const longer = (name: string, than: string) => name.toLowerCase().startsWith(`${than.toLowerCase()} `);
+
 /** The ingredients enough looks named, in the order of the alphabet, each with the amount enough of them agree on. */
 function namedParts(counted: Readonly<Record<string, CountedPart>>) {
   const seen = Object.entries(counted).filter(([name, one]) => name && one.looks >= NAMED_IN);
   const drug = seen.filter(([, one]) => one.kind === "drug");
-  const all = drug.length ? drug : seen;
+  const named = drug.length ? drug : seen;
+  // Read shorter in far fewer looks, a name lost its salt there: it is the longer one.
+  const all = named.filter(
+    ([name, one]) => !named.some(([other, { looks }]) => longer(other, name) && looks >= 2 * one.looks),
+  );
   // "Magnesium oxide" under "Magnesium" says what it is made from.
   const parts = all
-    .filter(([name]) => !all.some(([other]) => name.toLowerCase().startsWith(`${other.toLowerCase()} `)))
+    .filter(([name]) => !all.some(([other]) => longer(name, other)))
     .sort(([a], [b]) => a.localeCompare(b, "en"))
     .map(([name, one]) => {
       // Looks that missed what the amount is in still saw the amount.
@@ -267,6 +274,15 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
     });
   return { parts, drug: drug.length > 0 };
 }
+
+/** Whether one look only named an ingredient so far, no other form of one read already: its panel may say more. */
+export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
+  const names = Object.keys(counted).filter(Boolean);
+  return names.some(
+    (name) =>
+      counted[name]!.looks < NAMED_IN && !names.some((other) => longer(name, other) || longer(other, name)),
+  );
+};
 
 /** As a combination is written: only its first ingredient starts with a capital. */
 const small = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);

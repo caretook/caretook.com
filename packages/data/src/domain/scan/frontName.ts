@@ -21,6 +21,8 @@ const SEEN_SHARE = 0.4;
 /** Two readings of one line are at most this share of their letters apart. */
 const SLIPS = 0.28;
 const LINES_MOST = 3;
+/** Under a line larger than the panel's heading, the rest of the name is at least this much of the heading. */
+const REST_OF_HEADING = 0.91;
 /** A line with a word no list has is asked about when fewer views than this showed it, and a name of more words is. */
 const FEW = 5;
 const NAME_WORDS = 5;
@@ -117,15 +119,15 @@ export function bigLines(
       const name = listed(line.text);
       if (beside) return name && line.height > heading ? [{ ...line, text: name }] : [];
       if (name) return [{ ...line, text: name }];
-      const meant = Object.fromEntries(
-        wordsOf(line.text).flatMap((word) => {
-          const one = word.length >= MENDED_FROM && !listed(word) ? near(word) : null;
-          return one ? [[word, one]] : [];
-        }),
-      );
-      const strange = wordsOf(line.text).some(
-        (word) => /\p{L}{3}/u.test(word) && !listed(word) && !meant[word],
-      );
+      const meant: Record<string, string> = {};
+      let strange = false;
+      for (const word of wordsOf(line.text)) {
+        if (listed(word)) continue;
+        const name = word.length >= MENDED_FROM ? near(word) : null;
+        // A word of a longer name ("Theanine") is read right.
+        if (name && !wordsOf(name).includes(word)) meant[word] = name;
+        else if (!name && /\p{L}{3}/u.test(word)) strange = true;
+      }
       return [{ ...line, ...(Object.keys(meant).length && { meant }), ...(strange && { strange }) }];
     }),
   };
@@ -226,7 +228,10 @@ export function frontName(seen: FrontSeen, ingredients: readonly string[]): Fron
   const cut = ({ key }: Seen) =>
     own.some((one) => one.includes(squeezed(key))) &&
     !ingredients.some((one) => ` ${fold(one)} `.includes(` ${key} `));
-  const front = chosen(seen.front.filter((one) => median(one.heights) > heading && !cut(one)));
+  const lines = seen.front.filter((one) => one.looks >= SEEN_IN && !cut(one));
+  const front = lines.some((one) => median(one.heights) > heading)
+    ? chosen(lines.filter((one) => median(one.heights) >= REST_OF_HEADING * heading))
+    : { lines: [], doubt: false };
   if (front.lines.length) return front;
   return chosen(seen.beside.filter(({ key }) => !own.includes(squeezed(key))));
 }

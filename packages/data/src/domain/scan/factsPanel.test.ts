@@ -156,6 +156,18 @@ describe("what a medicine keeps of a panel", () => {
     });
   });
 
+  it("keeps an ingredient's whole name though a few looks lost its salt, and the short one where both are read", () => {
+    const [many, few] = [
+      { kind: "drug" as const, looks: 9, amounts: { "10 mg": 9 } },
+      { kind: "drug" as const, looks: 3, amounts: { "70 mg": 3 } },
+    ];
+    expect(joinedParts({ Examplol: few, "Examplol HBr": many })).toMatchObject({
+      name: "Examplol HBr",
+      strength: "10 mg",
+    });
+    expect(joinedParts({ Examplol: many, "Examplol HBr": many })?.name).toBe("Examplol");
+  });
+
   it("reads the serving as printed, on its row or beside it", () => {
     expect(servingIn([at("Serving Size: 1 Tablespoon (15 mL)", 10, 10)])).toBe("1 Tablespoon (15 mL)");
     expect(servingIn([at("Serving size 2 gummies Servings per container 30", 10, 10)])).toBe("2 gummies");

@@ -1,7 +1,7 @@
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
-import { type CountedPart, joinedParts, panelIngredients, supplementMeant } from "./factsPanel";
+import { type CountedPart, hasNew, joinedParts, panelIngredients, supplementMeant } from "./factsPanel";
 import { type BigLines, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
@@ -116,6 +116,8 @@ export const TURN_LIMIT_MS = 6000;
  * more to read, and is turned from its panel to the name on its front.
  */
 export const BOX_LIMIT_MS = 9000;
+/** How long a panel stands still where one look only named an ingredient of it: the rest may come once more. */
+export const PANEL_HOLD_MS = 3000;
 /** The most other values offered beside the leading one. */
 const RUNNERS = 3;
 
@@ -409,7 +411,7 @@ export function turnStep<Key extends string>(
     state.same &&
     // A panel just come into view says it better in a look more.
     (joined || !Object.keys(state.parts).length) &&
-    at - state.same.at >= TURN_HOLD_MS &&
+    at - state.same.at >= (box && hasNew(state.parts) ? PANEL_HOLD_MS : TURN_HOLD_MS) &&
     state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
     vital.every((key) => isSure(spec, sums, key)) &&
     (!box || boxName(state).lines.length > 0);

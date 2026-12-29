@@ -113,6 +113,8 @@ describe("a box's name", () => {
       return box.read().reading.values.name;
     };
     expect(named(["Something behind", 5])).toBe("Examplol");
+    expect(named(["Something behind", 5], ["Daily Glow", 7])).toBe("Daily Glow");
+    expect(named(["Daily Glow", 7], ["for sleep", 5.6])).toBe("Daily Glow for sleep");
     expect(named(["ask a made-up person before you take this", 10])).toBe("Examplol");
     expect(named(["50 MCG", 10], ["ion Facts", 9])).toBe("Examplol");
     // The panel says all of a name cut on the front.
@@ -131,6 +133,7 @@ describe("a box's name", () => {
     expect(named("Zimc Calm", "Zimc Calm", "Zinc Calm")).toBe("Zinc Calm");
     expect(named("Aspiran Glow", "Aspiran Glow", "Aspiran Glow")).toBe("Aspiran Glow");
     expect(named("BRANDEXAPE", "BRANDEXAPE", "BRANDEXAPE")).toBe("Brandexa PE");
+    expect(named("Calm L-Theanine", "Calm L-Theanine", "Calm L-Theanine")).toBe("Calm L-Theanine");
   });
 
   it("is, with no look at the front, a listed name beside the panel, never an ingredient's nor other words", () => {
@@ -160,6 +163,20 @@ describe("a box's name", () => {
       expect(panelOnly.see(BOX_LIMIT_MS / 200, PANEL, parts).phase).toBe("turning");
       expect(panelOnly.see(1, PANEL, parts)).toMatchObject({ phase: "decided", why: "limit" });
     }
+  });
+
+  it("waits longer on an ingredient that one look only has named, but for a form of one read", () => {
+    const box = scan();
+    box.see(4, FRONT);
+    box.see(1, PANEL, [ZINC, IRON]);
+    expect(box.see(9, PANEL, [ZINC]).phase).toBe("turning");
+    box.see(1, PANEL, [IRON]);
+    expect(box.see(8, PANEL, [ZINC])).toMatchObject({ phase: "decided", why: "held" });
+    expect(box.read().ingredients?.lines).toHaveLength(2);
+    const salt = scan();
+    salt.see(4, FRONT);
+    salt.see(1, PANEL, [part("Examplol", "10 mg", "drug")]);
+    expect(salt.see(8, PANEL, [part("Examplol HBr", "10 mg", "drug")])).toMatchObject({ why: "held" });
   });
 
   it("doesn't end the scan while the panel still gives new rows or amounts", () => {
