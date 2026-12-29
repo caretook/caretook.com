@@ -303,6 +303,8 @@ export function useScan<Kind extends string>({
     // A lock or a call may end it as a camera that failed, a moment before the app is left.
     onBack: () => setStopped((was) => (was === "left" ? was : null)),
   });
+  const tellMade = useEffectEvent(() => onSaw?.({ saw: "made" }));
+  useEffect(() => tellMade(), []);
   const tellCamera = useEffectEvent(() => onSaw?.({ saw: "camera", state, ...(reader && { reader }) }));
   useEffect(() => tellCamera(), [state, reader]);
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);

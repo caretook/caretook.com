@@ -16,7 +16,7 @@ import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LABEL_CHECK_ID } from "../build/native.mjs";
 import { RECORDING_KIND } from "./checkRecordings.mjs";
-import { main } from "./pullRecordings.mjs";
+import { main, pull as fetchAll } from "./pullRecordings.mjs";
 import { RECORDINGS_ENV } from "./recordingsDir.mjs";
 import { phoneRecording, printedRecording } from "./testRecordings.mjs";
 
@@ -218,19 +218,15 @@ describe("a printed label's recording that says how the scan went", () => {
       mode: "free",
       events: [{ at: 5, what: "tap", on: "Cancel" }],
     };
-    const device = phone({ [ONE]: JSON.stringify(whole) });
-    await pull(device);
-    expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n1 recording of printed/);
+    const { run } = phone({ [ONE]: JSON.stringify(whole) });
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 1, printed: 1, already: 0 });
     // The same scan's committed form is there already: the whole one is new all the same.
     rmSync(join(dir, ONE));
-    said = [];
-    await pull(device);
-    expect(said.join("\n")).toMatch(/Fetched 1 recording [^;]*$/m);
-    await pull(device);
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 1, printed: 0, already: 0 });
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 0, printed: 0, already: 1 });
     expect(readdirSync(committed)).toEqual(["Hyphen-1.json"]);
     expect(JSON.parse(readFileSync(join(committed, "Hyphen-1.json"), "utf8"))).not.toHaveProperty("events");
     expect(JSON.parse(readFileSync(join(dir, ONE), "utf8"))).toEqual(whole);
-    expect(said.join("\n")).toMatch(/1 more were here already/);
   });
 });
 

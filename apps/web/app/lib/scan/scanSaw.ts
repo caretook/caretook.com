@@ -9,6 +9,8 @@ import type { ScanKind } from "./useScan";
  * `at`: the scan's own clock, which stands while a scan that stopped rests. What has none is told as it is.
  */
 export type ScanSaw =
+  /** The scan is made, with the readers there are now: a moment after its screen was asked for. */
+  | { saw: "made" }
   /** What came into view, as it was given to the reading. */
   | { saw: "view"; at: number; text: ScanText }
   /** It was read. `known`: it was known for a label by then, which a turn's clock waits for. */

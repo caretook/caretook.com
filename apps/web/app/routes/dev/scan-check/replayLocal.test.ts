@@ -79,10 +79,10 @@ describe("the recordings on this Mac", () => {
         language ? scanLanguagesFor(language) : undefined,
       ),
     }));
-    if (!had.length) throw new Error("a recording with a mode and no names");
     return (at: number) => (had.filter(({ from }) => from <= at).at(-1) ?? had[0]!).target;
   };
   const stills: string[] = [];
+  const unnamed: string[] = [];
   const skipped: string[] = [];
   const bands: { name: string; band: BandResult }[] = [];
   const fronts: { name: string; band: BandResult }[] = [];
@@ -95,6 +95,7 @@ describe("the recordings on this Mac", () => {
       if (recording.still) return void stills.push(name);
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return void skipped.push(name);
+      if (recording.mode && !recording.names) return void unnamed.push(name);
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const kind = recording.mode ?? "old";
       const { fields, reading, shownFirst } = replay(recording, targetOf(recording), label);
@@ -145,6 +146,10 @@ describe("the recordings on this Mac", () => {
     // Said, so that a recording missing from the table is never a silent one.
     if (skipped.length)
       process.stdout.write(`skipped, saved before the reader had said anything: ${skipped.join(", ")}\n\n`);
+    if (unnamed.length)
+      process.stdout.write(
+        `not replayed, saved before a recording said which names it was read with: ${unnamed.join(", ")}\n\n`,
+      );
     if (stills.length)
       process.stdout.write(
         `not replayed, read from a photo, a file or pasted words: ${stills.join(", ")}\n\n`,

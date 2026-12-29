@@ -89,6 +89,8 @@ test("records a scan as the app has it, on through its check, with what was chan
   expect(first?.reading?.values.name).toBe("Lisinopril");
   expect(first?.frames[0]?.at).toBe(0);
   expect(first).not.toHaveProperty("code");
+  // What the scanner was made with: the long lists came as it was, or since.
+  expect(first?.names?.[0]).toMatchObject({ at: 0 });
   expect(first?.header).toMatchObject({ contacts: "none" });
   expect(whats(first)).toEqual(
     expect.arrayContaining([

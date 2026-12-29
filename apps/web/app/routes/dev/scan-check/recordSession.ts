@@ -66,6 +66,9 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       light(seen.on);
     } else if (seen.saw === "done") {
       note("done", { cue });
+    } else if (seen.saw === "made") {
+      // What it starts with is what there is now, not when the recorder opened.
+      keeper.fresh();
     } else if (seen.saw === "fresh") {
       dropped = true;
       keeper.fresh();

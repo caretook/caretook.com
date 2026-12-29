@@ -4,7 +4,7 @@ import type { MedicinesKind } from "~/components/medications/useMedicationScanne
 import type { ScanFound } from "~/lib/scan/scanFound";
 import type { RecordSession } from "./recordSession";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { LabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { useMedicationScanner } from "~/components/medications/useMedicationScanner";
 import { ScanScreen } from "~/components/scan";
@@ -45,7 +45,8 @@ function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void })
   const [medicines, supplements] = [lists.names.all.length, lists.supplements.names.length];
   const [scanned, setScanned] = useState<ScannedMedication | null>(null);
 
-  useEffect(
+  // Before any effect of the scanner in it: what it tells of is then told of the lists it was drawn with.
+  useLayoutEffect(
     () => session.names({ medicines, supplements }, loading),
     [session, medicines, supplements, loading],
   );
