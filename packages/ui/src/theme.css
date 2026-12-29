@@ -744,3 +744,20 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     transition-property: none;
   }
 }
+
+/*
+ * The part a person asked for, in a longer list opened at it (the scanner's how-to, B-4635): a quiet tint that
+ * stays, reaching out past the words so nothing shifts. Never a pressed or picked row's look, nor a found word's.
+ */
+.asked-for {
+  position: relative;
+  isolation: isolate;
+}
+.asked-for::before {
+  content: "";
+  position: absolute;
+  inset: -5px -10px;
+  z-index: -1;
+  border-radius: var(--radius-field);
+  background-color: var(--color-neutral-soft);
+}

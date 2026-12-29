@@ -7,13 +7,13 @@ export type ScanWay =
   /** "Done, scan another". */
   | "another"
   | "photo"
-  /** "Pick a photo", where no camera of ours is there to take one (a browser). */
+  /** "Choose Photo", where no camera of ours is there to take one (a browser). */
   | "pick"
-  /** "Photo or PDF". */
+  /** "Choose File". */
   | "file"
-  /** "Choose a PDF". */
+  /** "Choose PDF". */
   | "pdf"
-  /** "Choose a file", on the paste sheet of a phone that reads photos. */
+  /** "Choose File", on the paste sheet of a phone that reads photos. */
   | "choose"
   /** "Read it": words typed or mended by hand. */
   | "read"
@@ -74,7 +74,7 @@ const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
  * The one place that decides a scanner's buttons (B-4373, settled with the user 2026-12-27): one row, one primary,
  * the primary last at the bottom right, and no button that can't be used now. `was`: the hold it gave last.
  *
- * - Nothing known, or a list or a device seen: Cancel, Photo or PDF, **Take a photo**.
+ * - Nothing known, or a list or a device seen: Cancel, Choose File, **Take Photo**.
  * - The same with something kept already: Done stands where Cancel did.
  * - A label filling, or a photo just kept: Cancel, Done scan another, **Done**. One scan only: Cancel, **Done**.
  * - While a photo is read the row stays as it was (`working`).

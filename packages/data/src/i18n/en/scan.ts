@@ -54,10 +54,11 @@ export const scan = defineNamespace("scan", {
   lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
-  file: "Photo or PDF",
-  photo: "Take a photo",
-  // Beside "Choose a PDF" where the PDF leads (a lab report): a photo or screenshot the person has.
-  pickPhoto: "Pick a photo",
+  // What opens the camera or a file is named by what it opens, both words with a capital (docs/domain/i18n.md).
+  file: "Choose File",
+  photo: "Take Photo",
+  // Beside "Choose PDF" where the PDF leads (a lab report): a photo or screenshot the person has.
+  pickPhoto: "Choose Photo",
   // Over the live camera when it sees a whole page, with `photo` as the way on.
   // The camera's switch, and what its box says before anything is read.
   kind: {
@@ -78,36 +79,63 @@ export const scan = defineNamespace("scan", {
     example: {
       device: "A device: fill the box with its screen",
       bottle: "A label: fill the box with it",
+      // The headings printed on the labels themselves, so they stay in English in every language.
+      box: "A Drug Facts label: fill the box with it",
+      jar: "A Supplement Facts label: fill the box with it",
+      // Drawn on the front of the box and the jar, once they have turned.
+      front: { box: "Over the Counter", jar: "Supplement" },
       list: "A list or report: fill the picture",
     },
-    // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.
-    point: "Point the camera at one of these",
+    // The scanner's opening screen (B-4045, B-4635): the band's line, then one short row for each kind it reads:
+    // its name and the way that reads it best. No "point the camera": a PDF is picked.
+    point: "You can scan any of these",
     guide: {
+      medications: "Medications",
+      ways: { turn: "Turn it", photo: "Photo", pdf: "PDF" },
+      // Under the rows, and what it opens: how to scan each kind, only what must be known.
+      open: "How to scan each one",
+      title: "How to scan",
+      bottle: {
+        name: "Pharmacy label",
+        how: "You don't have to be able to read it: the camera can. Start at the name and dose, then turn it slowly.",
+      },
+      // The headings printed on the packages, in English in every language.
+      box: {
+        name: "Over-the-counter medicine",
+        how: "Start with the Drug Facts panel. Then turn to the front for the name.",
+      },
+      jar: {
+        name: "Supplement",
+        how: "Start with the Supplement Facts panel. Then turn to the front for the name.",
+      },
+      // `list`: the devices this phone reads, the first given its capital.
+      device: { name: "Device", how: "{{list}}. Fill the box with its screen and take a photo." },
       // A device where nothing reads its screen; a line on how to mend that follows, where it can be (`common.phone`).
       typed: "Take a photo and type the numbers from it.",
-      // Only a device with its own words on it is known by the moving camera, so the photo is asked for here too.
-      device: {
-        name: "Device",
-        how: "{{list}}. Take a photo. It's hard to read unless the screen is sharp and fills the box.",
+      // The last, quiet line of the device's part: where this phone reads them, and where it doesn't. Said only
+      // where some device's switch is on (`useDisplaySwitched`): else no phone reads any.
+      recent: {
+        reads: "Only recent, up-to-date iPhones read the numbers.",
+        typed: "Only recent, up-to-date iPhones read them for you.",
       },
-      // The devices in that list, in this order; the first is given its capital.
       devices: {
         cuff: "blood pressure cuff",
         oximeter: "oximeter",
         thermometer: "thermometer",
         scale: "scale",
       },
-      label: {
-        name: "Medicine label",
-        how: "You don't have to be able to read it: the camera can. Fill the box with the label. Start at the name and dose, then turn it slowly.",
-      },
       list: {
         name: "List",
-        how: "Lay it flat with all of it in view. Take a photo, now or when you're asked.",
+        how: "Medicines or contacts. Lay it flat with all of it in view. Take a photo.",
       },
       labs: {
         name: "Lab report",
-        how: "The PDF from your portal reads best. Tap Photo or PDF, or take a photo.",
+        how: "The PDF from your portal reads best: tap Choose File. Or take a photo.",
+      },
+      // Picked, never taken here: a photo the scanner takes is read and not kept as paperwork.
+      paper: {
+        name: "Paperwork",
+        how: "Discharge papers, a doctor's orders or a letter. A PDF reads best: tap Choose File. Or choose a photo of all of it.",
       },
     },
     // Beside the kind's name: shows the kinds to pick from.
@@ -151,8 +179,8 @@ export const scan = defineNamespace("scan", {
     orFile: "Paste it, or choose a file",
     only: "Paste it here",
     starts: "Reading starts by itself.",
-    choose: "Choose a file",
-    choosePdf: "Choose a PDF",
+    choose: "Choose File",
+    choosePdf: "Choose PDF",
     // Where no camera runs (the website): a device is added by its photo, and typed from it.
     devicePhoto: "Photo of a device",
     here: "Paste here",
@@ -347,7 +375,7 @@ export const scan = defineNamespace("scan", {
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
     how: "Fill the box with the label, name and dose first. You don't need to read it.",
     // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
-    howStill: "Take a photo of a medication list, or pick one you have.",
+    howStill: "Take a photo of a medication list, or choose one you have.",
     nothing: "No medications found in this.",
     loading: "Getting the medicine names…",
   },
@@ -410,7 +438,7 @@ export const scan = defineNamespace("scan", {
     button: "Scan",
     title: "Scan contacts",
     sheet: "Add from a list of contacts",
-    how: "Take a photo of a care team list, a staff list, a discharge sheet or a card, or pick one you have.",
+    how: "Take a photo of a care team list, a staff list, a discharge sheet or a card, or choose one you have.",
     nothing: "No contacts found in this.",
   },
   // An Undo of a scan's add that left some of it.
@@ -602,8 +630,8 @@ export const scan = defineNamespace("scan", {
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
     denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
     restricted: "This phone doesn't allow the camera.",
-    stopped: "The camera stopped. Take a photo opens your phone's camera.",
-    // The same with a photo in hand: the row has no Take a photo then.
+    stopped: "The camera stopped. Take Photo opens your phone's camera.",
+    // The same with a photo in hand: the row has no Take Photo then.
     stoppedKept: "The camera stopped.",
     // The camera's way on to the check of what was taken ("Got it" has taken the word for the tap).
     check: "Done",

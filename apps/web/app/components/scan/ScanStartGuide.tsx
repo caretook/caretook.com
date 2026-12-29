@@ -1,138 +1,321 @@
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { NotOnPhoneWhy } from "~/components/ui";
+import type { Help, NotOnPhoneWhy } from "~/components/ui";
 
 import type { DisplayKind } from "@caretook/data/domain";
 
 import { common, scan as scanText } from "@caretook/data/i18n";
+import { Camera, ChevronRight, CircleQuestionMark, FileText, RotateCw } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DRAWN, stillLayers } from "~/components/display-scan/exampleDrawings";
+import { Button, HelpPanel, InSheet } from "~/components/ui";
+import { formatOrList } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
+import { useDisplaySwitched } from "~/lib/scan/displayRead";
 
 /**
  * What a scanner that sorts what it sees can be shown, in the order it is offered. A list that takes one more:
- * a kind is a drawing here and its two lines of words (`kind.guide.<kind>`).
+ * a kind is a drawing, the way that reads it best, and its words (`kind.guide.<kind>`). `label` is every medicine:
+ * one row, and three things in the how-to, each scanned its own way.
  */
-export const GUIDE_KINDS = ["device", "label", "list", "labs"] as const;
+export const GUIDE_KINDS = ["label", "device", "list", "labs", "paper"] as const;
 export type GuideKind = (typeof GUIDE_KINDS)[number];
+
+const MEDICINES = ["bottle", "box", "jar"] as const;
+type HowToKind = Exclude<GuideKind, "label"> | (typeof MEDICINES)[number];
+
+/** The way that reads each best. A paper's or a report's own PDF reads better than any picture of it. */
+type Way = "turn" | "photo" | "pdf";
+const WAY: Record<GuideKind, Way> = {
+  label: "turn",
+  device: "photo",
+  list: "photo",
+  labs: "pdf",
+  paper: "pdf",
+};
+const WAY_ICON: Record<Way, LucideIcon> = { turn: RotateCw, photo: Camera, pdf: FileText };
+
+/** How tall the how-to's fades are, in pixels (`h-6`). */
+const FADE = 24;
+/** How far the tint of the part asked for reaches over it (`asked-for`). */
+const TINT = 5;
 
 /** The devices it names, in this order. */
 const DEVICES = ["cuff", "oximeter", "thermometer", "scale"] as const satisfies readonly DisplayKind[];
 
-/** The outline's four corners, as the camera draws them, round a square of this half-width. */
-const corners = (r: number) =>
-  `M${-r} ${-r + 22}V${-r + 12}Q${-r} ${-r} ${-r + 12} ${-r}H${-r + 22}M${r - 22} ${-r}H${r - 12}Q${r} ${-r} ${r} ${-r + 12}V${-r + 22}M${-r} ${r - 22}V${r - 12}Q${-r} ${r} ${-r + 12} ${r}H${-r + 22}M${r - 22} ${r}H${r - 12}Q${r} ${r} ${r} ${r - 12}V${r - 22}`;
+/** The camera's own example drawing, at rest: one family. */
+const example = (kind: keyof typeof DRAWN) =>
+  stillLayers(DRAWN[kind]).map(({ art }, at) => <g key={at}>{art}</g>);
 
-/** Each kind's small drawing: the thing in the camera's outline, its ink fainter. A report is its PDF's page. */
-const DRAWN: Record<GuideKind, ReactNode> = {
-  device: (
-    <>
-      <path d={corners(92)} />
-      <rect x="-62" y="-76" width="124" height="152" rx="9" />
-      <path
-        strokeWidth="4.5"
-        opacity=".75"
-        d="M-34 -62h18v34h-18zM-9 -62h18v34h-18zM16 -62h18v34h-18zM-34 -14h18v34h-18zM-9 -14h18v34h-18zM16 -14h18v34h-18zM-9 36h14v26h-14zM11 36h14v26h-14z"
-      />
-    </>
-  ),
+/** Each drawing in the examples' units and white ink, on a dark tile. */
+const PICTURE: Record<GuideKind | HowToKind, ReactNode> = {
+  // The three medicines at a row's size: plain shapes, for words this small are specks.
   label: (
-    <>
-      <path d={corners(82)} />
-      <rect x="-64" y="-64" width="128" height="128" rx="4" />
-      {/* The bottle runs out of the outline above and below. */}
+    <g strokeWidth="7">
       <path
-        opacity=".5"
-        d="M-64 -64V-86Q-64 -96 -54 -96H54Q64 -96 64 -86V-64M-46 -96V-107M46 -96V-107M-64 64V107M64 64V107"
+        fill="#c46a10"
+        stroke="#ffb45c"
+        d="M-152 -62Q-152 -78 -136 -78H-76Q-60 -78 -60 -62V74Q-60 90 -76 90H-136Q-152 90 -152 74Z"
       />
-      <path strokeWidth="4.5" opacity=".75" d="M-64 -34H64M-46 -49H12M-46 -12H34M-46 12H46M-46 36H10" />
-    </>
-  ),
-  list: (
-    <>
-      <path d={corners(96)} />
-      <rect x="-68" y="-84" width="136" height="168" rx="5" />
       <path
-        strokeWidth="4.5"
-        opacity=".75"
-        d="M-50 -58H0M-50 -32H50M-50 -8H50M-50 16H50M-50 40H50M-50 62H20"
+        fill="#2f7fd6"
+        stroke="#b9dbff"
+        d="M-42 -72H30V90H-42ZM-42 -72L-26 -100H46L30 -72M46 -100V64L30 90"
       />
-    </>
+      <path
+        fill="#2f9e62"
+        stroke="#8fe0b2"
+        d="M62 -22Q62 -42 82 -42H134Q154 -42 154 -22V70Q154 90 134 90H82Q62 90 62 70Z"
+      />
+      <g fill="#e5e7eb" stroke="none">
+        <rect x="-144" y="-116" width="76" height="30" rx="7" />
+        <rect x="70" y="-80" width="76" height="30" rx="7" />
+      </g>
+    </g>
   ),
+  bottle: example("bottle"),
+  box: example("box"),
+  jar: example("jar"),
+  device: example("cuff"),
+  list: example("list"),
   labs: (
     <>
-      <rect x="-68" y="-92" width="136" height="184" rx="5" />
-      <path
-        strokeWidth="4.5"
-        opacity=".75"
-        d="M-50 -66H10M-50 -36H-4M22 -36H50M-50 -10H-12M22 -10H50M-50 16H0M22 16H50"
+      <rect
+        x="-112"
+        y="-140"
+        width="224"
+        height="284"
+        rx="4"
+        fill="#000"
+        fillOpacity="0.28"
+        strokeWidth="3"
       />
-      <rect x="-34" y="40" width="68" height="34" rx="7" fill="currentColor" stroke="none" />
       <path
-        className="stroke-base-200"
-        strokeWidth="5"
-        d="M-22 66V48h6q6 0 6 6t-6 6h-6M-4 66V48h4q8 0 8 9t-8 9zM16 66V48h10M16 57h8"
+        strokeWidth="4"
+        d="M-88 -108H10M-88 -70H-10M40 -70H88M-88 -38H-24M40 -38H88M-88 -6H0M40 -6H88M-88 26H-16M40 26H88"
       />
+      <rect x="-60" y="58" width="120" height="58" rx="10" fill="currentColor" stroke="none" />
+      <path
+        stroke="#1f2937"
+        strokeWidth="7"
+        d="M-38 102V72h9q9 0 9 9t-9 9h-9M-8 102V72h6q14 0 14 15t-14 15zM28 102V72h16M28 87h12"
+      />
+    </>
+  ),
+  paper: (
+    <>
+      <g fill="#374151" strokeWidth="3">
+        <rect x="-74" y="-142" width="196" height="256" rx="4" />
+        <rect x="-122" y="-114" width="196" height="256" rx="4" />
+      </g>
+      <path strokeWidth="11" d="M-24 -90V-42M-48 -66H0" />
+      <path strokeWidth="4" d="M-100 -14H52M-100 14H52M-100 42H52M-100 70H52M-100 98H-10" />
     </>
   ),
 };
 
+const Picture = ({ of, className }: { of: GuideKind | HowToKind; className: string }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="-175 -175 350 350"
+    className={`rounded-field shrink-0 bg-gray-600 text-white ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    {PICTURE[of]}
+  </svg>
+);
+
 /**
- * The scanner's opening screen (B-4045): under the picture, from the first moment, each kind it reads with a
- * small drawing, its name and one line of how. Gone once something is seen. It only tells: no tile is a button,
- * for nothing is chosen before the camera sees it.
- *
- * A device is photographed on every phone. Where this one reads none its line names none, and says to type the
- * numbers from the photo; `lacks`: with how to have it read, where that can be mended (B-3725), in the words every
- * such feature says (`common.phone`).
+ * The scanner's opening screen (B-4045, B-4635): under the picture, from the first moment, one short row for each
+ * kind it reads, with the way that reads it best. Gone once something is seen. Nothing is chosen here, for the
+ * camera says what it sees: a row, as the button under them, opens the how-to (`help`), at its own kind.
  */
 export function ScanStartGuide({
   kinds,
-  devices = [],
-  lacks,
+  help,
+  ...phone
 }: {
   kinds: readonly GuideKind[];
+  help: Help;
+} & PhoneReads) {
+  const t = useText(scanText);
+  const [at, setAt] = useState<GuideKind | null>(null);
+  const open = (kind: GuideKind | null) => {
+    setAt(kind);
+    help.toggle();
+  };
+  // Gone with the rows, it holds the scan no longer.
+  const { close } = help;
+  useEffect(() => close, [close]);
+  return (
+    <div data-scan-guide="">
+      <ul>
+        {kinds.map((kind) => {
+          const Icon = WAY_ICON[WAY[kind]];
+          return (
+            <li key={kind}>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                // As tall as a short phone has room for: all of them stand there without scrolling.
+                className="motion-colors flex min-h-12 w-full items-center gap-2 text-start [@media(min-height:43rem)]:min-h-13"
+                data-scan-guide-kind={kind}
+                onClick={() => open(kind)}
+              >
+                <Picture of={kind} className="size-11" />
+                <span className="min-w-0 flex-1 leading-tight font-semibold">
+                  {t(kind === "label" ? "kind.guide.medications" : `kind.guide.${kind}.name`)}
+                </span>
+                {/* The word, then its icon: the icons stand in one column (the user, 2026-12-29). */}
+                <span className="text-muted flex shrink-0 items-center gap-2 text-sm">
+                  {t(`kind.guide.ways.${WAY[kind]}`)}
+                  <Icon aria-hidden="true" className="size-4" />
+                </span>
+                <ChevronRight aria-hidden="true" className="text-faint ms-1 size-4 shrink-0" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <Button
+        variant="ghost"
+        icon={CircleQuestionMark}
+        className="text-primary-ink -ms-3 min-h-11 px-3"
+        aria-haspopup="dialog"
+        data-scan-how-open=""
+        onClick={() => open(null)}
+      >
+        {t("kind.guide.open")}
+      </Button>
+      {/* The scanner fills the screen by itself, also over Jot's sheet: its help is a dialog there too. */}
+      <InSheet value={false}>
+        <HelpPanel
+          help={help}
+          title={t("kind.guide.title")}
+          // Done stays in view, and the words scroll over it.
+          className="flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]! flex-col overflow-hidden! p-5! [&>:last-child]:mt-4!"
+          data-scan-how-to=""
+        >
+          {help.open && <HowTo kinds={kinds} at={at} {...phone} />}
+        </HelpPanel>
+      </InSheet>
+    </div>
+  );
+}
+
+type PhoneReads = {
   /** Which devices' screens this phone reads: named on the device's line. */
   devices?: readonly DisplayKind[];
+  /** Why this phone reads none, where that can be mended. */
   lacks?: { why: NotOnPhoneWhy };
-}) {
+};
+
+/**
+ * How to scan each kind, what must be known and no more, opened at `at`: the part a row was tapped for, tinted for
+ * as long as this is open (the user, 2026-12-29), since the last ones can't come to the top. The medicines are one.
+ *
+ * A device is photographed on every phone. Where this one reads none its line names none, and says to type the
+ * numbers from the photo; `lacks`: with how to have it read, where that can be mended (B-3725), in the words every
+ * such feature says (`common.phone`). Which phones read them stands last and quiet: a fact, not an alarm.
+ */
+function HowTo({
+  kinds,
+  at,
+  devices = [],
+  lacks,
+}: { kinds: readonly GuideKind[]; at: GuideKind | null } & PhoneReads) {
   const t = useText(scanText);
   const phone = useText(common);
+  const switched = useDisplaySwitched();
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const asked = useRef<HTMLLIElement>(null);
+  // Where the dialog puts the focus as it opens: on the name of the part asked for.
+  useLayoutEffect(() => {
+    asked.current?.querySelector("h3")?.toggleAttribute("autofocus", true);
+  }, []);
+  // The dialog opens a moment after this is drawn, and has no size till then.
+  useEffect(() => {
+    const own = box.current;
+    if (!own) return;
+    const watch = new ResizeObserver(() => {
+      if (!own.clientHeight) return;
+      watch.disconnect();
+      const part = asked.current;
+      if (!part) return;
+      // It stands clear of the fade over it, tint and all; the last ones where the end leaves them.
+      own.scrollTop = Math.max(0, part.offsetTop - FADE - TINT);
+    });
+    watch.observe(own);
+    return () => watch.disconnect();
+  }, []);
   /** How to have the screens read, where the phone could: one that never will needs no telling here. */
   const mend = lacks ? phone(`phone.${lacks.why}`) : "";
-  const reads = devices.length > 0;
-  const named = DEVICES.filter((one) => devices.includes(one))
-    .map((one) => t(`kind.guide.devices.${one}`))
-    .join(", ");
+  const named = formatOrList(
+    DEVICES.filter((one) => devices.includes(one)).map((one) => t(`kind.guide.devices.${one}`)),
+  );
   const list = named.charAt(0).toLocaleUpperCase() + named.slice(1);
+  const part = (kind: HowToKind) => (
+    <div
+      key={kind}
+      className="flex items-start gap-3"
+      data-scan-how-to-kind={kind}
+      data-not-on-phone={kind === "device" ? lacks?.why : undefined}
+    >
+      <Picture of={kind} className="size-14" />
+      <div className="min-w-0 leading-snug">
+        <h3 tabIndex={-1} className="font-semibold">
+          {t(`kind.guide.${kind}.name`)}
+        </h3>
+        <p>
+          {kind === "device" && !devices.length
+            ? t("kind.guide.typed")
+            : t(`kind.guide.${kind}.how`, { list })}
+        </p>
+        {kind === "device" && (switched || mend) && (
+          <p className="text-muted text-sm" data-scan-how-to-phones="">
+            {switched && t(`kind.guide.recent.${devices.length ? "reads" : "typed"}`)}
+            {mend && ` ${t("display.reads")}: ${mend}${mend.endsWith(".") ? "" : "."}`}
+          </p>
+        )}
+      </div>
+    </div>
+  );
   return (
-    <ul className="space-y-3 max-[40rem]:space-y-2" data-scan-guide="">
-      {kinds.map((kind) => (
-        <li
-          key={kind}
-          className="flex items-start gap-3"
-          data-scan-guide-kind={kind}
-          data-not-on-phone={kind === "device" ? lacks?.why : undefined}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="-110 -110 220 220"
-            className="bg-base-200 rounded-field size-13 shrink-0 p-1"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {DRAWN[kind]}
-          </svg>
-          <div className="min-w-0">
-            <p className="text-lg leading-6 font-bold">{t(`kind.guide.${kind}.name`)}</p>
-            <p className="leading-snug">
-              {kind === "device" && !reads ? t("kind.guide.typed") : t(`kind.guide.${kind}.how`, { list })}
-              {kind === "device" && mend && ` ${t("display.reads")}: ${mend}${mend.endsWith(".") ? "" : "."}`}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      {/* As wide as the tint, which reaches out past the words. */}
+      <div
+        ref={box}
+        className="relative -mx-3 min-h-0 overflow-y-auto overscroll-contain px-3"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+      >
+        {/* What goes on over the top or under Done fades there, never cut clean. */}
+        <div
+          aria-hidden="true"
+          className={`from-base-100 pointer-events-none sticky top-0 z-10 -mx-3 -mb-6 h-6 bg-linear-to-b ${scrolled ? "" : "opacity-0"}`}
+        />
+        <ul className="space-y-2.5 pt-1.5">
+          {kinds.map((kind) => (
+            <li
+              key={kind}
+              ref={kind === at ? asked : undefined}
+              aria-current={kind === at ? "true" : undefined}
+              className={`space-y-2.5 ${kind === at ? "asked-for" : ""}`}
+            >
+              {kind === "label" ? MEDICINES.map(part) : part(kind)}
+            </li>
+          ))}
+        </ul>
+        <div
+          aria-hidden="true"
+          className="from-base-100 pointer-events-none sticky bottom-0 z-10 -mx-3 h-6 bg-linear-to-t"
+        />
+      </div>
+      <div className="border-base-300 border-b" />
+    </>
   );
 }
