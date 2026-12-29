@@ -6,7 +6,7 @@ import { firstIngredients, nutrientLines, servingLine } from "@caretook/data/sch
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, dismissToast, IconButton, toast } from "~/components/ui";
-import { FIELD_HELP } from "~/components/ui/styles";
+import { FIELD_ERROR } from "~/components/ui/styles";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -67,7 +67,7 @@ export function StoredNutrients({
         <div
           role="group"
           aria-label={t("otherTotals.title")}
-          className={`${FIELD_HELP} space-y-1`}
+          className="text-muted space-y-1 text-xs"
           data-other-totals=""
         >
           <div className="flex min-h-11 items-center justify-between gap-2">
@@ -86,7 +86,7 @@ export function StoredNutrients({
             </Button>
           )}
           {issue && (
-            <p role="alert" className="text-error">
+            <p role="alert" className={FIELD_ERROR}>
               {issue}
             </p>
           )}

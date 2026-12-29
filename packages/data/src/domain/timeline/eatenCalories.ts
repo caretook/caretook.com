@@ -1,6 +1,4 @@
-import type { Nutrient, Nutrients, NutritionTotals, Portion } from "../../db/schema/timeline/nutrition";
-
-import { knownNutrients } from "../../db/schema/timeline/nutrition";
+import type { NutritionTotals, Portion } from "../../db/schema/timeline/nutrition";
 
 // A food's calories are what was eaten, so they follow how much was eaten:
 // 80 at a quarter is 160 at half. Its other totals follow by the same rule.
@@ -128,13 +126,10 @@ export const nutrientsPortion = ({ held }: EatenNutrients, picked: Portion): Eat
 export const nutrientsAt = ({ held, portion }: EatenNutrients): OtherTotals => {
   const at = (amount: number, decimals: number) =>
     amountAt(amount, held.portion, portion, decimals) ?? undefined;
-  const nutrients: Nutrients = {};
-  for (const [nutrient, amount] of Object.entries(held.nutrients ?? {}))
-    nutrients[nutrient as Nutrient] = at(amount, 2);
-  const known = knownNutrients(nutrients);
+  const nutrients = Object.entries(held.nutrients ?? {}).map(([name, amount]) => [name, at(amount, 2)]);
   const servings = held.servings === undefined ? undefined : at(held.servings, 4);
   return {
-    ...(known && { nutrients: known }),
+    ...(nutrients.length > 0 && { nutrients: Object.fromEntries(nutrients) as OtherTotals["nutrients"] }),
     ...(held.serving !== undefined && { serving: held.serving }),
     ...(servings && { servings }),
   };
