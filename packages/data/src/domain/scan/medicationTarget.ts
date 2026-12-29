@@ -14,7 +14,8 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { panelParts, servingIn } from "./factsPanel";
+import { listedName, nearListed, panelParts, servingIn } from "./factsPanel";
+import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
@@ -260,6 +261,12 @@ export function medicationTarget({
     !!turn?.contacts.some((one) => one.pharmacy === pharmacy && fitsContact(value, one, languages))
       ? value
       : undefined;
+  /** By word: every look at a box says the same ones, and the whole list is gone through for each. */
+  const near = new Map<string, string | null>();
+  const mended = (word: string) => {
+    if (!near.has(word)) near.set(word, nearListed(word, nearName));
+    return near.get(word)!;
+  };
   return {
     fields: turn
       ? fields.map((field) => (field.key === "directions" ? { ...field, quiet: true as const } : field))
@@ -289,6 +296,7 @@ export function medicationTarget({
           return {
             reading: { ...reading, values },
             from,
+            big: bigLines(text.lines, (line) => listedName(line, matchName), mended),
             ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
             ...(parts.length && { parts }),
             ...(serving && { serving }),

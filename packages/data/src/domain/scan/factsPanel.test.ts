@@ -73,6 +73,12 @@ describe("a facts panel", () => {
     expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
   });
 
+  it("says a drug is there though its amount's unit was misread, and takes no other words with a number for one", () => {
+    const panel = [at("Active ingredients", 10, 10), at("Aspirin 500 mg", 10, 13)];
+    expect(said(...panel, at("Doxylamine 7 rng", 10, 16))).toEqual(["Aspirin: 500 mg", "Doxylamine:"]);
+    expect(said(...panel, at("if you ever took Doxylamine for 7 days", 10, 16))).toEqual(["Aspirin: 500 mg"]);
+  });
+
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
     const table = [
       at("Supplement Facts", 10, 10),
@@ -233,9 +239,9 @@ describe("a box's turn", () => {
     expect(turned(...Array.from({ length: 9 }, () => [zinc])).reading.doubt).toBeUndefined();
   });
 
-  it("asks about a supplement's name that its panel didn't give, however often it was read", () => {
+  it("asks about a supplement's name that its panel didn't give, however often it was read, and takes no strength", () => {
     const { reading } = turned(...Array.from({ length: 9 }, () => []));
-    expect(reading).toMatchObject({ values: { name: "Riboflavin", strength: "9 mg" }, doubt: ["name"] });
+    expect(reading).toEqual({ values: { name: "Riboflavin" }, unsure: [], doubt: ["name"] });
   });
 
   it("keeps the longest panel to what a medicine's name and strength take, no ingredient cut short", () => {

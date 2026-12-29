@@ -8,6 +8,7 @@ import type { ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
 
 import { STRENGTH_UNITS, UNIT_TEXT } from "../medications/medicationWords";
+import { lettersApart } from "./gatherLines";
 
 // The table of a Drug Facts or Supplement Facts panel: each ingredient with its amount. A view gives the rows it
 // shows (`panelParts`), a turn counts them, and they are one medicine: its name and strength joined
@@ -43,6 +44,36 @@ const SUPPLEMENTS = new Map([
   // A capital I is read as an L, and Lodine is a medicine.
   ["lodine", "Iodine"],
 ]);
+
+const supplementNamed = (words: string) => SUPPLEMENTS.get(words.toLowerCase().replaceAll("-", " "));
+
+/** The supplement that a listed medicine's name is a misreading of, a letter off, as Lodine is of Iodine; else null. */
+export function supplementMeant(name: string): string | null {
+  const said = name.toLowerCase();
+  const own = supplementNamed(said);
+  if (own) return own.toLowerCase() === said ? null : own;
+  if (!/^\p{L}{5,}$/u.test(said)) return null;
+  for (const [word, written] of SUPPLEMENTS) if (lettersApart(said, word, 1) <= 1) return written;
+  return null;
+}
+
+/** How the lists write a line, where all of it is a name one of them has. */
+export const listedName = (text: string, matchName: Names["matchName"]): string | null => {
+  const name = supplementNamed(text.trim()) ?? matchName(text);
+  return name && (supplementMeant(name) ?? name);
+};
+
+/** The one name of the lists that a misread word is a letter off, or two where it is long: a supplement's first. */
+export const nearListed = (word: string, nearName: Names["nearName"]): string | null => {
+  const said = word.toLowerCase();
+  const slips = said.length >= 8 ? 2 : 1;
+  const close = (name: string) => lettersApart(said, name.toLowerCase(), slips) <= slips;
+  const near = [...SUPPLEMENTS.values()].filter((name) => name.length >= 4 && close(name));
+  if (near.length) return near.length === 1 ? near[0]! : null;
+  const name = nearName?.(word);
+  // Never the rest of a name cut short: that much isn't printed there.
+  return name && close(name) ? name : null;
+};
 
 /** A percent is of the daily value, never how much. */
 const UNITS = [...STRENGTH_UNITS.split("|").filter((unit) => unit !== "%"), "cfu"].join("|");
@@ -98,9 +129,8 @@ const ingredientIn = (text: string, { matchName, nearName }: Names, supplement: 
   for (let many = Math.min(said.length, 5); many > 0; many--)
     for (let from = 0; from + many <= said.length; from++) {
       const words = said.slice(from, from + many).join(" ");
-      const name =
-        (supplement && SUPPLEMENTS.get(words.toLowerCase().replaceAll("-", " "))) || matchName(words);
-      if (name) return name;
+      const name = (supplement && supplementNamed(words)) || matchName(words);
+      if (name) return (supplement && supplementMeant(name)) || name;
     }
   if (!supplement && nearName)
     for (const word of said) {
@@ -109,6 +139,9 @@ const ingredientIn = (text: string, { matchName, nearName }: Names, supplement: 
     }
   return null;
 };
+
+/** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
+const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 
 /** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
 export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
@@ -142,9 +175,15 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     : null;
 
   const parts = new Map<string, TurnPart>();
+  const untolds = new Set<string>();
   for (const row of rows) {
     const amount = amountIn(row.text);
-    if (!amount) continue;
+    if (!amount) {
+      const untold = drug && UNTOLD.exec(row.text)?.[1];
+      const name = untold ? ingredientIn(untold, names, false) : null;
+      if (name) untolds.add(name);
+      continue;
+    }
     const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
     const own = /\p{L}{3}/u.test(row.text.slice(0, amount.at));
     const above = (one: Placed) => middle(row) - middle(one);
@@ -174,6 +213,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
       });
     }
   }
+  for (const name of untolds) if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true });
   return [...parts.values()];
 }
 
@@ -190,6 +230,8 @@ const LINES_MAX: (typeof INGREDIENT_LIMITS)["lines"] = 40;
 export type CountedPart = {
   kind: TurnPart["kind"];
   looks: number;
+  /** Those of them that read the ingredient and nothing of its amount: they say nothing against one that was read. */
+  untold?: number;
   amounts: Readonly<Record<string, number>>;
 };
 
@@ -218,7 +260,9 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
         looks: one.looks,
         // None of it is a misreading.
         amount:
-          most && most[1] >= AMOUNT_IN && most[1] * 2 > one.looks && /[1-9]/.test(most[0]) ? most[0] : null,
+          most && most[1] >= AMOUNT_IN && most[1] * 2 > one.looks - (one.untold ?? 0) && /[1-9]/.test(most[0])
+            ? most[0]
+            : null,
       };
     });
   return { parts, drug: drug.length > 0 };
@@ -297,16 +341,21 @@ export function servingIn(lines: readonly ScanLine[]): string | null {
 /**
  * The same ingredients, a line each as a medicine keeps them: all of them, however long the name is. `servings`: in
  * how many looks each was read. One ingredient alone is the medicine itself, its strength no line's, unless its
- * amount is said to be for a serving. Null: none to keep.
+ * amount is said to be for a serving. `named`: the medicine has a name of its own (`frontName`), so one alone is told
+ * too, unless that name says it. Null: none to keep.
  */
 export function panelIngredients(
   counted: Readonly<Record<string, CountedPart>>,
   servings: Readonly<Record<string, number>>,
+  named?: string,
 ): MedicationIngredients | null {
   const { parts, drug } = namedParts(counted);
   const [serving] = drug ? [] : Object.entries(servings).sort(([, a], [, b]) => b - a);
   const per = serving && serving[1] >= AMOUNT_IN ? serving[0] : undefined;
-  if (!parts.length || (parts.length === 1 && !(per && parts[0]!.amount))) return null;
+  const [first] = parts;
+  if (!first) return null;
+  const told = named !== undefined && !named.toLowerCase().includes(first.name.toLowerCase());
+  if (parts.length === 1 && !told && !(per && first.amount)) return null;
   return {
     ...(per && { per }),
     lines: parts.slice(0, LINES_MAX).map(({ name, amount }) => ({
