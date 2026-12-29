@@ -10,7 +10,7 @@ import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
 // One question for a whole list on the review (the `listAsk` try): the lines nothing read, word for word, and
-// whether any stops or changes a medication. Which lists are asked of is the rules' own tests' (listAsk.test.ts).
+// whether any stops or changes a medication. Which lists are asked of is the rules' own tests' (listEveryday.test.ts).
 
 type Key = "name" | "size";
 const LINES = ["Bring this page to every visit", "Keep  out of the sun"];

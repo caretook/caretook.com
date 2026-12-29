@@ -24,6 +24,7 @@
     { "group": "browser-tooling", "pattern": "scripts/project/browser-run.test.mjs", "tier": "integration" },
     { "group": "integration", "pattern": "*.int.test.ts", "tier": "integration" },
     { "group": "components", "pattern": "*.browser.test.tsx", "tier": "components" },
+    { "group": "scan-sweep", "pattern": "*.sweep.test.ts", "tier": "unit" },
     { "group": "unit", "pattern": "*", "tier": "unit" }
   ],
   "narrowedTiers": ["unit", "integration", "components"],

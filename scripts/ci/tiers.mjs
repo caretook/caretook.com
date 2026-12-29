@@ -12,7 +12,8 @@
 //
 // The data: `tiers` (names, lowest first); `jobs` (the jobs each tier adds); `fileGroups`
 // (which step runs a test file: the first whose `pattern` matches, `*` matching
-// anything, `/` too, and the lowest tier that runs it); `narrowedTiers` (the tiers
+// anything, `/` too, and the lowest tier that runs it; `scan-sweep`'s names one only
+// because it must: no step runs that group, by hand alone, docs/domain/scan.md); `narrowedTiers` (the tiers
 // whose first job a narrowed run starts); `browserCheck` (a browser check's spec,
 // `*` its name); the two marker files `narrowedFile` and `forcedFlakeFile`; `refPrefix`.
 //

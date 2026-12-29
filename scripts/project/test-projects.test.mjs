@@ -69,8 +69,29 @@ describe("the real tooling projects", () => {
 
   it("are run by the package scripts", () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-    expect(scripts.test).toBe("vitest run --project '!tooling:browser' --project '!project:tooling'");
+    expect(scripts.test).toBe(
+      "vitest run --project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep'",
+    );
     expect(scripts["test:project"]).toBe("vitest run --project project:unit --project project:tooling");
+  });
+});
+
+// The scanner's full set is run by hand alone (docs/domain/scan.md): a landing that ran it held every other up.
+describe("the scanner's full set", () => {
+  it("is in scan:sweep and no other project, and no CI run or check names it", async () => {
+    const files = execFileSync("git", ["ls-files", "*.sweep.test.ts"], { cwd: ROOT, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    expect(files.length).toBeGreaterThan(0);
+    const projects = await projectsWith(undefined);
+    for (const path of files)
+      expect(
+        projects.filter((p) => collects(p, path)).map((p) => p.test.name),
+        path,
+      ).toEqual(["scan:sweep"]);
+    expect(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")).not.toContain("scan:sweep");
+    const body = readFileSync(join(ROOT, "scripts/project/check-body.sh"), "utf8");
+    expect(body.replaceAll("'!scan:sweep'", "")).not.toContain("scan:sweep");
   });
 });
 
