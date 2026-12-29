@@ -56,7 +56,8 @@ function committedPath(folder, id, text) {
 
 /**
  * Fetches every recording the phone has. One of a printed made-up label and nothing else (`madeUp`) goes, in its
- * committed form, to `committed` (the repo's folder), and nothing of it to `dir`; every other goes to `dir` whole.
+ * committed form, to `committed` (the repo's folder), and, where it says how the scan went (`mode`), whole to `dir`
+ * too; every other goes to `dir` whole.
  * One that can't be read as a recording is copied as it is to the folder's `unreadable`, named in `unread`, and
  * left on the phone: never named to it, so the phone never deletes what nobody could read. Answers the counts.
  */
@@ -90,7 +91,13 @@ export async function pull(run, dir, committed) {
         mkdirSync(committed, { recursive: true });
         const path = committedPath(committed, printLabel(form.code).id, JSON.stringify(form));
         if (path) writeFileSync(path, JSON.stringify(form));
-        counts[path ? "printed" : "already"]++;
+        if (path) counts.printed++;
+        // The committed form leaves out how the scan went, which only the label check's own scans tell: those are
+        // kept whole too, and counted there, as any other.
+        if (parsed.recording.mode) {
+          writeRaw(dir, name, text);
+          counts.written++;
+        } else if (!path) counts.already++;
       } else {
         writeRaw(dir, name, text);
         counts.written++;

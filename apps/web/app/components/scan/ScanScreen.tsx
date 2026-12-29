@@ -3,11 +3,12 @@ import { formatList } from "~/lib/core/format";
 import type { ExampleKind } from "~/components/display-scan/exampleDrawings";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
+import type { OnSaw } from "~/lib/scan/scanSaw";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, Image, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message, useHelp } from "~/components/ui";
 import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
@@ -165,6 +166,10 @@ type Props<Kind extends string> = {
   guideLacks?: { why: NotOnPhoneWhy };
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
+  /** Told what the scan saw and said, as it happens. The label check's alone: no screen of the app gives it. */
+  onSaw?: OnSaw;
+  /** The label check's free record: no Done, and where the scan would stop it goes on, as by "Keep scanning". */
+  endless?: boolean;
 };
 
 /**
@@ -212,6 +217,8 @@ function Screen<Kind extends string>({
   guideLacks,
   onDone,
   onCancel,
+  onSaw,
+  endless,
 }: Props<Kind> & { canCapture: boolean }) {
   const t = useText(scanText);
   // Android's notice is about its reader, which pasted text never meets.
@@ -240,6 +247,8 @@ function Screen<Kind extends string>({
     takesWords,
     canCapture,
     loading,
+    onSaw,
+    endless,
     onDone,
     takesPicture:
       device &&
@@ -648,6 +657,21 @@ function Screen<Kind extends string>({
     </>
   );
 
+  // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its way, or one that
+  // didn't come, is said before anything the scan says.
+  const cue =
+    shooting || again || scan.kind === "page"
+      ? null
+      : note.kind === "read"
+        ? (note.cue ?? null)
+        : scan.resting
+          ? "none"
+          : null;
+  const lacks = (note.kind === "read" && note.lacks) || [];
+  const tellSays = useEffectEvent(() => onSaw?.({ saw: "says", kind: scan.kind ?? null, cue, lacks }));
+  const lacking = lacks.join();
+  useEffect(() => tellSays(), [scan.kind, cue, lacking]);
+
   if (noticeDue)
     return (
       <ScanDialog titleId={titleId} behind data-scan-screen="" onCancel={onCancel}>
@@ -724,7 +748,7 @@ function Screen<Kind extends string>({
             )
           }
           onCancel={onCancel}
-          onDone={sorted || waitsHere ? onWay.done : undefined}
+          onDone={!endless && (sorted || waitsHere) ? onWay.done : undefined}
           onText={(text) => {
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
@@ -801,7 +825,7 @@ function Screen<Kind extends string>({
                 can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
             {/* Android's camera has no light of ours yet: no button that does nothing. */}
-            {lit && <ScanLight shown={running} />}
+            {lit && <ScanLight shown={running} onTold={(on) => onSaw?.({ saw: "lit", on })} />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
@@ -847,18 +871,8 @@ function Screen<Kind extends string>({
                           ? kept[0].says
                           : how
                   }
-                  // A page is a photo's: nothing the live scan said of a label holds for it. A photo on its
-                  // way, or one that didn't come, is said before anything the scan says.
-                  cue={
-                    shooting || again || scan.kind === "page"
-                      ? null
-                      : note.kind === "read"
-                        ? (note.cue ?? null)
-                        : scan.resting
-                          ? "none"
-                          : null
-                  }
-                  lacks={(note.kind === "read" && note.lacks) || []}
+                  cue={cue}
+                  lacks={lacks}
                   label={(key) => shown?.words.label(key) ?? ""}
                 />
               </div>
@@ -991,7 +1005,7 @@ function Screen<Kind extends string>({
             {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
             {!guides && fold}
             <ScanFoot
-              ways={row.ways}
+              ways={endless ? row.ways.filter((way) => way !== "done") : row.ways}
               working={row.working}
               photoHint={showsExamples ? photoHint : 0}
               onWay={onWay}
