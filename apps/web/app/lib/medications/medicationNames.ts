@@ -1,4 +1,6 @@
-import { foldSearchText, SUPPLEMENT_NAMES } from "@caretook/data/domain";
+import type { IngredientNames } from "./drugNames";
+
+import { foldSearchText } from "@caretook/data/domain";
 import { suggestNames } from "../core/nameSuggestions";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -36,24 +38,23 @@ export const medicationNameSuggestions = (
   );
 };
 
-const SUPPLEMENTS = new Set(SUPPLEMENT_NAMES);
-
 /**
- * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the supplements, then the medicines, never
- * mixed (the two are spelled differently, as a scan spells them); in each, those that start with it first.
+ * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the supplements that start with it, the
+ * medicines that do, then those where only a later word matches, supplements before medicines again (the two are
+ * spelled differently, as a scan spells them). Of the supplements, the common ones first. Where both kinds start
+ * with it, each has at least half the places, as far as it fills them.
  */
 export const ingredientNameSuggestions = (
   query: string,
-  names: readonly string[],
+  [common, others, medicines]: IngredientNames,
   limit = MEDICATION_SUGGESTION_LIMIT,
 ): string[] => {
   const typed = foldSearchText(query.trim());
-  const startsFirst = (some: string[]) =>
-    typed ? [...some.filter((name) => foldSearchText(name).startsWith(typed)), ...some] : some;
-  return suggestNames(
-    query,
-    startsFirst(names.filter((name) => SUPPLEMENTS.has(name))),
-    startsFirst(names.filter((name) => !SUPPLEMENTS.has(name))),
-    limit,
-  );
+  const supplements = [...common, ...others];
+  const starting = (some: readonly string[]) =>
+    typed ? some.filter((name) => foldSearchText(name).startsWith(typed)) : [];
+  const startingMedicines = starting(medicines);
+  const kept = Math.min(startingMedicines.length, Math.floor(limit / 2));
+  const first = [...starting(supplements).slice(0, limit - kept), ...startingMedicines];
+  return suggestNames(query, first, [...supplements, ...medicines], limit);
 };

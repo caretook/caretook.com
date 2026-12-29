@@ -159,7 +159,8 @@ describe("the long list", () => {
 
 describe("ingredientNameSuggestions", () => {
   const file = readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8");
-  const { ingredients } = nameLists(listedNames(file), listedSubstances(file));
+  const supplements = readFileSync(new URL("./data/supplementNames.txt", import.meta.url), "utf8");
+  const { ingredients } = nameLists(listedNames(file), listedSubstances(file), listedNames(supplements));
   const suggested = (typed: string) => ingredientNameSuggestions(typed, ingredients);
 
   it("offers single substances, each once, spelled as a scan's lines are", () => {
@@ -170,14 +171,42 @@ describe("ingredientNameSuggestions", () => {
     // On the long list with no brand beside it, and only as a part of combinations on the short one.
     expect(suggested("fludrocort")).toEqual(["fludrocortisone"]);
     expect(suggested("clavul")).toEqual(["clavulanate"]);
-    expect(new Set(ingredients.map(foldSearchText)).size).toBe(ingredients.length);
+    const all = ingredients.flat().map(foldSearchText);
+    expect(all.filter((name, i) => all.indexOf(name) !== i)).toEqual([]);
   });
 
-  it("lists every supplement before any medicine, one where a later word matches too", () => {
-    const listed = suggested("c");
-    const firstSmall = listed.findIndex((name) => /^\p{Ll}/u.test(name));
-    expect(listed.slice(0, firstSmall)).toContain("Vitamin C");
-    expect(listed.slice(firstSmall).filter((name) => /^\p{Lu}/u.test(name))).toEqual([]);
+  it("offers the long list's supplements, spelled as it does and before the medicines", () => {
+    expect(suggested("elderb")).toEqual(["Elderberry", "Black elderberry", "European elderberry"]);
+    // On the medicines' list too, and one the short list spells its own way.
+    expect(suggested("leucine")).toEqual(["Leucine", "Leucine peptides"]);
+    expect(suggested("beta car")).toEqual(["Beta carotene"]);
+  });
+
+  it("lists what starts with the letters typed first, then a later word's, supplements before medicines in each", () => {
+    const kindsOf = (typed: string) =>
+      suggested(typed).map(
+        (name) => (foldSearchText(name).startsWith(typed) ? 0 : 2) + (ingredients[2].includes(name) ? 1 : 0),
+      );
+    for (const typed of ["met", "gluc", "zinc", "sod"])
+      expect(kindsOf(typed), typed).toEqual(kindsOf(typed).sort());
+    expect(new Set(kindsOf("gluc"))).toEqual(new Set([0, 1, 2]));
+    // Among the first seven, which show without a scroll.
+    expect(suggested("met").indexOf("metformin")).toBeLessThan(7);
+    // The common ones before the long list's many.
+    expect(suggested("oil").slice(0, 3)).toEqual(["Evening primrose oil", "Fish oil", "Krill oil"]);
+  });
+
+  it("keeps places for the medicines that start with what's typed, however many supplements match", () => {
+    for (const [typed, name] of [
+      ["hydro", "hydrochlorothiazide"],
+      ["car", "carvedilol"],
+      ["met", "metronidazole"],
+      ["cit", "citalopram"],
+    ] as const) {
+      const listed = suggested(typed);
+      expect(listed, typed).toContain(name);
+      expect(listed.length, typed).toBeLessThanOrEqual(MEDICATION_SUGGESTION_LIMIT);
+    }
   });
 
   it("offers no brand and no combination, but a substance with a hyphen of its own", () => {
@@ -193,5 +222,6 @@ describe("ingredientNameSuggestions", () => {
     const { ingredients: early } = nameLists([]);
     expect(ingredientNameSuggestions("lisin", early)).toEqual(["lisinopril"]);
     expect(ingredientNameSuggestions("zinc", early)).toEqual(["Zinc"]);
+    expect(ingredientNameSuggestions("elderb", early)).toEqual(["Elderberry"]);
   });
 });

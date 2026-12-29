@@ -223,6 +223,7 @@ export function medicationTarget({
   matchName,
   nearestNames,
   nearName,
+  supplements,
   passes,
   now,
   fillFirst = FILL_FIRST,
@@ -292,7 +293,7 @@ export function medicationTarget({
             if (found) from[key] = [...found.from];
           }
           const heading = text.lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0];
-          const parts = panelParts(text.lines, { matchName, nearName });
+          const parts = panelParts(text.lines, { matchName, nearName, supplements });
           const serving = servingIn(text.lines);
           return {
             reading: { ...reading, values },

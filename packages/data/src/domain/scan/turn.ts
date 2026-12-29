@@ -1,7 +1,14 @@
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
-import { type CountedPart, hasNew, joinedParts, panelIngredients, supplementMeant } from "./factsPanel";
+import {
+  type CountedPart,
+  hasNew,
+  joinedParts,
+  longer,
+  panelIngredients,
+  supplementMeant,
+} from "./factsPanel";
 import { type BigLines, type FrontLists, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
@@ -343,9 +350,11 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
   const parts = { ...was };
   for (const { name, amount, kind, untold } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
+    const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
     parts[name] = {
       ...had,
       kind,
+      ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
       looks: had.looks + 1,
       ...(untold
         ? { untold: (had.untold ?? 0) + 1 }

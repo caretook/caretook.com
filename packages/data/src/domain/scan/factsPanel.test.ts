@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
+import { supplementList } from "../medications/supplementNames";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
 import { joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
 import { NOT_TURNED, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
@@ -122,6 +123,76 @@ const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement
   kind,
 });
 
+describe("a supplement's panel with the long list of supplements", () => {
+  const supplements = supplementList(["Madeup root", "Samplenine", "Iodide"]);
+  const parts = (row: string, heading = "Supplement Facts") =>
+    panelParts([at(heading, 10, 10), at(row, 10, 16)], { ...NAMES, supplements }).map(({ name }) => name);
+
+  it("names a row by it, whatever its hyphens, with its L- or without it", () => {
+    expect(parts("Madeup-Root extract 50 mg")).toEqual(["Madeup root"]);
+    expect(parts("L-Samplenine 50 mg")).toEqual(["Samplenine"]);
+    // A letter off Iodine, and a name of its own.
+    expect(parts("Iodide 50 mcg")).toEqual(["Iodide"]);
+  });
+
+  it("takes what a row's ingredient is, never what it is made from", () => {
+    expect(parts("Vitamin E as madeup root 5 mg")).toEqual(["Vitamin E"]);
+    expect(parts("Unheard of from madeup root 5 mg")).toEqual(["Madeup root"]);
+  });
+
+  const panel = (list: string[], ...rows: string[]) =>
+    panelParts([at("Supplement Facts", 10, 10), ...rows.map((row, i) => at(row, 10, 16 + 4 * i))], {
+      ...NAMES,
+      supplements: supplementList(list),
+    }).map(({ name, amount }) => `${name}: ${amount}`.trim());
+
+  it("takes a group's name only where the row names none of it", () => {
+    const list = ["Omega-3", "Omega-3 fatty acids", "Madeup root"];
+    expect(panel(list, "Omega-3 Fatty Acids 600 mg", "Omega-3 EPA 300 mg")).toEqual([
+      "Omega-3 fatty acids: 600 mg",
+      "EPA: 300 mg",
+    ]);
+    expect(panel(list, "Fish oil 1000 mg", "Omega-3 EPA 300 mg", "Omega-3 DHA 200 mg")).toEqual([
+      "Fish oil: 1000 mg",
+      "EPA: 300 mg",
+      "DHA: 200 mg",
+    ]);
+    expect(panel(list, "Vitamin B complex madeup root 5 mg", "Omega-3 9 mg")).toEqual([
+      "Madeup root: 5 mg",
+      "Omega-3: 9 mg",
+    ]);
+  });
+
+  it("keeps the name a row has without it, but for a longer one with that name inside", () => {
+    const list = ["Madeup", "Madeup zinc", "Samplenine", "Folinic acid"];
+    expect(panel(list, "Madeup resveratrol 5 mg")).toEqual(["Resveratrol: 5 mg"]);
+    expect(panel(list, "Madeup zinc 5 mg")).toEqual(["Madeup zinc: 5 mg"]);
+    // Of two only it has, the plant stands first; what an acid is bound to is no ingredient of its own.
+    expect(panel(list, "Madeup samplenine 5 mg")).toEqual(["Samplenine: 5 mg"]);
+    expect(panel(list, "Folinic acid calcium 5 mg")).toEqual(["Folinic acid: 5 mg"]);
+  });
+
+  it("counts another row by a name already taken as one it doesn't know, never as nothing", () => {
+    expect(panel(["Madeup"], "Madeup seed 5 mg", "Madeup leaf 6 mg")).toEqual(["Madeup: 5 mg", ":"]);
+    // The same row, read twice.
+    expect(panel(["Madeup"], "Madeup seed 5 mg", "Madeup seed 5 mg")).toEqual(["Madeup: 5 mg"]);
+  });
+
+  it("knows none of its names without it, nor on a drug's panel", () => {
+    expect(said(at("Supplement Facts", 10, 10), at("Madeup root 50 mg", 10, 16))).toEqual([":"]);
+    expect(parts("Madeup root 50 mg", "Active ingredients")).toEqual([]);
+  });
+
+  it("reads SAMe's long name whole, never the ingredient its end alone says", () => {
+    const names = { ...NAMES, supplements: supplementList(["Methionin", "Methionina"]) };
+    for (const row of ["S-Adenozil Methionin 90 mg", "3-Adenoxi/ L-Methionina 90 mg"])
+      expect(
+        panelParts([at("Supplement Facts", 10, 10), at(row, 10, 16)], names).map(({ name }) => name),
+        row,
+      ).toEqual(["SAMe"]);
+  });
+});
+
 describe("what a medicine keeps of a panel", () => {
   const counted = (kind: TurnPart["kind"], all: Record<string, Record<string, number>>) =>
     Object.fromEntries(Object.entries(all).map(([name, amounts]) => [name, { kind, looks: 3, amounts }]));
@@ -166,6 +237,40 @@ describe("what a medicine keeps of a panel", () => {
       strength: "10 mg",
     });
     expect(joinedParts({ Examplol: many, "Examplol HBr": many })?.name).toBe("Examplol");
+  });
+
+  it("keeps a supplement and a longer name that starts with it apart where they are two rows, but for a salt", () => {
+    const lines = (all: Parameters<typeof counted>[1], beside?: string[]) =>
+      joinedParts(
+        Object.fromEntries(
+          Object.entries(counted("supplement", all)).map(([name, one], i) => [
+            name,
+            i || !beside ? one : { ...one, beside },
+          ]),
+        ),
+      )?.name.split(", ");
+    const same = { "9 mg": 3 };
+    // Each has an amount of its own, or one look read both.
+    expect(lines({ Madeup: { "4 mg": 3 }, "Madeup seed": same })).toEqual(["Madeup", "Madeup seed"]);
+    expect(lines({ Madeup: same, "Madeup seed": same }, ["Madeup seed"])).toEqual(["Madeup", "Madeup seed"]);
+    // Else some looks lost the end of its one row.
+    expect(lines({ Madeup: same, "Madeup seed": same })).toEqual(["Madeup seed"]);
+    expect(lines({ Zinc: { "4 mg": 3 }, "Zinc oxide": same }, ["Zinc oxide"])).toEqual(["Zinc"]);
+  });
+
+  it("writes a supplement's lines as the lists do, one only the medicines' list has too, and a drug's small", () => {
+    // Beside "Copper", which the common supplements have.
+    const names = [
+      ...["Aspartate", "Copper", "Lycopene", "Manganese", "Niacin"],
+      ...["Pantothenic acid", "Riboflavin", "Tryptophan"],
+    ];
+    const rows = Object.fromEntries(names.map((name) => [name, { "9 mg": 3 }]));
+    const written = (kind: "supplement" | "drug") =>
+      panelIngredients(counted(kind, rows), {})?.lines.map(({ name }) => name);
+    expect(written("supplement")).toEqual(names);
+    expect(written("drug")).toEqual(
+      names.map((name) => (name === "Copper" ? name : name.charAt(0).toLowerCase() + name.slice(1))),
+    );
   });
 
   it("reads the serving as printed, on its row or beside it", () => {
