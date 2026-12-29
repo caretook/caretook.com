@@ -106,7 +106,7 @@ describe("medicationStrength", () => {
     expect(strength("Morphine", per(of({ strength: "20 mg/mL" }), "1 mL"))[0]).toBe("20 mg/mL");
     expect(strength(COMBO_NAME, per(COMBO, "15 mL"))[0]).toBe("5-325 mg/15 mL");
     expect(strength("Cold", per(of(...COLD.lines.slice(0, 2)), "15 mL"))[1]).toBe(
-      "Cold (Acetaminophen 325 mg/15 mL, Dextromethorphan 10 mg/15 mL)",
+      "Cold (acetaminophen 325 mg/15 mL, dextromethorphan 10 mg/15 mL)",
     );
     expect(medicationTitle({ name: "Amoxicillin", ingredients: liquid }, { bare: true })).toBe(
       "Amoxicillin 250 mg",
@@ -128,14 +128,14 @@ describe("medicationStrength", () => {
 
   it("lists the ingredients a name doesn't say, four then how many more, or all", () => {
     expect(strength("Daytime Cold", COLD)).toEqual([
-      "Acetaminophen 325 mg, Dextromethorphan 10 mg, Phenylephrine 5 mg",
-      "Daytime Cold (Acetaminophen 325 mg, Dextromethorphan 10 mg, Phenylephrine 5 mg)",
+      "acetaminophen 325 mg, dextromethorphan 10 mg, phenylephrine 5 mg",
+      "Daytime Cold (acetaminophen 325 mg, dextromethorphan 10 mg, phenylephrine 5 mg)",
     ]);
     expect(strength("Multi", MULTI)[0]).toBe(
-      "Mineral 1 1 mg, Mineral 2 2 mg, Mineral 3 3 mg, Mineral 4 4 mg, +16",
+      "mineral 1 1 mg, mineral 2 2 mg, mineral 3 3 mg, mineral 4 4 mg, +16",
     );
     expect(medicationStrength({ name: "Multi", ingredients: MULTI }, { full: true })).toMatch(
-      /Mineral 20 20 mg$/,
+      /mineral 20 20 mg$/,
     );
     expect(medicationTitle({ name: "Daytime Cold", ingredients: COLD }, { bare: true })).toBe("Daytime Cold");
     expect(medicationTitle({ name: COMBO_NAME, ingredients: COMBO }, { bare: true })).toBe(
@@ -145,9 +145,9 @@ describe("medicationStrength", () => {
 
   it("never drops a strength when only some lines have one or a name", () => {
     const half = of({ name: "hydrocodone", strength: "5 mg" }, { name: "acetaminophen" });
-    expect(strength(COMBO_NAME, half)[0]).toBe("Hydrocodone 5 mg, Acetaminophen");
+    expect(strength(COMBO_NAME, half)[0]).toBe("hydrocodone 5 mg, acetaminophen");
     expect(strength("Brand", of({ name: "zinc", strength: "5 mg" }, { strength: "1%" }))[0]).toBe(
-      "Zinc 5 mg, 1%",
+      "zinc 5 mg, 1%",
     );
     // Nothing to add: the name says them, and none has a strength.
     expect(strength(COMBO_NAME, of({ name: "hydrocodone" }, { name: "acetaminophen" }))[0]).toBeNull();
@@ -224,6 +224,6 @@ describe("a device that hasn't synced the named lines", () => {
 });
 
 it("gives search the named lines only", () => {
-  expect(ingredientSearchText(COMBO)).toBe("Hydrocodone 5 mg\nAcetaminophen 325 mg");
+  expect(ingredientSearchText(COMBO)).toBe("hydrocodone 5 mg\nacetaminophen 325 mg");
   expect(ingredientSearchText(PLAIN)).toBeNull();
 });

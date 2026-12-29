@@ -707,7 +707,7 @@ describe("a medication's ingredients beside its name", () => {
     of("Daily Multi", ...Array.from({ length: count }, (_, i) => `vitamin ${i}`));
 
   it("sums them up for a list: the names, or how many", () => {
-    expect(ingredientSummary(many(5))).toBe("Vitamin 0, Vitamin 1, Vitamin 2, Vitamin 3, Vitamin 4");
+    expect(ingredientSummary(many(5))).toBe("vitamin 0, vitamin 1, vitamin 2, vitamin 3, vitamin 4");
     expect(ingredientSummary(many(6))).toBe("6 ingredients");
     expect(ingredientSummary(of("Zinc-iron", "zinc", "iron"))).toBeNull();
     const plain = { name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] } };
@@ -725,6 +725,6 @@ describe("a medication's ingredients beside its name", () => {
     const nameless = { per: "5 mL", lines: [{ strength: "250 mg" }] };
     expect(ingredientsText({ name: "Zinc", ingredients: nameless })).toBe("250 mg · Amounts per 5 mL");
     const per = { ...of("Zinc", "zinc").ingredients, per: "1 tablet" };
-    expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("Zinc 1 mg · Amounts per 1 tablet");
+    expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("zinc 1 mg · Amounts per 1 tablet");
   });
 });

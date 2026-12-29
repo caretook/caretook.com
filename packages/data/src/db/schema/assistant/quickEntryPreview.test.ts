@@ -229,7 +229,7 @@ test("a dose's card says what is in a brand-named medicine", () => {
       { type: "logDose", medicationId: MED, status: "given", occurredAt: at },
       { ...context, medications },
     ).title,
-  ).toBe("Example Cold (Acetaminophen 325 mg, Guaifenesin 200 mg)");
+  ).toBe("Example Cold (acetaminophen 325 mg, guaifenesin 200 mg)");
 });
 
 describe("whenText", () => {

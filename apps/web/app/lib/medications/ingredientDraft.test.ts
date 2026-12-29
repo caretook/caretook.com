@@ -1,4 +1,4 @@
-import type { DraftLine, IngredientDraft } from "./ingredientDraft";
+import type { IngredientDraft } from "./ingredientDraft";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -8,7 +8,6 @@ import {
   ingredientsFromName,
   putBack,
   removeLine,
-  savedName,
   spreadStrength,
 } from "./ingredientDraft";
 import { MEDICATION_NAMES } from "./medicationNameList";
@@ -42,8 +41,8 @@ describe("spreadStrength", () => {
 
   it("gives each line its amount, for a name written in the label's order", () => {
     const each = [
-      ["Hydrocodone", "5 mg"],
-      ["Acetaminophen", "325 mg"],
+      ["hydrocodone", "5 mg"],
+      ["acetaminophen", "325 mg"],
     ];
     expect(said(spreadStrength(typed("5-325 mg"), HYDROCODONE))).toEqual(each);
     expect(said(spreadStrength(typed("5-325 mg"), "hydrocodone-acetaminophen"))).toEqual(each);
@@ -64,15 +63,15 @@ describe("spreadStrength", () => {
 
 describe("filledFrom", () => {
   const NAMES = [
-    ["Hydrocodone", ""],
-    ["Acetaminophen", ""],
+    ["hydrocodone", ""],
+    ["acetaminophen", ""],
   ];
 
   it("fills a picked combination's names, and the typed strength by position", () => {
     expect(said(filledFrom(boxed(""), HYDROCODONE))).toEqual(NAMES);
     expect(said(filledFrom(boxed("5-325 mg"), HYDROCODONE))).toEqual([
-      ["Hydrocodone", "5 mg"],
-      ["Acetaminophen", "325 mg"],
+      ["hydrocodone", "5 mg"],
+      ["acetaminophen", "325 mg"],
     ]);
     // A line added before the pick, with no name yet, is filled too.
     expect(said(filledFrom(addLine(boxed("")), HYDROCODONE))).toEqual(NAMES);
@@ -87,39 +86,6 @@ describe("filledFrom", () => {
       [boxed("10 mg"), "Lisinopril"],
     ] as const)
       expect(filledFrom(draft, name)).toBe(draft);
-  });
-});
-
-describe("savedName", () => {
-  /** The lines' names as the form's save has them. */
-  const saved = ({ lines }: IngredientDraft) =>
-    lines.map(({ name, stored }) => savedName(name, stored ?? ""));
-  const loaded = lined(["zinc", "9 mg"], ["Zinc", "2 mg"], ["iron", ""]);
-  const [first, second] = loaded.lines as [DraftLine, DraftLine];
-  const typed = (name: string): IngredientDraft => ({
-    ...loaded,
-    lines: loaded.lines.map((line) => (line === first ? { ...line, name } : line)),
-  });
-
-  it("leaves each line's own name as it was stored, with one removed and put back too", () => {
-    expect(loaded.lines.map(({ name }) => name)).toEqual(["Zinc", "Zinc", "Iron"]);
-    expect(saved(loaded)).toEqual(["zinc", "Zinc", "iron"]);
-    const without = removeLine(loaded, first.key, "Daily Multi");
-    expect(saved(without)).toEqual(["Zinc", "iron"]);
-    expect(saved(putBack(without, first, 2))).toEqual(["Zinc", "iron", "zinc"]);
-    expect(saved(removeLine(loaded, second.key, "Daily Multi"))).toEqual(["zinc", "iron"]);
-  });
-
-  it("takes a name typed over it, and a line added since has none of its own", () => {
-    expect(saved(typed("Copper"))).toEqual(["Copper", "Zinc", "iron"]);
-    const added = addLine(typed("Copper"));
-    const last = added.lines.at(-1)!;
-    expect(last.stored).toBeUndefined();
-    const named = {
-      ...added,
-      lines: added.lines.map((line) => (line === last ? { ...line, name: "Zinc" } : line)),
-    };
-    expect(saved(named)).toEqual(["Copper", "Zinc", "iron", "Zinc"]);
   });
 });
 
@@ -153,7 +119,7 @@ describe("adding and removing lines", () => {
     const alone = lined(["zinc", "11 mg"]);
     const none = removeLine(alone, alone.lines[0]!.key, "Daily Multi");
     expect(said(putBack({ ...none, strength: "20 mg" }, alone.lines[0]!, 0))).toEqual([
-      ["Zinc", "11 mg"],
+      ["zinc", "11 mg"],
       ["", "20 mg"],
     ]);
   });

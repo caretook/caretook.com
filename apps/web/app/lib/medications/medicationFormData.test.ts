@@ -53,22 +53,6 @@ describe("medicationFromForm", () => {
       per: "15 mL",
       lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "guaifenesin" }],
     });
-    // A name left as shown is saved as it was stored, line by line; a changed one as typed.
-    expect(
-      content([
-        ...[
-          ["Zinc", "zinc"],
-          ["Zinc", "Zinc"],
-          ["Copper", "iron"],
-          ["Folate", ""],
-        ].flatMap(([name, stored]): [string, string][] => [
-          ["ingredientName", name!],
-          ["ingredientStored", stored!],
-          ["ingredientStrength", "2 mg"],
-        ]),
-        ["ingredientsPer", ""],
-      ])?.lines.map((line) => line.name),
-    ).toEqual(["zinc", "Zinc", "Copper", "Folate"]);
     expect(
       medicationFromForm(
         form([

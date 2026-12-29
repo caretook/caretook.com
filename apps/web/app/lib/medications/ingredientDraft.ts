@@ -1,6 +1,6 @@
 import type { MedicationIngredients } from "@caretook/data/schema";
 
-import { foldSearchText, shownIngredientName } from "@caretook/data/domain";
+import { foldSearchText } from "@caretook/data/domain";
 import { hasNamedLines, medicationStrength, splitStrength } from "@caretook/data/schema";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -9,13 +9,7 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 // What a picked name fills in, and how a combination's strength spreads over
 // its lines, is decided here. Pure.
 
-export type DraftLine = {
-  key: string;
-  name: string;
-  strength: string;
-  /** The name as it was loaded, posted beside the shown one: a save that leaves the name alone keeps it. */
-  stored?: string;
-};
+export type DraftLine = { key: string; name: string; strength: string };
 export type IngredientDraft = {
   /** The Strength box's text, shown (and posted) only while there are no lines. */
   strength: string;
@@ -31,26 +25,14 @@ const newLine = (line: Partial<Omit<DraftLine, "key">> = {}): DraftLine => ({
   ...line,
 });
 
-/** A line filled in for the person: its name as it is shown everywhere. What they type stays as typed. */
-const shownLine = ({ name, ...line }: Partial<Omit<DraftLine, "key">>) =>
-  newLine({ ...line, ...(name && { name: shownIngredientName(name) }) });
-
 /** A saved medication's: its lines when one is named or their amounts are for something, else one Strength text. */
 export const draftOf = (
   ingredients: MedicationIngredients | null | undefined,
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
 ): IngredientDraft =>
   ingredients && (hasNamedLines(ingredients) || ingredients.per)
-    ? {
-        strength: "",
-        lines: ingredients.lines.map((line) => shownLine({ ...line, stored: line.name })),
-        per: ingredients.per ?? "",
-      }
+    ? { strength: "", lines: ingredients.lines.map(newLine), per: ingredients.per ?? "" }
     : { strength: strength ?? "", lines: [], per: "" };
-
-/** The name a posted line is saved with: as it was stored, where the shown one was left alone. */
-export const savedName = (name: string, stored: string) =>
-  stored && shownIngredientName(stored) === name ? stored : name;
 
 /** A line more, last; the first takes the Strength box's text with it. */
 export const addLine = (draft: IngredientDraft): IngredientDraft => ({
@@ -129,7 +111,7 @@ export const filledFrom = (draft: IngredientDraft, label: string): IngredientDra
   if (!names.length || draft.lines.some((line) => line.name.trim())) return draft;
   const typed = [draft.strength, ...draft.lines.map((line) => line.strength)].flatMap((s) => s.trim() || []);
   if (typed.length > 1) return draft;
-  const lines = names.map((name, i) => shownLine({ name, strength: i ? "" : (typed[0] ?? "") }));
+  const lines = names.map((name, i) => newLine({ name, strength: i ? "" : (typed[0] ?? "") }));
   const next = { ...draft, strength: "", lines };
   if (!typed.length) return next;
   const spread = spreadStrength(next, label);

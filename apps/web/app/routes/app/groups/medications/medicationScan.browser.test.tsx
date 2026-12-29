@@ -647,7 +647,7 @@ describe("Scan label", () => {
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("name")?.textContent).toBe("Example Head Relief");
     expect(document.querySelector("[data-scan-under]")?.textContent).toContain(
-      "Aspirin 500 mg, Caffeine 65 mg",
+      "aspirin 500 mg, caffeine 65 mg",
     );
     await userEvent.click(inCheck("Add medication"));
     await expect.poll(async () => (await saved(device, "Example Head Relief")).length).toBe(1);
@@ -656,8 +656,8 @@ describe("Scan label", () => {
     const kept = JSON.parse(String(row?.ingredients)) as unknown;
     expect(kept).toEqual({
       lines: [
-        { name: "Aspirin", strength: "500 mg" },
-        { name: "Caffeine", strength: "65 mg" },
+        { name: "aspirin", strength: "500 mg" },
+        { name: "caffeine", strength: "65 mg" },
       ],
     });
   });

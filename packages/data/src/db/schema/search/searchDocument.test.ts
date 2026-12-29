@@ -182,7 +182,7 @@ describe("medicationSearchDocument", () => {
   });
 
   it("indexes every named ingredient, past those its title lists", () => {
-    const lines = ["Zinc", "Iron", "Iodine", "Copper", "Calcium", "Folate"].map((name) => ({
+    const lines = ["zinc", "iron", "iodine", "copper", "calcium", "folate"].map((name) => ({
       name,
       strength: "1 mg",
     }));
@@ -192,7 +192,7 @@ describe("medicationSearchDocument", () => {
       name: "Daily Multi",
       ingredients: { lines },
     });
-    expect(found?.title).not.toContain("Folate");
+    expect(found?.title).not.toContain("folate");
     for (const { name } of lines) expect(found?.body).toContain(name);
   });
 

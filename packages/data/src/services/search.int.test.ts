@@ -130,7 +130,7 @@ describe("searchService: what matches", () => {
     expect(await found("guaifenesin")).toEqual([cold]);
     expect((await found("325")).sort()).toEqual([cold, plain].sort());
     expect((await search(caretaker.ctx, "acetaminophen")).medications[0]?.title).toBe(
-      "Daytime Cold (Acetaminophen 325 mg, Guaifenesin)",
+      "Daytime Cold (acetaminophen 325 mg, guaifenesin)",
     );
     expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
   });

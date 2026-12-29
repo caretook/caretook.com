@@ -59,7 +59,7 @@ it("makes a medication's strength from its ingredients, and shows it without one
     strength: "10 mg",
     ingredients: { lines: [{ strength: "10 mg" }] },
   });
-  expect(read('{"lines": [{"name": "zinc", "strength": "11 mg"}]}')?.strength).toBe("Zinc 11 mg");
+  expect(read('{"lines": [{"name": "zinc", "strength": "11 mg"}]}')?.strength).toBe("zinc 11 mg");
   for (const bad of [null, "{", '{"lines": 3}'])
     expect(read(bad)).toMatchObject({ name: "Lisinopril", strength: null, ingredients: null });
 });

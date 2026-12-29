@@ -47,7 +47,7 @@ describe("ingredients", () => {
   it("prints every one and what the amounts are for, in place of beside the name", () => {
     const lines = ["zinc", "iron", "iodine", "copper", "calcium"].map((name) => ({ name, strength: "1 mg" }));
     const ingredients = { per: "2 gummies", lines };
-    const all = "Zinc 1 mg, Iron 1 mg, Iodine 1 mg, Copper 1 mg, Calcium 1 mg · Amounts per 2 gummies";
+    const all = "zinc 1 mg, iron 1 mg, iodine 1 mg, copper 1 mg, calcium 1 mg · Amounts per 2 gummies";
     const s = sheet([
       med({ name: "Daily Multi", ingredients }),
       med({ name: "Kids Multi", ingredients, status: "discontinued", stoppedOn: "2026-11-01" }),
