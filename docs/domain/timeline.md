@@ -11,7 +11,7 @@
   - **Note:** its text is its live document (`body` null, title optional), at `/entries/:id`.
   - **Symptom:** what the recipient feels, reports: free-text `name`, `severity` 0-10 (none: not rated). Pain is a symptom.
   - **Vital:** measured, counted or observed, in a fixed unit or scale, else a symptom.
-  - **Nutrition** (`nutrition.ts`): one food (`portion`, optional kcal `energy`) or drink (`volume`, mL); untitled: Food, Drink. `energy`: as eaten, scaled by portion (`eatenCalories.ts`). What suggests past titles, numbers (`nutritionTitles.sync.ts`).
+  - **Nutrition** (`nutrition.ts`): one food (`portion`) or drink (`volume`, mL); untitled: Food, Drink. Both spread `nutritionTotalsShape`, one shape a saved meal would share, all optional: `energy` (kcal), `nutrients` (label's units), `serving` (text), `servings` (had). Totals are as eaten or drunk; divided by `servings`, the label's. A food's follow its portion (`eatenCalories.ts`); unknown: no key. A new nutrient: a line in `NUTRIENTS`, its name in `nutritionText`. What suggests past titles, numbers (`nutritionTitles.sync.ts`).
   - **Lab results** (`labResults`): values ([lab-results](lab-results.md)), a note's text, files, With and providers; timed or all day, never ahead or repeating. [Paperwork](paperwork.md): the same, a summary.
   - **Dose:** a medication given, skipped or refused (`details`: `medicationId`, `status`).
   - **Medication or condition change** ([profiles](profiles.md)): `SYSTEM_WRITTEN_KINDS`; writers may delete one.

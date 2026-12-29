@@ -5,6 +5,8 @@ import { scrubEntryDetails } from "../../../domain/sync/scrub";
 import {
   isNutritionDetails,
   isVitalDetails,
+  knownNutrients,
+  NUTRIENTS,
   NUTRITION_LIMITS,
   nutritionDetailsZSchema,
   PORTIONS,
@@ -48,6 +50,50 @@ describe("nutrition details", () => {
       { item: "snack", portion: "all" },
     ];
     for (const details of refused) expect(parses(details), JSON.stringify(details)).toBe(false);
+  });
+});
+
+describe("the totals of a food and a drink", () => {
+  const FOOD = { item: "food", portion: "all" };
+  const DRINK = { item: "drink", volume: 240 };
+  const every = Object.fromEntries(Object.keys(NUTRIENTS).map((nutrient, i) => [nutrient, i]));
+
+  it.each([FOOD, DRINK])("$item takes the whole panel, some of it, or none", (base) => {
+    expect(Object.keys(every)).toHaveLength(14);
+    for (const totals of [
+      { energy: 150, nutrients: every, serving: "1 bottle (237 mL)", servings: 1.5 },
+      { nutrients: { sodium: 0 } },
+      { serving: "2 scoops" },
+      { servings: 1.5 },
+      { nutrients: null },
+      {},
+    ])
+      expect(parses({ ...base, ...totals }), JSON.stringify(totals)).toBe(true);
+  });
+
+  it.each([FOOD, DRINK])("$item refuses an unknown nutrient and amounts past the limits", (base) => {
+    for (const totals of [
+      { energy: -1 },
+      { nutrients: { caffeine: 80 } },
+      { nutrients: { sodium: -1 } },
+      { nutrients: { protein: 1_001 } },
+      { nutrients: { sodium: 50_001 } },
+      { nutrients: { vitaminD: 10_001 } },
+      { nutrients: { protein: "12" } },
+      { serving: "" },
+      { serving: "  " },
+      { serving: "x".repeat(61) },
+      { servings: 0 },
+      { servings: -1 },
+      { servings: 101 },
+    ])
+      expect(parses({ ...base, ...totals }), JSON.stringify(totals)).toBe(false);
+  });
+
+  it("no known nutrient is no object, and 0 is known", () => {
+    expect(Object.keys(knownNutrients({ sodium: 0, protein: undefined }) ?? {})).toEqual(["sodium"]);
+    for (const none of [{}, { protein: undefined }, null, undefined])
+      expect(knownNutrients(none)).toBeUndefined();
   });
 });
 

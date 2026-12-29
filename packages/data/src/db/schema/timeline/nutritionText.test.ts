@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { serverText } from "../../../i18n/server";
 import { ENGLISH, wordsOf } from "../../../i18n/words";
 import { DEFAULT_UNITS, unitChoicesZSchema } from "../app-shell/userPreferences";
-import { PORTIONS } from "./nutrition";
-import { nutritionLine, nutritionTitle } from "./nutritionText";
+import { NUTRIENTS, PORTIONS } from "./nutrition";
+import { nutrientLines, nutrientsText, nutritionLine, nutritionTitle, servingLine } from "./nutritionText";
 import { measureFromDisplay } from "./vitals";
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-419");
@@ -34,6 +34,8 @@ describe("nutritionLine", () => {
   const cases: [NutritionDetails, UnitChoices, string][] = [
     [{ item: "food", portion: "half", energy: 600 }, IMPERIAL, "Ate half · 2510 kJ"],
     [{ item: "drink", volume: 240 }, METRIC, "240 mL"],
+    [{ item: "drink", volume: 240, energy: 150 }, METRIC, "240 mL · 150 kcal"],
+    [{ item: "drink", volume: 240, energy: null }, METRIC, "240 mL"],
     [{ item: "drink", volume: 240 }, IMPERIAL, "8.1 fl oz"],
   ];
   it.each(cases)("%j in the user's units", (details, units, line) => {
@@ -44,6 +46,44 @@ describe("nutritionLine", () => {
     expect(measureFromDisplay("energy", 2510, IMPERIAL)).toBeCloseTo(599.9, 1);
     const spain = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
     expect(nutritionLine({ item: "drink", volume: 240 }, IMPERIAL, spain)).toBe("8,1 fl oz");
+  });
+});
+
+describe("the other totals", () => {
+  it("come in the panel's order, each with its unit and the row it is part of", () => {
+    expect(nutrientLines({ nutrients: { iron: 0, addedSugars: 2.345, sodium: 1500 } })).toEqual([
+      { nutrient: "sodium", name: "Sodium", amount: "1500 mg" },
+      { nutrient: "addedSugars", name: "Added sugars", amount: "2.35 g", parent: "totalSugars" },
+      { nutrient: "iron", name: "Iron", amount: "0 mg" },
+    ]);
+    expect(nutrientLines({ nutrients: null })).toEqual([]);
+  });
+
+  it("have a name of their own in each language", () => {
+    const nutrients = Object.fromEntries(Object.keys(NUTRIENTS).map((nutrient) => [nutrient, 1]));
+    const spanish = nutrientLines({ nutrients }, SPANISH).map((line) => line.name);
+    expect(new Set(spanish).size).toBe(14);
+    expect(spanish).toContain("Proteína");
+    const spain = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
+    expect(nutrientsText({ nutrients: { protein: 7.5 } }, spain)).toBe("Proteína 7,5 g");
+  });
+
+  it.each([
+    [
+      { serving: "1 bottle (237 mL)", servings: 2 },
+      { name: "Servings", amount: "2 × 1 bottle (237 mL)" },
+    ],
+    [{ serving: "1 bottle (237 mL)" }, { name: "Serving", amount: "1 bottle (237 mL)" }],
+    [{ servings: 1.5 }, { name: "Servings", amount: "1.5" }],
+    [{}, undefined],
+  ])("the serving %j", (totals, line) => {
+    expect(servingLine(totals)).toEqual(line);
+  });
+
+  it("join on one line, the serving first", () => {
+    const totals = { nutrients: { protein: 12, sodium: 480 }, serving: "1 bottle (237 mL)", servings: 2 };
+    expect(nutrientsText(totals)).toBe("Servings: 2 × 1 bottle (237 mL) · Sodium 480 mg · Protein 12 g");
+    expect(nutrientsText({ energy: 150 })).toBe("");
   });
 });
 
