@@ -9,7 +9,8 @@ import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture
 // it (`capture.show`).
 
 /** What is put before the camera: a label's or a page's lines. */
-type Shown = { lines: readonly { text: string }[] };
+/** `height`: a row's own, where some are printed larger. */
+type Shown = { lines: readonly { text: string; height?: number }[] };
 
 const listeners = new Map<string, Set<(event: unknown) => void>>();
 const tell = (event: string, what: unknown) => {
@@ -119,11 +120,11 @@ export const capture = {
 
 /** A label's text as the camera gives it: each line in its place, followed. */
 export const textOf = (label?: Shown, ...barcodes: ScanBarcode[]): ScanText => ({
-  lines: (label?.lines ?? []).map(({ text }, i) => ({
+  lines: (label?.lines ?? []).map(({ text, height = 12 }, i) => ({
     text,
     id: `line-${i}`,
     // As wide as its words: rows that all ended at one place would look cut there by the edge of view.
-    box: { x: 20, y: 20 + i * 16, width: 6 * text.length, height: 12 },
+    box: { x: 20, y: 20 + i * 16, width: 6 * text.length, height },
   })),
   barcodes,
 });
