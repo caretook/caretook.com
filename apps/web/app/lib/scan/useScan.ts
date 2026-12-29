@@ -821,9 +821,12 @@ export function useScan<Kind extends string>({
       // What was gathered as the other kind is no part of this one: it starts clean, the camera left on, from
       // what is in view now (the camera says only what changed, and a thing held still would never be said again).
       const seen = view.current;
+      const rested = atRest.current;
       forget();
       setKind({ is, byHand: true });
       view.current = seen;
+      // The rest put the light out: what they go on with is a scan of its own, its light first.
+      if (rested && lightFirst()) return;
       if (seen && is === "label") see(seen);
     },
     /** `keepKind`: the light came on in mid-scan, which is no word about what the thing is: their own pick stays. */

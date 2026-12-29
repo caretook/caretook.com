@@ -624,6 +624,17 @@ describe("the cue to turn it on", () => {
     expect(ticked()).toHaveLength(2);
   });
 
+  test("another kind picked over a scan that is over brings the light back, and the picture", async () => {
+    await open("ios", NEEDS, [labelReader(NEEDS), rowsReader]);
+    await expect.poll(lightOn).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    await button("Change").click();
+    await page.getByRole("radio", { name: "List or report" }).click();
+    await expect.poll(() => [capture.held, lightOn()]).toEqual([false, true]);
+    expect(document.querySelector("[data-scan-size=big]")).not.toBeNull();
+  });
+
   test("turned off by a tap it stays off, clearing nothing, through Start over and a lock, till the scanner closes", async () => {
     localStorage.setItem("caretook:scan-light", "off");
     await open("ios", NEEDS);
