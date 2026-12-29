@@ -22,7 +22,28 @@ export type RecordingHeader = {
   [more: string]: unknown;
 };
 
-export type ScanRecording = {
+/**
+ * How a scan was recorded: as the app scans (`app`), or with its ending left out (`free`: no Done, no "all we can
+ * read"). A recording from before there were two has none.
+ */
+export type RecordingMode = "app" | "free";
+
+/** One thing that happened, in milliseconds from the screen's opening: `what`, and whatever tells it. */
+export type RecordedEvent = { at: number; what: string; [more: string]: unknown };
+
+/** One run of the reading: what the reader said and when it was read, in milliseconds from the first frame. */
+export type RecordedRun = {
+  frames: { at: number; text: ScanText }[];
+  reads: number[];
+  /** The first frame on the events' clock. */
+  framesFrom?: number;
+  /** The first read at which it was known for a label: a turn's clock waits for that. Left out, from the start. */
+  knownFrom?: number;
+  /** When the scan went on after it had stopped, right after the read at that time. */
+  goneOn?: number[];
+};
+
+export type ScanRecording = RecordedRun & {
   kind: typeof RECORDING_KIND;
   version: number;
   /** The day of the scan where the phone was, "YYYY-MM-DD": a fill date is read against it. */
@@ -32,11 +53,16 @@ export type ScanRecording = {
    * Everything the reader said, when it said it, in milliseconds from the first frame. Rows and barcodes are kept
    * as given, with whatever else the reader sends of each.
    */
-  frames: { at: number; text: ScanText }[];
-  /** When the scan was read, on the same clock. */
+  frames: RecordedRun["frames"];
+  /** When the scan was read, on the same clock. It stands while a scan that stopped rests. */
   reads: number[];
+  mode?: RecordingMode;
+  /** Runs dropped before this one (Start over, the app left), the oldest first: no replay plays them. */
+  before?: RecordedRun[];
+  /** What the screen did and what the person did, through the review: the light, the cues, the taps, corrections. */
+  events?: RecordedEvent[];
   /** What the scan said at the end. Left out of a recording of a printed label: its code says what is right. */
-  reading?: { values: Record<string, string>; unsure: string[] };
+  reading?: { values: Record<string, string>; unsure: string[]; doubt?: string[] };
   /** What the person said, a state for each field shown. Left out as `reading` is. */
   states?: Record<string, FieldState>;
   /** The printed code in view, when one was (packages/data, printLabels.fixture.ts). */
@@ -51,39 +77,72 @@ const codeIn = ({ barcodes }: ScanText) =>
  * Keeps one scan. `fields`: the fields the screen shows, each of which gets a state. `see` and `readAt` take the
  * phone's own clock and answer the time kept, which is the one to give the reading itself: then a replay is the
  * phone's run exactly. A read before the first frame is no part of the scan, and answers null.
+ *
+ * `fresh`: the reading starts from nothing; what was kept so far is laid aside (`before`) once something new comes
+ * into view, so a scan closed right after Done, or left, keeps its own. `opened`: when its screen opened, by the
+ * same phone's clock, for `note`, which keeps what happened.
  */
 export function recorder({
   day,
   fields,
   header,
+  mode,
+  opened = 0,
 }: {
   day: string;
   fields: readonly string[];
   header?: RecordingHeader;
+  mode?: RecordingMode;
+  opened?: number;
 }) {
-  const frames: ScanRecording["frames"] = [];
-  const reads: number[] = [];
+  const newRun = (): RecordedRun => ({ frames: [], reads: [] });
+  let run = newRun();
+  const before: RecordedRun[] = [];
+  const events: RecordedEvent[] = [];
   let start: number | null = null;
+  let dropped = false;
   let code: string | undefined;
   return {
     see(text: ScanText, at: number): number {
-      start ??= at;
+      if (dropped && start !== null) {
+        before.push(run);
+        run = newRun();
+        start = null;
+        code = undefined;
+      }
+      dropped = false;
+      if (start === null) {
+        start = at;
+        if (mode) run.framesFrom = at - opened;
+      }
       code ??= codeIn(text);
-      frames.push({ at: at - start, text });
+      run.frames.push({ at: at - start, text });
       return at - start;
     },
-    readAt(at: number): number | null {
-      if (start === null) return null;
-      reads.push(at - start);
+    /** `known`: it was known for a label by then. */
+    readAt(at: number, known = true): number | null {
+      if (start === null || dropped) return null;
+      run.reads.push(at - start);
+      if (mode && known) run.knownFrom ??= at - start;
       return at - start;
+    },
+    /** The scan had stopped, and goes on. */
+    goOn(at: number) {
+      if (start !== null && !dropped) (run.goneOn ??= []).push(at - start);
+    },
+    fresh() {
+      dropped = true;
+    },
+    note(at: number, what: string, more: object = {}) {
+      events.push({ ...more, at: Math.round(at - opened), what });
     },
     /** The printed code seen so far. */
     code: () => code,
-    /** The recording. `marks`: the fields the person tapped: a value they tapped is wrong, an empty field missing. */
-    finish(reading: Reading, marks: readonly string[]): ScanRecording {
+    /** The recording. `marks`: the fields the person tapped: a value they tapped is wrong, an empty field missing. `shown`: the fields, where only the end knows them. */
+    finish(reading: Reading, marks: readonly string[], shown = fields): ScanRecording {
       const values = reading.values as Record<string, string | undefined>;
       const states = Object.fromEntries(
-        fields.map((key): [string, FieldState] => {
+        shown.map((key): [string, FieldState] => {
           const marked = marks.includes(key);
           return [key, values[key] ? (marked ? "wrong" : "right") : marked ? "missing" : "empty"];
         }),
@@ -93,14 +152,17 @@ export function recorder({
         version: RECORDING_VERSION,
         day,
         ...(header && { header }),
-        frames,
-        reads,
+        ...(mode && { mode }),
+        ...run,
+        ...(before.length > 0 && { before }),
+        ...(events.length > 0 && { events }),
         reading: {
           values: Object.fromEntries(Object.entries(values).filter(([, value]) => value)) as Record<
             string,
             string
           >,
           unsure: [...reading.unsure],
+          ...(mode && { doubt: [...(reading.doubt ?? [])] }),
         },
         states,
         ...(code && { code }),
@@ -114,14 +176,14 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value);
 const STATES: readonly unknown[] = ["right", "wrong", "missing", "empty"] satisfies FieldState[];
 
-/** What is wrong with a recording's shape, in words that hold none of its text; null when nothing is. */
-function wrongShape(value: unknown): string | null {
-  if (!isObject(value) || value.kind !== RECORDING_KIND) return "not a recording";
-  if (value.version !== RECORDING_VERSION) return "a version this reader doesn't know";
-  if (typeof value.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.day)) return "no day";
-  if (value.header !== undefined && !isObject(value.header)) return "a header that is no object";
+/** What is wrong with one run's shape, in words that hold none of its text; null when nothing is. */
+function wrongRun(value: Record<string, unknown>): string | null {
   if (!Array.isArray(value.frames) || !Array.isArray(value.reads)) return "no frames or no reads";
   if (!value.reads.every(isTime)) return "a read with no time";
+  for (const from of [value.framesFrom, value.knownFrom])
+    if (from !== undefined && !isTime(from)) return "a start with no time";
+  if (value.goneOn !== undefined && !(Array.isArray(value.goneOn) && value.goneOn.every(isTime)))
+    return "a going on with no time";
   for (const frame of value.frames as unknown[]) {
     if (!isObject(frame) || !isTime(frame.at) || !isObject(frame.text))
       return "a frame with no time or no text";
@@ -136,6 +198,34 @@ function wrongShape(value: unknown): string | null {
     )
       return "a barcode with no value or kind";
   }
+  return null;
+}
+
+/** What is wrong with a recording's shape, in words that hold none of its text; null when nothing is. */
+function wrongShape(value: unknown): string | null {
+  if (!isObject(value) || value.kind !== RECORDING_KIND) return "not a recording";
+  if (value.version !== RECORDING_VERSION) return "a version this reader doesn't know";
+  if (typeof value.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.day)) return "no day";
+  if (value.header !== undefined && !isObject(value.header)) return "a header that is no object";
+  const run = wrongRun(value);
+  if (run) return run;
+  if (value.mode !== undefined && value.mode !== "app" && value.mode !== "free")
+    return "a mode that is neither of the two";
+  if (value.before !== undefined) {
+    if (!Array.isArray(value.before)) return "runs of another shape";
+    for (const one of value.before as unknown[]) {
+      const wrong = isObject(one) ? wrongRun(one) : "a run that is none";
+      if (wrong) return wrong;
+    }
+  }
+  if (
+    value.events !== undefined &&
+    !(
+      Array.isArray(value.events) &&
+      value.events.every((one) => isObject(one) && isTime(one.at) && typeof one.what === "string")
+    )
+  )
+    return "an event with no time or name";
   if (value.reading !== undefined) {
     const { reading } = value;
     if (!isObject(reading) || !isObject(reading.values) || !Array.isArray(reading.unsure))

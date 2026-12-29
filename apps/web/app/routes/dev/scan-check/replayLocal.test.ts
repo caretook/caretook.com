@@ -1,9 +1,11 @@
-import type { BandResult, Marks, Replayed, SavedRun } from "~/lib/scan/replay";
+import type { RecordingMode } from "~/lib/scan/recording";
+import type { BandResult, Marks, Replayed, SavedRun, TurnResult } from "~/lib/scan/replay";
 
 import { printLabel } from "@caretook/data/scan-print-labels";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { listedNames, listedSubstances, nameLists } from "~/lib/medications/drugNames";
 import { parseRecording } from "~/lib/scan/recording";
 import {
   frontFirst,
@@ -11,6 +13,7 @@ import {
   replay,
   replayBand,
   replayReport,
+  replayTurn,
   savedRun,
   withMarks,
 } from "~/lib/scan/replay";
@@ -31,12 +34,27 @@ const marks =
     ? (JSON.parse(readFileSync(marksFile, "utf8")) as Record<string, Marks>)
     : {};
 
+/** The app's own long lists, which a recording that says its mode was read with. */
+const longLists = () => {
+  const file = (name: string) =>
+    readFileSync(new URL(`../../../lib/medications/data/${name}.txt`, import.meta.url), "utf8");
+  const medicines = file("drugNames");
+  return nameLists(listedNames(medicines), listedSubstances(medicines), listedNames(file("supplementNames")));
+};
+/** A recording's own kind, each counted apart: a free record has no end, so its counts are no scan's as the app has it. */
+const KINDS = { app: "as the app", free: "free record", old: "from before the modes" };
+type Kind = keyof typeof KINDS;
+
 describe("the recordings on this Mac", () => {
   if (!dir || !names.length) {
     it.skip("none here to replay: pnpm scan:replay runs them, after pnpm scan:pull", () => {});
     return;
   }
-  const results: Replayed[] = [];
+  const results: (Replayed & { kind: Kind })[] = [];
+  const turns: { name: string; turn: TurnResult; said: string }[] = [];
+  let lists: ReturnType<typeof longLists> | undefined;
+  const targetOf = ({ day, mode }: { day: string; mode?: RecordingMode }) =>
+    mode ? checkTarget(day, { contacts: [] }, (lists ??= longLists())) : checkTarget(day);
   const skipped: string[] = [];
   const bands: { name: string; band: BandResult }[] = [];
   const fronts: { name: string; band: BandResult }[] = [];
@@ -49,8 +67,27 @@ describe("the recordings on this Mac", () => {
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return void skipped.push(name);
       const label = (recording.code && printLabel(recording.code)) || undefined;
-      const { fields, reading, shownFirst } = replay(recording, checkTarget(recording.day), label);
-      results.push({ name, fields, values: reading.values, shownFirst });
+      const kind = recording.mode ?? "old";
+      const { fields, reading, shownFirst } = replay(recording, targetOf(recording), label);
+      results.push({ name, kind, fields, values: reading.values, shownFirst });
+      if (recording.mode === "app") {
+        const { events = [], framesFrom = 0 } = recording;
+        const seconds = (at: number) => `${((at - framesFrom) / 1000).toFixed(1)} s`;
+        const told = events.flatMap(({ what, at, ...more }) =>
+          what === "over"
+            ? [`stopped at ${seconds(at)} (${String(more.why)})`]
+            : what === "done"
+              ? [`Done at ${seconds(at)} (${String(more.cue)})`]
+              : what === "corrected"
+                ? [`corrected ${String(more.field)}`]
+                : what === "left"
+                  ? [String(more.how)]
+                  : [],
+        );
+        turns.push({ name, turn: replayTurn(recording, targetOf(recording), label), said: told.join(", ") });
+      }
+      // The word to stop below is the older one's, for a scan with no turn.
+      if (recording.mode) return;
       const target = checkTarget(recording.day);
       bands.push({ name, band: replayBand(recording, target, label) });
       const front = frontFirst(recording, target);
@@ -62,7 +99,18 @@ describe("the recordings on this Mac", () => {
     const against = SCAN_REPLAY_AGAINST
       ? (JSON.parse(readFileSync(runFile(SCAN_REPLAY_AGAINST), "utf8")) as SavedRun)
       : undefined;
-    process.stdout.write(`\n${replayReport(results, { show: SCAN_REPLAY_SHOW === "1", against })}\n\n`);
+    for (const kind of Object.keys(KINDS) as Kind[]) {
+      const own = results.filter((one) => one.kind === kind);
+      if (own.length)
+        process.stdout.write(
+          `\n${KINDS[kind]}:\n${replayReport(own, { show: SCAN_REPLAY_SHOW === "1", against })}\n\n`,
+        );
+    }
+    // What a scan as the app has it did, and when its one turn ends at this commit: field names, never a value.
+    for (const { name, turn, said } of turns)
+      process.stdout.write(
+        `${name}: ${said || "nothing told"}; here the turn ends ${turn.decided ? `at ${(turn.decided.at / 1000).toFixed(1)} s (${turn.decided.why})` : "never"}\n`,
+      );
     // Said, so that a recording missing from the table is never a silent one.
     if (skipped.length)
       process.stdout.write(`skipped, saved before the reader had said anything: ${skipped.join(", ")}\n\n`);

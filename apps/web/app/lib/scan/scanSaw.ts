@@ -1,0 +1,27 @@
+import type { Reading, ScanCue, ScanText } from "@caretook/data/domain";
+import type { CaptureReader } from "~/lib/native/textCapture";
+import type { CaptureState } from "./useCapture";
+import type { ScanKind } from "./useScan";
+
+/**
+ * What a running scan saw and said, told as it happens and changing nothing. Only the label check listens, to
+ * record a scan (routes/dev/scan-check); no screen of Caretook's own does (scripts/scan-check/recorderScope.test.mjs).
+ * `at`: the scan's own clock, which stands while a scan that stopped rests. What has none is told as it is.
+ */
+export type ScanSaw =
+  /** What came into view, as it was given to the reading. */
+  | { saw: "view"; at: number; text: ScanText }
+  /** It was read. `known`: it was known for a label by then, which a turn's clock waits for. */
+  | { saw: "read"; at: number; known: boolean; reading: Reading }
+  /** What was read so far is dropped, and the reading starts from nothing (Start over, the app left). */
+  | { saw: "fresh" }
+  /** The scan stopped by itself, and why: its turn `held` or ran to its `limit`, or all was read. */
+  | { saw: "over"; why: "held" | "limit" | "enough" }
+  /** It went on after that: "Keep scanning", or by itself where nothing ends it (`endless`). */
+  | { saw: "on"; at: number }
+  | { saw: "camera"; state: CaptureState; reader?: CaptureReader }
+  /** Whether the phone's light was asked for, as the camera starts. */
+  | { saw: "light"; wanted: unknown }
+  /** What the screen takes the thing for and the word it shows in its band now, with the fields that word names. */
+  | { saw: "says"; kind: ScanKind | null; cue: ScanCue | "none" | null; lacks: readonly string[] };
+export type OnSaw = (seen: ScanSaw) => void;

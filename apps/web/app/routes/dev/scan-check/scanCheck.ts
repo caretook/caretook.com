@@ -1,5 +1,6 @@
 import type { Reading, ScannedField, ScanText } from "@caretook/data/domain";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
+import type { MedicationNameLists } from "~/lib/medications/drugNames";
 import type { LiveReading } from "~/lib/scan/liveReading";
 import type { Verdict, WordScore } from "~/lib/scan/scoreScan";
 
@@ -25,12 +26,20 @@ import { drawLabel, jpegPdf, textPdf } from "./labelFiles";
 // and what its own model adds. Numbers only.
 
 const NAMES = drugNames(MEDICATION_NAMES);
-/** The check's target: today's, or as of a recording's day ("YYYY-MM-DD"), which a fill date is read against. `turn`: read over one turn, as a live label is. */
-export const checkTarget = (day?: string, turn?: Parameters<typeof medicationTarget>[0]["turn"]) =>
+/**
+ * The check's target: today's, or as of a recording's day ("YYYY-MM-DD"), which a fill date is read against.
+ * `turn`: read over one turn, as a live label is. `lists`: the app's long lists, in place of the short one.
+ */
+export const checkTarget = (
+  day?: string,
+  turn?: Parameters<typeof medicationTarget>[0]["turn"],
+  lists: Pick<MedicationNameLists, "names"> & Partial<MedicationNameLists> = { names: NAMES },
+) =>
   medicationTarget({
-    matchName: (text) => matchDrug(text, NAMES),
-    nearestNames: (text) => nearestDrugs(text, NAMES),
-    nearName: (text) => nearDrug(text, NAMES),
+    matchName: (text) => matchDrug(text, lists.names),
+    nearestNames: (text) => nearestDrugs(text, lists.names),
+    nearName: (text) => nearDrug(text, lists.names),
+    supplements: lists.supplements,
     passes: [],
     now: () => (day ? new Date(`${day}T12:00:00`) : new Date()),
     turn,

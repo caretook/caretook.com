@@ -3,6 +3,7 @@ import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
+import type { OnSaw } from "./scanSaw";
 
 import {
   cueStep,
@@ -105,6 +106,7 @@ const NOTHING: Words = { values: {}, unsure: [] };
  * the phone's own camera shows no outline to cut by), and the camera runs on.
  * `paused`: something stands over the camera's screen (its how-to): nothing in view is read till it goes, and
  * then from what is in view. The camera runs on: starting it again costs seconds.
+ * `onSaw`, `endless`: the label check's alone (`ScanScreen`).
  */
 export function useScan<Kind extends string>({
   readers,
@@ -118,6 +120,8 @@ export function useScan<Kind extends string>({
   takesPicture,
   light,
   paused = false,
+  onSaw,
+  endless = false,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
@@ -133,6 +137,8 @@ export function useScan<Kind extends string>({
   /** Whether the phone's light is wanted, asked as the camera starts. */
   light?: () => boolean;
   paused?: boolean;
+  onSaw?: OnSaw;
+  endless?: boolean;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -182,7 +188,11 @@ export function useScan<Kind extends string>({
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
-  const see = (text: ScanText) => live.current.see(text, now());
+  const see = (text: ScanText) => {
+    const at = now();
+    live.current.see(text, at);
+    onSaw?.({ saw: "view", at, text });
+  };
   const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
@@ -218,6 +228,7 @@ export function useScan<Kind extends string>({
 
   const forget = () => {
     turn.current++;
+    onSaw?.({ saw: "fresh" });
     live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
     source.current = null;
@@ -245,6 +256,7 @@ export function useScan<Kind extends string>({
 
   /** A reading from nothing but what is in view now: what was gathered before is no part of it. */
   const clean = () => {
+    onSaw?.({ saw: "fresh" });
     live.current = liveReading<string>(followed?.target.knowsWord);
     ticks.current = 0;
     cued.current = NOT_CUED;
@@ -255,11 +267,17 @@ export function useScan<Kind extends string>({
     setUnplaced(false);
     if (view.current) see(view.current);
   };
-  const { windowRef, state } = useCapture({
+  const { windowRef, state, reader } = useCapture({
     on: ready && (phase === "live" || staying) && !stopped && !!followed,
     again: starts,
     fast: LIVE_FAST,
-    light,
+    light:
+      light &&
+      (() => {
+        const wanted = light();
+        onSaw?.({ saw: "light", wanted });
+        return wanted;
+      }),
     onText: (text) => {
       if (atRest.current) return;
       // A scan on its way to its place takes no more; what comes meanwhile is the next one's, where one follows.
@@ -284,6 +302,8 @@ export function useScan<Kind extends string>({
     // A lock or a call may end it as a camera that failed, a moment before the app is left.
     onBack: () => setStopped((was) => (was === "left" ? was : null)),
   });
+  const tellCamera = useEffectEvent(() => onSaw?.({ saw: "camera", state, ...(reader && { reader }) }));
+  useEffect(() => tellCamera(), [state, reader]);
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
   const tick = useEffectEvent(() => {
@@ -329,6 +349,11 @@ export function useScan<Kind extends string>({
     // Where the scan sorts what it sees, a value or two of a page starts no turn's clock.
     const known = !sorts || !!kind || Object.keys(reading.values).length >= LABEL_FIELDS;
     const next = live.current.read(followed.target, at, known);
+    onSaw?.({ saw: "read", at, known, reading: next });
+    if (endless && live.current.turn()?.phase === "decided") {
+      live.current.goOn();
+      onSaw?.({ saw: "on", at });
+    }
     const isPage = () => {
       const most = whatIsIt(live.current.text(), readers)[0];
       return !!most && !isOne(most);
@@ -372,6 +397,7 @@ export function useScan<Kind extends string>({
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
       rest(true);
+      onSaw?.({ saw: "over", why: turning?.why ?? "enough" });
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
     }
@@ -693,6 +719,7 @@ export function useScan<Kind extends string>({
       const { since, stood } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
       rest(false);
+      onSaw?.({ saw: "on", at: now() });
       // A bottle stays a bottle: they saw what it was read as and went on with it. Weighed anew, the words of
       // another side of it may look like a list's. So it is theirs, as if picked, until Start over or the next scan.
       if (sorts) setKind({ is: "label", byHand: true });

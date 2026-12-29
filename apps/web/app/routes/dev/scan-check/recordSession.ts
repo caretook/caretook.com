@@ -1,0 +1,108 @@
+import type { Reading, ScannedField } from "@caretook/data/domain";
+import type { CheckField } from "~/lib/medications/labelCheck";
+import type { RecordingHeader, RecordingMode, ScanRecording } from "~/lib/scan/recording";
+import type { OnSaw, ScanSaw } from "~/lib/scan/scanSaw";
+
+import { recorder } from "~/lib/scan/recording";
+
+// One recorded scan, from the scanner's opening to its save (record.tsx): what the scanner says it saw, what was
+// tapped, and what the person changed in the check after it.
+
+const NOTHING: Reading = { values: {}, unsure: [] };
+/** Today where the phone is, as the label's reader takes a fill date against it. */
+const today = () => {
+  const at = new Date();
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+/** The check's own names for two of the label's fields. */
+const READ_AS: Partial<Record<CheckField, ScannedField>> = {
+  prescriber: "prescriberName",
+  pharmacy: "pharmacyName",
+};
+type Values = Partial<Record<CheckField, string>>;
+
+/** What a tap was on, by the words on it. A file input's is the scanner's own click. */
+const nameOf = (target: EventTarget | null) => {
+  const on = target instanceof Element ? target.closest("button, a, label, summary, input, textarea") : null;
+  if (!on || (on instanceof HTMLInputElement && on.type === "file")) return null;
+  const words = (one: Element | null) => one?.textContent.trim().replace(/\s+/g, " ") ?? "";
+  const said = on.getAttribute("aria-label") ?? words(on);
+  return (said || words(on.closest("label")) || on.tagName.toLowerCase()).slice(0, 80);
+};
+
+export type RecordSession = ReturnType<typeof recordSession>;
+
+export function recordSession({ mode, header }: { mode: RecordingMode; header: RecordingHeader }) {
+  const now = () => performance.now();
+  const keeper = recorder({ day: today(), fields: [], header, mode, opened: now() });
+  const note = (what: string, more?: object) => keeper.note(now(), what, more);
+  let reading = NOTHING;
+  let dropped = false;
+  let begun = false;
+  let cue: Extract<ScanSaw, { saw: "says" }>["cue"] = null;
+  /** The check's values as it opened, and as they last were. */
+  let opened: Values = {};
+  let last: Values = {};
+
+  const saw: OnSaw = (seen) => {
+    if (seen.saw === "view") {
+      // What was read before the scan started over is no reading of this one.
+      if (dropped) reading = NOTHING;
+      dropped = false;
+      begun = true;
+      keeper.see(seen.text, seen.at);
+    } else if (seen.saw === "read") {
+      if (keeper.readAt(seen.at, seen.known) !== null) reading = seen.reading;
+    } else if (seen.saw === "fresh") {
+      dropped = true;
+      keeper.fresh();
+      note("fresh");
+    } else if (seen.saw === "on") {
+      keeper.goOn(seen.at);
+      note("on");
+    } else if (seen.saw === "camera") {
+      if (seen.reader) header.reader = seen.reader;
+      note("camera", typeof seen.state === "object" ? seen.state : { state: seen.state });
+    } else {
+      const { saw: what, ...more } = seen;
+      if (seen.saw === "says") cue = seen.cue;
+      note(what, more);
+    }
+  };
+  return {
+    mode,
+    saw,
+    note,
+    /** The camera said something: there is a scan to keep. */
+    begun: () => begun,
+    coded: () => keeper.code() !== undefined,
+    reading: () => reading,
+    /** Done, with the word that stood in the band. */
+    done: (more: object) => note("done", { cue, ...more }),
+    tapped: (target: EventTarget | null) => {
+      const on = nameOf(target);
+      if (on) note("tap", { on });
+    },
+    /** The check opened on these values. */
+    checks: (values: Values) => {
+      opened = last = values;
+      note("check");
+    },
+    /** The check's values now: each that changed is kept, before and after. */
+    checked: (values: Values) => {
+      for (const field of new Set([...Object.keys(last), ...Object.keys(values)]) as Set<CheckField>)
+        if ((last[field] ?? "") !== (values[field] ?? ""))
+          note("corrected", { field, before: last[field] ?? "", after: values[field] ?? "" });
+      last = values;
+    },
+    /** The label's fields the person changed in the check, against what it opened with. */
+    corrected: (): ScannedField[] =>
+      (Object.keys({ ...opened, ...last }) as CheckField[])
+        .filter((field) => (opened[field] ?? "") !== (last[field] ?? ""))
+        .map((field) => READ_AS[field] ?? (field as ScannedField)),
+    /** The recording, with a state for each of `fields`. A printed label's code says what is right: no marks. */
+    finish: (fields: readonly ScannedField[], marks: readonly ScannedField[]): ScanRecording =>
+      keeper.finish(reading, keeper.code() ? [] : marks, fields),
+  };
+}

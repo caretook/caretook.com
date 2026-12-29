@@ -93,6 +93,42 @@ describe("a recorder", () => {
   });
 });
 
+describe("a recorder told how the scan runs", () => {
+  const scan = () => {
+    const one = recorder({ day: "2026-12-23", fields: FIELDS, mode: "app", opened: START });
+    one.note(START + 40.4, "camera", { state: "running" });
+    one.see(seen([row("QTY: 30")]), START + 900);
+    one.readAt(START + 1000, false);
+    one.readAt(START + 1200, true);
+    one.goOn(START + 1200);
+    return one;
+  };
+
+  it("keeps its mode, what happened, when it was known for a label, and where it went on", () => {
+    const { mode, events, framesFrom, knownFrom, goneOn } = scan().finish({ values: {}, unsure: [] }, []);
+    expect({ mode, events, framesFrom, knownFrom, goneOn }).toEqual({
+      mode: "app",
+      events: [{ at: 40, what: "camera", state: "running" }],
+      framesFrom: 900,
+      knownFrom: 300,
+      goneOn: [300],
+    });
+  });
+
+  it("lays a scan started over aside once something new is seen, and keeps it where nothing is", () => {
+    const one = scan();
+    one.fresh();
+    expect(one.readAt(START + 1300)).toBeNull();
+    expect(one.finish({ values: {}, unsure: [] }, [])).not.toHaveProperty("before");
+    expect(one.see(seen([row("LISINOPRIL")]), START + 2000)).toBe(0);
+    const recording = one.finish({ values: {}, unsure: [] }, []);
+    expect(recording.frames.map(({ text }) => text.lines[0]?.text)).toEqual(["LISINOPRIL"]);
+    expect(recording.framesFrom).toBe(2000);
+    expect(recording.before).toMatchObject([{ framesFrom: 900, reads: [100, 300] }]);
+    expect(parseRecording(JSON.stringify(recording))).toHaveProperty("recording");
+  });
+});
+
 describe("parseRecording", () => {
   const good = () => {
     const one = recorder({ day: "2026-12-23", fields: FIELDS });
@@ -116,6 +152,10 @@ describe("parseRecording", () => {
       { ...good(), frames: [{ at: 0, text: { lines: [{ words: "QTY: 30" }], barcodes: [] } }] },
       { ...good(), frames: [{ at: 0, text: { lines: [], barcodes: [{ value: 12 }] } }] },
       { ...good(), states: { quantity: "perhaps" } },
+      { ...good(), mode: "perhaps" },
+      { ...good(), events: [{ what: "QTY" }] },
+      { ...good(), before: [{ frames: [{ at: 0, text: "QTY" }], reads: [] }] },
+      { ...good(), goneOn: ["soon"] },
       { ...good(), reading: { values: { quantity: 30 }, unsure: [] } },
       [good()],
     ];

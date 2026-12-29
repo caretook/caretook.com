@@ -1,191 +1,234 @@
-import type { Reading, ScannedField, ScanText } from "@caretook/data/domain";
+import type { ScannedField, ScannedMedication } from "@caretook/data/domain";
+import type { ReactNode } from "react";
+import type { MedicinesKind } from "~/components/medications/useMedicationScanner";
+import type { ScanFound } from "~/lib/scan/scanFound";
+import type { RecordSession } from "./recordSession";
 
-import { useEffect, useRef, useState } from "react";
-import { ReaderNotice, readerNoticeDue } from "~/components/scan";
-import { Button } from "~/components/ui";
-import { liveReading, READ_EVERY_MS } from "~/lib/scan/liveReading";
-import { recorder, type RecordingHeader } from "~/lib/scan/recording";
-import { useCapture } from "~/lib/scan/useCapture";
+import { useEffect, useMemo, useState } from "react";
+import { LabelCheck } from "~/components/medications/MedicationLabelCheck";
+import { useMedicationScanner } from "~/components/medications/useMedicationScanner";
+import { ScanScreen } from "~/components/scan";
+import { Button, Message, ToggleField } from "~/components/ui";
+import { useDrugNames } from "~/lib/medications/drugNames";
+import { labelRow } from "~/lib/medications/labelCheck";
+import { readAnything } from "~/lib/medications/scanFill";
+import { watchLight } from "~/lib/native/textCapture";
 import { countRecordings, saveRecording } from "./recordFiles";
-import { TARGET } from "./scanCheck";
+import { recordSession } from "./recordSession";
 
-// The label check's Record mode: one scan of a bottle, kept as the phone's reader gave it, to run again through
-// the reading at any commit (lib/scan/recording.ts). The one screen that keeps what was read, and only in a check
-// build. It draws plain rows of its own: the scan's field rows belong to its own screen.
+// The label check's Record mode: Caretook's own scanner and its label's check, with nothing of ours on them, kept
+// as they went to run again through the reading at any commit (lib/scan/recording.ts). The one screen that keeps
+// what was read, and only in a check build. No medicine is saved, and there is no group: no contacts, no med
+// times, no medications (the file says so).
 
-/** The longest scan kept: it stops by itself then. */
-const LIMIT_MS = 60_000;
+const NONE: never[] = [];
+const MODE_SAID = { app: "As the app", free: "Free record" };
+const DONE = Promise.resolve({ ok: true } as const);
+const NO_WRITES = { allergyTo: () => null, add: () => DONE, update: () => DONE };
 
-const FIELDS = TARGET.fields.filter((field) => !field.quiet).map((field) => field.key);
-/** "refillsLeft" as "Refills left": a check's screen, in no catalog. */
-const nameOf = (key: string) => {
-  const words = key.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+/** A screen of the recorder's own: what it says, and its buttons, the one primary last at the bottom right. */
+const Page = ({ title, foot, children }: { title: string; foot: ReactNode; children: ReactNode }) => (
+  <main className="flex h-dvh flex-col bg-base-100">
+    <div className="min-h-0 grow space-y-4 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      <h1 className="text-xl font-semibold">{title}</h1>
+      {children}
+    </div>
+    <div className="flex justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>
+  </main>
+);
 
-/** The phone's clock, read only as the reader speaks and as the scan is read, never while drawing. */
-const now = () => performance.now();
+/** The scanner as the app has it, then the label's check; `onEnd` once either is left. */
+function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void }) {
+  const { all, words, loading } = useMedicationScanner(NONE, NONE);
+  const names = useDrugNames().names.all.length;
+  const [scanned, setScanned] = useState<ScannedMedication | null>(null);
 
-const NOTHING: Reading<ScannedField> = { values: {}, unsure: [] };
-/** Today where the phone is, as the target reads a fill date against it. */
-const today = () => {
-  const at = new Date();
-  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
-
-const newScan = () => {
-  const header: RecordingHeader = {
-    appCommit: import.meta.env.VITE_SCAN_BUILD,
-    userAgent: navigator.userAgent,
-  };
-  return {
-    header,
-    keeper: recorder({ day: today(), fields: FIELDS, header }),
-    live: liveReading<ScannedField>(TARGET.knowsWord),
-  };
-};
-
-type Step = "scanning" | "stopped" | "saving" | { saved: number } | { failed: string };
-
-function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => void }) {
-  const [step, setStep] = useState<Step>("scanning");
-  const [reading, setReading] = useState(NOTHING);
-  const [marks, setMarks] = useState<readonly ScannedField[]>([]);
-  const [coded, setCoded] = useState(false);
-  // Nothing is saved before the reader has said anything: that would be an empty recording.
-  const [begun, setBegun] = useState(false);
-  // One scan's recorder and reading, made when first needed and touched only as the reader speaks, never drawn.
-  const held = useRef<ReturnType<typeof newScan>>(null);
-  const scan = () => (held.current ??= newScan());
-  // What the rows show: the reading Done would hand over, as of the last read. It is the one kept.
-  const shown = useRef(NOTHING);
-
-  const { windowRef, state, reader } = useCapture({
-    on: step === "scanning",
-    onText: (text: ScanText) => {
-      scan().live.see(text, scan().keeper.see(text, now()));
-      if (scan().keeper.code()) setCoded(true);
-    },
-    onEnded: (why) => setStep({ failed: why }),
-  });
-
-  // Which reader read (the phone's system and model, its level, the camera's window), for the recording's header.
+  useEffect(() => session.note("names", { size: names, loading }), [session, names, loading]);
+  useEffect(() => watchLight((on) => session.note("lit", { on })), [session]);
   useEffect(() => {
-    if (reader) scan().header.reader = reader;
-  }, [reader]);
+    const tapped = (event: MouseEvent) => session.tapped(event.target);
+    document.addEventListener("click", tapped, true);
+    return () => document.removeEventListener("click", tapped, true);
+  }, [session]);
 
-  useEffect(() => {
-    if (state !== "running") return;
-    const timer = setInterval(() => {
-      const at = scan().keeper.readAt(now());
-      if (at === null) return;
-      setBegun(true);
-      scan().live.read(TARGET, at);
-      shown.current = scan().live.final();
-      setReading(shown.current);
-      if (at >= LIMIT_MS) setStep("stopped");
-    }, READ_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [state]);
-
-  const save = async () => {
-    setStep("saving");
-    try {
-      await saveRecording(scan().keeper.finish(shown.current, coded ? [] : marks));
-      setStep({ saved: await countRecordings() });
-    } catch {
-      setStep({ failed: "it could not be saved" });
-    }
+  const done = (found: ScanFound<MedicinesKind>) => {
+    const first = found.readings[0];
+    session.done({ found: first?.kind ?? null, ...(found.still && { still: true }) });
+    // As the app: a label with nothing read has no check. A list's check needs a group, so a list ends here.
+    if (first?.rows !== "one") return onEnd();
+    const label = first.draft as ScannedMedication;
+    if (!readAnything(label)) return onEnd();
+    session.checks(labelRow(label, NONE).reading.values);
+    setScanned(label);
   };
-  const mark = (key: ScannedField) =>
-    setMarks((before) => (before.includes(key) ? before.filter((one) => one !== key) : [...before, key]));
-
-  const failed =
-    typeof step === "object" && "failed" in step
-      ? step.failed
-      : typeof state === "object"
-        ? state.failed
-        : null;
-  const open = step === "scanning" || step === "stopped";
+  const left = (how: string) => {
+    session.note("left", { how });
+    onEnd();
+  };
+  if (scanned)
+    return (
+      <LabelCheck
+        scanned={scanned}
+        current={NONE}
+        providers={NONE}
+        writes={NO_WRITES}
+        onRows={([row]) => row && session.checked(row.values)}
+        onSaved={() => left("check added")}
+        onMore={() => left("check to form")}
+        onCancel={() => left("check cancelled")}
+      />
+    );
   return (
-    <main className="flex h-dvh flex-col">
-      <div ref={windowRef} className="h-2/5 shrink-0" />
-      <div className="flex grow flex-col gap-3 overflow-y-auto bg-base-100 p-4">
-        <h1 className="text-xl font-semibold">Record a scan</h1>
-        {failed ? (
-          <>
-            <p>It stopped: {failed}. Nothing was kept.</p>
-            <Button variant="primary" onClick={onAgain}>
-              Try again
-            </Button>
-            <Button onClick={onBack}>Back</Button>
-          </>
-        ) : typeof step === "object" && "saved" in step ? (
-          <>
-            <p role="status">
-              Saved. {step.saved} on this phone, until a cable fetches {step.saved === 1 ? "it" : "them"}.
-            </p>
-            <Button variant="primary" onClick={onAgain}>
-              Record another
-            </Button>
-            <Button onClick={onBack}>Back</Button>
-          </>
-        ) : step === "saving" ? (
-          <p role="status">Saving…</p>
-        ) : (
-          <>
-            <p className="text-sm">
-              {step === "stopped"
-                ? "The camera is off."
-                : "Turn the bottle as you would to read it. Text only is kept: no picture."}{" "}
-              {coded
-                ? "A printed label: its code says what is right."
-                : "Before you save, tap anything below that is wrong, and any empty field the label does have."}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" disabled={!open || !begun} onClick={() => void save()}>
-                Save
-              </Button>
-              {step === "scanning" && <Button onClick={() => setStep("stopped")}>Stop the camera</Button>}
-              <Button onClick={onAgain}>Discard</Button>
-            </div>
-            <ul className="flex flex-col gap-1">
-              {FIELDS.map((key) => {
-                const value = reading.values[key];
-                const marked = marks.includes(key);
-                const said = value ?? (reading.unsure.includes(key) ? "not sure" : "nothing");
-                return (
-                  <li key={key}>
-                    {coded ? (
-                      <p className="px-3 py-1 text-sm">
-                        {nameOf(key)}: {said}
-                      </p>
-                    ) : (
-                      <Button block size="sm" pressed={marked} onClick={() => mark(key)}>
-                        {nameOf(key)}: {said}
-                        {marked && (value ? " · WRONG" : " · MISSING")}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </div>
-    </main>
+    <ScanScreen
+      readers={all}
+      words={words}
+      loading={loading}
+      onDone={done}
+      onCancel={() => left("scan cancelled")}
+      onSaw={session.saw}
+      endless={session.mode === "free"}
+    />
   );
 }
 
-/** Record mode: one recording after another, each a camera and a reading of its own. */
-export function Record({ onBack }: { onBack: () => void }) {
-  const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
-  const [turn, setTurn] = useState(0);
-  if (noticeDue)
+/** What was read, to mark what is wrong or missing, then Save. */
+function Keep({
+  session,
+  onSaved,
+  onDiscard,
+}: {
+  session: RecordSession;
+  onSaved: (count: number | null) => void;
+  onDiscard: () => void;
+}) {
+  const { label } = useMedicationScanner(NONE, NONE).readers;
+  const fields = useMemo(
+    () => label.target.fields.filter((field) => !field.quiet).map((field) => field.key as ScannedField),
+    [label],
+  );
+  const [{ reading, coded }] = useState(() => ({ reading: session.reading(), coded: session.coded() }));
+  // What the person changed in the check was read wrong, or not at all: they need not say so again.
+  const [marks, setMarks] = useState<readonly ScannedField[]>(() => session.corrected());
+  const [step, setStep] = useState<"open" | "saving" | "failed">("open");
+  const save = async () => {
+    setStep("saving");
+    try {
+      await saveRecording(session.finish(fields, marks));
+    } catch {
+      return setStep("failed");
+    }
+    // Saved all the same where the folder can't be counted: the label check's first screen says why it can't.
+    onSaved(await countRecordings().catch(() => null));
+  };
+  const mark = (key: ScannedField) =>
+    setMarks((before) => (before.includes(key) ? before.filter((one) => one !== key) : [...before, key]));
+  return (
+    <Page
+      title="Save this scan?"
+      foot={
+        <>
+          <Button disabled={step === "saving"} onClick={onDiscard}>
+            Discard
+          </Button>
+          <Button variant="primary" busy={step === "saving"} onClick={() => void save()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <p className="font-medium">{MODE_SAID[session.mode]}</p>
+      {step === "failed" && <Message tone="error">It could not be saved. Try again.</Message>}
+      <p className="text-sm">
+        {coded
+          ? "A printed label: its code says what is right."
+          : "Tap anything that was read wrong, and any empty field the label does have."}
+      </p>
+      <ul className="flex flex-col gap-1">
+        {fields.map((key) => {
+          const read = reading.values[key];
+          const value = read && (label.words.value?.(key, read) ?? read);
+          const marked = marks.includes(key);
+          const said = `${label.words.label(key)}: ${value ?? "nothing"}`;
+          return (
+            <li key={key}>
+              {coded ? (
+                <p className="px-3 py-1 text-sm">{said}</p>
+              ) : (
+                <Button block size="sm" pressed={marked} onClick={() => mark(key)}>
+                  {said}
+                  {marked && (value ? " · WRONG" : " · MISSING")}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Page>
+  );
+}
+
+/** Record mode: a ready screen with the one switch, a scan, its save, and ready again. */
+export function Record({
+  free,
+  onFree,
+  onBack,
+}: {
+  free: boolean;
+  onFree: (free: boolean) => void;
+  onBack: () => void;
+}) {
+  /** One was just saved, and how many are on the phone where that is known. */
+  const [saved, setSaved] = useState<{ count: number | null } | null>(null);
+  const [scan, setScan] = useState<{ session: RecordSession; ended: boolean } | null>(null);
+  const start = () =>
+    setScan({
+      ended: false,
+      session: recordSession({
+        mode: free ? "free" : "app",
+        header: {
+          appCommit: import.meta.env.VITE_SCAN_BUILD,
+          userAgent: navigator.userAgent,
+          language: document.documentElement.lang,
+          contacts: "none",
+          medTimes: "none",
+        },
+      }),
+    });
+  const ready = (just: typeof saved) => {
+    setSaved(just);
+    setScan(null);
+  };
+  if (scan && !scan.ended)
     return (
-      <main className="h-dvh">
-        <ReaderNotice titleId="notice" onStart={() => setNoticeDue(false)} />
-      </main>
+      <Scan
+        session={scan.session}
+        // With nothing seen there is nothing to keep.
+        onEnd={() => (scan.session.begun() ? setScan({ ...scan, ended: true }) : ready(null))}
+      />
     );
-  return <OneRecording key={turn} onAgain={() => setTurn(turn + 1)} onBack={onBack} />;
+  if (scan)
+    return (
+      <Keep session={scan.session} onSaved={(count) => ready({ count })} onDiscard={() => ready(null)} />
+    );
+  return (
+    <Page
+      title="Record a scan"
+      foot={
+        <>
+          <Button onClick={onBack}>Back</Button>
+          <Button variant="primary" onClick={start}>
+            {saved ? "Record another" : "Start"}
+          </Button>
+        </>
+      }
+    >
+      {saved && <p role="status">Saved.{saved.count !== null && ` ${saved.count} on this phone.`}</p>}
+      <ToggleField
+        label="Free record"
+        help="The target shows. No Done, no All we can read. Cancel ends it."
+        checked={free}
+        onChange={(event) => onFree(event.target.checked)}
+      />
+    </Page>
+  );
 }
