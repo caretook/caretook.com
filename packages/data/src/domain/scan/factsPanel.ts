@@ -14,6 +14,7 @@ import {
   smallName,
   SUPPLEMENT_NAMES,
 } from "../medications/supplementNames";
+import { isSaltWord } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 
 // The table of a Drug Facts or Supplement Facts panel: each ingredient with its amount. A view gives the rows it
@@ -42,10 +43,6 @@ const SUPPLEMENTS = new Map([
 ]);
 
 const supplementNamed = (words: string) => SUPPLEMENTS.get(words.toLowerCase().replaceAll("-", " "));
-
-/** The supplement a panel's words are, in all the lists. */
-const supplementIn = (words: string, { supplements = COMMON_SUPPLEMENTS }: Names) =>
-  supplementNamed(words) ?? supplements.find(words);
 
 /** SAMe by its long name, which a look rarely reads whole: the end of it alone is another ingredient. */
 const SAME = /\baden\S{0,6}[\s-]{0,2}\S{0,3}m[aeo]thion/i;
@@ -118,38 +115,91 @@ const middle = ({ box }: Placed) => box.y + box.height / 2;
 
 type Names = Pick<LabelLists, "matchName" | "nearName" | "supplements">;
 
-/**
- * The longest run of words in it that is a listed name: "Buffered aspirin as below" is aspirin. A drug's may
- * be a letter off; a supplement's never, for a plain word of it may be near a medicine.
- */
-const ingredientIn = (text: string, names: Names, supplement: boolean): string | null => {
-  const { matchName, nearName } = names;
-  // "Vitamin E as d-alpha tocopheryl succinate" says what it is made from after what it is.
-  const source = supplement ? text.search(/\s(?:as|from)\s/i) : -1;
-  const before = source > 0 ? ingredientIn(text.slice(0, source), names, true) : null;
-  if (before) return before;
-  if (supplement && SAME.test(text)) return "SAMe";
-  const said =
-    text
-      .replace(/[(（][^)）]*[)）]?/g, " ")
-      // An l read as a stroke: "Doxy/amine".
-      .replace(/(?<=\p{L})[/|](?=\p{L})/gu, "l")
-      .match(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu) ?? [];
+/** The words of a row that a name may be of. */
+const wordsOf = (text: string) =>
+  text
+    .replace(/[(（][^)）]*[)）]?/g, " ")
+    // An l read as a stroke: "Doxy/amine".
+    .replace(/(?<=\p{L})[/|](?=\p{L})/gu, "l")
+    .match(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu) ?? [];
+
+/** The runs of words in it, the longest first: from which word, to which. */
+function runsOf(said: readonly string[]): { from: number; to: number; words: string }[] {
+  const runs = [];
   for (let many = Math.min(said.length, 5); many > 0; many--)
-    for (let from = 0; from + many <= said.length; from++) {
-      const words = said.slice(from, from + many).join(" ");
-      const own = supplement && supplementIn(words, names);
-      if (own) return own;
-      const name = matchName(words);
-      if (name) return (supplement && supplementMeant(name)) || name;
-    }
-  if (!supplement && nearName)
-    for (const word of said) {
-      const name = nearName(word);
-      if (name) return name;
-    }
+    for (let from = 0; from + many <= said.length; from++)
+      runs.push({ from, to: from + many, words: said.slice(from, from + many).join(" ") });
+  return runs;
+}
+
+/** The longest run of words in a drug's row that is a listed name, or a letter off: "Buffered aspirin as below" is aspirin. */
+function drugIn(text: string, { matchName, nearName }: Names): string | null {
+  const said = wordsOf(text);
+  for (const { words } of runsOf(said)) {
+    const name = matchName(words);
+    if (name) return name;
+  }
+  for (const word of nearName ? said : []) {
+    const name = nearName!(word);
+    if (name) return name;
+  }
   return null;
-};
+}
+
+/** What a supplement is bound to, as a word after its name: more than the medicines' salts ("picolinate"). */
+const isBond = (word: string) =>
+  isSaltWord(word) || /(?:ate|ide)$|^(?:\d?kcl|salt|dipotassium|natural)$/i.test(word);
+
+/** Names of a group: a row that also names one of it is that one's, "Omega-3 EPA" EPA's. */
+const GROUP =
+  /^(?:omega-?\s?\d(?: fatty acids)?|(?:essential )?fatty acids|probiotics?|multivitamin|(?:vitamin )?b[ -](?:complex|vitamins)|(?:amino|nucleic) acids|(?:\S+ )?(?:bio)?(?:flavonoids|flavones|flavonols|isoflavones|polyphenols|anthocyanins?|carotenoids|tocopherols|tocotrienols|immunoglobulins))$/i;
+
+/**
+ * The supplement a panel's row names, never by a letter off, for a plain word may be near a medicine. The long list
+ * only adds: a row keeps the name the common supplements and the medicines have for it, or takes a longer one with
+ * that name inside. Else "Lemon pectin" is lemon.
+ */
+function supplementOf(text: string, names: Names): string | null {
+  if (SAME.test(text)) return "SAMe";
+  // "Vitamin E as d-alpha tocopheryl succinate" says what it is made from after what it is.
+  const source = text.search(/\s(?:as|from)\s/i);
+  const before = source > 0 ? supplementOf(text.slice(0, source), names) : null;
+  if (before) return before;
+  const { matchName, supplements } = names;
+  const common = (words: string) => {
+    const own = supplementNamed(words) ?? COMMON_SUPPLEMENTS.find(words);
+    if (own) return own;
+    const name = matchName(words);
+    return name && (supplementMeant(name) ?? name);
+  };
+  const found: { name: string; from: number; to: number; known: boolean }[] = [];
+  // Its salt by name: "5-Methyltetrahydrofolate, glucosamine salt".
+  for (const { from, to, words } of runsOf(wordsOf(text.replace(/\b\p{L}+\s+salt\b/giu, " ")))) {
+    const inside = found.find((one) => from < one.to && to > one.from);
+    // Every word of it is another name's: that one is known by it.
+    if (inside?.known || (inside && (from < inside.from || to > inside.to))) continue;
+    const known = common(words);
+    if (inside) inside.known = known !== null;
+    else {
+      const name = known ?? supplements?.find(words);
+      if (name) found.push({ name, from, to, known: known !== null });
+    }
+  }
+  const members = found.filter(({ name }) => !GROUP.test(name));
+  // "Methylfolate calcium", "Rubidium chloride": bound to the one right before it. A mineral is, only to an acid.
+  const isBound = (one: (typeof found)[number]) =>
+    isBond(one.name) &&
+    members.some(
+      ({ name, to }) => to === one.from && (/(?:ate|acid)$/i.test(name) || (!one.known && !isBond(name))),
+    );
+  const own = members.filter((one) => !isBound(one)).sort((a, b) => a.from - b.from);
+  const known = members.find((one) => one.known && own.includes(one));
+  // Of two only the long list has, the plant stands before what is of it: "Oat beta-glucan".
+  return (known ?? own.at(-1) ?? found[0])?.name ?? null;
+}
+
+const ingredientIn = (text: string, names: Names, supplement: boolean) =>
+  supplement ? supplementOf(text, names) : drugIn(text, names);
 
 /** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
 const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
@@ -187,6 +237,8 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
 
   const parts = new Map<string, TurnPart>();
   const untolds = new Set<string>();
+  /** The words each name was read from. */
+  const taken = new Map<string, string>();
   for (const row of rows) {
     const amount = amountIn(row.text);
     if (!amount) {
@@ -214,6 +266,10 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     const found = name ?? (near[0] ? ingredientIn(near[0].text, names, !drug) : null);
     // An amount of something no list knows: the panel holds more than is named.
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
+    const words = wordsOf(row.text.slice(0, amount.at)).join(" ").toLowerCase();
+    // Another row by a name already taken is another ingredient, whichever it is.
+    if (name && !drug && (taken.get(name) ?? words) !== words) parts.set("", { name: "", amount: "", kind });
+    if (found && !taken.has(found)) taken.set(found, words);
     if (found && !parts.has(found)) {
       const volume = perVolume(PER_VOLUME.exec(row.text.slice(amount.end)) ?? each);
       parts.set(found, {
@@ -259,14 +315,12 @@ export const says = (line: string, name: string) => {
 /** Whether a name says all of another and more after it: its salt. */
 export const longer = (name: string, than: string) => name.toLowerCase().startsWith(`${than.toLowerCase()} `);
 
-/** What a supplement is bound to, after its name: still that supplement. */
-const SALT =
-  /^(?:[\p{L}\p{N}-]*(?:ate|ide)|\d?kcl|hcl|hbr|anhydrous|salt|(?:di)?sodium|(?:di)?potassium|calcium|natural)$/iu;
+/** Whether the rest of a longer name is only what the supplement is bound to: still that supplement. */
 const isSalt = (name: string, than: string) =>
   name
     .slice(than.length + 1)
     .split(" ")
-    .every((word) => SALT.test(word));
+    .every(isBond);
 
 /** The amount enough looks agree on, none of it a misreading; else null. */
 function amountOf({ amounts, looks, untold = 0 }: CountedPart): string | null {

@@ -140,6 +140,44 @@ describe("a supplement's panel with the long list of supplements", () => {
     expect(parts("Unheard of from madeup root 5 mg")).toEqual(["Madeup root"]);
   });
 
+  const panel = (list: string[], ...rows: string[]) =>
+    panelParts([at("Supplement Facts", 10, 10), ...rows.map((row, i) => at(row, 10, 16 + 4 * i))], {
+      ...NAMES,
+      supplements: supplementList(list),
+    }).map(({ name, amount }) => `${name}: ${amount}`.trim());
+
+  it("takes a group's name only where the row names none of it", () => {
+    const list = ["Omega-3", "Omega-3 fatty acids", "Madeup root"];
+    expect(panel(list, "Omega-3 Fatty Acids 600 mg", "Omega-3 EPA 300 mg")).toEqual([
+      "Omega-3 fatty acids: 600 mg",
+      "EPA: 300 mg",
+    ]);
+    expect(panel(list, "Fish oil 1000 mg", "Omega-3 EPA 300 mg", "Omega-3 DHA 200 mg")).toEqual([
+      "Fish oil: 1000 mg",
+      "EPA: 300 mg",
+      "DHA: 200 mg",
+    ]);
+    expect(panel(list, "Vitamin B complex madeup root 5 mg", "Omega-3 9 mg")).toEqual([
+      "Madeup root: 5 mg",
+      "Omega-3: 9 mg",
+    ]);
+  });
+
+  it("keeps the name a row has without it, but for a longer one with that name inside", () => {
+    const list = ["Madeup", "Madeup zinc", "Samplenine", "Folinic acid"];
+    expect(panel(list, "Madeup resveratrol 5 mg")).toEqual(["Resveratrol: 5 mg"]);
+    expect(panel(list, "Madeup zinc 5 mg")).toEqual(["Madeup zinc: 5 mg"]);
+    // Of two only it has, the plant stands first; what an acid is bound to is no ingredient of its own.
+    expect(panel(list, "Madeup samplenine 5 mg")).toEqual(["Samplenine: 5 mg"]);
+    expect(panel(list, "Folinic acid calcium 5 mg")).toEqual(["Folinic acid: 5 mg"]);
+  });
+
+  it("counts another row by a name already taken as one it doesn't know, never as nothing", () => {
+    expect(panel(["Madeup"], "Madeup seed 5 mg", "Madeup leaf 6 mg")).toEqual(["Madeup: 5 mg", ":"]);
+    // The same row, read twice.
+    expect(panel(["Madeup"], "Madeup seed 5 mg", "Madeup seed 5 mg")).toEqual(["Madeup: 5 mg"]);
+  });
+
   it("knows none of its names without it, nor on a drug's panel", () => {
     expect(said(at("Supplement Facts", 10, 10), at("Madeup root 50 mg", 10, 16))).toEqual([":"]);
     expect(parts("Madeup root 50 mg", "Active ingredients")).toEqual([]);

@@ -99,7 +99,7 @@ const SPELLED_RELEASES = new Set(
 );
 const lettersOf = (word: string) => foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
 const isReleaseWord = (word: string) => RELEASES.has(lettersOf(word)) || lettersOf(word) === "lp";
-const isSaltWord = (word: string) => SALTS.has(lettersOf(word)) || MORE_SUFFIXES.has(lettersOf(word));
+export const isSaltWord = (word: string) => SALTS.has(lettersOf(word)) || MORE_SUFFIXES.has(lettersOf(word));
 /** A name without the words at its end that say which salt it is or how it is released. */
 function withoutSuffixes(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

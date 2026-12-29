@@ -23,16 +23,22 @@ export type FindSupplement = (text: string) => string | null;
 /** Spaces, hyphens and dots aside: "Coenzyme Q-10" is Coenzyme Q10. */
 const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-/** Finds a name of `names`, the first of two that differ only in hyphens; one with an "L-" without it too, and the other way round. */
+/** Finds a name of `names`, the first of two that differ only in hyphens; one with an "L-" without it too, and the other way round, and one of many or one ("Raspberry ketone"). */
 export function supplementFinder(names: readonly string[]): FindSupplement {
   const byKey = new Map<string, string>();
   const add = (key: string, name: string) => byKey.has(key) || byKey.set(key, name);
   for (const name of names) add(keyOf(name), name);
   for (const name of names) if (/^L-/.test(name)) add(keyOf(name.slice(2)), name);
-  return (text) =>
-    byKey.get(keyOf(text)) ??
-    (/^\s*l[-\s]/i.test(text) ? byKey.get(keyOf(text).slice(1)) : undefined) ??
-    null;
+  return (text) => {
+    const key = keyOf(text);
+    const other = key.length < 4 ? undefined : key.endsWith("s") ? key.slice(0, -1) : `${key}s`;
+    return (
+      byKey.get(key) ??
+      (/^\s*l[-\s]/i.test(text) ? byKey.get(key.slice(1)) : undefined) ??
+      (other && byKey.get(other)) ??
+      null
+    );
+  };
 }
 
 /** The supplements there are to look among: the common ones, then a long list's others. */
