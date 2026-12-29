@@ -1516,6 +1516,10 @@ describe("where devices are read too", () => {
   });
 
   test("a list's drawing shows the photo button pressed, each time it comes round; a real tap then takes the photo", async () => {
+    // Only the starts sent here count: the drawings' own come on the clock, and one between two steps undoes a step.
+    const own = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
+    document.addEventListener("animationstart", own, true);
+    onTestFinished(() => document.removeEventListener("animationstart", own, true));
     const { taken } = await openWith(undefined, { list: true });
     const starts = (kind: string) =>
       document
@@ -1535,10 +1539,13 @@ describe("where devices are read too", () => {
     starts("list");
     await expect.poll(tap).not.toBeNull();
     expect(tap()).not.toBe(first);
+    // The press only shows: a person's own tap, meanwhile, takes the running camera's photo, with nothing picked.
+    const still = await photo();
+    capture.photo = btoa(String.fromCharCode(...new Uint8Array(await still.arrayBuffer())));
     capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
     await button("Take Photo").click();
-    pick(await photo());
     await expect.poll(() => taken.length).toBe(1);
+    expect(capture.photos).toBe(1);
     expect(tap()).toBeNull();
   });
 

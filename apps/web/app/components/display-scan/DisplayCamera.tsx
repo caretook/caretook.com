@@ -14,7 +14,7 @@ import { cutToOutline } from "~/lib/scan/displayPicture";
 import type { ScanHold } from "~/lib/scan/scanRow";
 import { scanRow } from "~/lib/scan/scanRow";
 import { useCapture } from "~/lib/scan/useCapture";
-import { ScanExamples, usePhotoHint } from "./ScanExamples";
+import { ScanExamples } from "./ScanExamples";
 
 /**
  * One small outline for every device, whatever opened the camera, to fill with the device's SCREEN: measured on
@@ -83,7 +83,6 @@ export function DisplayCamera({
     const timer = setTimeout(() => setGot(0), GOT_MS);
     return () => clearTimeout(timer);
   }, [got]);
-  const photo = usePhotoHint();
   const [taking, setTaking] = useState(false);
   /** A photo was taken since the camera opened: the example drawings are gone, so none lies over the next device. */
   const [taken, setTaken] = useState(false);
@@ -206,7 +205,7 @@ export function DisplayCamera({
                       className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
                     />
                   ))}
-                  {examples && !taken && <ScanExamples kinds={examples} onShow={photo.onShow} />}
+                  {examples && !taken && <ScanExamples kinds={examples} />}
                 </div>
               )}
             </div>
@@ -289,7 +288,6 @@ export function DisplayCamera({
               ways={native ? row.ways : row.ways.map((way) => (way === "photo" ? "pick" : way))}
               working={row.working}
               says={t("display.taking")}
-              photoHint={running && !taken ? photo.hint : 0}
               waits={state === "starting" && !row.inHand}
               onWay={{
                 cancel,

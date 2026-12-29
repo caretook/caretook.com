@@ -705,6 +705,32 @@ body:has([data-page-loading-startup="steady"]) {
     animation: scan-example-slow 4s linear calc(var(--at) * 4s) both;
   }
 }
+/* A list's sheet is drawn by the outline itself (`ScanOutline`), which gives it its place for as long: the two go
+   by one curve, one in as the other goes out. */
+[data-scan-ahead] {
+  animation: scan-example-turning var(--for) linear both;
+}
+[data-scan-away] {
+  animation: scan-outline-away var(--for) linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-scan-ahead] {
+    animation: scan-example-slow 4s linear both;
+  }
+  [data-scan-away] {
+    animation: scan-outline-away 4s linear both;
+  }
+}
+@keyframes scan-outline-away {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  10%,
+  90% {
+    opacity: 0;
+  }
+}
 @keyframes scan-example {
   0%,
   100% {

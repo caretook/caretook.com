@@ -35,7 +35,7 @@ export type Drawing = {
   /** For how long it shows, in seconds, and for one that turns when the turn starts. */
   shows: number;
   turnsAt?: number;
-  /** It ends as a photo does: the photo button is seen pressed, then the thing stands caught (`PhotoHint`). */
+  /** It wants a photo, not only to be held in view: it ends with the photo button pressed and a shutter (`PhotoHint`). */
   photo?: boolean;
 };
 
@@ -45,12 +45,8 @@ export const stillLayers = ({ layers }: Drawing) =>
 
 /** Read, turn, read: the facts need reading before the turn, the pharmacy bottle's plain lines don't. */
 const FACTS_FIRST = { shows: 4, turnsAt: 1.5 };
-/** What wants a photo, not only to be held in view. */
+/** A second longer than a drawing that only stands: the user saw it so and said yes (2026-12-29, B-4652). */
 const WANTS_PHOTO = { shows: 3.4, photo: true };
-/** A device wants one too, but ends plainly until the user says so: `WANTS_PHOTO` here gives it the same end. */
-const DEVICE_SHOWS = { shows: 2.4 };
-/** In a drawing that wants a photo, in seconds from its start: the touch dot, the press, the shutter's dip. */
-export const PHOTO_AT = { dot: 0.75, press: 1.05, dips: 1.35 };
 const LINES_FIRST = { shows: 3.2, turnsAt: 0.7 };
 
 /** All of a drawing is see-through (the user, 2026-12-28): what is being lined up shows behind it. */
@@ -177,7 +173,7 @@ function device(fill: string, body: ReactNode, screen: ReactNode, ink: string, t
       <Ink lines={[{ d: ink, width: 2 }]} />
     </>
   );
-  return { layers: [{ art }], tall, ...DEVICE_SHOWS };
+  return { layers: [{ art }], tall, shows: 2.4 };
 }
 
 // ---- The medicines: the label fills the outline, whatever the thing's size, which runs out of it above and
