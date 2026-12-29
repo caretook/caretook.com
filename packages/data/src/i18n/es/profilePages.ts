@@ -134,7 +134,7 @@ export default {
       rename: { label: "Cambiar el nombre de {{name}}", field: "Nombre del archivo", save: "Guardar" },
       sheet: {
         title: "Agregar un documento",
-        file: "Foto o PDF",
+        file: "Elegir archivo",
         fileHelp:
           "Toma una foto o elige una (o un PDF), de hasta {{maxFileSize}}. Las fotos se reducen y se cifran en este dispositivo.",
         kind: "¿Qué es?",

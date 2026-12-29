@@ -15,9 +15,9 @@ export type PaperGone = { name: string; undo: () => void };
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/heic";
 
 /**
- * The one way to choose a paper's files, before the paper is saved: "Choose a
- * PDF" first, then "Take a photo" (the phone's own camera, through a file
- * field with `capture`: never the live scanner) and "Choose photos", which
+ * The one way to choose a paper's files, before the paper is saved: "Choose
+ * PDF" first, then "Take Photo" (the phone's own camera, through a file
+ * field with `capture`: never the live scanner) and "Choose Photos", which
  * takes many at once; with a file there they stand behind "Add a file". What was chosen shows by name, in
  * the order chosen, each with a small Remove that is undone from its toast
  * (the file goes back where it was), or on a line here in a dialog; "A PDF reads better." stands under the

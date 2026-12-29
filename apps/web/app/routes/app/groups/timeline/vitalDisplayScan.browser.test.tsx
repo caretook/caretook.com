@@ -59,7 +59,7 @@ const snap = async () => {
   // The photo before it is kept: on to the next.
   const next = button("Done, scan another");
   if (next.query()) await next.click();
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   await expect.poll(() => strip().length).toBe(before + 1);
 };
 const entries = (device: Awaited<ReturnType<typeof open>>) =>
@@ -100,7 +100,7 @@ test("three devices are three quick photos, checked together while one still rea
   // Opened for one reading (a tile's form): the same camera, no device told, any device read.
   const device = await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   // Nothing to check before a photo is taken.
   expect(button("Done").elements()).toHaveLength(0);
@@ -162,7 +162,7 @@ test("three devices are three quick photos, checked together while one still rea
 test("one photo from the vitals form is one reading, saved by the check's Save", async () => {
   const device = await open(BOTH);
   await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   await snap();
   phone.reads[0]!.answer(oximeter({ spo2: 96, heartRate: 70 }));
   await done().click();
@@ -180,7 +180,7 @@ test("one photo from the vitals form is one reading, saved by the check's Save",
 test("Cancel saves nothing and leaves at once; its Undo brings the photos back to the check", async () => {
   const device = await open(BOTH);
   await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   await snap();
   phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79 }));
   await done().click();
@@ -200,7 +200,7 @@ test("Cancel saves nothing and leaves at once; its Undo brings the photos back t
 test("a photo the phone can't name asks which reading on its card, and a bin takes a card out with an Undo", async () => {
   await open(BOTH);
   await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   await snap();
   await snap();
   phone.reads[0]!.answer({ kind: null, answers: [] });
@@ -238,7 +238,7 @@ test("today's add menu scans first: straight into the camera, no reading chosen,
   await expect.poll(() => items()[0]).toBe("Scan a reading");
   await page.getByRole("menuitem", { name: "Scan a reading" }).click();
   // No sheet between: the camera, with nothing asked.
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   await snap();
   phone.reads[0]!.answer(oximeter({ spo2: 98, heartRate: 72 }));
@@ -254,14 +254,14 @@ test("today's add menu scans first: straight into the camera, no reading chosen,
 test("a taken photo's x and Start over each leave its Undo in its row, and what is brought back is checked", async () => {
   await open([]);
   await button("Scan a reading").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   await snap();
   await snap();
   // Nobody tried to read them: no mark of a fault.
   expect(document.querySelector("[data-scan-item-doubt]")).toBeNull();
   await button("Start over").click();
   // Nothing is in hand: the camera's own row is back, with no way to a check of nothing.
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   expect(done().query()).toBeNull();
   expect(button("Start over").query()).toBeNull();
   await button("Undo").first().click();

@@ -80,12 +80,12 @@ export function ScanOutline({
             className={`absolute size-7 border-dashed border-white opacity-80 drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
           />
         ))}
-        {/* The sheet: a page with its rows, every line the same (no word, no value). */}
-        <div className="absolute inset-3 flex flex-col justify-evenly rounded-sm border-2 border-current/70 px-[9%] py-[8%]">
+        {/* The sheet: a see-through page with its rows, every line the same (no word, no value). */}
+        <div className="absolute inset-3 flex flex-col justify-evenly rounded-sm border-2 border-current bg-black/25 px-[9%] py-[8%]">
           {[70, 100, 100, 100, 100, 100, 60].map((width, at) => (
             <span
               key={at}
-              className="h-0 border-t-[1.6px] border-current/70"
+              className="h-0 border-t-2 border-current/90 shadow-[0_0_2px_rgb(0_0_0/0.6)]"
               style={{ width: `${width}%` }}
             />
           ))}
