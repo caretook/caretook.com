@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message, useHelp } from "~/components/ui";
 import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
-import { ScanExamples } from "~/components/display-scan/ScanExamples";
+import { ScanExamples, useExampleNow } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { nativePlatform } from "~/lib/native/platform";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -388,7 +388,7 @@ function Screen<Kind extends string>({
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
   const [examples, setExamples] = useState(true);
-  const [example, setExample] = useState<ExampleKind | null>(null);
+  const { example, photoHint, onShow } = useExampleNow();
   const drawn = useMemo(
     () =>
       examplesOf(
@@ -759,13 +759,13 @@ function Screen<Kind extends string>({
             {running && !scan.resting && (
               <ScanOutline
                 size={scan.kind === "page" ? "page" : "small"}
-                ahead={showsExamples && example === "list"}
+                ahead={showsExamples && example === "list" ? photoHint : 0}
               >
                 {showsExamples && (
                   <ScanExamples
                     kinds={drawn}
                     onShow={(kind) => {
-                      setExample(kind);
+                      onShow(kind);
                       if (!kind) setExamples(false);
                     }}
                   />
@@ -989,7 +989,12 @@ function Screen<Kind extends string>({
             {inputs}
             {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
             {!guides && fold}
-            <ScanFoot ways={row.ways} working={row.working} onWay={onWay} />
+            <ScanFoot
+              ways={row.ways}
+              working={row.working}
+              photoHint={showsExamples ? photoHint : 0}
+              onWay={onWay}
+            />
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import type { ScanWay } from "~/lib/scan/scanRow";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { useEffect, useRef } from "react";
+import { PhotoTap } from "~/components/display-scan/PhotoHint";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -22,6 +23,7 @@ export function ScanFoot({
   working = false,
   waits = false,
   says,
+  photoHint = 0,
   onWay,
 }: {
   ways: readonly ScanWay[];
@@ -29,6 +31,8 @@ export function ScanFoot({
   waits?: boolean;
   /** What it is at work on, where that isn't reading. */
   says?: string;
+  /** Rises with each example drawing that wants a photo, 0 for none: the photo button is seen pressed. */
+  photoHint?: number;
   onWay: Partial<Record<ScanWay, () => void>>;
 }) {
   const t = useText(scanText);
@@ -72,7 +76,7 @@ export function ScanFoot({
           <Button
             key={way}
             variant={primary ? "primary" : undefined}
-            className={primary && working ? `${NARROW} ${WORKS}` : NARROW}
+            className={`relative ${NARROW} ${primary && working ? WORKS : ""}`}
             disabled={way !== "cancel" && (working || (primary && waits))}
             data-scan-way={way}
             data-scan-primary={primary ? "" : undefined}
@@ -85,6 +89,7 @@ export function ScanFoot({
             ) : (
               words[way]
             )}
+            {way === "photo" && photoHint > 0 && !working && <PhotoTap key={photoHint} />}
           </Button>
         );
       })}
