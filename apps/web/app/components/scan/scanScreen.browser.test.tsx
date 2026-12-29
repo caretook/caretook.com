@@ -1418,8 +1418,24 @@ describe("where devices are read too", () => {
       [...document.querySelectorAll("[data-scan-outline] [data-scan-example]")].map((one) =>
         one.getAttribute("data-scan-example"),
       );
-    // A device every other one, a bottle between: this place reads no list.
-    await expect.poll(drawn).toEqual(["cuff", "bottle", "scale", "bottle"]);
+    // The three medicines, then one device of the two this phone reads: this place reads no list.
+    await expect.poll(drawn).toEqual(["bottle", "box", "jar", "cuff"]);
+    // The medicines turn, the device stands still.
+    const turns = (kind: string) =>
+      [...document.querySelectorAll(`[data-scan-example=${kind}] svg`)].some(
+        (layer) => layer.getAnimations().length > 0,
+      );
+    expect(["bottle", "box", "jar", "cuff"].map(turns)).toEqual([true, true, true, false]);
+    // The band names the one showing. Told again at each look: the bottle's own start may come in between.
+    const line = () => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent;
+    const shows = (kind: string) => {
+      document
+        .querySelector(`[data-scan-example=${kind}]`)
+        ?.dispatchEvent(new AnimationEvent("animationstart", { bubbles: true }));
+      return line();
+    };
+    await expect.poll(() => shows("box")).toContain("Drug Facts");
+    await expect.poll(() => shows("jar")).toContain("Supplement Facts");
     capture.show({ lines: [{ text: "SOMETHING" }] });
     await expect.poll(drawn).toEqual([]);
     // Gone for the sitting: an empty picture again brings none back.
@@ -1494,7 +1510,7 @@ describe("where devices are read too", () => {
           drawn.getAttribute("data-scan-example"),
         ),
       )
-      .toEqual(["bottle"]);
+      .toEqual(["bottle", "box", "jar"]);
     capture.show(LABEL);
     await expect
       .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))

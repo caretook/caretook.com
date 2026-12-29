@@ -72,6 +72,9 @@ export default {
       example: {
         device: "Un aparato: llena el recuadro con su pantalla",
         bottle: "Una etiqueta: llena el recuadro con ella",
+        box: "Una etiqueta Drug Facts: llena el recuadro con ella",
+        jar: "Una etiqueta Supplement Facts: llena el recuadro con ella",
+        front: { box: "Sin receta", jar: "Suplemento" },
         list: "Una lista o informe: llena la imagen",
       },
       point: "Apunta la cámara a uno de estos",

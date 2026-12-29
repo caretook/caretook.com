@@ -78,6 +78,11 @@ export const scan = defineNamespace("scan", {
     example: {
       device: "A device: fill the box with its screen",
       bottle: "A label: fill the box with it",
+      // The headings printed on the labels themselves, so they stay in English in every language.
+      box: "A Drug Facts label: fill the box with it",
+      jar: "A Supplement Facts label: fill the box with it",
+      // Drawn on the front of the box and the jar, once they have turned.
+      front: { box: "Over the Counter", jar: "Supplement" },
       list: "A list or report: fill the picture",
     },
     // The scanner's opening screen (B-4045): the band's line, then each kind it reads, its name and how.

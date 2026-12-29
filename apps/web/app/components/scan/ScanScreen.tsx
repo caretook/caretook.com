@@ -1,6 +1,6 @@
 import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
 import { formatList } from "~/lib/core/format";
-import type { ExampleKind } from "~/components/display-scan/ScanExamples";
+import type { ExampleKind } from "~/components/display-scan/exampleDrawings";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
@@ -95,22 +95,28 @@ export type ScanDevice = {
   /** Done with photos taken and nothing else in hand: their check opens. */
   onCheck: () => void;
   /**
-   * The devices this phone reads for the person: each is drawn in turn among the examples, and named as the
+   * The devices this phone reads for the person: the first is drawn among the examples, and each named as the
    * scanner opens. With none, a device is offered all the same: its numbers are typed from its photo.
    */
   kinds?: readonly DisplayKind[];
 };
 
 /**
- * The example drawings' turn where the camera may be shown anything: a device every other one, a bottle and a
- * list between them by turns (app-ux-review's order: cuff, bottle, oximeter, list, thermometer, bottle, scale,
- * list). Only what this phone can scan.
+ * The example drawings' turn where the camera may be shown anything: the three medicines, then one device this
+ * phone reads (any one teaches filling the outline with its screen) and a list where one is read
+ * (app-ux-review, B-4628).
  */
-const examplesOf = (devices: readonly DisplayKind[], list: boolean): ExampleKind[] => {
-  const between: ExampleKind[] = list ? ["bottle", "list"] : ["bottle"];
-  if (!devices.length) return between;
-  return devices.flatMap((device, at): ExampleKind[] => [device, between[at % between.length]!]);
-};
+const examplesOf = (devices: readonly DisplayKind[], list: boolean): ExampleKind[] => [
+  "bottle",
+  "box",
+  "jar",
+  ...devices.slice(0, 1),
+  ...(list ? (["list"] as const) : []),
+];
+
+/** The line that names an example: a device's is one for all of them. */
+const exampleLine = (kind: ExampleKind) =>
+  kind === "bottle" || kind === "box" || kind === "jar" || kind === "list" ? kind : "device";
 
 /** The words a caller gives its scan. */
 export type ScanWords = {
@@ -404,7 +410,7 @@ function Screen<Kind extends string>({
     : guides
       ? t("kind.point")
       : showsExamples && example
-        ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
+        ? t(`kind.example.${exampleLine(example)}`)
         : // After a device's photo the next is most likely another: its line, until something else is seen.
           scan.kind === null && (device?.count ?? 0) > 0
           ? t("kind.example.device")

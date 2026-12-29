@@ -693,14 +693,15 @@ body:has([data-page-loading-startup="steady"]) {
   }
 }
 
-/* The example drawings in a camera's outline (`ScanExamples`): one after another (`--at` is each one's place),
-   each fading in and out, opacity only, once round. Where less motion is asked for each stands longer. */
-[data-scan-example] {
+/* The example drawings in a camera's outline (`ScanExamples`): one after another (`--at` is each one's place,
+   `--from` its start, `--for` how long it shows, `--fade` a quicker fade for one that turns), each fading in and
+   out once round. Where less motion is asked for each stands longer. */
+[data-scan-turn] {
   opacity: 0;
-  animation: scan-example 2.4s linear calc(var(--at) * 2.4s) both;
+  animation: var(--fade, scan-example) var(--for) linear var(--from) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-scan-example] {
+  [data-scan-turn] {
     animation: scan-example-slow 4s linear calc(var(--at) * 4s) both;
   }
 }
@@ -711,6 +712,16 @@ body:has([data-page-loading-startup="steady"]) {
   }
   21%,
   79% {
+    opacity: 1;
+  }
+}
+@keyframes scan-example-turning {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  90% {
     opacity: 1;
   }
 }
