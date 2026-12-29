@@ -89,7 +89,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return call.resolve(["on": false])
             }
             // A tap wins over what was or would be weighed. One that comes while no light can be had (a photo is being
-            // taken) is kept: the light comes with the scanner's next `relight`, which tells the page.
+            // taken) is kept: the light comes with the `relight` at its end, which tells the page.
             self.onlyIfDark = false
             self.wantsLight = true
             guard let scanner = self.scanner, scanner.isScanning, !self.shooting else {
@@ -561,7 +561,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return call.resolve(["failed": "failed"])
             }
             self.shooting = true
-            defer { self.shooting = false }
+            defer {
+                self.shooting = false
+                // A light tapped, or due, while the photo was taken: on the scanner there is now, another scan's too.
+                if self.lit == nil, let scanner = self.scanner { self.relight(scanner) }
+            }
             let mine = self.turn
             var times: [String: Int] = [:]
             // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
@@ -569,8 +573,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
             if let quick, let jpeg = quick.jpegData(compressionQuality: 0.9) {
-                // A light tapped, or due, while the still was taken.
-                if mine == self.turn, let scanner = self.scanner { self.relight(scanner) }
                 return call.resolve([
                     "data": jpeg.base64EncodedString(),
                     "width": Int((quick.size.width * quick.scale).rounded()),
