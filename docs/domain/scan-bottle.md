@@ -29,12 +29,12 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 
 - `StripQuestion` (`components/scan/`), through `ScanReview`'s `questions`, is **the one way a scan asks about a value in doubt**, for any kind: the printed row, up to three answers, Other. No answer is chosen beforehand.
 - **Every answer says where it comes from.** A name or strength another look read has its own printed row under the first (`othersFrom`, `answerFrom`); with no row to show it says "Read in another look", and a name off the list says "Similar name". The caption is "Read from the label:", never the label's own word. An answered line says "Change".
-- **The printed row shows as words.** A bottle's scan keeps no picture to cut it from. **Never ask the running scanner for a still of a bottle or a device** (`capturePhoto`): 2 of 12 hung on an iPhone, and the scanner started after one read nothing, though it was a fresh one.
+- **The printed row shows as words.** A bottle's scan keeps no picture to cut it from. **Never ask the running scanner for a still of a bottle or a device** (`capturePhoto`): 2 of 12 hung on an iPhone, and the scanner started after one read nothing, though fresh.
 
 ## The iPhone's camera, for every live scan
 
-- **A rest doesn't stop the scanner:** `hold` only stops what is sent, and the page dims the picture; `resume` sends what is in view. Starting it again cost seconds of silence, and put its light out.
-- **The light** (`ScanLight`, `scanLight.ts`) comes on by itself only where it is dark (the user, 2026-12-29), once the camera runs, never before; the person's own choice, on or off, is kept on the device and wins (2026-12-27). The phone weighs the dark once a start, before the light is on, from how the scanner's camera exposes (`weigh`, `darkBelow` in `TextCapture.swift`; a debug build shows the reading); a camera that can't say gets the light. It is asked of the scanner's own camera: another's stops the picture. It comes back with every fresh scanner. `DisplayCamera` has none, nor has Android.
+- **A rest doesn't stop the scanner:** `hold` only stops what is sent, and the page dims the picture; `resume` sends what is in view. Starting it again cost seconds of silence and the light.
+- **The light** (`ScanLight`, `scanLight.ts`) comes on by itself only where it is dark (user, 2026-12-29), once the camera runs; the person's choice wins and is kept. Weighed once a start, before any light, from its camera's exposure (`weigh`); one that can't say gets the light. Another camera's stops the picture. A fresh scanner gets it back. `DisplayCamera` and Android have none.
 - **A scanner can die without a word,** so one is watched (`watch`): silent for 4 s with things in view, 8 s with none, or with no camera running, it is replaced once; words must come before the next time. Still no camera: the page says it stopped. Never while a photo is taken or the scan rests.
 - **A photo by our own camera changes cameras twice;** the scanner's last picture lies still over it (`holdFrame`) and always goes by itself (`PictureHold`, whose check, `scripts/scan-check/checkPictureHold.swift`, is run by hand).
 
