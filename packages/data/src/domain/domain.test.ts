@@ -471,6 +471,7 @@ const DOMAIN_EXPORTS = [
   "startOfDay",
   "startedEntryTime",
   "subtaskProgress",
+  "supplementFinder",
   "takesCustomRoles",
   "thirdListOwed",
   "timeInZone",

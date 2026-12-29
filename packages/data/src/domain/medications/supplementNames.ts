@@ -1,5 +1,6 @@
-// The one list of supplement names: a scanned facts panel is read by it (`scan/factsPanel.ts`), and the
-// medication form's ingredient boxes suggest from it. Each is one substance, spelled as it is shown.
+// The supplement names every app has from the start: a scanned facts panel is read by them (`scan/factsPanel.ts`),
+// and the medication form's ingredient boxes suggest from them. Each is one substance, spelled as it is shown. The
+// long list (`supplementNames.txt`, the web's `drugNames.ts`) adds to them once it is here.
 
 /** Common supplements that the list of medicines lacks, or has only with more words. */
 const COMMON = `
@@ -16,11 +17,30 @@ export const SUPPLEMENT_NAMES: readonly string[] = [
   ...VITAMINS.split(" ").map((letter) => `Vitamin ${letter}`),
 ].map((name) => name.trim());
 
-const BY_LOWER = new Map(SUPPLEMENT_NAMES.map((name) => [name.toLowerCase(), name]));
+/** The listed supplement that words are, as its list spells it, or null. */
+export type FindSupplement = (text: string) => string | null;
+
+/** Spaces, hyphens and dots aside: "Coenzyme Q-10" is Coenzyme Q10. */
+const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Finds a name of `names`, the first of two that differ only in hyphens; one with an "L-" without it too, and the other way round. */
+export function supplementFinder(names: readonly string[]): FindSupplement {
+  const byKey = new Map<string, string>();
+  const add = (key: string, name: string) => byKey.has(key) || byKey.set(key, name);
+  for (const name of names) add(keyOf(name), name);
+  for (const name of names) if (/^L-/.test(name)) add(keyOf(name.slice(2)), name);
+  return (text) =>
+    byKey.get(keyOf(text)) ??
+    (/^\s*l[-\s]/i.test(text) ? byKey.get(keyOf(text).slice(1)) : undefined) ??
+    null;
+}
+
+const findCommon = supplementFinder(SUPPLEMENT_NAMES);
 
 /** A listed name inside a line: "acetaminophen", but "S-adenosylmethionine" and "DHA" as they are. */
 export const smallName = (name: string) =>
   /^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 
 /** How an ingredient line writes a listed name, scanned or suggested alike: a supplement as its list does, a medicine small. */
-export const ingredientName = (name: string) => BY_LOWER.get(name.toLowerCase()) ?? smallName(name);
+export const ingredientName = (name: string, find: FindSupplement = findCommon) =>
+  find(name) ?? smallName(name);

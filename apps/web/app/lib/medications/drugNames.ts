@@ -1,42 +1,62 @@
-import type { DrugNames } from "@caretook/data/domain";
+import type { DrugNames, FindSupplement } from "@caretook/data/domain";
 
-import { drugNames, ingredientName, SUPPLEMENT_NAMES } from "@caretook/data/domain";
+import { drugNames, ingredientName, SUPPLEMENT_NAMES, supplementFinder } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
+import supplementsUrl from "./data/supplementNames.txt?url";
 import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 
-// The long list of medicine names (scripts/data/buildDrugNames.mjs): a file of
-// its own, asked for once the app is idle (`DrugNameLoader`). Until it's here,
-// and if it can't be had, the short list stands in.
+// The long lists of medicine and supplement names (scripts/data/buildDrugNames.mjs,
+// buildSupplementNames.mjs): files of their own, asked for once the app is idle
+// (`DrugNameLoader`). Until one is here, and if it can't be had, its short list
+// stands in.
+
+/** Names to suggest as an ingredient, single substances, never a brand or a combination: the common supplements, the rest of them, the medicines that are none. */
+export type IngredientNames = readonly [
+  common: readonly string[],
+  supplements: readonly string[],
+  medicines: readonly string[],
+];
 
 export type MedicationNameLists = {
   /** To suggest from: the short list, then the long one's names it doesn't have. */
   suggested: readonly string[];
-  /** To suggest as an ingredient: single substances, never a brand or a combination. */
-  ingredients: readonly string[];
+  ingredients: IngredientNames;
   /** To match a printed name with. */
   names: DrugNames;
+  /** To match a printed supplement with. */
+  supplement: FindSupplement;
 };
 
 /** More than one substance, though no hyphen or mark says so. */
 const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
 const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
 
-/** The supplements ("Magnesium" before "magnesium oxide"), the short list's substances, then the long list's. */
-function ingredientNames(substances: readonly string[]): string[] {
+/** The medicines that are no supplement: the short list's substances, then the long list's. */
+function medicineNames(supplement: FindSupplement, substances: readonly string[]): string[] {
   const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
-  const medicines = [...short, ...substances.map(generic)].filter((name) => !MIXED.has(name));
-  return [...new Set([...SUPPLEMENT_NAMES, ...medicines.map(ingredientName)])];
+  const medicines = [...short, ...substances.map(generic)].filter(
+    (name) => !MIXED.has(name) && !supplement(name),
+  );
+  return [...new Set(medicines.map((name) => ingredientName(name)))];
 }
 
 /**
  * Both lists as one, the short list's entries (with their brands) first. The long list's entries hold their
  * brands too ("Desvenlafaxine (Khedezla, Pristiq)"): to match with, each brand is its generic's, so a scan tells
  * that two rows are one medicine. To suggest, each of its names is a line of its own, as before.
- * `substances`: the long list's entries that are one substance (`listedSubstances`).
+ * `substances`: the long list's entries that are one substance (`listedSubstances`). `longSupplements`: the long
+ * list of supplements, less those the short one spells its own way ("Beta-Carotene").
  */
-export function nameLists(long: readonly string[], substances: readonly string[] = []): MedicationNameLists {
+export function nameLists(
+  long: readonly string[],
+  substances: readonly string[] = [],
+  longSupplements: readonly string[] = [],
+): MedicationNameLists {
+  const isCommon = supplementFinder(SUPPLEMENT_NAMES);
+  const more = longSupplements.filter((name) => !isCommon(name));
+  const supplement = supplementFinder([...SUPPLEMENT_NAMES, ...more]);
   const short = drugNames(MEDICATION_NAMES);
   const known = new Set(short.all.map((one) => one.folded));
   // The short names are matched with and never suggested.
@@ -45,8 +65,13 @@ export function nameLists(long: readonly string[], substances: readonly string[]
   // A combination the short list has with its parts the other way round is that one, and no second line.
   const turned = (one: { folded: string; name: string }) =>
     longNames.generic.get(one.folded) === one.name && names.generic.get(one.folded) !== one.name;
-  const more = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
-  return { suggested: [...MEDICATION_NAMES, ...more], ingredients: ingredientNames(substances), names };
+  const others = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
+  return {
+    suggested: [...MEDICATION_NAMES, ...others],
+    ingredients: [SUPPLEMENT_NAMES, more, medicineNames(supplement, substances)],
+    names,
+    supplement,
+  };
 }
 
 const linesOf = (file: string) => file.split("\n").filter((line) => line && !line.startsWith("#"));
@@ -56,7 +81,7 @@ export const listedNames = (file: string) => linesOf(file).map((line) => line.re
 export const listedSubstances = (file: string) => linesOf(file).filter((line) => !line.endsWith("*"));
 
 let lists: MedicationNameLists | undefined;
-/** `lists` holds the long list. */
+/** `lists` holds both long lists. */
 let long = false;
 let asked: Promise<void> | undefined;
 /** How long a screen holds a page unread for the long list (`useDrugNamesLoading`). */
@@ -68,7 +93,13 @@ const tellAll = () => {
   for (const tell of listeners) tell();
 };
 
-/** Asks for the long list, once; a failed ask may be made again. */
+async function fileAt(at: string): Promise<string> {
+  const answer = await fetch(at);
+  if (!answer.ok) throw new Error(`The medicine names answered ${answer.status}`);
+  return answer.text();
+}
+
+/** Asks for the long lists, once; a failed ask may be made again. */
 export function loadDrugNames(): Promise<void> {
   if (!asked && settled && !long) {
     settled = false;
@@ -81,18 +112,21 @@ export function loadDrugNames(): Promise<void> {
     settled = true;
     tellAll();
   }, WAIT_MS);
-  // In a promise from the start: a fetch that throws at once is a failed ask too.
-  asked = Promise.resolve()
-    .then(() => fetch(url))
-    .then(async (answer) => {
-      if (!answer.ok) throw new Error(`The medicine names answered ${answer.status}`);
-      const file = await answer.text();
-      lists = nameLists(listedNames(file), listedSubstances(file));
+  asked = Promise.allSettled([fileAt(url), fileAt(supplementsUrl)])
+    .then(([medicines, supplements]) => {
+      const file = medicines.status === "fulfilled" ? medicines.value : "";
+      // One that came is used, whatever became of the other.
+      lists = nameLists(
+        listedNames(file),
+        listedSubstances(file),
+        supplements.status === "fulfilled" ? listedNames(supplements.value) : [],
+      );
+      for (const one of [medicines, supplements]) if (one.status === "rejected") throw one.reason;
       long = true;
     })
     .catch((error: unknown) => {
       // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
-      console.warn("Medicine names: the long list didn't load; the short one stands in", errorKind(error));
+      console.warn("Medicine names: a long list didn't load; its short one stands in", errorKind(error));
       asked = undefined;
     })
     .finally(() => {

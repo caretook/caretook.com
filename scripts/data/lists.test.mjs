@@ -128,12 +128,14 @@ describe("the supplement names", () => {
         on(3, "Phosphorous", "mineral"),
         on(9, "Carrot"),
         on(4, "Carrots"),
+        on(9, "Elderberry"),
+        on(4, "Elderberries"),
         on(40, "Vitamin A", "vitamin"),
         on(3, "Vitamin K", "vitamin"),
         on(40, "L-Leucine", "amino acid"),
         on(3, "Leucine", "amino acid"),
       ),
-    ).toEqual(["Carrot", "Kept always", "Leucine", "Phosphorus", "Vitamin A", "Vitamin K"]);
+    ).toEqual(["Carrot", "Elderberry", "Kept always", "Leucine", "Phosphorus", "Vitamin A", "Vitamin K"]);
   });
 
   it("read a quoted cell with commas, quotes and line ends in it", () => {

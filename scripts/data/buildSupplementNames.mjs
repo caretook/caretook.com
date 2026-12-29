@@ -143,6 +143,8 @@ export function supplementNamesFrom(rows, { always = ALWAYS, labelsMin = LABELS_
     key.length > 5 &&
     !/\d|^vitamin/.test(key) &&
     common.some((other) => {
+      // "Elderberries".
+      if (key === other.replace(/y$/, "ies") && key !== other) return many(other) > many(key);
       if (other === key || other[0] !== key[0] || !oneOff(key, other)) return false;
       if (other === `l${key}` || key === `l${other}`) return false;
       const plural = other === `${key}s` || key === `${other}s`;
