@@ -3,7 +3,11 @@
 // from RxNorm's Prescribable Content (public domain, monthly):
 //   https://www.nlm.nih.gov/research/umls/rxnorm/docs/prescribe.html
 //
-//   node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <release date, YYYY-MM-DD>
+//   node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <release date, YYYY-MM-DD> \
+//     <product.txt> <its download's date>
+//
+// product.txt is the FDA's National Drug Code Directory (public domain), which says how each product is sold:
+//   https://www.accessdata.fda.gov/cder/ndctext.zip
 //
 // Ingredients and brands in medicines people are given: allergens, fillers and
 // chemicals nobody types are left out, and so is any name that is only an everyday
@@ -17,6 +21,9 @@
 // A line ends in a * where its name is no single substance: a brand alone, or a
 // combination. An ingredient box suggests from the rest; each part of a combination
 // has a line of its own.
+//
+// After a name stands how it is sold (`saleMarks`): "Acetaminophen:Or". A brand with no mark is sold as its generic
+// is; a name with none anywhere is one the FDA's directory doesn't have.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -39,11 +46,80 @@ const NOT_NAMES = new Set(
 const NOT_TAKEN =
   /allergenic|pollen|\bsmut\b|\bdander\b|\bfeather|\bvenom\b|\bmold\b|extract|\bcopolymer|\bacrylate|\bPEG-|\bpreparation\b|\bcation\b|homeopath/i;
 
+/** product.txt's columns. */
+const [SOLD_AS, BRAND, GENERIC, CATEGORY, SUBSTANCES] = [2, 3, 5, 10, 13];
+const SOLD = {
+  "HUMAN PRESCRIPTION DRUG": "r",
+  "HUMAN OTC DRUG": "o",
+  VACCINE: "r",
+  "PLASMA DERIVATIVE": "r",
+  "CELLULAR THERAPY": "r",
+};
+/** A type fewer of a name's products have than this is said in a small letter: loratadine, 373 to 2. */
+const COMMON_SHARE = 0.03;
+const SALTS = new Set(
+  (
+    "hydrochloride hcl sodium potassium calcium sulfate tartrate succinate maleate acetate citrate phosphate " +
+    "besylate mesylate fumarate bromide chloride hydrobromide"
+  ).split(" "),
+);
+const NO_SUBSTANCE = new Set([...SALTS, "anhydrous", "monohydrate", "dihydrate", "medoxomil"]);
+const wordsIn = (name) => name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/**
+ * How a name is sold, from product.txt's rows: "r" by prescription, "o" over the counter, both where products of both
+ * kinds have it, a capital where it is common; "" where none has it. A name is looked up as it is, then with a salt
+ * after it, then as what is in a product, whatever the order.
+ */
+export function saleMarks(products) {
+  const [named, salted, holding] = [new Map(), new Map(), new Map()];
+  const count = (map, key, sold) => {
+    if (!key) return;
+    const counts = map.get(key) ?? { r: 0, o: 0 };
+    counts[sold]++;
+    map.set(key, counts);
+  };
+  const substance = (name) => {
+    const words = wordsIn(name);
+    const own = words.filter((word) => !NO_SUBSTANCE.has(word));
+    return (own.length ? own : words).join(" ");
+  };
+  const together = (substances) => [...new Set(substances.map(substance))].sort().join("|");
+  for (const row of products) {
+    const sold = SOLD[row[SOLD_AS]];
+    // Homeopathic products put odd substances over the counter.
+    if (!sold || /homeopathic/i.test(row[CATEGORY] ?? "")) continue;
+    const substances = (row[SUBSTANCES] ?? "").split(";").filter((one) => one.trim());
+    const names = [row[BRAND], row[GENERIC], ...(substances.length === 1 ? substances : [])];
+    for (const name of new Set(names.map((one) => wordsIn(one ?? "").join(" ")))) {
+      count(named, name, sold);
+      const words = name.split(" ");
+      while (words.length > 1 && SALTS.has(words.at(-1))) {
+        words.pop();
+        count(salted, words.join(" "), sold);
+      }
+    }
+    count(holding, together(substances), sold);
+  }
+  return (name) => {
+    const key = wordsIn(name).join(" ");
+    const counts = named.get(key) ?? salted.get(key) ?? holding.get(together(name.split("-")));
+    if (!counts) return "";
+    const least = COMMON_SHARE * (counts.r + counts.o);
+    return ["r", "o"]
+      .filter((sold) => counts[sold])
+      .map((sold) => (counts[sold] >= least ? sold.toUpperCase() : sold))
+      .join("");
+  };
+}
+
 /**
  * The names to keep from RXNCONSO's rows, a line each. `englishWords`: everyday words, lower case. `relations`:
  * RXNREL's rows, which put each brand after its ingredient or ingredients; without them every name is bare.
+ * `saleOf`: how a name is sold (`saleMarks`).
  */
-export function drugNamesFrom(rows, englishWords = new Set(), relations = []) {
+export function drugNamesFrom(rows, englishWords = new Set(), relations = [], saleOf = () => "") {
+  const marked = (name, mark = saleOf(name)) => (mark ? `${name}:${mark}` : name);
   const byType = (type) => [
     ...new Set(
       rows
@@ -108,16 +184,26 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = []) {
     branded.add(key);
   }
   const lines = new Map();
-  for (const [key, name] of byFold) if (!branded.has(key)) lines.set(key, name);
-  for (const [generic, names] of brandsOf)
-    lines.set(generic.toLowerCase(), `${generic} (${names.sort().join(", ")})`);
+  for (const [key, name] of byFold) if (!branded.has(key)) lines.set(key, marked(name));
+  for (const [generic, names] of brandsOf) {
+    const marks = names.map(saleOf).join("");
+    // A generic the directory doesn't have is sold as its brands are.
+    const own =
+      saleOf(generic) ||
+      ["r", "o"].map((sold) => [sold.toUpperCase(), sold].find((one) => marks.includes(one)) ?? "").join("");
+    const brands = names.sort().map((name) => marked(name, saleOf(name) === own ? "" : saleOf(name)));
+    lines.set(generic.toLowerCase(), `${marked(generic, own)} (${brands.join(", ")})`);
+  }
   return [...lines.keys()].sort().map((key) => (kept.has(key) ? lines.get(key) : `${lines.get(key)}*`));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [conso, rel, released] = process.argv.slice(2);
-  if (!conso || !rel || !/^\d{4}-\d\d-\d\d$/.test(released ?? "")) {
-    console.error("usage: buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <YYYY-MM-DD>");
+  const [conso, rel, released, products, downloaded] = process.argv.slice(2);
+  const isDay = (day) => /^\d{4}-\d\d-\d\d$/.test(day ?? "");
+  if (!conso || !rel || !isDay(released) || !products || !isDay(downloaded)) {
+    console.error(
+      "usage: buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <YYYY-MM-DD> <product.txt> <YYYY-MM-DD>",
+    );
     process.exit(64);
   }
   const read = (file) =>
@@ -136,10 +222,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     rows,
     english,
     read(rel).filter((row) => row[REL_NAME] === "tradename_of"),
+    saleMarks(
+      new TextDecoder("windows-1252")
+        .decode(readFileSync(products))
+        .split(/\r?\n/)
+        .map((line) => line.split("\t")),
+    ),
   );
   writeFileSync(
     OUT,
-    `# RxNorm Prescribable Content, ${released}\n# A * at the end: no single substance (a brand alone, or a combination).\n${names.join("\n")}\n`,
+    [
+      `# RxNorm Prescribable Content, ${released}; how each is sold: FDA National Drug Code Directory, ${downloaded}`,
+      "# A * at the end: no single substance (a brand alone, or a combination).",
+      "# After a name, how its products are sold: R by prescription, O over the counter. A small letter: under 3% of",
+      "# them. A brand with no mark is sold as its generic is; a name with none at all is not in the directory.",
+      ...names,
+      "",
+    ].join("\n"),
   );
   console.log(`${names.length} names`);
 }

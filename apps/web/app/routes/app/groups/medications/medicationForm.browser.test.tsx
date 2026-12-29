@@ -724,6 +724,30 @@ describe("the type", () => {
     expect(await typeOf(device, ZINC.id)).toBeNull();
   });
 
+  test("a chosen type limits what the name and ingredient boxes suggest, and never what is typed; cleared, all are back", async () => {
+    await openWith(LIST);
+    await openAddSheet();
+    const suggests = async (name: string, typed: string, offered: string, left: string) => {
+      const box = await found(() => field(name));
+      await userEvent.fill(box, "");
+      await userEvent.fill(box, typed);
+      await expect.poll(suggestions).toContain(offered);
+      expect(suggestions()).not.toContain(left);
+    };
+    await userEvent.click(typeRadio("supplement"));
+    await expect.poll(checkedType).toBe("supplement");
+    await suggests("name", "zi", "Zinc", "Simvastatin (Zocor)");
+    await suggests("name", "l", "Lutein", "Lisinopril (Zestril, Prinivil)");
+    await userEvent.fill(await found(() => field("name")), "Lisinopril");
+    await userEvent.click(
+      await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]") ?? null),
+    );
+    await suggests("ingredientName", "l", "Lutein", "lisinopril");
+    expect(field("name")?.value).toBe("Lisinopril");
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await suggests("ingredientName", "lis", "lisinopril", "Lutein");
+  });
+
   test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
     await waitUntil(() => !!FORM(), "the edit sheet");

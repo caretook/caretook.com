@@ -45,8 +45,8 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 
 ## Lists
 
-- `lib/medications/data/drugNames.txt`: RxNorm's names, a brand in brackets after its generic (a scan pairs rows by it). `DrugNameLoader` asks once idle; the short list serves till then. The Name field suggests from it, web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date>`, monthly.
-- `lib/medications/data/supplementNames.txt`: supplements, the names common on labels in NIH's DSLD (CC0: name it, no logo). Rebuild: `node scripts/data/buildSupplementNames.mjs <CSV folder> <date>`; the download never goes into the repo.
+- `lib/medications/data/drugNames.txt`: RxNorm's names, a brand in brackets after its generic (a scan pairs by it). `DrugNameLoader` asks once idle; the short list serves before. The [form](ingredients.md) suggests from it (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date> <product.txt> <date>`, monthly.
+- `lib/medications/data/supplementNames.txt`: supplements, those common on labels in NIH's DSLD (CC0: name it, no logo). Rebuild: `node scripts/data/buildSupplementNames.mjs <CSV folder> <date>`, never the download in the repo.
 
 ## The phone's own check
 

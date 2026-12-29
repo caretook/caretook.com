@@ -1,5 +1,6 @@
 import type { SupplementList } from "../medications/supplementNames";
 import type { MedicationForm } from "../../db/schema/medications/medication";
+import type { PanelType } from "./drugMatch";
 import type { ScanLine } from "./scanText";
 import type { ScanLanguage, ScanWords } from "./words";
 
@@ -53,8 +54,8 @@ export type LabelLists = {
   matchName: (text: string) => string | null;
   /** Listed names near the words (`nearestDrugs`). */
   nearestNames: (text: string) => string[];
-  /** The one listed name the words clearly are, a letter or two off, or null (`nearDrug`). Fill first only. */
-  nearName?: (text: string) => string | null;
+  /** The one listed name the words clearly are, a letter or two off, or null (`nearDrug`), by what a facts panel says it is. Fill first only. */
+  nearName?: (text: string, type?: PanelType) => string | null;
   /** The supplements a facts panel's rows are read by; with none, the common ones, as a box's front always is. */
   supplements?: SupplementList;
 };

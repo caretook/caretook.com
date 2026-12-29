@@ -19,6 +19,7 @@ export {
 } from "./enough";
 export {
   type DrugNames,
+  type PanelType,
   drugNames,
   genericOfDrug,
   isOtherForm,

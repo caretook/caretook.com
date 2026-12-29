@@ -111,3 +111,21 @@ describe("addsRelease", () => {
     expect(addsRelease("Metoprolol ER", "Metoprolol")).toBe(false);
   });
 });
+
+describe("nearDrug by what a facts panel says the product is", () => {
+  const names = {
+    ...drugNames(["Examplol", "Examplal", "Fictazine"]),
+    mayBe: (name: string, type: string) => name === "fictazine" || (name === "examplol") === (type === "otc"),
+  };
+  it("takes the one of several near names that may be of that type", () => {
+    expect(nearDrug("EXAMPLUL", names)).toBeNull();
+    expect(nearDrug("EXAMPLUL", names, "otc")).toBe("Examplol");
+    expect(nearDrug("EXAMPLUL", names, "supplement")).toBe("Examplal");
+  });
+  it("still takes one near name alone, whatever its type, and none where two fit", () => {
+    const rx = { ...drugNames(["Examplol"]), mayBe: () => false };
+    expect(nearDrug("EXAMPLUL", rx, "otc")).toBe("Examplol");
+    expect(nearDrug("EXAMPLUL", { ...names, mayBe: () => true }, "otc")).toBeNull();
+    expect(nearDrug("EXAMPLUL", drugNames(["Examplol", "Examplal"]), "otc")).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { listedNames, listedSubstances, nameLists } from "./drugNames";
+import { listedNames, listedSubstances, listedTypes, nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
 import {
   ingredientNameSuggestions,
@@ -118,9 +118,12 @@ describe("the long list", () => {
   const file = readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8");
 
   it("comes after the short one, which keeps its own entries", () => {
-    const { suggested, names: matched } = nameLists(["Lisinopril", "Tylenol", "Lixisenatide"]);
-    expect(medicationNameSuggestions("li", [], { names: suggested }).slice(-2)).toEqual([
+    const { suggestedFor, names: matched } = nameLists(["Lisinopril", "Tylenol", "Lixisenatide"]);
+    const suggested = suggestedFor(null).names;
+    expect(medicationNameSuggestions("li", [], { names: suggested }).slice(-3)).toEqual([
       "Insulin lispro (Humalog)",
+      // The common supplements stand between the two.
+      "Alpha lipoic acid",
       "Lixisenatide",
     ]);
     expect(suggested.filter((name) => /lisinopril|tylenol/i.test(name))).toEqual([
@@ -143,7 +146,8 @@ describe("the long list", () => {
 
   // RxNorm says which generic each brand is one of: two rows of a list are one medicine by it.
   it("knows each brand's generic, a brand of two ingredients as the combination and never one part", () => {
-    const { names, suggested } = nameLists(listedNames(file));
+    const { names, suggestedFor } = nameLists(listedNames(file));
+    const suggested = suggestedFor(null).names;
     const key = (name: string) => medicineKey(name, (one) => genericOfDrug(one, names));
     expect(key("Pristiq")).toBe(key("Desvenlafaxine succinate ER"));
     expect(key("Bystolic")).toBe(key("Nebivolol hydrochloride"));
@@ -160,7 +164,13 @@ describe("the long list", () => {
 describe("ingredientNameSuggestions", () => {
   const file = readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8");
   const supplements = readFileSync(new URL("./data/supplementNames.txt", import.meta.url), "utf8");
-  const { ingredients } = nameLists(listedNames(file), listedSubstances(file), listedNames(supplements));
+  const { ingredientsFor } = nameLists(
+    listedNames(file),
+    listedSubstances(file),
+    listedNames(supplements),
+    listedTypes(file),
+  );
+  const ingredients = ingredientsFor(null);
   const suggested = (typed: string) => ingredientNameSuggestions(typed, ingredients);
 
   it("offers single substances, each once, spelled as a scan's lines are", () => {
@@ -219,9 +229,112 @@ describe("ingredientNameSuggestions", () => {
   });
 
   it("has the short list's substances and the supplements before the long list is here", () => {
-    const { ingredients: early } = nameLists([]);
+    const early = nameLists([]).ingredientsFor(null);
     expect(ingredientNameSuggestions("lisin", early)).toEqual(["lisinopril"]);
     expect(ingredientNameSuggestions("zinc", early)).toEqual(["Zinc"]);
     expect(ingredientNameSuggestions("elderb", early)).toEqual(["Elderberry"]);
+  });
+});
+
+describe("the lists by type", () => {
+  const read = (name: string) => readFileSync(new URL(`./data/${name}.txt`, import.meta.url), "utf8");
+  const file = read("drugNames");
+  const lists = nameLists(
+    listedNames(file),
+    listedSubstances(file),
+    listedNames(read("supplementNames")),
+    listedTypes(file),
+  );
+  type Type = Parameters<typeof lists.suggestedFor>[0];
+  const named = (typed: string, type: Type, group: { name: string; types?: string | null }[] = []) =>
+    medicationNameSuggestions(typed, group, { ...lists.suggestedFor(type), type });
+  const ingredient = (typed: string, type: Type) =>
+    ingredientNameSuggestions(typed, lists.ingredientsFor(type));
+
+  it("reads how a name is sold: a brand with no mark as its generic, a small letter a rare way", () => {
+    const types = listedTypes("# From\nExamplol:rO (Exampra, Exampro:R)\nFictazine-samplide:R*\nMadeupyl\n");
+    const said = (key: string) => [[...types.get(key)!.all], [...types.get(key)!.common]];
+    expect(said("examplol")).toEqual([["prescription", "otc"], ["otc"]]);
+    expect(said("exampra")).toEqual(said("examplol"));
+    expect(said("exampro")).toEqual([["prescription"], ["prescription"]]);
+    expect(said("fictazine samplide")).toEqual([["prescription"], ["prescription"]]);
+    expect(types.has("madeupyl")).toBe(false);
+    expect(listedNames("Examplol:rO (Exampra, Exampro:R)\nLone:O*")).toEqual([
+      "Examplol (Exampra, Exampro)",
+      "Lone",
+    ]);
+  });
+
+  it("offers only the chosen type's names", () => {
+    expect(named("lisinopril", "prescription")[0]).toBe("Lisinopril (Zestril, Prinivil)");
+    expect(named("lisinopril", "otc")).toEqual([]);
+    expect(named("lisinopril", "supplement")).toEqual([]);
+    expect(named("ashwagandha", "supplement")).toEqual(["Ashwagandha"]);
+    expect(named("ashwagandha", "prescription")).toEqual([]);
+    expect(named("multivit", "supplement")).toEqual(["Multivitamin"]);
+    expect(ingredient("lisinopril", "prescription")).toEqual(["lisinopril"]);
+    expect(ingredient("lisinopril", "supplement")).toEqual([]);
+    expect(ingredient("ashwagandha", "otc")).toEqual([]);
+  });
+
+  it("offers a name of several types under each, a rare one too", () => {
+    for (const type of ["prescription", "otc"] as const) {
+      expect(named("ibuprofen", type), type).toContain("Ibuprofen (Advil, Motrin)");
+      expect(named("loratadine", type), type).toContain("Loratadine (Claritin)");
+      expect(ingredient("ibuprofen", type), type).toContain("ibuprofen");
+    }
+    expect(named("folic acid", "supplement")).toContain("Folic acid");
+    expect(named("folic acid", "prescription")).toContain("Folic acid");
+    // The short list writes a combination its own way round.
+    expect(named("norco", "prescription")).toEqual(["Hydrocodone-acetaminophen (Norco, Vicodin)"]);
+    expect(named("norco", "otc")).toEqual([]);
+  });
+
+  it("offers a name of no known type last under Prescription and Over the counter, never as a supplement", () => {
+    const { suggestedFor } = nameLists(
+      ["Examplane", "Examplol", "Examplyl"],
+      [],
+      [],
+      listedTypes("Examplol:R\nExamplyl:O"),
+    );
+    const of = (type: Type) => medicationNameSuggestions("exampl", [], { ...suggestedFor(type), type });
+    expect(of("prescription")).toEqual(["Examplol", "Examplane"]);
+    expect(of("otc")).toEqual(["Examplyl", "Examplane"]);
+    expect(of("supplement")).toEqual([]);
+  });
+
+  it("offers all of them with no type chosen, and for Other", () => {
+    for (const type of [null, "other"] as const)
+      for (const typed of ["lisinopril", "ashwagandha", "ibuprofen"])
+        expect(named(typed, type).length, typed).toBeGreaterThan(0);
+    expect(named("lis", "other")).toEqual(named("lis", null));
+    expect(ingredient("zin", "other")).toEqual(ingredient("zin", null));
+  });
+
+  it("keeps the group's own names first, those saved under another type left out", () => {
+    const group = [
+      { name: "Zzrx", types: "prescription" },
+      { name: "Zzboth", types: "supplement,prescription" },
+      { name: "Zznone", types: "" },
+      { name: "Zzother", types: "other" },
+    ];
+    expect(named("zz", "supplement", group)).toEqual(["Zzboth", "Zznone", "Zzother"]);
+    for (const type of [null, "other"] as const)
+      expect(named("zz", type, group).slice(0, 4), `${type}`).toEqual(group.map(({ name }) => name));
+  });
+
+  it("knows the type of every common medicine", () => {
+    const { untyped } = lists.suggestedFor("prescription");
+    expect(untyped.filter((name) => MEDICATION_NAMES.includes(name))).toEqual([]);
+  });
+
+  it("tells a scan what a name commonly is, a name nobody knows being any", () => {
+    const { mayBe } = lists.names;
+    expect(mayBe!("loratadine", "otc")).toBe(true);
+    expect(mayBe!("loratadine", "prescription")).toBe(false);
+    expect(mayBe!("lisinopril", "otc")).toBe(false);
+    expect(mayBe!("butalbital", "supplement")).toBe(true);
+    expect(mayBe!("melatonin", "supplement")).toBe(true);
+    expect(mayBe!("melatonin", "otc")).toBe(false);
   });
 });

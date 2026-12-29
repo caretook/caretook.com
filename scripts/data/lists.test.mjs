@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drugNamesFrom } from "./buildDrugNames.mjs";
+import { drugNamesFrom, saleMarks } from "./buildDrugNames.mjs";
 import { csvRows, plainName, supplementNamesFrom } from "./buildSupplementNames.mjs";
 
 const rx = (type, name, suppressed = "N") => {
@@ -64,6 +64,57 @@ describe("the medicine names with RXNREL", () => {
       // Its ingredient is in no medicine kept here: the brand stays a name alone.
       "Madeupra*",
       "Samplide",
+    ]);
+  });
+});
+
+describe("how a medicine is sold, by the FDA's directory", () => {
+  const product = (type, brand, generic, substances = generic, category = "NDA") => {
+    const row = Array(20).fill("");
+    [row[2], row[3], row[5], row[10], row[13]] = [type, brand, generic, category, substances];
+    return row;
+  };
+  const [RX, OTC] = ["HUMAN PRESCRIPTION DRUG", "HUMAN OTC DRUG"];
+  const saleOf = saleMarks([
+    product(RX, "Exampra", "Examplol succinate"),
+    ...Array.from({ length: 50 }, () => product(OTC, "Store Brand", "fictazine")),
+    product(RX, "Fictazine", "Fictazine"),
+    product(RX, "Duofict", "Samplide and Fictazine", "SAMPLIDE SODIUM; FICTAZINE"),
+    product(OTC, "Madeupra", "madeupyl", "MADEUPYL", "UNAPPROVED HOMEOPATHIC"),
+    product("VACCINE", "Vaxample", "vaccine"),
+  ]);
+
+  it.each([
+    ["Exampra", "R"],
+    ["Examplol", "R"],
+    ["Fictazine", "rO"],
+    ["Fictazine-samplide", "R"],
+    ["Madeupyl", ""],
+    ["Vaxample", "R"],
+  ])("%s is %s", (name, mark) => {
+    expect(saleOf(name)).toBe(mark);
+  });
+
+  it("stands after a name, a brand's only where it isn't its generic's, a generic's from its brands", () => {
+    const named = (id, type, name) => Object.assign(rx(type, name), { 0: id });
+    const brandOf = (part, brand) =>
+      Object.assign(Array(16).fill(""), { 0: part, 4: brand, 7: "tradename_of" });
+    const rows = [
+      rx("SCD", "examplol 25 MG Oral Tablet"),
+      rx("SCD", "samplide 5 MG Oral Tablet"),
+      named("1", "IN", "examplol"),
+      named("2", "IN", "samplide"),
+      named("11", "BN", "Exampra"),
+      named("12", "BN", "Examotc"),
+      named("13", "BN", "Samplebrand"),
+      named("14", "BN", "Lonebrand"),
+    ];
+    const marks = { Examplol: "R", Exampra: "R", Examotc: "O", Samplebrand: "rO", Lonebrand: "O" };
+    const relations = [brandOf("1", "11"), brandOf("1", "12"), brandOf("2", "13")];
+    expect(drugNamesFrom(rows, new Set(), relations, (name) => marks[name] ?? "")).toEqual([
+      "Examplol:R (Examotc:O, Exampra)",
+      "Lonebrand:O*",
+      "Samplide:rO (Samplebrand)",
     ]);
   });
 });

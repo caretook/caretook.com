@@ -74,6 +74,11 @@ const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. A supplement's, with a row for each ingredient, reads as a list else. */
 const PACKAGE =
   /\b(?:drug|supplement)\s+facts\b|\bactive\s+ingredients?\b|\bserving\s+size\b|\bamount\s+per\s+serving\b/i;
+const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
+/** The panel whose heading is in view. */
+const panelOf = (lines: ScanText["lines"]) =>
+  lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0]?.toLowerCase() as
+    TurnPart["kind"] | undefined;
 const isPackage = ({ lines }: Pick<ScanText, "lines">) => lines.some((line) => PACKAGE.test(line.text));
 /** A patient's row, and the day to throw it out by: said by a label, though no field is read from them. */
 const LABEL_ROW = [
@@ -254,8 +259,17 @@ export function medicationTarget({
   const rules = labelRules(languages);
   const { knowsLabelWord, labelLines, printedDay, readLabel } = rules;
   const fields = fieldsFor(rules, matchName, today);
+  /** The lists a view is read by: with a facts panel in it, a misread name is settled by what that says it is. */
+  const listsFor = (lines: ScanText["lines"]): LabelLists => {
+    const panel = nearName && panelOf(lines);
+    return {
+      matchName,
+      nearestNames,
+      nearName: panel ? (text) => nearName(text, PANEL_TYPES[panel]) : nearName,
+    };
+  };
   const rowsOf = (text: ScanText, values: Reading<ScannedField>["values"]) =>
-    labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst);
+    labelLines(text.lines, listsFor(text.lines), today(), values, fillFirst);
   /** A value read by the label's rules, only when it is one of the group's: they take a warning's words for a name. */
   const known = (value: string | undefined, pharmacy: boolean) =>
     value !== undefined &&
@@ -264,9 +278,10 @@ export function medicationTarget({
       : undefined;
   /** By word: every look at a box says the same ones, and the whole list is gone through for each. */
   const near = new Map<string, string | null>();
-  const mended = (word: string) => {
-    if (!near.has(word)) near.set(word, nearListed(word, nearName));
-    return near.get(word)!;
+  const mended = (word: string, panel?: TurnPart["kind"]) => {
+    const key = `${panel} ${word}`;
+    if (!near.has(key)) near.set(key, nearListed(word, nearName, panel && PANEL_TYPES[panel]));
+    return near.get(key)!;
   };
   return {
     fields: turn
@@ -292,14 +307,14 @@ export function medicationTarget({
             else values[key] = value;
             if (found) from[key] = [...found.from];
           }
-          const heading = text.lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0];
+          const heading = panelOf(text.lines);
           const parts = panelParts(text.lines, { matchName, nearName, supplements });
           const serving = servingIn(text.lines);
           return {
             reading: { ...reading, values },
             from,
             big: bigLines(text.lines),
-            ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
+            ...(heading && { panel: heading }),
             ...(parts.length && { parts }),
             ...(serving && { serving }),
           };
@@ -317,12 +332,7 @@ export function medicationTarget({
       const asking: ScannedField[] = [];
       let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
-        readLabel(
-          fillFirst ? unbroken(lines, matchName) : lines,
-          { matchName, nearestNames, nearName },
-          today(),
-          fillFirst,
-        ),
+        readLabel(fillFirst ? unbroken(lines, matchName) : lines, listsFor(lines), today(), fillFirst),
       ) as [
         LabelField,
         { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true; asks?: true },

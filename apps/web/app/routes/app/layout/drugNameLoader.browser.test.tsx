@@ -10,7 +10,7 @@ import { TEST_GROUP } from "../../../../test/fixtures";
 // readied then too is quickEntryFirstOpen's.
 
 /** A screen that says how many names there are to suggest. */
-const Screen = () => <main data-names={useDrugNames().suggested.length} />;
+const Screen = () => <main data-names={useDrugNames().suggestedFor(null).names.length} />;
 const names = () => Number(document.querySelector("[data-names]")?.getAttribute("data-names"));
 
 test("the frame asks for the long list of medicine names once the page is idle", async () => {
