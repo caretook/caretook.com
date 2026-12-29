@@ -25,7 +25,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "settle", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor weak var host: CaptureHostController? {
@@ -71,6 +72,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Nobody chose the light, so it comes on only where it is dark: weighed once a scan, before it is on (`weigh`),
     /// for with it on the picture is bright and a second look would put it out again. False once weighed, or tapped.
     @MainActor private var onlyIfDark = false
+    /// When the light last came on: the camera takes a moment to expose for it (`settle`).
+    @MainActor private var litSince: ContinuousClock.Instant?
+    /// The light was wanted as the scan came to rest, which put it out: "Keep scanning" brings it back.
+    @MainActor private var wantedAtRest = false
+    /// Rises with each `settle`: the last one asked is the one that waits.
+    @MainActor private var settles = 0
     /// Darker than this is dark, in `brightness`: a lit room is about 5 to 8, one lamp 3 to 4. A guess until it is
     /// tried on a phone (B-4658); a debug build shows what it was compared with (`CaptureHostController.showWeighed`).
     static let darkBelow: Float = 4
@@ -81,9 +88,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func light(_ call: CAPPluginCall) {
         let on = call.getBool("on") == true
         Task { @MainActor in
-            #if DEBUG && !LABEL_CHECK
-            self.host?.showLightChoice()
-            #endif
             guard on else {
                 self.lightOut()
                 return call.resolve(["on": false])
@@ -99,6 +103,51 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Settles the light before a scan begins, and answers once it is: at the scanner's first word, or 1.5 seconds on.
+    /// `ifDark`: nobody chose it, so it comes on only where it is dark (`weigh`). One on already stays as it is. It
+    /// always answers, with the light or without: the page reads nothing until then.
+    @objc func settle(_ call: CAPPluginCall) {
+        let light = call.getBool("light") == true
+        let ifDark = call.getBool("ifDark") == true
+        Task { @MainActor in
+            self.settles += 1
+            let (mine, scan) = (self.settles, self.turn)
+            if !light {
+                self.lightOut()
+                #if DEBUG
+                if let scanner = self.scanner {
+                    Task { @MainActor in
+                        await self.underWay(scanner)
+                        self.showChosen(scanner)
+                    }
+                }
+                #endif
+            } else if self.lit == nil, !self.wantsLight {
+                // One wanted already is on its way back to another camera of this scan (`relight`): never weighed anew.
+                self.wantsLight = !ifDark
+                self.onlyIfDark = ifDark
+            }
+            let last = ContinuousClock.now + .seconds(6)
+            while self.wantsLight || self.onlyIfDark, self.lit == nil, mine == self.settles, scan == self.turn,
+                ContinuousClock.now < last {
+                // Its camera is taken for a photo, or changes hands: the next one is asked.
+                guard !self.shooting, let scanner = self.scanner, scanner.isScanning else {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    continue
+                }
+                await self.bring(scanner)
+            }
+            // What is read is the lit picture, once the camera has exposed for it.
+            while self.lit != nil, scan == self.turn, let since = self.litSince {
+                let on = ContinuousClock.now - since
+                let adjusting = self.scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
+                if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            call.resolve(["on": self.lit != nil])
+        }
+    }
+
     /// The light of the camera this scanner has, on. False when it has none, or it was put out meanwhile.
     @MainActor private func shine(_ scanner: DataScannerViewController) async -> Bool {
         guard let camera = Self.camera(of: scanner), camera.hasTorch, camera.isTorchAvailable else {
@@ -109,24 +158,28 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         lit = camera
         let went = await Self.within(.seconds(2), else: false) { await Self.torch(camera, on: true) }
         guard lit === camera else { return false }
-        if !went { lightOut() }
+        if went { litSince = .now } else { lightOut() }
         return went
     }
 
-    /// The light that is wanted, on the camera of a scanner that has just been run: at the open, or the person's own
-    /// back again. Never before the camera runs, where others saw it stop the picture: at the scanner's first word,
-    /// or 1.5 seconds on, for in the dark no word may come. One nobody chose is weighed first (`weigh`). A camera
-    /// may still drop it, so it looks once more.
+    /// The light of this same scan, on the camera of a scanner that took another's place: after a photo, after a
+    /// silence, after a rest. The page hears it is on, and starts nothing over for it.
     @MainActor private func relight(_ scanner: DataScannerViewController) {
+        Task { @MainActor in await bring(scanner) }
+    }
+
+    /// The light that is wanted, on this scanner's camera. Never before the camera runs, where others saw it stop the
+    /// picture: at the scanner's first word, or 1.5 seconds on, for in the dark no word may come. One nobody chose is
+    /// weighed first (`weigh`). A camera may still drop it, so it looks once more.
+    @MainActor private func bring(_ scanner: DataScannerViewController) async {
         guard wantsLight || onlyIfDark else { return }
+        await underWay(scanner)
+        guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
+        guard scanner.isScanning else { return lightOut() }
+        weigh(scanner)
+        guard wantsLight, await shine(scanner) else { return }
+        notifyListeners("light", data: ["on": true])
         Task { @MainActor in
-            await underWay(scanner)
-            guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
-            guard scanner.isScanning else { return lightOut() }
-            weigh(scanner)
-            guard wantsLight else { return }
-            guard await shine(scanner) else { return }
-            notifyListeners("light", data: ["on": true])
             try? await Task.sleep(for: .seconds(1))
             guard let camera = lit, !camera.isTorchActive, self.scanner === scanner else { return }
             _ = await shine(scanner)
@@ -134,11 +187,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The scanner's first word, or 1.5 seconds, and where the light is to be weighed, half a second more at most for
-    /// the camera to settle on how bright it is.
+    /// the camera to settle on how bright it is. With words in view already there is none to wait for.
     @MainActor private func underWay(_ scanner: DataScannerViewController) async {
-        let heard = said
-        try? await Task.sleep(for: .milliseconds(400))
-        for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
+        if current.isEmpty {
+            let heard = said
+            try? await Task.sleep(for: .milliseconds(400))
+            for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
+        }
         for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -256,10 +311,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let window = Self.window(of: call)
         let quality: DataScannerViewController.QualityLevel = call.getBool("fast") == true ? .fast : .accurate
         let asked = Self.asked(by: call)
-        // The light from the open on: asked for only once the scanner runs (`relight`), and a scan without it if not.
-        // `ifDark`: nobody chose it, so only where it is dark.
-        let light = call.getBool("light") == true
-        let ifDark = call.getBool("ifDark") == true
         Task { @MainActor in
             let fail: @MainActor (String) -> Void = { why in
                 call.resolve(["failed": why])
@@ -267,6 +318,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.turn += 1
             let mine = self.turn
             self.holding = false
+            self.wantedAtRest = false
             self.lightOut()
             self.forget()
             guard DataScannerViewController.isSupported, let host = self.host else {
@@ -305,17 +357,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             self.mind(for: Self.firstSilence)
             self.watch(scanner)
-            self.wantsLight = light && !ifDark
-            self.onlyIfDark = light && ifDark
-            self.relight(scanner)
-            #if DEBUG
-            if !light {
-                Task { @MainActor in
-                    await self.underWay(scanner)
-                    self.showChosen(scanner)
-                }
-            }
-            #endif
             // For a recording's header: nothing of what is read.
             var reader = Self.phone()
             reader["level"] = quality == .fast ? "fast" : "accurate"
@@ -371,20 +412,27 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The scan said to stop: nothing more is sent. The scanner itself runs on, so going on is no new start of the
-    /// camera, with its seconds of silence and its light out; the page dims the picture.
+    /// The scan said to stop: nothing more is sent, and the light goes out, which is no choice of the person's. The
+    /// scanner itself runs on, so going on is no new start of the camera, with its seconds of silence; the page dims
+    /// the picture.
     @objc func hold(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.holding = true
             self.gate.drop()
+            self.wantedAtRest = self.wantsLight
+            self.lightOut()
             call.resolve()
         }
     }
 
-    /// On with a scan that was held.
+    /// On with a scan that was held. `light`: it is the same scan that goes on, so a light the rest put out comes
+    /// back; without it the next scan begins, whose light is settled anew (`settle`).
     @objc func resume(_ call: CAPPluginCall) {
+        let light = call.getBool("light") == true
         Task { @MainActor in
             self.holding = false
+            let again = light && self.wantedAtRest
+            self.wantedAtRest = false
             // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
             guard self.way != nil else { return call.resolve() }
             // A scanner already gone can't start: that is told as a failure too, not left unsaid.
@@ -392,11 +440,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 self.ended("failed")
                 return call.resolve()
             }
+            if again { self.wantsLight = true }
             // It ran all along: what is in view now is said at once, nothing too, so the page never waits on a change.
             if scanner.isScanning {
                 self.mind(for: self.current.isEmpty ? Self.firstSilence : Self.stillSilence)
                 self.send()
-                return call.resolve()
+                call.resolve()
+                // A photo under way brings it at its own end.
+                guard again, self.lit == nil, !self.shooting, await self.shine(scanner) else { return }
+                return self.notifyListeners("light", data: ["on": true])
             }
             // It stopped by itself: it starts as a scan does. One that won't start again reads nothing: the page is
             // told, as Android's is, and never waits on a picture that stands still (B-3672).
@@ -533,6 +585,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.turn += 1
+            self.wantedAtRest = false
             self.lightOut()
             self.way = nil
             self.forget()
@@ -575,7 +628,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.shooting = true
             defer {
                 self.shooting = false
-                // A light tapped, or due, while the photo was taken: on the scanner there is now, another scan's too.
+                // The light back on the scanner there is now, and one tapped, or due, while the photo was taken.
                 if self.lit == nil, let scanner = self.scanner { self.relight(scanner) }
             }
             let mine = self.turn
@@ -659,7 +712,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     // No photo came: the camera may be stuck, and the scanner on show black.
                     self.mind(for: data == nil ? Self.stillSilence : Self.firstSilence)
                     self.watch(scanner)
-                    self.relight(scanner)
                     self.send()
                 }
             } else {

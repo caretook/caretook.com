@@ -26,7 +26,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
-import { LIGHT_AT_OPEN, lightChoice } from "~/lib/scan/scanLight";
+import { dropKeptLight, LIGHT_AT_OPEN } from "~/lib/scan/scanLight";
 import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
@@ -237,11 +237,16 @@ function Screen<Kind extends string>({
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const lit = nativePlatform() === "ios";
+  /** The person's own word on the light, till the scanner closes. */
+  const lightTapped = useRef<boolean | null>(null);
+  useEffect(dropKeptLight, []);
+  /** Rises as a tap has turned the light on. */
+  const [litByTap, setLitByTap] = useState(0);
   /** The opening screen's how-to: nothing is read behind it, or what is seen would take it away. */
   const howTo = useHelp();
   const scan = useScan({
     readers,
-    light: () => lit && (lightChoice() ?? LIGHT_AT_OPEN),
+    light: lit ? () => lightTapped.current ?? LIGHT_AT_OPEN : undefined,
     ready: !noticeDue && !pasting,
     paused: howTo.open,
     takesWords,
@@ -477,10 +482,20 @@ function Screen<Kind extends string>({
     hold,
   );
   if (row.hold !== hold) setHold(row.hold);
-  const fromTheStart = () => {
+  const fromTheStart = (how?: { keepKind: boolean }) => {
     setHold(null);
-    scan.startOver();
+    scan.startOver(how);
   };
+  // The light came on by a tap in mid-scan: the scan starts over (the user, 2026-12-29). The same light the phone
+  // puts back by itself (after a photo, on a fresh camera) is no tap, and clears nothing. By what is so as the light
+  // is on, not as it was tapped: Done may have come between.
+  const litInScan = useEffectEvent(() => {
+    if (scan.begun()) fromTheStart({ keepKind: true });
+  });
+  useEffect(() => {
+    // After this render is done with: it sets the screen's state.
+    if (litByTap) void Promise.resolve().then(litInScan);
+  }, [litByTap]);
   // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
   // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by
   // the message that names it, or over what a photo gave.
@@ -504,7 +519,7 @@ function Screen<Kind extends string>({
       status
     );
   const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
-    <Button className="min-h-11" onClick={fromTheStart}>
+    <Button className="min-h-11" onClick={() => fromTheStart()}>
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -821,11 +836,20 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
-                can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
+            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, its light
+                out), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
             {/* Android's camera has no light of ours yet: no button that does nothing. */}
-            {lit && <ScanLight shown={running} onTold={(on) => onSaw?.({ saw: "lit", on })} />}
+            {lit && (
+              <ScanLight
+                shown={running && !scan.over}
+                onTap={(on) => (lightTapped.current = on)}
+                onTold={(on) => {
+                  onSaw?.({ saw: "lit", on });
+                  if (on) setLitByTap((n) => n + 1);
+                }}
+              />
+            )}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

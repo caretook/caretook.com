@@ -75,14 +75,11 @@ type TextCapturePlugin = {
     window: ScanBox;
     fast: boolean;
     languages: ReadLanguage[];
-    light: boolean;
-    /** `light` only where it is dark. An older app doesn't know it, and turns it on. */
-    ifDark: boolean;
   }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
   hold(): Promise<void>;
-  resume(): Promise<void>;
+  resume(options: { light: boolean }): Promise<void>;
   /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
   photo(options: { own: boolean }): Promise<{ data: string; width: number; height: number } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
@@ -95,6 +92,8 @@ type TextCapturePlugin = {
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
+  /** `ifDark`: `light` only where it is dark. */
+  settle(options: { light: boolean; ifDark: boolean }): Promise<{ on: boolean }>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
@@ -121,6 +120,22 @@ export async function setLight(on: boolean): Promise<boolean> {
   }
 }
 
+/**
+ * Settles the phone's light before a scan begins, and answers once it is, with whether it is on: a first word is
+ * waited for, 1.5 seconds at most, and "ifDark" turns it on only where the phone finds it dark. One that is on
+ * stays on. It always answers: with no light to be had the scan begins without it.
+ */
+export async function settleLight(light: CaptureLight): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const { TextCapture } = await loadCapture();
+    return (await TextCapture.settle({ light: light !== false, ifDark: light === "ifDark" })).on;
+  } catch (error) {
+    console.warn("The phone's light wasn't settled", errorKind(error));
+    return false;
+  }
+}
+
 type Adds = (capture: TextCapturePlugin, live: () => boolean) => Promise<Handle>;
 /** Listens until its end, which it gives back. */
 function watch(add: Adds): () => void {
@@ -139,7 +154,7 @@ function watch(add: Adds): () => void {
   };
 }
 
-/** Told when the light goes on by itself (`startCapture`'s `light`), or out. Gives back its end. */
+/** Told when the light goes on by itself (`settleLight`, or the same light back), or out. Gives back its end. */
 export const watchLight = (told: (on: boolean) => void) =>
   watch((capture, live) => capture.addListener("light", ({ on }) => live() && told(on)));
 
@@ -187,20 +202,16 @@ const dropListeners = () => {
  * page must be see-through there). Answers once it runs, or with why not.
  * `onText`: everything in view, at most ten times a second. `onEnded`: it
  * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
- * `light`: the phone's light comes on once the camera runs (`watchLight` tells), where it can, and for "ifDark"
- * only where it is dark.
  */
 export async function startCapture({
   window,
   fast = false,
-  light = false,
   onText,
   onEnded,
 }: {
   window: ScanBox;
   /** The quicker, rougher reading. */
   fast?: boolean;
-  light?: CaptureLight;
   onText: (text: ScanText) => void;
   onEnded: (why: CaptureFailure) => void;
 }): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
@@ -224,13 +235,7 @@ export async function startCapture({
     }
     dropListeners();
     listeners = added;
-    const answer = await TextCapture.start({
-      window,
-      fast,
-      languages: asked(),
-      light: light !== false,
-      ifDark: light === "ifDark",
-    });
+    const answer = await TextCapture.start({ window, fast, languages: asked() });
     if (!live()) return { failed: "stopped" };
     if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;
@@ -260,14 +265,14 @@ export async function buzz(): Promise<void> {
 
 /**
  * Hold the scan, hearing nothing more of what is seen, or go on: what is in view then is said at once. The
- * iPhone's picture moves on meanwhile (its light stays), so the page dims it. An app from before it could does
- * neither: the page stops listening all the same.
+ * iPhone's picture moves on meanwhile, so the page dims it, and its light goes out: `light` brings it back as the
+ * same scan goes on, if it was on. An app from before it could does neither: the page stops listening all the same.
  */
-export async function holdCapture(held: boolean): Promise<void> {
+export async function holdCapture(held: boolean, light = false): Promise<void> {
   if (!isNativeApp()) return;
   try {
     const { TextCapture } = await loadCapture();
-    await (held ? TextCapture.hold() : TextCapture.resume());
+    await (held ? TextCapture.hold() : TextCapture.resume({ light }));
   } catch (error) {
     console.warn("The camera's picture wasn't held", errorKind(error));
   }

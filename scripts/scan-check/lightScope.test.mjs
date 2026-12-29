@@ -9,26 +9,18 @@ const released = (text) =>
   text.replace(/^ *#if DEBUG(?: && !LABEL_CHECK)?\n[\s\S]*?^ *#endif\n/gm, "").replace(/^ *\/\/.*\n/gm, "");
 
 describe("the scanner's light", () => {
-  it("shows its reading, and forgets the kept choice at a tap on it, in a debug build alone", () => {
+  it("shows its reading in a debug build alone", () => {
     for (const name of ["TextCapture", "CaptureHost"]) {
       expect(swift(name)).toMatch(/showWeighed\(/);
-      expect(released(swift(name))).not.toMatch(
-        /showWeighed|showChosen|showLightChoice|forgetLight|drawWeighed|tellWeighed|"weighed"|weighedSaid|lightKey|evaluateJavaScript/,
-      );
+      expect(released(swift(name))).not.toMatch(/showWeighed|showChosen|tellWeighed|"weighed"/);
     }
   });
 
   it("draws nothing on the label check's picture, whose recorder is told the reading instead", () => {
     const drawn = swift("CaptureHost").replace(/^ *#if DEBUG && !LABEL_CHECK\n[\s\S]*?^ *#endif\n/gm, "");
-    expect(drawn.replace(/^ *\/\/.*\n/gm, "")).not.toMatch(/weighed|lightKey/i);
+    expect(drawn.replace(/^ *\/\/.*\n/gm, "")).not.toMatch(/weighed/i);
     expect(swift("TextCapture")).toMatch(
       /#if LABEL_CHECK\n[^#]*notifyListeners\("weighed"[^#]*#else\n[^#]*showWeighed\([^#]*#endif/,
     );
-  });
-
-  it("forgets the choice where the page keeps it", () => {
-    const key = /lightKey = "([^"]+)"/.exec(swift("CaptureHost"))?.[1];
-    const page = readFileSync(new URL("../../apps/web/app/lib/scan/scanLight.ts", import.meta.url), "utf8");
-    expect(key && page.includes(`const KEY = "${key}";`)).toBe(true);
   });
 });
