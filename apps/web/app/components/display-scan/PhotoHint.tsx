@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { PHOTO_AT } from "./exampleDrawings";
 
-/** Where less motion is asked for nothing here moves: the frame and the button's ring stand, steady. */
+/** Where less motion is asked for nothing here moves: the frame and the touch dot stand, still. */
 const moves = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
 /**
@@ -41,7 +41,7 @@ export function PhotoCaught({ from = 0 }: { from?: number }) {
 
 /**
  * Inside the real photo button while such a drawing shows: a touch dot comes, the button gives its pressed look
- * for a moment, the dot goes. It only looks pressed: a person's own tap works all the while. Keyed by whoever
+ * for a moment, the dot goes. Where less motion is asked for the dot rests there: a ring would read as focus. It only looks pressed: a person's own tap works all the while. Keyed by whoever
  * shows it, so each drawing's starts anew.
  */
 export function PhotoTap() {
@@ -80,9 +80,8 @@ export function PhotoTap() {
     >
       <span
         ref={ref}
-        className="border-neutral/70 absolute right-1 -bottom-4 size-8 rounded-full border-2 bg-white/70 opacity-0 shadow-md"
+        className="border-neutral/70 absolute right-1 bottom-0.5 size-5 rounded-full border-2 bg-white/70 shadow-md motion-safe:opacity-0"
       />
-      <span className="border-base-content/60 absolute -inset-1 rounded-[inherit] border-2 motion-safe:hidden" />
     </span>
   );
 }
