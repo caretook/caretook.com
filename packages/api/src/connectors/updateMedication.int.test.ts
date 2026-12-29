@@ -243,7 +243,7 @@ describe("update_medication", () => {
     expect(await w.stored(med.id)).toMatchObject({ ingredients, dose: "2 tablets" });
 
     const list = await callTool(handler, token, "list_medications", {});
-    const said = ["zinc", "iron", "iodine", "copper", "calcium"]
+    const said = ["Zinc", "Iron", "Iodine", "Copper", "Calcium"]
       .map((name) => `${name} 1 mg/2 tablets`)
       .join(", ");
     expect(list.structuredContent.medications).toMatchObject([

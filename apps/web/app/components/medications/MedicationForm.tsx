@@ -43,7 +43,7 @@ import { ConditionsField } from "./ConditionsField";
 import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
-import { draftNames, draftOf, filledFrom } from "~/lib/medications/ingredientDraft";
+import { draftNames, draftOf, filledFrom, sameDraft } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { IngredientFields } from "./IngredientFields";
@@ -238,6 +238,7 @@ export function MedicationForm({
   /** The lines a scan put here, while nobody has changed them: the next scan's take their place. */
   const scannedLines = useRef(wasHanded && handed?.ingredients ? ingredients : null);
   const [hadLines] = useState(ingredients.lines.length > 0);
+  const [savedIngredients] = useState(() => medication && draftOf(medication.ingredients));
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
   const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
@@ -545,6 +546,7 @@ export function MedicationForm({
         draft={ingredients}
         onChange={setIngredients}
         hadLines={hadLines}
+        untouched={!!savedIngredients && sameDraft(ingredients, savedIngredients)}
         medicationName={nameNow}
         type={type}
         box={

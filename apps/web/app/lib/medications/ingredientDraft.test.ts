@@ -8,6 +8,7 @@ import {
   ingredientsFromName,
   putBack,
   removeLine,
+  sameDraft,
   spreadStrength,
 } from "./ingredientDraft";
 import { MEDICATION_NAMES } from "./medicationNameList";
@@ -63,15 +64,15 @@ describe("spreadStrength", () => {
 
 describe("filledFrom", () => {
   const NAMES = [
-    ["hydrocodone", ""],
-    ["acetaminophen", ""],
+    ["Hydrocodone", ""],
+    ["Acetaminophen", ""],
   ];
 
   it("fills a picked combination's names, and the typed strength by position", () => {
     expect(said(filledFrom(boxed(""), HYDROCODONE))).toEqual(NAMES);
     expect(said(filledFrom(boxed("5-325 mg"), HYDROCODONE))).toEqual([
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ]);
     // A line added before the pick, with no name yet, is filled too.
     expect(said(filledFrom(addLine(boxed("")), HYDROCODONE))).toEqual(NAMES);
@@ -86,6 +87,27 @@ describe("filledFrom", () => {
       [boxed("10 mg"), "Lisinopril"],
     ] as const)
       expect(filledFrom(draft, name)).toBe(draft);
+  });
+});
+
+describe("a saved medication's lines", () => {
+  const loaded = lined(["zinc", "9 mg"], ["Zinc", "2 mg"]);
+
+  it("are in the case they are stored in", () => {
+    expect(said(loaded)).toEqual([
+      ["zinc", "9 mg"],
+      ["Zinc", "2 mg"],
+    ]);
+  });
+
+  it("are the same with one removed and put back, and not with a case, an order or a per changed", () => {
+    const [first] = loaded.lines;
+    const without = removeLine(loaded, first!.key, "Daily Multi");
+    expect(sameDraft(without, loaded)).toBe(false);
+    expect(sameDraft(putBack(without, first!, 0), loaded)).toBe(true);
+    expect(sameDraft(putBack(without, first!, 1), loaded)).toBe(false);
+    expect(sameDraft(lined(["Zinc", "9 mg"], ["Zinc", "2 mg"]), loaded)).toBe(false);
+    expect(sameDraft({ ...loaded, per: "1 tablet" }, loaded)).toBe(false);
   });
 });
 
