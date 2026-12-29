@@ -16,7 +16,7 @@ import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LABEL_CHECK_ID } from "../build/native.mjs";
 import { RECORDING_KIND } from "./checkRecordings.mjs";
-import { main } from "./pullRecordings.mjs";
+import { main, pull as fetchAll } from "./pullRecordings.mjs";
 import { RECORDINGS_ENV } from "./recordingsDir.mjs";
 import { phoneRecording, printedRecording } from "./testRecordings.mjs";
 
@@ -208,6 +208,25 @@ describe("a recording of a printed made-up label", () => {
     // The phone still has them until the app is opened: a second pull adds none.
     await pull(device);
     expect(readdirSync(committed).sort()).toEqual(["Hyphen-1.json", "Hyphen-2.json"]);
+  });
+});
+
+describe("a printed label's recording that says how the scan went", () => {
+  it("is kept whole in the private folder too, and is there already at the next pull", async () => {
+    const whole = {
+      ...phoneRecording("Hyphen"),
+      mode: "free",
+      events: [{ at: 5, what: "tap", on: "Cancel" }],
+    };
+    const { run } = phone({ [ONE]: JSON.stringify(whole) });
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 1, printed: 1, already: 0 });
+    // The same scan's committed form is there already: the whole one is new all the same.
+    rmSync(join(dir, ONE));
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 1, printed: 0, already: 0 });
+    expect(await fetchAll(run, dir, committed)).toMatchObject({ written: 0, printed: 0, already: 1 });
+    expect(readdirSync(committed)).toEqual(["Hyphen-1.json"]);
+    expect(JSON.parse(readFileSync(join(committed, "Hyphen-1.json"), "utf8"))).not.toHaveProperty("events");
+    expect(JSON.parse(readFileSync(join(dir, ONE), "utf8"))).toEqual(whole);
   });
 });
 

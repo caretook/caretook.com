@@ -126,7 +126,7 @@ class CaptureHostController: UIViewController {
     func removeScanner(keepingFrame: Bool = false) {
         removeStand()
         if !keepingFrame { dropFrame() }
-        #if DEBUG
+        #if DEBUG && !LABEL_CHECK
         if !keepingFrame { weighed.removeFromSuperview() }
         #endif
         guard let scanner else { return }
@@ -140,7 +140,7 @@ class CaptureHostController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    #if DEBUG
+    #if DEBUG && !LABEL_CHECK
     private lazy var weighed: UILabel = {
         let line = UILabel()
         line.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -159,7 +159,8 @@ class CaptureHostController: UIViewController {
 
     /// How bright the scan's camera found it, over the page until the scan ends: to settle `darkBelow` on a phone
     /// (B-4658), whether the light was chosen or not. In a debug build alone, never in a release; on the screen only,
-    /// kept and logged nowhere.
+    /// kept and logged nowhere. Not in the label check: its picture is the app's, and it is told the reading
+    /// (`TextCapture.tellWeighed`).
     func showWeighed(_ seen: Float?, darkBelow: Float, on: Bool) {
         weighedSaid = "brightness \(seen.map { String(format: "%.1f", $0) } ?? "can't say"), dark below \(darkBelow)"
         drawWeighed("by itself: \(on ? "on" : "off")")

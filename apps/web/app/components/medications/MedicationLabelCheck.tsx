@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { CheckField } from "~/lib/medications/labelCheck";
-import type { RefillCurrent, RefillField } from "~/lib/medications/refillUpdate";
+import type { RefillCurrent, RefillField, RefillUpdate } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
@@ -20,7 +20,7 @@ import {
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
 import { useMemo } from "react";
-import { ScanReview, type ReviewOne } from "~/components/scan";
+import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { recordAction } from "~/lib/app-shell/recentActions";
@@ -79,31 +79,115 @@ const SCANNED = {
  * several passes `step`, `kept`, `keep` and `onSkip` through).
  */
 export function MedicationLabelCheck({
-  scanned,
-  current,
-  providers,
   shown,
-  onSaved,
-  onMore,
-  onCancel,
-  ...walk
-}: {
+  ...check
+}: LabelCheckProps & {
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
+}) {
+  const said = useText(scan);
+  const { id: groupId } = useGroup();
+  const allergyTo = useAllergyWarning();
+  const writes: LabelWrites = {
+    allergyTo,
+    add: async (checked) => {
+      const { input, added } = checkedInput(checked, check.providers);
+      const saved = await createMedication(getSync(), groupId, input, added);
+      if (!saved.ok) return { failed: saved.error };
+      const { id, entry, made } = saved;
+      const action = recordAction({
+        groupId,
+        quiet: !!shown,
+        label: said("list.addedOne", {
+          name: medicationTitle({ name: input.name, strength: input.strength }),
+        }),
+        toastData: { "data-medications-scanned": "1" },
+        undo: () =>
+          undoNewMedication(
+            getSync(),
+            groupId,
+            {
+              id,
+              entry,
+              beside: {
+                links: { tagIds: [], conditionIds: [] },
+                made: { contacts: [], medTimes: [], ...made, tags: [] },
+              },
+            },
+            (stays) => toast({ message: stays }),
+          ),
+      });
+      shown?.(action);
+      return { ok: true };
+    },
+    update: async (refill, { name, strength }) => {
+      const db = getSync();
+      // Written only over what the check showed as the old values: one changed since is left alone.
+      const live = await liveMedication(db, refill.id);
+      // Nor one stopped or renamed since: it may be another medicine now.
+      if (
+        !live ||
+        live.status !== "current" ||
+        live.name !== refill.name ||
+        (live.strength ?? null) !== strength ||
+        !holds(live, refill.before)
+      )
+        return { failed: said("check.changedSince") };
+      const written = await updateMedication(db, refill.id, refill.patch);
+      if (!written.ok) return { failed: written.error };
+      // The edit page's Undo: the same columns, back to what they were.
+      const action = recordEdit({
+        groupId,
+        name,
+        key: `medication:${refill.id}`,
+        before: refill.before,
+        after: refill.patch,
+        write: (prior) => updateMedication(db, refill.id, prior, {}, !written.tookRefillBack),
+        quiet: !!shown,
+      });
+      if (action) shown?.(action);
+      return { ok: true };
+    },
+  };
+  return <LabelCheck {...check} writes={writes} />;
+}
+
+type LabelCheckProps = {
   scanned: ScannedMedication;
   /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
-  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
-  shown?: (action: RecentAction) => void;
   onSaved: () => void;
   /** On to the full form, with the label as the check leaves it. */
   onMore: (checked: ScannedMedication) => void;
   onCancel: () => void;
-} & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">) {
+} & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
+
+/** What the check does with the group: its allergies, and each way it writes. */
+type LabelWrites = {
+  allergyTo: (name: string | undefined, ingredientNames?: readonly string[]) => string | null;
+  add: (checked: ScannedMedication) => Promise<ReviewSaved>;
+  /** `was`: the medication as the check showed it. */
+  update: (refill: RefillUpdate, was: { name: string; strength: string | null }) => Promise<ReviewSaved>;
+};
+
+/**
+ * The check as it is drawn, for no group: `writes` does the rest. On its own it is the label check's
+ * (routes/dev/scan-check), which shows it and saves no medicine; `onRows` tells it each change.
+ */
+export function LabelCheck({
+  scanned,
+  current,
+  providers,
+  writes,
+  onSaved,
+  onMore,
+  onCancel,
+  ...walk
+}: LabelCheckProps & { writes: LabelWrites } & Pick<Review, "onRows">) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
-  const { id: groupId } = useGroup();
-  const allergyTo = useAllergyWarning();
   const found = useMemo(() => [labelRow(scanned, providers)], [scanned, providers]);
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">) =>
     checkedMedication(scanned, row);
@@ -255,34 +339,7 @@ export function MedicationLabelCheck({
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
-            save: async () => {
-              const db = getSync();
-              // Written only over what the check showed as the old values: one changed since is left alone.
-              const live = await liveMedication(db, refill.id);
-              // Nor one stopped or renamed since: it may be another medicine now.
-              if (
-                !live ||
-                live.status !== "current" ||
-                live.name !== refill.name ||
-                (live.strength ?? null) !== strength ||
-                !holds(live, refill.before)
-              )
-                return { failed: said("check.changedSince") };
-              const written = await updateMedication(db, refill.id, refill.patch);
-              if (!written.ok) return { failed: written.error };
-              // The edit page's Undo: the same columns, back to what they were.
-              const action = recordEdit({
-                groupId,
-                name,
-                key: `medication:${refill.id}`,
-                before: refill.before,
-                after: refill.patch,
-                write: (prior) => updateMedication(db, refill.id, prior, {}, !written.tookRefillBack),
-                quiet: !!shown,
-              });
-              if (action) shown?.(action);
-              return { ok: true };
-            },
+            save: () => writes.update(refill, { name, strength }),
           };
         },
       }}
@@ -326,7 +383,7 @@ export function MedicationLabelCheck({
           return said.filter(Boolean).join(" · ") || null;
         },
         warn: (values) =>
-          allergyTo(
+          writes.allergyTo(
             values.name,
             namedLines(checked({ values, unsure: [] }).ingredients).map((line) => line.name),
           ),
@@ -340,34 +397,7 @@ export function MedicationLabelCheck({
       save={async (rows) => {
         const [row] = rows;
         if (!row) return { failed: said("review.refused") };
-        const { input, added } = checkedInput(checked(row), providers);
-        const saved = await createMedication(getSync(), groupId, input, added);
-        if (!saved.ok) return { failed: saved.error };
-        const { id, entry, made } = saved;
-        const action = recordAction({
-          groupId,
-          quiet: !!shown,
-          label: said("list.addedOne", {
-            name: medicationTitle({ name: input.name, strength: input.strength }),
-          }),
-          toastData: { "data-medications-scanned": "1" },
-          undo: () =>
-            undoNewMedication(
-              getSync(),
-              groupId,
-              {
-                id,
-                entry,
-                beside: {
-                  links: { tagIds: [], conditionIds: [] },
-                  made: { contacts: [], medTimes: [], ...made, tags: [] },
-                },
-              },
-              (stays) => toast({ message: stays }),
-            ),
-        });
-        shown?.(action);
-        return { ok: true };
+        return writes.add(checked(row));
       }}
       onSaved={onSaved}
       onCancel={onCancel}

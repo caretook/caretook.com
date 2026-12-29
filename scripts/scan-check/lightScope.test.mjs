@@ -6,16 +6,24 @@ const swift = (name) =>
   readFileSync(new URL(`../../apps/web/ios/App/App/${name}.swift`, import.meta.url), "utf8");
 /** The file as a release compiles it, without its comments. */
 const released = (text) =>
-  text.replace(/^ *#if DEBUG\n[\s\S]*?^ *#endif\n/gm, "").replace(/^ *\/\/.*\n/gm, "");
+  text.replace(/^ *#if DEBUG(?: && !LABEL_CHECK)?\n[\s\S]*?^ *#endif\n/gm, "").replace(/^ *\/\/.*\n/gm, "");
 
 describe("the scanner's light", () => {
   it("shows its reading, and forgets the kept choice at a tap on it, in a debug build alone", () => {
     for (const name of ["TextCapture", "CaptureHost"]) {
       expect(swift(name)).toMatch(/showWeighed\(/);
       expect(released(swift(name))).not.toMatch(
-        /showWeighed|showChosen|showLightChoice|forgetLight|drawWeighed|weighedSaid|lightKey|evaluateJavaScript/,
+        /showWeighed|showChosen|showLightChoice|forgetLight|drawWeighed|tellWeighed|"weighed"|weighedSaid|lightKey|evaluateJavaScript/,
       );
     }
+  });
+
+  it("draws nothing on the label check's picture, whose recorder is told the reading instead", () => {
+    const drawn = swift("CaptureHost").replace(/^ *#if DEBUG && !LABEL_CHECK\n[\s\S]*?^ *#endif\n/gm, "");
+    expect(drawn.replace(/^ *\/\/.*\n/gm, "")).not.toMatch(/weighed|lightKey/i);
+    expect(swift("TextCapture")).toMatch(
+      /#if LABEL_CHECK\n[^#]*notifyListeners\("weighed"[^#]*#else\n[^#]*showWeighed\([^#]*#endif/,
+    );
   });
 
   it("forgets the choice where the page keeps it", () => {
