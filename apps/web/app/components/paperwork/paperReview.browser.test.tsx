@@ -153,7 +153,7 @@ afterEach(async () => {
 });
 
 describe("a paper's check", () => {
-  test("new medicines and whole doses open ticked; a stop and a change wait for a look, and Tick all passes over them", async () => {
+  test("new medicines and whole doses open ticked; a stop and a change wait for a look, and Tick all passes over them; with nothing ticked the paper alone is saved, as titled", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
     expect(await ticked("Metoprolol", HOME)).toBe(true);
@@ -204,12 +204,8 @@ describe("a paper's check", () => {
     // The paper's own day, and nothing written yet.
     expect(postedDay("paper-day")).toBe("2026-12-21");
     expect(await papers(device)).toEqual([]);
-  });
 
-  test("what was read clearly stands first, then what is to check, each under its kind; with nothing ticked the paper is still saved", async () => {
-    const device = await open();
-    await pick("pdf", [pdf()]);
-    await row("Metoprolol", HOME);
+    // What was read clearly stands first, then what is to check, each under its kind.
     const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")].map((group) => [
       group.closest<HTMLElement>('[data-scan-part="to-check"], [data-scan-part="others"]')?.dataset.scanPart,
       group.dataset.scanGroup,
@@ -227,16 +223,20 @@ describe("a paper's check", () => {
     expect((await row("Lisinopril", HOME)).closest('[data-scan-part="to-check"]')).not.toBeNull();
     // The hospital's tag stands by its heading once.
     expect(document.querySelectorAll("[data-paper-tag]")).toHaveLength(1);
-    for (const box of document.querySelectorAll<HTMLElement>(
-      '[data-scan-row="ticked"] input[type="checkbox"]',
-    ))
-      await userEvent.click(page.elementLocator(box));
-    await expect.poll(() => document.querySelectorAll('[data-scan-row="ticked"]').length).toBe(0);
+    for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
+      box.click();
+    await waitUntil(() => !document.querySelector("[data-scan-row=ticked]"), "every row unticked");
     // Things are still to check, and the paper alone is saved.
     expect(document.querySelector("[data-scan-need-look]")).not.toBeNull();
+    const check = page.elementLocator(await found(review));
+    await userEvent.fill(check.getByRole("textbox", { name: "Title" }), "Home from Cedar Hill");
+    await userEvent.fill(check.getByRole("textbox", { name: "Summary" }), "Call the clinic for a fever.");
     await save();
-    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect(await papers(device)).toMatchObject([
+      { title: "Home from Cedar Hill", details: JSON.stringify({ summary: "Call the clinic for a fever." }) },
+    ]);
     expect((await medications(device)).map(({ name }) => name)).toEqual(["Furosemide", "Lisinopril"]);
+    expect(await doses(device)).toEqual([]);
   });
 
   test("the contacts it names stand last, the group's own marked; one Save adds and links them", async () => {
@@ -339,7 +339,7 @@ describe("a paper's check", () => {
     expect(await linked(device)).toEqual({ about: [], visit: [] });
   });
 
-  test("a half-typed day stops Save: never saved on the day it showed before", async () => {
+  test("a half-typed day stops Save; given whole, Save writes the ticked rows and the paper and goes to its page, and its Undo takes all back", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
     await tick("Lisinopril", HOME);
@@ -348,14 +348,7 @@ describe("a paper's check", () => {
     await expect.element(page.getByText("Pick the day first")).toBeVisible();
     expect(await papers(device)).toEqual([]);
     await typeDay("paper-day", "2026-12-20");
-    await save();
-    await expect.poll(async () => (await papers(device)).length).toBe(1);
-  });
-
-  test("Save writes the ticked rows and the paper, and goes to its page; nothing unticked is changed", async () => {
-    const device = await open();
-    await pick("pdf", [pdf()]);
-    await tick("Lisinopril", HOME);
+    // Then Save writes the ticked rows and the paper, and goes to its page; nothing unticked is changed.
     await save();
     const [paper] = await papers(device);
     await expect.poll(() => device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
@@ -489,6 +482,8 @@ describe("a paper's check", () => {
     const device = await open("caretaker", [day, night]);
     await pick("pdf", [pdf()]);
     const which = await found(() => asked("which"));
+    // Unanswered, it is left out, and the foot says so.
+    await found(() => document.querySelector("[data-scan-left-out]"));
     expect(
       [...which.querySelectorAll<HTMLElement>("[data-scan-answer]")]
         .map((one) => one.dataset.scanAnswer)
@@ -507,36 +502,6 @@ describe("a paper's check", () => {
     const now = await medications(device);
     expect(now.find(({ id }) => id === night.id)?.strength).toBe("500 mg");
     expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
-  });
-
-  test("one that is none of the two the group has is added beside them, and theirs stay as they are", async () => {
-    const tylenol = (directions: string) =>
-      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
-    const device = await open("owner", [tylenol("1 in the morning"), tylenol("1 at night")]);
-    await pick("pdf", [pdf()]);
-    await answer("which", "new");
-    await answer("strength", "500 mg");
-    await expect.poll(() => ticked("Acetaminophen")).toBe(true);
-    await save();
-    const now = (await medications(device)).filter(({ name }) => name === "Acetaminophen");
-    expect(now.map(({ strength }) => strength).sort()).toEqual(["325 mg", "325 mg", "500 mg"]);
-  });
-
-  test("a pick that makes the row a change never ticks it: the row says what it would change, and Save leaves it", async () => {
-    const pill = (directions: string) =>
-      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
-    const [day, night] = [pill("1 in the morning"), pill("1 at night")];
-    const device = await open("caretaker", [day, night]);
-    await pick("pdf", [pdf()]);
-    // Unanswered, it is left out, and the foot says so.
-    await found(() => document.querySelector("[data-scan-left-out]"));
-    await answer("which", night.id);
-    await answer("strength", "500 mg");
-    const picked = await row("Acetaminophen");
-    expect(picked.dataset.scanRow).toBe("unticked");
-    expect(picked.querySelector("[data-scan-note]")?.textContent).toContain("500 mg");
-    await save();
-    expect((await medications(device)).find(({ id }) => id === night.id)?.strength).toBe("325 mg");
   });
 
   test("a name typed into one the group has closes unticked, with old and new said", async () => {
@@ -583,20 +548,38 @@ describe("a paper's check", () => {
     expect(now.map(({ strength }) => strength).sort()).toEqual(["25 mg", "50 mg"]);
   });
 
-  test("hospital doses of a medicine the group has twice wait for a pick, and go on the picked one alone", async () => {
-    const zofran = (directions: string) =>
-      fx.medication({ name: "Ondansetron", strength: "8 mg", directions });
-    const [day, night] = [zofran("1 in the morning"), zofran("1 at night")];
-    const device = await open("owner", [day, night]);
+  test("of two names the group has twice, hospital doses go on the picked one alone, and one that is none of the two is added beside them; a Spanish phone's hospital tag is used", async () => {
+    const twice = (name: string, strength: string) =>
+      ["1 in the morning", "1 at night"].map((directions) => fx.medication({ name, strength, directions }));
+    const zofran = twice("Ondansetron", "8 mg");
+    const [day = "", night = ""] = zofran.map(({ id }) => id);
+    const device = await open("owner", [
+      ...zofran,
+      ...twice("Acetaminophen", "325 mg"),
+      tag("En el hospital"),
+    ]);
     await pick("pdf", [pdf()]);
-    await answer("which", night.id);
+    const of = (name: string, value: string) =>
+      found(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-scan-part="check"] [data-scan-ask$="-which"]')]
+          .find((one) => one.textContent.includes(name))
+          ?.querySelector<HTMLElement>(`[data-scan-answer="${value}"]`),
+      );
+    await userEvent.click(page.elementLocator(await of("Ondansetron", night)));
     await expect.poll(() => ticked("Ondansetron")).toBe(true);
+    await userEvent.click(page.elementLocator(await of("Acetaminophen", "new")));
+    await answer("strength", "500 mg");
+    await expect.poll(() => ticked("Acetaminophen")).toBe(true);
     await save();
     const now = await medications(device);
     expect(now.filter(({ name }) => name === "Ondansetron")).toHaveLength(2);
-    const onIt = (await doses(device)).filter(({ details }) => details.includes(night.id));
-    expect(onIt).toHaveLength(1);
-    expect((await doses(device)).some(({ details }) => details.includes(day.id))).toBe(false);
+    const added = now.filter(({ name }) => name === "Acetaminophen");
+    expect(added.map(({ strength }) => strength).sort()).toEqual(["325 mg", "325 mg", "500 mg"]);
+    const logged = await doses(device);
+    expect(logged).toHaveLength(5);
+    expect(logged.filter(({ details }) => details.includes(night))).toHaveLength(1);
+    expect(logged.some(({ details }) => details.includes(day))).toBe(false);
+    expect(await device.query("SELECT name FROM tag")).toEqual([{ name: "En el hospital" }]);
   });
 
   test("a new medicine the group got while the check stood open is no second one: Save writes nothing and says it", async () => {
@@ -723,28 +706,8 @@ describe("a paper's check", () => {
     ]);
   });
 
-  test("a change of nothing but directions is ticked by the yes to them", async () => {
+  test("a change of nothing but directions is ticked by the yes to them, and the focus stays on its row", async () => {
     const device = await open("owner", [
-      fx.medication({ name: "Metformin", strength: "500 mg", directions: "1 tablet daily" }),
-    ]);
-    await pick("pdf", [
-      typed("said.pdf", [
-        "Discharge Instructions",
-        "Medications to take at home",
-        "Metformin 500 mg tablet - 1 tablet twice a day",
-      ]),
-    ]);
-    expect(await ticked("Metformin", HOME)).toBe(false);
-    await sayRight("Metformin");
-    await expect.poll(() => ticked("Metformin", HOME)).toBe(true);
-    await save();
-    expect(await device.query("SELECT directions FROM medication WHERE name = 'Metformin'")).toEqual([
-      { directions: "1 tablet twice a day" },
-    ]);
-  });
-
-  test("the focus stays on a row whose directions were said right", async () => {
-    await open("owner", [
       fx.medication({ name: "Metformin", strength: "500 mg", directions: "1 tablet daily" }),
     ]);
     await pick("pdf", [
@@ -756,28 +719,19 @@ describe("a paper's check", () => {
         "Amlodipine 10 mg tablet - 1 tablet daily",
       ]),
     ]);
+    expect(await ticked("Metformin", HOME)).toBe(false);
     await sayRight("Metformin");
+    await expect.poll(() => ticked("Metformin", HOME)).toBe(true);
     await expect
       .poll(() => document.activeElement?.closest("[data-scan-row]")?.textContent)
       .toContain("Metformin");
-  });
-
-  test("a stop of another strength than the group's says both", async () => {
-    await open();
-    await pick("pdf", [
-      typed("stop.pdf", [
-        "Discharge Instructions",
-        "Discharge Date: 12/21/2026",
-        "Stop taking these medications",
-        "Lisinopril 20 mg tablet - 1 tablet daily",
-      ]),
+    await save();
+    expect(await device.query("SELECT directions FROM medication WHERE name = 'Metformin'")).toEqual([
+      { directions: "1 tablet twice a day" },
     ]);
-    const note = (await row("Lisinopril", HOME)).querySelector("[data-scan-note]")?.textContent;
-    expect(note).toContain("The paper says 20 mg, yours is 10 mg");
-    expect(await ticked("Lisinopril", HOME)).toBe(false);
   });
 
-  test("a stop weighs a combination's strength in its name's order, however its lines were typed", async () => {
+  test("a stop of another strength than the group's says both, a combination's in its name's order however its lines were typed", async () => {
     const lines = [
       { name: "acetaminophen", strength: "325 mg" },
       { name: "hydrocodone", strength: "5 mg" },
@@ -788,50 +742,26 @@ describe("a paper's check", () => {
         "Discharge Instructions",
         "Discharge Date: 12/21/2026",
         "Stop taking these medications",
+        "Lisinopril 20 mg tablet - 1 tablet daily",
         "Hydrocodone-acetaminophen 325-5 mg tablet - 1 tablet daily",
       ]),
     ]);
-    const note = (await row("Hydrocodone-acetaminophen", HOME)).querySelector(
-      "[data-scan-note]",
-    )?.textContent;
-    expect(note).toContain("325-5 mg");
-    expect(note).toContain(" 5-325 mg");
+    const note = async (name: string) =>
+      (await row(name, HOME)).querySelector("[data-scan-note]")?.textContent;
+    expect(await note("Lisinopril")).toContain("The paper says 20 mg, yours is 10 mg");
+    expect(await ticked("Lisinopril", HOME)).toBe(false);
+    expect(await note("Hydrocodone-acetaminophen")).toContain("325-5 mg");
+    expect(await note("Hydrocodone-acetaminophen")).toContain(" 5-325 mg");
   });
 
-  test("with no row ticked, Save keeps the paper alone, with the title and summary typed", async () => {
-    const device = await open();
-    await pick("pdf", [pdf()]);
-    await row("Metoprolol", HOME);
-    for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
-      box.click();
-    await waitUntil(() => !document.querySelector("[data-scan-row=ticked]"), "every row unticked");
-    const check = page.elementLocator(await found(review));
-    await userEvent.fill(check.getByRole("textbox", { name: "Title" }), "Home from Cedar Hill");
-    await userEvent.fill(check.getByRole("textbox", { name: "Summary" }), "Call the clinic for a fever.");
-    await save();
-    expect(await papers(device)).toMatchObject([
-      { title: "Home from Cedar Hill", details: JSON.stringify({ summary: "Call the clinic for a fever." }) },
-    ]);
-    expect(await medications(device)).toHaveLength(2);
-    expect(await doses(device)).toEqual([]);
-  });
-
-  test("a page added in the check is read with the rest, and what the person had done stays", async () => {
+  test("a page added in the check is read with the rest; taken out, it is undone with Undo, and what was ticked and unticked stays", async () => {
     await open();
     await pick("pdf", [pdf([0])]);
     await tick("Lisinopril", HOME);
     expect(document.querySelector(`[data-scan-group="${GIVEN}"]`)).toBeNull();
     await pick("pdf", [pdf([1, 2])], await found(review));
-    await row("Ceftriaxone", GIVEN);
-    expect(await ticked("Lisinopril", HOME)).toBe(true);
-  });
-
-  test("a file taken out is undone with Undo, and what was ticked and unticked on its rows comes back", async () => {
-    await open();
-    await pick("pdf", [pdf([0])]);
-    await tick("Lisinopril", HOME);
-    await pick("pdf", [pdf([1, 2])], await found(review));
     await tick("Ceftriaxone", GIVEN);
+    expect(await ticked("Lisinopril", HOME)).toBe(true);
     expect(await ticked("Ceftriaxone", GIVEN)).toBe(false);
     const chips = () => [...document.querySelectorAll<HTMLElement>("[data-paper-files] li button")];
     await userEvent.click(page.elementLocator(await found(() => chips().at(-1))));
@@ -846,70 +776,12 @@ describe("a paper's check", () => {
     expect(await ticked("Lisinopril", HOME)).toBe(true);
   });
 
-  test("on the website a photo is kept with the PDF without being read, and the check says so", async () => {
-    await open();
-    await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
-    await row("Metoprolol", HOME);
-    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("1 photo");
-  });
-
   test("an Easy helper's paper is saved as it is: nothing is drafted", async () => {
     const device = await open("easy_helper");
     await pick("pdf", [pdf()]);
     await expect.poll(() => papers(device)).toHaveLength(1);
     expect(review()).toBeNull();
     expect(await medications(device)).toHaveLength(2);
-  });
-
-  test("a title typed before the file: the PDF is read all the same, and Save writes on that one paper", async () => {
-    const device = await open();
-    const field = await found(() =>
-      document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
-    );
-    await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => papers(device)).toMatchObject([{ title: "From St. Nowhere" }]);
-    const [stored] = await papers(device);
-    await pick("pdf", [pdf()]);
-    expect(await ticked("Metoprolol", HOME)).toBe(true);
-    await save();
-    // One paper, under the title typed, with what its file says.
-    expect(await papers(device)).toMatchObject([{ id: stored!.id, title: "From St. Nowhere" }]);
-    await expect.poll(async () => (await medications(device)).map((one) => one.name)).toContain("Metoprolol");
-    // With a file on it, the page shows its Files band.
-    await found(() => document.querySelector('[data-region="files"] [data-waiting-document]'));
-    expect(document.querySelector("[data-paper-input]")).toBeNull();
-  });
-
-  test.each([
-    ["while it is read", false],
-    ["with its check open", true],
-  ])("the page left %s keeps the chosen file on the paper", async (_, opened) => {
-    const device = await open();
-    const field = await found(() =>
-      document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
-    );
-    await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => papers(device)).toHaveLength(1);
-    const [stored] = await papers(device);
-    await pick("pdf", [pdf()]);
-    if (opened) await found(review);
-    else await found(() => document.querySelector("[data-paper-reading]"));
-    await device.screen.unmount();
-    await expect
-      .poll(async () => (await waiting(null)).map((one) => one.target))
-      .toMatchObject([{ entryId: stored!.id }]);
-    expect(await medications(device)).toHaveLength(2);
-  });
-
-  test("the hospital's tag a Spanish phone made is the one an English phone uses", async () => {
-    const device = await open("owner", [tag("En el hospital")]);
-    await pick("pdf", [pdf()]);
-    await row("Ceftriaxone", GIVEN);
-    await save();
-    await expect.poll(() => doses(device)).toHaveLength(5);
-    expect(await device.query("SELECT name FROM tag")).toEqual([{ name: "En el hospital" }]);
   });
 
   /** The files kept for a paper, by the entry they are for. */
@@ -945,34 +817,57 @@ describe("a paper's check", () => {
     expect(await medications(device)).toHaveLength(2);
   });
 
-  test("a file picked after a Save and its Undo is kept too when the page is left", async () => {
+  /** A new paper with its title typed first, which stores it. */
+  const titled = async () => {
     const device = await open();
     const field = await found(() =>
       document.querySelector<HTMLTextAreaElement>('[data-region="title"] textarea'),
     );
     await userEvent.fill(page.elementLocator(field), "From St. Nowhere");
     await userEvent.keyboard("{Enter}");
-    await expect.poll(() => papers(device)).toHaveLength(1);
+    await expect.poll(() => papers(device)).toMatchObject([{ title: "From St. Nowhere" }]);
+    return { device, id: (await papers(device))[0]!.id };
+  };
+
+  test("the page left while its file is read keeps the file on the paper", async () => {
+    const { device, id } = await titled();
     await pick("pdf", [pdf()]);
-    await row("Metoprolol", HOME);
+    await found(() => document.querySelector("[data-paper-reading]"));
+    await device.screen.unmount();
+    await expect.poll(kept).toMatchObject([{ entryId: id }]);
+    expect(await medications(device)).toHaveLength(2);
+  });
+
+  test("a title typed before the file: Save writes on that one paper, and a file picked after its Undo is kept there too when the page is left with its check open", async () => {
+    const { device, id } = await titled();
+    await pick("pdf", [pdf()]);
+    expect(await ticked("Metoprolol", HOME)).toBe(true);
     await save();
+    // One paper, under the title typed, with what its file says.
+    expect(await papers(device)).toMatchObject([{ id, title: "From St. Nowhere" }]);
+    await expect.poll(async () => (await medications(device)).map((one) => one.name)).toContain("Metoprolol");
+    // With a file on it, the page shows its Files band.
+    await found(() => document.querySelector('[data-region="files"] [data-waiting-document]'));
+    expect(document.querySelector("[data-paper-input]")).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Undo", exact: true }));
     await expect.poll(kept).toEqual([]);
     await pick("pdf", [pdf([0])]);
     await found(review);
     await device.screen.unmount();
-    await expect.poll(kept).toHaveLength(1);
+    await expect.poll(kept).toMatchObject([{ entryId: id }]);
+    expect(await medications(device)).toHaveLength(2);
   });
 
-  test("left with Cancel, the paper is kept with its file and nothing else is written", async () => {
+  test("on the website a photo is kept with the PDF without being read, and the check says so; left with Cancel, the paper keeps both files and nothing else is written", async () => {
     const device = await open();
-    await pick("pdf", [pdf()]);
+    await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
     await row("Metoprolol", HOME);
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("1 photo");
     await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: "Cancel" }));
     await expect.poll(() => papers(device)).toHaveLength(1);
     await waitUntil(
-      () => document.querySelectorAll('[data-region="files"] [data-waiting-document]').length === 1,
-      "the paper's file",
+      () => document.querySelectorAll('[data-region="files"] [data-waiting-document]').length === 2,
+      "the paper's files",
     );
     expect(await medications(device)).toHaveLength(2);
   });

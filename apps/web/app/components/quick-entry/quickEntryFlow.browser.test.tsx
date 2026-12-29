@@ -11,6 +11,7 @@ import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
+import { encoded } from "../../../test/encoded";
 import { found, waitUntil } from "../../../test/found";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
@@ -118,9 +119,8 @@ const takePhoto = async (rows: readonly { text: string }[]) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));

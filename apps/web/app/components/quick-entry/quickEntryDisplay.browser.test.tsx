@@ -9,6 +9,7 @@ import { dropDisplaysAside } from "~/lib/scan/displayQueue";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
+import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
@@ -89,9 +90,8 @@ const photoOf = async (...lines: string[]) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
