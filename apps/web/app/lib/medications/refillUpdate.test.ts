@@ -224,6 +224,13 @@ it("a multivitamin with other amounts is no refill of the one kept; one read in 
     ingredients: box({ name: "Zinc" }, { name: "Vitamin D", strength: "25 mcg" }).ingredients,
   };
   expect(refillOf(bare, { name: "Zinc", strength: "11 mg" })).toBe(true);
+  // One more line of that name with no amount hides no amount that differs.
+  const twice = {
+    ...kept,
+    ingredients: box({ name: "Zinc", strength: "11 mg" }, { name: "Zinc (gluconate)" }).ingredients,
+  };
+  expect(refillOf(twice, { name: "Zinc", strength: "8 mg" })).toBe(false);
+  expect(refillOf(twice, { name: "Zinc", strength: "11 mg" })).toBe(true);
   // Its one ingredient under another name: the strengths are all there is to tell by.
   const salt = { ...kept, ingredients: box({ name: "Zinc gluconate", strength: "11 mg" }).ingredients };
   expect(refillOf(salt, { name: "Zinc", strength: "8 mg" })).toBe(false);

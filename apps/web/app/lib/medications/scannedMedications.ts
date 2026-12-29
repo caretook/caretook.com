@@ -108,11 +108,10 @@ export const isSameStrength = (
     const its = kept.filter((other) => isSameName(other.name, line.name));
     return its.length ? [{ line, its }] : [];
   });
-  const differs = shared.some(
-    ({ line, its }) =>
-      line.strength &&
-      its.every((other) => other.strength && strengthKey(other.strength) !== strengthKey(line.strength)),
-  );
+  const differs = shared.some(({ line, its }) => {
+    const amounts = its.flatMap(({ strength }) => (strength ? [strengthKey(strength)] : []));
+    return !!line.strength && amounts.length > 0 && !amounts.includes(strengthKey(line.strength));
+  });
   if (differs) return false;
   const inPart = shared.length > 0 || (read.length > 0 && read.length < kept.length);
   const together = ingredients && strengthsTogether({ name, ingredients });
