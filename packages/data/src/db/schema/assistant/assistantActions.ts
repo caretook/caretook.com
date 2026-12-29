@@ -13,7 +13,7 @@ import { symptomDetailsZSchema, TIMELINE_LIMITS } from "../timeline/timelineEntr
 import { timeZoneZSchema } from "../core/timeZone";
 import { labResultsDetailsZSchema } from "../timeline/labValues";
 import { vitalDetailsZSchema } from "../timeline/vitals";
-import { drinkDetailsZSchema, foodDetailsZSchema } from "../timeline/nutrition";
+import { drinkDetailsZSchema, foodDetailsZSchema, knownNutrients } from "../timeline/nutrition";
 
 // Assistant actions: what quick entry (and later a user's own AI, through
 // `connectors`) asks Caretook to do, one small validated shape per thing.
@@ -64,11 +64,23 @@ export const logNutritionActionZSchema = z.discriminatedUnion("item", [
   z.strictObject({ ...nutritionAction, ...drinkDetailsZSchema.shape }),
 ]);
 
-/** The entry's details for one food or drink. */
-export const nutritionDetailsOf = (action: z.infer<typeof logNutritionActionZSchema>): NutritionDetails =>
-  action.item === "food"
-    ? { item: action.item, portion: action.portion, energy: action.energy ?? null }
-    : { item: action.item, volume: action.volume };
+/** The entry's details for one food or drink. What isn't known has no key, but for a food's `energy`: null. */
+export const nutritionDetailsOf = (action: z.infer<typeof logNutritionActionZSchema>): NutritionDetails => {
+  const nutrients = knownNutrients(action.nutrients);
+  const others = {
+    ...(nutrients && { nutrients }),
+    ...(action.serving !== undefined && { serving: action.serving }),
+    ...(action.servings !== undefined && { servings: action.servings }),
+  };
+  return action.item === "food"
+    ? { item: action.item, portion: action.portion, energy: action.energy ?? null, ...others }
+    : {
+        item: action.item,
+        volume: action.volume,
+        ...(action.energy != null && { energy: action.energy }),
+        ...others,
+      };
+};
 
 /** One medication given, skipped or refused. */
 export const logDoseActionZSchema = z.strictObject({

@@ -310,25 +310,29 @@ test("a fault in telling a device's photo keeps its words, and the next photo is
   said.mockRestore();
 });
 
-const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]');
+/** The device's part of the how-to, which its row on the opening screen opens. */
+const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-how-to-kind="device"]');
+const askHow = async () =>
+  userEvent.click(await found(() => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]')));
 
 test("where nothing reads a device the opening screen names none and says to type, whether or not the phone ever could (B-3725)", async () => {
   phone.missing = "unsupported";
   await open([]);
+  await askHow();
   await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
   expect(deviceTile()?.textContent).not.toMatch(/cuff|oximeter|thermometer|scale/i);
   // It never starts with an empty list.
   expect(deviceTile()?.querySelectorAll("p")[1]?.textContent).toMatch(/^\p{L}/u);
   expect(deviceTile()?.dataset.notOnPhone).toBeUndefined();
   expect(document.querySelectorAll("[data-scan-guide-kind]").length).toBeGreaterThan(1);
-  // It only tells: the camera runs on for whatever comes.
-  expect(document.querySelector("[data-scan-guide] button")).toBeNull();
+  // The camera runs on for whatever comes.
   expect(capture.running).toBe(true);
 });
 
 test("a phone that could read devices says how in the opening screen", async () => {
   phone.missing = "notReady";
   await open([]);
+  await askHow();
   await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("notReady");
   expect(deviceTile()?.textContent).toContain("type the numbers");
 });
@@ -394,7 +398,7 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   // From the first moment the opening screen says what a device takes (B-4045).
   await expect
     .poll(() => document.querySelector('[data-scan-guide-kind="device"]')?.textContent)
-    .toContain("Take a photo.");
+    .toContain("Photo");
   capture.show({ lines: CUFF.map((text) => ({ text })) });
   await expect.element(page.getByText("This looks like a device. Take a photo.")).toBeVisible();
   await expect
@@ -406,7 +410,7 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
   capture.photo = canvas.toDataURL("image/jpeg").replace(/^[^,]*,/, "");
   for (let tap = 1; tap <= 20; tap += 1) {
-    await userEvent.click(inScan("Take a photo"));
+    await userEvent.click(inScan("Take Photo"));
     await expect.poll(() => taken(SCANNER)).toBe(tap);
     expect([capture.running, capture.held]).toEqual([true, false]);
     await userEvent.click(inScan("Done, scan another"));

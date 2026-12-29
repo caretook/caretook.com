@@ -134,7 +134,7 @@ export const profilePages = defineNamespace("profilePages", {
     // The add-a-document sheet.
     sheet: {
       title: "Add a document",
-      file: "Photo or PDF",
+      file: "Choose File",
       fileHelp:
         "Take a photo or choose one (or a PDF), up to {{maxFileSize}}. Photos are shrunk and encrypted on this device.",
       kind: "What is it?",

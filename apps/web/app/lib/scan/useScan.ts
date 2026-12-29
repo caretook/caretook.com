@@ -103,6 +103,8 @@ const NOTHING: Words = { values: {}, unsure: [] };
  * `takesPicture`: the place reads devices' screens too, from the picture itself: a photo with next to no words
  * that no reader takes, or any photo once the person said it is a device, is handed there as it came (whole:
  * the phone's own camera shows no outline to cut by), and the camera runs on.
+ * `paused`: something stands over the camera's screen (its how-to): nothing in view is read till it goes, and
+ * then from what is in view. The camera runs on: starting it again costs seconds.
  */
 export function useScan<Kind extends string>({
   readers,
@@ -115,6 +117,7 @@ export function useScan<Kind extends string>({
   takesPhoto,
   takesPicture,
   light,
+  paused = false,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
@@ -129,6 +132,7 @@ export function useScan<Kind extends string>({
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
   /** Whether the phone's light is wanted, asked as the camera starts. */
   light?: () => boolean;
+  paused?: boolean;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -262,6 +266,7 @@ export function useScan<Kind extends string>({
       if (staying && phase === "sorting") view.current = text;
       if (phase !== "live") return;
       view.current = text;
+      if (paused) return;
       if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
       see(text);
       setLines(text.lines);
@@ -283,7 +288,7 @@ export function useScan<Kind extends string>({
 
   const tick = useEffectEvent(() => {
     // Nor while a scan is handed over: a word to stop then would hold the camera the next scan needs.
-    if (!followed || phase !== "live" || page === "asked" || atRest.current) return;
+    if (!followed || phase !== "live" || page === "asked" || atRest.current || paused) return;
     // A page or a device by the person's own say: the camera reads nothing of it, a photo does, and no box
     // stands over words nobody reads.
     if (sorts && kind?.byHand && kind.is !== "label") return setLines((now) => (now.length ? [] : now));
@@ -386,6 +391,17 @@ export function useScan<Kind extends string>({
     const timer = setInterval(tick, READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [state]);
+
+  const resumed = useEffectEvent(() => {
+    if (phase !== "live") return;
+    clean();
+    if (view.current) setLines(view.current.lines);
+  });
+  const wasPaused = useRef(false);
+  useEffect(() => {
+    if (wasPaused.current && !paused) resumed();
+    wasPaused.current = paused;
+  }, [paused]);
 
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {

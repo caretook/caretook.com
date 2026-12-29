@@ -1,19 +1,19 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { medications, scan } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NamePicks } from "~/components/scan";
 import { Field } from "~/components/ui";
-import { ComboBox } from "~/components/ui/combobox";
 import { useText } from "~/lib/i18n/useText";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
+import { SuggestingNameBox } from "./SuggestingNameBox";
 
 /**
- * The medication's name: a combo box whose text is the name, with
+ * The medication's name (`SuggestingNameBox`), with
  * suggestions once you type (the group's names first, then the common medications,
  * then the long list; nothing on focus or for an empty field). Look-alike
  * names (hydroxyzine, hydralazine) are a real risk, so each is listed in
@@ -46,9 +46,9 @@ export function NameField({
   const said = useText(scan);
   const [name, setName] = useState(defaultValue);
   const { suggested } = useDrugNames();
-  const options = useMemo(
-    () => medicationNameSuggestions(name, names, { names: suggested }).map((label) => ({ id: label, label })),
-    [name, names, suggested],
+  const suggest = useCallback(
+    (typed: string) => medicationNameSuggestions(typed, names, { names: suggested }),
+    [names, suggested],
   );
   const warn = useAllergyWarning();
   const warning = useMemo(() => warn(name, ingredientNames) ?? undefined, [warn, name, ingredientNames]);
@@ -62,15 +62,13 @@ export function NameField({
       <Field label={t("form.name")} error={error} warning={warning} kind="input" required>
         {(control) => (
           <div data-medication-name-field="">
-            <ComboBox
+            <SuggestingNameBox
               label={t("form.name")}
               placeholder={t("form.nameHint")}
-              options={options}
-              inputValue={name}
-              onInputChange={setName}
-              onSelect={pick}
-              emptyText={t("form.noSuggestions")}
-              opensOn="typing"
+              value={name}
+              onChange={setName}
+              onPick={pick}
+              suggest={suggest}
               control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}
             />
           </div>

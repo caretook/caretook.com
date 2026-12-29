@@ -8,7 +8,7 @@ import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, Image, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
+import { Button, Chevron, ChoiceGroup, Message, useHelp } from "~/components/ui";
 import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples, usePhotoHint } from "~/components/display-scan/ScanExamples";
@@ -138,9 +138,9 @@ type Props<Kind extends string> = {
   words: ScanWords;
   takesWords?: boolean;
   /**
-   * What is scanned here mostly comes as a PDF (a lab report): "Choose a PDF" leads, on the camera's screen and on
+   * What is scanned here mostly comes as a PDF (a lab report): "Choose PDF" leads, on the camera's screen and on
    * the sheet, and the photo is second. A picture the person has gets a quiet button of its own over the row, for the
-   * shared "Photo or PDF" would say PDF twice on one screen. Only where no camera runs (pages alone are read).
+   * shared "Choose File" would say PDF twice on one screen. Only where no camera runs (pages alone are read).
    */
   pdfFirst?: boolean;
   /** Whether pasted text is one of the ways in beside the camera's: not where the place has its own box (Jot). */
@@ -158,7 +158,7 @@ type Props<Kind extends string> = {
   onPaper?: () => void;
   /**
    * Where the scan sorts what it sees: the kinds it reads here, shown as it opens, each with a drawing and how to
-   * scan it (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
+   * scan it best (`ScanStartGuide`), until something is seen or kept. With none, one quiet line says what it is for.
    */
   guide?: readonly GuideKind[];
   /** Why this phone reads no device's screen, said on the device's line of the guide (`ScanStartGuide`). */
@@ -230,10 +230,13 @@ function Screen<Kind extends string>({
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const lit = nativePlatform() === "ios";
+  /** The opening screen's how-to: nothing is read behind it, or what is seen would take it away. */
+  const howTo = useHelp();
   const scan = useScan({
     readers,
     light: () => lit && (lightChoice() ?? LIGHT_AT_OPEN),
     ready: !noticeDue && !pasting,
+    paused: howTo.open,
     takesWords,
     canCapture,
     loading,
@@ -288,7 +291,7 @@ function Screen<Kind extends string>({
     take(one, { taken: input === photo.current });
   };
   /**
-   * Take a photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
+   * Take Photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
    * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
    * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
    * opens the phone's camera as before, and so does every tap after it.
@@ -959,7 +962,12 @@ function Screen<Kind extends string>({
                     ? // One quiet line says what the camera is for: no kind is asked.
                       note.kind !== "stopped" &&
                       (guides ? (
-                        <ScanStartGuide kinds={guide} devices={device?.kinds} lacks={guideLacks} />
+                        <ScanStartGuide
+                          kinds={guide}
+                          devices={device?.kinds}
+                          lacks={guideLacks}
+                          help={howTo}
+                        />
                       ) : (
                         <p className="text-muted text-sm" data-scan-for="">
                           {t(device ? "kind.forWhatDevice" : "kind.forWhat")}

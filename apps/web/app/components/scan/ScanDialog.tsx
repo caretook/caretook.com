@@ -52,6 +52,8 @@ export function ScanDialog({
             }`
       }
       onCancel={(e) => {
+        // React brings up a dialog's opened over this one too (its help): that closes itself, and no more.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onCancel();
       }}

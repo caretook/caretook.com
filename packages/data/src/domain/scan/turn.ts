@@ -1,7 +1,15 @@
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
-import { type CountedPart, joinedParts, panelIngredients } from "./factsPanel";
+import {
+  type CountedPart,
+  hasNew,
+  joinedParts,
+  longer,
+  panelIngredients,
+  supplementMeant,
+} from "./factsPanel";
+import { type BigLines, type FrontLists, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
@@ -20,10 +28,18 @@ export type TurnSpec<Key extends string = string> = {
   safe: readonly Key[];
   /** The fields a product with a facts panel never prints (a prescription's number): the scan looks for none of them. */
   signs: readonly Key[];
+  /** The lists a box's front is read by. With none, no name is looked for there. */
+  lists?: FrontLists;
 };
 
 /** One row of a facts panel: an ingredient and how much of it. */
-export type TurnPart = { name: string; amount: string; kind: "drug" | "supplement" };
+export type TurnPart = {
+  name: string;
+  amount: string;
+  kind: "drug" | "supplement";
+  /** Its amount's unit was misread: the row is there, and says no amount. */
+  untold?: true;
+};
 
 /** One changed view, read by itself. */
 export type TurnLook<Key extends string = string> = {
@@ -36,6 +52,8 @@ export type TurnLook<Key extends string = string> = {
   parts?: readonly TurnPart[];
   /** What that panel's amounts are for, as printed. */
   serving?: string;
+  /** The biggest words in it: a box's name (`frontName`). */
+  big?: BigLines;
 };
 
 /** One value of a field: in how many looks it was read, and in how many with no doubt. */
@@ -68,6 +86,10 @@ export type TurnState<Key extends string = string> = {
   parts: Readonly<Record<string, CountedPart>>;
   /** By what the amounts are said to be for: how many looks read it, over every turn. */
   servings: Readonly<Record<string, number>>;
+  /** The biggest words of every view, over every turn: they name a product once a facts panel is seen. */
+  front: FrontSeen;
+  /** Those of the views before a panel was seen, looked up in no list: most are a bottle's, which has no such name. */
+  views: readonly BigLines[];
   /**
    * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
    * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
@@ -89,6 +111,8 @@ export const NOT_TURNED: TurnState<never> = {
   panel: null,
   parts: {},
   servings: {},
+  front: NO_FRONT,
+  views: [],
 };
 
 /** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
@@ -99,6 +123,13 @@ export const TURN_HOLD_MS = 1000;
 export const TURN_HOLD_LOOKS = 2;
 /** The longest a turn goes on (the user, 2026-12-28, of 5, 6 and 7 seconds tried on real bottles). */
 export const TURN_LIMIT_MS = 6000;
+/**
+ * The longest one goes on for a product with a facts panel (the user, 2026-12-29, to be tried on real boxes): it has
+ * more to read, and is turned from its panel to the name on its front.
+ */
+export const BOX_LIMIT_MS = 9000;
+/** How long a panel stands still where one look only named an ingredient of it, or none an amount: it may come yet. */
+export const PANEL_HOLD_MS = 3000;
 /** The most other values offered beside the leading one. */
 const RUNNERS = 3;
 
@@ -161,7 +192,17 @@ const both = (was: TurnValue, now: TurnValue): TurnValue => {
 const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key>): TurnState<Key> => {
   const joined = joinedParts(state.parts);
   const [name, strength] = spec.vital;
-  if (!joined || !name || !strength) return state;
+  if (!name || !strength) return state;
+  if (!joined) {
+    const names = state.panel === "supplement" ? state.counts[name] : undefined;
+    // A nutrient misread as a medicine's name says neither.
+    return names
+      ? {
+          ...state,
+          counts: { ...state.counts, [name]: names.filter((one) => !supplementMeant(spelling(one))) },
+        }
+      : state;
+  }
   const beside = [idOf(scanTokens(joined.name))];
   const said = (value: string | null, doubt: boolean): TurnValue[] => {
     // One look makes nothing sure.
@@ -175,9 +216,10 @@ const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key
     counts: {
       ...state.counts,
       [name]: said(joined.name, joined.doubt.name),
-      [strength]: said(joined.strength, joined.doubt.strength),
+      // Its rows read with no amount, the panel gives none: one printed elsewhere stands (the user, 2026-12-29).
+      ...(joined.told && { [strength]: said(joined.strength, joined.doubt.strength) }),
     },
-    first: { ...state.first, [name]: undefined, [strength]: undefined },
+    first: { ...state.first, [name]: undefined, ...(joined.told && { [strength]: undefined }) },
   };
 };
 
@@ -199,6 +241,10 @@ const everyTurn = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key
     }
   return { ...state, counts, first: { ...state.first, ...past.first } };
 };
+
+/** What names a product with a facts panel; no lines for any other. */
+const boxName = ({ panel, front, parts }: Pick<TurnState, "panel" | "front" | "parts">) =>
+  panel ? frontName(front, Object.keys(parts).filter(Boolean)) : { lines: [], doubt: false };
 
 const spelling = ({ spelled }: TurnValue) => Object.entries(spelled).sort(([, a], [, b]) => b - a)[0]![0];
 
@@ -302,9 +348,18 @@ function counted<Key extends string>(
 /** The ingredients with one look more. */
 const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
   const parts = { ...was };
-  for (const { name, amount, kind } of seen) {
-    const { looks, amounts }: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
-    parts[name] = { kind, looks: looks + 1, amounts: { ...amounts, [amount]: (amounts[amount] ?? 0) + 1 } };
+  for (const { name, amount, kind, untold } of seen) {
+    const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
+    const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
+    parts[name] = {
+      ...had,
+      kind,
+      ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
+      looks: had.looks + 1,
+      ...(untold
+        ? { untold: (had.untold ?? 0) + 1 }
+        : { amounts: { ...had.amounts, [amount]: (had.amounts[amount] ?? 0) + 1 } }),
+    };
   }
   return parts;
 };
@@ -316,6 +371,9 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
  * It ends once the vital fields and the links all have a value, none of them has changed for `TURN_HOLD_MS` over
  * `TURN_HOLD_LOOKS` new looks, and each vital one is sure; else at `TURN_LIMIT_MS`, with what is there. Decided, it
  * changes no more.
+ *
+ * A product with a facts panel ends once the panel's rows have stood still so and its name is read, in either order
+ * (the user, 2026-12-29: the person turns the box); else at `BOX_LIMIT_MS`.
  */
 export function turnStep<Key extends string>(
   spec: TurnSpec<Key>,
@@ -330,8 +388,14 @@ export function turnStep<Key extends string>(
     ...(look?.serving && {
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
     }),
+    ...(look?.big && { views: [...was.views, look.big] }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
+  const { lists } = spec;
+  if (state.panel && lists && state.views.length) {
+    state.front = state.views.reduce((front, view) => seenFront(front, view, lists), state.front);
+    state.views = [];
+  }
   const sums = { ...whole(spec, state) };
   const joined = joinedParts(state.parts);
   // A joined name grows with each ingredient: none of its forms is the first.
@@ -343,10 +407,19 @@ export function turnStep<Key extends string>(
     }
   if (words) state.begun ??= at;
 
-  const ends = [...spec.vital, ...(state.panel ? [] : spec.links)].map((key) => ranked(spec, sums, key)[0]);
+  // A target that tells no big words has no name on a front to wait for.
+  const box = state.panel !== null && state.front !== NO_FRONT;
+  // Nobody can say a supplement's strength: its rows are what is waited for, each with its amount or none.
+  const rows = box && joined !== null && Object.values(state.parts).some(({ kind }) => kind === "supplement");
+  const vital = rows ? [] : spec.vital;
+  const ends = [...vital, ...(state.panel ? [] : spec.links)].map((key) => ranked(spec, sums, key)[0]);
   // An ingredient seen for the first time is something new too, before a second look counts it.
   const said = ends.every((value) => value)
-    ? [...ends.map((value) => idOf(value!.words)), ...Object.keys(state.parts)].join("\n")
+    ? [
+        ...ends.map((value) => idOf(value!.words)),
+        ...Object.keys(state.parts),
+        ...(rows ? [JSON.stringify(panelIngredients(state.parts, state.servings, ""))] : []),
+      ].join("\n")
     : null;
   if (said === null) state.same = null;
   else if (state.same?.said !== said) state.same = { said, at, looks: state.looks };
@@ -354,11 +427,15 @@ export function turnStep<Key extends string>(
     state.same &&
     // A panel just come into view says it better in a look more.
     (joined || !Object.keys(state.parts).length) &&
-    at - state.same.at >= TURN_HOLD_MS &&
+    at - state.same.at >=
+      (box && (hasNew(state.parts) || joined?.told === false) ? PANEL_HOLD_MS : TURN_HOLD_MS) &&
     state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
-    spec.vital.every((key) => isSure(spec, sums, key));
+    vital.every((key) => isSure(spec, sums, key)) &&
+    // A strength printed elsewhere on a box ends nothing: its panel's rows do.
+    (!box || (joined !== null && boxName(state).lines.length > 0));
   if (held) return { ...state, phase: "decided", why: "held" };
-  const over = state.begun !== null && at - state.begun >= TURN_LIMIT_MS;
+  const limit = state.panel ? BOX_LIMIT_MS : TURN_LIMIT_MS;
+  const over = state.begun !== null && at - state.begun >= limit;
   return over ? { ...state, phase: "decided", why: "limit" } : state;
 }
 
@@ -377,6 +454,8 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
     panel: was.panel,
     parts: was.parts,
     servings: was.servings,
+    front: was.front,
+    views: was.views,
     past: { counts: sums.counts, first: sums.first, stood },
   };
 }
@@ -416,7 +495,21 @@ export function turnReading<Key extends string>(
       othersFrom[key] = Object.fromEntries(rows) as Record<string, readonly string[]>;
     if (!isSure(spec, state, key)) doubt.push(key);
   }
-  const ingredients = panelIngredients(state.parts, state.servings);
+  // A box is called what its front says, and its ingredients are its lines.
+  const [name] = spec.vital;
+  const front = boxName(state);
+  const called = front.lines.join(" ");
+  if (called && name) {
+    const read = values[name];
+    values[name] = called;
+    from[name] = front.lines;
+    if (read !== undefined && read !== called)
+      others[name] = [read, ...(others[name] ?? [])].slice(0, RUNNERS);
+    if (front.doubt !== doubt.includes(name))
+      if (front.doubt) doubt.unshift(name);
+      else doubt.splice(doubt.indexOf(name), 1);
+  }
+  const ingredients = panelIngredients(state.parts, state.servings, called || undefined);
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: { values, unsure: [], ...(doubt.length && { doubt }), ...(absent.length && { absent }) },

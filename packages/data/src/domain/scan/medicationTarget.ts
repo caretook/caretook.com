@@ -14,7 +14,8 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { panelParts, servingIn } from "./factsPanel";
+import { listedName, nearListed, panelParts, servingIn } from "./factsPanel";
+import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
@@ -222,6 +223,7 @@ export function medicationTarget({
   matchName,
   nearestNames,
   nearName,
+  supplements,
   passes,
   now,
   fillFirst = FILL_FIRST,
@@ -260,6 +262,12 @@ export function medicationTarget({
     !!turn?.contacts.some((one) => one.pharmacy === pharmacy && fitsContact(value, one, languages))
       ? value
       : undefined;
+  /** By word: every look at a box says the same ones, and the whole list is gone through for each. */
+  const near = new Map<string, string | null>();
+  const mended = (word: string) => {
+    if (!near.has(word)) near.set(word, nearListed(word, nearName));
+    return near.get(word)!;
+  };
   return {
     fields: turn
       ? fields.map((field) => (field.key === "directions" ? { ...field, quiet: true as const } : field))
@@ -270,6 +278,7 @@ export function medicationTarget({
         links: ["prescriberName", "pharmacyName"],
         filled: ["form", "quantity", "refillsLeft", "rxNumber", "lastFilledOn"],
         safe: [],
+        lists: { listed: (line) => listedName(line, matchName), near: mended },
         signs: ["rxNumber", "refillsLeft", "lastFilledOn", "prescriberName"],
         look(text, reading) {
           const { nameRead: _, ...from } = rowsOf(text, reading.values);
@@ -284,11 +293,12 @@ export function medicationTarget({
             if (found) from[key] = [...found.from];
           }
           const heading = text.lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0];
-          const parts = panelParts(text.lines, { matchName, nearName });
+          const parts = panelParts(text.lines, { matchName, nearName, supplements });
           const serving = servingIn(text.lines);
           return {
             reading: { ...reading, values },
             from,
+            big: bigLines(text.lines),
             ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
             ...(parts.length && { parts }),
             ...(serving && { serving }),

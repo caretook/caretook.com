@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drugNamesFrom } from "./buildDrugNames.mjs";
+import { csvRows, plainName, supplementNamesFrom } from "./buildSupplementNames.mjs";
 
 const rx = (type, name, suppressed = "N") => {
   const row = Array(18).fill("");
@@ -23,7 +24,7 @@ describe("the medicine names", () => {
     ];
     expect(drugNamesFrom(rows, new Set(["tablet"]))).toEqual([
       "Examplol",
-      "Exampra",
+      "Exampra*",
       "Fictazine",
       "Samplide",
     ]);
@@ -58,11 +59,94 @@ describe("the medicine names with RXNREL", () => {
     expect(drugNamesFrom(rows, new Set(), relations)).toEqual([
       "Examplol (Exampra)",
       "Fictazine",
-      "Fictazine-samplide (Duofict)",
-      "Lonebrand",
+      "Fictazine-samplide (Duofict)*",
+      "Lonebrand*",
       // Its ingredient is in no medicine kept here: the brand stays a name alone.
-      "Madeupra",
+      "Madeupra*",
       "Samplide",
+    ]);
+  });
+});
+
+describe("the supplement names", () => {
+  it.each([
+    ["organic Turmeric (rhizome) powder", "botanical", "Turmeric"],
+    ["Turmeric; Powder", "botanical", "Turmeric"],
+    ["Freeze-Dried Acai extract", "botanical", "Acai"],
+    ["Bacillus subtilis DE111", "bacteria", "Bacillus subtilis"],
+    ["Coenzyme Q10", "non-nutrient/non-botanical", "Coenzyme Q10"],
+    ["7-Madeup", "amino acid", "7-Madeup"],
+    ["Whey Protein Isolate", "protein", "Whey Protein"],
+    ["Protein", "protein", null],
+    ["Proprietary Blend", "blend", null],
+    ["Total Carbohydrates", "sugar", null],
+    ["Calories", "other", null],
+    ["from 250 mg of Magnesium Citrate", "mineral", null],
+    ["BioPerine", "botanical", null],
+    ["L. casei", "bacteria", null],
+    ["Water", "other", null],
+    ["Pepper", "botanical", null],
+    ["Black Pepper", "botanical", "Black Pepper"],
+    ["Beta 1;3-1;6 Glucans", "other", null],
+    ["Lactobacillus", "bacteria", null],
+    ["Lactobacillus Casei", "bacteria", "Lactobacillus Casei"],
+    ["Gingko Biloba", "botanical", null],
+    ["Quercetin Phytosome", "non-nutrient/non-botanical", null],
+  ])("%s (%s) is %s", (printed, category, name) => {
+    expect(plainName(printed, category)).toBe(name);
+  });
+
+  /** So many labels, each with this name. */
+  const on = (labels, name, category = "botanical") =>
+    Array.from({ length: labels }, (_, i) => [`${name}-${i}`, name, category]);
+  const from = (...rows) => supplementNamesFrom(rows.flat(), { always: ["Kept always"], labelsMin: 3 });
+
+  it("are those on enough labels, all forms and spellings together, written as Caretook does", () => {
+    expect(
+      from(
+        on(2, "Milk Thistle"),
+        on(1, "Milk-Thistle extract"),
+        on(2, "Rarely Seen"),
+        on(4, "L-Theanine"),
+        on(3, "Vitamin D3", "vitamin"),
+      ),
+    ).toEqual(["Kept always", "L-Theanine", "Milk thistle", "Vitamin D3"]);
+  });
+
+  it("count a label once, however often it says the name", () => {
+    expect(from(Array.from({ length: 5 }, () => ["1", "Ginger", "botanical"]))).toEqual(["Kept always"]);
+  });
+
+  it("hold a plant's part only where it is the commoner name", () => {
+    expect(from(on(9, "Turmeric"), on(4, "Turmeric Root"), on(9, "Grape Seed"), on(4, "Grape"))).toEqual([
+      "Grape",
+      "Grape seed",
+      "Kept always",
+      "Turmeric",
+    ]);
+  });
+
+  it("leave out a typo and the other number, never a vitamin's letter; an L- form is its bare name", () => {
+    expect(
+      from(
+        on(40, "Phosphorus", "mineral"),
+        on(3, "Phosphorous", "mineral"),
+        on(9, "Carrot"),
+        on(4, "Carrots"),
+        on(9, "Elderberry"),
+        on(4, "Elderberries"),
+        on(40, "Vitamin A", "vitamin"),
+        on(3, "Vitamin K", "vitamin"),
+        on(40, "L-Leucine", "amino acid"),
+        on(3, "Leucine", "amino acid"),
+      ),
+    ).toEqual(["Carrot", "Elderberry", "Kept always", "Leucine", "Phosphorus", "Vitamin A", "Vitamin K"]);
+  });
+
+  it("read a quoted cell with commas, quotes and line ends in it", () => {
+    expect(csvRows('a,"b, ""c""\nd",e\r\nf,,g')).toEqual([
+      ["a", 'b, "c"\nd', "e"],
+      ["f", "", "g"],
     ]);
   });
 });

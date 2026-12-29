@@ -1,3 +1,5 @@
+import type { IngredientNames } from "./drugNames";
+
 import { foldSearchText } from "@caretook/data/domain";
 import { suggestNames } from "../core/nameSuggestions";
 import { MEDICATION_NAMES } from "./medicationNameList";
@@ -34,4 +36,25 @@ export const medicationNameSuggestions = (
     starts.length ? [...starts, ...names] : names,
     limit,
   );
+};
+
+/**
+ * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the supplements that start with it, the
+ * medicines that do, then those where only a later word matches, supplements before medicines again (the two are
+ * spelled differently, as a scan spells them). Of the supplements, the common ones first. Where both kinds start
+ * with it, each has at least half the places, as far as it fills them.
+ */
+export const ingredientNameSuggestions = (
+  query: string,
+  [common, others, medicines]: IngredientNames,
+  limit = MEDICATION_SUGGESTION_LIMIT,
+): string[] => {
+  const typed = foldSearchText(query.trim());
+  const supplements = [...common, ...others];
+  const starting = (some: readonly string[]) =>
+    typed ? some.filter((name) => foldSearchText(name).startsWith(typed)) : [];
+  const startingMedicines = starting(medicines);
+  const kept = Math.min(startingMedicines.length, Math.floor(limit / 2));
+  const first = [...starting(supplements).slice(0, limit - kept), ...startingMedicines];
+  return suggestNames(query, first, [...supplements, ...medicines], limit);
 };

@@ -825,7 +825,7 @@ describe("Scan report, in the phone app", () => {
 
   test("the PDF leads and is a file of its own, and a picture the person has is read like a photo taken", async () => {
     await openOffered();
-    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    await expect.element(inScan("Choose PDF")).toBeVisible();
     // Nothing is read or kept yet, so there is nothing to be done with.
     expect(inScan("Done").query()).toBeNull();
     // Asked for with a picture too, a phone opens a menu of photos before its files.
@@ -834,7 +834,7 @@ describe("Scan report, in the phone app", () => {
     await photoOf(TABLE, undefined, "[data-scan-picture]");
     // The next page may be a PDF as well.
     await userEvent.click(inScan("Done, scan another"));
-    await expect.element(inScan("Choose a PDF")).toBeVisible();
+    await expect.element(inScan("Choose PDF")).toBeVisible();
     await userEvent.click(inScan("Done"));
     await expect.poll(() => rows().length).toBe(6);
   });

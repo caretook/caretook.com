@@ -50,7 +50,13 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
     const rated = await add("symptom", { name: "Headache", severity: 6 });
     const unrated = await add("symptom", { name: "Nausea" });
     const food = await add("nutrition", { item: "food", portion: "half", energy: 300 }, { title: "Oatmeal" });
-    const drink = await add("nutrition", { item: "drink", volume: 240 }, { title: "Apple juice" });
+    const drink = await add(
+      "nutrition",
+      { item: "drink", volume: 240, energy: 110 },
+      { title: "Apple juice" },
+    );
+    const label = { nutrients: { protein: 12, sodium: 480 }, serving: "1 bowl", servings: 2 };
+    const labelled = await add("nutrition", { item: "food", portion: "all", ...label }, { title: "Soup" });
     const paper = await add(
       "paperwork",
       { summary: "Home after two nights." },
@@ -74,7 +80,10 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
     expect(fahrenheit(rated)).toBe("symptom Headache, severity 6/10");
     expect(fahrenheit(unrated)).toBe("symptom Nausea");
     expect(fahrenheit(food)).toBe("nutrition Oatmeal: Ate half · 300 kcal");
-    expect(fahrenheit(drink)).toBe("nutrition Apple juice: 240 mL");
+    expect(fahrenheit(drink)).toBe("nutrition Apple juice: 240 mL · 110 kcal");
+    expect(fahrenheit(labelled)).toBe(
+      "nutrition Soup: Ate all · Servings: 2 × 1 bowl · Sodium 480 mg · Protein 12 g",
+    );
     expect(fahrenheit(paper)).toBe("paperwork Discharge papers: Home after two nights.");
 
     const celsius = await linesFor(viewer);

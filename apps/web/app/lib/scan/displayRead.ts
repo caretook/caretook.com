@@ -161,6 +161,8 @@ function useSwitched(): DisplayKind[] {
   };
   return DEVICE_KINDS.filter((kind) => on[kind]);
 }
+/** Whether any device's switch is on: with none, no phone reads a screen, and nothing should say some do. */
+export const useDisplaySwitched = () => useSwitched().length > 0;
 const useModel = () =>
   useSyncExternalStore(
     watchModel,

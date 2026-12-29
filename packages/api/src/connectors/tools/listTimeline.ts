@@ -26,6 +26,7 @@ import {
   medicationPassService,
   medicationService,
   medicationTitle,
+  nutrientsText,
   nutritionLine,
   nutritionTitle,
   passMovedText,
@@ -164,7 +165,8 @@ const measureLine = (entry: ReturnType<typeof toEntry>, units: UnitChoices | nul
       .filter(isKnownReading)
       .map((reading) => formatReading(reading, units))
       .join(", ");
-  if (entry.kind === "nutrition" && isNutritionDetails(details)) return nutritionLine(details, units);
+  if (entry.kind === "nutrition" && isNutritionDetails(details))
+    return [nutritionLine(details, units), nutrientsText(details)].filter(Boolean).join(" · ");
   return null;
 };
 
