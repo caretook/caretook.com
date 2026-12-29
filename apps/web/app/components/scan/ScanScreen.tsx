@@ -964,6 +964,7 @@ function Screen<Kind extends string>({
                           devices={device?.kinds}
                           lacks={guideLacks}
                           help={howTo}
+                          onPaper={onPaper}
                         />
                       ) : (
                         <p className="text-muted text-sm" data-scan-for="">

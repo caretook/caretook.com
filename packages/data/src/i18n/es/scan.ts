@@ -119,7 +119,8 @@ export default {
         },
         paper: {
           name: "Papeles médicos",
-          how: "Papeles del alta, órdenes médicas o una carta. Un PDF se lee mejor: toca Elegir archivo. O elige una foto donde se vea todo.",
+          how: "Papeles del alta, órdenes médicas o una carta. Un PDF se lee mejor. O elige todas sus fotos: se guardan juntas.",
+          choose: "Elegir archivos",
         },
       },
       // Beside the kind's name: shows the kinds to pick from.

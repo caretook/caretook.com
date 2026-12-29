@@ -6,7 +6,7 @@ import type { Help, NotOnPhoneWhy } from "~/components/ui";
 import type { DisplayKind } from "@caretook/data/domain";
 
 import { common, scan as scanText } from "@caretook/data/i18n";
-import { Camera, ChevronRight, CircleQuestionMark, FileText, Maximize2, RotateCw } from "lucide-react";
+import { Camera, ChevronRight, CircleQuestionMark, Files, FileText, Maximize2, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DRAWN, stillLayers } from "~/components/display-scan/exampleDrawings";
 import { MedicineTurn } from "~/components/display-scan/MedicineTurn";
@@ -272,6 +272,8 @@ type HowToGiven = {
   devices?: readonly DisplayKind[];
   /** Why this phone reads none, where that can be mended. */
   lacks?: { why: NotOnPhoneWhy };
+  /** Goes on to choosing a paper's files, where papers are kept. */
+  onPaper?: () => void;
 };
 
 /**
@@ -287,6 +289,7 @@ function HowTo({
   at,
   devices = [],
   lacks,
+  onPaper,
 }: { kinds: readonly GuideKind[]; at: GuideKind | null } & HowToGiven) {
   const t = useText(scanText);
   const phone = useText(common);
@@ -341,6 +344,20 @@ function HowTo({
             {switched && t(`kind.guide.recent.${devices.length ? "reads" : "typed"}`)}
             {mend && ` ${t("display.reads")}: ${mend}${mend.endsWith(".") ? "" : "."}`}
           </p>
+        )}
+        {/* The how-to's one button of its own: the scanner's Choose File takes one file and reads it for a list or a
+            report, and this keeps many, photos or PDFs, as ONE paper (app-ux-review, 2026-12-29). */}
+        {kind === "paper" && onPaper && (
+          <Button
+            variant="outlined"
+            size="sm"
+            icon={Files}
+            className="mt-1.5 min-h-11"
+            data-scan-how-to-choose=""
+            onClick={onPaper}
+          >
+            {t("kind.guide.paper.choose")}
+          </Button>
         )}
       </div>
     </div>

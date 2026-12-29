@@ -1420,6 +1420,23 @@ describe("where devices are read too", () => {
     expect(capture.running).toBe(true);
   });
 
+  test("Paperwork's part of the how-to goes on to choosing its files, where they can be kept (B-4638)", async () => {
+    const onPaper = vi.fn();
+    const chooser = () => howToOf("paper")?.querySelector<HTMLElement>("button") ?? null;
+    const open = async () => {
+      await userEvent.click(page.getByRole("button", { name: scanText.text.kind.guide.open }));
+      await found(() => howToOf("paper"));
+    };
+    const { unmount } = await openWith(["label", "paper"], { onPaper });
+    await open();
+    await userEvent.click(page.elementLocator(await found(chooser)));
+    expect(onPaper).toHaveBeenCalledOnce();
+    await unmount();
+    await openWith(["label", "paper"]);
+    await open();
+    expect(chooser()).toBeNull();
+  });
+
   test("nothing is read behind the how-to; what is in view is, once it closes (B-4635)", async () => {
     await openWith(["label", "device"]);
     await userEvent.click(page.getByRole("button", { name: scanText.text.kind.guide.open }));

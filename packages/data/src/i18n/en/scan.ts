@@ -138,7 +138,8 @@ export const scan = defineNamespace("scan", {
       // Picked, never taken here: a photo the scanner takes is read and not kept as paperwork.
       paper: {
         name: "Paperwork",
-        how: "Discharge papers, a doctor's orders or a letter. A PDF reads best: tap Choose File. Or choose a photo of all of it.",
+        how: "Discharge papers, a doctor's orders or a letter. A PDF reads best. Or choose all its photos: they are kept together.",
+        choose: "Choose Files",
       },
     },
     // Beside the kind's name: shows the kinds to pick from.
