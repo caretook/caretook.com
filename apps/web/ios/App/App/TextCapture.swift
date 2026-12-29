@@ -88,15 +88,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 self.lightOut()
                 return call.resolve(["on": false])
             }
-            // A tap wins over what would be weighed, one that comes while no light can be had too.
-            if self.onlyIfDark {
-                self.onlyIfDark = false
-                self.wantsLight = true
-            }
+            // A tap wins over what was or would be weighed. One that comes while no light can be had (a photo is being
+            // taken) is kept: the light comes with the scanner's next `relight`, which tells the page.
+            self.onlyIfDark = false
+            self.wantsLight = true
             guard let scanner = self.scanner, scanner.isScanning, !self.shooting else {
                 return call.resolve(["on": false])
             }
-            self.wantsLight = true
             call.resolve(["on": await self.shine(scanner)])
         }
     }
@@ -146,8 +144,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Settles a light nobody chose, by how dark the scanner's camera finds it: wanted where it is dark, or where the
-    /// camera can't say. Not wanted, the page is told it is off.
+    /// Settles a light nobody chose, by how dark the scanner's camera finds it: wanted where it is dark. Where the
+    /// camera can't say it is wanted too, on purpose (B-4658): a dark scan with no light reads nothing, and that is
+    /// how it was before it was weighed. Not wanted, the page is told it is off.
     @MainActor private func weigh(_ scanner: DataScannerViewController) {
         guard onlyIfDark else {
             #if DEBUG
@@ -167,7 +166,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     #if DEBUG
     /// The reading of a scan whose light was chosen, on or off, which it settles nothing for. None with the light on.
     @MainActor private func showChosen(_ scanner: DataScannerViewController) {
-        guard lit == nil, self.scanner === scanner else { return }
+        guard lit == nil, host?.scanner === scanner else { return }
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
         host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
     }
@@ -570,6 +569,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let quick = ownFirst ? nil : await self.quickStill()
             if !ownFirst { times["scanner"] = passed() }
             if let quick, let jpeg = quick.jpegData(compressionQuality: 0.9) {
+                // A light tapped, or due, while the still was taken.
+                if mine == self.turn, let scanner = self.scanner { self.relight(scanner) }
                 return call.resolve([
                     "data": jpeg.base64EncodedString(),
                     "width": Int((quick.size.width * quick.scale).rounded()),

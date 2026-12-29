@@ -153,7 +153,8 @@ class CaptureHostController: UIViewController {
         return line
     }()
     private var weighedSaid = ""
-    /// Where the page keeps the person's choice (lib/scan/scanLight.ts).
+    /// Where the page keeps the person's choice (lib/scan/scanLight.ts). Read here and not asked of the page, whose
+    /// code for it would be in a release too; `lightScope.test.mjs` holds the two keys the same.
     private static let lightKey = "caretook:scan-light"
 
     /// How bright the scan's camera found it, over the page until the scan ends: to settle `darkBelow` on a phone
@@ -170,7 +171,8 @@ class CaptureHostController: UIViewController {
 
     /// The line says the choice the page keeps, where there is one: at a scan's start, and as the light is tapped.
     func showLightChoice() {
-        web.webView?.evaluateJavaScript("localStorage.getItem('\(Self.lightKey)')") { [weak self] kept, _ in
+        web.webView?.evaluateJavaScript("localStorage.getItem('\(Self.lightKey)')") { [weak self] kept, failed in
+            if failed != nil { self?.drawWeighed("the kept choice couldn't be read") }
             guard let kept = kept as? String else { return }
             self?.drawWeighed("your choice: \(kept), tap to forget")
         }
