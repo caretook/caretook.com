@@ -1,7 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
-import type { ScanFound, ScanMatch, ScreenReader } from "~/lib/scan/scanFound";
+import type { ScanFound, ScanMatch } from "~/lib/scan/scanFound";
 import type { ListedMedications } from "./MedicationListReview";
 
 import { common, scan } from "@caretook/data/i18n";
@@ -9,17 +9,13 @@ import { useState } from "react";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanScreen } from "~/components/scan";
 import { toast } from "~/components/ui";
-import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { readAnything } from "~/lib/medications/scanFill";
 import { pastedStill, readingsOf } from "~/lib/scan/readStill";
 import { MedicationLabelCheck } from "./MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
-import { useMedicationReaders } from "./useMedicationReaders";
-
-type MedicinesKind = "medicationLabel" | "medicationList";
+import { type MedicinesKind, useMedicationScanner } from "./useMedicationScanner";
 
 /**
  * The scan of a medicine's label or box, or of a whole medication list, for the Add medication form. A label
@@ -52,12 +48,7 @@ export default function MedicationScan({
   const said = useText(scan);
   const shared = useText(common);
   const { id: groupId } = useGroup();
-  const readers = useMedicationReaders(passes, providers);
-  // Each kind is read only where its feature is on.
-  const labelScan = useFlag("labelScan");
-  const listScan = useFlag("listScan");
-  // A list is never sorted by the short list of names alone while the long one is on its way.
-  const loading = useDrugNamesLoading();
+  const { readers, all, words, loading } = useMedicationScanner(passes, providers);
   const [listed, setListed] = useState<{ found: ScanFound<MedicinesKind>; listed: ListedMedications } | null>(
     null,
   );
@@ -86,10 +77,6 @@ export default function MedicationScan({
     onCancel();
   };
 
-  const all: ScreenReader<MedicinesKind>[] = [
-    ...(labelScan ? [readers.label] : []),
-    ...(listScan ? [readers.list] : []),
-  ];
   /** Opens what was found as this reading: a label's check, or a list's. `held`: rows of another reading of it are held. */
   const show = async (found: ScanFound<MedicinesKind>, reading: ScanMatch<MedicinesKind>, held = false) => {
     try {
@@ -169,14 +156,7 @@ export default function MedicationScan({
     return (
       <ScanScreen
         readers={all}
-        words={{
-          title: said("medication.title"),
-          sheet: said("medication.sheet"),
-          how: said("medication.how"),
-          howStill: said("medication.howStill"),
-          nothing: said("medication.nothing"),
-          loading: said("medication.loading"),
-        }}
+        words={words}
         loading={loading}
         another={door.another}
         onDone={door.done}

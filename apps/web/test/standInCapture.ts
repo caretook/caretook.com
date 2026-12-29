@@ -1,6 +1,6 @@
 import type { ScanBarcode, ScanBox, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
-import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture";
+import type { CaptureFailure, LightWeighed, Sorted, SortField } from "~/lib/native/textCapture";
 
 // A phone that can scan, for component tests: the app's own reader
 // (TextCapture) in Capacitor's place. In the test file:
@@ -96,6 +96,8 @@ export const capture = {
    */
   turn: (label: Shown, at: number, ...barcodes: ScanBarcode[]) =>
     capture.show(at % 2 ? { lines: label.lines.slice(0, -1) } : label, ...barcodes),
+  /** The label check's build says how dark it was found. */
+  weighs: (weighed: LightWeighed) => tell("weighed", weighed),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
     capture.running = capture.held = false;
@@ -162,8 +164,11 @@ const PLUGIN = {
     capture.light = false;
     return Promise.resolve(void (capture.running = false));
   },
-  light: ({ on }: { on: boolean }) =>
-    Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) }),
+  light: ({ on }: { on: boolean }) => {
+    // As the phone: going out is told, and answered too.
+    if (!on && capture.light) tell("light", { on: false });
+    return Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) });
+  },
   hold: () => {
     return Promise.resolve(void (capture.held = true));
   },

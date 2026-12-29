@@ -81,7 +81,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func light(_ call: CAPPluginCall) {
         let on = call.getBool("on") == true
         Task { @MainActor in
-            #if DEBUG
+            #if DEBUG && !LABEL_CHECK
             self.host?.showLightChoice()
             #endif
             guard on else {
@@ -158,7 +158,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
         wantsLight = seen.map { $0 < Self.darkBelow } ?? true
         #if DEBUG
-        host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
+        tellWeighed(seen)
         #endif
         if !wantsLight { notifyListeners("light", data: ["on": false]) }
     }
@@ -168,7 +168,19 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private func showChosen(_ scanner: DataScannerViewController) {
         guard lit == nil, host?.scanner === scanner else { return }
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
+        tellWeighed(seen)
+    }
+
+    /// How dark it was found, drawn over the page; in the label check told to its recorder instead, by an event of
+    /// its own that no screen of the app hears.
+    @MainActor private func tellWeighed(_ seen: Float?) {
+        #if LABEL_CHECK
+        var said: [String: Any] = ["darkBelow": Double(Self.darkBelow), "on": wantsLight]
+        if let seen, seen.isFinite { said["seen"] = Double(seen) }
+        notifyListeners("weighed", data: said)
+        #else
         host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
+        #endif
     }
     #endif
 

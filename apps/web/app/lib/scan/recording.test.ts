@@ -93,6 +93,71 @@ describe("a recorder", () => {
   });
 });
 
+describe("a recorder told how the scan runs", () => {
+  const scan = () => {
+    const one = recorder({ day: "2026-12-23", fields: FIELDS, mode: "app", opened: START });
+    one.note(START + 40.4, "camera", { state: "running" });
+    one.see(seen([row("QTY: 30")]), START + 900);
+    one.readAt(START + 1000, false);
+    one.readAt(START + 1200, true);
+    one.goOn(START + 1200);
+    return one;
+  };
+
+  it("keeps its mode, what happened, when it was known for a label, and where it went on", () => {
+    const { mode, events, framesFrom, knownFrom, goneOn } = scan().finish({ values: {}, unsure: [] }, []);
+    expect({ mode, events, framesFrom, knownFrom, goneOn }).toEqual({
+      mode: "app",
+      events: [{ at: 40, what: "camera", state: "running" }],
+      framesFrom: 900,
+      knownFrom: 300,
+      goneOn: [300],
+    });
+  });
+
+  it("keeps the names each read was made with: what it began with, then each change at its first read", () => {
+    const one = recorder({ day: "2026-12-23", fields: FIELDS, mode: "app", opened: START });
+    const [short, some, all] = [
+      { medicines: 10, supplements: 5 },
+      { medicines: 90, supplements: 5 },
+      { medicines: 90, supplements: 50 },
+    ];
+    one.names(short);
+    one.see(seen([row("QTY: 30")]), START);
+    one.readAt(START + 200);
+    one.names(some);
+    one.readAt(START + 400);
+    one.readAt(START + 600);
+    // Started over: the next run begins with what there was then.
+    one.fresh();
+    one.names(all);
+    one.see(seen([row("QTY: 30")]), START + 1000);
+    one.readAt(START + 1200);
+    const recording = one.finish({ values: {}, unsure: [] }, []);
+    expect(recording.before?.[0]?.names).toEqual([
+      { at: 0, ...short },
+      { at: 400, ...some },
+    ]);
+    expect(recording.names).toEqual([
+      { at: 0, ...some },
+      { at: 200, ...all },
+    ]);
+  });
+
+  it("lays a scan started over aside once something new is seen, and keeps it where nothing is", () => {
+    const one = scan();
+    one.fresh();
+    expect(one.readAt(START + 1300)).toBeNull();
+    expect(one.finish({ values: {}, unsure: [] }, [])).not.toHaveProperty("before");
+    expect(one.see(seen([row("LISINOPRIL")]), START + 2000)).toBe(0);
+    const recording = one.finish({ values: {}, unsure: [] }, []);
+    expect(recording.frames.map(({ text }) => text.lines[0]?.text)).toEqual(["LISINOPRIL"]);
+    expect(recording.framesFrom).toBe(2000);
+    expect(recording.before).toMatchObject([{ framesFrom: 900, reads: [100, 300] }]);
+    expect(parseRecording(JSON.stringify(recording))).toHaveProperty("recording");
+  });
+});
+
 describe("parseRecording", () => {
   const good = () => {
     const one = recorder({ day: "2026-12-23", fields: FIELDS });
@@ -116,6 +181,13 @@ describe("parseRecording", () => {
       { ...good(), frames: [{ at: 0, text: { lines: [{ words: "QTY: 30" }], barcodes: [] } }] },
       { ...good(), frames: [{ at: 0, text: { lines: [], barcodes: [{ value: 12 }] } }] },
       { ...good(), states: { quantity: "perhaps" } },
+      { ...good(), mode: "perhaps" },
+      { ...good(), events: [{ what: "QTY" }] },
+      { ...good(), before: [{ frames: [{ at: 0, text: "QTY" }], reads: [] }] },
+      { ...good(), goneOn: ["soon"] },
+      { ...good(), names: [{ at: 0, medicines: 10 }] },
+      { ...good(), still: { text: { lines: [], barcodes: [] } } },
+      { ...good(), reading: { values: {}, unsure: [], doubt: null } },
       { ...good(), reading: { values: { quantity: 30 }, unsure: [] } },
       [good()],
     ];

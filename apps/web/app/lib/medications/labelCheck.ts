@@ -40,6 +40,8 @@ const SCANNED_KEY: Partial<Record<CheckField, ScannedField>> = {
   prescriber: "prescriberName",
   pharmacy: "pharmacyName",
 };
+/** A field of the check by the scan's own key. */
+export const scannedKey = (key: CheckField): ScannedField => SCANNED_KEY[key] ?? (key as ScannedField);
 
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
@@ -122,14 +124,14 @@ export function labelRow(
     picked[role] = match.one.id;
   }
   const doubted = (key: CheckField) =>
-    !!scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField)) ||
+    !!scanned.doubt?.includes(scannedKey(key)) ||
     // Who prescribed it and which pharmacy filled it, where no one contact is close: the person's to say.
     key === "prescriber" ||
     key === "pharmacy" ||
     (key === "name" && !!scanned.nameRead);
   const from: Checked = {};
   for (const key of CHECK_FIELDS) {
-    const rows = scanned.from?.[SCANNED_KEY[key] ?? (key as ScannedField)];
+    const rows = scanned.from?.[scannedKey(key)];
     if ((values[key] || key === "name") && rows?.length) from[key] = rows.join("\n");
   }
   return {
@@ -180,7 +182,7 @@ export function checkedMedication(
   const ingredients = checkedIngredients(scanned, values.strength);
   const { prescriber, pharmacy } = row.picked ?? {};
   const doubt = [
-    ...unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
+    ...unsure.map(scannedKey),
     ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
   ];
   return {

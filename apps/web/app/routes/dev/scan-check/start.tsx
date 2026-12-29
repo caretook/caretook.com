@@ -17,6 +17,8 @@ export function Start({ Check }: { Check: ComponentType }) {
   const [mode, setMode] = useState<"choose" | "check" | "record" | "model" | "display" | "guide">("choose");
   const [kept, setKept] = useState<{ here: number; cleared: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // Kept here, so that it stays as set until the app is closed.
+  const [free, setFree] = useState(false);
 
   useEffect(() => {
     void captureAbility().then(({ camera }) => !camera && setMode("check"));
@@ -46,7 +48,7 @@ export function Start({ Check }: { Check: ComponentType }) {
   }, [mode]);
 
   if (mode === "check") return <Check />;
-  if (mode === "record") return <Record onBack={() => setMode("choose")} />;
+  if (mode === "record") return <Record free={free} onFree={setFree} onBack={() => setMode("choose")} />;
   if (mode === "model") return <ModelTry onBack={() => setMode("choose")} />;
   if (mode === "display") return <DisplayTry onBack={() => setMode("choose")} />;
   if (mode === "guide") return <DisplayGuideTry onBack={() => setMode("choose")} />;
