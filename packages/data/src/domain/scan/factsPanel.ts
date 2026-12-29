@@ -22,15 +22,40 @@ import { lettersApart } from "./gatherLines";
 // shows (`panelParts`), a turn counts them, and they are one medicine: its name and strength joined
 // (`joinedParts`), and a line for each (`panelIngredients`).
 
+/**
+ * What a supplement's panel starts at, its spaces aside. Its heading may be split over two rows ("Amount", "Per
+ * Serving"): then the serving size over it is the start, for at "Per Serving" alone, views with less of the panel gave
+ * more misread amounts.
+ */
+const HEADINGS = ["supplementfacts", "amountperserving", "servingsize"];
+const HEADING_SLIPS = 2;
+
+/**
+ * Whether a row says one of them, run together with other words ("Serving Size15mL") or up to two letters off, but no
+ * more than one short: where the edge of view cut the heading it cut the names under it too.
+ */
+function isHeading(text: string): boolean {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const near = (said: string) =>
+    HEADINGS.some(
+      (heading) =>
+        said.length >= heading.length - 1 && lettersApart(said, heading, HEADING_SLIPS) <= HEADING_SLIPS,
+    );
+  return (
+    HEADINGS.some((heading) => words.join("").includes(heading)) ||
+    words.some((_, from) => [1, 2, 3].some((many) => near(words.slice(from, from + many).join(""))))
+  );
+}
+
 /** Drug Facts print columns side by side; Supplement Facts are one table. */
 const PANELS = {
   drug: {
-    starts: /(?<!in)active\s+ingredients?/i,
+    starts: (text: string) => /(?<!in)active\s+ingredients?/i.test(text),
     stops: /^\W*(?:uses?|warnings?|directions?|other\s+information|inactive|questions)\b/i,
     skips: /^\W*\(?\s*in\s+each|^\W*purposes?\W*$/i,
   },
   supplement: {
-    starts: /amount\s+per\s+serving|supplement\s*facts/i,
+    starts: isHeading,
     stops: /other\s+ingredients|not\s+established|^\W*[*†]|percent\s+daily|^\W*(?:directions|warning)/i,
     skips: /serving\s+size|servings?\s+per|amount\s+per|daily\s+value|^\W*%/i,
   },
@@ -216,28 +241,6 @@ function nearSupplement(text: string): string | null {
   return null;
 }
 
-/**
- * What a supplement's panel starts at, its spaces aside. Its heading may be split over two rows ("Amount", "Per
- * Serving"): then the serving size over it is the start, for at "Per Serving" alone, views with less of the panel gave
- * more misread amounts.
- */
-const HEADINGS = ["supplementfacts", "amountperserving", "servingsize"];
-const HEADING_SLIPS = 2;
-
-/**
- * Whether a row says one of them, up to two letters off, but no more than one short: where the edge of view cut the
- * heading it cut the names under it too.
- */
-const isHeading = (text: string) =>
-  runsOf(wordsOf(text)).some(({ from, to, words }) => {
-    if (to - from > 3) return false;
-    const said = words.toLowerCase().replace(/[ -]/g, "");
-    return HEADINGS.some(
-      (heading) =>
-        said.length >= heading.length - 1 && lettersApart(said, heading, HEADING_SLIPS) <= HEADING_SLIPS,
-    );
-  });
-
 const ingredientIn = (text: string, names: Names, supplement: boolean) =>
   supplement ? (supplementOf(text, names) ?? nearSupplement(text)) : drugIn(text, names);
 
@@ -249,8 +252,8 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
   const firstOf = (starts: (text: string) => boolean) =>
     placed.filter((line) => starts(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
-  const drug = firstOf((text) => PANELS.drug.starts.test(text));
-  const start = drug ?? firstOf((text) => PANELS.supplement.starts.test(text) || isHeading(text));
+  const drug = firstOf(PANELS.drug.starts);
+  const start = drug ?? firstOf(PANELS.supplement.starts);
   if (!start) return [];
   const kind = drug ? "drug" : "supplement";
   const { stops, skips } = PANELS[kind];
