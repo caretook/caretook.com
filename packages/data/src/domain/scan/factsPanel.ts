@@ -226,6 +226,14 @@ export type CountedPart = {
   amounts: Readonly<Record<string, number>>;
 };
 
+/** Whether a line says all of a name, word for word: "Ironwood" says no iron. */
+const says = (line: string, name: string) => {
+  const [all, one] = [line, name].map(
+    (text) => ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `,
+  );
+  return all!.includes(one!);
+};
+
 /** Whether a name says all of another and more after it: its salt. */
 const longer = (name: string, than: string) => name.toLowerCase().startsWith(`${than.toLowerCase()} `);
 
@@ -256,6 +264,7 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
       return {
         name,
         looks: one.looks,
+        told: one.looks - (one.untold ?? 0) >= NAMED_IN,
         // None of it is a misreading.
         amount:
           most && most[1] >= AMOUNT_IN && most[1] * 2 > one.looks - (one.untold ?? 0) && /[1-9]/.test(most[0])
@@ -279,11 +288,12 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
  * One medicine's name and strength of all the ingredients: "Aspirin-caffeine", "500 mg-65 mg", in the order of the
  * alphabet, as the list of medicines writes a combination. A strength is each one's or none: half of it would be
  * another. A supplement's are asked about, for its table is long and its rows are easily taken for each other's.
- * Null: no panel.
+ * `told`: some row was read with its amount, or as having one; else the panel says nothing of how much. Null: no panel.
  */
 export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   name: string;
   strength: string | null;
+  told: boolean;
   looks: number;
   doubt: { name: boolean; strength: boolean };
 } | null {
@@ -301,6 +311,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   return {
     name: names.join(drug ? "-" : ", "),
     strength: strength && strength.length <= STRENGTH_MAX ? strength : null,
+    told: parts.some(({ told }) => told),
     looks: Math.min(...parts.map(({ looks }) => looks)),
     doubt: {
       name: !drug && parts.length === 1 && more,
@@ -359,7 +370,7 @@ export function panelIngredients(
   const per = serving && serving[1] >= AMOUNT_IN ? serving[0] : undefined;
   const [first] = parts;
   if (!first) return null;
-  const told = named !== undefined && !named.toLowerCase().includes(first.name.toLowerCase());
+  const told = named !== undefined && !says(named, first.name);
   if (parts.length === 1 && !told && !(per && first.amount)) return null;
   return {
     ...(per && { per }),

@@ -116,7 +116,7 @@ export const TURN_LIMIT_MS = 6000;
  * more to read, and is turned from its panel to the name on its front.
  */
 export const BOX_LIMIT_MS = 9000;
-/** How long a panel stands still where one look only named an ingredient of it: the rest may come once more. */
+/** How long a panel stands still where one look only named an ingredient of it, or none an amount: it may come yet. */
 export const PANEL_HOLD_MS = 3000;
 /** The most other values offered beside the leading one. */
 const RUNNERS = 3;
@@ -204,9 +204,10 @@ const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key
     counts: {
       ...state.counts,
       [name]: said(joined.name, joined.doubt.name),
-      [strength]: said(joined.strength, joined.doubt.strength),
+      // Its rows read with no amount, the panel gives none: one printed elsewhere stands (the user, 2026-12-29).
+      ...(joined.told && { [strength]: said(joined.strength, joined.doubt.strength) }),
     },
-    first: { ...state.first, [name]: undefined, [strength]: undefined },
+    first: { ...state.first, [name]: undefined, ...(joined.told && { [strength]: undefined }) },
   };
 };
 
@@ -407,7 +408,8 @@ export function turnStep<Key extends string>(
     state.same &&
     // A panel just come into view says it better in a look more.
     (joined || !Object.keys(state.parts).length) &&
-    at - state.same.at >= (box && hasNew(state.parts) ? PANEL_HOLD_MS : TURN_HOLD_MS) &&
+    at - state.same.at >=
+      (box && (hasNew(state.parts) || joined?.told === false) ? PANEL_HOLD_MS : TURN_HOLD_MS) &&
     state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
     vital.every((key) => isSure(spec, sums, key)) &&
     // A strength printed elsewhere on a box ends nothing: its panel's rows do.

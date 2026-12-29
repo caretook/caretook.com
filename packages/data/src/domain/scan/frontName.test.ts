@@ -103,6 +103,10 @@ describe("a box's name", () => {
     plain.see(3, PANEL, [ZINC]);
     expect(plain.read()).toMatchObject({ reading: { values: { name: "Glow Zinc", strength: "11 mg" } } });
     expect(plain.read().ingredients).toBeUndefined();
+    const within = scan();
+    within.see(3, view(["Ironwood Glow", 10]));
+    within.see(3, PANEL, [IRON]);
+    expect(within.read().ingredients?.lines).toEqual([{ name: "Iron", strength: "18 mg" }]);
   });
 
   it("is spelled as most looks did, with no line seen twice, only now and then, or in part", () => {
@@ -132,18 +136,28 @@ describe("a box's name", () => {
     expect(named(["Examplol", 10], ["Glow", 9])).toBe("Examplol Glow");
   });
 
-  it("has a misread word as the lists do, and never a word read the same every time that is only near one", () => {
+  it("has a misread word as the lists do where a view read it so, and else the word as printed", () => {
     const named = (...texts: string[]) => {
       const box = scan();
       for (const text of texts) box.see(1, view([text, 10]));
       box.see(3, PANEL, [ZINC, IRON]);
       return box.read().reading.values.name;
     };
-    expect(named("Exampiol Glow", "Exampiol Glow", "Exampiol Glow")).toBe("Examplol Glow");
+    expect(named("Exampiol Glow", "Exampiol Glow", "Examplol Glow")).toBe("Examplol Glow");
+    // A word of its own, two letters off a medicine, read well or now and then badly.
+    expect(named("Examples Glow", "Examples Glow", "Examples Glow")).toBe("Examples Glow");
+    expect(named("Examples Glow", "Examples Glow", "Example5 Glow")).toBe("Examples Glow");
     expect(named("Zimc Calm", "Zimc Calm", "Zinc Calm")).toBe("Zinc Calm");
     expect(named("Aspiran Glow", "Aspiran Glow", "Aspiran Glow")).toBe("Aspiran Glow");
     expect(named("BRANDEXAPE", "BRANDEXAPE", "BRANDEXAPE")).toBe("Brandexa PE");
     expect(named("Calm L-Theanine", "Calm L-Theanine", "Calm L-Theanine")).toBe("Calm L-Theanine");
+  });
+
+  it("has both of two listed names a letter or two apart, and no amount", () => {
+    const box = scan();
+    box.see(5, view(["Vitamin D3 50 mcg", 10], ["Vitamin K2", 10]));
+    box.see(3, PANEL, [ZINC, IRON]);
+    expect(box.read().reading.values.name).toBe("Vitamin D3 Vitamin K2");
   });
 
   it("is, with no look at the front, a listed name beside the panel, never an ingredient's nor other words", () => {
@@ -207,6 +221,21 @@ describe("a box's name", () => {
     expect(box.read().reading.doubt).toBeUndefined();
     expect(box.see(8, PANEL, [part("Examplol", "10 mg", "drug")])).toMatchObject({ why: "held" });
     expect(box.read().reading.values.strength).toBe("10 mg");
+  });
+
+  it("keeps a strength printed elsewhere where its rows are read with no amount, and gives one more time", () => {
+    const box = scan();
+    const unread = [{ ...part("Examplol", "", "drug"), untold: true as const }];
+    const more = { strength: "10 mg", panel: "drug" as const };
+    box.see(4, FRONT, [], "Examplol", more);
+    expect(box.see(8, PANEL, unread, "Examplol", more).phase).toBe("turning");
+    expect(box.see(10, PANEL, unread, "Examplol", more)).toMatchObject({ phase: "decided", why: "held" });
+    expect(box.read().reading.values.strength).toBe("10 mg");
+    // One amount of two is no strength of both.
+    const two = scan();
+    two.see(4, FRONT, [], "Examplol", more);
+    two.see(8, PANEL, [...unread, part("Aspirin", "20 mg", "drug")], "Examplol", more);
+    expect(two.read().reading.values.strength).toBeUndefined();
   });
 
   it("is no name of a bottle with no facts panel, which keeps its own limit", () => {

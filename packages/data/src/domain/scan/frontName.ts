@@ -31,11 +31,10 @@ const WORDS_MOST = 6;
 /** What stands large on a box and is no name, nor is a piece of it. */
 const NO_NAMES = ["supplementfacts", "drugfacts", "nutritionfacts", "dietarysupplement", "activeingredients"];
 const AMOUNT_ONLY = /^\W*[\d.,]+\s*(?:mc?g|g|iu|ml|%)\W*$/i;
-/** A misread word is mended from this many letters, and whatever its views agree on from so many. */
+/** How much is in it, which is no part of its name. */
+const AMOUNTS = /[\s,]*(?<![\p{L}\p{N}])[\d.,]*\d\s*(?:mc?g|g|iu|ml)(?![\p{L}\p{N}])/giu;
+/** A misread word is mended from this many letters. */
 const MENDED_FROM = 4;
-const LONG = 8;
-/** The share of a line's views that spell a word alike for it to be as printed. */
-const STEADY = 0.8;
 
 /**
  * `meant`: by a word of it, in small letters, the one listed name it is a letter or two off. `strange`: it has
@@ -47,6 +46,8 @@ export type BigLine = {
   y: number;
   meant?: Readonly<Record<string, string>>;
   strange?: true;
+  /** All of it is a name a list has. */
+  listed?: true;
 };
 /** The big lines of one view: the front's, or the listed names beside a facts panel. */
 export type BigLines = {
@@ -66,6 +67,8 @@ type Seen = {
   meant: Readonly<Record<string, string>>;
   /** By spelling: it has a word no list knows. */
   strange: Readonly<Record<string, true>>;
+  /** The listed name it was read as first: another listed name is another line. */
+  named?: string;
 };
 export type FrontSeen = {
   front: readonly Seen[];
@@ -111,14 +114,17 @@ export function bigLines(
     box && !(beside && own(text)) ? [{ text: text.trim(), height: box.height, y: box.y }] : [],
   );
   const tallest = Math.max(0, ...placed.map(({ height }) => height));
-  const big = placed.filter(({ text, height }) => height >= BIG_IN_VIEW * tallest && mayName(text));
+  const big = placed
+    .filter(({ text, height }) => height >= BIG_IN_VIEW * tallest && mayName(text))
+    .map((line) => ({ ...line, text: line.text.replace(AMOUNTS, "").replace(/\s+/g, " ").trim() }))
+    .filter(({ text }) => mayName(text));
   return {
     beside,
     ...(heading && { heading }),
-    lines: big.flatMap((line) => {
+    lines: big.flatMap((line): BigLine[] => {
       const name = listed(line.text);
-      if (beside) return name && line.height > heading ? [{ ...line, text: name }] : [];
-      if (name) return [{ ...line, text: name }];
+      if (beside) return name && line.height > heading ? [{ ...line, text: name, listed: true }] : [];
+      if (name) return [{ ...line, text: name, listed: true }];
       const meant: Record<string, string> = {};
       let strange = false;
       for (const word of wordsOf(line.text)) {
@@ -133,9 +139,11 @@ export function bigLines(
   };
 }
 
-const alike = (a: string, b: string) => {
+/** How many letters apart two readings of one line are; null for two lines. */
+const apart = (a: string, b: string) => {
   const slips = Math.floor(SLIPS * Math.min(a.length, b.length));
-  return a === b || lettersApart(a, b, slips) <= slips;
+  const letters = a === b ? 0 : lettersApart(a, b, slips);
+  return letters <= slips ? letters : null;
 };
 
 /** What was seen, with one view more. */
@@ -143,9 +151,16 @@ export function seenFront(was: FrontSeen, { beside, lines, heading }: BigLines):
   const where = beside ? "beside" : "front";
   const seen: Seen[] = [...was[where]];
   const now = new Set<string>();
-  for (const { text, height, y, meant, strange } of lines) {
+  for (const { text, height, y, meant, strange, listed } of lines) {
     const key = fold(text);
-    const at = seen.findIndex((one) => alike(one.key, key));
+    let at = -1;
+    let least = Infinity;
+    for (const [i, one] of seen.entries()) {
+      // "Vitamin D3" and "Vitamin K2" are two names, however near.
+      if (listed && one.named && one.named !== text) continue;
+      const letters = apart(one.named === text ? key : one.key, key);
+      if (letters !== null && letters < least) [at, least] = [i, letters];
+    }
     const had: Seen =
       at < 0 ? { key, spelled: {}, looks: 0, heights: [], ys: [], meant: {}, strange: {} } : seen[at]!;
     const next: Seen = {
@@ -157,6 +172,7 @@ export function seenFront(was: FrontSeen, { beside, lines, heading }: BigLines):
       ys: [...had.ys, y],
       meant: { ...had.meant, ...meant },
       strange: strange ? { ...had.strange, [text]: strange } : had.strange,
+      ...((had.named ?? (listed && text)) && { named: had.named ?? text }),
     };
     now.add(had.key);
     if (at < 0) seen.push(next);
@@ -169,20 +185,23 @@ const median = (all: readonly number[]) => [...all].sort((a, b) => a - b)[Math.f
 
 const commonest = ({ spelled }: Seen) => Object.entries(spelled).sort(([, a], [, b]) => b - a)[0]![0];
 
-/** A line as most of its views spell it, a misread word of it as the lists have it. */
+/**
+ * A line as most of its views spell it. A misread word of it is mended only where another view read the listed name
+ * itself: "Complete" is a letter or two off a medicine too, and is printed so.
+ */
 function spelt(line: Seen): string {
-  const { spelled, meant } = line;
-  const all = Object.entries(spelled);
-  const times = all.reduce((sum, [, n]) => sum + n, 0);
+  const views = Object.keys(line.spelled).map((text) => ` ${wordsOf(text).join(" ")} `);
   return commonest(line).replace(/[\p{L}\p{N}]+/gu, (printed) => {
     const word = printed.toLowerCase();
-    const name = meant[word];
+    const name = line.meant[word];
     if (!name) return printed;
-    const same = all.reduce((sum, [text, n]) => sum + (wordsOf(text).includes(word) ? n : 0), 0);
-    if (word.length < LONG && same >= STEADY * times) return printed;
     // Two words read as one: neither is lost.
     const at = word.indexOf(name.toLowerCase());
-    return at < 0 ? name : `${printed.slice(0, at)} ${name} ${printed.slice(at + name.length)}`.trim();
+    if (at >= 0)
+      return word.length - name.length < 2
+        ? printed
+        : `${printed.slice(0, at)} ${name} ${printed.slice(at + name.length)}`.trim();
+    return views.some((view) => view.includes(` ${wordsOf(name).join(" ")} `)) ? name : printed;
   });
 }
 
@@ -193,13 +212,18 @@ export type FrontName = { lines: readonly string[]; doubt: boolean };
 function chosen(seen: readonly Seen[]): FrontName {
   const lines = seen
     .filter(({ looks }) => looks >= SEEN_IN)
-    .map((one) => ({
-      text: spelt(one),
-      looks: one.looks,
-      height: median(one.heights),
-      y: median(one.ys),
-      thin: one.looks < FEW && !!one.strange[commonest(one)],
-    }));
+    .map((one) => {
+      const text = spelt(one);
+      return {
+        text,
+        looks: one.looks,
+        height: median(one.heights),
+        y: median(one.ys),
+        // A word left as it was read, though near a listed name, is one no list has too.
+        thin:
+          one.looks < FEW && (!!one.strange[commonest(one)] || wordsOf(text).some((word) => one.meant[word])),
+      };
+    });
   const tallest = Math.max(0, ...lines.map(({ height }) => height));
   const big = lines.filter(({ height }) => height >= BIG_OF_ALL * tallest);
   const most = Math.max(0, ...big.map(({ looks }) => looks));
