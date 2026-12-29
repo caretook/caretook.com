@@ -42,6 +42,19 @@ import { DoubtMark } from "./ScannedMark";
  */
 export const STILL_PIXELS = 9_000_000;
 
+/**
+ * The camera's picture while it scans: one height from the opening to the scan's end, whatever is found, so nothing
+ * moves under the eye. On a short phone the outline needs its 17rem first (a true square with air round it), and the
+ * fields scroll under it.
+ */
+const BIG = "h-[clamp(min(17rem,48dvh),100dvh-25.5rem-env(safe-area-inset-bottom),55dvh)]";
+/** Once the scan is over: ten read fields fit under it, with the fold line's row where one scan follows another. */
+const SMALL = {
+  sorts: "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
+  another: "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
+  one: "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]",
+} as const;
+
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
   id: string | number;
@@ -389,7 +402,8 @@ function Screen<Kind extends string>({
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
-  const sorts = live && scan.kind !== undefined;
+  const sorting = scan.kind !== undefined;
+  const sorts = live && sorting;
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
   // Something of a label is read and shows: where the scan sorts, only once it has named it a label. A page's photo is kept already: nothing of it is in hand. Nor is
@@ -786,15 +800,20 @@ function Screen<Kind extends string>({
   return (
     <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="" onCancel={onCancel}>
       <div className="flex h-full flex-col landscape:flex-row">
-        {/* Half the screen, less on a short one so ten read fields fit under it (26.5rem), but enough for a label. */}
+        {/* Big for the whole scan, small once it is over (`scan.over`), so what was read has its room (the user,
+            2026-12-29). In landscape the two stand side by side, and nothing changes. */}
         {hasCamera && (
           <div
-            ref={windowRef}
-            // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it. Where
-            // the scan sorts what it sees the outline needs its room first (a true square with air round it, about
-            // 17rem of picture): on a short phone the fields scroll under it (app-ux-review, m596).
-            className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+            data-scan-size={scan.over ? "small" : "big"}
+            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[sorting ? "sorts" : another ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
           >
+            {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
+                as the size changes. The lower part, which nothing shows through, slides over it. */}
+            <div
+              ref={windowRef}
+              data-scan-window=""
+              className={`pointer-events-none absolute inset-x-0 top-0 landscape:h-full ${BIG}`}
+            />
             {running && !scan.resting && (
               <ScanOutline
                 size={scan.kind === "page" ? "page" : "small"}
@@ -854,7 +873,7 @@ function Screen<Kind extends string>({
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
                 {scan.resting && (
-                  <div className="flex items-center justify-center gap-3 px-4">
+                  <div className="scan-ways-on flex items-center justify-center gap-3 px-4">
                     {emptying}
                     <Button
                       variant="ghost"
@@ -904,7 +923,10 @@ function Screen<Kind extends string>({
           </div>
         )}
         <div className="bg-base-100 flex min-h-0 grow flex-col">
-          <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <div
+            // Under the picture it is clear of the notch already.
+            className={`min-h-0 grow space-y-2 overflow-y-auto px-4 ${hasCamera ? "pt-2 landscape:pt-[max(0.5rem,env(safe-area-inset-top))]" : "pt-[max(0.5rem,env(safe-area-inset-top))]"}`}
+          >
             {/* The switch's row says what the title did, and a short phone's ten fields need its room. */}
             <h2 id={titleId} className={sorts ? "sr-only" : "text-lg font-semibold"}>
               {words.title}

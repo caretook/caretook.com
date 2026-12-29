@@ -11,3 +11,9 @@ The iPhone's scanner, its light and its picture, for every live scan (`ScanScree
 - **A tap holds until the scanner closes; nothing of it is saved** (the user, 2026-12-29). No tip about glare stands anywhere.
 - **A scanner can die without a word,** so one is watched (`watch`): silent for 4 s with things in view, 8 s with none, or with no camera running, it is replaced once; words must come before the next time. Still no camera: the page says it stopped. Never while a photo is taken or the scan rests.
 - **A photo by our own camera changes cameras twice;** the scanner's last picture lies still over it (`holdFrame`) and always goes by itself (`PictureHold`, whose check, `scripts/scan-check/checkPictureHold.swift`, is run by hand).
+
+## The picture
+
+- **Big for the whole scan, small once it is over** (`BIG`, `SMALL`; the user, 2026-12-29), by the light's own `over`: one height from the opening to the end, whatever is found, with fields that don't fit scrolling under it; one slide as it ends, and back on Keep scanning, Start over and "Done, scan another". At once where less motion is asked for; no change in landscape, nor on a phone too short for more than the outline's 17rem.
+- **The phone's camera never moves:** its place (`data-scan-window`) is always the big one, and the lower part, which nothing shows through, slides over it. A camera view that resized would stretch or blink.
+- **The outline stands in the middle of what is seen,** under the notch, 43% of the width: larger, a label would stand nearer than an iPhone focuses.

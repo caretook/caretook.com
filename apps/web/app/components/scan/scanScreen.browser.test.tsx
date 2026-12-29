@@ -352,7 +352,7 @@ describe("the camera", () => {
           {
             kind: "label",
             target: {
-              fields: keys.map((key) => ({ key, hint: "" })),
+              fields: keys.map((key) => ({ key, hint: "", needed: true as const })),
               rows: "one",
               read: () => ({ values, unsure: [] }),
               toDraft: () => ({}),
@@ -374,9 +374,12 @@ describe("the camera", () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(10);
+    // Once the scan is over: while it runs the picture is big, and they scroll under it.
+    await expect.poll(() => document.querySelector("[data-scan-size=small]")).not.toBeNull();
     const list = document.querySelector("[data-scan-fields]")!.parentElement!;
+    await expect.poll(() => list.clientHeight).toBeGreaterThanOrEqual(list.scrollHeight);
     expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
-    const camera = document.querySelector("[data-scan-line]")!.parentElement!;
+    const camera = document.querySelector("[data-scan-size]")!;
     expect(camera.clientHeight).toBeGreaterThanOrEqual(200);
   });
 
@@ -663,6 +666,28 @@ describe("the cue to turn it on", () => {
     await expect(vi.waitUntil(() => !ticked().length, { timeout: 600 })).rejects.toThrow();
   });
 
+  // The user, 2026-12-29: "picture stays big until "done" or "read all i can read" and then shrinks smoothly".
+  test.each([{ on: "Keep scanning" }, { on: "Start over" }])(
+    "the picture is big for the whole scan, small once it is over and big again on $on, the camera never moved",
+    async ({ on }) => {
+      await page.viewport(375, 812);
+      await open("ios", NEEDS);
+      const tall = () =>
+        Math.round(document.querySelector("[data-scan-size]")?.getBoundingClientRect().height ?? 0);
+      await expect.poll(() => capture.running).toBe(true);
+      const big = tall();
+      capture.show(NUMBER_ONLY);
+      await expect.poll(() => ticked().length).toBe(1);
+      expect(tall()).toBe(big);
+      capture.show(LABEL);
+      await expect.poll(() => capture.held).toBe(true);
+      await expect.poll(tall).toBeLessThan(big);
+      await button(on).click();
+      await expect.poll(tall).toBe(big);
+      expect(capture.windows.map(({ height }) => Math.round(height))).toEqual([big]);
+    },
+  );
+
   test("Android, with no light of ours, shows no button for it", async () => {
     await open("android", NEEDS);
     await button("Start scanning").click();
@@ -689,8 +714,8 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
     await expect.poll(() => capture.held).toBe(true);
-    // One of them, whichever place it stands in.
-    expect(button("Start over").elements()).toHaveLength(1);
+    // One of them, whichever place it stands in, once the picture has shrunk.
+    await expect.poll(() => button("Start over").elements().length).toBe(1);
     expect(button("Start over").element().parentElement).toBe(
       button("Keep scanning").element().parentElement,
     );
