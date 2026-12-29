@@ -116,8 +116,8 @@ describe("the one medication card", () => {
       const row = document.querySelector<HTMLElement>(`[data-card="${id}"]`)!;
       return [plain(nameOf(row)), row.querySelector("[data-medication-ingredients]")?.textContent];
     };
-    expect(said("own")).toEqual(["Daily Multi", "zinc, iron"]);
-    expect(said("named")).toEqual(["Zinc-iron (zinc 11 mg, iron)", undefined]);
+    expect(said("own")).toEqual(["Daily Multi", "Zinc, Iron"]);
+    expect(said("named")).toEqual(["Zinc-iron (Zinc 11 mg, Iron)", undefined]);
   });
 
   test("a search for what only its notes show says so, though a strength the card leaves out has it too", async () => {

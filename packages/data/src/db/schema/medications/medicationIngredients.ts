@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { foldSearchText } from "../../../domain/search/search";
 
 // What is in a medication and how strong: the one home of its strength, for
@@ -120,9 +121,9 @@ const inNameOrder = ({ name, ingredients }: Named): readonly IngredientLine[] =>
   return placed.sort((a, b) => a.at - b.at).map(({ line }) => line);
 };
 
-/** One line in words: "hydrocodone 5 mg", or whichever half it has. */
+/** One line in words: "Hydrocodone 5 mg", or whichever half it has. */
 export const ingredientText = ({ name, strength }: IngredientLine) =>
-  [name, strength].filter(Boolean).join(" ");
+  [name && shownIngredientName(name), strength].filter(Boolean).join(" ");
 
 /** Every named line's text, one per line: what a search finds a medication by. */
 export const ingredientSearchText = (ingredients: Ingredients) =>
@@ -224,7 +225,7 @@ export const strengthAfterName = (
   return { text: [...shown.map(said), ...(rest ? [`+${rest}`] : [])].join(", "), listed: true };
 };
 
-/** A medication's strength as one text ("10 mg", "5-325 mg", "acetaminophen 325 mg, guaifenesin 200 mg"). The only place one is made. */
+/** A medication's strength as one text ("10 mg", "5-325 mg", "Acetaminophen 325 mg, Guaifenesin 200 mg"). The only place one is made. */
 export const medicationStrength = (medication: Named, options?: { full?: boolean }) =>
   strengthAfterName(medication, options)?.text ?? null;
 
@@ -237,7 +238,7 @@ export type TitledMedication = {
 
 /**
  * The name with its strength ("Lisinopril 10 mg"), or with what is in it where
- * the name doesn't say ("Brand (acetaminophen 325 mg, guaifenesin 200 mg)").
+ * the name doesn't say ("Brand (Acetaminophen 325 mg, Guaifenesin 200 mg)").
  * From the `ingredients` where there are any to read, else the `strength` text
  * made from them earlier. A name that already says more ingredients than
  * show is left alone. `full` lists every ingredient; `bare` leaves them

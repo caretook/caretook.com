@@ -628,8 +628,8 @@ describe("ingredients", () => {
     await open(LIST);
     await openAddSheet();
     const each = [
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ];
     const pick = async () => {
       await userEvent.fill(await found(() => field("name")), "vicodin");
@@ -639,8 +639,8 @@ describe("ingredients", () => {
     await pick();
     await expect.poll(lines).toEqual(each);
 
-    await userEvent.click(await removeButton("hydrocodone"));
-    await userEvent.click(await removeButton("acetaminophen"));
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
     await expect.poll(() => field("strength")?.value).toBe("");
     await pick();
     await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
@@ -655,13 +655,13 @@ describe("ingredients", () => {
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 0), "acetamin");
     expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
-    await userEvent.click(await found(() => suggestion("acetaminophen")));
+    await userEvent.click(await found(() => suggestion("Acetaminophen")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 1), "magnes");
     await userEvent.click(await found(() => suggestion("Magnesium")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 2), "Madeupine");
-    await expect.poll(() => all("ingredientName")).toEqual(["acetaminophen", "Magnesium", "Madeupine"]);
+    await expect.poll(() => all("ingredientName")).toEqual(["Acetaminophen", "Magnesium", "Madeupine"]);
     expect(field("name")?.value).toBe("");
   });
 
@@ -671,8 +671,8 @@ describe("ingredients", () => {
       ingredients: { per: "15 mL", lines: [{ name: "zinc", strength: "11 mg" }] },
     });
     const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
-    await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
-    await userEvent.click(await removeButton("zinc"));
+    await expect.poll(lines).toEqual([["Zinc", "11 mg"]]);
+    await userEvent.click(await removeButton("Zinc"));
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(() => !SHEET()).toBe(true);

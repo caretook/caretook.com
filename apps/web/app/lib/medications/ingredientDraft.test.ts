@@ -41,8 +41,8 @@ describe("spreadStrength", () => {
 
   it("gives each line its amount, for a name written in the label's order", () => {
     const each = [
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ];
     expect(said(spreadStrength(typed("5-325 mg"), HYDROCODONE))).toEqual(each);
     expect(said(spreadStrength(typed("5-325 mg"), "hydrocodone-acetaminophen"))).toEqual(each);
@@ -63,15 +63,15 @@ describe("spreadStrength", () => {
 
 describe("filledFrom", () => {
   const NAMES = [
-    ["hydrocodone", ""],
-    ["acetaminophen", ""],
+    ["Hydrocodone", ""],
+    ["Acetaminophen", ""],
   ];
 
   it("fills a picked combination's names, and the typed strength by position", () => {
     expect(said(filledFrom(boxed(""), HYDROCODONE))).toEqual(NAMES);
     expect(said(filledFrom(boxed("5-325 mg"), HYDROCODONE))).toEqual([
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ]);
     // A line added before the pick, with no name yet, is filled too.
     expect(said(filledFrom(addLine(boxed("")), HYDROCODONE))).toEqual(NAMES);
@@ -119,7 +119,7 @@ describe("adding and removing lines", () => {
     const alone = lined(["zinc", "11 mg"]);
     const none = removeLine(alone, alone.lines[0]!.key, "Daily Multi");
     expect(said(putBack({ ...none, strength: "20 mg" }, alone.lines[0]!, 0))).toEqual([
-      ["zinc", "11 mg"],
+      ["Zinc", "11 mg"],
       ["", "20 mg"],
     ]);
   });

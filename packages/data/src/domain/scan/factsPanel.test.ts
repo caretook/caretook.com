@@ -209,8 +209,8 @@ describe("what a medicine keeps of a panel", () => {
       panelIngredients(counted("drug", { Doxylamine: { "7 mg": 3 }, Aspirin: { "500 mg": 3 } }), {}),
     ).toEqual({
       lines: [
-        { name: "aspirin", strength: "500 mg" },
-        { name: "doxylamine", strength: "7 mg" },
+        { name: "Aspirin", strength: "500 mg" },
+        { name: "Doxylamine", strength: "7 mg" },
       ],
     });
     // No panel lists what there is none of.
@@ -258,7 +258,7 @@ describe("what a medicine keeps of a panel", () => {
     expect(lines({ Zinc: { "4 mg": 3 }, "Zinc oxide": same }, ["Zinc oxide"])).toEqual(["Zinc"]);
   });
 
-  it("writes a supplement's lines as the lists do, one only the medicines' list has too, and a drug's small", () => {
+  it("writes a supplement's lines as the lists do, one only the medicines' list has too, and a drug's the same", () => {
     // Beside "Copper", which the common supplements have.
     const names = [
       ...["Aspartate", "Copper", "Lycopene", "Manganese", "Niacin"],
@@ -268,9 +268,7 @@ describe("what a medicine keeps of a panel", () => {
     const written = (kind: "supplement" | "drug") =>
       panelIngredients(counted(kind, rows), {})?.lines.map(({ name }) => name);
     expect(written("supplement")).toEqual(names);
-    expect(written("drug")).toEqual(
-      names.map((name) => (name === "Copper" ? name : name.charAt(0).toLowerCase() + name.slice(1))),
-    );
+    expect(written("drug")).toEqual(names);
   });
 
   it("reads the serving as printed, on its row or beside it", () => {

@@ -1,6 +1,6 @@
 import type { MedicationIngredients } from "@caretook/data/schema";
 
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, shownIngredientName } from "@caretook/data/domain";
 import { hasNamedLines, medicationStrength, splitStrength } from "@caretook/data/schema";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -25,13 +25,17 @@ const newLine = (line: Partial<Omit<DraftLine, "key">> = {}): DraftLine => ({
   ...line,
 });
 
+/** A line filled in for the person: its name as it is shown everywhere. What they type stays as typed. */
+const shownLine = ({ name, ...line }: Partial<Omit<DraftLine, "key">>) =>
+  newLine({ ...line, ...(name && { name: shownIngredientName(name) }) });
+
 /** A saved medication's: its lines when one is named or their amounts are for something, else one Strength text. */
 export const draftOf = (
   ingredients: MedicationIngredients | null | undefined,
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
 ): IngredientDraft =>
   ingredients && (hasNamedLines(ingredients) || ingredients.per)
-    ? { strength: "", lines: ingredients.lines.map(newLine), per: ingredients.per ?? "" }
+    ? { strength: "", lines: ingredients.lines.map(shownLine), per: ingredients.per ?? "" }
     : { strength: strength ?? "", lines: [], per: "" };
 
 /** A line more, last; the first takes the Strength box's text with it. */
@@ -111,7 +115,7 @@ export const filledFrom = (draft: IngredientDraft, label: string): IngredientDra
   if (!names.length || draft.lines.some((line) => line.name.trim())) return draft;
   const typed = [draft.strength, ...draft.lines.map((line) => line.strength)].flatMap((s) => s.trim() || []);
   if (typed.length > 1) return draft;
-  const lines = names.map((name, i) => newLine({ name, strength: i ? "" : (typed[0] ?? "") }));
+  const lines = names.map((name, i) => shownLine({ name, strength: i ? "" : (typed[0] ?? "") }));
   const next = { ...draft, strength: "", lines };
   if (!typed.length) return next;
   const spread = spreadStrength(next, label);
