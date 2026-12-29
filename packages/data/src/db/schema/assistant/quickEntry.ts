@@ -1657,7 +1657,7 @@ const PASSED_OUT = /^(?:output|urine|emesis|vomit|drain)/;
  * or a food word after it, all eaten ("ate lunch", "had her snack"); a drink, a
  * drink verb and an amount with a volume unit ("drank 8 oz water"; "had" only
  * right before it), or that amount alone on a line that names no symptom ("200 ml
- * juice", "juice 200 ml"). The first verb that reads one is its verb. "had" on a line naming a
+ * juice", "juice 200 ml"). Either takes the calories said with it. The first verb that reads one is its verb. "had" on a line naming a
  * known medication is the dose's. Words a vital or dose took aren't read. What
  * was eaten or drunk is the words after the portion or amount (else after the
  * verb); the rest, the note. Forced (`f:`), a portion needs no verb ("f: half lunch").
@@ -1752,25 +1752,28 @@ const nutritionReadings = (s: PartState, forced: boolean): QuickEntryReading[] =
   const { verb } = found;
   const verbUsed = verb === undefined ? [] : [verb];
 
-  let details: { item: "food"; portion: Portion; energy: number | null } | { item: "drink"; volume: number };
+  let details:
+    | { item: "food"; portion: Portion; energy: number | null }
+    | { item: "drink"; volume: number; energy?: number };
   let core: number[];
   let used: number[];
-  let warnings: QuickEntryWarning[] = [];
+  let warnings: QuickEntryWarning[];
+  const kcal = energy ? measureFromDisplay("energy", energy.value, energy.units) : null;
+  const energyWarnings = energy && kcal !== null ? nutritionLimitWarning(energy, kcal) : [];
   if (found.food) {
-    const kcal = energy ? measureFromDisplay("energy", energy.value, energy.units) : null;
     details = { item: "food", portion: found.food.portion, energy: kcal };
-    if (energy && kcal != null) warnings = nutritionLimitWarning(energy, kcal);
+    warnings = energyWarnings;
     core = found.food.used.length ? found.food.used : verbUsed;
     used = [...verbUsed, ...found.food.used, ...(energy?.used ?? [])];
   } else {
     const mL = measureFromDisplay("volume", volume!.value, volume!.units);
-    details = { item: "drink", volume: mL };
-    warnings = nutritionLimitWarning(volume!, mL);
+    details = { item: "drink", volume: mL, ...(kcal !== null && { energy: kcal }) };
+    warnings = [...nutritionLimitWarning(volume!, mL), ...energyWarnings];
     core = volume!.used;
     // Words just before the amount that only say it's rough are its own: "about 200 ml".
     const rough: number[] = [];
     for (let i = core[0]! - 1; free(i) && ROUGH_AMOUNT_WORDS.has(word(i)); i--) rough.push(i);
-    used = [...verbUsed, ...rough, ...volume!.used];
+    used = [...verbUsed, ...rough, ...volume!.used, ...(energy?.used ?? [])];
   }
 
   const taken = (i: number) => free(i) && !used.includes(i);

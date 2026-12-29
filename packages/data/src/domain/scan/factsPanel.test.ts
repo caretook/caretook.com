@@ -73,6 +73,12 @@ describe("a facts panel", () => {
     expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
   });
 
+  it("says a drug is there though its amount's unit was misread, and takes no other words with a number for one", () => {
+    const panel = [at("Active ingredients", 10, 10), at("Aspirin 500 mg", 10, 13)];
+    expect(said(...panel, at("Doxylamine 7 rng", 10, 16))).toEqual(["Aspirin: 500 mg", "Doxylamine:"]);
+    expect(said(...panel, at("if you ever took Doxylamine for 7 days", 10, 16))).toEqual(["Aspirin: 500 mg"]);
+  });
+
   it("gives a supplement's rows, the name beside or above its amount, and says when it holds more than is known", () => {
     const table = [
       at("Supplement Facts", 10, 10),
@@ -148,6 +154,18 @@ describe("what a medicine keeps of a panel", () => {
       per: "2 capsules",
       lines: [{ name: "Zinc", strength: "11 mg" }],
     });
+  });
+
+  it("keeps an ingredient's whole name though a few looks lost its salt, and the short one where both are read", () => {
+    const [many, few] = [
+      { kind: "drug" as const, looks: 9, amounts: { "10 mg": 9 } },
+      { kind: "drug" as const, looks: 3, amounts: { "70 mg": 3 } },
+    ];
+    expect(joinedParts({ Examplol: few, "Examplol HBr": many })).toMatchObject({
+      name: "Examplol HBr",
+      strength: "10 mg",
+    });
+    expect(joinedParts({ Examplol: many, "Examplol HBr": many })?.name).toBe("Examplol");
   });
 
   it("reads the serving as printed, on its row or beside it", () => {

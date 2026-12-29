@@ -91,6 +91,17 @@ export default {
       addReading: "Agregar otra medición",
       menu: "Tipo de signo vital",
     },
+    otherTotals: {
+      title: "También guardado",
+      showAll: "Ver los {{count}}",
+      remove: "Quitar los otros totales",
+      removed: "Se quitaron los otros totales",
+      tooLarge: {
+        one: "{{name}}: es una cantidad demasiado grande para guardarla.",
+        some: "Algunas de estas cantidades son demasiado grandes para guardarlas.",
+      },
+      makeSmaller: { food: "Quítalas o elige una porción menor.", drink: "Quítalas." },
+    },
     quickAdd: { to: "Agregar a {{day}}" },
     pass: {
       checkDoses: "Revisa las dosis marcadas arriba.",

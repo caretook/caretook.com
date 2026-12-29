@@ -1,6 +1,8 @@
 import type {
   Measure,
+  Nutrients,
   NutritionDetails,
+  NutritionTotals,
   Portion,
   TimelineEntryKind,
   TimelineEntryUpdateInput,
@@ -12,6 +14,7 @@ import type {
 import {
   DEFAULT_UNITS,
   fromDisplay,
+  knownNutrients,
   measureFromDisplay,
   measureToDisplay,
   unitChoicesZSchema,
@@ -100,20 +103,46 @@ const amountFromForm = (form: FormData, name: string, measure: Measure, units: U
 };
 
 /**
+ * The totals beside the calories, from the form's hidden inputs: a key only for
+ * what there is. An amount past its limit goes through as it is, so the save
+ * refuses it rather than dropping it unsaid.
+ */
+const otherTotalsFromForm = (form: FormData): Omit<NutritionTotals, "energy"> => {
+  const json = formString(form, "nutrients");
+  const nutrients = json ? knownNutrients(JSON.parse(json) as Nutrients) : undefined;
+  const serving = formString(form, "serving");
+  const servings = formString(form, "servings");
+  return {
+    ...(nutrients && { nutrients }),
+    ...(serving && { serving }),
+    ...(servings && { servings: Number(servings) }),
+  };
+};
+
+/**
  * A food or a drink, from the nutrition form: a food's portion (none chosen is
- * null, which the server refuses) and optional energy in kcal, a drink's volume
- * in mL; typed in the `units` the form showed.
+ * null, which the server refuses), a drink's volume in mL, optional energy in
+ * kcal, and the other totals it holds; typed in the `units` the form showed.
+ * A drink with no energy has no key for it, as one saved before it could.
  */
 const nutritionFromForm = (form: FormData, units: UnitChoices): NutritionDetails => {
+  const energy = amountFromForm(form, "energy", "energy", units);
+  const others = otherTotalsFromForm(form);
   if (formString(form, "item") === "drink")
-    // A blank amount is null; the server explains it.
-    return { item: "drink", volume: amountFromForm(form, "volume", "volume", units) as number };
+    return {
+      item: "drink",
+      // A blank amount is null; the server explains it.
+      volume: amountFromForm(form, "volume", "volume", units) as number,
+      ...(energy !== null && { energy }),
+      ...others,
+    };
   const portion = formString(form, "portion");
   return {
     item: "food",
     // None chosen is null; the server explains it.
     portion: (portion || null) as Portion,
-    energy: amountFromForm(form, "energy", "energy", units),
+    energy,
+    ...others,
   };
 };
 
