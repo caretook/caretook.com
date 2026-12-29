@@ -13,6 +13,10 @@
 // it ("Desvenlafaxine (Khedezla, Pristiq)", "Hydrochlorothiazide-lisinopril
 // (Zestoretic)"): RXNREL says which, "tradename_of". A scan tells by it that two
 // rows are one medicine.
+//
+// A line ends in a * where its name is no single substance: a brand alone, or a
+// combination. An ingredient box suggests from the rest; each part of a combination
+// has a line of its own.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -107,7 +111,7 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = []) {
   for (const [key, name] of byFold) if (!branded.has(key)) lines.set(key, name);
   for (const [generic, names] of brandsOf)
     lines.set(generic.toLowerCase(), `${generic} (${names.sort().join(", ")})`);
-  return [...lines.keys()].sort().map((key) => lines.get(key));
+  return [...lines.keys()].sort().map((key) => (kept.has(key) ? lines.get(key) : `${lines.get(key)}*`));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -133,6 +137,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     english,
     read(rel).filter((row) => row[REL_NAME] === "tradename_of"),
   );
-  writeFileSync(OUT, `# RxNorm Prescribable Content, ${released}\n${names.join("\n")}\n`);
+  writeFileSync(
+    OUT,
+    `# RxNorm Prescribable Content, ${released}\n# A * at the end: no single substance (a brand alone, or a combination).\n${names.join("\n")}\n`,
+  );
   console.log(`${names.length} names`);
 }

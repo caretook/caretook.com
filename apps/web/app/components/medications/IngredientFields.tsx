@@ -4,12 +4,15 @@ import type { DraftLine, IngredientDraft } from "~/lib/medications/ingredientDra
 import { medications } from "@caretook/data/i18n";
 import { INGREDIENT_LIMITS } from "@caretook/data/schema";
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ADD_ROW_LOOK, AddRow, Button, dismissToast, Field, IconButton, toast } from "~/components/ui";
 import { FIELD_LABEL } from "~/components/ui/styles";
 import { useText } from "~/lib/i18n/useText";
 import { addLine, putBack, removeLine, spreadStrength } from "~/lib/medications/ingredientDraft";
+import { useDrugNames } from "~/lib/medications/drugNames";
 import { FIELD } from "~/lib/medications/medicationFormData";
+import { ingredientNameSuggestions } from "~/lib/medications/medicationNames";
+import { SuggestingNameBox } from "./SuggestingNameBox";
 
 /** Where focus goes once the lines have changed: a line's box or button, or the add button. */
 type FocusTarget = { key: string; control: "name" | "remove" } | "last" | "add";
@@ -19,7 +22,8 @@ type FocusTarget = { key: string; control: "name" | "remove" } | "last" | "add";
  * one has the Strength box (`box`, the form's own field) with Add ingredient
  * under it. Once a line is added the lines take the box's place, so a strength
  * is never typed twice: a name and a strength each, Remove (with Undo, and
- * no question asked), and what the amounts are for. The form holds the draft:
+ * no question asked), and what the amounts are for. A name box suggests single
+ * substances, supplements too, never a brand or a combination. The form holds the draft:
  * the name field warns of an allergy by its names, and a picked name fills it.
  */
 export function IngredientFields({
@@ -42,6 +46,8 @@ export function IngredientFields({
   const boxRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<FocusTarget | null>(null);
   const { lines } = draft;
+  const { ingredients: known } = useDrugNames();
+  const suggest = useCallback((typed: string) => ingredientNameSuggestions(typed, known), [known]);
 
   useEffect(() => {
     const target = focusNext.current;
@@ -56,7 +62,9 @@ export function IngredientFields({
           : { key: null, control: "add" as const };
     boxRef.current
       ?.querySelector<HTMLElement>(
-        key ? `[data-ingredient-line="${key}"] [data-focus="${control}"]` : "[data-add-ingredient]",
+        key
+          ? `[data-ingredient-line="${key}"] ${control === "name" ? `input[name="${FIELD.ingredientName}"]` : "[data-focus='remove']"}`
+          : "[data-add-ingredient]",
       )
       ?.focus();
   }, [lines]);
@@ -130,16 +138,17 @@ export function IngredientFields({
               className="grid grid-cols-[minmax(0,1fr)_7rem_2rem] items-center gap-x-2"
               data-ingredient-line={line.key}
             >
-              <input
-                className="input w-full"
-                name={FIELD.ingredientName}
-                aria-label={t("ingredients.nameLabel", { number })}
-                value={line.name}
-                onChange={(event) => type(line.key, "name", event.target.value)}
-                maxLength={INGREDIENT_LIMITS.name}
+              <SuggestingNameBox
+                label={t("ingredients.nameLabel", { number })}
                 placeholder={index ? undefined : t("ingredients.nameHint")}
-                autoComplete="off"
-                data-focus="name"
+                value={line.name}
+                onChange={(name) => type(line.key, "name", name)}
+                suggest={suggest}
+                control={{
+                  id: `ingredient-${line.key}`,
+                  name: FIELD.ingredientName,
+                  maxLength: INGREDIENT_LIMITS.name,
+                }}
               />
               <input
                 className="input w-full"
