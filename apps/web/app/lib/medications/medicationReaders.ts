@@ -3,6 +3,7 @@ import type {
   ListedField,
   PaperField,
   PaperRead,
+  PanelType,
   ScanLanguage,
   ScannedMedication,
   ScannedPaperRow,
@@ -88,10 +89,15 @@ export function medicationReaders({
   // near (`nearDrug`), else what was read is shown with the nearest names to pick.
   // A live scan reads the same rows again five times a second, and each look goes through the whole list of
   // names: an answer is kept by the text it was given for (these readers hold one list of names).
+  const nearBy = {
+    any: remembered((text: string) => nearDrug(text, names)),
+    otc: remembered((text: string) => nearDrug(text, names, "otc")),
+    supplement: remembered((text: string) => nearDrug(text, names, "supplement")),
+  };
   const lists = {
     matchName: remembered((text: string) => matchDrug(text, names)),
     nearestNames: remembered((text: string) => nearestDrugs(text, names)),
-    nearName: remembered((text: string) => nearDrug(text, names)),
+    nearName: (text: string, type?: PanelType) => nearBy[type ?? "any"](text),
   };
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();

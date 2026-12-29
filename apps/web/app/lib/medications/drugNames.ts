@@ -1,28 +1,48 @@
 import type { DrugNames, SupplementList } from "@caretook/data/domain";
+import type { MedicationType } from "@caretook/data/schema";
 
-import { drugNames, ingredientName, SUPPLEMENT_NAMES, supplementList } from "@caretook/data/domain";
+import {
+  drugNames,
+  foldSearchText,
+  genericOfDrug,
+  ingredientName,
+  SUPPLEMENT_NAMES,
+  supplementList,
+} from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
 import supplementsUrl from "./data/supplementNames.txt?url";
-import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
+import { genericName, MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 
 // The long lists of medicine and supplement names (scripts/data/buildDrugNames.mjs,
 // buildSupplementNames.mjs): files of their own, asked for once the app is idle
 // (`DrugNameLoader`). Until one is here, and if it can't be had, its short list
 // stands in.
 
-/** Names to suggest as an ingredient, single substances, never a brand or a combination: the common supplements, the rest of them, the medicines that are none. */
+/** Names to suggest as an ingredient, single substances, never a brand or a combination: the common supplements, the rest of them, the medicines that are none; and those of no known type, after all else where a type is chosen. */
 export type IngredientNames = readonly [
   common: readonly string[],
   supplements: readonly string[],
   medicines: readonly string[],
+  untyped: readonly string[],
 ];
 
+/** Names to suggest as a medication's: `untyped` come after all else, where a type is chosen. */
+export type SuggestedNames = {
+  names: readonly string[];
+  untyped: readonly string[];
+  /** A name saved with no type, with its brands of this one; as it is where no list has it, null where one has it otherwise. */
+  shown: (name: string) => string | null;
+};
+
 export type MedicationNameLists = {
-  /** To suggest from: the short list, then the long one's names it doesn't have. */
-  suggested: readonly string[];
-  ingredients: IngredientNames;
+  /**
+   * To suggest from: the short list, the common supplements, then the long lists' names those don't have. With a
+   * type chosen only its own, a name of several under each; with none, or Other, all of them.
+   */
+  suggestedFor: (type: MedicationType | null) => SuggestedNames;
+  ingredientsFor: (type: MedicationType | null) => IngredientNames;
   /** To match a printed name with. */
   names: DrugNames;
   /** To match a printed supplement with. */
@@ -31,12 +51,32 @@ export type MedicationNameLists = {
 
 /** More than one substance, though no hyphen or mark says so. */
 const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
-const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
+
+type SoldAs = Extract<MedicationType, "prescription" | "otc">;
+/** By a name (`nameKey`): how its products are sold, and which of those are common. */
+export type ListedTypes = ReadonlyMap<
+  string,
+  { all: ReadonlySet<MedicationType>; common: ReadonlySet<MedicationType> }
+>;
+/** A name as the types are kept by: one whatever the order of a combination's parts, and "Slow Fe" is "Slow-Fe". */
+const nameKey = (name: string) => (foldSearchText(name).match(/[\p{L}\p{N}]+/gu) ?? []).sort().join(" ");
+/** The short list's own names. */
+const SHORT = new Set(MEDICATION_NAMES.map((entry) => nameKey(genericName(entry))));
+
+/** What `find` keeps of an answer worked out once for each type. */
+function byType<Answer>(find: (type: SoldAs | "supplement" | null) => Answer) {
+  const kept = new Map<string | null, Answer>();
+  return (chosen: MedicationType | null): Answer => {
+    const type = chosen === "other" ? null : chosen;
+    if (!kept.has(type)) kept.set(type, find(type));
+    return kept.get(type)!;
+  };
+}
 
 /** The medicines that are no supplement: the short list's substances, then the long list's. */
 function medicineNames(supplements: SupplementList, substances: readonly string[]): string[] {
-  const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
-  const medicines = [...short, ...substances.map(generic)].filter(
+  const short = MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-"));
+  const medicines = [...short, ...substances.map(genericName)].filter(
     (name) => !MIXED.has(name) && !supplements.find(name),
   );
   return [...new Set(medicines.map((name) => ingredientName(name)))];
@@ -47,12 +87,13 @@ function medicineNames(supplements: SupplementList, substances: readonly string[
  * brands too ("Desvenlafaxine (Khedezla, Pristiq)"): to match with, each brand is its generic's, so a scan tells
  * that two rows are one medicine. To suggest, each of its names is a line of its own, as before.
  * `substances`: the long list's entries that are one substance (`listedSubstances`). `longSupplements`: the long
- * list of supplements.
+ * list of supplements. `types`: how the long list's names are sold (`listedTypes`).
  */
 export function nameLists(
   long: readonly string[],
   substances: readonly string[] = [],
   longSupplements: readonly string[] = [],
+  types: ListedTypes = new Map(),
 ): MedicationNameLists {
   const supplements = supplementList(longSupplements);
   const short = drugNames(MEDICATION_NAMES);
@@ -64,23 +105,120 @@ export function nameLists(
   const turned = (one: { folded: string; name: string }) =>
     longNames.generic.get(one.folded) === one.name && names.generic.get(one.folded) !== one.name;
   const others = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
+  const lined = new Set([...MEDICATION_NAMES, ...others].map((entry) => nameKey(genericName(entry))));
+  const unlined = (some: readonly string[]) => some.filter((name) => !lined.has(nameKey(name)));
+  const longer = supplements.names.slice(SUPPLEMENT_NAMES.length);
+  const suggested = [...MEDICATION_NAMES, ...unlined(SUPPLEMENT_NAMES), ...others, ...unlined(longer)];
+  const medicines = medicineNames(supplements, substances);
+
+  /** Every type of an entry, its brands' too. None: nobody knows. */
+  const findTypes = (entry: string): ReadonlySet<MedicationType> => {
+    const found = new Set<MedicationType>();
+    if (MIXED.has(genericName(entry))) found.add("supplement");
+    for (const name of entry.split(/\s*[(),]\s*/).filter(Boolean)) {
+      for (const type of types.get(nameKey(name))?.all ?? []) found.add(type);
+      if (supplements.find(name)) found.add("supplement");
+    }
+    if (found.size || !SHORT.has(nameKey(genericName(entry)))) return found;
+    // Of the short list's own, which are known medicines: "Metoprolol succinate" is of metoprolol.
+    for (const part of genericName(entry).split("-")) {
+      const { all } = types.get(nameKey(part)) ?? types.get(nameKey(part.split(" ")[0]!)) ?? {};
+      if (all?.size === 1 && all.has("prescription")) found.add("prescription");
+    }
+    return found;
+  };
+  // Asked for each entry at a tap on a type: once is enough.
+  const typesKept = new Map<string, ReadonlySet<MedicationType>>();
+  const typesOf = (entry: string) => {
+    const kept = typesKept.get(entry) ?? findTypes(entry);
+    typesKept.set(entry, kept);
+    return kept;
+  };
+  const ofType = (some: readonly string[], type: MedicationType) =>
+    some.filter((entry) => typesOf(entry).has(type));
+  /** An entry with the brands of that type alone: "Fluticasone (Flonase, Flovent)" is no Flovent over the counter. */
+  const brandsOf = (entry: string, type: MedicationType) => {
+    return entry.replace(/\s*\(([^()]*)\)/, (whole, said: string) => {
+      const brands = said.split(/,\s*/);
+      const own = brands.filter((brand) => !typesOf(brand).size || typesOf(brand).has(type));
+      if (own.length === brands.length) return whole;
+      return own.length ? ` (${own.join(", ")})` : "";
+    });
+  };
+  const suggestedKeys = new Set(suggested.map(nameKey));
+  /** A name saved with no type. One of no known type that is suggested anyway stands there, after all else. */
+  const savedAs = (name: string, type: MedicationType) => {
+    // A short name is its medicine ("HCTZ"), which the form never suggests by it.
+    const known = typesOf(name).size ? typesOf(name) : typesOf(genericOfDrug(name, names) ?? name);
+    if (known.size) return known.has(type) ? brandsOf(name, type) : null;
+    return suggestedKeys.has(nameKey(name)) ? null : name;
+  };
+  const untyped = (some: readonly string[], type: MedicationType) =>
+    type === "supplement" ? [] : some.filter((entry) => !typesOf(entry).size);
   return {
-    suggested: [...MEDICATION_NAMES, ...others],
-    ingredients: [
-      SUPPLEMENT_NAMES,
-      supplements.names.slice(SUPPLEMENT_NAMES.length),
-      medicineNames(supplements, substances),
-    ],
-    names,
+    suggestedFor: byType((type) =>
+      type
+        ? {
+            names: ofType(suggested, type).map((entry) => brandsOf(entry, type)),
+            untyped: untyped(suggested, type),
+            shown: (name) => savedAs(name, type),
+          }
+        : { names: suggested, untyped: [], shown: (name) => name },
+    ),
+    ingredientsFor: byType((type) =>
+      type
+        ? [
+            ofType(SUPPLEMENT_NAMES, type),
+            ofType(longer, type),
+            ofType(medicines, type),
+            untyped(medicines, type),
+          ]
+        : [SUPPLEMENT_NAMES, longer, medicines, []],
+    ),
+    names: {
+      ...names,
+      mayBe: (name, type) => {
+        const common = types.get(nameKey(name))?.common;
+        const supplement = supplements.find(name) !== null;
+        return (!common && !supplement) || !!common?.has(type) || (supplement && type === "supplement");
+      },
+    },
     supplements,
   };
 }
 
 const linesOf = (file: string) => file.split("\n").filter((line) => line && !line.startsWith("#"));
+/** How a name is sold stands after it: "Loratadine:rO". */
+const MARK = /:([ro]+)(?=[ ,)*]|$)/gi;
 /** The file's names: a line each, under lines that say where they're from. */
-export const listedNames = (file: string) => linesOf(file).map((line) => line.replace(/\*$/, ""));
+export const listedNames = (file: string) =>
+  linesOf(file).map((line) => line.replace(/\*$/, "").replace(MARK, ""));
 /** Those of one substance: the file marks a brand alone and a combination with a * at the end. */
-export const listedSubstances = (file: string) => linesOf(file).filter((line) => !line.endsWith("*"));
+export const listedSubstances = (file: string) =>
+  linesOf(file)
+    .filter((line) => !line.endsWith("*"))
+    .map((line) => line.replace(MARK, ""));
+/** How the file says each name is sold: a brand with no mark as its generic is, a small letter a rare way. */
+export function listedTypes(file: string): ListedTypes {
+  const types = new Map<string, { all: Set<MedicationType>; common: Set<MedicationType> }>();
+  for (const line of linesOf(file)) {
+    let generics = "";
+    for (const said of line.replace(/\*$/, "").split(/\s*[(),]\s*/)) {
+      const [name = "", own = ""] = said.split(":");
+      generics ||= own;
+      const mark = own || generics;
+      const key = nameKey(name);
+      if (!mark || !key || types.has(key)) continue;
+      const read = (r: RegExp, o: RegExp) =>
+        new Set<MedicationType>([
+          ...(r.test(mark) ? (["prescription"] as const) : []),
+          ...(o.test(mark) ? (["otc"] as const) : []),
+        ]);
+      types.set(key, { all: read(/r/i, /o/i), common: read(/R/, /O/) });
+    }
+  }
+  return types;
+}
 
 let lists: MedicationNameLists | undefined;
 /** The long lists' files, each from when it is here. */
@@ -107,7 +245,12 @@ async function askFor(which: keyof typeof files, at: string) {
     if (!answer.ok) throw new Error(`The names answered ${answer.status}`);
     files[which] = await answer.text();
     const { medicines = "", supplements = "" } = files;
-    lists = nameLists(listedNames(medicines), listedSubstances(medicines), listedNames(supplements));
+    lists = nameLists(
+      listedNames(medicines),
+      listedSubstances(medicines),
+      listedNames(supplements),
+      listedTypes(medicines),
+    );
   } catch (error) {
     // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
     console.warn(`The long list of ${which} didn't load; its short one stands in`, errorKind(error));

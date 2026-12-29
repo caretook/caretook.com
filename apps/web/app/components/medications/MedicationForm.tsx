@@ -490,6 +490,7 @@ export function MedicationForm({
       <NameField
         defaultValue={fill.name?.value ?? medication?.name ?? draft?.name ?? ""}
         names={names}
+        type={type}
         read={fill.nameRead}
         ingredientNames={ingredientNames}
         onPick={(label) => setIngredients((now) => filledFrom(now, label))}
@@ -545,6 +546,7 @@ export function MedicationForm({
         onChange={setIngredients}
         hadLines={hadLines}
         medicationName={nameNow}
+        type={type}
         box={
           <TextField
             label={t("form.strength")}

@@ -392,8 +392,10 @@ export function turnStep<Key extends string>(
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
   const { lists } = spec;
-  if (state.panel && lists && state.views.length) {
-    state.front = state.views.reduce((front, view) => seenFront(front, view, lists), state.front);
+  const { panel } = state;
+  if (panel && lists && state.views.length) {
+    const own = { ...lists, near: (word: string) => lists.near(word, panel) };
+    state.front = state.views.reduce((front, view) => seenFront(front, view, own), state.front);
     state.views = [];
   }
   const sums = { ...whole(spec, state) };

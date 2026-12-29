@@ -58,8 +58,8 @@ export type BigLines = {
 export type FrontLists = {
   /** How a list writes the line, where all of it is a name one has. */
   listed: (text: string) => string | null;
-  /** The one listed name a word is a letter or two off. */
-  near: (word: string) => string | null;
+  /** The one listed name a word is a letter or two off, by which panel the product has. */
+  near: (word: string, panel?: "drug" | "supplement") => string | null;
 };
 
 /** One line of the box as its views read it. */

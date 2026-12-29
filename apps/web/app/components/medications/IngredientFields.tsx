@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { MedicationType } from "@caretook/data/schema";
 import type { DraftLine, IngredientDraft } from "~/lib/medications/ingredientDraft";
 
 import { medications } from "@caretook/data/i18n";
@@ -23,7 +24,7 @@ type FocusTarget = { key: string; control: "name" | "remove" } | "last" | "add";
  * under it. Once a line is added the lines take the box's place, so a strength
  * is never typed twice: a name and a strength each, Remove (with Undo, and
  * no question asked), and what the amounts are for. A name box suggests single
- * substances, supplements too, never a brand or a combination. The form holds the draft:
+ * substances, supplements too, of the chosen `type` alone, never a brand or a combination. The form holds the draft:
  * the name field warns of an allergy by its names, and a picked name fills it.
  */
 export function IngredientFields({
@@ -32,6 +33,7 @@ export function IngredientFields({
   box,
   hadLines,
   medicationName,
+  type: chosen,
 }: {
   draft: IngredientDraft;
   onChange: (change: (draft: IngredientDraft) => IngredientDraft) => void;
@@ -41,12 +43,15 @@ export function IngredientFields({
   hadLines: boolean;
   /** The name as it stands in the form now. */
   medicationName: () => string;
+  /** The type chosen in the form, null for none. */
+  type: MedicationType | null;
 }) {
   const t = useText(medications);
   const boxRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<FocusTarget | null>(null);
   const { lines } = draft;
-  const { ingredients: known } = useDrugNames();
+  const { ingredientsFor } = useDrugNames();
+  const known = ingredientsFor(chosen);
   const suggest = useCallback((typed: string) => ingredientNameSuggestions(typed, known), [known]);
 
   useEffect(() => {

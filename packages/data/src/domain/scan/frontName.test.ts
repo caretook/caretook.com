@@ -324,3 +324,11 @@ describe("a nutrient misread", () => {
     expect(box.read().reading.values.name).toBeUndefined();
   });
 });
+
+it("takes a medicine before a supplement as near on a Drug Facts box, and the supplement on any other", () => {
+  const near = (text: string) => (text.toLowerCase() === "vysine" ? "Visine" : null);
+  expect(nearListed("VYSINE", near, "otc")).toBe("Visine");
+  expect(nearListed("VYSINE", near, "supplement")).toBe("Lysine");
+  expect(nearListed("VYSINE", near)).toBe("Lysine");
+  expect(nearListed("VYSINE", () => null, "otc")).toBe("Lysine");
+});

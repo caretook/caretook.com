@@ -1,3 +1,5 @@
+import type { MedicationType } from "../../db/schema/medications/medication";
+
 import { foldSearchText } from "../search/search";
 import { isDeviceWord } from "./deviceWords";
 import { lettersApart } from "./gatherLines";
@@ -41,7 +43,11 @@ export type DrugNames = {
   all: readonly { folded: string; name: string }[];
   /** Each name folded, with the first name of its entry: a brand's generic, a generic's own. */
   generic: ReadonlyMap<string, string>;
+  /** Whether a listed name is commonly sold as this type, or nobody knows how it is sold. */
+  mayBe?: (name: string, type: MedicationType) => boolean;
 };
+/** What a facts panel says a product is: sold over the counter, or a supplement. A pharmacy's bottle has none. */
+export type PanelType = Extract<MedicationType, "otc" | "supplement">;
 
 /** The names ready to match. An entry may hold brands ("Acetaminophen (Tylenol, Panadol)"): each is a name. */
 export function drugNames(entries: readonly string[]): DrugNames {
@@ -264,8 +270,10 @@ export function matchDrug(text: string, names: DrugNames): string | null {
  * was read is shown. A short word is too near too many. A name cut short is the one listed name that starts so,
  * so the name shows before its row is read whole. A word a health device prints is never one: a cuff's
  * SYSTOLIC is a letter from Bystolic (B-4038).
+ * `type`: what the product is, where its facts panel says so. Of several near names the one that may be of that type
+ * is it (B-4653): a preference, so one near name alone is taken whatever its type.
  */
-export function nearDrug(text: string, names: DrugNames): string | null {
+export function nearDrug(text: string, names: DrugNames, type?: PanelType): string | null {
   const said = words(text);
   const own = said.filter((word) => !SALTS.has(word) && !RELEASES.has(word) && !names.byFirst.has(word));
   const [word] = own;
@@ -273,11 +281,13 @@ export function nearDrug(text: string, names: DrugNames): string | null {
   const slips = word.length >= 8 ? 2 : 1;
   // A digit is a letter misread ("METF0RMIN"); more of them is a number.
   if ((word.match(/\d/g) ?? []).length > slips) return null;
+  // With no type to settle it, a second near name ends the search.
+  const most = type && names.mayBe ? Infinity : 1;
   const near = new Set<string>();
   for (const { folded } of names.all) {
     if (folded.includes(" ") || lettersApart(word, folded, slips) > slips) continue;
     near.add(folded);
-    if (near.size > 1) return null;
+    if (near.size > most) return null;
   }
   // A name the edge of view cut ("LISINOP"): the one listed name that starts so, a letter off when long.
   if (!near.size && word.length >= 6 && !/\d/.test(word)) {
@@ -286,10 +296,11 @@ export function nearDrug(text: string, names: DrugNames): string | null {
       if (folded.includes(" ") || folded.length <= word.length) continue;
       if (lettersApart(word, folded.slice(0, word.length), off) > off) continue;
       near.add(folded);
-      if (near.size > 1) return null;
+      if (near.size > most) return null;
     }
   }
-  const [name] = near;
+  const fitting = near.size > 1 ? [...near].filter((one) => names.mayBe!(one, type!)) : [...near];
+  const name = fitting.length === 1 ? fitting[0] : undefined;
   return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
 }
 
