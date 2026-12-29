@@ -165,19 +165,29 @@ describe("a nutrition entry", () => {
   it.each<[string, NutritionDetails]>([
     ["a food", { item: "food", portion: "threeQuarters", energy: 610 }],
     ["a drink", { item: "drink", volume: 240 }],
+    ["a drink with calories", { item: "drink", volume: 240, energy: 150.5 }],
+    [
+      "a drink with a label's totals",
+      { item: "drink", volume: 240, nutrients: { sodium: 0, protein: 8 }, serving: "1 cup", servings: 1.5 },
+    ],
   ])("round-trips %s through an edit shown in the user's units", (_, stored) => {
     // What the form shows for the stored details, posted back as it was.
     const fields: Record<string, string> = { item: stored.item, title: "Snack" };
+    fields.energy = amountInputValue("energy", stored.energy, IMPERIAL);
+    if (stored.energy != null) fields[storedAmountName("energy")] = String(stored.energy);
+    fields.nutrients = stored.nutrients ? JSON.stringify(stored.nutrients) : "";
+    fields.serving = stored.serving ?? "";
+    fields.servings = String(stored.servings ?? "");
     if (stored.item === "food") {
       fields.portion = stored.portion;
-      fields.energy = amountInputValue("energy", stored.energy, IMPERIAL);
-      fields[storedAmountName("energy")] = String(stored.energy);
     } else {
       fields.volume = amountInputValue("volume", stored.volume, IMPERIAL);
       fields[storedAmountName("volume")] = String(stored.volume);
     }
     const update = entryUpdateFromForm(form({ kind: "nutrition", occurredAt: WHEN, ...fields }), IMPERIAL);
     expect(update.details).toEqual(stored);
+    // One key more, even an empty one, would be a change.
+    expect(Object.keys(update.details!).sort()).toEqual(Object.keys(stored).sort());
     expect(update.title).toBe("Snack");
   });
 

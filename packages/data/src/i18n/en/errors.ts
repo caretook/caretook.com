@@ -413,6 +413,7 @@ export const errors = defineNamespace("errors", {
     stopReason: "Choose why it was stopped",
     choosePrescriber: "Choose a clinician or practice in this care group",
     choosePharmacy: "Choose a pharmacy in this care group",
+    moreThanZero: "Enter more than 0",
     atLeastMinute: "Must be at least a minute",
     atMostDay: "At most a day",
     providerTwice: "A contact is listed twice",

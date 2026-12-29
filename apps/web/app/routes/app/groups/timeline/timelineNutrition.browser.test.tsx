@@ -1,6 +1,7 @@
-import type { NutritionDetails, UnitChoices } from "@caretook/data/schema";
+import type { Nutrient, NutritionDetails, UnitChoices } from "@caretook/data/schema";
 import type { Fixtures } from "../../../../../test/fixtures";
 
+import { NUTRIENTS } from "@caretook/data/schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
@@ -100,6 +101,127 @@ describe("calories follow how much was eaten", () => {
     await pick("Ate half");
     await save();
     expect(await storedDetails(device, SOUP.id)).toEqual({ item: "food", portion: "half", energy: 160 });
+  });
+});
+
+describe("the other totals an entry holds", () => {
+  const totals = () =>
+    [...document.querySelectorAll("[role=dialog] [data-total]")].map((line) =>
+      [...line.children].map((part) => part.textContent.replaceAll("\u00a0", " ")).join(": "),
+    );
+  const holding = (food: NutritionDetails) => fx.nutrition({ title: "Shake", occurredAt: hoursAgo(2), food });
+  const FOOD = {
+    item: "food",
+    portion: "quarter",
+    energy: 80,
+    nutrients: { protein: 6.25, sodium: 120 },
+    serving: "1 cup",
+    servings: 0.5,
+  } satisfies NutritionDetails;
+  const DRINK = {
+    item: "drink",
+    volume: 240,
+    energy: 150,
+    nutrients: { protein: 8 },
+    serving: "1 bottle (237 mL)",
+    servings: 1,
+  } satisfies NutritionDetails;
+  const removeTotals = () => userEvent.click(page.getByRole("button", { name: "Remove the other totals" }));
+
+  test("a new title leaves a food's as they were", async () => {
+    const SHAKE = holding(FOOD);
+    const device = await openEdit(SHAKE, [SHAKE]);
+    await fill("title", "Protein shake");
+    await save();
+    expect(await storedDetails(device, SHAKE.id)).toEqual(FOOD);
+  });
+
+  test("a new title and volume leave a drink's as they were", async () => {
+    const MILK = holding(DRINK);
+    const device = await openEdit(MILK, [MILK]);
+    await fill("title", "Milk");
+    await fill("volume", "200");
+    await save();
+    expect(await storedDetails(device, MILK.id)).toEqual({ ...DRINK, volume: 200 });
+  });
+
+  test("they follow the portion, and are saved as shown", async () => {
+    const SHAKE = holding(FOOD);
+    const device = await openEdit(SHAKE, [SHAKE]);
+    expect(totals()).toEqual(["Servings: 0.5 × 1 cup", "Sodium: 120 mg", "Protein: 6.3 g"]);
+    await pick("Ate half");
+    await expect.poll(totals).toEqual(["Servings: 1 × 1 cup", "Sodium: 240 mg", "Protein: 13 g"]);
+    await save();
+    expect(await storedDetails(device, SHAKE.id)).toEqual({
+      ...FOOD,
+      portion: "half",
+      energy: 160,
+      nutrients: { protein: 12.5, sodium: 240 },
+      servings: 1,
+    });
+  });
+
+  test("removed, they go with their serving and leave the calories", async () => {
+    const SHAKE = holding(FOOD);
+    const device = await openEdit(SHAKE, [SHAKE]);
+    await removeTotals();
+    await save();
+    expect(await storedDetails(device, SHAKE.id)).toEqual({ item: "food", portion: "quarter", energy: 80 });
+  });
+
+  test("Undo puts them back, at the portion picked since", async () => {
+    const SHAKE = holding(FOOD);
+    const device = await openEdit(SHAKE, [SHAKE]);
+    await removeTotals();
+    await expect.poll(totals).toEqual([]);
+    await pick("Ate half");
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(totals).toContain("Sodium: 240 mg");
+    await pick("Ate a quarter");
+    await save();
+    expect(await storedDetails(device, SHAKE.id)).toEqual(FOOD);
+  });
+
+  test("a drink takes calories, kept when it turns out to be a food", async () => {
+    const WATER = drink("Milk", 2, 240);
+    const device = await openEdit(WATER, [WATER]);
+    expect(totals()).toEqual([]);
+    expect(document.querySelector("[data-other-totals]")).toBeNull();
+    await fill("energy", "150");
+    await pick("Food");
+    await pick("Ate all");
+    expect(value("energy")).toBe("150");
+    await pick("Drink");
+    await save();
+    expect(await storedDetails(device, WATER.id)).toEqual({ item: "drink", volume: 240, energy: 150 });
+  });
+
+  test("a serving alone shows its line", async () => {
+    const ALONE = holding({ item: "drink", volume: 240, serving: "2 scoops" });
+    await openEdit(ALONE, [ALONE]);
+    expect(totals()).toEqual(["Serving: 2 scoops"]);
+  });
+
+  test("a whole panel waits behind Show all, but for the serving and the first few", async () => {
+    const every = Object.keys(NUTRIENTS) as Nutrient[];
+    const nutrients = Object.fromEntries(every.map((name) => [name, 1]));
+    const WHOLE = holding({ item: "food", portion: "all", nutrients, serving: "2 scoops" });
+    await openEdit(WHOLE, [WHOLE]);
+    expect(totals()).toHaveLength(5);
+    await userEvent.click(page.getByRole("button", { name: `Show all ${every.length}` }));
+    await expect.poll(totals).toHaveLength(every.length + 1);
+  });
+
+  test("a portion that takes one past its limit is refused out loud, not dropped", async () => {
+    const BIG = holding({ item: "food", portion: "quarter", nutrients: { protein: 900 } });
+    const device = await openEdit(BIG, [BIG]);
+    await pick("Ate all");
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>('[role=dialog] form button[type="submit"]')),
+    );
+    const refusal = await found(() => document.querySelector("[data-other-totals] [role=alert]"));
+    expect(refusal.textContent).toContain("Protein");
+    expect(await storedDetails(device, BIG.id)).toMatchObject({ portion: "quarter" });
   });
 });
 

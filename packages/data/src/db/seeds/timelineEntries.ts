@@ -1,4 +1,4 @@
-import type { Portion, TimelineEntryDetails, TimelineEntryKind } from "../schema";
+import type { NutritionTotals, Portion, TimelineEntryDetails, TimelineEntryKind } from "../schema";
 
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
@@ -661,24 +661,25 @@ const food = (
   portion: Portion,
   energy?: number,
   author: SeedEntry["author"] = "caretaker@example.com",
+  totals: Omit<NutritionTotals, "energy"> = {},
 ): SeedEntry => ({
   at: when,
   author,
   kind: "nutrition",
   title,
-  details: { item: "food", portion, ...(energy !== undefined && { energy }) },
+  details: { item: "food", portion, ...(energy !== undefined && { energy }), ...totals },
 });
-const drink = (when: SeedEntry["at"], title: string, volume: number): SeedEntry => ({
+const drink = (when: SeedEntry["at"], title: string, volume: number, energy?: number): SeedEntry => ({
   at: when,
   author: "caretaker@example.com",
   kind: "nutrition",
   title,
-  details: { item: "drink", volume },
+  details: { item: "drink", volume, ...(energy !== undefined && { energy }) },
 });
 const RECENT_ENTRIES: SeedEntry[] = [
   // Today, all before 9:00.
   food(at(0, "08:00"), "Scrambled eggs and toast", "all", 320, "member@example.com"),
-  drink(at(0, "08:05"), "Orange juice", 180),
+  drink(at(0, "08:05"), "Orange juice", 180, 85),
   {
     at: at(0, "08:40"),
     author: "member@example.com",
@@ -706,7 +707,11 @@ const RECENT_ENTRIES: SeedEntry[] = [
     details: { readings: [{ type: "sleep", value: 5.5 }] },
     body: "In fits. Up around 3 and slow to settle again.",
   },
-  food(at(1, "08:10"), "Oatmeal with banana", "half", 160),
+  food(at(1, "08:10"), "Oatmeal with banana", "half", 160, "caretaker@example.com", {
+    nutrients: { sodium: 90, totalCarbohydrate: 32, dietaryFiber: 4, protein: 5 },
+    serving: "1 packet (43 g)",
+    servings: 1,
+  }),
   drink(at(1, "08:12"), "Coffee", 240),
   food(at(1, "12:45"), "Turkey sandwich, tomato soup, applesauce", "threeQuarters", 420),
   drink(at(1, "12:50"), "Water", 250),

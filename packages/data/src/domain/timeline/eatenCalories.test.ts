@@ -1,8 +1,8 @@
 import type { Portion } from "../../db/schema/timeline/nutrition";
-import type { CaloriesEvent, EatenCalories } from "./eatenCalories";
+import type { CaloriesEvent, EatenCalories, OtherTotals } from "./eatenCalories";
 
 import { describe, expect, it } from "vitest";
-import { nextCalories, startCalories } from "./eatenCalories";
+import { nextCalories, nutrientsAt, nutrientsPortion, startCalories, startNutrients } from "./eatenCalories";
 
 const at = (portion: Portion): CaloriesEvent => ({ type: "portion", portion });
 const typed = (kcal: number | null): CaloriesEvent => ({ type: "typed", kcal });
@@ -168,5 +168,69 @@ describe("a suggested figure", () => {
         steps.map(([event]) => event),
       ),
     ).toEqual(steps.map(([, kcal]) => kcal));
+  });
+});
+
+describe("the other totals follow the portion", () => {
+  /** The totals after each portion picked. */
+  const after = (portion: Portion | null, totals: OtherTotals, picks: Portion[]) => {
+    let state = startNutrients(portion, totals);
+    return picks.map((pick) => nutrientsAt((state = nutrientsPortion(state, pick))));
+  };
+
+  it.each<[string, Portion | null, OtherTotals, [Portion, OtherTotals][]]>([
+    [
+      "stored at a portion, they scale from it and come back unrounded; nothing had is no servings",
+      "quarter",
+      { nutrients: { sodium: 120.125, iron: 0 }, serving: "1 cup", servings: 0.5 },
+      [
+        ["half", { nutrients: { sodium: 240.25, iron: 0 }, serving: "1 cup", servings: 1 }],
+        ["none", { nutrients: { sodium: 0, iron: 0 }, serving: "1 cup" }],
+        ["quarter", { nutrients: { sodium: 120.125, iron: 0 }, serving: "1 cup", servings: 0.5 }],
+      ],
+    ],
+    [
+      "nutrients round to two decimals, servings to four",
+      "threeQuarters",
+      { nutrients: { protein: 10 }, servings: 1 },
+      [["quarter", { nutrients: { protein: 3.33 }, servings: 0.3333 }]],
+    ],
+    [
+      "stored at None, they are the first real portion's, but for the zeros",
+      "none",
+      { nutrients: { sodium: 0, protein: 6 }, servings: 1 },
+      [
+        ["half", { nutrients: { protein: 6 }, servings: 1 }],
+        ["all", { nutrients: { protein: 12 }, servings: 2 }],
+      ],
+    ],
+    ["only zeros stored at None leave nothing", "none", { nutrients: { sodium: 0 } }, [["all", {}]]],
+    [
+      "a drink's, turned into a food, are the first real portion's, zeros too",
+      null,
+      { nutrients: { totalFat: 0, protein: 8 }, serving: "1 bottle", servings: 1 },
+      [
+        ["none", { nutrients: { totalFat: 0, protein: 0 }, serving: "1 bottle" }],
+        ["half", { nutrients: { totalFat: 0, protein: 8 }, serving: "1 bottle", servings: 1 }],
+        ["all", { nutrients: { totalFat: 0, protein: 16 }, serving: "1 bottle", servings: 2 }],
+      ],
+    ],
+  ])("%s", (_, portion, totals, steps) => {
+    const picks = steps.map(([pick]) => pick);
+    expect(after(portion, totals, picks)).toEqual(steps.map(([, shown]) => shown));
+  });
+
+  it.each([null, "none", "half"] as const)("left alone at %s, they are what was stored", (portion) => {
+    const totals = { nutrients: { sodium: 0, protein: 1.234 }, serving: "1 cup", servings: 1.23456 };
+    expect(nutrientsAt(startNutrients(portion, totals))).toEqual(totals);
+    expect(nutrientsAt(startNutrients(portion, {}))).toEqual({});
+  });
+
+  it("divided by the servings had, they are the label's own numbers, at any portion", () => {
+    const label = { sodium: 135, protein: 7.5, saturatedFat: 1.5 };
+    const nutrients = Object.fromEntries(Object.entries(label).map(([name, amount]) => [name, amount * 1.5]));
+    for (const totals of after("half", { nutrients, servings: 1.5 }, ["half", "all", "quarter"]))
+      for (const [name, amount] of Object.entries(label))
+        expect(totals.nutrients![name as keyof typeof label]! / totals.servings!).toBeCloseTo(amount, 1);
   });
 });

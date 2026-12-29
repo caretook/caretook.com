@@ -13,7 +13,8 @@ import { useWords } from "~/lib/i18n/useWords";
 import { titleTyped, useNutritionTitles } from "~/lib/timeline/nutritionTitles.sync";
 import { storedAmountName } from "./entryFormData";
 import { amountIssue, issueForIn } from "./formIssues";
-import { useDrinkAmount, useFoodCalories } from "./nutritionAmounts";
+import { useCalories, useDrinkAmount, useOtherTotals } from "./nutritionAmounts";
+import { StoredNutrients } from "./StoredNutrients";
 
 /** What each portion's box draws; its full words (`nutritionText`) name it. */
 const PORTION_SHORT: Partial<Record<Portion, string>> = { quarter: "¼", half: "½", threeQuarters: "¾" };
@@ -24,9 +25,10 @@ const ITEMS: readonly Item[] = ["food", "drink"];
 /**
  * A nutrition entry's own fields, the required ones first: Food or Drink, a
  * food's portion eaten or a drink's amount, and `when`; then what it was (the
- * entry's title) and a food's estimated energy, both optional. Amounts are
+ * entry's title) and its estimated energy, both optional. Amounts are
  * typed in the user's `units`; entryFormData converts them back to kcal and mL.
- * A food's energy is what was eaten, so it follows the portion.
+ * A food's energy is what was eaten, so it follows the portion, and so do the
+ * other totals an entry holds, which show under it (`StoredNutrients`).
  *
  * What suggests the group's past foods, or drinks (a native `datalist`). A
  * change that makes it one of them fills in the number from last time, and a
@@ -55,9 +57,9 @@ export function NutritionFields({
   const said = useText(nutritionText);
   const words = useWords();
   const [item, setItem] = useState<Item>(stored?.item ?? "food");
-  const food = stored?.item === "food" ? stored : undefined;
   const drink = stored?.item === "drink" ? stored : undefined;
-  const calories = useFoodCalories(food, units);
+  const calories = useCalories(stored, units);
+  const others = useOtherTotals(stored);
   const volume = useDrinkAmount(drink?.volume, units);
   const { id: groupId } = useGroup();
   const titles = useNutritionTitles(groupId);
@@ -99,7 +101,10 @@ export function NutritionFields({
             short: value === "none" || value === "all" ? t(`portionBox.${value}`) : PORTION_SHORT[value],
           }))}
           value={calories.portion}
-          onChange={calories.pickPortion}
+          onChange={(portion) => {
+            calories.pickPortion(portion);
+            others.pickPortion(portion);
+          }}
           error={issueForIn(words, issues, "details.portion")}
         />
       ) : (
@@ -136,16 +141,21 @@ export function NutritionFields({
           <option key={title} value={title} />
         ))}
       </datalist>
-      {item === "food" && (
-        <AmountField
-          name="energy"
-          label={t("fields.energy")}
-          amount={calories.amount}
-          onType={calories.type}
-          units={units}
-          error={amountIssue(issues, "energy", units, words)}
-        />
-      )}
+      <AmountField
+        name="energy"
+        label={t("fields.energy")}
+        amount={calories.amount}
+        onType={calories.type}
+        units={units}
+        error={amountIssue(issues, "energy", units, words)}
+      />
+      <StoredNutrients
+        item={item}
+        totals={others.totals}
+        issues={issues}
+        onRemove={others.remove}
+        onPutBack={others.putBack}
+      />
     </div>
   );
 }

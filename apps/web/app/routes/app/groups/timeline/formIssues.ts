@@ -1,14 +1,15 @@
 import type { FieldIssue } from "../../../../lib/core/api";
-import type { Measure, UnitChoices, VitalFieldSpec } from "@caretook/data/schema";
+import type { Measure, Nutrient, NutritionDetails, UnitChoices, VitalFieldSpec } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
 
-import { timelineForms } from "@caretook/data/i18n";
+import { nutritionText, timelineForms } from "@caretook/data/i18n";
 import {
   BP_ORDER_MESSAGE,
   fieldRange,
   fieldUnitLabel,
   measureToDisplay,
   measureUnitLabel,
+  NUTRIENTS,
   NUTRITION_LIMITS,
 } from "@caretook/data/schema";
 import { formatNumber } from "../../../../lib/core/format";
@@ -73,7 +74,7 @@ export const vitalFieldIssue = (
 };
 
 /**
- * The message for a nutrition amount (a drink's volume, a food's energy):
+ * The message for a nutrition amount (a drink's volume, a food's or drink's energy):
  * an issue on its field, in words that name the range in the user's unit.
  */
 export const amountIssue = (
@@ -91,6 +92,31 @@ export const amountIssue = (
     max: shown(max),
     unit: measureUnitLabel(measure, units),
   });
-  // A food's energy may be left blank; a drink's amount may not.
+  // The energy may be left blank; a drink's amount may not.
   return t(measure === "energy" ? "issues.enter.optionalNumber" : "issues.enter.number", { range });
+};
+
+/**
+ * What to say when totals beside the calories are refused, which only a scaled
+ * one is, past its limit: which, and what to do about it.
+ */
+export const storedTotalsIssue = (
+  issues: FieldIssue[],
+  item: NutritionDetails["item"],
+  words: Words = activeWords(),
+) => {
+  const refused = new Set(
+    issues.flatMap(({ path }) => /^details\.(?:nutrients\.)?(\w+)$/.exec(path)?.[1] ?? []),
+  );
+  const names = [
+    ...(Object.keys(NUTRIENTS) as Nutrient[])
+      .filter((nutrient) => refused.has(nutrient))
+      .map((nutrient) => words.of(nutritionText)(`nutrient.${nutrient}`)),
+    ...(refused.has("servings") ? [words.of(nutritionText)("servings")] : []),
+  ];
+  const [name] = names;
+  if (!name) return undefined;
+  const t = words.of(timelineForms);
+  const wrong = names.length > 1 ? t("otherTotals.tooLarge.some") : t("otherTotals.tooLarge.one", { name });
+  return `${wrong} ${t(`otherTotals.makeSmaller.${item}`)}`;
 };
