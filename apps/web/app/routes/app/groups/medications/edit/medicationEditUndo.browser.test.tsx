@@ -122,7 +122,7 @@ describe("a medication's edit Undo of its ingredients", () => {
         )[0]?.ingredients ?? "null",
       ) as unknown;
     await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLElement>('button[aria-label="Remove iron"]')),
+      await found(() => FORM()?.querySelector<HTMLElement>('button[aria-label="Remove Iron"]')),
     );
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();

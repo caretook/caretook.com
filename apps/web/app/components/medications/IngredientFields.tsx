@@ -3,6 +3,7 @@ import type { MedicationType } from "@caretook/data/schema";
 import type { DraftLine, IngredientDraft } from "~/lib/medications/ingredientDraft";
 
 import { medications } from "@caretook/data/i18n";
+import { shownIngredientName } from "@caretook/data/domain";
 import { INGREDIENT_LIMITS } from "@caretook/data/schema";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
@@ -95,7 +96,7 @@ export function IngredientFields({
     focusNext.current = next ? { key: next.key, control: "remove" } : "add";
     const name = medicationName();
     onChange((now) => removeLine(now, line.key, name));
-    const said = line.name.trim() || line.strength.trim();
+    const said = shownIngredientName(line.name.trim()) || line.strength.trim();
     undos.current.push(
       toast({
         message: said ? t("ingredients.removed", { name: said }) : t("ingredients.removedBlank"),
@@ -173,7 +174,7 @@ export function IngredientFields({
               <IconButton
                 label={
                   line.name.trim()
-                    ? t("ingredients.remove", { name: line.name.trim() })
+                    ? t("ingredients.remove", { name: shownIngredientName(line.name.trim()) })
                     : t("ingredients.removeBlank", { number })
                 }
                 icon={X}

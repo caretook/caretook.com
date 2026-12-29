@@ -9,6 +9,7 @@ import { dbMayFail, txOrDb } from "../db";
 import {
   medicationSchema,
   medicationTitle,
+  namedLines,
   providerSchema,
   recipientDocumentSchema,
   recipientDocumentTextSchema,
@@ -21,6 +22,7 @@ import { entryKind } from "../i18n/en/labels/timeline";
 import { careGroupModel, recipientDocumentTextModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
+import { shownIngredientName } from "../domain/medications/ingredientCase";
 import { parseSearch, toTsQuery } from "../domain/search/search";
 
 // Server search over one care group's entries, providers and medications,
@@ -163,6 +165,22 @@ const lineTexts = (
 const medicationTitleOf = ({ medicationName, ingredients }: HitRow) =>
   medicationName ? medicationTitle({ name: medicationName, ingredients: ingredients ?? null }) : null;
 
+/**
+ * A snippet in one line, an ingredient's name in it as it is shown: each ingredient stands on a line of its own
+ * in the text searched (`lineTexts`), whose end the passage may cut.
+ */
+const snippetOf = ({ snippet, ingredients }: HitRow) => {
+  const stored = namedLines(ingredients ?? null).map(({ name, strength }) =>
+    [name, strength].filter(Boolean).join(" "),
+  );
+  return (snippet ?? "")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .map((line) => (stored.some((text) => text.startsWith(line)) ? shownIngredientName(line) : line))
+    .filter(Boolean)
+    .join(" ");
+};
+
 const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
   id: row.id,
   type,
@@ -171,7 +189,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
     row.title?.trim() ||
     medicationTitleOf(row) ||
     (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
-  snippet: row.snippet?.replace(/\s+/g, " ").trim() ?? "",
+  snippet: snippetOf(row),
   occurredAt: row.occurredAt,
   status: row.status,
   rank: Number(row.rank),
@@ -235,7 +253,7 @@ const searchEntries = async (
         WITH q AS (SELECT to_tsquery('english', ${query}) AS query),
         med AS (
           SELECT m.id::text AS id, m.name, m.ingredients,
-            nullif(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}), '') AS text,
+            nullif(concat_ws(E'\n', m.name, ${lineTexts(sql`m.ingredients`)}), '') AS text,
             setweight(to_tsvector('english', immutable_unaccent(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}))), 'A') AS v
           FROM medication m WHERE m.group_id = ${groupId}
         ),

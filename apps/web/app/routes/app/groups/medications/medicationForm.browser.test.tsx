@@ -606,14 +606,14 @@ describe("ingredients", () => {
     await userEvent.keyboard("codeine");
     await expect.poll(() => FORM()?.textContent).toContain("Matches an allergy on file: Codeine (severe)");
 
-    await userEvent.click(await removeButton("acetaminophen"));
+    await userEvent.click(await removeButton("Acetaminophen"));
     await expect.poll(lines).toEqual([["codeine", ""]]);
     await userEvent.click(await undo());
     await expect.poll(lines).toEqual([
       ["acetaminophen", "325 mg"],
       ["codeine", ""],
     ]);
-    await userEvent.click(await removeButton("codeine"));
+    await userEvent.click(await removeButton("Codeine"));
     await expect.poll(() => FORM()?.textContent).not.toContain("Matches an allergy");
     await userEvent.fill(await found(() => field("ingredientsPer")), "15 mL");
     await userEvent.click(submit());
@@ -672,7 +672,11 @@ describe("ingredients", () => {
     });
     const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
     await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
-    await userEvent.click(await removeButton("zinc"));
+    await userEvent.click(await removeButton("Zinc"));
+    // Shown as everywhere, though the box had it as stored.
+    await expect
+      .poll(() => document.querySelector("[data-ingredient-removed]")?.textContent)
+      .toContain("Removed: Zinc");
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(() => !SHEET()).toBe(true);

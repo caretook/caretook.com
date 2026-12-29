@@ -201,7 +201,7 @@ describe("ingredientNameSuggestions", () => {
       expect(kindsOf(typed), typed).toEqual(kindsOf(typed).sort());
     expect(new Set(kindsOf("gluc"))).toEqual(new Set([0, 1, 2]));
     // Among the first seven, which show without a scroll.
-    expect(suggested("met").indexOf("Metformin")).toBeLessThan(7);
+    expect(suggested("met").slice(0, 7)).toContain("Metformin");
     // The common ones before the long list's many.
     expect(suggested("oil").slice(0, 3)).toEqual(["Evening primrose oil", "Fish oil", "Krill oil"]);
   });

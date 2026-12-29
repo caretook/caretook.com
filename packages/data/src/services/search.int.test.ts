@@ -112,7 +112,7 @@ const setup = async () => {
 
 describe("searchService: what matches", () => {
   it("finds a medication by an ingredient or its strength, titled by what is in it", async () => {
-    const { caretaker, group, search } = await setup();
+    const { caretaker, group, search, addEntry } = await setup();
     const add = async (content: { name: string; strength?: string; ingredients?: MedicationIngredients }) =>
       ok(
         await medicationService.create(caretaker.ctx, {
@@ -129,8 +129,13 @@ describe("searchService: what matches", () => {
     const found = async (q: string) => (await search(caretaker.ctx, q)).medications.map((m) => m.id);
     expect(await found("guaifenesin")).toEqual([cold]);
     expect((await found("325")).sort()).toEqual([cold, plain].sort());
-    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]?.title).toBe(
-      "Daytime Cold (Acetaminophen 325 mg, Guaifenesin)",
+    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]).toMatchObject({
+      title: "Daytime Cold (Acetaminophen 325 mg, Guaifenesin)",
+      snippet: "Acetaminophen 325 mg Guaifenesin",
+    });
+    await addEntry({ kind: "dose", details: { medicationId: cold, status: "given" } });
+    expect((await search(caretaker.ctx, "guaifenesin")).entries[0]?.snippet).toBe(
+      "Daytime Cold Acetaminophen 325 mg Guaifenesin",
     );
     expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
   });
