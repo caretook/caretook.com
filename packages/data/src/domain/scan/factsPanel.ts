@@ -8,7 +8,12 @@ import type { ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
 
 import { STRENGTH_UNITS, UNIT_TEXT } from "../medications/medicationWords";
-import { ingredientName, smallName, SUPPLEMENT_NAMES } from "../medications/supplementNames";
+import {
+  COMMON_SUPPLEMENTS,
+  ingredientName,
+  smallName,
+  SUPPLEMENT_NAMES,
+} from "../medications/supplementNames";
 import { lettersApart } from "./gatherLines";
 
 // The table of a Drug Facts or Supplement Facts panel: each ingredient with its amount. A view gives the rows it
@@ -37,6 +42,13 @@ const SUPPLEMENTS = new Map([
 ]);
 
 const supplementNamed = (words: string) => SUPPLEMENTS.get(words.toLowerCase().replaceAll("-", " "));
+
+/** The supplement a panel's words are, in all the lists. */
+const supplementIn = (words: string, { supplements = COMMON_SUPPLEMENTS }: Names) =>
+  supplementNamed(words) ?? supplements.find(words);
+
+/** SAMe by its long name, which a look rarely reads whole: the end of it alone is another ingredient. */
+const SAME = /\baden\S{0,6}[\s-]{0,2}\S{0,3}m[aeo]thion/i;
 
 /** The supplement that a listed medicine's name is a misreading of, a letter off, as Lodine is of Iodine; else null. */
 export function supplementMeant(name: string): string | null {
@@ -104,13 +116,15 @@ const perVolume = (said: RegExpExecArray | null | undefined) =>
 type Placed = ScanLine & { box: NonNullable<ScanLine["box"]> };
 const middle = ({ box }: Placed) => box.y + box.height / 2;
 
-type Names = Pick<LabelLists, "matchName" | "nearName">;
+type Names = Pick<LabelLists, "matchName" | "nearName" | "supplements">;
 
 /**
  * The longest run of words in it that is a listed name: "Buffered aspirin as below" is aspirin. A drug's may
  * be a letter off; a supplement's never, for a plain word of it may be near a medicine.
  */
-const ingredientIn = (text: string, { matchName, nearName }: Names, supplement: boolean) => {
+const ingredientIn = (text: string, names: Names, supplement: boolean) => {
+  const { matchName, nearName } = names;
+  if (supplement && SAME.test(text)) return "SAMe";
   const said =
     text
       .replace(/[(（][^)）]*[)）]?/g, " ")
@@ -120,7 +134,9 @@ const ingredientIn = (text: string, { matchName, nearName }: Names, supplement: 
   for (let many = Math.min(said.length, 5); many > 0; many--)
     for (let from = 0; from + many <= said.length; from++) {
       const words = said.slice(from, from + many).join(" ");
-      const name = (supplement && supplementNamed(words)) || matchName(words);
+      const own = supplement && supplementIn(words, names);
+      if (own) return own;
+      const name = matchName(words);
       if (name) return (supplement && supplementMeant(name)) || name;
     }
   if (!supplement && nearName)
@@ -376,7 +392,8 @@ export function panelIngredients(
   return {
     ...(per && { per }),
     lines: parts.slice(0, LINES_MAX).map(({ name, amount }) => ({
-      name: ingredientName(name),
+      // As the lists write it, a medicine too: "Copper" and "Manganese" stand in one table.
+      name: drug ? ingredientName(name) : name,
       ...(amount && { strength: amount }),
     })),
   };

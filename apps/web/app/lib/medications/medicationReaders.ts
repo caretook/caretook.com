@@ -8,6 +8,7 @@ import type {
   ScannedPaperRow,
   ScanListTarget,
   ScanText,
+  SupplementList,
 } from "@caretook/data/domain";
 import type { SameMedicine } from "../paperwork/paperRows";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
@@ -45,11 +46,12 @@ const remembered = <Answer>(look: (text: string) => Answer) => {
 /**
  * The two readers of medicines, for a scan's screen: one medicine's label, and a whole medication list. Each
  * weighs with the other in view: a text that lists two medicines is no label. `names`: the long list of
- * medicine names, as far as it has loaded. `passes`: the group's med times, for a proposed schedule. `languages`:
+ * medicine names, as far as it has loaded, and `supplements` that of supplements. `passes`: the group's med times, for a proposed schedule. `languages`:
  * the setting's, whose words alone the label is read by; the list is read by every language's.
  */
 export function medicationReaders({
   names,
+  supplements,
   passes,
   labelWords,
   ask,
@@ -58,6 +60,7 @@ export function medicationReaders({
 }: {
   languages?: readonly ScanLanguage[];
   names: Parameters<typeof matchDrug>[1];
+  supplements?: SupplementList;
   passes: Parameters<typeof medicationListTarget>[0]["passes"];
   labelWords: FieldWords;
   /** The one question a list (the `listAsk` flag). */
@@ -94,6 +97,7 @@ export function medicationReaders({
   const now = () => new Date();
   const labelTarget = medicationTarget({
     ...lists,
+    supplements,
     passes,
     now,
     languages,

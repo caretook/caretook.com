@@ -35,7 +35,18 @@ export function supplementFinder(names: readonly string[]): FindSupplement {
     null;
 }
 
+/** The supplements there are to look among: the common ones, then a long list's others. */
+export type SupplementList = { names: readonly string[]; find: FindSupplement };
+
 const findCommon = supplementFinder(SUPPLEMENT_NAMES);
+
+/** `long`: the long list, less those the common ones spell their own way ("Beta-Carotene"). */
+export function supplementList(long: readonly string[] = []): SupplementList {
+  const names = [...SUPPLEMENT_NAMES, ...long.filter((name) => !findCommon(name))];
+  return { names, find: supplementFinder(names) };
+}
+
+export const COMMON_SUPPLEMENTS = supplementList();
 
 /** A listed name inside a line: "acetaminophen", but "S-adenosylmethionine" and "DHA" as they are. */
 export const smallName = (name: string) =>

@@ -29,7 +29,7 @@ export function useMedicationReaders(
 ): MedicationReaders {
   const t = useText(medications);
   const words = useWords();
-  const { names } = useDrugNames();
+  const { names, supplements } = useDrugNames();
   // The label is read by the setting's words: English alone under English, both under Spanish.
   const language = useLanguage();
   useEffect(() => {
@@ -61,6 +61,7 @@ export function useMedicationReaders(
     };
     return medicationReaders({
       names,
+      supplements,
       passes,
       ask,
       contacts,
@@ -75,5 +76,5 @@ export function useMedicationReaders(
         },
       },
     });
-  }, [language, names, passes, t, words, ask, contacts]);
+  }, [language, names, supplements, passes, t, words, ask, contacts]);
 }

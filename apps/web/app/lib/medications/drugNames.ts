@@ -1,6 +1,6 @@
-import type { DrugNames, FindSupplement } from "@caretook/data/domain";
+import type { DrugNames, SupplementList } from "@caretook/data/domain";
 
-import { drugNames, ingredientName, SUPPLEMENT_NAMES, supplementFinder } from "@caretook/data/domain";
+import { drugNames, ingredientName, SUPPLEMENT_NAMES, supplementList } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
@@ -26,7 +26,7 @@ export type MedicationNameLists = {
   /** To match a printed name with. */
   names: DrugNames;
   /** To match a printed supplement with. */
-  supplement: FindSupplement;
+  supplements: SupplementList;
 };
 
 /** More than one substance, though no hyphen or mark says so. */
@@ -34,10 +34,10 @@ const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B comp
 const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
 
 /** The medicines that are no supplement: the short list's substances, then the long list's. */
-function medicineNames(supplement: FindSupplement, substances: readonly string[]): string[] {
+function medicineNames(supplements: SupplementList, substances: readonly string[]): string[] {
   const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
   const medicines = [...short, ...substances.map(generic)].filter(
-    (name) => !MIXED.has(name) && !supplement(name),
+    (name) => !MIXED.has(name) && !supplements.find(name),
   );
   return [...new Set(medicines.map((name) => ingredientName(name)))];
 }
@@ -47,16 +47,14 @@ function medicineNames(supplement: FindSupplement, substances: readonly string[]
  * brands too ("Desvenlafaxine (Khedezla, Pristiq)"): to match with, each brand is its generic's, so a scan tells
  * that two rows are one medicine. To suggest, each of its names is a line of its own, as before.
  * `substances`: the long list's entries that are one substance (`listedSubstances`). `longSupplements`: the long
- * list of supplements, less those the short one spells its own way ("Beta-Carotene").
+ * list of supplements.
  */
 export function nameLists(
   long: readonly string[],
   substances: readonly string[] = [],
   longSupplements: readonly string[] = [],
 ): MedicationNameLists {
-  const isCommon = supplementFinder(SUPPLEMENT_NAMES);
-  const more = longSupplements.filter((name) => !isCommon(name));
-  const supplement = supplementFinder([...SUPPLEMENT_NAMES, ...more]);
+  const supplements = supplementList(longSupplements);
   const short = drugNames(MEDICATION_NAMES);
   const known = new Set(short.all.map((one) => one.folded));
   // The short names are matched with and never suggested.
@@ -68,9 +66,13 @@ export function nameLists(
   const others = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
   return {
     suggested: [...MEDICATION_NAMES, ...others],
-    ingredients: [SUPPLEMENT_NAMES, more, medicineNames(supplement, substances)],
+    ingredients: [
+      SUPPLEMENT_NAMES,
+      supplements.names.slice(SUPPLEMENT_NAMES.length),
+      medicineNames(supplements, substances),
+    ],
     names,
-    supplement,
+    supplements,
   };
 }
 
