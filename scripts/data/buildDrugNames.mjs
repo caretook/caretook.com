@@ -46,6 +46,8 @@ const NOT_NAMES = new Set(
 const NOT_TAKEN =
   /allergenic|pollen|\bsmut\b|\bdander\b|\bfeather|\bvenom\b|\bmold\b|extract|\bcopolymer|\bacrylate|\bPEG-|\bpreparation\b|\bcation\b|homeopath/i;
 
+/** A mix of more things than this is nobody's generic name. */
+const MOST_PARTS = 3;
 /** product.txt's columns. */
 const [SOLD_AS, BRAND, GENERIC, CATEGORY, SUBSTANCES] = [2, 3, 5, 10, 13];
 const SOLD = {
@@ -69,7 +71,7 @@ const wordsIn = (name) => name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 /**
  * How a name is sold, from product.txt's rows: "r" by prescription, "o" over the counter, both where products of both
  * kinds have it, a capital where it is common; "" where none has it. A product counts once for a name: it is called
- * so, with a salt after it or not, or that is what is in it, whatever the order.
+ * so, with a salt after it or not, or that is what is in it, whatever the order. Of several names: all their products.
  */
 export function saleMarks(products) {
   /** By name, and by what is in it: the products, each by its place. */
@@ -98,14 +100,16 @@ export function saleMarks(products) {
     for (const name of [row[BRAND], row[GENERIC], ...(substances.length === 1 ? substances : [])]) {
       for (const form of forms(name ?? "", SALTS)) put(named, form, at);
     }
-    // No name here is of more than three.
-    if (substances.length <= 3) for (const way of waysOf(substances)) put(holding, together(way), at);
+    if (substances.length <= MOST_PARTS)
+      for (const way of waysOf(substances)) put(holding, together(way), at);
   }
-  return (name) => {
-    const found = new Set([
-      ...(named.get(wordsIn(name).join(" ")) ?? []),
-      ...(holding.get(together(name.split("-").map((part) => wordsIn(part).join(" ")))) ?? []),
-    ]);
+  return (...names) => {
+    const found = new Set(
+      names.flatMap((name) => [
+        ...(named.get(wordsIn(name).join(" ")) ?? []),
+        ...(holding.get(together(name.split("-").map((part) => wordsIn(part).join(" ")))) ?? []),
+      ]),
+    );
     const counts = { r: 0, o: 0 };
     for (const at of found) counts[SOLD[products[at][SOLD_AS]]]++;
     const least = COMMON_SHARE * found.size;
@@ -181,19 +185,16 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = [], sa
     if (byFold.get(key) !== written(brand) || !parts.length || !parts.every((part) => kept.has(part)))
       continue;
     const generic = parts.map((part, i) => (i ? part : byFold.get(part))).join("-");
-    // A mix of many things is nobody's generic name: its brand stays a name alone.
-    if (parts.length > 3 || generic.length > 40) continue;
+    // Too long a mix, or a name: its brand stays a name alone.
+    if (parts.length > MOST_PARTS || generic.length > 40) continue;
     brandsOf.set(generic, [...(brandsOf.get(generic) ?? []), written(brand)]);
     branded.add(key);
   }
   const lines = new Map();
   for (const [key, name] of byFold) if (!branded.has(key)) lines.set(key, marked(name));
   for (const [generic, names] of brandsOf) {
-    const marks = names.map(saleOf).join("");
-    // A generic the directory doesn't have is sold as its brands are.
-    const own =
-      saleOf(generic) ||
-      ["r", "o"].map((sold) => [sold.toUpperCase(), sold].find((one) => marks.includes(one)) ?? "").join("");
+    // What a brand of it is sold as, it is: the directory may write the generic another way.
+    const own = saleOf(generic, ...names);
     const brands = names.sort().map((name) => marked(name, saleOf(name) === own ? "" : saleOf(name)));
     lines.set(generic.toLowerCase(), `${marked(generic, own)} (${brands.join(", ")})`);
   }

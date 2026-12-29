@@ -21,8 +21,8 @@ const SHORT = new Set(MEDICATION_NAMES.map(genericName));
 type GroupName = { name: string; types?: string | null };
 /**
  * One as it is suggested under the chosen type, or none: as it is where it was saved under that type; one saved under
- * none or Other as the lists know it (`shown`). One no list has is shown under each: the family wrote it, and nothing
- * says it is of another type.
+ * none or Other as the lists know it (`shown`). One no list has is shown under each, first: the family wrote it, and
+ * nothing says it is of another type (B-4653, the coordinator's ruling).
  */
 const underType = (
   { name, types }: GroupName,

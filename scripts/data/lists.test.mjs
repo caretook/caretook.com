@@ -111,7 +111,7 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     expect(saleOf(name)).toBe(mark);
   });
 
-  it("stands after a name, a brand's only where it isn't its generic's, a generic's from its brands", () => {
+  it("stands after a name, a brand's only where it isn't its generic's, a generic's with its brands'", () => {
     const named = (id, type, name) => Object.assign(rx(type, name), { 0: id });
     const brandOf = (part, brand) =>
       Object.assign(Array(16).fill(""), { 0: part, 4: brand, 7: "tradename_of" });
@@ -125,12 +125,16 @@ describe("how a medicine is sold, by the FDA's directory", () => {
       named("13", "BN", "Samplebrand"),
       named("14", "BN", "Lonebrand"),
     ];
-    const marks = { Examplol: "R", Exampra: "R", Examotc: "O", Samplebrand: "rO", Lonebrand: "O" };
     const relations = [brandOf("1", "11"), brandOf("1", "12"), brandOf("2", "13")];
-    expect(drugNamesFrom(rows, new Set(), relations, (name) => marks[name] ?? "")).toEqual([
-      "Examplol:R (Examotc:O, Exampra)",
+    // The directory writes what is in the last three in words the list doesn't have.
+    const sold = saleMarks([
+      product(RX, "Exampra", "Examplol"),
+      ...["Examotc", "Samplebrand", "Lonebrand"].map((brand) => product(OTC, brand, "madeupyl")),
+    ]);
+    expect(drugNamesFrom(rows, new Set(), relations, sold)).toEqual([
+      "Examplol:RO (Examotc:O, Exampra:R)",
       "Lonebrand:O*",
-      "Samplide:rO (Samplebrand)",
+      "Samplide:O (Samplebrand)",
     ]);
   });
 });

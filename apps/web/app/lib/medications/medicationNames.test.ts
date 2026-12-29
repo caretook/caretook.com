@@ -281,10 +281,10 @@ describe("the lists by type", () => {
   });
 
   it("offers a name of several types under each, a rare one too", () => {
-    expect(named("ibuprofen", "otc")).toContain("Ibuprofen (Advil, Motrin)");
-    expect(named("ibuprofen", "prescription")).toContain("Ibuprofen");
-    expect(named("loratadine", "otc")).toContain("Loratadine (Claritin)");
-    expect(named("loratadine", "prescription")).toContain("Loratadine");
+    expect(named("ibuprofen", "otc")[0]).toBe("Ibuprofen (Advil, Motrin)");
+    expect(named("ibuprofen", "prescription")[0]).toBe("Ibuprofen");
+    expect(named("loratadine", "otc")[0]).toBe("Loratadine (Claritin)");
+    expect(named("loratadine", "prescription")[0]).toBe("Loratadine");
     for (const type of ["prescription", "otc"] as const) {
       expect(ingredient("ibuprofen", type), type).toContain("ibuprofen");
     }
@@ -310,7 +310,7 @@ describe("the lists by type", () => {
   });
 
   it("leaves a name the directory lacks unknown, though its first word is a medicine", () => {
-    expect(lists.suggestedFor("otc").shown("Manganese gluconate")).toBe("Manganese gluconate");
+    expect(lists.suggestedFor("otc").untyped).toContain("Manganese gluconate");
     expect(named("manganese gluc", "otc")).toContain("Manganese gluconate");
   });
 
@@ -342,6 +342,16 @@ describe("the lists by type", () => {
       { name: "Zznone", types: "" },
       { name: "Zzother", types: "other" },
     ];
+    // Words of the family's own in brackets are no brands.
+    const own = [{ name: "Zzexample (morning) extended release", types: "" }];
+    expect(named("zzex", "otc", own)).toEqual(own.map(({ name }) => name));
+    // On our list, of no known type: last, and no supplement.
+    const listed = [{ name: "Manganese gluconate", types: "" }];
+    expect(named("manganese", "supplement", listed)).not.toContain("Manganese gluconate");
+    expect(named("manganese", "prescription", listed).slice(-2)).toEqual([
+      "Manganese gluconate",
+      "Manganese sulfate",
+    ]);
     // Saved with no type: the lists know this one is no supplement.
     const untyped = [{ name: "Oxybutynin", types: "" }];
     expect(named("oxybutynin", "supplement", untyped)).toEqual([]);

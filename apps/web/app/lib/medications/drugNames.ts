@@ -4,6 +4,7 @@ import type { MedicationType } from "@caretook/data/schema";
 import {
   drugNames,
   foldSearchText,
+  genericOfDrug,
   ingredientName,
   SUPPLEMENT_NAMES,
   supplementList,
@@ -31,7 +32,7 @@ export type IngredientNames = readonly [
 export type SuggestedNames = {
   names: readonly string[];
   untyped: readonly string[];
-  /** A name saved with no type, with its brands of this one; null where the lists know it as another type's. */
+  /** A name saved with no type, with its brands of this one; as it is where no list has it, null where one has it otherwise. */
   shown: (name: string) => string | null;
 };
 
@@ -119,7 +120,7 @@ export function nameLists(
       if (supplements.find(name)) found.add("supplement");
     }
     if (found.size || !SHORT.has(nameKey(genericName(entry)))) return found;
-    // Of the short list's own, which are known medicines. "Metoprolol succinate", "Bisoprolol-hydrochlorothiazide": what holds a prescription medicine is one.
+    // Of the short list's own, which are known medicines: "Metoprolol succinate" is of metoprolol.
     for (const part of genericName(entry).split("-")) {
       const { all } = types.get(nameKey(part)) ?? types.get(nameKey(part.split(" ")[0]!)) ?? {};
       if (all?.size === 1 && all.has("prescription")) found.add("prescription");
@@ -137,10 +138,17 @@ export function nameLists(
     some.filter((entry) => typesOf(entry).has(type));
   /** An entry with the brands of that type alone: "Fluticasone (Flonase, Flovent)" is no Flovent over the counter. */
   const brandsOf = (entry: string, type: MedicationType) => {
-    const [name = "", brands] = entry.split(/\s*[()]/);
-    if (!brands) return entry;
-    const own = brands.split(/,\s*/).filter((brand) => !typesOf(brand).size || typesOf(brand).has(type));
-    return own.length ? `${name} (${own.join(", ")})` : name;
+    return entry.replace(/\s*\(([^()]*)\)/, (whole, said: string) => {
+      const brands = said.split(/,\s*/);
+      const own = brands.filter((brand) => !typesOf(brand).size || typesOf(brand).has(type));
+      if (own.length === brands.length) return whole;
+      return own.length ? ` (${own.join(", ")})` : "";
+    });
+  };
+  /** A name saved with no type. One the lists have, of no known type, is theirs to suggest, after all else. */
+  const savedAs = (name: string, type: MedicationType) => {
+    if (typesOf(name).has(type)) return brandsOf(name, type);
+    return typesOf(name).size || genericOfDrug(genericName(name), names) !== null ? null : name;
   };
   const untyped = (some: readonly string[], type: MedicationType) =>
     type === "supplement" ? [] : some.filter((entry) => !typesOf(entry).size);
@@ -150,7 +158,7 @@ export function nameLists(
         ? {
             names: ofType(suggested, type).map((entry) => brandsOf(entry, type)),
             untyped: untyped(suggested, type),
-            shown: (name) => (!typesOf(name).size || typesOf(name).has(type) ? brandsOf(name, type) : null),
+            shown: (name) => savedAs(name, type),
           }
         : { names: suggested, untyped: [], shown: (name) => name },
     ),

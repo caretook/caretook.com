@@ -311,7 +311,7 @@ Bacillus subtilis
 Bacitracin:O (Baciguent)
 Bacitracin-dimethicone-zinc oxide (Rash Relief Antibacterial)*
 Bacitracin-neomycin-polymyxin b:O (Neo-Polycin)*
-Bacitracin-polymyxin b:O (Polycin:R, Polysporin)*
+Bacitracin-polymyxin b:RO (Polycin:R, Polysporin)*
 Backprin*
 Baclofen:R (Fleqsuvy, Gablofen, Lioresal, Lyvispah, Ozobax)
 Balfaxar:R*
@@ -1882,7 +1882,7 @@ Molindone:R
 Molnupiravir (Lagevrio)
 Molybdenum
 Momelotinib:R (Ojjaara)
-Mometasone:R (Asmanex, Nasonex:O, Propel, Sinuva)
+Mometasone:RO (Asmanex:R, Nasonex:O, Propel, Sinuva:R)
 Mometasone-olopatadine:R (Ryaltris)*
 Monjuvi:R*
 Monocal*
@@ -2273,7 +2273,7 @@ Pralatrexate:R (Folotyn)
 Pralidoxime:R (Protopam)
 Pralsetinib:R (Gavreto)
 Pramipexole:R (Mirapex)
-Pramoxine:O (Eczemin, Prax, Proctofoam:RO, Summers Eve Anti-Itch, Vagisil Wipes)
+Pramoxine:RO (Eczemin, Prax:O, Proctofoam, Summers Eve Anti-Itch, Vagisil Wipes)
 Pramoxine-zinc acetate:O (Calaclear, Caladryl Clear)*
 Pramoxine-zinc oxide:O (Tronolane Anesthetic)*
 Prasterone:R (Intrarosa)
@@ -2811,7 +2811,7 @@ Triptorelin:R (Trelstar, Triptodur)
 Trivisc*
 Trofinetide:R (Daybue)
 Trogarzo:R*
-Trolamine salicylate:O (Aspercreme, Mobisyl, Myoflex, Salicor:R, Sportscreme, Tru-micin)
+Trolamine salicylate:RO (Aspercreme:O, Mobisyl:O, Myoflex, Salicor:R, Sportscreme, Tru-micin)
 Tromethamine:R
 Tropicamide:R (Mydriacyl)
 Trospium:R
