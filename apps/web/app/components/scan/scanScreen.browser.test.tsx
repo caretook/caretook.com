@@ -1255,7 +1255,11 @@ describe("a whole page", () => {
 describe("where devices are read too", () => {
   const openWith = async (
     guide?: readonly GuideKind[],
-    { kinds = ["cuff", "scale"], camera = true }: { kinds?: readonly DisplayKind[]; camera?: boolean } = {},
+    {
+      kinds = ["cuff", "scale"],
+      camera = true,
+      list = false,
+    }: { kinds?: readonly DisplayKind[]; camera?: boolean; list?: boolean } = {},
   ) => {
     onPhone("ios");
     capture.can = camera;
@@ -1270,7 +1274,7 @@ describe("where devices are read too", () => {
           {/* The place lists its devices' photos itself: here, only how many. */}
           <p data-test-strip="">{count} taken</p>
           <ScanScreen
-            readers={[labelReader()]}
+            readers={list ? [labelReader(), rowsReader] : [labelReader()]}
             words={{
               title: "Scan it",
               sheet: "Add it from text",
@@ -1528,6 +1532,40 @@ describe("where devices are read too", () => {
     await button("Done").click();
     expect(onCheck).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("a list's drawing shows the photo button pressed, each time it comes round; a real tap then takes the photo", async () => {
+    // Only the starts sent here count: the drawings' own come on the clock, and one between two steps undoes a step.
+    const own = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
+    document.addEventListener("animationstart", own, true);
+    onTestFinished(() => document.removeEventListener("animationstart", own, true));
+    const { taken } = await openWith(undefined, { list: true });
+    const starts = (kind: string) =>
+      document
+        .querySelector(`[data-scan-example=${kind}]`)!
+        .dispatchEvent(new AnimationEvent("animationstart", { bubbles: true }));
+    const tap = () => document.querySelector("[data-photo-tap]");
+    await expect.poll(() => document.querySelector("[data-scan-example=list]")).not.toBeNull();
+    expect(tap()).toBeNull();
+    starts("list");
+    await expect.poll(tap).not.toBeNull();
+    const first = tap()!;
+    expect(first.closest("button")?.dataset.scanWay).toBe("photo");
+    expect(document.querySelector("[data-scan-ahead] [data-photo-caught]")).not.toBeNull();
+    // Nothing for a drawing that wants no photo.
+    starts("jar");
+    await expect.poll(tap).toBeNull();
+    starts("list");
+    await expect.poll(tap).not.toBeNull();
+    expect(tap()).not.toBe(first);
+    // The press only shows: a person's own tap, meanwhile, takes the running camera's photo, with nothing picked.
+    const still = await photo();
+    capture.photo = btoa(String.fromCharCode(...new Uint8Array(await still.arrayBuffer())));
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    await button("Take Photo").click();
+    await expect.poll(() => taken.length).toBe(1);
+    expect(capture.photos).toBe(1);
+    expect(tap()).toBeNull();
   });
 
   test("example drawings turn in the outline as it opens: what this phone scans, gone once words are in view", async () => {

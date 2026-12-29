@@ -79,7 +79,7 @@ function Example({ kind, from }: { kind: ExampleKind; from: number }) {
  * move it, and say nothing to a screen reader: the camera's own line does.
  *
  * Put it inside the outline's box, which must be a size container (`container-type: size`). `onShow` names the
- * drawing now showing, and null once the last round is over.
+ * drawing now showing, and null once the last round is over (`useExampleNow` keeps it).
  */
 export function ScanExamples({
   kinds,
@@ -125,4 +125,17 @@ export function ScanExamples({
       ))}
     </span>
   );
+}
+
+/**
+ * The drawing now showing, for a camera that shows them. `photoHint`: a number, another at each showing, while it is
+ * one that wants a photo, else 0: for the photo button (`ScanFoot`) and a list's place in the picture (`ScanOutline`).
+ */
+export function useExampleNow() {
+  const [{ example, showing }, setNow] = useState<{ example: ExampleKind | null; showing: number }>({
+    example: null,
+    showing: 0,
+  });
+  const onShow = (kind: ExampleKind | null) => setNow((was) => ({ example: kind, showing: was.showing + 1 }));
+  return { example, photoHint: example && DRAWN[example].photo ? showing : 0, onShow };
 }
