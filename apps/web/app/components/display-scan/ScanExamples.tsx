@@ -5,6 +5,7 @@ import type { ExampleKind } from "./exampleDrawings";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SPIN_TIME, spinFrames } from "~/lib/scan/exampleSpin";
 import { DRAWN } from "./exampleDrawings";
+import { PhotoCaught } from "./PhotoHint";
 
 /** The drawings' own picture, 390 by 372 with the outline's square 168 of it, its centre 168 from the top. */
 const VIEW = { width: 390, height: 372, outline: 168, top: 168 };
@@ -79,7 +80,7 @@ function Example({ kind, from }: { kind: ExampleKind; from: number }) {
  * move it, and say nothing to a screen reader: the camera's own line does.
  *
  * Put it inside the outline's box, which must be a size container (`container-type: size`). `onShow` names the
- * drawing now showing, and null once the last round is over.
+ * drawing now showing, and null once the last round is over; `usePhotoHint` tells the photo button of it.
  */
 export function ScanExamples({
   kinds,
@@ -98,19 +99,19 @@ export function ScanExamples({
       key={round}
       aria-hidden="true"
       data-scan-examples={round + 1}
-      className="pointer-events-none absolute inset-0"
+      className="pointer-events-none absolute inset-0 rounded-[inherit]"
     >
       {kinds.map((kind, at) => (
         <span
           key={`${kind}-${at}`}
           data-scan-turn=""
-          className="absolute inset-0"
+          className="absolute inset-0 rounded-[inherit]"
           style={
             {
               "--at": at,
               "--from": `${startOf(at)}s`,
               "--for": `${DRAWN[kind].shows}s`,
-              "--fade": DRAWN[kind].turnsAt ? "scan-example-turning" : undefined,
+              "--fade": DRAWN[kind].turnsAt || DRAWN[kind].photo ? "scan-example-turning" : undefined,
             } as CSSProperties
           }
           onAnimationStart={() => onShow?.(kind)}
@@ -121,8 +122,22 @@ export function ScanExamples({
           }}
         >
           <Example kind={kind} from={startOf(at)} />
+          {DRAWN[kind].photo && <PhotoCaught from={startOf(at)} />}
         </span>
       ))}
     </span>
   );
+}
+
+/**
+ * For a camera that shows the examples: `hint` rises with each drawing that wants a photo and is 0 while none
+ * shows, for the photo button (`ScanFoot`); `caught` is the last such one's number, which stays while it fades.
+ */
+export function usePhotoHint() {
+  const [now, setNow] = useState({ caught: 0, on: false });
+  const onShow = (kind: ExampleKind | null) =>
+    setNow(({ caught }) =>
+      kind && DRAWN[kind].photo ? { caught: caught + 1, on: true } : { caught, on: false },
+    );
+  return { hint: now.on ? now.caught : 0, caught: now.caught, onShow };
 }

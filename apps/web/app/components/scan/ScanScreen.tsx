@@ -11,7 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
-import { ScanExamples } from "~/components/display-scan/ScanExamples";
+import { ScanExamples, usePhotoHint } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { nativePlatform } from "~/lib/native/platform";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
@@ -394,6 +394,7 @@ function Screen<Kind extends string>({
       ),
     [device?.kinds, readers],
   );
+  const wantsPhoto = usePhotoHint();
   const lined = lines.length > 0 || scan.kind != null || (device?.count ?? 0) > 0;
   const showsExamples = sorts && running && examples && !lined && !scan.unplaced;
   useEffect(() => {
@@ -757,12 +758,14 @@ function Screen<Kind extends string>({
               <ScanOutline
                 size={scan.kind === "page" ? "page" : "small"}
                 ahead={showsExamples && example === "list"}
+                caught={wantsPhoto.caught}
               >
                 {showsExamples && (
                   <ScanExamples
                     kinds={drawn}
                     onShow={(kind) => {
                       setExample(kind);
+                      wantsPhoto.onShow(kind);
                       if (!kind) setExamples(false);
                     }}
                   />
@@ -981,7 +984,12 @@ function Screen<Kind extends string>({
             {inputs}
             {/* The opening screen's kinds run down to the buttons: the fold takes its room when it comes (m295). */}
             {!guides && fold}
-            <ScanFoot ways={row.ways} working={row.working} onWay={onWay} />
+            <ScanFoot
+              ways={row.ways}
+              working={row.working}
+              photoHint={showsExamples ? wantsPhoto.hint : 0}
+              onWay={onWay}
+            />
           </div>
         </div>
       </div>

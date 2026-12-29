@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { PhotoCaught } from "~/components/display-scan/PhotoHint";
+
 /** The outline's corners: white, as a camera's guide draws them. */
 const CORNERS = [
   "top-0 left-0 rounded-tl-[inherit] border-t-[3px] border-l-[3px]",
@@ -40,6 +42,7 @@ const DOTTED = [
 export function ScanOutline({
   size = "small",
   ahead = false,
+  caught = 0,
   children,
 }: {
   size?: OutlineSize;
@@ -48,6 +51,8 @@ export function ScanOutline({
    * just inside them, drawn here since only the outline knows its sizes. The real corners never move for it.
    */
   ahead?: boolean;
+  /** Rises as such an example starts: it ends caught, as a photo does. */
+  caught?: number;
   children?: ReactNode;
 }) {
   return (
@@ -58,7 +63,7 @@ export function ScanOutline({
       <div
         data-scan-outline={size}
         // The list's own drawing in the turn is the one above (it keeps its turn: only unseen).
-        className={`[&_[data-scan-example=list]]:invisible @container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
+        className={`[&_[data-scan-turn]:has([data-scan-example=list])]:invisible @container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
       >
         {CORNERS.map((corner) => (
           <span
@@ -90,6 +95,7 @@ export function ScanOutline({
             />
           ))}
         </div>
+        {caught > 0 && <PhotoCaught key={caught} />}
       </div>
     </div>
   );
