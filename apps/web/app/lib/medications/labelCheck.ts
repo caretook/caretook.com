@@ -76,11 +76,10 @@ const strengthOf = ({ name, strength, ingredients, doubt }: ScannedMedication) =
 const checkedIngredients = (scanned: ScannedMedication, strength = "") => {
   const { ingredients } = scanned;
   if (!ingredients) return undefined;
-  // Read off the box where its panel gave no amount: it is the one ingredient's, or stands in place of several.
-  if (strength && strength === strengthOf(scanned) && !ingredients.lines.some((line) => line.strength)) {
-    const [only, ...more] = ingredients.lines;
-    return only && !more.length ? { ...ingredients, lines: [{ ...only, strength }] } : undefined;
-  }
+  const [only, ...more] = ingredients.lines;
+  // Read off the box where its panel gave no amount: it is the one ingredient's.
+  if (strength && strength === strengthOf(scanned) && only && !only.strength && !more.length)
+    return { ...ingredients, lines: [{ ...only, strength }] };
   if (strength === strengthOf(scanned)) return ingredients;
   if (strength || !hasNamedLines(ingredients)) return undefined;
   return { ...ingredients, lines: ingredients.lines.map(({ name }) => ({ name })) };

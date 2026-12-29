@@ -624,6 +624,7 @@ describe("Scan label", () => {
   });
 
   test("a box with several active ingredients is saved as one medicine, a line for each, under the name on its front", async () => {
+    const clock = scanClock();
     const device = await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -635,16 +636,16 @@ describe("Scan label", () => {
       "Uses",
       "relieves made-up symptoms",
     ];
-    let at = 0;
     const box = { lines: rows.map((text) => ({ text })) };
     const front = {
       lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
     };
-    // The person turns it from its panel to its front and back.
-    await expect.poll(() => (capture.turn(at % 16 < 8 ? box : front, at++), scanCue())).toBe("enough");
+    // The person turns it from its front to its panel.
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : box, read));
+    await expect.poll(scanCue).toBe("enough");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
-    await expect.poll(() => value("name")?.textContent).toBe("Example Head Relief");
+    expect(value("name")?.textContent).toBe("Example Head Relief");
     expect(document.querySelector("[data-scan-under]")?.textContent).toContain(
       "aspirin 500 mg, caffeine 65 mg",
     );

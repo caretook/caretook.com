@@ -172,15 +172,14 @@ describe("a box's ingredients", () => {
     expect(checkedMedication(part, row).ingredients).toEqual(part.ingredients);
   });
 
-  test("read with no amount keep the strength read elsewhere: the one's own, or in place of several", () => {
+  test("read with no amount are kept, and one alone has the strength read elsewhere", () => {
     const unread = (...names: string[]) => {
       const box = { ...scanned, name: "Example Relief", strength: "70 mg" };
       const read = { ...box, ingredients: { lines: names.map((name) => ({ name })) } };
       return checkedInput(checkedMedication(read, labelRow(read, []).reading), []).input;
     };
     expect(unread("aspirin").ingredients).toEqual({ lines: [{ name: "aspirin", strength: "70 mg" }] });
-    expect(unread("aspirin", "caffeine")).toMatchObject({ strength: "70 mg" });
-    expect(unread("aspirin", "caffeine").ingredients).toBeUndefined();
+    expect(unread("aspirin", "caffeine").ingredients?.lines).toHaveLength(2);
   });
 
   test("of a supplement ask for no strength as a whole, and one typed still stands alone", () => {

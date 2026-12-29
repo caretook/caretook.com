@@ -1,6 +1,7 @@
 import type { ScanLine } from "./scanText";
 
 import { STRENGTH_UNITS } from "../medications/medicationWords";
+import { says } from "./factsPanel";
 import { lettersApart } from "./gatherLines";
 
 // The name of a box or a supplement by the biggest words on it (the user, 2026-12-29). Only a product with a facts
@@ -91,10 +92,6 @@ const fold = (text: string) =>
     .trim();
 const squeezed = (text: string) => fold(text).replaceAll(" ", "");
 const wordsOf = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-/** Whether a text says all of another, word for word. */
-const says = (text: string, name: string) =>
-  ` ${wordsOf(text).join(" ")} `.includes(` ${wordsOf(name).join(" ")} `);
-
 /** A word by the look of its letters: two that are alike so are one word, one of them misread. */
 const shape = (word: string) =>
   squeezed(word)
@@ -106,7 +103,7 @@ const shape = (word: string) =>
     .replaceAll("5", "s")
     .replaceAll("8", "b")
     .replaceAll("2", "z")
-    .replaceAll("v", "u")
+    .replace(/[vy]/g, "u")
     .replace(/[cq69]/g, "g");
 
 const mayName = (text: string) => {

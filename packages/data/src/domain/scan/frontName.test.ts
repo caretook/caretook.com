@@ -285,11 +285,14 @@ describe("a box's name", () => {
     expect(box.see(8, PANEL, unread, "Examplol", more).phase).toBe("turning");
     expect(box.see(10, PANEL, unread, "Examplol", more)).toMatchObject({ phase: "decided", why: "held" });
     expect(box.read().reading.values.strength).toBe("10 mg");
-    // One amount of two is no strength of both.
-    const two = scan();
-    two.see(4, FRONT, [], "Examplol", more);
-    two.see(8, PANEL, [...unread, part("Aspirin", "20 mg", "drug")], "Examplol", more);
-    expect(two.read().reading.values.strength).toBeUndefined();
+    // One strength of two ingredients is not both's, whether the panel gives an amount or none.
+    for (const other of [part("Aspirin", "20 mg", "drug"), { ...unread[0]!, name: "Aspirin" }]) {
+      const two = scan();
+      two.see(4, FRONT, [], "Examplol", more);
+      two.see(8, PANEL, [...unread, other], "Examplol", more);
+      expect(two.read().reading.values.strength).toBeUndefined();
+      expect(two.read().ingredients?.lines).toHaveLength(2);
+    }
   });
 
   it("is no name of a bottle with no facts panel, which keeps its own limit", () => {

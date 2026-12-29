@@ -227,7 +227,7 @@ export type CountedPart = {
 };
 
 /** Whether a line says all of a name, word for word: "Ironwood" says no iron. */
-const says = (line: string, name: string) => {
+export const says = (line: string, name: string) => {
   const [all, one] = [line, name].map(
     (text) => ` ${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `,
   );
@@ -288,7 +288,8 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
  * One medicine's name and strength of all the ingredients: "Aspirin-caffeine", "500 mg-65 mg", in the order of the
  * alphabet, as the list of medicines writes a combination. A strength is each one's or none: half of it would be
  * another. A supplement's are asked about, for its table is long and its rows are easily taken for each other's.
- * `told`: some row was read with its amount, or as having one; else the panel says nothing of how much. Null: no panel.
+ * `told`: the panel has the say of how much, for some row was read as having an amount, or it has several rows: one
+ * strength read elsewhere is not all of theirs. Null: no panel.
  */
 export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   name: string;
@@ -311,7 +312,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   return {
     name: names.join(drug ? "-" : ", "),
     strength: strength && strength.length <= STRENGTH_MAX ? strength : null,
-    told: parts.some(({ told }) => told),
+    told: parts.length > 1 || parts.some(({ told }) => told),
     looks: Math.min(...parts.map(({ looks }) => looks)),
     doubt: {
       name: !drug && parts.length === 1 && more,
