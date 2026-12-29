@@ -130,8 +130,8 @@ describe("a medication's edit Undo of its ingredients", () => {
   });
 });
 
-describe("a medication's edit of its dose alone", () => {
-  test("leaves its ingredients as they were stored, two that differ only in case too", async () => {
+describe("a medication's edit of its dose, then of one ingredient's strength", () => {
+  test("leaves every ingredient's name as it was stored, two that differ only in case too", async () => {
     const lines = [
       { name: "zinc", strength: "9 mg" },
       { name: "Zinc", strength: "2 mg" },
@@ -151,10 +151,22 @@ describe("a medication's edit of its dose alone", () => {
         )
       )[0];
     const before = await stored();
-    await userEvent.fill(await found(() => field("dose")), "2 tablets");
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
+    const save = async (change: () => Promise<void>) => {
+      await change();
+      await userEvent.click(submit());
+      await expect.poll(SHEET).toBeNull();
+    };
+    await save(async () => userEvent.fill(await found(() => field("dose")), "2 tablets"));
     await expect.poll(stored).toEqual({ dose: "2 tablets", ingredients: before?.ingredients });
+
+    // Both now say the same but for their case: neither takes the other's.
+    await userEvent.click(page.getByRole("link", { name: /^Daily Multi/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
+    await userEvent.click(await found(() => menuItem("Edit")));
+    await save(async () => userEvent.fill(await found(() => field("ingredientStrength")), "2 mg"));
+    await expect
+      .poll(async () => JSON.parse((await stored())?.ingredients ?? "null") as unknown)
+      .toEqual({ per: "1 tablet", lines: [{ name: "zinc", strength: "2 mg" }, lines[1]] });
   });
 });
 

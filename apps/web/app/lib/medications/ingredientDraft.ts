@@ -9,7 +9,13 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 // What a picked name fills in, and how a combination's strength spreads over
 // its lines, is decided here. Pure.
 
-export type DraftLine = { key: string; name: string; strength: string };
+export type DraftLine = {
+  key: string;
+  name: string;
+  strength: string;
+  /** The name as it was loaded, posted beside the shown one: a save that leaves the name alone keeps it. */
+  stored?: string;
+};
 export type IngredientDraft = {
   /** The Strength box's text, shown (and posted) only while there are no lines. */
   strength: string;
@@ -35,30 +41,16 @@ export const draftOf = (
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
 ): IngredientDraft =>
   ingredients && (hasNamedLines(ingredients) || ingredients.per)
-    ? { strength: "", lines: ingredients.lines.map(shownLine), per: ingredients.per ?? "" }
+    ? {
+        strength: "",
+        lines: ingredients.lines.map((line) => shownLine({ ...line, stored: line.name })),
+        per: ingredients.per ?? "",
+      }
     : { strength: strength ?? "", lines: [], per: "" };
 
-/**
- * The posted lines with each name left as it was stored where only its shown case differs (`shownLine`): a save that
- * doesn't touch an ingredient never rewrites it. Each stored line answers for one posted line, the one with its
- * strength first, so "zinc" and "Zinc" in one medication each stay as they are.
- */
-export const withStoredNames = (
-  posted: MedicationIngredients,
-  stored: MedicationIngredients | null | undefined,
-): MedicationIngredients => {
-  const left = [...(stored?.lines ?? [])];
-  return {
-    ...posted,
-    lines: posted.lines.map((line) => {
-      const same = left.filter(({ name }) => name && shownIngredientName(name) === line.name);
-      const own = same.find(({ strength }) => (strength ?? "") === (line.strength ?? "")) ?? same[0];
-      if (!own) return line;
-      left.splice(left.indexOf(own), 1);
-      return { ...line, name: own.name };
-    }),
-  };
-};
+/** The name a posted line is saved with: as it was stored, where the shown one was left alone. */
+export const savedName = (name: string, stored: string) =>
+  stored && shownIngredientName(stored) === name ? stored : name;
 
 /** A line more, last; the first takes the Strength box's text with it. */
 export const addLine = (draft: IngredientDraft): IngredientDraft => ({

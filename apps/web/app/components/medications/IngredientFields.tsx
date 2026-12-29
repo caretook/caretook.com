@@ -150,6 +150,7 @@ export function IngredientFields({
                   maxLength: INGREDIENT_LIMITS.name,
                 }}
               />
+              <input type="hidden" name={FIELD.ingredientStored} value={line.stored ?? ""} />
               <input
                 className="input w-full"
                 name={FIELD.ingredientStrength}

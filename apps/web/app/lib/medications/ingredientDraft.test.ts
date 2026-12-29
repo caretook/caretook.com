@@ -1,4 +1,4 @@
-import type { IngredientDraft } from "./ingredientDraft";
+import type { DraftLine, IngredientDraft } from "./ingredientDraft";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -8,8 +8,8 @@ import {
   ingredientsFromName,
   putBack,
   removeLine,
+  savedName,
   spreadStrength,
-  withStoredNames,
 } from "./ingredientDraft";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -90,36 +90,36 @@ describe("filledFrom", () => {
   });
 });
 
-describe("withStoredNames", () => {
-  it("leaves a name nobody changed as it was stored, and takes one that was", () => {
-    const stored = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] };
-    const { lines, per } = draftOf(stored);
-    const posted = {
-      per,
-      lines: lines.map(({ name, strength }) => ({ name, ...(strength && { strength }) })),
-    };
-    expect(posted.lines.map(({ name }) => name)).toEqual(["Zinc", "Iron"]);
-    expect(withStoredNames(posted, stored)).toEqual(stored);
-    const changed = { per, lines: [{ name: "Zinc", strength: "15 mg" }, { name: "Copper" }] };
-    expect(withStoredNames(changed, stored).lines).toEqual([
-      { name: "zinc", strength: "15 mg" },
-      { name: "Copper" },
-    ]);
-    expect(withStoredNames(changed, null)).toEqual(changed);
+describe("savedName", () => {
+  /** The lines' names as the form's save has them. */
+  const saved = ({ lines }: IngredientDraft) =>
+    lines.map(({ name, stored }) => savedName(name, stored ?? ""));
+  const loaded = lined(["zinc", "9 mg"], ["Zinc", "2 mg"], ["iron", ""]);
+  const [first, second] = loaded.lines as [DraftLine, DraftLine];
+  const typed = (name: string): IngredientDraft => ({
+    ...loaded,
+    lines: loaded.lines.map((line) => (line === first ? { ...line, name } : line)),
   });
 
-  it("keeps each of two lines that differ only in case as its own, with one of them gone too", () => {
-    const zinc = { name: "zinc", strength: "9 mg" };
-    const Zinc = { name: "Zinc", strength: "2 mg" };
-    for (const lines of [[zinc, Zinc], [Zinc, zinc], [zinc], [Zinc], [zinc, { ...Zinc, strength: "9 mg" }]])
-      expect(
-        withStoredNames(
-          { lines: draftOf({ lines }).lines.map(({ name, strength }) => ({ name, strength })) },
-          {
-            lines: lines.length > 1 ? lines : [zinc, Zinc],
-          },
-        ).lines,
-      ).toEqual(lines);
+  it("leaves each line's own name as it was stored, with one removed and put back too", () => {
+    expect(loaded.lines.map(({ name }) => name)).toEqual(["Zinc", "Zinc", "Iron"]);
+    expect(saved(loaded)).toEqual(["zinc", "Zinc", "iron"]);
+    const without = removeLine(loaded, first.key, "Daily Multi");
+    expect(saved(without)).toEqual(["Zinc", "iron"]);
+    expect(saved(putBack(without, first, 2))).toEqual(["Zinc", "iron", "zinc"]);
+    expect(saved(removeLine(loaded, second.key, "Daily Multi"))).toEqual(["zinc", "iron"]);
+  });
+
+  it("takes a name typed over it, and a line added since has none of its own", () => {
+    expect(saved(typed("Copper"))).toEqual(["Copper", "Zinc", "iron"]);
+    const added = addLine(typed("Copper"));
+    const last = added.lines.at(-1)!;
+    expect(last.stored).toBeUndefined();
+    const named = {
+      ...added,
+      lines: added.lines.map((line) => (line === last ? { ...line, name: "Zinc" } : line)),
+    };
+    expect(saved(named)).toEqual(["Copper", "Zinc", "iron", "Zinc"]);
   });
 });
 

@@ -25,6 +25,7 @@ import {
 import { dayInZone, doseSlotDay, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
+import { savedName } from "./ingredientDraft";
 
 // The medication sheet's form as a medication: the fields `MedicationForm`
 // posts, read into the shape the device writes (`createMedication`,
@@ -40,6 +41,8 @@ export const FIELD = {
   /** An ingredient line's name and strength, one each per line, so they line up. */
   ingredientName: "ingredientName",
   ingredientStrength: "ingredientStrength",
+  /** Its name as it was stored (hidden), one per line too: the shown one has a capital. */
+  ingredientStored: "ingredientStored",
   /** What the lines' amounts are for. Posted whenever the form speaks for the ingredients: with lines, or with all of a saved medication's removed. */
   ingredientsPer: "ingredientsPer",
   form: "form",
@@ -139,9 +142,10 @@ const strengthFields = (form: FormData): Pick<MedicationFormInput, "strength" | 
   if (!form.has(FIELD.ingredientsPer)) return { strength };
   const text = (value: FormDataEntryValue | undefined) => (typeof value === "string" ? value : "");
   const strengths = form.getAll(FIELD.ingredientStrength);
+  const stored = form.getAll(FIELD.ingredientStored);
   const lines = form
     .getAll(FIELD.ingredientName)
-    .map((name, i) => ({ name: text(name), strength: text(strengths[i]) }));
+    .map((name, i) => ({ name: savedName(text(name), text(stored[i])), strength: text(strengths[i]) }));
   return {
     ingredients: lines.length
       ? { per: formString(form, FIELD.ingredientsPer), lines }
