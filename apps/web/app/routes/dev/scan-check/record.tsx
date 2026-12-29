@@ -13,7 +13,7 @@ import { useLanguage } from "~/lib/i18n/useText";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { labelRow } from "~/lib/medications/labelCheck";
 import { readAnything } from "~/lib/medications/scanFill";
-import { watchLight } from "~/lib/native/textCapture";
+import { watchLight, watchWeighed } from "~/lib/native/textCapture";
 import { countRecordings, saveRecording } from "./recordFiles";
 import { recordSession } from "./recordSession";
 
@@ -46,6 +46,7 @@ function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void })
 
   useEffect(() => session.note("names", { size: names, loading }), [session, names, loading]);
   useEffect(() => watchLight((on) => session.note("lit", { on })), [session]);
+  useEffect(() => watchWeighed((weighed) => session.note("weighed", weighed)), [session]);
   useEffect(() => {
     const tapped = (event: MouseEvent) => session.tapped(event.target);
     document.addEventListener("click", tapped, true);

@@ -96,6 +96,8 @@ export const capture = {
    */
   turn: (label: Shown, at: number, ...barcodes: ScanBarcode[]) =>
     capture.show(at % 2 ? { lines: label.lines.slice(0, -1) } : label, ...barcodes),
+  /** The label check's build says how dark it was found. */
+  weighs: (seen: number) => tell("weighed", { seen, darkBelow: 4, on: seen < 4 }),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
     capture.running = capture.held = false;
