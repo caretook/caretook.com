@@ -129,12 +129,14 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     // The directory writes what is in the last three in words the list doesn't have.
     const sold = saleMarks([
       product(RX, "Exampra", "Examplol"),
-      ...["Examotc", "Samplebrand", "Lonebrand"].map((brand) => product(OTC, brand, "madeupyl")),
+      ...["Examotc", "Lonebrand"].map((brand) => product(OTC, brand, "madeupyl")),
+      ...Array.from({ length: 50 }, () => product(OTC, "Samplebrand", "madeupyl")),
+      product(RX, "Samplebrand", "madeupyl"),
     ]);
     expect(drugNamesFrom(rows, new Set(), relations, sold)).toEqual([
       "Examplol:RO (Examotc:O, Exampra:R)",
       "Lonebrand:O*",
-      "Samplide:O (Samplebrand)",
+      "Samplide:rO (Samplebrand)",
     ]);
   });
 });

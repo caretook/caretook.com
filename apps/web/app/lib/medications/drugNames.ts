@@ -145,10 +145,13 @@ export function nameLists(
       return own.length ? ` (${own.join(", ")})` : "";
     });
   };
-  /** A name saved with no type. One the lists have, of no known type, is theirs to suggest, after all else. */
+  const suggestedKeys = new Set(suggested.map(nameKey));
+  /** A name saved with no type. One of no known type that is suggested anyway stands there, after all else. */
   const savedAs = (name: string, type: MedicationType) => {
-    if (typesOf(name).has(type)) return brandsOf(name, type);
-    return typesOf(name).size || genericOfDrug(genericName(name), names) !== null ? null : name;
+    // A short name is its medicine ("HCTZ"), which the form never suggests by it.
+    const known = typesOf(name).size ? typesOf(name) : typesOf(genericOfDrug(name, names) ?? name);
+    if (known.size) return known.has(type) ? brandsOf(name, type) : null;
+    return suggestedKeys.has(nameKey(name)) ? null : name;
   };
   const untyped = (some: readonly string[], type: MedicationType) =>
     type === "supplement" ? [] : some.filter((entry) => !typesOf(entry).size);

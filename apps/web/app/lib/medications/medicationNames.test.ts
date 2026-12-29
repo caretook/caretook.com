@@ -343,8 +343,13 @@ describe("the lists by type", () => {
       { name: "Zzother", types: "other" },
     ];
     // Words of the family's own in brackets are no brands.
-    const own = [{ name: "Zzexample (morning) extended release", types: "" }];
-    expect(named("zzex", "otc", own)).toEqual(own.map(({ name }) => name));
+    for (const name of ["Zzexample (morning) extended release", "Manganese gluconate (morning) one"])
+      for (const type of ["prescription", "otc", "supplement"] as const)
+        expect(named(name.slice(0, 5), type, [{ name, types: "" }])[0], type).toBe(name);
+    // A short name is its medicine.
+    const short = [{ name: "HCTZ", types: "" }];
+    expect(named("hctz", "prescription", short)).toEqual(["HCTZ"]);
+    expect(named("hctz", "supplement", short)).toEqual([]);
     // On our list, of no known type: last, and no supplement.
     const listed = [{ name: "Manganese gluconate", types: "" }];
     expect(named("manganese", "supplement", listed)).not.toContain("Manganese gluconate");
