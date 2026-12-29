@@ -701,34 +701,37 @@ body:has([data-page-loading-startup="steady"]) {
   animation: var(--fade, scan-example) var(--for) linear var(--from) both;
 }
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --scan-slow: 4s;
+  }
   [data-scan-turn] {
-    animation: scan-example-slow 4s linear calc(var(--at) * 4s) both;
+    animation: scan-example-slow var(--scan-slow) linear calc(var(--at) * var(--scan-slow)) both;
   }
 }
-/* A list's sheet is drawn by the outline itself (`ScanOutline`), which gives it its place for as long: the two go
-   by one curve, one in as the other goes out. */
+/* A list's sheet is drawn by the outline itself (`ScanOutline`), which gives it its place for as long. One fade
+   for the two, at the start and again at the end: as the one comes the other goes, by the same one reversed. */
+[data-scan-ahead],
+[data-scan-away] {
+  --lasts: var(--scan-slow, var(--for));
+  --fades: calc(var(--lasts) / 10);
+  --ends: calc(var(--lasts) - var(--fades));
+}
 [data-scan-ahead] {
-  animation: scan-example-turning var(--for) linear both;
+  animation:
+    scan-come var(--fades) linear both,
+    scan-come var(--fades) linear var(--ends) reverse forwards;
 }
 [data-scan-away] {
-  animation: scan-outline-away var(--for) linear both;
+  animation:
+    scan-come var(--fades) linear reverse both,
+    scan-come var(--fades) linear var(--ends) forwards;
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-scan-ahead] {
-    animation: scan-example-slow 4s linear both;
-  }
-  [data-scan-away] {
-    animation: scan-outline-away 4s linear both;
-  }
-}
-@keyframes scan-outline-away {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  10%,
-  90% {
+@keyframes scan-come {
+  from {
     opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 @keyframes scan-example {
