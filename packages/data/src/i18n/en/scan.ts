@@ -185,7 +185,7 @@ export const scan = defineNamespace("scan", {
     choose: "Choose File",
     choosePdf: "Choose PDF",
     // Where no camera runs (the website): a device is added by its photo, and typed from it.
-    devicePhoto: "Photo of a device",
+    devicePhoto: "Choose Device Photo",
     here: "Paste here",
     read: "Read it",
     // Where the words go: the privacy page's promise in short, word for word.

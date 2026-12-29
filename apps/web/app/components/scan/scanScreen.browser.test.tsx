@@ -1694,7 +1694,7 @@ describe("where devices are read too", () => {
     const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-device-photo]"));
     const opened = vi.spyOn(input, "click").mockImplementation(() => {});
     expect(button("Done").query()).toBeNull();
-    await button("Photo of a device").click();
+    await button("Choose Device Photo").click();
     expect(opened).toHaveBeenCalledOnce();
     await page.elementLocator(input).upload(await photo());
     await expect.poll(() => taken.length).toBe(1);

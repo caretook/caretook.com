@@ -10,7 +10,7 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * The picture a report may carry: the warning (before anything is picked), an
- * "Add a picture" button on a hidden file input, and the picked picture shown
+ * "Choose Photo" button on a hidden file input, and the picked picture shown
  * whole with Remove. What `onChange` hands over is the redrawn picture
  * (`preparePicture.ts`), never the file. Offline it can't be added. `reading`
  * while a picked one is prepared; `busy` while the report is sent.

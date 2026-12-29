@@ -159,7 +159,7 @@ export default {
       starts: "La lectura empieza sola.",
       choose: "Elegir archivo",
       choosePdf: "Elegir PDF",
-      devicePhoto: "Foto de un aparato",
+      devicePhoto: "Elegir foto del aparato",
       here: "Pega aquí",
       read: "Leerlo",
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",

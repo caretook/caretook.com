@@ -714,7 +714,7 @@ function Screen<Kind extends string>({
                   <Button
                     disabled={busy}
                     className="w-full max-w-xs"
-                    icon={Camera}
+                    icon={Image}
                     onClick={() => devicePhoto.current?.click()}
                   >
                     {t("paste.devicePhoto")}

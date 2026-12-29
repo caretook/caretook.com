@@ -23,7 +23,7 @@ export const problemReport = defineNamespace("problemReport", {
   picture: {
     warning:
       "A picture may show health information about the person you care for, and Caretook staff will see it.",
-    add: "Add a picture",
+    add: "Choose Photo",
     remove: "Remove",
     alt: "The picture that will be sent with your report",
     needsConnection: "A picture needs a connection. Words you write can wait until you're back online.",
