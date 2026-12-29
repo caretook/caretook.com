@@ -5,3 +5,4 @@ export * from "./slotDay";
 export * from "./startedEntry";
 export * from "./dosePush";
 export * from "./usualTimes";
+export { SUPPLEMENT_NAMES } from "./supplementNames";
