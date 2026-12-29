@@ -623,12 +623,11 @@ describe("Scan label", () => {
     await turnLabel(8, label("A"));
   });
 
-  test("a box with several active ingredients is saved as one medicine, a line for each, under any name", async () => {
+  test("a box with several active ingredients is saved as one medicine, a line for each, under the name on its front", async () => {
     const device = await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     const rows = [
-      "EXAMPLE HEAD RELIEF",
       "Drug Facts",
       "Active ingredients (in each tablet)",
       "Aspirin 500 mg",
@@ -638,16 +637,20 @@ describe("Scan label", () => {
     ];
     let at = 0;
     const box = { lines: rows.map((text) => ({ text })) };
-    await expect.poll(() => (capture.turn(box, at++), scanCue())).toBe("enough");
+    const front = {
+      lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    // The person turns it from its panel to its front and back.
+    await expect.poll(() => (capture.turn(at % 16 < 8 ? box : front, at++), scanCue())).toBe("enough");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
-    expect(value("name")?.textContent).toBe("Aspirin-caffeine");
+    expect(value("name")?.textContent).toBe("Example Head Relief");
     expect(document.querySelector("[data-scan-under]")?.textContent).toContain(
       "aspirin 500 mg, caffeine 65 mg",
     );
     await userEvent.click(inCheck("Add medication"));
-    await expect.poll(async () => (await saved(device, "Aspirin-caffeine")).length).toBe(1);
-    const [row] = await saved(device, "Aspirin-caffeine");
+    await expect.poll(async () => (await saved(device, "Example Head Relief")).length).toBe(1);
+    const [row] = await saved(device, "Example Head Relief");
     expect(row).toMatchObject({ type: "otc" });
     const kept = JSON.parse(String(row?.ingredients)) as unknown;
     expect(kept).toEqual({

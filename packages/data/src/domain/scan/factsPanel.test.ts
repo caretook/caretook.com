@@ -251,9 +251,9 @@ describe("a box's turn", () => {
     expect(turned(...Array.from({ length: 9 }, () => [zinc])).reading.doubt).toBeUndefined();
   });
 
-  it("asks about a supplement's name that its panel didn't give, however often it was read, and takes no strength", () => {
+  it("asks about a supplement's name that its panel didn't give, however often it was read", () => {
     const { reading } = turned(...Array.from({ length: 9 }, () => []));
-    expect(reading).toEqual({ values: { name: "Riboflavin" }, unsure: [], doubt: ["name"] });
+    expect(reading).toMatchObject({ values: { name: "Riboflavin", strength: "9 mg" }, doubt: ["name"] });
   });
 
   it("keeps the longest panel to what a medicine's name and strength take, no ingredient cut short", () => {

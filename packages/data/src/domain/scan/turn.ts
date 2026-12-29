@@ -182,18 +182,14 @@ const withParts = <Key extends string>(spec: TurnSpec<Key>, state: TurnState<Key
   const [name, strength] = spec.vital;
   if (!name || !strength) return state;
   if (!joined) {
-    if (!state.panel) return state;
-    const names = state.counts[name] ?? [];
-    return {
-      ...state,
-      counts: {
-        ...state.counts,
-        // A nutrient misread as a medicine's name says neither.
-        [name]: state.panel === "drug" ? names : names.filter((one) => !supplementMeant(spelling(one))),
-        // How much is in it is only ever its panel's to say (the user, 2026-12-29).
-        [strength]: [],
-      },
-    };
+    const names = state.panel === "supplement" ? state.counts[name] : undefined;
+    // A nutrient misread as a medicine's name says neither.
+    return names
+      ? {
+          ...state,
+          counts: { ...state.counts, [name]: names.filter((one) => !supplementMeant(spelling(one))) },
+        }
+      : state;
   }
   const beside = [idOf(scanTokens(joined.name))];
   const said = (value: string | null, doubt: boolean): TurnValue[] => {
@@ -414,7 +410,8 @@ export function turnStep<Key extends string>(
     at - state.same.at >= (box && hasNew(state.parts) ? PANEL_HOLD_MS : TURN_HOLD_MS) &&
     state.looks - state.same.looks >= TURN_HOLD_LOOKS &&
     vital.every((key) => isSure(spec, sums, key)) &&
-    (!box || boxName(state).lines.length > 0);
+    // A strength printed elsewhere on a box ends nothing: its panel's rows do.
+    (!box || (joined !== null && boxName(state).lines.length > 0));
   if (held) return { ...state, phase: "decided", why: "held" };
   const limit = state.panel ? BOX_LIMIT_MS : TURN_LIMIT_MS;
   const over = state.begun !== null && at - state.begun >= limit;

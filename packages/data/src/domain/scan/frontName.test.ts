@@ -32,14 +32,24 @@ const scan = () => {
   let state: State = NOT_TURNED;
   let at = 0;
   return {
-    see(times: number, lines: ReturnType<typeof view>, parts: readonly TurnPart[] = [], name?: string) {
+    see(
+      times: number,
+      lines: ReturnType<typeof view>,
+      parts: readonly TurnPart[] = [],
+      name?: string,
+      more: { strength?: string; panel?: TurnPart["kind"] } = {},
+    ) {
       for (let i = 0; i < times; i++) {
         at += 200;
         state = turnStep(SPEC, state, {
           at,
           words: 12,
           look: {
-            reading: { values: name ? { name } : {}, unsure: [] },
+            reading: {
+              values: { ...(name && { name }), ...(more.strength && { strength: more.strength }) },
+              unsure: [],
+            },
+            ...(more.panel && { panel: more.panel }),
             big: bigLines(
               lines,
               (line) => listedName(line, matchName),
@@ -187,6 +197,16 @@ describe("a box's name", () => {
     expect(box.see(5, PANEL, [ZINC, IRON]).phase).toBe("turning");
     // Read in as many looks as it wasn't: it is what was read.
     expect(box.read().ingredients?.lines[0]).toEqual({ name: "Iron", strength: "18 mg" });
+  });
+
+  it("has a strength printed elsewhere where its panel's rows give none, which ends no scan before them", () => {
+    const box = scan();
+    const more = { strength: "70 mg", panel: "drug" as const };
+    expect(box.see(20, FRONT, [], "Examplol", more).phase).toBe("turning");
+    expect(box.read().reading).toMatchObject({ values: { strength: "70 mg" } });
+    expect(box.read().reading.doubt).toBeUndefined();
+    expect(box.see(8, PANEL, [part("Examplol", "10 mg", "drug")])).toMatchObject({ why: "held" });
+    expect(box.read().reading.values.strength).toBe("10 mg");
   });
 
   it("is no name of a bottle with no facts panel, which keeps its own limit", () => {
