@@ -3,6 +3,8 @@ import type { Measure, NutritionDetails, Portion, UnitChoices } from "@caretook/
 
 import { useState } from "react";
 import {
+  drinkCalories,
+  drinkNutrients,
   nextCalories,
   nutrientsAt,
   nutrientsPortion,
@@ -26,30 +28,40 @@ const storedPortion = (stored: NutritionDetails | undefined) =>
 /**
  * A food's or drink's calories, in the user's unit, and a food's portion,
  * which they follow (`nextCalories`). One state for both, so switching Food
- * and Drink keeps what was typed.
+ * and Drink keeps what was typed; a drink's number follows no portion.
  */
 export function useCalories(stored: NutritionDetails | undefined, units: UnitChoices) {
-  const [{ calories, amount }, setState] = useState<{ calories: EatenCalories; amount: AmountShown }>(() => ({
+  type State = { calories: EatenCalories; drink: boolean; amount: AmountShown };
+  const [{ calories, amount }, setState] = useState<State>(() => ({
     calories: startCalories(storedPortion(stored), stored?.energy ?? null),
+    drink: stored?.item === "drink",
     amount: put("energy", stored?.energy, units),
   }));
+  const kcalOf = ({ calories, drink }: Pick<State, "calories" | "drink">) =>
+    drink ? drinkCalories(calories) : calories.kcal;
   // A number that stays the same keeps the text as it was typed.
-  const send = (event: CaloriesEvent) =>
+  const change = (to: (now: State) => Pick<State, "calories" | "drink">) =>
     setState((now) => {
-      const next = nextCalories(now.calories, event);
-      const same = next.kcal === now.calories.kcal;
-      return { calories: next, amount: same ? now.amount : put("energy", next.kcal, units) };
+      const next = to(now);
+      const kcal = kcalOf(next);
+      return { ...next, amount: kcal === kcalOf(now) ? now.amount : put("energy", kcal, units) };
     });
+  const send = (event: CaloriesEvent) =>
+    change(({ calories, drink }) => ({ calories: nextCalories(calories, event), drink }));
   return {
     portion: calories.portion,
     amount,
+    pickItem: (item: NutritionDetails["item"]) =>
+      change(({ calories }) => ({ calories, drink: item === "drink" })),
     pickPortion: (portion: Portion) => send({ type: "portion", portion }),
     suggest: (suggestion: Extract<CaloriesEvent, { type: "suggestion" }>["suggestion"]) =>
       send({ type: "suggestion", suggestion }),
     type: (text: string) =>
       setState((now) => ({
+        ...now,
         calories: nextCalories(now.calories, {
           type: "typed",
+          drink: now.drink,
           kcal: amountFromInput("energy", text, now.amount.put, units),
         }),
         amount: { ...now.amount, text },
@@ -59,12 +71,12 @@ export function useCalories(stored: NutritionDetails | undefined, units: UnitCho
 
 const NO_TOTALS: OtherTotals = {};
 
-/** The totals stored beside the calories, which follow the portion as they do; removed all at once, and put back. */
-export function useOtherTotals(stored: NutritionDetails | undefined) {
+/** The totals stored beside the calories, which follow a food's portion as they do; removed all at once, and put back. */
+export function useOtherTotals(stored: NutritionDetails | undefined, item: NutritionDetails["item"]) {
   const [held, setHeld] = useState(() => startNutrients(storedPortion(stored), stored ?? NO_TOTALS));
   const [removed, setRemoved] = useState(false);
   return {
-    totals: removed ? NO_TOTALS : nutrientsAt(held),
+    totals: removed ? NO_TOTALS : nutrientsAt(item === "drink" ? drinkNutrients(held) : held),
     pickPortion: (portion: Portion) => setHeld((now) => nutrientsPortion(now, portion)),
     remove: () => setRemoved(true),
     putBack: () => setRemoved(false),

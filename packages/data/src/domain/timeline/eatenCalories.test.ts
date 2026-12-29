@@ -2,7 +2,15 @@ import type { Portion } from "../../db/schema/timeline/nutrition";
 import type { CaloriesEvent, EatenCalories, OtherTotals } from "./eatenCalories";
 
 import { describe, expect, it } from "vitest";
-import { nextCalories, nutrientsAt, nutrientsPortion, startCalories, startNutrients } from "./eatenCalories";
+import {
+  drinkCalories,
+  drinkNutrients,
+  nextCalories,
+  nutrientsAt,
+  nutrientsPortion,
+  startCalories,
+  startNutrients,
+} from "./eatenCalories";
 
 const at = (portion: Portion): CaloriesEvent => ({ type: "portion", portion });
 const typed = (kcal: number | null): CaloriesEvent => ({ type: "typed", kcal });
@@ -168,6 +176,25 @@ describe("a suggested figure", () => {
         steps.map(([event]) => event),
       ),
     ).toEqual(steps.map(([, kcal]) => kcal));
+  });
+});
+
+describe("a drink's numbers follow no portion", () => {
+  it.each(["none", "half", "all"] as const)(
+    "taken for a food, with half and then %s picked, it is as it was stored",
+    (last) => {
+      const totals = { nutrients: { sodium: 0, protein: 8 }, serving: "1 bottle", servings: 1 };
+      const picks = ["half", last] as const;
+      const calories = picks.reduce((state, pick) => nextCalories(state, at(pick)), startCalories(null, 150));
+      expect(drinkCalories(calories)).toBe(150);
+      const eaten = picks.reduce(nutrientsPortion, startNutrients(null, totals));
+      expect(nutrientsAt(drinkNutrients(eaten))).toEqual(totals);
+    },
+  );
+
+  it("a 0 typed for one is its number, with None picked before", () => {
+    const none = nextCalories(startCalories("half", 80), at("none"));
+    expect(drinkCalories(nextCalories(none, { type: "typed", kcal: 0, drink: true }))).toBe(0);
   });
 });
 
