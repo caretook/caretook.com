@@ -17,7 +17,6 @@ import {
 } from "../medications/supplementNames";
 import { isSaltWord } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
-import { level } from "./scanText";
 
 // The table of a Drug Facts or Supplement Facts panel: each ingredient with its amount. A view gives the rows it
 // shows (`panelParts`), a turn counts them, and they are one medicine: its name and strength joined
@@ -33,7 +32,7 @@ const PANELS = {
   supplement: {
     // Its heading a letter off or cut ("Supplement Fact"). Split over two rows ("Amount", "Per Serving") it starts at
     // the serving size over it: started at "Per Serving" alone, views with less of the panel gave more misread amounts.
-    starts: /amount\s+per\s+serving|\bsup\w{4,}\s*fac\w{1,3}\b|\bser\w{1,4}g\s+si[zc]e/i,
+    starts: /amount\s+per\s+serving|\bsup\w{4,}\s*(?:fa\w{2,3}|f\wcts?|\wacts?)\b|\bser\w{1,4}g\s+si[zc]e/i,
     stops: /other\s+ingredients|not\s+established|^\W*[*†]|percent\s+daily|^\W*(?:directions|warning)/i,
     skips: /serving\s+size|servings?\s+per|amount\s+per|daily\s+value|^\W*%/i,
   },
@@ -225,29 +224,15 @@ const ingredientIn = (text: string, names: Names, supplement: boolean) =>
 /** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
 const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 
-/** The row a panel starts at, the topmost of its kind: a Drug Facts' before a supplement's. */
-function startOf(placed: readonly Placed[]): { kind: keyof typeof PANELS; start: Placed } | null {
-  for (const kind of ["drug", "supplement"] as const) {
-    const [start] = placed
-      .filter((line) => PANELS[kind].starts.test(line.text))
-      .sort((a, b) => a.box.y - b.box.y);
-    if (start) return { kind, start };
-  }
-  return null;
-}
-
-/** Rows that lean within about 20 degrees of each other are printed the same way up. */
-const SAME_WAY = 0.94;
-
 /** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
 export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
-  const seen = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
-  const heading = startOf(seen)?.start;
-  if (!heading) return [];
-  // A box is held sideways or leaning: the panel's rows are told apart once it is level, by its own lean.
-  const placed = level(seen.filter(({ tilt }) => Math.cos((tilt ?? 0) - (heading.tilt ?? 0)) > SAME_WAY));
-  const { kind, start } = startOf(placed)!;
-  const drug = kind === "drug";
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const firstOf = (test: RegExp) =>
+    placed.filter((line) => test.test(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
+  const drug = firstOf(PANELS.drug.starts);
+  const start = drug ?? firstOf(PANELS.supplement.starts);
+  if (!start) return [];
+  const kind = drug ? "drug" : "supplement";
   const { stops, skips } = PANELS[kind];
   const { x, y, width, height } = start.box;
   const purpose = placed.filter(

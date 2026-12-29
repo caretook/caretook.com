@@ -104,6 +104,8 @@ describe("a facts panel as a camera reads it", () => {
   it.each([
     [["Supplement Fact"]],
     [["Supplemert Faces"]],
+    [["Supplement Pacts"]],
+    [["Supplement Focts"]],
     [["Serving Size 1 capsule", "Amount", "Per Serving"]],
     [["Serwing Size 1 capsule"]],
   ])("starts at the heading %j", (heading) => {
@@ -111,36 +113,15 @@ describe("a facts panel as a camera reads it", () => {
   });
 
   it("starts at no other words near a heading's", () => {
-    for (const text of ["Supplement factory", "Dietary supplement", "4 per serving", "Family size"])
+    for (const text of [
+      "Supplement factory",
+      "Dietary supplement",
+      "Supplement pack",
+      "Per Serving",
+      "4 per serving",
+      "Family size",
+    ])
       expect(said(at(text, 10, 10), ...rows), text).toEqual([]);
-  });
-
-  /** As a reader gives a box held at `tilt`: each row's own width and height, round where its middle went. */
-  const held = (tilt: number, lines: ReturnType<typeof at>[]) =>
-    lines.map(({ text, box: { x, y, width, height } }) => {
-      const [across, down] = [x + width / 2, y + height / 2];
-      const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
-      return {
-        text,
-        tilt,
-        box: {
-          x: across * cos - down * sin - width / 2,
-          y: across * sin + down * cos - height / 2,
-          width,
-          height,
-        },
-      };
-    });
-
-  it.each([0.15, -0.15, Math.PI / 2, -Math.PI / 2, Math.PI])("reads its rows held at %d", (tilt) => {
-    const panel = held(tilt, [at("Supplement Facts", 10, 10), ...rows]);
-    expect(said(...panel)).toEqual(both);
-    expect(said(...held(tilt, DRUG))).toEqual(["Aspirin: 500 mg", "Doxylamine: 7 mg"]);
-  });
-
-  it("takes no row printed another way up for one of its own", () => {
-    const across = { ...at("Iron 18 mg", 10, 22), tilt: Math.PI / 2 };
-    expect(said(at("Supplement Facts", 10, 10), ...rows, across)).toEqual(both);
   });
 
   it("names a supplement's row a letter off one common supplement, never a short or a doubtful one", () => {
