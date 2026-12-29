@@ -122,8 +122,12 @@ type Names = Pick<LabelLists, "matchName" | "nearName" | "supplements">;
  * The longest run of words in it that is a listed name: "Buffered aspirin as below" is aspirin. A drug's may
  * be a letter off; a supplement's never, for a plain word of it may be near a medicine.
  */
-const ingredientIn = (text: string, names: Names, supplement: boolean) => {
+const ingredientIn = (text: string, names: Names, supplement: boolean): string | null => {
   const { matchName, nearName } = names;
+  // "Vitamin E as d-alpha tocopheryl succinate" says what it is made from after what it is.
+  const source = supplement ? text.search(/\s(?:as|from)\s/i) : -1;
+  const before = source > 0 ? ingredientIn(text.slice(0, source), names, true) : null;
+  if (before) return before;
   if (supplement && SAME.test(text)) return "SAMe";
   const said =
     text
@@ -240,6 +244,8 @@ export type CountedPart = {
   /** Those of them that read the ingredient and nothing of its amount: they say nothing against one that was read. */
   untold?: number;
   amounts: Readonly<Record<string, number>>;
+  /** The names that say all of this one and more, read in one look with it: rows of their own. */
+  beside?: readonly string[];
 };
 
 /** Whether a line says all of a name, word for word: "Ironwood" says no iron. */
@@ -251,43 +257,72 @@ export const says = (line: string, name: string) => {
 };
 
 /** Whether a name says all of another and more after it: its salt. */
-const longer = (name: string, than: string) => name.toLowerCase().startsWith(`${than.toLowerCase()} `);
+export const longer = (name: string, than: string) => name.toLowerCase().startsWith(`${than.toLowerCase()} `);
+
+/** What a supplement is bound to, after its name: still that supplement. */
+const SALT =
+  /^(?:[\p{L}\p{N}-]*(?:ate|ide)|\d?kcl|hcl|hbr|anhydrous|salt|(?:di)?sodium|(?:di)?potassium|calcium|natural)$/iu;
+const isSalt = (name: string, than: string) =>
+  name
+    .slice(than.length + 1)
+    .split(" ")
+    .every((word) => SALT.test(word));
+
+/** The amount enough looks agree on, none of it a misreading; else null. */
+function amountOf({ amounts, looks, untold = 0 }: CountedPart): string | null {
+  // Looks that missed what the amount is in still saw the amount.
+  const whole = Object.keys(amounts).filter(
+    (amount) => amount.includes("/") && amounts[amount]! >= AMOUNT_IN,
+  );
+  const [most] = Object.entries(amounts)
+    .map(([amount, many]): [string, number] => [
+      amount,
+      many + (whole.includes(amount) ? (amounts[amount.split("/")[0]!] ?? 0) : 0),
+    ])
+    .sort(([, a], [, b]) => b - a);
+  return most && most[1] >= AMOUNT_IN && most[1] * 2 > looks - untold && /[1-9]/.test(most[0])
+    ? most[0]
+    : null;
+}
+
+/**
+ * Whether a supplement's name and a longer one that starts with it are two rows ("Grape", "Grape seed"): one look
+ * read both, or each has its own amount. Never a salt's, nor a drug's.
+ */
+function isApart(counted: Readonly<Record<string, CountedPart>>, long: string, short: string) {
+  const [a, b] = [counted[long]!, counted[short]!];
+  if (b.kind === "drug" || isSalt(long, short)) return false;
+  const [much, other] = [amountOf(a), amountOf(b)];
+  return b.beside?.includes(long) || (much !== null && other !== null && much !== other);
+}
 
 /** The ingredients enough looks named, in the order of the alphabet, each with the amount enough of them agree on. */
 function namedParts(counted: Readonly<Record<string, CountedPart>>) {
   const seen = Object.entries(counted).filter(([name, one]) => name && one.looks >= NAMED_IN);
   const drug = seen.filter(([, one]) => one.kind === "drug");
   const named = drug.length ? drug : seen;
-  // Read shorter in far fewer looks, a name lost its salt there: it is the longer one.
+  /** `long` is the other name's own row, said in full. */
+  const fuller = (long: string, short: string) => longer(long, short) && !isApart(counted, long, short);
+  const ownWord = (long: string, short: string) =>
+    counted[short]!.kind === "supplement" && !isSalt(long, short);
+  // Read shorter in far fewer looks, a name lost its salt there: it is the longer one. So it is wherever the rest
+  // is no salt: "Ginkgo" is a look's part of "Ginkgo biloba".
   const all = named.filter(
-    ([name, one]) => !named.some(([other, { looks }]) => longer(other, name) && looks >= 2 * one.looks),
+    ([name, one]) =>
+      !named.some(
+        ([other, { looks }]) => fuller(other, name) && (looks >= 2 * one.looks || ownWord(other, name)),
+      ),
   );
   // "Magnesium oxide" under "Magnesium" says what it is made from.
   const parts = all
-    .filter(([name]) => !all.some(([other]) => longer(name, other)))
+    .filter(([name]) => !all.some(([other]) => fuller(name, other)))
     .sort(([a], [b]) => a.localeCompare(b, "en"))
-    .map(([name, one]) => {
-      // Looks that missed what the amount is in still saw the amount.
-      const whole = Object.keys(one.amounts).filter(
-        (amount) => amount.includes("/") && one.amounts[amount]! >= AMOUNT_IN,
-      );
-      const [most] = Object.entries(one.amounts)
-        .map(([amount, looks]): [string, number] => [
-          amount,
-          looks + (whole.includes(amount) ? (one.amounts[amount.split("/")[0]!] ?? 0) : 0),
-        ])
-        .sort(([, a], [, b]) => b - a);
-      return {
-        name,
-        looks: one.looks,
-        told: one.looks - (one.untold ?? 0) >= NAMED_IN,
-        // None of it is a misreading.
-        amount:
-          most && most[1] >= AMOUNT_IN && most[1] * 2 > one.looks - (one.untold ?? 0) && /[1-9]/.test(most[0])
-            ? most[0]
-            : null,
-      };
-    });
+    .map(([name, one]) => ({
+      name,
+      looks: one.looks,
+      told: one.looks - (one.untold ?? 0) >= NAMED_IN,
+      amount: amountOf(one),
+    }));
   return { parts, drug: drug.length > 0 };
 }
 
@@ -296,7 +331,12 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
   const names = Object.keys(counted).filter(Boolean);
   return names.some(
     (name) =>
-      counted[name]!.looks < NAMED_IN && !names.some((other) => longer(name, other) || longer(other, name)),
+      counted[name]!.looks < NAMED_IN &&
+      !names.some(
+        (other) =>
+          (longer(name, other) && !isApart(counted, name, other)) ||
+          (longer(other, name) && !isApart(counted, other, name)),
+      ),
   );
 };
 

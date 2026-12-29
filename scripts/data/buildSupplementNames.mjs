@@ -34,19 +34,25 @@ const PART =
   /\s+(?:roots?|rhizomes?|leaf|leaves|fruits?|seeds?|barks?|flowers?|flowering tops?|bulbs?|cloves?|herbs?|berry|berries|peels?|rinds?|stems?|stalks?|husks?|hulls?|aerial parts?|tops?|whole plant|plant|vegetable|tubers?|mushrooms?|mycelium|fruiting bod(?:y|ies)|sclerotium|resin|whole fruit|algae|sprouts?|beans?|gum|kernels?|skins?)$/i;
 /** Makers' names, as words of a name; most others have a capital inside ("BioPerine"). */
 const TRADEMARKS =
-  /\b(?:sensoril|magtein|aquamin|suntheanine|meriva|ksm-?66|albion|traacs|cinnulin|pycnogenol|chromax|lactospore|setria|benfopure|benfoboost|benfomax|kaneka|fibersol|svetol|testofen|capsimax|bioperine|theracurmin|infinergy|nitrosigine|kre-alkalyn|quatrefolic|cognizin|pikatropin|dynamine|paradoxine|sustamine|ampiberry|leucoselect|bc30|calci-k|no3-t|niagen|neptune|bioenergy|advantra|q-sorb|ester-omega|peak atp|pomella|creapure|sunfiber|boswellin|gugulipid|cluster dextrin)\b/i;
+  /\b(?:sensoril|magtein|aquamin|suntheanine|meriva|ksm-?66|albion|traacs|cinnulin|pycnogenol|chromax|lactospore|setria|benfopure|benfoboost|benfomax|kaneka|fibersol|svetol|testofen|capsimax|bioperine|theracurmin|infinergy|nitrosigine|kre-alkalyn|quatrefolic|cognizin|pikatropin|dynamine|paradoxine|sustamine|ampiberry|leucoselect|bc30|calci-k|no3-t|niagen|neptune|bioenergy|advantra|q-sorb|ester-omega|peak atp|pomella|creapure|sunfiber|boswellin|gugulipid|cluster dextrin|phytosome)\b/i;
 /** Everyday words, organs and fillers: a row that says one names no supplement a person would type. */
 const TOO_PLAIN = new Set(
   (
     "energy water salt starch flavoring heart kidney liver spleen adrenal pancreas " +
     "parotid pituitary orchic thymus date gold tin " +
     // Said of several: black, cayenne or bell pepper, the last word left of a misread row.
-    "pepper mushroom"
+    "pepper mushroom " +
+    // Groups of bacteria, never one of them, and half of a name.
+    "lactobacillus bifidobacterium sulfate"
   )
     .split(" ")
     .concat("distilled water", "vanilla flavor", "typical fatty acid profile", "grain alcohol")
     // Methylsulfonylmethane, spelled apart.
-    .concat("methyl sulphonyl methane"),
+    .concat("methyl sulphonyl methane")
+    // A trademark of 7-Keto DHEA, and a food's claim.
+    .concat("7-keto", "complete protein")
+    // Typos on too many labels for `isSlip` to tell from a name, as Banaba is one beside Banana.
+    .concat("gingko biloba", "hawthorne", "diindolymethane", "oats"),
 );
 /** Common on labels under few enough spellings to miss, or worth keeping whatever the count. */
 const ALWAYS = ["CoQ10", "Flaxseed", "L-Theanine", "MSM", "Thiamin"];
@@ -84,7 +90,8 @@ export function plainName(printed, category = "") {
   let name = printed
     .replace(/\s*[([{][^)\]}]*[)\]}]?/g, " ")
     .replace(/[™®*†‡]/g, "")
-    .replace(/;.*$/, "")
+    // "Turmeric; Powder". Before a number it stands for a comma: "Beta 1;3-1;6 Glucans" is one name.
+    .replace(/;(?!\s*\d).*$/, "")
     .replace(/\s+/g, " ")
     .trim();
   for (let before = ""; before !== name;) {

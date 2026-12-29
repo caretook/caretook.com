@@ -2,7 +2,6 @@
 5-HTP
 5-Hydroxytryptophan
 5-Methyltetrahydrofolate
-7-KETO
 7-Keto DHEA
 Acacia
 Acacia gum
@@ -129,7 +128,6 @@ Berberine
 Berberine HCl
 Berberine hydrochloride
 Berberine sulfate
-Beta 1
 Beta-Alanine
 Beta-Carotene
 Beta-Cryptoxanthin
@@ -145,7 +143,6 @@ Betaine anhydrous
 Betaine HCl
 Betaine hydrochloride
 Bibhitaki
-Bifidobacterium
 Bifidobacterium animalis lactis
 Bifidobacterium animalis subsp. lactis
 Bifidobacterium bifidum
@@ -155,7 +152,6 @@ Bifidobacterium lactis
 Bifidobacterium longum
 Bifidobacterium longum infantis
 Bilberry
-Bio-Quercetin phytosome
 Bioflavonoids
 Biotin
 Birch
@@ -354,7 +350,6 @@ Collagen type II
 Collard greens
 Collards
 Colostrum
-Complete protein
 Concord grape
 Conjugated linoleic acid
 Copper
@@ -387,7 +382,6 @@ Cucumber
 Cumin
 Curcuma longa
 Curcumin
-Curcumin phytosome
 Curcuminoids
 Cyanidin-3-Glucoside
 Cyanocobalamin
@@ -430,7 +424,6 @@ Diastase
 Dicaffeine malate
 Dicalcium phosphate
 Diindolylmethane
-Diindolymethane
 DIM
 Dimagnesium phosphate
 Dimethylaminoethanol
@@ -532,7 +525,6 @@ Genistein
 Gentian
 Ginger
 Gingerols
-Gingko biloba
 Ginkgo
 Ginkgo biloba
 Ginseng
@@ -577,7 +569,6 @@ Green lipped mussel
 Green onion
 Green papaya
 Green tea
-Green tea phytosome
 Grifola frondosa
 Grindelia
 GTF chromium
@@ -597,7 +588,6 @@ Gynostemma
 Haematococcus pluvialis
 Haritaki
 Hawthorn
-Hawthorne
 Hemicellulase
 Hemp
 Hemp oil
@@ -696,7 +686,6 @@ L-Ornithine L-Aspartate
 L-Pyroglutamic acid
 L-Theanine
 Lactase
-Lactobacillus
 Lactobacillus acidophilus
 Lactobacillus brevis
 Lactobacillus bulgaricus
@@ -852,7 +841,6 @@ Oat bran
 Oat flour
 Oat grass
 Oat straw
-Oats
 Ocimum sanctum
 Octacosanol
 Octopamine HCl
@@ -995,7 +983,6 @@ Pyrroloquinoline quinone disodium salt
 Quassia
 Quercetin
 Quercetin dihydrate
-Quercetin phytosome
 Quinoa
 R-Alpha lipoic acid
 R-Lipoic acid
@@ -1115,7 +1102,6 @@ Streptococcus thermophilus
 Strontium
 Sucralose
 Sucrase
-Sulfate
 Sulforaphane
 Sulforaphane glucosinolate
 Sulfur

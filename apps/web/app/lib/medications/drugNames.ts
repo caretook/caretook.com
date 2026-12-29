@@ -83,58 +83,52 @@ export const listedNames = (file: string) => linesOf(file).map((line) => line.re
 export const listedSubstances = (file: string) => linesOf(file).filter((line) => !line.endsWith("*"));
 
 let lists: MedicationNameLists | undefined;
-/** `lists` holds both long lists. */
-let long = false;
+/** The long lists' files, each from when it is here. */
+const files: { medicines?: string; supplements?: string } = {};
 let asked: Promise<void> | undefined;
 /** How long a screen holds a page unread for the long list (`useDrugNamesLoading`). */
 const WAIT_MS = 5000;
-/** The long list is here, or the last ask for it failed: either way nothing more is on its way. */
+/** The long list of medicines is here, or the last ask for it failed: either way it is no more on its way. */
 let settled = false;
 const listeners = new Set<() => void>();
 const tellAll = () => {
   for (const tell of listeners) tell();
 };
+const settle = () => {
+  settled = true;
+  tellAll();
+};
 
-async function fileAt(at: string): Promise<string> {
-  const answer = await fetch(at);
-  if (!answer.ok) throw new Error(`The medicine names answered ${answer.status}`);
-  return answer.text();
+/** One list, used from when it comes, whatever becomes of the other: a bottle's scan needs only the medicines. */
+async function askFor(which: keyof typeof files, at: string) {
+  if (files[which] !== undefined) return;
+  try {
+    const answer = await fetch(at);
+    if (!answer.ok) throw new Error(`The names answered ${answer.status}`);
+    files[which] = await answer.text();
+    const { medicines = "", supplements = "" } = files;
+    lists = nameLists(listedNames(medicines), listedSubstances(medicines), listedNames(supplements));
+  } catch (error) {
+    // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
+    console.warn(`The long list of ${which} didn't load; its short one stands in`, errorKind(error));
+  }
+  if (which === "medicines") settle();
+  else tellAll();
 }
 
-/** Asks for the long lists, once; a failed ask may be made again. */
+/** Asks for the long lists, once; one that failed may be asked for again. */
 export function loadDrugNames(): Promise<void> {
-  if (!asked && settled && !long) {
+  if (asked) return asked;
+  if (settled && files.medicines === undefined) {
     settled = false;
     tellAll();
   }
-  if (asked) return asked;
   // Nobody waits on a slow network for longer than this: the short list stands in, and the long one is used
   // from when it comes.
-  setTimeout(() => {
-    settled = true;
-    tellAll();
-  }, WAIT_MS);
-  asked = Promise.allSettled([fileAt(url), fileAt(supplementsUrl)])
-    .then(([medicines, supplements]) => {
-      const file = medicines.status === "fulfilled" ? medicines.value : "";
-      // One that came is used, whatever became of the other.
-      lists = nameLists(
-        listedNames(file),
-        listedSubstances(file),
-        supplements.status === "fulfilled" ? listedNames(supplements.value) : [],
-      );
-      for (const one of [medicines, supplements]) if (one.status === "rejected") throw one.reason;
-      long = true;
-    })
-    .catch((error: unknown) => {
-      // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
-      console.warn("Medicine names: a long list didn't load; its short one stands in", errorKind(error));
-      asked = undefined;
-    })
-    .finally(() => {
-      settled = true;
-      tellAll();
-    });
+  setTimeout(settle, WAIT_MS);
+  asked = Promise.all([askFor("medicines", url), askFor("supplements", supplementsUrl)]).then(() => {
+    if (files.medicines === undefined || files.supplements === undefined) asked = undefined;
+  });
   return asked;
 }
 
@@ -148,7 +142,7 @@ const current = () => (lists ??= nameLists([]));
 export const useDrugNames = () => useSyncExternalStore(subscribe, current, current);
 
 /**
- * Whether the long list is still on its way, for whoever must not read a page by the short list alone (a
+ * Whether the long list of medicines is still on its way, for whoever must not read a page by the short list alone (a
  * pasted medication list). False once it is here, and once it couldn't be had: the short list stands in then.
  * Only for a screen that has asked (`loadDrugNames`).
  */

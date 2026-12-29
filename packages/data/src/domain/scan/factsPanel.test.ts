@@ -135,6 +135,11 @@ describe("a supplement's panel with the long list of supplements", () => {
     expect(parts("Iodide 50 mcg")).toEqual(["Iodide"]);
   });
 
+  it("takes what a row's ingredient is, never what it is made from", () => {
+    expect(parts("Vitamin E as madeup root 5 mg")).toEqual(["Vitamin E"]);
+    expect(parts("Unheard of from madeup root 5 mg")).toEqual(["Madeup root"]);
+  });
+
   it("knows none of its names without it, nor on a drug's panel", () => {
     expect(said(at("Supplement Facts", 10, 10), at("Madeup root 50 mg", 10, 16))).toEqual([":"]);
     expect(parts("Madeup root 50 mg", "Active ingredients")).toEqual([]);
@@ -194,6 +199,25 @@ describe("what a medicine keeps of a panel", () => {
       strength: "10 mg",
     });
     expect(joinedParts({ Examplol: many, "Examplol HBr": many })?.name).toBe("Examplol");
+  });
+
+  it("keeps a supplement and a longer name that starts with it apart where they are two rows, but for a salt", () => {
+    const lines = (all: Parameters<typeof counted>[1], beside?: string[]) =>
+      joinedParts(
+        Object.fromEntries(
+          Object.entries(counted("supplement", all)).map(([name, one], i) => [
+            name,
+            i || !beside ? one : { ...one, beside },
+          ]),
+        ),
+      )?.name.split(", ");
+    const same = { "9 mg": 3 };
+    // Each has an amount of its own, or one look read both.
+    expect(lines({ Madeup: { "4 mg": 3 }, "Madeup seed": same })).toEqual(["Madeup", "Madeup seed"]);
+    expect(lines({ Madeup: same, "Madeup seed": same }, ["Madeup seed"])).toEqual(["Madeup", "Madeup seed"]);
+    // Else some looks lost the end of its one row.
+    expect(lines({ Madeup: same, "Madeup seed": same })).toEqual(["Madeup seed"]);
+    expect(lines({ Zinc: { "4 mg": 3 }, "Zinc oxide": same }, ["Zinc oxide"])).toEqual(["Zinc"]);
   });
 
   it("writes a supplement's lines as the lists do, one only the medicines' list has too, and a drug's small", () => {

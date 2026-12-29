@@ -87,6 +87,11 @@ describe("the supplement names", () => {
     ["Water", "other", null],
     ["Pepper", "botanical", null],
     ["Black Pepper", "botanical", "Black Pepper"],
+    ["Beta 1;3-1;6 Glucans", "other", null],
+    ["Lactobacillus", "bacteria", null],
+    ["Lactobacillus Casei", "bacteria", "Lactobacillus Casei"],
+    ["Gingko Biloba", "botanical", null],
+    ["Quercetin Phytosome", "non-nutrient/non-botanical", null],
   ])("%s (%s) is %s", (printed, category, name) => {
     expect(plainName(printed, category)).toBe(name);
   });
