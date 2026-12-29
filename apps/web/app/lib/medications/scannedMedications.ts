@@ -94,26 +94,30 @@ export const isOtherStrength = (
 };
 
 /**
- * Whether a box's ingredients say another amount of one the medication names too ("Zinc 11 mg" for its "Zinc 8 mg").
- * One that either side lacks, or gives no amount, tells nothing: a panel is often read in part.
+ * Whether a scan is as strong as a medication of the same name: no ingredient both name is at another amount
+ * ("Zinc 11 mg" for its "Zinc 8 mg"), nor is the strength another. One that either side lacks, or gives no amount,
+ * tells nothing: a panel is often read in part, so a strength that is only its lines' together isn't weighed again.
  */
-export const hasOtherAmounts = (
-  box: MedicationIngredients | null | undefined,
-  { ingredients }: Pick<Strong, "ingredients">,
-) =>
-  namedLines(box).some(({ name, strength }) => {
-    const kept = namedLines(ingredients).filter((line) => line.strength && isSameName(line.name, name));
-    return (
-      !!strength &&
-      kept.length > 0 &&
-      !kept.some((line) => strengthKey(line.strength) === strengthKey(strength))
-    );
+export const isSameStrength = (
+  { name = "", strength, ingredients }: Partial<Strong>,
+  one: Pick<Strong, "name" | "strength" | "ingredients">,
+) => {
+  const shared = namedLines(ingredients).flatMap((line) => {
+    const kept = namedLines(one.ingredients).filter((its) => its.strength && isSameName(its.name, line.name));
+    if (!line.strength || !kept.length) return [];
+    return [kept.some((its) => strengthKey(its.strength) === strengthKey(line.strength))];
   });
+  if (shared.includes(false)) return false;
+  const together = ingredients && strengthsTogether({ name, ingredients });
+  return (
+    (shared.length > 0 && strengthKey(strength) === strengthKey(together)) || !isOtherStrength(strength, one)
+  );
+};
 
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
- * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
- * another strength, or with another amount of one of a box's `ingredients`.
+ * strength (`isSameStrength`, with a box's `ingredients`; or where one of the two says no strength, so nothing tells
+ * them apart), `other` by the same name at another strength.
  */
 export function isMedicationHere(
   values: Listed,
@@ -122,9 +126,7 @@ export function isMedicationHere(
 ): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
-  return named.some((one) => !isOtherStrength(values.strength, one) && !hasOtherAmounts(ingredients, one))
-    ? "here"
-    : "other";
+  return named.some((one) => isSameStrength({ ...values, ingredients }, one)) ? "here" : "other";
 }
 
 /** What two rows of one medicine share: its name and strength. */

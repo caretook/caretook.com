@@ -3,6 +3,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 import type { RefillCurrent } from "./refillUpdate";
 
 import { expect, it } from "vitest";
+import { checkedMedication, labelRow } from "./labelCheck";
 import { refillUpdate } from "./refillUpdate";
 
 // All made up.
@@ -203,12 +204,16 @@ it("a multivitamin with other amounts is no refill of the one kept; one read in 
     ingredients: box({ name: "Zinc", strength: "11 mg" }, { name: "Vitamin D", strength: "25 mcg" })
       .ingredients,
   };
-  const isRefill = (...lines: Parameters<typeof box>) =>
-    refillUpdate(box(...lines), [kept], CONTACTS) !== null;
+  // As the check hands it over: one row read alone gives the box its strength.
+  const isRefill = (...lines: Parameters<typeof box>) => {
+    const { values, unsure } = labelRow(box(...lines), CONTACTS).reading;
+    return refillUpdate(checkedMedication(box(...lines), { values, unsure }), [kept], CONTACTS) !== null;
+  };
   expect(isRefill({ name: "vitamin D", strength: "25mcg" }, { name: "zinc", strength: "11 MG" })).toBe(true);
   expect(isRefill({ name: "Zinc", strength: "8 mg" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(false);
   // One row missed, one with no amount, and one the kept medicine doesn't name.
   expect(isRefill({ name: "Zinc", strength: "11 mg" })).toBe(true);
+  expect(isRefill({ name: "Zinc", strength: "8 mg" })).toBe(false);
   expect(isRefill({ name: "Zinc" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(true);
   expect(isRefill({ name: "Zinc", strength: "11 mg" }, { name: "Biotin", strength: "30 mcg" })).toBe(true);
 });
