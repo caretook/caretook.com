@@ -76,6 +76,7 @@ export {
   cutEnds,
   cutParts,
   FILL_FIRST,
+  isNumber,
   type KnowsWord,
   level,
   type ScanBarcode,

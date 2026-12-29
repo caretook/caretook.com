@@ -1,7 +1,7 @@
 import type { ScanBox, ScanLine } from "@caretook/data/domain";
 import type { ScanPicture } from "./scanFound";
 
-import { lettersApart, scanTokens } from "@caretook/data/domain";
+import { isNumber, lettersApart, scanTokens } from "@caretook/data/domain";
 import { fitWithin, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
 import { errorKind } from "./errorKind";
 import { drawn } from "./displayPicture";
@@ -41,8 +41,8 @@ const takeWords = (words: readonly string[], left: readonly string[]) => {
   for (const word of words) {
     let at = rest.indexOf(word);
     let apart = 0;
-    if (at < 0 && word.length >= LONG_WORD && !/\p{N}/u.test(word)) {
-      at = rest.findIndex((one) => !/\p{N}/u.test(one) && lettersApart(word, one, 1) <= 1);
+    if (at < 0 && word.length >= LONG_WORD && !isNumber(word)) {
+      at = rest.findIndex((one) => !isNumber(one) && lettersApart(word, one, 1) <= 1);
       apart = 1;
     }
     if (at < 0) return null;
