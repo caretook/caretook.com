@@ -9,6 +9,7 @@ import {
   deviceKindSaid,
   FEW_WORDS,
   forgetScanText,
+  isNumber,
   NOT_CUED,
   pastedText,
   readOn,
@@ -723,7 +724,7 @@ export function useScan<Kind extends string>({
       (sorts && !kind) ||
       !view.current ||
       // A screen's own numbers ("128") are no words: beside its maker's name they made a view look like a label's.
-      scanWords(view.current).filter((word) => !/\p{N}/u.test(word)).length < FEW_WORDS ||
+      scanWords(view.current).filter((word) => !isNumber(word)).length < FEW_WORDS ||
       saysDevice(view.current),
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
